@@ -2,7 +2,7 @@
 
 Run of 2026-12-10 on `master` at `ca8ea86c`, asked for by the maintainer as a full review of `master` before 1.0.0. Everything since `v0.8.0`, the last scoped review, counted as new; older code in each area was in scope too. Nothing was fixed, merged, tagged or deployed; this pull request adds only this report.
 
-This report is public. Its findings are named here by id and severity only: none is fixed yet, and the details are with the maintainer. A fix run takes them next.
+This report is public. Its findings are named here by id and severity only; the details are with the maintainer. When the report was written none was fixed yet. Since then every finding has been fixed or settled by a decision, the same day, in #617, #619 and #621 (see the table below). The fixes ship with 1.0.0 (first in `v1.0.0-pre.10`); 0.9.0 doesn't have them.
 
 ## How it was reviewed
 
@@ -27,19 +27,36 @@ This report is public. Its findings are named here by id and severity only: none
 | Medium | 8 |
 | Low | 18 |
 
-Five of them need a decision from the maintainer before they are fixed.
+Five of them needed a decision from the maintainer before they were fixed. The maintainer took all five on 2026-12-10.
 
-| Id | Severity |
-|---|---|
-| S10-01 | Medium |
-| S10-02 | Medium |
-| S10-03 | Medium |
-| S10-04 | Medium (needs a decision) |
-| S10-05 | Medium |
-| S10-06 | Medium |
-| S10-07 | Medium (needs a decision) |
-| S10-08 | Medium (needs a decision) |
-| L10-01 to L10-18 | Low (two need a decision) |
+| Id | Severity | Status |
+|---|---|---|
+| S10-01 | Medium | Fixed in #617 |
+| S10-02 | Medium | Fixed in #617 |
+| S10-03 | Medium | Fixed in #619 |
+| S10-04 | Medium | Fixed in #621, after a decision (ADR 0162) |
+| S10-05 | Medium | Fixed in #617 |
+| S10-06 | Medium | Fixed in #617 |
+| S10-07 | Medium | Fixed in #621, after a decision (ADR 0160) |
+| S10-08 | Medium | Accepted as designed and documented in #621 (ADR 0161) |
+| L10-01 | Low | Fixed in #617 |
+| L10-02 | Low | Fixed in #617 |
+| L10-03 | Low | Fixed in #621, after a decision |
+| L10-04 | Low | Fixed in #617 |
+| L10-05 | Low | Fixed in #621, after a decision |
+| L10-06 | Low | Fixed in #617 |
+| L10-07 | Low | Fixed in #617 |
+| L10-08 | Low | Fixed in #617 |
+| L10-09 | Low | Fixed in #617 |
+| L10-10 | Low | Fixed in #617 |
+| L10-11 | Low | Fixed in #617 |
+| L10-12 | Low | Fixed in #617 |
+| L10-13 | Low | Fixed in #617 |
+| L10-14 | Low | Fixed in #617 |
+| L10-15 | Low | Fixed in #617 |
+| L10-16 | Low | Fixed in #617 |
+| L10-17 | Low | Fixed in #617 |
+| L10-18 | Low | Fixed in #617 |
 
 ## What was not reached
 
