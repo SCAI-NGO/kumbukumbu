@@ -206,13 +206,13 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
     {
         var old = await Users.Find(u => u.Id == userId).Project(u => u.FetchKey).FirstOrDefaultAsync(ct);
         if (old is null) return new ListReseal(null, null);
-        if (Curl.FetchKeys.Reseal(userId, oldUserKey, newUserKey, old, out var failure) is not { } resealed)
+        if (Curl.FetchKeys.Open(userId, oldUserKey, old, out var failure) is not { } key)
         {
             log.LogWarning("The fetch key of user {UserId} does not open: {Reason}; it is left as it is", userId, failure);
             return new ListReseal(old, old);
         }
 
-        return new ListReseal(old, resealed);
+        return new ListReseal(old, Curl.FetchKeys.Seal(userId, newUserKey, key));
     }
 
     /// <summary>The secret of their second factor sealed again under the new key; one that doesn't open with the old key is

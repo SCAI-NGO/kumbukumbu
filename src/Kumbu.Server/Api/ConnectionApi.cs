@@ -270,7 +270,12 @@ public static class ConnectionApi
         if (body.MayFetch) Security.RequirePasswordWindow(caller);
         if (await IsOnlyHiddenAsync(id, caller, connections, ct) || !await connections.SetMayFetchAsync(caller.User!, id, body.MayFetch, ct)) throw ApiErrors.NotFound(NoSuchConnection);
         // As for a key: switched on, its slot is wrapped here, to the key pair its tokens carry.
-        if (body.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        if (body.MayFetch)
+        {
+            await fetchKeys.TrustNextKeyAsync(caller.User!.Id, caller.UserKey!, Curl.FetchKeys.ConnectionKind, id, ct);
+            await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        }
+
         return TypedResults.NoContent();
     }
 

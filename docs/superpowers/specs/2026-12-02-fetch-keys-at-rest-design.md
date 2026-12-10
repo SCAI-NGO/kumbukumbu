@@ -52,7 +52,7 @@ The curl key stays: it seals the fetch log entries without a vault and the sourc
 ## 5. What remains, said honestly
 
 - The operator of the **running** server still sees a key whenever it is used, as for every credential (security architecture §2): the server sends it.
-- Whoever can **write** the database can still switch on "May fetch" or "any public site", which only reach hosts without her keys. A public key he records on her app gets no slot, as no pin of her fetch key vouches for it (ADR 0155), except where the pins trust on first use: keys recorded before her first settling after 1.0.0, and the first key an app from before 1.0.0 records.
+- Whoever can **write** the database can still switch on "May fetch" or "any public site", which only reach hosts without her keys. A public key he records on her app gets no slot, as no pin of her fetch key vouches for it (ADR 0155), except where the pins trust on first use: keys recorded before her preview's sites move, and a key recorded on an app between her "May fetch: on" for it (or that move) and the next settling.
 - A person's sites that never moved over (she never came back) stay readable to whoever holds the database and the curl key, as in 0.8.0.
 
 ## 6. Tests (written first)
