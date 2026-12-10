@@ -11,6 +11,7 @@ export default {
   writers: "撰寫者",
   writersOf: "{{title}} 的撰寫者",
   device: "Obsidian 裝置",
+  agent: "代理程式",
   legend: {
     firstBy_one: "{{name}}：{{n}} 個段落",
     firstBy_other: "{{name}}：{{n}} 個段落",

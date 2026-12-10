@@ -11,6 +11,7 @@ export default {
   writers: "書いた人",
   writersOf: "{{title}} を書いた人",
   device: "Obsidian の端末",
+  agent: "エージェント",
   legend: {
     firstBy_one: "{{name}}：{{n}} セクション",
     firstBy_other: "{{name}}：{{n}} セクション",
