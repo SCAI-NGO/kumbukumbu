@@ -38,6 +38,12 @@ export function setOfflineWrites(writes: OfflineWrites | null): void {
 
 export const offlineWrites = () => current;
 
+/** Runs on every switch of the offline writes, on or off. Returns a function that stops it. */
+export function onOfflineWritesSwitched(fn: () => void): () => void {
+  switched.add(fn);
+  return () => switched.delete(fn);
+}
+
 /** Runs after every offline write: the changes waiting are counted again. Returns a function that stops it. */
 export function onOfflineWrite(fn: () => void): () => void {
   listeners.add(fn);

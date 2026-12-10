@@ -5,7 +5,7 @@ import { errorText } from "../api/error-text";
 import { findFolder, levelOf, mayChange, moveNote, type TreeFolder, type VaultView } from "../api/notes";
 import { folderOf, inVault, vaultOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
-import { offlineWrites } from "../offline/writing";
+import { offlineWrites, onOfflineWritesSwitched } from "../offline/writing";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { presenceKey, useSyncStatus } from "../state/sync";
@@ -120,6 +120,22 @@ let queue: Promise<void> = Promise.resolve();
 let generation = 0;
 /** The renames waiting for the editor's unmount to settle, by path. */
 const pending = new Map<string, ReturnType<typeof setTimeout>>();
+/** Untitled notes given a Done while offline writes were on, by path: named once they are off, every change uploaded (F-19). */
+const afterUpload = new Map<string, { queryClient: QueryClient; saved: string }>();
+let stopWaiting: (() => void) | null = null;
+
+/** Keeps a Done that came while offline writes were on, for when they are off. */
+function renameAfterUpload(queryClient: QueryClient, path: string, saved: string) {
+  afterUpload.set(path, { queryClient, saved });
+  stopWaiting ??= onOfflineWritesSwitched(() => {
+    if (offlineWrites()) return;
+    stopWaiting?.();
+    stopWaiting = null;
+    const waiting = [...afterUpload];
+    afterUpload.clear();
+    for (const [path, { queryClient, saved }] of waiting) void renameFromHeading(queryClient, path, saved);
+  });
+}
 
 /**
  * Write mode on `path` ended with `saved` saved: the rename runs once the unmount has settled, unless an editor for
@@ -146,6 +162,9 @@ export function cancelRename(path: string) {
 export function resetRenames() {
   for (const timer of pending.values()) clearTimeout(timer);
   pending.clear();
+  afterUpload.clear();
+  stopWaiting?.();
+  stopWaiting = null;
   queue = Promise.resolve();
   generation++;
 }
@@ -154,8 +173,9 @@ export function resetRenames() {
  * Names an untitled note from the heading of `saved`, the text its editor last saved, once Write mode has ended with
  * everything saved (spec §2): through the move, which rewrites the links to it. Nothing is sent without such a
  * heading; nor without write permission or a session, while offline writes are on (renaming needs a connection: the
- * note's heading names it at its next Done online), while anyone else edits the note (renamed under them, it would
- * be gone for them), or once the note is no longer where it was (moved by hand meanwhile). Queued behind any rename
+ * Done is kept, and the note is named once they are off, its changes uploaded; a reload forgets it, and the next Done
+ * online names it then), while anyone else edits the note (renamed under them, it would be gone for them), or once
+ * the note is no longer where it was (moved by hand meanwhile). Queued behind any rename
  * under way; Write mode waits for it. The open note, the recent notes and the URL follow it at once, also when the
  * editor's page is gone by then. A failure is said and left as it is: not tried again by itself.
  */
@@ -169,7 +189,8 @@ export function renameFromHeading(queryClient: QueryClient, path: string, saved:
 }
 
 async function renameNow(queryClient: QueryClient, path: string, saved: string) {
-  if (offlineWrites() || !useSession.getState().user || useEditor.getState().refused?.path === path) return;
+  if (offlineWrites()) return renameAfterUpload(queryClient, path, saved);
+  if (!useSession.getState().user || useEditor.getState().refused?.path === path) return;
   const vault = vaultOf(path);
   if (!mayChange(levelOf(queryClient.getQueryData<VaultView[]>(["vaults"])?.find((v) => v.name === vault)), path)) return;
   if (useSyncStatus.getState().editors[presenceKey(vault, inVault(path))]?.length) return;
