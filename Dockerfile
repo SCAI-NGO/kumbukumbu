@@ -39,7 +39,7 @@ RUN dotnet restore src/Kumbu.Server --locked-mode && \
 
 # mcr.microsoft.com/dotnet/aspnet:10.0-resolute: Ubuntu 26.04 with OpenSSL 3.5, which ML-KEM needs (ADR 0149); the plain
 # 10.0 tags are Ubuntu 24.04 with OpenSSL 3.0, on which the server refuses to start.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-resolute@sha256:f198eefd7be1ca040f297ebad00bd4b61537fb3e827971b0ae83e5be87bf99a6
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-resolute@sha256:ec42ae2b180bd5ac1bb71d9aa746edacde13428a75ebc4d859917742a63edc30
 ARG VERSION=0.0.0-dev
 ARG GIT_SHA=""
 ARG BUILT_AT=""
