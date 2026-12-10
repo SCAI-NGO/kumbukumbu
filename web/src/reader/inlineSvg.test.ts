@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { inlineSvg, MAX_ELEMENTS, TOO_COMPLEX } from "./inlineSvg";
+import { inlineSvg, MAX_ELEMENTS, TOO_COMPLEX, tooComplexAsImage } from "./inlineSvg";
 
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
 const XLINK = 'xmlns:xlink="http://www.w3.org/1999/xlink"';
@@ -204,6 +204,24 @@ describe("inlineSvg", () => {
     // Inline it is drawn without the nested one; a raster picture shows as an image as before.
     expect(inlineSvg(`<svg ${NS}><image href="data:image/svg+xml,${inner}" width="10" height="10"/></svg>`, "nest.svg")).toBeInstanceOf(SVGSVGElement);
     expect(inlineSvg(`<svg ${NS}>${large}<image href="data:image/png;base64,iVBORw0KGgo=" width="10" height="10"/></svg>`, "pic.svg")).toBeNull();
+  });
+
+  it("takes any non-raster data URL anywhere, a foreignObject, or an escape in its CSS for a nested drawing", () => {
+    const inner = encodeURIComponent(doubling(20));
+    const large = "<rect/>".repeat(MAX_ELEMENTS);
+    const nesting = [
+      `<rect style="fill:url(data:image/svg+xml,${inner})"/>`,
+      `<style>rect { fill: url( "DATA : image/svg+xml,${inner}" ) }</style>`,
+      `<filter id="f"><feImage href="data&#58;image/svg+xml,${inner}"/></filter>`,
+      `<rect style="fill:url(dat\\61:image/svg+xml,${inner})"/>`,
+      `<foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>`,
+    ];
+    for (const body of nesting) {
+      expect(inlineSvg(`<svg ${NS}>${large}${body}</svg>`, "nest.svg")).toBe(TOO_COMPLEX);
+      expect(tooComplexAsImage(`<svg ${NS}>${body}</svg>`)).toBe(true);
+    }
+    // Raster pictures, in any spelling, are no drawing.
+    expect(tooComplexAsImage(`<svg ${NS}><image href=" data: image / PNG ;base64,iVBORw0KGgo="/><image href="data:image/avif;base64,AAAA"/></svg>`)).toBe(false);
   });
 
   it("caps blur, morphology, convolution and turbulence sizes (L10-13)", () => {
