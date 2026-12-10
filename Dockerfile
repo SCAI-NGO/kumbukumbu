@@ -24,7 +24,7 @@ RUN KUMBU_VERSION="$VERSION" KUMBU_GIT_SHA="$GIT_SHA" pnpm -C web build
 FROM denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543 AS deno
 
 # mcr.microsoft.com/dotnet/sdk:10.0-resolute
-FROM mcr.microsoft.com/dotnet/sdk:10.0-resolute@sha256:825d585ec4050d57b672947fb76ecd299c780d65142daada24b20b13cbadcca3 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-resolute@sha256:6a14ece77c00a311b43289dd63ba7ae5aec70242374648fb9c32e629a1434f7d AS build
 WORKDIR /src
 COPY . .
 # The web app is served from the server's wwwroot.
