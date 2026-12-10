@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Status:** Accepted
-- **Decided by:** Chris, on Claude's recommendation (finding S10-07 of the 2026-12-10 security audit)
+- **Decided by:** Chris, on Claude's recommendation (2026-12-10 security review)
 - **Spec:** [Import filters](../superpowers/specs/2026-12-07-import-filters-design.md); ADR 0087
 
 ## Context

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Status:** Accepted
-- **Decided by:** Chris, on Claude's recommendation (finding S10-08 of the 2026-12-10 security audit)
+- **Decided by:** Chris, on Claude's recommendation (2026-12-10 security review)
 - **Spec:** [Two-factor sign-in](../superpowers/specs/2026-12-08-two-factor-design.md) §6; [Offline mode](../superpowers/specs/2026-11-22-offline-mode-design.md) §4.2
 
 ## Context
