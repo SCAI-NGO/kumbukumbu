@@ -37,6 +37,13 @@ export default {
     decline: "婉拒",
     declineQuestion: "要婉拒 {{name}} 的申請嗎？",
     declineConsequence: "申請會被刪除。Kumbu² 不會通知對方。",
+    full_zero: "清單已滿：目前還沒有申請被擋下。",
+    full_one: "清單已滿：已有 {{n}} 個申請被擋下。",
+    full_other: "清單已滿：已有 {{n}} 個申請被擋下。",
+    declineAll: "全部婉拒…",
+    declineAllTitle: "要婉拒所有待處理的申請嗎？",
+    declineAllText: "所有待處理的申請都會被刪除，Kumbu² 不會通知對方。之後會再次接受新的申請。",
+    declineAllAction: "全部婉拒",
   },
   roles: { user: "使用者", admin: "管理員", primary_admin: "主要管理員" },
   invitations: {

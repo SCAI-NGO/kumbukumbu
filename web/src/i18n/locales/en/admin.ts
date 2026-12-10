@@ -34,6 +34,13 @@ export default {
     decline: "Decline",
     declineQuestion: "Decline the request from {{name}}?",
     declineConsequence: "The request is deleted. Kumbu² tells them nothing.",
+    full_zero: "The list is full: no requests were turned away yet.",
+    full_one: "The list is full: {{n}} request was turned away.",
+    full_other: "The list is full: {{n}} requests were turned away.",
+    declineAll: "Decline all…",
+    declineAllTitle: "Decline all open requests?",
+    declineAllText: "Every open request is deleted, and Kumbu² tells the people nothing. New requests are taken again.",
+    declineAllAction: "Decline all",
   },
   roles: { user: "User", admin: "Admin", primary_admin: "Primary admin" },
   invitations: {
