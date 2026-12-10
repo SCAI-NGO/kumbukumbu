@@ -4,6 +4,7 @@ import type en from "../en/offline";
 
 export default {
   wiped: "이 기기의 오프라인 사본을 삭제했어요.",
+  lockedIdle: "한동안 사용하지 않아 이 기기에 보관된 노트가 잠겼어요.",
   needsConnection: "연결 필요",
   pendingSignOut: "이 기기가 다시 온라인이 되면 서버의 세션이 끝나요.",
   search: "오프라인 상태라 단어로만 검색할 수 있어요. 다시 온라인이 되면 의미 검색을 쓸 수 있어요.",

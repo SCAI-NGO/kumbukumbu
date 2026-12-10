@@ -240,7 +240,8 @@ function armIdle(mirror: SealedMirror) {
   idle = new IdleLock(clock, mirror.header.idleMs, () => {
     const mode = useOfflineMode.getState();
     if (!mode.offline && useSession.getState().user !== null) return armIdle(mirror);
-    useSession.getState().end();
+    // Offline it is the copy that locked: whether the server's session ended isn't known.
+    useSession.getState().end(mode.offline ? i18n.t("offline.lockedIdle") : undefined);
   });
 }
 

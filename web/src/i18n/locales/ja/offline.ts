@@ -4,6 +4,7 @@ import type en from "../en/offline";
 
 export default {
   wiped: "この端末のオフラインコピーを削除しました。",
+  lockedIdle: "しばらく使われなかったため、この端末に保存されているノートはロックされました。",
   needsConnection: "接続が必要です",
   pendingSignOut: "この端末がオンラインに戻ると、サーバー上のセッションが終了します。",
   search: "オフラインのため、単語のみで検索します。オンラインに戻るとセマンティック検索が使えます。",

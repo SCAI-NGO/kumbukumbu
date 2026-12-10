@@ -4,6 +4,7 @@ import type en from "../en/offline";
 
 export default {
   wiped: "La copie hors ligne de cet appareil a été supprimée.",
+  lockedIdle: "Les notes conservées sur cet appareil se sont verrouillées après un moment sans utilisation.",
   needsConnection: "Nécessite une connexion",
   pendingSignOut: "Votre session prendra fin sur le serveur quand cet appareil sera de nouveau en ligne.",
   search: "Vous êtes hors ligne : la recherche ne trouve que des mots. La recherche sémantique revient avec la connexion.",

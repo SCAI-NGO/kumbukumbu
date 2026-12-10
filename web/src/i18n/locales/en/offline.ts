@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   wiped: "The offline copy on this device was removed.",
+  lockedIdle: "The notes kept on this device locked after a while without use.",
   needsConnection: "Needs a connection",
   pendingSignOut: "Your session ends on the server when this device is back online.",
   search: "You're offline: search finds words only. Semantic search is back when you are.",

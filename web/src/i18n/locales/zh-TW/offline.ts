@@ -4,6 +4,7 @@ import type en from "../en/offline";
 
 export default {
   wiped: "已移除這台裝置上的離線副本。",
+  lockedIdle: "保存在這台裝置上的筆記閒置一段時間後已鎖定。",
   needsConnection: "需要連線",
   pendingSignOut: "這台裝置恢復連線後，你在伺服器上的工作階段就會結束。",
   search: "你目前離線：搜尋只能找字詞。恢復連線後就能再使用語意搜尋。",

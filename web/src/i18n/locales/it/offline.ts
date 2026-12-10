@@ -4,6 +4,7 @@ import type en from "../en/offline";
 
 export default {
   wiped: "La copia offline su questo dispositivo è stata rimossa.",
+  lockedIdle: "Le note conservate su questo dispositivo si sono bloccate dopo un po' di inattività.",
   needsConnection: "Serve una connessione",
   pendingSignOut: "La tua sessione sul server termina quando questo dispositivo torna online.",
   search: "Sei offline: la ricerca trova solo parole. La ricerca semantica torna appena torni online.",
