@@ -15,7 +15,7 @@ For questions and requests about your data, contact the operator named in the im
 
 **Your notes and files.** They are stored encrypted, under keys that only your password, your sessions and the keys and connections you create can open. Their content, names and paths can't be read in the database, not even by the operator. Who shares a vault with whom, and when, is stored in the clear, so that sharing works.
 
-**Your sessions.** Signing in sets one cookie, `kumbu_session`. It holds a random secret and is strictly necessary for signing in. A session ends after 30 minutes without use and after 12 hours at most; if you choose to stay signed in, after 7 days without use and after 30 days at most. For each session the server keeps when it was last used and the kind of browser and system ("Firefox on Linux"), worked out from what your browser sends and not kept beyond that, so that you can see and end your sessions in Settings.
+**Your sessions.** Signing in sets one cookie, `__Host-kumbu_session`. It holds a random secret and is strictly necessary for signing in. A session ends after 30 minutes without use and after 12 hours at most; if you choose to stay signed in, after 7 days without use and after 30 days at most. For each session the server keeps when it was last used and the kind of browser and system ("Firefox on Linux"), worked out from what your browser sends and not kept beyond that, so that you can see and end your sessions in Settings.
 
 <!-- if:publish -->
 **Published notes.** Opening the link of a published note or skill sets a cookie, `kumbu_reader` or `kumbu_skill`, that holds only the link's code and is sent only to that page.

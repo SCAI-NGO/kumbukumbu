@@ -125,6 +125,19 @@ public sealed class RememberedSessionTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task The_session_cookie_is_bound_to_this_host()
+    {
+        var api = app.PublicApi;
+        var (_, cookie) = await SignInAsync(api, await NewUserAsync(api), remember: false);
+
+        // L10-04: the browser takes a __Host- cookie only Secure, with Path=/ and without Domain.
+        Assert.StartsWith("__Host-", cookie, StringComparison.Ordinal);
+        Assert.Contains("secure", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/;", cookie, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("domain=", cookie, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task A_remembered_session_still_reads_and_writes_after_its_window_closed()
     {
         await using var api = Timed();
