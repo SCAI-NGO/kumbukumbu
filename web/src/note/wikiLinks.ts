@@ -120,22 +120,37 @@ export function remarkWikiLinks({ links }: { links: LinkView[] }) {
     };
 
     replace(tree);
-    blockEmbeds(tree);
+    blockEmbeds(tree, links, { notes: 0 });
   };
 }
 
 const isEmbed = (n: MdNode) => n.type === "wikiLink" && n.data?.hProperties?.dataEmbed !== undefined;
 
 /**
- * A paragraph of nothing but embeds (`![[plan]]` on its own line, as Obsidian writes them) becomes a block, so
- * the embedded note can show inside it; an embed within a sentence stays a link there.
+ * The most notes one view embeds (L10-17): each is a view of its own, so a note of thousands of embeds would hang the
+ * reader's tab. The rest stay links.
  */
-function blockEmbeds(node: MdNode) {
-  node.children?.forEach(blockEmbeds);
+export const MAX_EMBEDS = 50;
+
+/**
+ * A paragraph of nothing but embeds (`![[plan]]` on its own line, as Obsidian writes them) becomes a block, so
+ * the embedded note can show inside it; an embed within a sentence stays a link there. Past `MAX_EMBEDS` notes an embed
+ * stays a link too, and the paragraph of the first such one says so (`dataEmbedsCapped`).
+ */
+function blockEmbeds(node: MdNode, links: LinkView[], count: { notes: number }) {
+  node.children?.forEach((c) => blockEmbeds(c, links, count));
   if (node.type !== "paragraph" || !node.children?.some(isEmbed)) return;
   if (!node.children.every((c) => isEmbed(c) || (c.type === "text" && !c.value?.trim()) || c.type === "break")) return;
   node.data = { ...node.data, hName: "div", hProperties: { ...node.data?.hProperties, dataEmbeds: true } };
-  for (const c of node.children) if (isEmbed(c)) c.data!.hProperties!.dataEmbed = "block";
+  for (const c of node.children) {
+    if (!isEmbed(c)) continue;
+    const props = c.data!.hProperties!;
+    if (links[props.dataWikiLink as number]?.kind === "note" && ++count.notes > MAX_EMBEDS) {
+      if (count.notes === MAX_EMBEDS + 1) node.data.hProperties!.dataEmbedsCapped = MAX_EMBEDS;
+      continue;
+    }
+    props.dataEmbed = "block";
+  }
 }
 
 /**

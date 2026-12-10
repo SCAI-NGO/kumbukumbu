@@ -1027,3 +1027,31 @@ describe("a notice before a rule", () => {
     expect(screen.queryByText("Before the rule")).not.toBeInTheDocument();
   });
 });
+
+describe("many embedded notes (L10-17)", () => {
+  it("shows at most 50 embeds in a view, the rest as links, and says so once", async () => {
+    const X = "/Work/x.md";
+    fakeApi({
+      [`GET /api/notes${X}`]: () => json(200, { path: X, content: "Kale.", version: "x1", lastWriter: "ada", lastWriteAt: "2026-10-25T09:00:00Z" }),
+      [`GET /api/links${X}`]: () => json(200, []),
+    });
+    const { container } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <MarkdownView
+            source={Array.from({ length: 1000 }, () => "![[x]]").join("\n\n")}
+            links={Array.from({ length: 1000 }, (_, i) => link(2 * i + 1, "![[x]]", "note", X))}
+            tasksDisabled={false}
+            onToggleTask={vi.fn()}
+            onCreateMissing={vi.fn()}
+            path="/Work/plan.md"
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findAllByRole("region", { name: "Embedded: x" })).toHaveLength(50);
+    expect(container.querySelectorAll(".k-embed")).toHaveLength(50);
+    expect(screen.getAllByText("Only the first 50 embedded notes are shown here; the others are links.")).toHaveLength(1);
+    expect(container.querySelectorAll('a[href="/notes/Work/x.md"]').length).toBeGreaterThanOrEqual(950);
+  });
+});

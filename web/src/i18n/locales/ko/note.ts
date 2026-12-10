@@ -401,6 +401,7 @@ export default {
     loading: "불러오는 중…",
     noBlock: "이 노트에는 블록 ^{{block}}이(가) 없어요.",
     noHeading: "이 노트에는 ‘{{heading}}’ 제목이 없어요.",
+    embedsCapped: "여기에는 처음 {{n}}개의 삽입된 노트만 보여요. 나머지는 링크예요.",
     openPdf: "PDF {{name}} 열기",
     openImage: "이미지 {{name}} 열기",
     openFile: "파일 {{name}} 열기",

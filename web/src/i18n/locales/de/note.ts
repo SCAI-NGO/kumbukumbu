@@ -405,6 +405,7 @@ export default {
     loading: "Wird geladen …",
     noBlock: "Diese Notiz hat keinen Block ^{{block}}.",
     noHeading: "Diese Notiz hat keine Überschrift „{{heading}}“.",
+    embedsCapped: "Nur die ersten {{n}} eingebetteten Notizen werden hier gezeigt, die übrigen sind Links.",
     openPdf: "PDF {{name}} öffnen",
     openImage: "Bild {{name}} öffnen",
     openFile: "Datei {{name}} öffnen",
