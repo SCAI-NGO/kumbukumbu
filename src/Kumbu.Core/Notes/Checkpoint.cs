@@ -30,6 +30,10 @@ public sealed partial record Checkpoint(
     /// <summary>The attachments it holds, by path; none in checkpoints made before attachments existed.</summary>
     public IReadOnlyList<CheckpointAttachment> Attachments { get; init; } = [];
 
+    /// <summary>The paths of files it holds that are hidden from the caller (ADR 0148, 0153), left out of
+    /// <see cref="Notes"/> and <see cref="Attachments"/>: a restore leaves what is at them now alone.</summary>
+    public IReadOnlySet<VaultPath> Withheld { get; init; } = new HashSet<VaultPath>();
+
     /// <summary>The reference sealed beside <see cref="CreatedBy"/>.</summary>
     public WriterRef? Ref { get; init; }
 

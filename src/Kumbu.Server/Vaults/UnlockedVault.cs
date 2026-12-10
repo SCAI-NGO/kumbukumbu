@@ -576,13 +576,17 @@ public sealed class UnlockedVault
     /// <summary>A keyed hash of a note's content. Checkpoints store each content once per vault under it.</summary>
     public byte[] TextId(string content) => VaultCrypto.Mac(_textKey, content);
 
-    public byte[] SealCheckpoint(ObjectId docId, Checkpoint checkpoint, IReadOnlyDictionary<VaultPath, byte[]> textIds) =>
+    /// <summary><paramref name="marks"/>: the Not for AI marks of its notes and attachments when it is made, sealed beside
+    /// each, so that a file hidden then stays hidden in it after a move, a removal or a cleared mark (ADR 0153).</summary>
+    public byte[] SealCheckpoint(ObjectId docId, Checkpoint checkpoint, IReadOnlyDictionary<VaultPath, byte[]> textIds, IReadOnlyDictionary<VaultPath, Protection> marks) =>
         Seal($"checkpoint:{Id}:{docId}", new CheckpointPayload(
             checkpoint.Name, checkpoint.Path.Value, checkpoint.Folder, checkpoint.CreatedBy, checkpoint.CreatedAt,
-            [.. checkpoint.Notes.Select(n => new CheckpointNotePayload(n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path])))],
+            [.. checkpoint.Notes.Select(n => new CheckpointNotePayload(
+                n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path]), Payload.NotForAi(marks.GetValueOrDefault(n.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(n.Path))))],
             checkpoint.Attachments.Count == 0
                 ? null
-                : [.. checkpoint.Attachments.Select(a => new CheckpointAttachmentPayload(a.Path.Value, AttachmentStatePayload.From(a.State)))],
+                : [.. checkpoint.Attachments.Select(a => new CheckpointAttachmentPayload(
+                    a.Path.Value, AttachmentStatePayload.From(a.State), Payload.NotForAi(marks.GetValueOrDefault(a.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(a.Path))))],
             WriterRefPayload.VersionOf(checkpoint.Ref), WriterRefPayload.From(checkpoint.Ref)));
 
     /// <summary>Opens a checkpoint and checks its name against the document's name id, as for notes and paths.</summary>
@@ -601,7 +605,11 @@ public sealed class UnlockedVault
             Attachments = [.. (p.Attachments ?? []).Select(a => new CheckpointAttachment(Payload.Path(a.Path), a.State.ToState()))],
             Ref = WriterRefPayload.Read(p.V, p.Ref),
         };
-        return new StoredCheckpoint(doc.Id, checkpoint, p.Notes.ToDictionary(n => Payload.Path(n.Path), n => Convert.FromBase64String(n.TextId)));
+        var marks = p.Notes.Select(n => (n.Path, Mark: Payload.Protection(null, null, n.NotForAi, n.NotForAiBy)))
+            .Concat((p.Attachments ?? []).Select(a => (a.Path, Mark: Payload.Protection(null, null, a.NotForAi, a.NotForAiBy))))
+            .Where(m => m.Mark is not null)
+            .ToDictionary(m => Payload.Path(m.Path), m => m.Mark!);
+        return new StoredCheckpoint(doc.Id, checkpoint, p.Notes.ToDictionary(n => Payload.Path(n.Path), n => Convert.FromBase64String(n.TextId)), marks);
     }
 
     /// <summary>The pid of the vault's one publishing record (<see cref="PublishingRecord"/>), for the unique index.</summary>
@@ -1153,9 +1161,18 @@ internal sealed record AttachmentTrashPayload(
     [property: JsonPropertyName("v"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? V = null,
     [property: JsonPropertyName("ref"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WriterRefPayload? Ref = null);
 
-internal sealed record CheckpointNotePayload(string Path, string Version, string TextId);
+/// <remarks>nfai and nfaiBy: the Not for AI marks when the checkpoint was made (ADR 0153); missing in checkpoints made
+/// before they were sealed, and for none.</remarks>
+internal sealed record CheckpointNotePayload(
+    string Path, string Version, string TextId,
+    [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null);
 
-internal sealed record CheckpointAttachmentPayload(string Path, AttachmentStatePayload State);
+/// <remarks>The marks as in <see cref="CheckpointNotePayload"/>.</remarks>
+internal sealed record CheckpointAttachmentPayload(
+    string Path, AttachmentStatePayload State,
+    [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null);
 
 /// <remarks>Attachments is missing in checkpoints made before attachments existed, and omitted when there are none.</remarks>
 internal sealed record CheckpointPayload(
@@ -1166,9 +1183,9 @@ internal sealed record CheckpointPayload(
 
 internal sealed record TextPayload(string Content);
 
-/// <summary>A checkpoint as the working set holds it: its document and where each note's content is (its attachments
-/// name their blobs themselves).</summary>
-public sealed record StoredCheckpoint(ObjectId Id, Checkpoint Checkpoint, IReadOnlyDictionary<VaultPath, byte[]> TextIds);
+/// <summary>A checkpoint as the working set holds it: its document, where each note's content is (its attachments
+/// name their blobs themselves), and the Not for AI marks of its files when it was made, by path (ADR 0153).</summary>
+public sealed record StoredCheckpoint(ObjectId Id, Checkpoint Checkpoint, IReadOnlyDictionary<VaultPath, byte[]> TextIds, IReadOnlyDictionary<VaultPath, Protection> Marks);
 
 internal static class Payload
 {
