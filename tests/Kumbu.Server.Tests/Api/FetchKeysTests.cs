@@ -161,6 +161,51 @@ public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_key_planted_after_her_switch_gets_no_slot_but_the_apps_own_key_does()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var (key, id) = await NewKeyAsync(user, mayFetch: false);
+        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Unset(k => k.FetchPin), cancellationToken: Ct);
+        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/keys/{id}/fetch", new { mayFetch = true })) Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
+
+        // Between her switch and the app's next fetch, someone who writes the database records a key of his.
+        var planted = FetchKeys.NewPrivate();
+        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, FetchKeys.PublicOf(planted)), cancellationToken: Ct);
+        await OpenSettingsAsync(user);
+        Assert.False(Opens((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot, planted, user.User.Id, "key", id));
+
+        Assert.Equal(Locked, (await user.ShAsync(Fetch, key)).Text);
+        await OpenSettingsAsync(user);
+        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_older_copy_of_the_previews_sites_put_back_makes_no_planted_key_trusted()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var (_, id) = await NewKeyAsync(user, mayFetch: true);
+        var planted = FetchKeys.NewPrivate();
+        Site[] preview = [new("s1", ["localhost"], [], null, DateTime.UnixEpoch, [])];
+        await Users(user).UpdateOneAsync(
+            u => u.Id == user.User.Id,
+            Builders<UserDocument>.Update
+                .Set(u => u.PreviewFetchSites, VaultCrypto.Seal(CurlKey.Derive(Convert.FromBase64String(_curlKey), user.User.Id), JsonSerializer.SerializeToUtf8Bytes(preview), $"fetch-sites:{user.User.Id}"))
+                .Unset(u => u.FetchSitesSealed),
+            cancellationToken: Ct);
+        await Keys(user).UpdateOneAsync(
+            k => k.Id == id,
+            Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, FetchKeys.PublicOf(planted)).Unset(k => k.FetchSlot).Unset(k => k.FetchPin),
+            cancellationToken: Ct);
+
+        using (var session = await user.GetAsync("/api/session")) Assert.Equal(HttpStatusCode.OK, session.StatusCode);
+
+        Assert.Null((await Users(user).Find(u => u.Id == user.User.Id).FirstAsync(Ct)).PreviewFetchSites);
+        Assert.False(Opens((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot, planted, user.User.Id, "key", id));
+    }
+
+    [Fact]
     public async Task Removing_her_fetch_key_makes_no_planted_key_trusted()
     {
         var user = await RestClient.NewAsync(Api());

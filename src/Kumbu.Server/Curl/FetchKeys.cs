@@ -21,7 +21,7 @@ namespace Kumbu.Server.Curl;
 /// a connection's private key is carried in its token records (<see cref="OAuthTokens"/>). So her sessions open it with the
 /// user key and each app with its own credential, and nothing the server keeps on its own opens it.
 /// </summary>
-public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<KumbuOptions> options, ILogger<FetchKeys> log)
+public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlKey, IOptions<KumbuOptions> options, ILogger<FetchKeys> log)
 {
     private const string Label = "kumbu/v1/fetch-key";
     private const string SlotInfo = "kumbu/v1/fetch-slot";
@@ -91,17 +91,18 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
         {
             case ApiKeyCredential { Device: false } key:
             {
-                var doc = await Keys.Find(k => k.Id == key.KeyId && k.User == user.Id && k.RevokedAt == null).Project(k => new { k.FetchPublicKey, k.FetchSlot, k.FetchPin }).FirstOrDefaultAsync(ct);
+                var doc = await Keys.Find(k => k.Id == key.KeyId && k.User == user.Id && k.RevokedAt == null).Project(k => new { k.FetchPublicKey, k.FetchSlot, k.FetchPin, k.FetchShown }).FirstOrDefaultAsync(ct);
                 if (doc is null) return null;
                 using var pair = ApiKeyPair(key.KeyId, key.Secret);
                 var opened = OpenSlot(pair, doc.FetchSlot, user.Id, KeyKind, key.KeyId);
                 var publicKey = pair.PublicKey;
                 var moveSlot = opened is not null && MemberSlotCrypto.AlgorithmOf(doc.FetchSlot) == MemberSlotCrypto.P256;
+                var shown = Shown(user.Id, KeyKind, key.KeyId, publicKey);
                 if (moveSlot || doc.FetchPublicKey is null || !doc.FetchPublicKey.AsSpan().SequenceEqual(publicKey)
-                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, KeyKind, key.KeyId, publicKey)))
+                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, KeyKind, key.KeyId, publicKey)) || !SameTag(doc.FetchShown, shown))
                 {
                     var f = Builders<ApiKeyDocument>.Filter;
-                    var update = Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, publicKey);
+                    var update = Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, publicKey).Set(k => k.FetchShown, shown);
                     if (moveSlot) update = update.Set(k => k.FetchSlot, Wrap(publicKey, opened!, user.Id, KeyKind, key.KeyId));
                     if (opened is not null) update = update.Set(k => k.FetchPin, Pin(opened, user.Id, KeyKind, key.KeyId, publicKey));
                     await Keys.UpdateOneAsync(
@@ -118,16 +119,17 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
                 var sealedPrivate = await Tokens.Find(t => t.Id == connection.TokenId).Project(t => t.FetchPrivate).FirstOrDefaultAsync(ct);
                 if (OpenPrivate(connection.TokenId, connection.Secret, sealedPrivate) is not { } fetchPrivate) return null;
                 var doc = await ConnectionDocs.Find(c => c.Id == connection.ConnectionId && c.User == user.Id && c.RevokedAt == null)
-                    .Project(c => new { c.FetchPublicKey, c.FetchSlot, c.FetchPin }).FirstOrDefaultAsync(ct);
+                    .Project(c => new { c.FetchPublicKey, c.FetchSlot, c.FetchPin, c.FetchShown }).FirstOrDefaultAsync(ct);
                 if (doc is null) return null;
                 using var pair = PairOf(fetchPrivate);
                 var opened = OpenSlot(pair, doc.FetchSlot, user.Id, ConnectionKind, connection.ConnectionId);
                 var publicKey = pair.PublicKey;
+                var shown = Shown(user.Id, ConnectionKind, connection.ConnectionId, publicKey);
                 if (doc.FetchPublicKey is null || !doc.FetchPublicKey.AsSpan().SequenceEqual(publicKey)
-                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, ConnectionKind, connection.ConnectionId, publicKey)))
+                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, ConnectionKind, connection.ConnectionId, publicKey)) || !SameTag(doc.FetchShown, shown))
                 {
                     var f = Builders<ConnectionDocument>.Filter;
-                    var update = Builders<ConnectionDocument>.Update.Set(c => c.FetchPublicKey, publicKey);
+                    var update = Builders<ConnectionDocument>.Update.Set(c => c.FetchPublicKey, publicKey).Set(c => c.FetchShown, shown);
                     if (opened is not null) update = update.Set(c => c.FetchPin, Pin(opened, user.Id, ConnectionKind, connection.ConnectionId, publicKey));
                     await ConnectionDocs.UpdateOneAsync(
                         f.Eq(c => c.Id, connection.ConnectionId) & f.Eq(c => c.FetchPublicKey, doc.FetchPublicKey) & f.Eq(c => c.FetchSlot, doc.FetchSlot),
@@ -156,20 +158,23 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
         try
         {
             var key = await OpenAsync(userId, userKey, ct);
+            var hadKey = key is not null;
             var preview = await Users.Find(u => u.Id == userId && u.PreviewFetchSites != null && u.FetchSitesSealed == null).AnyAsync(ct);
             if (preview && await sites.MoveAsync(userId, key ??= await EnsureAsync(userId, userKey, ct), ct))
             {
                 log.LogInformation("The fetch sites of user {UserId} moved under her fetch key", userId);
-                await PinRecordedAsync(userId, key, ct);
+                // Only for the move from 0.8.0, which comes before any fetch key: a preview copy put back later (a rollback)
+                // trusts nothing.
+                if (!hadKey) await PinRecordedAsync(userId, key, ct);
             }
 
             if (key is null) return null;
 
             var keys = await Keys.Find(k => k.User == userId && k.RevokedAt == null && k.MayFetch && k.FetchPublicKey != null && k.FetchSlot == null)
-                .Project(k => new { k.Id, k.FetchPublicKey, k.FetchPin }).ToListAsync(ct);
+                .Project(k => new { k.Id, k.FetchPublicKey, k.FetchPin, k.FetchShown }).ToListAsync(ct);
             foreach (var k in keys)
             {
-                if (SlotFor(key, userId, KeyKind, k.Id, k.FetchPublicKey!, k.FetchPin) is not { } wrapped)
+                if (SlotFor(key, userId, KeyKind, k.Id, k.FetchPublicKey!, k.FetchPin, k.FetchShown) is not { } wrapped)
                 {
                     Unvouched(userId, KeyKind, k.Id);
                     continue;
@@ -182,10 +187,10 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
             }
 
             var connections = await ConnectionDocs.Find(c => c.User == userId && c.RevokedAt == null && c.MayFetch && c.FetchPublicKey != null && c.FetchSlot == null)
-                .Project(c => new { c.Id, c.FetchPublicKey, c.FetchPin }).ToListAsync(ct);
+                .Project(c => new { c.Id, c.FetchPublicKey, c.FetchPin, c.FetchShown }).ToListAsync(ct);
             foreach (var c in connections)
             {
-                if (SlotFor(key, userId, ConnectionKind, c.Id, c.FetchPublicKey!, c.FetchPin) is not { } wrapped)
+                if (SlotFor(key, userId, ConnectionKind, c.Id, c.FetchPublicKey!, c.FetchPin, c.FetchShown) is not { } wrapped)
                 {
                     Unvouched(userId, ConnectionKind, c.Id);
                     continue;
@@ -276,14 +281,16 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
         var key = VaultCrypto.Derive(fetchKey, PinLabel, Encoding.UTF8.GetBytes(userId));
         try
         {
-            byte[] message = [.. Encoding.UTF8.GetBytes(SlotContext(userId, kind, id)), 0, .. publicKey];
-            return HMACSHA256.HashData(key, message);
+            return HMACSHA256.HashData(key, Message(userId, kind, id, publicKey));
         }
         finally
         {
             CryptographicOperations.ZeroMemory(key);
         }
     }
+
+    private static byte[] Message(string userId, string kind, string id, ReadOnlySpan<byte> publicKey) =>
+        [.. Encoding.UTF8.GetBytes(SlotContext(userId, kind, id)), 0, .. publicKey];
 
     private static bool Vouches(byte[]? pin, byte[] fetchKey, string userId, string kind, string id, ReadOnlySpan<byte> publicKey) =>
         pin is not null && CryptographicOperations.FixedTimeEquals(pin, Pin(fetchKey, userId, kind, id, publicKey));
@@ -293,14 +300,32 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
     /// since at the app's own fetch or refresh, with no slot to open) gets a hybrid slot, which needs that P-256 private key
     /// as well; so does the first key of an app pinned without one, which is pinned from then on. A P-256 key gets a P-256
     /// slot only where that key itself was pinned, never as the first bytes of a pinned hybrid key.</summary>
-    private static (byte[] Slot, byte[] Pin)? SlotFor(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin)
+    private (byte[] Slot, byte[] Pin)? SlotFor(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin, byte[]? shown)
     {
         if (pin is null) return null;
         if (Vouched(fetchKey, userId, kind, id, publicKey, pin)) return (Wrap(publicKey, fetchKey, userId, kind, id), pin);
         return publicKey.Length == MemberSlotCrypto.HybridPublicKeySize && Vouches(pin, fetchKey, userId, kind, id, [])
+            && SameTag(shown, Shown(userId, kind, id, publicKey))
             ? (Wrap(publicKey, fetchKey, userId, kind, id), Pin(fetchKey, userId, kind, id, publicKey))
             : null;
     }
+
+    /// <summary>The tag of a public key an app showed itself (ADR 0155): a MAC under a key derived from the curl key, which
+    /// isn't in the database, so a key written there alone carries none that verifies.</summary>
+    private byte[] Shown(string userId, string kind, string id, byte[] publicKey)
+    {
+        var key = curlKey.ForShownKeys(userId);
+        try
+        {
+            return HMACSHA256.HashData(key, Message(userId, kind, id, publicKey));
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(key);
+        }
+    }
+
+    private static bool SameTag(byte[]? stored, byte[] expected) => stored is not null && CryptographicOperations.FixedTimeEquals(stored, expected);
 
     /// <summary>Whether <paramref name="pin"/> vouches for <paramref name="publicKey"/> itself, or for the P-256 half of a hybrid key.</summary>
     private static bool Vouched(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin) =>

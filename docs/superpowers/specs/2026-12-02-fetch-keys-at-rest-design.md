@@ -35,6 +35,7 @@ Out: the fetch log entries without a vault and the source confirmations stay und
 | `api_keys` | `fetchPublicKey` | in the clear: the public half of `HKDF(API key, "kumbu/v1/api-key-fetch", key id)` read as a P-256 scalar |
 | `api_keys`, `connections` | `fetchSlot` | the fetch key, wrapped to `fetchPublicKey` (DHKEM P-256, info `kumbu/v1/fetch-slot`), AAD `fetch-slot:{userId}:{key or connection}:{id}` |
 | `api_keys`, `connections` | `fetchPin` | HMAC-SHA256 under `HKDF(fetch key, "kumbu/v1/fetch-pin", user id)` over the slot's AAD, a zero byte and `fetchPublicKey` (ADR 0155) |
+| `api_keys`, `connections` | `fetchShown` | HMAC-SHA256 under `HKDF(curl key, "kumbu/v1/fetch-shown", user id)` over the same message, written when the app records its key itself (ADR 0155) |
 | `connections` | `fetchPublicKey` | in the clear: the public key of the connection's current token family |
 | `oauth_tokens` | `fetchPrivate` | `HKDF(token, "kumbu/v1/oauth-fetch", token id)`, AAD `oauth-fetch:{tokenId}` |
 
@@ -52,7 +53,7 @@ The curl key stays: it seals the fetch log entries without a vault and the sourc
 ## 5. What remains, said honestly
 
 - The operator of the **running** server still sees a key whenever it is used, as for every credential (security architecture §2): the server sends it.
-- Whoever can **write** the database can still switch on "May fetch" or "any public site", which only reach hosts without her keys. A public key he records on her app gets no slot, as no pin of her fetch key vouches for it (ADR 0155), except where the pins trust on first use: keys recorded before her preview's sites move, and a key recorded on an app between her "May fetch: on" for it (or that move) and the next settling.
+- Whoever can **write** the database can still switch on "May fetch" or "any public site", which only reach hosts without her keys. A public key he records on her app gets no slot, as no pin of her fetch key vouches for it (ADR 0155), except where the pins trust on first use: keys recorded before her preview's sites move; and, with the curl key as well, a key he tags himself for an app she switched on again.
 - A person's sites that never moved over (she never came back) stay readable to whoever holds the database and the curl key, as in 0.8.0.
 
 ## 6. Tests (written first)
