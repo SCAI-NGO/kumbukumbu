@@ -454,6 +454,7 @@ export default {
   inlineImage: {
     loading: "Cargando…",
     broken: "Esta imagen no se puede mostrar. Ábrela para volver a intentarlo.",
+    tooComplex: "Este dibujo es demasiado complejo para mostrarlo aquí.",
   },
   code: {
     copy: "Copiar código",
