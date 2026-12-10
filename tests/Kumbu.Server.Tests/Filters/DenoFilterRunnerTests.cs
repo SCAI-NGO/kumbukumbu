@@ -142,6 +142,27 @@ public class DenoFilterRunnerTests
     }
 
     [Fact]
+    public async Task One_allocation_past_the_limit_is_refused_by_V8_before_the_watch_could_see_it()
+    {
+        // L10-09: Wasm memory is capped at the run's limit, so a single 1.5 GB block never comes to be: Python is told
+        // so, rather than the process being caught by the watch after the fact.
+        var result = await Run(Runner(Options(memoryMb: 400)), "x = bytearray(1536 * 1024**2)\nprint('allocated')\n");
+
+        Assert.Equal(FilterOutcome.Failed, result.Outcome);
+        Assert.Equal("MemoryError", result.Error?.Type);
+    }
+
+    [Fact]
+    public async Task A_filter_writing_much_to_stderr_still_ends_with_its_error()
+    {
+        // stderr is drained past what is kept, so the filter never blocks on a full pipe.
+        var result = await Run(Runner(Options(seconds: 30)), "import sys\nfor _ in range(20_000):\n    print('x' * 100, file=sys.stderr)\nraise ValueError('done')\n");
+
+        Assert.Equal(FilterOutcome.Failed, result.Outcome);
+        Assert.NotEqual("stopped after 30 s, the limit for a run", result.Reason);
+    }
+
+    [Fact]
     public async Task A_person_runs_one_filter_at_a_time()
     {
         var options = Options();
