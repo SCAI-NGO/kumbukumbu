@@ -13,8 +13,8 @@ namespace Kumbu.Server.Api;
 
 /// <summary>A node of the graph. <c>path</c> is null for a link that leads to no note (<c>kind</c> <c>ghost</c>, <c>title</c>
 /// what the link wrote); <c>kind</c> is <c>note</c>, <c>day</c>, <c>attachment</c> or <c>ghost</c>; <c>when</c> and <c>until</c> as
-/// the note wrote them. <c>in</c> and <c>out</c>: its links in the whole vault, whatever the filter hides. <c>depth</c>: in a
-/// local graph, the links from the note asked for.</summary>
+/// the note wrote them. <c>in</c> and <c>out</c>: its links in the whole vault, whatever the filter hides, but for those to and
+/// from files hidden from the caller (ADR 0148). <c>depth</c>: in a local graph, the links from the note asked for.</summary>
 public sealed record GraphNodeView(
     string? Path, string Title, string Kind, IReadOnlyList<string> Tags,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? When,
@@ -86,7 +86,12 @@ public static class GraphApi
 
         var filter = Filter(path, tag, days, attachments, ghosts, archive, scope: null);
         var graphs = new List<LinkGraph>();
-        foreach (var name in names) graphs.Add(await store.GraphAsync(VaultPath.Root.Child(name), ct));
+        var hidden = new List<IReadOnlySet<VaultPath>>();
+        foreach (var name in names)
+        {
+            graphs.Add(await store.GraphAsync(VaultPath.Root.Child(name), ct));
+            hidden.Add(await store.HiddenAsync(VaultPath.Root.Child(name), ct));
+        }
 
         var etag = ETag(graphs);
         http.Response.Headers.ETag = etag;
@@ -94,14 +99,14 @@ public static class GraphApi
 
         var nodes = new List<GraphNodeView>();
         var edges = new List<int[]>();
-        foreach (var g in graphs)
+        foreach (var (g, h) in graphs.Zip(hidden))
         {
-            var selection = GraphQueries.Global(g, filter);
+            var selection = GraphQueries.Global(g, filter with { Hidden = h });
             var shown = new Dictionary<int, int>();
             foreach (var n in selection.Nodes)
             {
                 shown[n] = nodes.Count;
-                nodes.Add(View(g, n));
+                nodes.Add(View(g, n, h));
             }
 
             foreach (var e in selection.Edges) edges.Add(Edge(g.Edges[e], shown));
@@ -116,7 +121,7 @@ public static class GraphApi
         string? path, int? depth, string? dir, int? cap, string[]? tag, bool? days, bool? attachments, bool? ghosts, bool? archive,
         HttpContext http, INoteStore store, CancellationToken ct)
     {
-        var (g, query) = await LocalQueryAsync(path, depth, dir, cap, tag, days, attachments, ghosts, archive, store, ct);
+        var (g, hidden, query) = await LocalQueryAsync(path, depth, dir, cap, tag, days, attachments, ghosts, archive, store, ct);
         var etag = ETag([g]);
         http.Response.Headers.ETag = etag;
         if (EntityTags.NoneMatchNames(http.Request, new(etag))) return TypedResults.StatusCode(StatusCodes.Status304NotModified);
@@ -127,7 +132,7 @@ public static class GraphApi
         foreach (var (node, level) in local.Nodes)
         {
             shown[node] = nodes.Count;
-            nodes.Add(View(g, node, level));
+            nodes.Add(View(g, node, hidden, level));
         }
 
         return TypedResults.Ok(new LocalGraphView(
@@ -142,7 +147,7 @@ public static class GraphApi
         string? path, int? depth, string? dir, int? cap, string[]? tag, bool? days, bool? attachments, bool? ghosts, bool? archive,
         INoteStore store, ISearchIndex index, TimeProvider time, HeavyCallGate gate, RequestCaller caller, CancellationToken ct)
     {
-        var (g, query) = await LocalQueryAsync(path, depth, dir, cap, tag, days, attachments, ghosts, archive, store, ct);
+        var (g, _, query) = await LocalQueryAsync(path, depth, dir, cap, tag, days, attachments, ghosts, archive, store, ct);
         var local = query();
         var pairs = new List<(VaultPath A, VaultPath B)>();
         var seen = new HashSet<(int, int)>();
@@ -169,7 +174,7 @@ public static class GraphApi
 
     /// <summary>The local graph's parameters checked, its vault's graph, and the walk, for <see cref="LocalAsync"/> and
     /// <see cref="SimilarityAsync"/>, so the two always walk alike.</summary>
-    private static async Task<(LinkGraph Graph, Func<LocalGraph> Query)> LocalQueryAsync(
+    private static async Task<(LinkGraph Graph, IReadOnlySet<VaultPath> Hidden, Func<LocalGraph> Query)> LocalQueryAsync(
         string? path, int? depth, string? dir, int? cap, string[]? tag, bool? days, bool? attachments, bool? ghosts, bool? archive,
         INoteStore store, CancellationToken ct)
     {
@@ -179,23 +184,22 @@ public static class GraphApi
         if (d is < 1 or > 3) throw ApiErrors.BadRequest("depth is 1 to 3.");
         if (c is < 1 or > 100) throw ApiErrors.BadRequest("cap is 1 to 100.");
         var direction = Direction(dir);
+        var (g, hidden) = await GraphOfAsync(store, note, ct);
         // No path filter: `path` names the note, and the walk is its neighbourhood anyway.
-        var filter = Filter(null, tag, days, attachments, ghosts, archive, scope: note);
-
-        var g = await GraphOfAsync(store, note, ct);
-        if (g.IndexOf(note) is null) throw await NotInGraphAsync(store, note, ct);
-        return (g, () => GraphQueries.Local(g, note, d, direction, c, filter));
+        var filter = Filter(null, tag, days, attachments, ghosts, archive, scope: note) with { Hidden = hidden };
+        if (g.IndexOf(note) is null || hidden.Contains(note)) throw await NotInGraphAsync(store, note, ct);
+        return (g, hidden, () => GraphQueries.Local(g, note, d, direction, c, filter));
     }
 
     private static async Task<Ok<GraphNodeDetailView>> NodeAsync(string? path, INoteStore store, CancellationToken ct)
     {
         var target = Target(path);
-        var g = await GraphOfAsync(store, target, ct);
-        if (g.IndexOf(target) is not { } index) throw await NotInGraphAsync(store, target, ct);
+        var (g, hidden) = await GraphOfAsync(store, target, ct);
+        if (g.IndexOf(target) is not { } index || hidden.Contains(target)) throw await NotInGraphAsync(store, target, ct);
 
         var note = target.IsNote ? await store.GetAsync(target, ct) : null;
         var detail = GraphQueries.Node(g, index, note);
-        return TypedResults.Ok(new GraphNodeDetailView(View(g, index), detail.Changed, detail.Created, detail.CreatedAtLeast, detail.FirstParagraph));
+        return TypedResults.Ok(new GraphNodeDetailView(View(g, index, hidden), detail.Changed, detail.Created, detail.CreatedAtLeast, detail.FirstParagraph));
     }
 
     /// <summary><c>from</c> and <c>to</c>: two notes of one vault; <c>dir</c> <c>out</c> follows links as written, <c>in</c> against them,
@@ -207,13 +211,13 @@ public static class GraphApi
         var start = Target(from, "from", PathKind.Note);
         var end = Target(to, "to", PathKind.Note);
         var direction = Direction(dir);
-        var filter = Filter(null, tag, days, attachments, ghosts, archive, scope: start);
         if (start.Segments[0] != end.Segments[0]) throw ApiErrors.BadRequest("from and to are in different vaults, and links never cross vaults.");
 
-        var g = await GraphOfAsync(store, start, ct);
+        var (g, hidden) = await GraphOfAsync(store, start, ct);
+        var filter = Filter(null, tag, days, attachments, ghosts, archive, scope: start) with { Hidden = hidden };
         foreach (var note in new[] { start, end })
         {
-            if (g.IndexOf(note) is { } i && g.Nodes[i].Kind is NodeKind.Note or NodeKind.Day) continue;
+            if (g.IndexOf(note) is { } i && g.Nodes[i].Kind is NodeKind.Note or NodeKind.Day && !hidden.Contains(note)) continue;
             throw await NotInGraphAsync(store, note, ct);
         }
 
@@ -225,7 +229,7 @@ public static class GraphApi
             if (!shown.TryGetValue(node, out var at))
             {
                 at = shown[node] = nodes.Count;
-                nodes.Add(View(g, node));
+                nodes.Add(View(g, node, hidden));
             }
 
             return at;
@@ -269,12 +273,14 @@ public static class GraphApi
 
     private static int[] Edge(GraphEdge edge, Dictionary<int, int> shown) => [shown[edge.From], shown[edge.To], (int)edge.Flags];
 
-    private static GraphNodeView View(LinkGraph g, int index, int? depth = null)
+    /// <summary>A node, its links counted without those to and from files hidden from the caller (<paramref name="hidden"/>, ADR 0148).</summary>
+    private static GraphNodeView View(LinkGraph g, int index, IReadOnlySet<VaultPath> hidden, int? depth = null)
     {
         var node = g.Nodes[index];
+        bool Shown(int other) => g.Nodes[other].Path is not { } p || !hidden.Contains(p);
         return new GraphNodeView(
             node.Path?.Value, node.Title, node.Kind.ToString().ToLowerInvariant(), node.Tags, node.When?.Write(), node.Until?.Write(),
-            node.Archived, g.InEdges(index).Count, g.OutEdges(index).Count, depth);
+            node.Archived, g.InEdges(index).Count(e => Shown(g.Edges[e].From)), g.OutEdges(index).Count(e => Shown(g.Edges[e].To)), depth);
     }
 
     private static GraphDirection Direction(string? dir) => dir switch
@@ -309,11 +315,12 @@ public static class GraphApi
         return new GraphFilter(under, tags ?? [], days ?? true, attachments ?? true, ghosts ?? true, archive == true || inArchive);
     }
 
-    private static async Task<LinkGraph> GraphOfAsync(INoteStore store, VaultPath path, CancellationToken ct)
+    /// <summary>The graph of the vault of <paramref name="path"/>, and the files in it hidden from the caller (ADR 0148).</summary>
+    private static async Task<(LinkGraph Graph, IReadOnlySet<VaultPath> Hidden)> GraphOfAsync(INoteStore store, VaultPath path, CancellationToken ct)
     {
         var vault = VaultPath.Root.Child(path.Segments[0]);
         await NoteApi.RequireVaultAsync(store, vault, ct);
-        return await store.GraphAsync(vault, ct);
+        return (await store.GraphAsync(vault, ct), await store.HiddenAsync(vault, ct));
     }
 
     // An attachment no note links to is no node; everything else missing is the usual 404.

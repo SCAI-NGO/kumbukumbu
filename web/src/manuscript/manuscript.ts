@@ -61,13 +61,16 @@ export function compileNoteOf(folder: TreeFolder, contents: ReadonlyMap<string, 
 /**
  * The chapters a compile list names, in its order, each looked up inside `folder` only: with a `/` as a path relative
  * to it, else as the note of that name, the shallowest first, then the first in the tree's order. A wiki link's
- * `[[…]]`, its `|alias` and `#heading` are dropped. What finds no note is named in `missing`, as written.
+ * `[[…]]`, its `|alias` and `#heading` are dropped. What finds no note is named in `missing`, as written. A list may name
+ * a note any number of times, so it stops at `MOST_NOTES` chapters or as many missing (L10-18); `left` counts the items
+ * not looked at.
  */
-export function resolveCompile(list: readonly string[], folder: TreeFolder): { chapters: Chapter[]; missing: string[] } {
+export function resolveCompile(list: readonly string[], folder: TreeFolder): { chapters: Chapter[]; missing: string[]; left: number } {
   const below = walk(folder);
   const chapters: Chapter[] = [];
   const missing: string[] = [];
-  for (const item of list) {
+  for (const [i, item] of list.entries()) {
+    if (chapters.length === MOST_NOTES || missing.length === MOST_NOTES) return { chapters, missing, left: list.length - i };
     const name = item.trim().replace(/^\[\[(.*)\]\]$/, "$1").split(/[|#]/)[0].trim();
     let found: TreeNote | undefined;
     if (name.includes("/")) {
@@ -81,7 +84,7 @@ export function resolveCompile(list: readonly string[], folder: TreeFolder): { c
     if (found) chapters.push({ kind: "chapter", title: titleOfName(found.name), path: found.path, depth: 0 });
     else missing.push(item);
   }
-  return { chapters, missing };
+  return { chapters, missing, left: 0 };
 }
 
 const parser = unified().use(remarkParse);

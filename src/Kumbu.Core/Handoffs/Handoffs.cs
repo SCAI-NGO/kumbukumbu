@@ -65,9 +65,43 @@ public static class HandoffReader
         var lines = Lines.Split(note.Content);
         var byLine = Authorship.Of(note).ByLine();
         var vault = note.Path.Segments[0];
-        return new Handoff(note.Path, task, done, reply,
-            await WriterAsync(vault, lines, byLine, HandoffKeys.Task, labels, ct),
+        var requestedBy = await WriterAsync(vault, lines, byLine, HandoffKeys.Task, labels, ct);
+        if (requestedBy is { Own: true } && !await AllOwnAsync(vault, note, lines, byLine, labels, ct)) requestedBy = requestedBy with { Own = false };
+        return new Handoff(note.Path, task, done, reply, requestedBy,
             done is null ? null : await WriterAsync(vault, lines, byLine, HandoffKeys.Done, labels, ct));
+    }
+
+    /// <summary>
+    /// Whether the task is the caller's own (S10-05): every writer of its lines is her own user, and no other user set or
+    /// changed the task in a version the history still keeps. A changed line goes to whoever changed it, so the owner's
+    /// move or <c>replace</c> that rewrites a link in a member's task would otherwise make it hers; as for skills, any
+    /// other writer counts, not only the newest. A version that has aged out of the history is no longer asked.
+    /// </summary>
+    private static async Task<bool> AllOwnAsync(
+        string vault, StoredNote note, IReadOnlyList<string> lines, IReadOnlyList<Authorship.Write?> byLine, IWriterLabels labels, CancellationToken ct)
+    {
+        if (KeyLines(lines, HandoffKeys.Task) is not var (start, end)) return false;
+        for (var i = start; i < end; i++)
+        {
+            if (byLine[i] is not { } write || !await labels.IsOwnAsync(vault, write.Ref, ct)) return false;
+        }
+
+        // Oldest first: a state by another user whose task differs from the state before it set or changed the task.
+        string? before = null;
+        foreach (var state in note.History.Reverse())
+        {
+            var task = TaskOf(state.Content);
+            if (task is not null && task != before && !await labels.IsOwnAsync(vault, state.Ref, ct)) return false;
+            before = task;
+        }
+
+        return true;
+    }
+
+    private static string? TaskOf(string content)
+    {
+        var read = Frontmatter.Read(content);
+        return read.Problem is null ? HandoffKeys.Read(read.Values)?.Task : null;
     }
 
     /// <summary>The hand-offs of <paramref name="vault"/> (null: every vault the caller reads), the open ones only unless
@@ -99,19 +133,28 @@ public static class HandoffReader
     private static async Task<HandoffWriter?> WriterAsync(
         string vault, IReadOnlyList<string> lines, IReadOnlyList<Authorship.Write?> byLine, string key, IWriterLabels labels, CancellationToken ct)
     {
+        if (KeyLines(lines, key) is not var (start, end)) return null;
+        Authorship.Write? newest = byLine[start];
+        for (var j = start + 1; j < end; j++)
+        {
+            if (byLine[j] is { } write && (newest is null || write.At > newest.At)) newest = write;
+        }
+
+        if (newest is null) return null;
+        var (display, kind) = await labels.RenderAsync(vault, newest.Label, newest.Ref, ct);
+        return new HandoffWriter(display, kind, newest.At, await labels.IsOwnAsync(vault, newest.Ref, ct));
+    }
+
+    /// <summary>The key's lines, its own and those its value runs on to, as [start, end); null without the key.</summary>
+    private static (int Start, int End)? KeyLines(IReadOnlyList<string> lines, string key)
+    {
         var end = Outline.FrontmatterEnd(lines);
         for (var i = 1; i < end - 1; i++)
         {
             if (!StartsKey(lines[i], key)) continue;
-            Authorship.Write? newest = byLine[i];
-            for (var j = i + 1; j < end - 1 && (lines[j].Length == 0 || char.IsWhiteSpace(lines[j][0])); j++)
-            {
-                if (byLine[j] is { } write && (newest is null || write.At > newest.At)) newest = write;
-            }
-
-            if (newest is null) return null;
-            var (display, kind) = await labels.RenderAsync(vault, newest.Label, newest.Ref, ct);
-            return new HandoffWriter(display, kind, newest.At, await labels.IsOwnAsync(vault, newest.Ref, ct));
+            var j = i + 1;
+            while (j < end - 1 && (lines[j].Length == 0 || char.IsWhiteSpace(lines[j][0]))) j++;
+            return (i, j);
         }
 
         return null;

@@ -8,11 +8,8 @@ import { callerZone } from "../calendar/preferences";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useOpenNote } from "../shell/openInPane";
 import WindowFrame from "../windows/WindowFrame";
-import { CAPTURE_CACHE, dropShare, fileOf, sharesIn, type Shared } from "./shares";
+import { CAPTURE_CACHE, CAPTURE_VAULT as KEY, dropShare, fileOf, sharesIn, type Shared } from "./shares";
 import { saveShare } from "./save";
-
-/** The vault shared items go to, chosen once on this device. */
-const KEY = "kumbu.capture.vault";
 
 const remembered = (): string | null => {
   try {

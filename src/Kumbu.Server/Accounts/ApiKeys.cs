@@ -129,10 +129,12 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
     /// of a device key's name; the name itself if null) as the key's display name. <paramref name="publish"/> names the
     /// vaults the key may publish on: of <paramref name="vaults"/>, the user's own, and never for a device (else
     /// <see cref="ArgumentException"/>). <paramref name="mayFetch"/>: "May fetch from the web", never for a device either.
+    /// With her <paramref name="fetchKey"/>, the key's public key is pinned for its slot (ADR 0155).
     /// </summary>
     public async Task<(string Key, ApiKeyInfo Info)> CreateAsync(
         User user, byte[] userKey, DateTime credentialReadAt, string name, IReadOnlyDictionary<string, KeyRight> vaults, CancellationToken ct,
-        int? expiresInDays = null, ApiKeyKind kind = ApiKeyKind.Agent, string? writerName = null, IReadOnlySet<string>? publish = null, bool mayFetch = false)
+        int? expiresInDays = null, ApiKeyKind kind = ApiKeyKind.Agent, string? writerName = null, IReadOnlySet<string>? publish = null, bool mayFetch = false,
+        byte[]? fetchKey = null)
     {
         var clean = WriterNames.Check(user, name, "An API key");
         if (vaults.Count == 0) throw new ArgumentException("An API key needs at least one vault.", nameof(vaults));
@@ -173,6 +175,7 @@ public sealed class ApiKeys(IMongoDatabase db, VaultCatalog catalog, TimeProvide
             // Public, and only what the key itself derives (fetch keys at rest design §2 #3): a device never fetches.
             FetchPublicKey = kind == ApiKeyKind.Device ? null : Curl.FetchKeys.ApiKeyPublic(id, key),
         };
+        if (doc.FetchPublicKey is not null && fetchKey is not null) doc.FetchPin = Curl.FetchKeys.Pin(fetchKey, user.Id, Curl.FetchKeys.KeyKind, id, doc.FetchPublicKey);
 
         // The key and its slots in one transaction: a key never exists with only some of its vaults. The session
         // was checked when the request began; a password change, recovery or deactivation may have landed since,
@@ -716,6 +719,17 @@ public sealed class ApiKeyDocument
     /// <see cref="MayFetch"/> is on.</summary>
     [BsonElement("fetchSlot"), BsonIgnoreIfNull]
     public byte[]? FetchSlot { get; set; }
+
+    /// <summary>A MAC of <see cref="FetchPublicKey"/> under a key derived from her fetch key (S10-03): written only where the
+    /// server holds both the genuine public key and her fetch key; a slot is wrapped only to a key it vouches for
+    /// (<see cref="Curl.FetchKeys.SettleAsync"/>).</summary>
+    [BsonElement("fetchPin"), BsonIgnoreIfNull]
+    public byte[]? FetchPin { get; set; }
+
+    /// <summary>A MAC of <see cref="FetchPublicKey"/> under a key derived from the curl key, written when the app recorded
+    /// that key itself at a fetch: the pin of no key trusts only a key with it (ADR 0155).</summary>
+    [BsonElement("fetchShown"), BsonIgnoreIfNull]
+    public byte[]? FetchShown { get; set; }
 }
 
 public sealed class ApiKeyNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

@@ -220,4 +220,143 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         using (var r = await alice.GetAsync("/api/files/Work/scan.png", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
         using (var r = await alice.GetAsync("/api/files/Work/scan.png")) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
     }
+
+    private async Task<(RestClient Alice, string Key, string Device)> HiddenInCheckpointAsync()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateAsync("Tagebuch.md", "# Tagebuch\n\nGeheimnis Hecate\n");
+        await alice.CreateFileAsync("scan.png", FileApiTests.Png(4, 4));
+        await alice.CreateAsync("index.md", "# Index\n\nSee [diary](/Tagebuch.md) and ![scan](/scan.png).\n");
+        var key = await alice.KeyAsync("Claude", KeyRight.Write);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+        await MarkAsync(alice, "/Work/Tagebuch.md", true);
+        await MarkAsync(alice, "/Work/scan.png", true);
+        using var made = await alice.SendAsync(HttpMethod.Post, "/api/vaults/Work/checkpoints", new { name = "before" });
+        Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        return (alice, key, device);
+    }
+
+    [Theory]
+    [InlineData("as it was")]
+    [InlineData("moved since")]
+    [InlineData("removed since")]
+    [InlineData("unmarked since")]
+    public async Task A_checkpoint_keeps_what_was_hidden_then_from_agents(string since)
+    {
+        var (alice, key, device) = await HiddenInCheckpointAsync();
+        switch (since)
+        {
+            case "moved since":
+                Assert.False((await alice.ShAsync("mv /Work/Tagebuch.md /Work/Alt/Tagebuch.md", device)).IsError);
+                Assert.False((await alice.ShAsync("mv /Work/scan.png /Work/Alt/scan.png", device)).IsError);
+                break;
+            case "removed since":
+                Assert.False((await alice.ShAsync("rm /Work/Tagebuch.md", device)).IsError);
+                Assert.False((await alice.ShAsync("rm /Work/scan.png", device)).IsError);
+                break;
+            case "unmarked since":
+                await MarkAsync(alice, "/Work/Tagebuch.md", false);
+                await MarkAsync(alice, "/Work/scan.png", false);
+                break;
+        }
+
+        using (var r = await alice.GetAsync("/api/vaults/Work/checkpoints/before/files/scan.png", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        using (var r = await alice.GetAsync("/api/vaults/Work/checkpoints/before/notes/Tagebuch.md", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        using (var r = await alice.GetAsync("/api/vaults/Work/checkpoints/before/tree", key))
+        {
+            var tree = await r.Content.ReadAsStringAsync(Ct);
+            Assert.DoesNotContain("Tagebuch", tree, StringComparison.Ordinal);
+            Assert.DoesNotContain("scan.png", tree, StringComparison.Ordinal);
+        }
+
+        var (_, cat) = await alice.ShAsync("cat --checkpoint before /Work/Tagebuch.md", key);
+        Assert.DoesNotContain("Geheimnis", cat, StringComparison.Ordinal);
+        var (_, diff) = await alice.ShAsync("diff --checkpoint before /Work", key);
+        Assert.DoesNotContain("scan.png", diff, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tagebuch", diff, StringComparison.Ordinal);
+
+        // The person and her paired device see the checkpoint whole.
+        foreach (var bearer in new string?[] { null, device })
+        {
+            using (var r = await alice.GetAsync("/api/vaults/Work/checkpoints/before/files/scan.png", bearer)) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            using (var r = await alice.GetAsync("/api/vaults/Work/checkpoints/before/notes/Tagebuch.md", bearer)) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        }
+    }
+
+    [Fact]
+    public async Task An_agents_restore_leaves_a_note_alone_that_the_checkpoint_hides_from_it()
+    {
+        var (alice, key, _) = await HiddenInCheckpointAsync();
+        await MarkAsync(alice, "/Work/Tagebuch.md", false);
+        await alice.CreateAsync("Alt/new.md", "new\n");
+
+        var (failed, text) = await alice.ShAsync("restore --checkpoint before /Work/", key);
+
+        Assert.False(failed, text);
+        Assert.DoesNotContain("Tagebuch", text, StringComparison.Ordinal);
+        Assert.Contains("Geheimnis", (await alice.ReadAsync("Tagebuch.md"))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_rest_graph_leaves_hidden_files_out_for_agents()
+    {
+        var (alice, key, device) = await HiddenInCheckpointAsync();
+
+        using (var r = await alice.GetAsync("/api/graph?vault=Work", key))
+        {
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            var graph = await r.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("index.md", graph, StringComparison.Ordinal);
+            Assert.DoesNotContain("Tagebuch", graph, StringComparison.Ordinal);
+            Assert.DoesNotContain("scan.png", graph, StringComparison.Ordinal);
+            var index = (await RestClient.JsonAsync(r))["nodes"]!.AsArray().Single(n => n!["path"]?.GetValue<string>() == "/Work/index.md")!;
+            Assert.Equal(0, index["out"]!.GetValue<int>());
+        }
+
+        using (var r = await alice.GetAsync("/api/graph/local?path=/Work/index.md", key))
+        {
+            var local = await r.Content.ReadAsStringAsync(Ct);
+            Assert.DoesNotContain("Tagebuch", local, StringComparison.Ordinal);
+            Assert.DoesNotContain("scan.png", local, StringComparison.Ordinal);
+        }
+
+        using (var r = await alice.GetAsync("/api/graph/local?path=/Work/Tagebuch.md", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        using (var r = await alice.GetAsync("/api/graph/node?path=/Work/Tagebuch.md", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+        using (var r = await alice.GetAsync("/api/graph/paths?from=/Work/index.md&to=/Work/Tagebuch.md", key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+
+        foreach (var bearer in new string?[] { null, device })
+        {
+            using var r = await alice.GetAsync("/api/graph?vault=Work", bearer);
+            var graph = await r.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("Tagebuch", graph, StringComparison.Ordinal);
+            Assert.Contains("scan.png", graph, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task The_version_list_leaves_hidden_files_out_for_agents()
+    {
+        var (alice, key, device) = await HiddenInCheckpointAsync();
+
+        using (var r = await alice.GetAsync("/api/vaults/Work/versions?attachments=1", key))
+        {
+            Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+            var cursor = (await RestClient.JsonAsync(r))["cursor"]!.GetValue<string>();
+            var all = await r.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("index.md", all, StringComparison.Ordinal);
+            Assert.DoesNotContain("Tagebuch", all, StringComparison.Ordinal);
+            Assert.DoesNotContain("scan.png", all, StringComparison.Ordinal);
+
+            using var written = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch.md"), new { content = "neu\n", version = (await alice.ReadAsync("Tagebuch.md"))["version"]!.GetValue<string>() });
+            using var later = await alice.GetAsync($"/api/vaults/Work/versions?attachments=1&since={Uri.EscapeDataString(cursor)}", key);
+            Assert.DoesNotContain("Tagebuch", await later.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        using (var r = await alice.GetAsync("/api/vaults/Work/versions?attachments=1", device))
+        {
+            var all = await r.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("Tagebuch", all, StringComparison.Ordinal);
+            Assert.Contains("scan.png", all, StringComparison.Ordinal);
+        }
+    }
 }

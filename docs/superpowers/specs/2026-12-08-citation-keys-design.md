@@ -37,7 +37,7 @@ Pandoc's bracketed citations (its manual, *Citation syntax*):
 
 ## The `zotero:` scheme
 
-The note renderer drops a link whose scheme it doesn't know (react-markdown's check: `http`, `https`, `mailto`, `irc(s)`, `xmpp`). It now keeps `zotero:` too, by name, so `[the paper](zotero://select/items/@smith2024)` works. *Why by name:* a scheme hands the URL to an app on the reader's device; each one gets a deliberate yes, never a wildcard. `zotero://` only selects or opens items in the reader's own Zotero; it runs nothing. The blue-team run of 1.0.0 looks at it.
+The note renderer drops a link whose scheme it doesn't know (react-markdown's check: `http`, `https`, `mailto`, `irc(s)`, `xmpp`). It now keeps `zotero:` too, by name, so `[the paper](zotero://select/items/@smith2024)` works. *Why by name:* a scheme hands the URL to an app on the reader's device; each one gets a deliberate yes, never a wildcard. Only the `select` command is kept (`zotero://select/…`); every other `zotero:` link is dropped like an unknown scheme. *Why:* the blue-team run of 1.0.0 found that the scheme's other commands reach Zotero's plug-ins (`zotero://debug`, commands plug-ins register), so a link in a shared note could hand a reader's Zotero more than a selection.
 
 ## API
 

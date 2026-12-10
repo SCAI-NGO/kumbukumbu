@@ -60,8 +60,10 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
     /// to fetch unless <paramref name="mayFetch"/> is false.</summary>
     private static async Task<string> KeyAsync(RestClient user, string name, bool mayFetch, params string[] vaultIds)
     {
+        // As the endpoint that makes a key does: its public key pinned with her fetch key (ADR 0155).
         var (key, _) = await user.Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
-            user.User, user.UserKey, DateTime.UtcNow, name, vaultIds.ToDictionary(v => v, _ => KeyRight.Write), Ct, mayFetch: mayFetch);
+            user.User, user.UserKey, DateTime.UtcNow, name, vaultIds.ToDictionary(v => v, _ => KeyRight.Write), Ct, mayFetch: mayFetch,
+            fetchKey: await user.Api.Services.GetRequiredService<Kumbu.Server.Curl.FetchKeys>().EnsureAsync(user.User.Id, user.UserKey, Ct));
         return key;
     }
 

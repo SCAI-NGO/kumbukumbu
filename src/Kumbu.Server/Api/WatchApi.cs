@@ -192,11 +192,13 @@ public static class WatchApi
     /// <summary>The versions of <paramref name="note"/> after <paramref name="seen"/> that weren't her own browser sessions'.</summary>
     private static async Task<int> UnseenAsync(StoredNote note, DateTime seen, string vault, WriterLabels labels, CancellationToken ct)
     {
+        // From the times and references alone: NoteHistory.Versions would hash every version's text, on every call,
+        // for every note below every watched folder (L10-16).
         var count = 0;
-        foreach (var version in NoteHistory.Versions(note))
+        foreach (var (writtenAt, reference) in note.History.Select(h => (h.WrittenAt, h.Ref)).Prepend((note.LastWriteAt, note.Ref)))
         {
-            if (version.WrittenAt <= seen) continue;
-            if (version.Ref is { Kind: WriterRef.Session } r && await labels.IsOwnAsync(vault, r, ct)) continue;
+            if (writtenAt <= seen) continue;
+            if (reference is { Kind: WriterRef.Session } r && await labels.IsOwnAsync(vault, r, ct)) continue;
             count++;
         }
 

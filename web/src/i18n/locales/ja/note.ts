@@ -401,6 +401,7 @@ export default {
     loading: "読み込み中…",
     noBlock: "このノートにはブロック ^{{block}} がありません。",
     noHeading: "このノートには見出し「{{heading}}」がありません。",
+    embedsCapped: "ここに表示される埋め込みノートは最初の{{n}}件だけです。残りはリンクになります。",
     openPdf: "PDF {{name}} を開く",
     openImage: "画像 {{name}} を開く",
     openFile: "ファイル {{name}} を開く",

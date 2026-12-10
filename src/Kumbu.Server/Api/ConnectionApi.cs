@@ -141,7 +141,9 @@ public static class ConnectionApi
         string code;
         try
         {
-            code = await tokens.IssueCodeAsync(caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, request, await caller.HiddenIdsAsync(ct), ct);
+            // Her fetch key, made if she has none, pins the key pair the code carries (ADR 0155).
+            var fetchKey = await fetchKeys.EnsureAsync(caller.User!.Id, caller.UserKey!, ct);
+            code = await tokens.IssueCodeAsync(caller.User!, caller.UserKey!, fetchKey, caller.CredentialReadAt!.Value, request, await caller.HiddenIdsAsync(ct), ct);
         }
         catch (ConnectionUnavailableException e)
         {
@@ -268,7 +270,12 @@ public static class ConnectionApi
         if (body.MayFetch) Security.RequirePasswordWindow(caller);
         if (await IsOnlyHiddenAsync(id, caller, connections, ct) || !await connections.SetMayFetchAsync(caller.User!, id, body.MayFetch, ct)) throw ApiErrors.NotFound(NoSuchConnection);
         // As for a key: switched on, its slot is wrapped here, to the key pair its tokens carry.
-        if (body.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        if (body.MayFetch)
+        {
+            await fetchKeys.TrustNextKeyAsync(caller.User!.Id, caller.UserKey!, Curl.FetchKeys.ConnectionKind, id, ct);
+            await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        }
+
         return TypedResults.NoContent();
     }
 

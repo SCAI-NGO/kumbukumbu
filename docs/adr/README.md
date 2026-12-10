@@ -114,7 +114,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0097](0097-an-apps-first-fetch-is-allowed-in-one-window.md) | An app's first fetch is allowed in one window | Accepted |
 | [0098](0098-webdav-reports-checksums-for-rclone.md) | WebDAV reports SHA-1 and MD5 checksums the ownCloud way | Accepted |
 | [0099](0099-voice-reaches-elevenlabs-without-a-key-in-the-browser.md) | Voice reaches ElevenLabs without a key in the browser, and under quotas | Proposed |
-| [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
+| [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Superseded in part by [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) |
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
 | [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
@@ -142,7 +142,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0127](0127-a-tag-is-renamed-through-a-previewed-plan.md) | A tag is renamed through a previewed plan | Accepted |
 | [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
-| [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
+| [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Superseded in part by [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) |
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
 | [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Superseded by [0134](0134-the-interface-speaks-swahili-too.md) |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
@@ -165,6 +165,10 @@ Records are public. A security decision says what we do and why, never which con
 | [0150](0150-languages-are-picked-beside-their-flags.md) | Languages are picked beside their flags, served by Kumbu² itself | Accepted |
 | [0151](0151-agents-learn-to-program-kumbu-from-help-code.md) | Agents learn to program Kumbu² from `help --code` | Accepted |
 | [0152](0152-write-keeps-python-scripts-anywhere.md) | `write` keeps Python scripts anywhere in a vault | Accepted |
+| [0153](0153-a-checkpoint-seals-the-not-for-ai-marks-of-its-files.md) | A checkpoint seals the Not for AI marks of its files | Accepted |
+| [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Accepted |
+| [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) | A hand-off is one's own only when no one else wrote its task | Accepted |
+| [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) | Client assertions' `jti`s are kept in MongoDB | Accepted |
 | [0159](0159-a-filter-run-from-the-shell-answers-within-45-seconds.md) | A filter run from the shell answers within 45 seconds | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

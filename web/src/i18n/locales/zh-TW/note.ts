@@ -401,6 +401,7 @@ export default {
     loading: "載入中…",
     noBlock: "這則筆記沒有區塊 ^{{block}}。",
     noHeading: "這則筆記沒有標題「{{heading}}」。",
+    embedsCapped: "這裡只顯示前 {{n}} 則嵌入的筆記，其餘的是連結。",
     openPdf: "開啟 PDF {{name}}",
     openImage: "開啟圖片 {{name}}",
     openFile: "開啟檔案 {{name}}",

@@ -9,6 +9,7 @@ export default {
   loading: "Die Notizen werden gelesen…",
   noFolder: "Diesen Ordner gibt es nicht mehr.",
   tooMany: "Dieser Ordner enthält {{count}} Notizen, mehr als die {{most}}, die ein Manuskript zusammenstellt. Stell einen kleineren Ordner zusammen oder nenne die Kapitel in einer compile:-Liste.",
+  listTooLong: "Ein Manuskript stellt höchstens {{most}} Notizen zusammen: Der Rest der compile:-Liste bleibt weg.",
   orderTree: "In der Reihenfolge des Baums. Eine Notiz hier mit einer compile:-Liste in ihren Eigenschaften legt die Reihenfolge stattdessen fest.",
   orderListed: "In der Reihenfolge der compile:-Liste dieses Ordners.",
   missing: "In diesem Ordner nicht gefunden: {{names}}",

@@ -282,6 +282,24 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Reading_is_rationed_by_characters_a_minute()
+    {
+        // L10-10: five blocks of 1,000 characters a minute, about five times reading speed; the sixth waits.
+        var user = await RestClient.NewAsync(Operator());
+        var block = new string('a', VoiceApi.MaxBlock);
+
+        for (var i = 0; i < AccountLimits.VoiceCharactersPerUser / VoiceApi.MaxBlock; i++)
+        {
+            using var ok = await SpeakAsync(user, block);
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        }
+        using var refused = await SpeakAsync(user, block);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(5, _elevenLabs.Requests.Count(r => r.Url.Contains("/text-to-speech/", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public async Task Reading_streams_the_audio_and_charges_what_elevenlabs_says()
     {
         var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:ZeroRetention", "true")));

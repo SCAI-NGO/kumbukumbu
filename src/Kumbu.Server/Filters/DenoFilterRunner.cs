@@ -75,7 +75,10 @@ public sealed class DenoFilterRunner(FiltersOptions options, FilterSlots slots, 
             UseShellExecute = false,
             WorkingDirectory = work.FullName,
         };
-        foreach (var arg in (string[])["run", "--no-prompt", "--cached-only", "--no-remote", "--no-config", "--no-npm", "--no-lock", $"--allow-read={options.Pyodide}", Runner, options.Pyodide])
+        // V8's own caps beside the 100 ms watch, which two runs growing at once could outpace (L10-09): the JS heap,
+        // and Pyodide's Wasm memory in 64 KiB pages, both at the run's limit.
+        var v8 = string.Create(CultureInfo.InvariantCulture, $"--v8-flags=--max-old-space-size={options.MemoryMb},--wasm-max-mem-pages={options.MemoryMb * 16}");
+        foreach (var arg in (string[])["run", "--no-prompt", "--cached-only", "--no-remote", "--no-config", "--no-npm", "--no-lock", v8, $"--allow-read={options.Pyodide}", Runner, options.Pyodide])
             start.ArgumentList.Add(arg);
         start.Environment.Clear();
         start.Environment["DENO_DIR"] = denoDir;
@@ -90,7 +93,7 @@ public sealed class DenoFilterRunner(FiltersOptions options, FilterSlots slots, 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(options.Seconds));
             var output = ReadCappedAsync(process.StandardOutput.BaseStream, (int)Kumbu.Core.Attachments.AttachmentFormat.MaxBytes, limit.Token);
-            var error = ReadCappedAsync(process.StandardError.BaseStream, MaxErrorBytes, limit.Token);
+            var error = ReadCappedAsync(process.StandardError.BaseStream, MaxErrorBytes, limit.Token, drain: true);
             var memory = WatchMemoryAsync(process, limit.Token);
 
             await WriteJobAsync(process.StandardInput.BaseStream, job, limit.Token);
@@ -168,19 +171,29 @@ public sealed class DenoFilterRunner(FiltersOptions options, FilterSlots slots, 
         return false;
     }
 
-    /// <summary>Reads a stream to its end, keeping at most <paramref name="most"/> bytes; Over when there was more.</summary>
-    private static async Task<(byte[] Bytes, bool Over)> ReadCappedAsync(Stream stream, int most, CancellationToken ct)
+    /// <summary>Reads a stream to its end, keeping at most <paramref name="most"/> bytes; Over when there was more. Without
+    /// <paramref name="drain"/> it stops there; with it, it reads on and drops the rest, so a filter writing much to stderr
+    /// doesn't block on a full pipe.</summary>
+    private static async Task<(byte[] Bytes, bool Over)> ReadCappedAsync(Stream stream, int most, CancellationToken ct, bool drain = false)
     {
         using var copy = new MemoryStream();
         var buffer = new byte[81920];
+        var over = false;
         int read;
         while ((read = await stream.ReadAsync(buffer, ct)) > 0)
         {
-            if (copy.Length + read > most) return (copy.ToArray(), true);
+            if (over) continue;
+            if (copy.Length + read > most)
+            {
+                if (!drain) return (copy.ToArray(), true);
+                over = true;
+                continue;
+            }
+
             copy.Write(buffer, 0, read);
         }
 
-        return (copy.ToArray(), false);
+        return (copy.ToArray(), over);
     }
 
     private static async Task WriteJobAsync(Stream stdin, FilterJob job, CancellationToken ct)

@@ -62,6 +62,17 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         return attachment;
     }
 
+    /// <summary>Puts a file of <paramref name="bytes"/> at <paramref name="path"/> directly, recorded with
+    /// <paramref name="version"/> in place of its own token: for a test of two files whose tokens collide.</summary>
+    public void AddFile(string path, byte[] bytes, string version)
+    {
+        if (!VaultPath.TryParse(path, out var parsed) || AttachmentFormat.ForPath(parsed) is not { } format) throw new ArgumentException($"Bad path: {path}");
+        var id = PutBlobAsync(parsed.Vault!, bytes, CancellationToken.None).Result;
+        _attachments[parsed] = new StoredAttachment(
+            parsed, new AttachmentState(format.MediaType, bytes.Length, null, null, version, id), 1, Writers.Seed, Seeded, [], null, WriterRef.Server);
+        _vaults.Add(parsed.Vault!);
+    }
+
     /// <summary>Puts a text file (as a skill folder holds one) at <paramref name="path"/> directly.</summary>
     public void AddTextFile(string path, string text)
     {
