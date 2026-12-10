@@ -175,5 +175,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0162](0162-a-share-is-saved-only-on-a-tap.md) | A share is saved only on a tap | Accepted |
 | [0163](0163-master-holds-released-code-development-and-fixes-have-their-own-branches.md) | `master` holds released code; development and fixes have branches of their own | Accepted |
 | [0164](0164-an-agents-checkpoint-holds-the-files-hidden-from-her.md) | An agent's checkpoint holds the files hidden from her | Accepted |
+| [0165](0165-the-server-runs-on-dotnet-11.md) | The server runs on .NET 11 | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
