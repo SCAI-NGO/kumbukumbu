@@ -572,7 +572,7 @@ function InlineTag({ tag }: { tag: string }) {
   return <TagChip tag={tag} still={!!checkpointLink || !!tagsStill} />;
 }
 
-/** react-markdown's own check, which drops schemes it doesn't know, and `zotero:` kept by name (ADR 0133). */
+/** react-markdown's own check, which drops schemes it doesn't know, and `zotero://select/` kept by name (ADR 0133, L10-11). */
 const keepZotero = (url: string) => (isZoteroUrl(url) ? url : defaultUrlTransform(url));
 
 /**

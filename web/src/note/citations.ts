@@ -23,8 +23,11 @@ export const isCitationKey = (key: string) => key.length <= MAX_KEY && wholeKey.
 /** Selects the item in Zotero Desktop by its citation key, through Better BibTeX. */
 export const zoteroUrl = (key: string) => `zotero://select/items/@${encodeURIComponent(key)}`;
 
-/** A link the note renderer keeps although react-markdown's check doesn't know its scheme: named, never a wildcard. */
-export const isZoteroUrl = (url: string | undefined) => !!url && url.slice(0, 7).toLowerCase() === "zotero:";
+/**
+ * A link the note renderer keeps although react-markdown's check doesn't know its scheme: named, never a wildcard, and
+ * only the command that selects an item (L10-11); the scheme's other commands reach Zotero's plug-ins.
+ */
+export const isZoteroUrl = (url: string | undefined) => !!url && url.slice(0, 16).toLowerCase() === "zotero://select/";
 
 export type CitationPart = { text: string } | { key: string };
 
