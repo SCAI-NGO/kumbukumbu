@@ -215,6 +215,10 @@ describe("inlineSvg", () => {
       `<filter id="f"><feImage href="data&#58;image/svg+xml,${inner}"/></filter>`,
       `<rect style="fill:url(dat\\61:image/svg+xml,${inner})"/>`,
       `<foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>`,
+      // A URL's tabs and line breaks are dropped wherever they stand, so these still spell "data:".
+      `<image href="da&#9;ta:image/svg+xml,${inner}"/>`,
+      `<image href="data&#10;:ima&#13;ge/svg+xml,${inner}"/>`,
+      `<image href="data:image/p&#9;ng+svg,${inner}"/>`,
     ];
     for (const body of nesting) {
       expect(inlineSvg(`<svg ${NS}>${large}${body}</svg>`, "nest.svg")).toBe(TOO_COMPLEX);
