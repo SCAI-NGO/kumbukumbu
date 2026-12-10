@@ -39,14 +39,15 @@ export const localHelp: Record<string, string> = {
   exit: `exit
   Go back to the notes. The directory, the scrollback and the history stay until a reload.`,
   l: `l [path]
-  ls -l: the folder's notes and files with their sizes and times. The rest of the line goes on as typed.
+  ls -l: the folder's notes and files as POSIX lists them: your rights, owner, group, size, time, name.
+  The rest of the line goes on as typed.
 
   l
   l /Work | rg md`,
   la: `la [path]
   ls -a: the listing with the vault's _archive/ too.`,
   lsa: `lsa [path]
-  ls -la: the listing with the vault's _archive/ too, with sizes and times.`,
+  ls -la: the listing with the vault's _archive/ too, with rights, sizes and times.`,
   p: `p <note>
   Peek: show a note as it reads in the app, with headings, links and task boxes, whole however
   long. A link opens its note and closes the console. Tasks don't tick here, Mermaid diagrams

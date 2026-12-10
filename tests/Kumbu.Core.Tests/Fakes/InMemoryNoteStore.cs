@@ -99,6 +99,11 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
 
     public Task<VaultInfo?> VaultInfoAsync(string vault, CancellationToken ct) => Task.FromResult(Infos.GetValueOrDefault(vault));
 
+    /// <summary>The caller's rights to each vault (<see cref="INoteReader.VaultRightsAsync"/>); a vault not here says nothing.</summary>
+    public Dictionary<string, VaultRights> Rights { get; } = new(StringComparer.Ordinal);
+
+    public Task<VaultRights?> VaultRightsAsync(string vault, CancellationToken ct) => Task.FromResult(Rights.GetValueOrDefault(vault));
+
     public Task<bool> IsDamagedAsync(VaultPath path, CancellationToken ct) => Task.FromResult(Damaged.Contains(path));
 
     public Task<int> CountDamagedAsync(VaultPath vaultOrRoot, CancellationToken ct) =>
@@ -149,7 +154,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     public Task<IReadOnlyList<NoteStamp>> ListNoteStampsAsync(VaultPath dir, CancellationToken ct)
     {
         IReadOnlyList<NoteStamp> result =
-            [.. _notes.Where(n => n.Key == dir || IsBelow(n.Key, dir)).Select(n => new NoteStamp(n.Key, Encoding.UTF8.GetByteCount(n.Value.Content), n.Value.LastWriteAt))];
+            [.. _notes.Where(n => n.Key == dir || IsBelow(n.Key, dir)).Select(n => new NoteStamp(n.Key, Encoding.UTF8.GetByteCount(n.Value.Content), n.Value.LastWriteAt, n.Value.ReadOnly, n.Value.NotForAi))];
         return Task.FromResult(result);
     }
 

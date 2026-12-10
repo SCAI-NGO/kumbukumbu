@@ -482,7 +482,7 @@ public static class NoteApi
     }
 
     /// <summary>The vaults the caller marked Not for AI for herself; none for a key, which has no user key to open them with.</summary>
-    private static async Task<IReadOnlySet<string>> MineNotForAiAsync(RequestCaller caller, NotForAiVaults notForAi, CancellationToken ct) =>
+    internal static async Task<IReadOnlySet<string>> MineNotForAiAsync(RequestCaller caller, NotForAiVaults notForAi, CancellationToken ct) =>
         caller is { User: { } user, UserKey: { } userKey, Session: not null }
             ? await notForAi.ReadAsync(user.Id, userKey, ct)
             : new HashSet<string>(StringComparer.Ordinal);

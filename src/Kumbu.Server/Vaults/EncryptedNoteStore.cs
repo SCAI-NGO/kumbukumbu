@@ -82,7 +82,7 @@ public sealed class EncryptedNoteStore(
     {
         var below = await NotesUnderAsync(dir, ct);
         var own = dir.IsRoot ? null : await GetAsync(dir, ct);
-        return [.. (own is null ? below : below.Prepend(own)).Select(n => new NoteStamp(n.Path, Encoding.UTF8.GetByteCount(n.Content), n.LastWriteAt, n.ReadOnly.Any))];
+        return [.. (own is null ? below : below.Prepend(own)).Select(n => new NoteStamp(n.Path, Encoding.UTF8.GetByteCount(n.Content), n.LastWriteAt, n.ReadOnly, n.NotForAi))];
     }
 
     /// <summary>The files of the vault hidden from the caller (ADR 0148), in her names; none for a person.</summary>
@@ -151,6 +151,42 @@ public sealed class EncryptedNoteStore(
             ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi)
             : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi);
         return _infos[vault] = info;
+    }
+
+    /// <summary>The vaults the caller marked Not for AI for herself (ADR 0144), by id: only a session can read them, sealed
+    /// under her user key; null reads as none. Set for the request's store (Program.cs).</summary>
+    internal Func<CancellationToken, Task<IReadOnlySet<string>>>? MineNotForAi { get; init; }
+
+    private readonly Dictionary<string, VaultRights> _rights = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The caller's rights to the vault for <c>ls -l</c> (ADR 0166), once per request, from her access: her level is
+    /// already role and credential together, so a member's group triplet is it, down to read under a mark or while the
+    /// owner is gone; the owner's triplet is the owner's own access when she is the caller, else the owner's rights
+    /// without <c>w</c> under her mark. For the owner, the group triplet is the members' highest level, read through
+    /// <see cref="VaultGroup"/>.
+    /// </summary>
+    public async Task<VaultRights?> VaultRightsAsync(string vault, CancellationToken ct)
+    {
+        if (!(await VaultsAsync(ct)).TryGetValue(vault, out var access)) return null;
+        if (_rights.TryGetValue(vault, out var known)) return known;
+        var isOwner = access.IsOwner && access.Membership is null;
+        var group = VaultGroup.Of(access.Vault);
+        var ownerId = access.Membership?.Owner ?? access.Vault.Owner;
+        var owner = Api.WriterLabels.Owner(ownerId is null ? null : await catalog.DisplayNameAsync(ownerId, ct));
+        var inactive = access.ReadOnlyCode is Refusals.OwnerInactive or Refusals.Closing ? access.ReadOnlyCode : null;
+        var role = access.Membership is { } membership ? VaultCatalog.LevelOf(membership) : AccessLevel.Owner;
+        var seen = access.ReadOnlySeen;
+        var groupLevel = isOwner
+            ? await group.HighestLevelAsync(catalog, access.Id, ct) is { } highest ? seen.Mine ? AccessLevel.Read : highest : (AccessLevel?)null
+            : access.Writable ? access.Level : AccessLevel.Read;
+        var notForAi = isOwner
+            ? new ReadOnlySeen(Mine: access.Vault.NotForAi, Owner: false)
+            : new ReadOnlySeen(Mine: MineNotForAi is { } mine && (await mine(ct)).Contains(access.Id), Owner: access.Vault.NotForAi);
+        return _rights[vault] = new VaultRights(
+            owner, await group.NameAsync(catalog, ct), isOwner, OwnerWrites: isOwner ? access.Writable : !seen.Owner && inactive is null,
+            groupLevel, role, Key: access.Level < role && inactive is null ? access.Level : null, inactive,
+            new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person);
     }
 
     public async Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct) =>

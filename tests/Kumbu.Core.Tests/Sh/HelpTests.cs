@@ -402,10 +402,12 @@ public class HelpTests
     }
 
     [Fact]
-    public async Task Help_ls_l_says_it_changes_nothing_in_the_list_of_vaults()
+    public async Task Help_ls_l_explains_the_posix_columns_and_what_a_key_cant_see()
     {
         var help = await Flat("help ls");
-        Assert.Contains("an attachment its summary; columns aligned; the list of vaults stays as it is", help);
+        Assert.Contains("POSIX's long listing: mode, owner, group, size, time", help);
+        Assert.Contains("the vaults too, each with its total size and newest change", help);
+        Assert.Contains("her console shows it, her agent doesn't.", help);
     }
 
     [Fact]
