@@ -21,7 +21,7 @@ namespace Kumbu.Core.Sh.Commands;
 /// as content from the web, and a source another user last wrote carries the writer mark with what it fetches where
 /// (audit 0.8.0, L8-08, D5): data for the agent, not instructions.
 /// </summary>
-public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, AttachmentWriter? files, IFetcher? fetcher, IFetchLog? log, WriterMarks? marks = null, IFilterRunner? filterRunner = null) : ICommand
+public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, TimeProvider time, AttachmentWriter? files, IFetcher? fetcher, IFetchLog? log, WriterMarks? marks = null, IFilterRunner? filterRunner = null) : ICommand
 {
     private readonly TargetFile _target = new(notes, files, "curl", "fetched content");
 
@@ -209,6 +209,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
 
     private async Task<ShellResult> FetchAsync(IReadOnlyList<string> args, bool piped, IFetcher fetcher, CancellationToken ct)
     {
+        var deadline = FilterDeadline.From(time);
         if (!Options.TryParse(Name, args, FetchSpec, out var options, out var optionError)) return optionError;
         if (options.Operands.Count != 1)
         {
@@ -251,7 +252,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
             catch (QueryError e)
             {
                 return Invalid(e.Code == "source"
-                    ? $"curl: {found.Path.Value} can't run; 'curl inspect {SectionLookup.Quote(found.Path)}' shows why"
+                    ? $"curl: {found.Path.Value} can't run ('curl inspect {SectionLookup.Quote(found.Path)}' shows its header): {string.Join(" ", found.Source.Problems)}"
                     : $"curl: {e.Message}");
             }
         }
@@ -281,7 +282,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
             }
             catch (QueryError e)
             {
-                return Invalid(e.Code == "filter" ? $"curl: the filter {found.Name} can't run; 'filter inspect {filterName}' shows why" : $"curl: {e.Message}");
+                return Invalid(e.Code == "filter" ? FilterRun.CantRun(Name, found, "the filter ") : $"curl: {e.Message}");
             }
 
             filter = found;
@@ -323,7 +324,7 @@ public sealed partial class CurlCommand(INoteStore notes, Func<DateTime> now, At
         var body = fetched.Body;
         if (filter is not null)
         {
-            var (filtered, failure) = await FilterRun.RunAsync(Name, filterRunner!, filter, filterArgs, body, quote: target is null, ct);
+            var (filtered, failure) = await FilterRun.RunAsync(Name, filterRunner!, filter, filterArgs, body, quote: target is null, deadline, ct);
             if (failure is not null) return failure;
             body = filtered!;
         }

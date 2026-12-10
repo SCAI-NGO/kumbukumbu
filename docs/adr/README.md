@@ -165,5 +165,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0150](0150-languages-are-picked-beside-their-flags.md) | Languages are picked beside their flags, served by Kumbu² itself | Accepted |
 | [0151](0151-agents-learn-to-program-kumbu-from-help-code.md) | Agents learn to program Kumbu² from `help --code` | Accepted |
 | [0152](0152-write-keeps-python-scripts-anywhere.md) | `write` keeps Python scripts anywhere in a vault | Accepted |
+| [0159](0159-a-filter-run-from-the-shell-answers-within-45-seconds.md) | A filter run from the shell answers within 45 seconds | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

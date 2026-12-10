@@ -242,7 +242,7 @@ public static class FetchSitesApi
         if (filter is not null)
         {
             // The page sees the data anyway, so a failure may quote it; only its first line, the sentence.
-            var (output, failure) = await FilterRun.RunAsync("filter", filterRunner!, filter, source.Source.FilterArgs, fetched.Body, quote: true, ct);
+            var (output, failure) = await FilterRun.RunAsync("filter", filterRunner!, filter, source.Source.FilterArgs, fetched.Body, quote: true, deadline: null, ct);
             if (failure is not null)
             {
                 var sentence = Sentence(failure.Output.Split('\n')[0]);

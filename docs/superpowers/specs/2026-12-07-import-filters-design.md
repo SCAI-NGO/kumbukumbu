@@ -162,13 +162,14 @@ The runner loads Pyodide from the folder, loads the packages the code imports (`
 | | Default | Setting |
 |---|---|---|
 | Time per run, loading included | 60 s | `KUMBU_FILTERS_SECONDS` |
+| Time for a shell command that runs a filter, from its start: fetch, slot wait and loading included (ADR 0159) | 45 s | — |
 | Memory per run (resident, watched every 100 ms) | 1024 MB | `KUMBU_FILTERS_MEMORY_MB` |
 | Runs at once on the server | 2 | `KUMBU_FILTERS_SERVER` |
 | Runs at once per person | 1 | — |
 | Input, output | 15 MB each | — |
 | Error text kept | 4 KB | — |
 
-A run over its time or memory is killed (the whole process tree) and answers "filter: deadband stopped after 60 s, the limit for a run" or "… used more than 1024 MB". A run waits at most 10 s for a slot, then answers that the server is busy (`Unavailable`).
+A run over its time or memory is killed (the whole process tree) and answers "filter: deadband stopped after 60 s, the limit for a run" or "… used more than 1024 MB". A run waits at most 10 s for a slot, then answers that the server is busy (`Unavailable`). A command of the shell answers within 45 s of its start, so that an MCP client that gives up at 60 s still reads why: "filter: deadband stopped after 45 s, the limit for a command that runs a filter, waiting for the server and starting Python included" (ADR 0159). Update from source in the web app has no such client and keeps the run's own limit.
 
 ### 7.3 Why this is enough, and what it isn't
 

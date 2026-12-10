@@ -265,6 +265,66 @@ public class FilterCommandTests
     }
 
     [Fact]
+    public async Task A_run_from_the_shell_stops_45_seconds_after_the_command_came_in()
+    {
+        var running = _runner.Hang();
+        var run = Run("filter run deadband /Work/Data/xc001.csv --arg column=temp --arg band=5");
+        await running;
+
+        _time.Advance(TimeSpan.FromSeconds(44));
+        Assert.False(run.IsCompleted);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        var result = await run;
+
+        Assert.True(result.IsError);
+        Assert.Equal(ShellErrorKind.Refused, result.Kind);
+        Assert.Equal("filter: deadband stopped after 45 s, the limit for a command that runs a filter, waiting for the server and starting Python included", result.Output);
+        Assert.True(_runner.Cancelled);
+    }
+
+    [Fact]
+    public async Task Curl_counts_the_fetch_into_the_45_seconds()
+    {
+        _fetcher.Taking = () => _time.Advance(TimeSpan.FromSeconds(30));
+        var running = _runner.Hang();
+        var run = Run("curl https://sensors.example.com/a.csv --filter deadband --arg column=temp --arg band=5 -o /Work/Data/a.csv");
+        await running;
+
+        _time.Advance(TimeSpan.FromSeconds(14));
+        Assert.False(run.IsCompleted);
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        Assert.Equal("curl: deadband stopped after 45 s, the limit for a command that runs a filter, waiting for the server and starting Python included; nothing was written",
+            (await run).Output);
+        Assert.Null(await _store.GetAttachmentAsync(Path("/Work/Data/a.csv"), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_filter_that_cannot_run_names_its_problems_at_once()
+    {
+        _store.AddTextFile("/Work/Filters/roman.py", "\"\"\"\n---\ntype: filter\ndescription: Roman numerals. Use it for years.\nparams:\n  selftest: { type: boolean }\n---\n\"\"\"\nprint(1)\n");
+        const string problem = "'boolean' is no type for the parameter 'selftest': text, multitext, number, checkbox, date or datetime.";
+
+        Assert.Equal($"filter: /Work/Filters/roman.py can't run ('filter inspect /Work/Filters/roman.py' shows its header): {problem}",
+            await Fails("filter run /Work/Filters/roman.py /Work/Data/xc001.csv"));
+        Assert.Equal($"curl: the filter /Work/Filters/roman.py can't run ('filter inspect /Work/Filters/roman.py' shows its header): {problem}",
+            await Fails("curl https://sensors.example.com/a.csv --filter /Work/Filters/roman.py"));
+        Assert.Empty(_runner.Jobs);
+        Assert.Empty(_fetcher.Requests);
+    }
+
+    [Fact]
+    public async Task A_source_that_cannot_run_names_its_problems_at_once()
+    {
+        const string bad = "---\ntype: source\nurl: https://x.example.com/\nfilter_args: { a: 1 }\n---\n";
+        _store.Put(new StoredNote(Path("/Work/Sources/bad.md"), bad, 1, Writers.Seed, InMemoryNoteStore.Seeded, [], bad, Ref: WriterRef.Server));
+
+        Assert.Equal("curl: /Work/Sources/bad.md can't run ('curl inspect /Work/Sources/bad.md' shows its header): filter_args is set without a filter.",
+            await Fails("curl /Work/Sources/bad.md"));
+        Assert.Empty(_fetcher.Requests);
+    }
+
+    [Fact]
     public async Task Output_that_is_not_text_is_refused()
     {
         _runner.Answer = _ => FilterResult.Done([0xff, 0xfe, 0x00], TimeSpan.Zero);
@@ -360,10 +420,34 @@ public class FilterCommandTests
 
         public Func<FilterJob, FilterResult> Answer { get; set; } = job => FilterResult.Done(job.Input.ToArray(), TimeSpan.FromSeconds(1));
 
-        public Task<FilterResult> RunAsync(FilterJob job, CancellationToken ct)
+        private TaskCompletionSource? _hanging;
+
+        /// <summary>True once a hanging run saw its token cancelled, as the real runner kills its process then.</summary>
+        public bool Cancelled { get; private set; }
+
+        /// <summary>Lets the next run wait until its token is cancelled; the task completes when the run has begun.</summary>
+        public Task Hang()
+        {
+            _hanging = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            return _hanging.Task;
+        }
+
+        public async Task<FilterResult> RunAsync(FilterJob job, CancellationToken ct)
         {
             Jobs.Add(job);
-            return Task.FromResult(Answer(job));
+            if (_hanging is null) return Answer(job);
+            _hanging.SetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+            catch (OperationCanceledException)
+            {
+                Cancelled = true;
+                throw;
+            }
+
+            throw new InvalidOperationException("unreachable");
         }
     }
 
@@ -371,9 +455,13 @@ public class FilterCommandTests
     {
         public List<FetchRequest> Requests { get; } = [];
 
+        /// <summary>What the fetch does to the clock, such as taking 30 s.</summary>
+        public Action? Taking { get; set; }
+
         public Task<FetchResult> FetchAsync(FetchRequest request, CancellationToken ct)
         {
             Requests.Add(request);
+            Taking?.Invoke();
             return Task.FromResult(FetchResult.Answer(200, "OK", Encoding.UTF8.GetBytes(Data), "text/csv", "text/csv"));
         }
 
