@@ -1,3 +1,5 @@
+> **For agents:** to get Kumbu² running locally on your user's computer, read [AGENTIC-INSTALL.md](AGENTIC-INSTALL.md).
+
 # Kumbukumbu (Kumbu²)
 
 *kumbukumbu* is Swahili for memory, remembrance, also records or minutes. It comes from *kumbuka*, "to remember". Repeating the word intensifies it: kumbu × kumbu = kumbu². The superscript also reads as "second", as in second brain.
@@ -778,6 +780,8 @@ Pull the model on the machine that runs Ollama first, e.g. `ollama pull qwen3-em
 **After the update to structural chunking (0.4.0)**, the index chunks every note and PDF anew, once, in the background; `semsearch` counts the notes still waiting as not indexed yet and ranks them by words meanwhile. Only chunks whose text changed are embedded again, which after the new chunking is most of them: vaults on an external provider send their text to it once more.
 
 ## Quickstart
+
+To have an AI agent set it up on your own computer, ask it to follow [AGENTIC-INSTALL.md](AGENTIC-INSTALL.md): it checks Docker, writes `.env`, starts the stack, makes the first admin's link and tells you what to do next, for this computer only.
 
 ```sh
 cp .env.example .env              # then set KUMBU_DEV_TOKEN (openssl rand -hex 32), or leave it empty and use accounts
