@@ -169,5 +169,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Accepted |
 | [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) | A hand-off is one's own only when no one else wrote its task | Accepted |
 | [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) | Client assertions' `jti`s are kept in MongoDB | Accepted |
+| [0159](0159-a-filter-run-from-the-shell-answers-within-45-seconds.md) | A filter run from the shell answers within 45 seconds | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

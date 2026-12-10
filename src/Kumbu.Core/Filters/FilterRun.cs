@@ -29,8 +29,10 @@ public static class FilterRun
     /// <summary>Runs <paramref name="filter"/> on <paramref name="input"/> with <paramref name="arguments"/>.</summary>
     /// <param name="quote">Whether a failure may quote the data: false when the output goes into a file, so that nothing
     /// of the data reaches the model (spec §3, 9).</param>
+    /// <param name="deadline">For a command of the shell: when it must have answered, the run stopped by then.</param>
     public static async Task<(byte[]? Output, ShellResult? Error)> RunAsync(
-        string command, IFilterRunner runner, ListedFilter filter, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, ReadOnlyMemory<byte> input, bool quote, CancellationToken ct)
+        string command, IFilterRunner runner, ListedFilter filter, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, ReadOnlyMemory<byte> input, bool quote,
+        FilterDeadline? deadline, CancellationToken ct)
     {
         IReadOnlyDictionary<string, Value> values;
         try
@@ -39,17 +41,27 @@ public static class FilterRun
         }
         catch (QueryError e)
         {
-            return (null, Invalid(e.Code == "filter"
-                ? $"{command}: {filter.Name} can't run; 'filter inspect {SectionQuote(filter)}' shows why"
-                : $"{command}: {e.Message}"));
+            return (null, Invalid(e.Code == "filter" ? CantRun(command, filter) : $"{command}: {e.Message}"));
         }
 
         if (input.Length > AttachmentFormat.MaxBytes) return (null, Invalid($"{command}: the input is larger than 15 MB, the limit for a filter"));
         if (AttachmentFormat.TextProblem("", input.Span) is not null) return (null, Invalid($"{command}: {filter.Name} takes text, and the input isn't UTF-8 text"));
 
-        var result = await runner.RunAsync(new FilterJob(filter.Name, filter.Script.Code, values, input), ct);
-        var after = Seconds(result.Duration);
         var nothing = quote ? "" : "; nothing was written";
+        using var budget = deadline?.Start();
+        using var linked = budget is null ? null : CancellationTokenSource.CreateLinkedTokenSource(ct, budget.Token);
+        FilterResult result;
+        try
+        {
+            result = await runner.RunAsync(new FilterJob(filter.Name, filter.Script.Code, values, input), linked?.Token ?? ct);
+        }
+        catch (OperationCanceledException) when (budget is { IsCancellationRequested: true } && !ct.IsCancellationRequested)
+        {
+            return (null, ShellResult.Error($"{command}: {filter.Name} stopped after {FilterDeadline.Shell.TotalSeconds:0} s, the limit for a command that runs a filter, waiting for the server and starting Python included{nothing}")
+                with { Kind = ShellErrorKind.Refused });
+        }
+
+        var after = Seconds(result.Duration);
         switch (result.Outcome)
         {
             case FilterOutcome.Done when AttachmentFormat.TextProblem("", result.Output) is not null:
@@ -68,6 +80,10 @@ public static class FilterRun
         }
     }
 
+    /// <summary>The answer to a filter whose header has problems: the problems themselves, so that one call says what to fix.</summary>
+    public static string CantRun(string command, ListedFilter filter, string what = "") =>
+        $"{command}: {what}{filter.Name} can't run ('filter inspect {SectionQuote(filter)}' shows its header): {string.Join(" ", filter.Script.Problems)}";
+
     /// <summary>"3.1 MB through deadband": what the filter made of the input, for the answer line.</summary>
     public static string Through(ListedFilter filter, int inputBytes) => $"from {AttachmentText.Size(inputBytes)} through {filter.Name}";
 
@@ -76,4 +92,25 @@ public static class FilterRun
     private static string SectionQuote(ListedFilter filter) => filter.Path is { } path ? Sections.SectionLookup.Quote(path) : filter.Name;
 
     private static ShellResult Invalid(string message) => ShellResult.Error(message) with { Kind = ShellErrorKind.Invalid };
+}
+
+/// <summary>
+/// When a filter run started from the shell must have answered (ADR 0159): <see cref="Shell"/> after the command came in,
+/// fetching, waiting for a slot and starting Python included. MCP clients give up on a call after 60 s (Claude Code's
+/// <c>tools/call</c> does), and the server's own limit counts from the process's start, so without it an agent would read
+/// "the operation timed out" instead of why.
+/// </summary>
+public sealed record FilterDeadline(TimeProvider Time, DateTimeOffset At)
+{
+    public static readonly TimeSpan Shell = TimeSpan.FromSeconds(45);
+
+    /// <summary>The deadline of a command that came in now.</summary>
+    public static FilterDeadline From(TimeProvider time) => new(time, time.GetUtcNow() + Shell);
+
+    /// <summary>A token source cancelled at the deadline, by this deadline's clock.</summary>
+    internal CancellationTokenSource Start()
+    {
+        var left = At - Time.GetUtcNow();
+        return new CancellationTokenSource(left > TimeSpan.Zero ? left : TimeSpan.Zero, Time);
+    }
 }
