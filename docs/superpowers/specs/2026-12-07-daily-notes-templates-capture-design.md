@@ -36,15 +36,15 @@ The web app fills the template and sends the text with the request (`POST /api/v
 
 The web app's manifest gains a **share target**: on Android, and in Chrome or Edge on a computer with Kumbu² installed as an app, Share → Kumbu² takes text, a link or files. iPhone and iPad Safari offer no share targets for web apps; the README says so.
 
-1. The system posts the share (multipart) to `/capture`. The service worker takes that POST, keeps the fields and files in a cache of its own (`kumbu-capture`, never the shell's), and answers with a redirect to the `/capture` page. Nothing goes to the server yet, and nothing is read before the person is signed in.
-2. `/capture` (signed in, a window over the notes) lists what waits. The first time it asks **Shared items go to** (the vaults she may write, discreet ones only while revealed) with **Save to Work**; the choice is kept on this device. From then on it saves at once.
+1. The system posts the share (multipart) to `/capture`. The service worker takes that POST, keeps the fields and files in a cache of its own (`kumbu-capture`, never the shell's), and answers with a redirect to the `/capture` page. Nothing goes to the server yet, and nothing is read before the person is signed in. *Changed by ADR 0162:* the worker takes the POST only with an empty referrer (the system's share sheet) or one of its own origin; a form another site posts goes on to the server, which answers it with the app's page and keeps nothing. At most 20 shares and 100 MB of files wait; a share past either is dropped whole and the page, opened as `/capture?full`, says so ("That share wasn't kept: …").
+2. `/capture` (signed in, a window over the notes) lists what waits: title, text, link, and each file's name and size. **Shared items go to** (the vaults she may write, discreet ones only while revealed) with **Save to Work**; the choice is kept on this device. *Changed by ADR 0162:* it saves only when she presses Save, every time; the vault chosen before is preselected, no longer saved to at once.
 3. Saving: each file goes into the vault's `Inbox/` under its own name, " 2" while taken; then one list item goes at the end of the vault's `Inbox.md` (made with a heading `# Inbox` where there is none), written against the version read and tried again when it changed meanwhile:
    - `- 2026-12-08 09:14 [Title](https://…)` for a link with a title (a link alone in the text, as Android's Chrome sends it, counts as the link);
    - text on the same line, further lines indented below;
    - pictures embedded (`![[Inbox/IMG_1.jpg]]`), other files linked (`[[Inbox/report.pdf]]`).
 4. A saved share leaves the cache. "Saved to Work › Inbox.md" with **Open**, and the vault choice for next time. A failure keeps what is unsaved, with **Try again**; **Discard** drops it.
 
-*Reasons:* the share can arrive before sign-in, so the worker keeps it on the device and the app writes it with the session's rights like any upload (ADR 0124). One Inbox note per vault, not today's note: a capture lands in one known place and is triaged from there; text into today's note would mix it with the diary.
+*Reasons:* the share can arrive before sign-in, so the worker keeps it on the device and the app writes it with the session's rights like any upload (ADR 0124). One Inbox note per vault, not today's note: a capture lands in one known place and is triaged from there; text into today's note would mix it with the diary. Save on a tap, every time (ADR 0162): the worker can't tell the system's share sheet from a form any site posts to `/capture`, and the later writes are the app's own, so saving at once let any site write into the remembered vault as her; one tap on a page that already lists the share is the cheapest proof that she meant it. The referrer check and the caps are defence in depth: a page can send no referrer.
 
 ## Manual verification
 
@@ -53,7 +53,7 @@ The web app's manifest gains a **share target**: on Android, and in Chrome or Ed
 3. A folder's ⋯ › New note from template…: the dialog lists the templates; Enter on a filtered one makes `Untitled.md` from it in that folder, in Write mode.
 4. The board's folder offers no New note from template….
 5. `Templates/Daily.md` with `# {{title}}` and `{{date:dddd}}`: + Today in the calendar, and Today's note in the palette, make `Calendar/<today>.md` from it; again opens the same note unchanged. Same for Weekly and This week.
-6. Android, Kumbu² installed: share a web page from Chrome → Kumbu² → choose a vault → `Inbox.md` has the linked title with the time. Share again: saved at once.
+6. Android, Kumbu² installed: share a web page from Chrome → Kumbu² → choose a vault, Save → `Inbox.md` has the linked title with the time. Share again: the page lists it with the vault preselected and saves only on Save.
 7. Share two photos from the gallery: both in `Inbox/`, embedded in one item of `Inbox.md`.
 8. Share while signed out: sign in, the share is still waiting and saves.
 9. Desktop Chrome (installed app): Share from another installed app or the OS share sheet works the same.

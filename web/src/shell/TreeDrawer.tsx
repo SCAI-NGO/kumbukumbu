@@ -525,7 +525,7 @@ function AccountRow() {
   const legal = useLegal() != null;
   const offline = useOffline();
   // An admin's open access requests, a count on Settings that leads to them; nothing for anyone else, or at none.
-  const requests = useAccessRequests(useIsAdmin() === true && !offline).data?.length ?? 0;
+  const requests = useAccessRequests(useIsAdmin() === true && !offline).data?.requests.length ?? 0;
 
   const [waitingAsk, setWaitingAsk] = useState<number | null>(null);
 

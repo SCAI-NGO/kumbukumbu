@@ -176,6 +176,46 @@ public class HandoffTests
     }
 
     [Fact]
+    public async Task A_members_hand_off_stays_apart_once_the_owners_move_rewrites_its_link()
+    {
+        // S10-05: the owner's move rewrites the link in the member's hand-off line, which makes the owner that line's writer.
+        var store = new InMemoryNoteStore();
+        var owner = WriterRef.ForOwner(WriterRef.Session, null);
+        const string note = "---\ntitle: x\n---\nBody\n";
+        store.Put(new StoredNote(P("/Work/x.md"), note, 1, "chris", InMemoryNoteStore.Seeded, [], note, Ref: owner));
+        store.Put(new StoredNote(P("/Work/Plan.md"), "# Plan\n", 1, "chris", InMemoryNoteStore.Seeded, [], "# Plan\n", Ref: owner));
+        var carol = new FixedCaller("") { Reference = WriterRef.ForMember("w-carol") };
+        Ok(await Service(store, carol).SetAsync("/Work/x.md", "Tidy [[Plan]]", Ct));
+        _time.Advance(TimeSpan.FromHours(1));
+
+        var shell = new Shell(store, new NoteWriter(store, _time, new FixedCaller("chris") { Reference = owner }),
+            new NoteMover(store, _time, new FixedCaller("chris") { Reference = owner }), zone: new FixedZone(Vienna));
+        Ok(await shell.RunAsync("mv /Work/Plan.md /Work/Plans.md", Ct));
+        Assert.Contains("[[Plans]]", await Content(store, "/Work/x.md"));
+
+        var result = await ShellOf(store).RunAsync("handoff ls", Ct);
+
+        Ok(result);
+        var lines = result.Output.Split('\n');
+        Assert.StartsWith("From others in shared vaults (1)", lines[0]);
+        Assert.StartsWith("  /Work/x.md", lines[1]);
+    }
+
+    [Fact]
+    public async Task The_owners_hand_off_stays_hers_once_she_edits_it_after_a_member_wrote_elsewhere_in_the_note()
+    {
+        var store = new InMemoryNoteStore();
+        var owner = WriterRef.ForOwner(WriterRef.Session, null);
+        const string note = "---\ntitle: x\n---\nBody\n";
+        store.Put(new StoredNote(P("/Work/x.md"), note, 1, "", InMemoryNoteStore.Seeded, [], note, Ref: WriterRef.ForMember("w-carol")));
+        Ok(await Service(store, new FixedCaller("chris") { Reference = owner }).SetAsync("/Work/x.md", "Tidy", Ct));
+
+        var result = await ShellOf(store).RunAsync("handoff ls", Ct);
+
+        Assert.StartsWith("Hand-offs for you (1)", result.Output);
+    }
+
+    [Fact]
     public async Task Who_asked_stays_the_asker_once_an_agent_marked_it_done()
     {
         var store = new InMemoryNoteStore();

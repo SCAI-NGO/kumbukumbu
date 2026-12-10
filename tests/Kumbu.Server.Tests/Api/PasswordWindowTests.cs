@@ -234,6 +234,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/admin/access-requests/"] = Reading,
         ["POST /api/admin/access-requests/{id}/invite"] = "guarded inline: an invitation is a new way in, as POST /api/admin/invitations",
         ["POST /api/admin/access-requests/{id}/decline"] = "declining deletes a stranger's request: it grants nothing",
+        ["POST /api/admin/access-requests/decline-all"] = "declining deletes strangers' requests: it grants nothing",
         ["PUT /api/vaults/{vault}/memberships/{id}/role"] = GrantingInline,
         ["GET /api/publications"] = Reading,
         ["GET /api/vaults/{vault}/publications"] = Reading,

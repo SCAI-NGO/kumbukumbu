@@ -145,6 +145,16 @@ describe("Admin users", () => {
     expect(within(card("Root")).queryByRole("button")).not.toBeInTheDocument();
   });
 
+  it("shows another admin the primary admin's two-factor removal disabled, and why (L10-03)", async () => {
+    api(admin, { "GET /api/admin/users": () => json(200, [row(root, { twoFactor: true }), row(plain, { twoFactor: true })]) });
+    renderApp("/settings/admin/users");
+    const item = within(await menuOf("Root")).getByRole("menuitem", { name: "Remove two-factor sign-in…" });
+    expect(item).toBeDisabled();
+    expect(item).toHaveAttribute("title", "Only the primary admin can turn off their own two-factor sign-in, in Settings.");
+    await userEvent.keyboard("{Escape}");
+    expect(within(await menuOf("Bob")).getByRole("menuitem", { name: "Remove two-factor sign-in…" })).toBeEnabled();
+  });
+
   it("deactivates only after the username was typed", async () => {
     const patches: unknown[] = [];
     api(admin, {

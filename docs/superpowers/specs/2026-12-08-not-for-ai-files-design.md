@@ -37,6 +37,11 @@ semantic search and similar notes, history and moves, the trash, checkpoints and
 hidden path (create, replace, move, trash, a folder move holding one) is refused with `protected`, saying only that
 something there is not for AI, never its name.
 
+The routes that read the vault's working set themselves rather than through the store's reads ask it which files are
+hidden from the caller (`HiddenAsync`): the REST graph (`/api/graph`, its nodes and their link counts) and the sync
+version list (`/versions`). A checkpoint seals each file's marks when it is made, so a file hidden then stays hidden in
+it after a move, a removal or a cleared mark (ADR 0153).
+
 The system's own upkeep sees it: a move rewrites links in a hidden note as in any other (ADR 0147's `link rewrite`).
 
 ## 5. What agents see of it

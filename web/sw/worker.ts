@@ -63,15 +63,17 @@ self.addEventListener("fetch", (event) => {
 });
 
 /**
- * A share from another app (ADR 0124): kept, then the app's /capture page, which saves it into a vault once signed in.
- * A form that can't be read leaves nothing, and the page says that nothing came.
+ * A share from another app (ADR 0124, 0162): kept, then the app's /capture page, which shows it and saves it into a
+ * vault on a tap. One past the caps is dropped, and the page says so (`?full`). A form that can't be read leaves
+ * nothing, and the page says that nothing came.
  */
 async function capture(request: Request): Promise<Response> {
   const origin = self.location.origin;
+  let kept = true;
   try {
-    await keepShare(await request.formData(), await caches.open(CAPTURE_CACHE), crypto.randomUUID(), new Date(), origin);
+    kept = await keepShare(await request.formData(), await caches.open(CAPTURE_CACHE), crypto.randomUUID(), new Date(), origin);
   } catch {
     // Nothing kept: the page shows what is waiting, if anything.
   }
-  return Response.redirect(new URL(CAPTURE_PATH, origin).href, 303);
+  return Response.redirect(new URL(kept ? CAPTURE_PATH : `${CAPTURE_PATH}?full`, origin).href, 303);
 }

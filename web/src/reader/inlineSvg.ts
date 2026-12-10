@@ -6,8 +6,14 @@
 const SVG = "http://www.w3.org/2000/svg";
 const XLINK = "http://www.w3.org/1999/xlink";
 
-/** More elements than this and the file is shown as an image: inline, it is laid out with the note on every change. */
+/**
+ * More elements than this, every `<use>` counted with what it draws (L10-13), and the file is shown as an image:
+ * inline, it is laid out with the note on every change.
+ */
 export const MAX_ELEMENTS = 10_000;
+
+/** The most a filter primitive's size may ask for (L10-13): beyond these the cost per pixel grows, the picture hardly. */
+const FILTER_CAPS: Record<string, number> = { stdDeviation: 100, radius: 100, order: 9, numOctaves: 10 };
 
 /** Drawn, with their content. Every one loads nothing and runs nothing; `image` only with a base64 raster picture. */
 const ELEMENTS = new Set([
@@ -67,7 +73,7 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | null {
   const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
   const root = parsed.documentElement;
   if (parsed.getElementsByTagName("parsererror").length > 0 || !isSvg(root, "svg")) return null;
-  if (parsed.getElementsByTagName("*").length > MAX_ELEMENTS) return null;
+  if (expandedSize(root) > MAX_ELEMENTS) return null;
 
   const prefix = `svg${++drawings}-`;
   const ids = new Set([...parsed.querySelectorAll("[id]")].map((e) => e.getAttribute("id")!));
@@ -92,7 +98,7 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | null {
     const values = new Map<string, string>();
     const put = (attr: string, raw: string) => {
       if (isRoot && NOT_ON_ROOT.has(attr)) return;
-      const value = attr === "id" ? `${prefix}${raw}` : clean(raw);
+      const value = attr === "id" ? `${prefix}${raw}` : attr in FILTER_CAPS ? capped(raw, FILTER_CAPS[attr]) : clean(raw);
       if (value !== null) values.set(attr, value);
     };
     for (const attr of from.attributes) if (attr.namespaceURI === null && ATTRIBUTES.has(attr.localName)) put(attr.localName, attr.value);
@@ -122,6 +128,38 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | null {
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", title || name);
   return svg;
+}
+
+/**
+ * How many elements `root` draws with every `<use>` expanded, as the browser builds them: a small file of nested uses
+ * can draw millions. Counts no further than past `MAX_ELEMENTS`; a use of its own ancestor, which draws nothing, adds none.
+ */
+function expandedSize(root: Element): number {
+  const byId = new Map<string, Element>();
+  for (const el of root.ownerDocument.querySelectorAll("[id]")) if (!byId.has(el.getAttribute("id")!)) byId.set(el.getAttribute("id")!, el);
+  const sizes = new Map<Element, number>();
+  const open = new Set<Element>();
+  const size = (el: Element): number => {
+    const known = sizes.get(el);
+    if (known !== undefined) return known;
+    if (open.has(el)) return 0;
+    open.add(el);
+    let n = 1;
+    for (const child of el.children) if ((n += size(child)) > MAX_ELEMENTS) break;
+    const href = el.localName === "use" ? (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href")) : null;
+    const target = href?.startsWith("#") ? byId.get(href.slice(1)) : undefined;
+    if (target && n <= MAX_ELEMENTS) n += size(target);
+    open.delete(el);
+    sizes.set(el, Math.min(n, MAX_ELEMENTS + 1));
+    return Math.min(n, MAX_ELEMENTS + 1);
+  };
+  return size(root);
+}
+
+/** A list of numbers, each at most `cap`; null when it isn't one. */
+function capped(value: string, cap: number): string | null {
+  const numbers = value.trim().split(/[\s,]+/).map(Number);
+  return numbers.every(Number.isFinite) ? numbers.map((n) => Math.min(n, cap)).join(" ") : null;
 }
 
 /** Whether `el` is an SVG element (named `localName`, if given): in the SVG namespace, or in none, as hand-written files leave it. */

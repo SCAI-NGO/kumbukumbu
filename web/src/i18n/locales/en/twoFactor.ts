@@ -70,6 +70,7 @@ export default {
     column: "Two-factor",
     on: "Two-factor on",
     remove: "Remove two-factor sign-in…",
+    removePrimary: "Only the primary admin can turn off their own two-factor sign-in, in Settings.",
     removeTitle: "Remove two-factor sign-in of {{name}}?",
     removeText: "For a lost phone with no recovery codes left. {{name}} then signs in with the password alone, and is told so at the next sign-in.",
     removeAction: "Remove",

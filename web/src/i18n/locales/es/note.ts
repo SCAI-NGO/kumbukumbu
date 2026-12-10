@@ -410,6 +410,7 @@ export default {
     loading: "Cargando…",
     noBlock: "Esta nota no tiene ningún bloque ^{{block}}.",
     noHeading: "Esta nota no tiene ningún encabezado «{{heading}}».",
+    embedsCapped: "Aquí solo se muestran las primeras {{n}} notas incrustadas; las demás son enlaces.",
     openPdf: "Abrir el PDF {{name}}",
     openImage: "Abrir la imagen {{name}}",
     openFile: "Abrir el archivo {{name}}",

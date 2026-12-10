@@ -2,17 +2,17 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLocation } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { atLeast, levelOf, useVaults } from "../api/notes";
 import { callerZone } from "../calendar/preferences";
+import { sizeText } from "../components/Sheet";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { formatLocale } from "../i18n/i18n";
 import { useOpenNote } from "../shell/openInPane";
 import WindowFrame from "../windows/WindowFrame";
-import { CAPTURE_CACHE, dropShare, fileOf, sharesIn, type Shared } from "./shares";
+import { CAPTURE_CACHE, CAPTURE_VAULT as KEY, dropShare, fileOf, MAX_SHARE_BYTES, MAX_SHARES, sharesIn, type Shared } from "./shares";
 import { saveShare } from "./save";
-
-/** The vault shared items go to, chosen once on this device. */
-const KEY = "kumbu.capture.vault";
 
 const remembered = (): string | null => {
   try {
@@ -34,9 +34,10 @@ const remember = (vault: string) => {
 type State = { kind: "loading" } | { kind: "waiting"; shares: Shared[] } | { kind: "saving"; shares: Shared[] } | { kind: "saved"; vault: string; path: string } | { kind: "failed"; shares: Shared[]; error: unknown };
 
 /**
- * `/capture` (ADR 0124): what another app shared to Kumbu² through the share target, kept by the worker until here.
- * The first time it asks which vault shared items go to, of those she may write; from then on it saves at once, text
- * and links as a line in the vault's Inbox.md, files into Inbox/, and the choice can be changed for the next time.
+ * `/capture` (ADR 0124, 0162): what another app shared to Kumbu² through the share target, kept by the worker until
+ * here. It shows what came and saves only when she presses Save, into the vault she picks of those she may write (the
+ * one chosen last preselected): text and links as a line in the vault's Inbox.md, files into Inbox/. Saving on a tap
+ * alone keeps a form another site posts here from writing into her vault.
  */
 export default function CapturePage() {
   const { t } = useTranslation();
@@ -49,6 +50,7 @@ export default function CapturePage() {
   const [chosen, setChosen] = useState<string | null>(remembered);
   const vault = chosen && writable.includes(chosen) ? chosen : (writable[0] ?? null);
   const started = useRef(false);
+  const full = new URLSearchParams(useLocation().search).has("full");
 
   const save = async (shares: Shared[], to: string) => {
     setState({ kind: "saving", shares });
@@ -71,20 +73,15 @@ export default function CapturePage() {
     }
   };
 
-  // Once, with the vaults known: what waits, saved at once where the vault was chosen before.
+  // Once, with the vaults known: what waits, shown until she saves or discards it.
   useEffect(() => {
     if (started.current || !vaults.data) return;
     started.current = true;
-    void (async () => {
-      const shares = await caches
-        .open(CAPTURE_CACHE)
-        .then((c) => sharesIn(c, window.location.origin))
-        .catch(() => []);
-      const before = remembered();
-      if (shares.length && before && writable.includes(before)) void save(shares, before);
-      else setState({ kind: "waiting", shares });
-    })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void caches
+      .open(CAPTURE_CACHE)
+      .then((c) => sharesIn(c, window.location.origin))
+      .catch(() => [])
+      .then((shares) => setState({ kind: "waiting", shares }));
   }, [vaults.data]);
 
   const shares = state.kind === "waiting" || state.kind === "saving" || state.kind === "failed" ? state.shares : [];
@@ -114,6 +111,7 @@ export default function CapturePage() {
   return (
     <WindowFrame kind="light" title={t("capture.title")}>
       <div className="mx-auto flex max-w-xl flex-col gap-4 px-3 py-3 lg:px-4">
+        {full && state.kind !== "saved" && <FormError>{t("capture.full", { count: MAX_SHARES, size: `${(MAX_SHARE_BYTES / 1024 / 1024).toLocaleString(formatLocale())} MB` })}</FormError>}
         {state.kind === "loading" ? (
           <p className="text-muted">{t("common.loading")}</p>
         ) : state.kind === "saved" ? (
@@ -138,7 +136,7 @@ export default function CapturePage() {
                   {s.url && <p className="truncate font-mono text-[0.75rem] text-muted">{s.url}</p>}
                   {s.files.map((f, i) => (
                     <p key={i} className="truncate font-mono text-[0.75rem] text-muted">
-                      {f.name}
+                      {`${f.name} · ${sizeText(f.size)}`}
                     </p>
                   ))}
                 </li>

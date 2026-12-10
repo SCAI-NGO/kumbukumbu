@@ -196,6 +196,37 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Authorize_stores_at_most_sixty_requests_a_minute_per_network()
+    {
+        // L10-02: each anonymous call stores a pending request; a network gets 60 a minute, wherever in its /24.
+        var flow = await FlowAsync();
+        var ofClient = new BsonDocument("client", flow.ClientId);
+        var before = await Collection("oauth_requests").CountDocumentsAsync(ofClient, cancellationToken: Ct);
+        for (var i = 0; i < 60; i++)
+        {
+            using var stored = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(), address: $"198.31.7.{i + 1}");
+            Assert.StartsWith("/consent?request=", Location(stored), StringComparison.Ordinal);
+        }
+
+        using var limited = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(), address: "198.31.7.200");
+
+        Assert.Equal("/consent?error=temporarily_unavailable", Location(limited));
+        Assert.Equal(before + 60, await Collection("oauth_requests").CountDocumentsAsync(ofClient, cancellationToken: Ct));
+        using var otherNetwork = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(), address: "198.31.8.1");
+        Assert.StartsWith("/consent?request=", Location(otherNetwork), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_resource_too_long_is_refused_and_not_stored()
+    {
+        var flow = await FlowAsync();
+
+        using var response = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(("resource", flow.Resource + "/" + new string('x', OAuthEndpoints.MaxResourceLength))));
+
+        AssertRedirectedError(response, flow, "invalid_target");
+    }
+
+    [Fact]
     public async Task Repeated_parameters_are_refused()
     {
         var flow = await FlowAsync();
@@ -345,6 +376,32 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
         // Another address still fetches.
         Assert.StartsWith(Unknown, await AuthorizeLocationAsync(api, "https://a.example/one-more.json", "198.27.1.2"), StringComparison.Ordinal);
         Assert.Equal(FetchesPerAddress + 1, fetches.Total);
+    }
+
+    [Fact]
+    public async Task The_token_endpoint_counts_its_metadata_fetches_as_authorize_does()
+    {
+        // L10-01: a token request with a client assertion fetches the client's document too.
+        var fetches = new CountingHandler();
+        var api = WithFetches(fetches);
+        using var client = api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+
+        for (var i = 0; i <= FetchesPerAddress; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/oauth/token")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "refresh_token", ["refresh_token"] = "x", ["client_id"] = $"https://{(i % 2 == 0 ? "a" : "b")}.example/token-{i}.json",
+                    ["client_assertion_type"] = ClientAssertions.AssertionType, ["client_assertion"] = "a.b.c",
+                }),
+            };
+            request.Headers.Add("X-Forwarded-For", "198.29.1.1");
+            using var response = await client.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        Assert.Equal(FetchesPerAddress, fetches.Total);
     }
 
     [Fact]

@@ -46,15 +46,25 @@ export type Route = "asset" | "pyodide" | "page" | "capture" | null;
 // its own, an MCP client's sign-in, the reader page) goes to the server untouched.
 const serverPaths = /^\/(api|mcp|oauth|\.well-known|dav|healthz|s|k|sw\.js)(\/|\.|\?|$)/;
 
+function fromHere(referrer: string, origin: string): boolean {
+  if (referrer === "") return true;
+  try {
+    return new URL(referrer).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Only GETs of this origin, and a share's POST to /capture. A kept file comes from the cache; a page of the app (a navigation to any other path,
  * which the server answers with index.html) from the network first. Everything else, the API above all, the worker
  * never touches, so its answers stay `no-store` and nothing of a note is kept by it.
  */
-export function route(request: { url: string; mode: RequestMode; method: string }, origin: string, shell: ReadonlySet<string>): Route {
+export function route(request: { url: string; mode: RequestMode; method: string; referrer: string }, origin: string, shell: ReadonlySet<string>): Route {
   const url = new URL(request.url);
-  // What another app shares (the manifest's share target, ADR 0124): kept for the app's /capture page.
-  if (request.method === "POST") return url.origin === origin && url.pathname === "/capture" ? "capture" : null;
+  // What another app shares (the manifest's share target, ADR 0124): kept for the app's /capture page. The system's
+  // share sheet sends no referrer; a form another site posts usually names that site, and is left alone (ADR 0162).
+  if (request.method === "POST") return url.origin === origin && url.pathname === "/capture" && fromHere(request.referrer, origin) ? "capture" : null;
   if (request.method !== "GET") return null;
   if (url.origin !== origin || serverPaths.test(url.pathname)) return null;
   if (request.mode === "navigate") return "page";

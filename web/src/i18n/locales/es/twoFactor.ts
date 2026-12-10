@@ -72,6 +72,7 @@ export default {
     column: "Dos pasos",
     on: "Dos pasos activado",
     remove: "Quitar el inicio de sesión en dos pasos…",
+    removePrimary: "Solo el administrador principal puede desactivar su propio inicio de sesión en dos pasos, en Ajustes.",
     removeTitle: "¿Quitar el inicio de sesión en dos pasos de {{name}}?",
     removeText: "Para un móvil perdido sin códigos de recuperación restantes. {{name}} inicia sesión entonces solo con la contraseña, y se le avisa en el siguiente inicio de sesión.",
     removeAction: "Quitar",

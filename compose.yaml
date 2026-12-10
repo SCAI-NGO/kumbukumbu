@@ -72,6 +72,11 @@ services:
     # model added.
     mem_limit: ${KUMBU_MEM_LIMIT:-4g}
     restart: unless-stopped
+    # No Linux capabilities (the port is above 1024) and no gaining any: what an import filter's escape could still
+    # do as the server's user is ADR 0160's to say.
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     environment:
       Kumbu__Mongo__ConnectionString: mongodb://mongo:27017/?directConnection=true
       # Optional; set, the server signs in to MongoDB as `kumbu` (see the mongo service). Empty, it doesn't.

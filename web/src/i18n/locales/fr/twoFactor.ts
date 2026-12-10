@@ -72,6 +72,7 @@ export default {
     column: "Deux facteurs",
     on: "Deux facteurs activés",
     remove: "Supprimer la connexion à deux facteurs…",
+    removePrimary: "Seul l'administrateur principal peut désactiver sa propre connexion à deux facteurs, dans les Réglages.",
     removeTitle: "Supprimer la connexion à deux facteurs de {{name}} ?",
     removeText: "Pour un téléphone perdu sans code de récupération restant. {{name}} se connecte alors avec le mot de passe seul, et en est informé à la prochaine connexion.",
     removeAction: "Supprimer",

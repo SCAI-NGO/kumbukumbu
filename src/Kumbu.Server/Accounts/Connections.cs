@@ -793,6 +793,17 @@ public sealed class ConnectionDocument
     /// <see cref="MayFetch"/> is on.</summary>
     [BsonElement("fetchSlot"), BsonIgnoreIfNull]
     public byte[]? FetchSlot { get; set; }
+
+    /// <summary>A MAC of <see cref="FetchPublicKey"/> under a key derived from her fetch key (S10-03): written only where the
+    /// server holds both the genuine public key and her fetch key; a slot is wrapped only to a key it vouches for
+    /// (<see cref="Curl.FetchKeys.SettleAsync"/>).</summary>
+    [BsonElement("fetchPin"), BsonIgnoreIfNull]
+    public byte[]? FetchPin { get; set; }
+
+    /// <summary>A MAC of <see cref="FetchPublicKey"/> under a key derived from the curl key, written when the app recorded
+    /// that key itself at a fetch: the pin of no key trusts only a key with it (ADR 0155).</summary>
+    [BsonElement("fetchShown"), BsonIgnoreIfNull]
+    public byte[]? FetchShown { get; set; }
 }
 
 public sealed class ConnectionNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

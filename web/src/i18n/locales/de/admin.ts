@@ -37,6 +37,13 @@ export default {
     decline: "Ablehnen",
     declineQuestion: "Die Anfrage von {{name}} ablehnen?",
     declineConsequence: "Die Anfrage wird gelöscht. Kumbu² sagt der Person nichts.",
+    full_zero: "Die Liste ist voll: Noch keine Anfrage wurde abgewiesen.",
+    full_one: "Die Liste ist voll: {{n}} Anfrage wurde abgewiesen.",
+    full_other: "Die Liste ist voll: {{n}} Anfragen wurden abgewiesen.",
+    declineAll: "Alle ablehnen…",
+    declineAllTitle: "Alle offenen Anfragen ablehnen?",
+    declineAllText: "Jede offene Anfrage wird gelöscht, und Kumbu² sagt den Leuten nichts. Neue Anfragen werden wieder angenommen.",
+    declineAllAction: "Alle ablehnen",
   },
   roles: { user: "Benutzer", admin: "Admin", primary_admin: "Haupt-Admin" },
   invitations: {

@@ -52,7 +52,7 @@ public sealed class AccessRequestTests(MongoFixture fixture)
 
         Assert.True(await Requests().SubmitAsync("  Lea Example ", "lea@example.org", "From the reading group.", Ct));
 
-        var request = Assert.Single(await Requests().ListAsync(admin, Ct));
+        var request = Assert.Single((await Requests().ListAsync(admin, Ct)).Requests);
         Assert.Equal("Lea Example", request.Name);
         Assert.Equal("lea@example.org", request.Email);
         Assert.Equal("From the reading group.", request.Message);
@@ -67,7 +67,7 @@ public sealed class AccessRequestTests(MongoFixture fixture)
 
         Assert.False(await Requests().SubmitAsync("Lea again", "Lea@Example.ORG", "Please?", Ct));
 
-        Assert.Equal("Lea", Assert.Single(await Requests().ListAsync(admin, Ct)).Name);
+        Assert.Equal("Lea", Assert.Single((await Requests().ListAsync(admin, Ct)).Requests).Name);
     }
 
     [Theory]
@@ -104,7 +104,7 @@ public sealed class AccessRequestTests(MongoFixture fixture)
     {
         var admin = await UserAsync();
         await Requests().SubmitAsync("Lea Example", "lea@example.org", null, Ct);
-        var id = Assert.Single(await Requests().ListAsync(admin, Ct)).Id;
+        var id = Assert.Single((await Requests().ListAsync(admin, Ct)).Requests).Id;
 
         var (code, invitation, request) = (await Requests().InviteAsync(admin, id, Ct))!.Value;
 
@@ -122,7 +122,7 @@ public sealed class AccessRequestTests(MongoFixture fixture)
     {
         var admin = await UserAsync();
         await Requests().SubmitAsync("Lea", "lea@example.org", null, Ct);
-        var id = Assert.Single(await Requests().ListAsync(admin, Ct)).Id;
+        var id = Assert.Single((await Requests().ListAsync(admin, Ct)).Requests).Id;
 
         Assert.True(await Requests().DeclineAsync(admin, id, Ct));
 
@@ -141,6 +141,7 @@ public sealed class AccessRequestTests(MongoFixture fixture)
         await Assert.ThrowsAsync<NotPermittedException>(() => Requests().ListAsync(user, Ct));
         await Assert.ThrowsAsync<NotPermittedException>(() => Requests().InviteAsync(user, id, Ct));
         await Assert.ThrowsAsync<NotPermittedException>(() => Requests().DeclineAsync(user, id, Ct));
+        await Assert.ThrowsAsync<NotPermittedException>(() => Requests().DeclineAllAsync(user, Ct));
         Assert.Equal(1, await RequestDocs.CountDocumentsAsync(FilterDefinition<BsonDocument>.Empty, cancellationToken: Ct));
     }
 
@@ -152,7 +153,7 @@ public sealed class AccessRequestTests(MongoFixture fixture)
 
         _time.Advance(TimeSpan.FromDays(30));
 
-        Assert.Empty(await Requests().ListAsync(admin, Ct));
+        Assert.Empty((await Requests().ListAsync(admin, Ct)).Requests);
         var indexes = await (await RequestDocs.Indexes.ListAsync(Ct)).ToListAsync(Ct);
         Assert.Contains(indexes, i => i["key"].AsBsonDocument.Contains("expiresAt") && i.Contains("expireAfterSeconds") && i["expireAfterSeconds"].ToInt32() == 0);
     }
@@ -169,6 +170,57 @@ public sealed class AccessRequestTests(MongoFixture fixture)
             cancellationToken: Ct);
 
         Assert.False(await Requests().SubmitAsync("Lea", "lea@example.org", null, Ct));
+    }
+
+    [Fact]
+    public async Task A_full_list_tells_admins_how_many_were_turned_away_and_declining_all_makes_room()
+    {
+        // L10-05: a full list drops new requests; the admin hears of it and can clear the list in one step.
+        var admin = await UserAsync();
+        await FillAsync();
+        var before = await Requests().ListAsync(admin, Ct);
+        Assert.True(before.Full);
+        Assert.Equal(0, before.Dropped);
+
+        Assert.False(await Requests().SubmitAsync("Lea", "lea@example.org", null, Ct));
+        Assert.False(await Requests().SubmitAsync("Max", "max@example.org", null, Ct));
+        var full = await Requests().ListAsync(admin, Ct);
+        Assert.True(full.Full);
+        Assert.Equal(2, full.Dropped);
+        Assert.Equal(AccessRequests.MaxOpen, full.Requests.Count);
+
+        Assert.Equal(AccessRequests.MaxOpen, await Requests().DeclineAllAsync(admin, Ct));
+        var empty = await Requests().ListAsync(admin, Ct);
+        Assert.Empty(empty.Requests);
+        Assert.False(empty.Full);
+        Assert.Equal(0, empty.Dropped);
+
+        Assert.True(await Requests().SubmitAsync("Lea", "lea@example.org", null, Ct));
+        Assert.Equal("Lea", Assert.Single((await Requests().ListAsync(admin, Ct)).Requests).Name);
+    }
+
+    [Fact]
+    public async Task The_count_of_turned_away_requests_starts_again_once_one_is_taken()
+    {
+        var admin = await UserAsync();
+        await FillAsync();
+        Assert.False(await Requests().SubmitAsync("Lea", "lea@example.org", null, Ct));
+        Assert.True(await Requests().DeclineAsync(admin, "r0", Ct));
+        Assert.Equal(1, (await Requests().ListAsync(admin, Ct)).Dropped);
+
+        Assert.True(await Requests().SubmitAsync("Lea", "lea@example.org", null, Ct));
+        Assert.Equal(0, (await Requests().ListAsync(admin, Ct)).Dropped);
+    }
+
+    private async Task FillAsync()
+    {
+        var now = _time.GetUtcNow().UtcDateTime;
+        await RequestDocs.InsertManyAsync(
+            Enumerable.Range(0, AccessRequests.MaxOpen).Select(i => new BsonDocument
+            {
+                { "_id", $"r{i}" }, { "name", "x" }, { "email", $"x{i}@example.org" }, { "emailKey", $"x{i}@example.org" }, { "createdAt", now }, { "expiresAt", now.AddDays(1) },
+            }),
+            cancellationToken: Ct);
     }
 
     private static string Solve(string challenge)

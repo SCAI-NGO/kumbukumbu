@@ -444,7 +444,7 @@ Tags are read as Obsidian reads them, since the vaults are Obsidian's: the front
 
 Chapter 6 ended with one credential, the dev token. Step 8 adds two more, and the server treats all three alike: a request under `/mcp` or `/api` is resolved to exactly one **caller**, or refused.
 
-- A **session**: the cookie `kumbu_session` of a signed-in person in the web app. Accepted under `/api` only. A cookie is something a browser sends on its own; on `/mcp` a page on a sibling subdomain could make the browser post a tool call with the user's session without the user noticing. MCP clients send a header they set themselves, which a web page can't forge.
+- A **session**: the cookie `__Host-kumbu_session` of a signed-in person in the web app. Accepted under `/api` only. A cookie is something a browser sends on its own; on `/mcp` a page on a sibling subdomain could make the browser post a tool call with the user's session without the user noticing. MCP clients send a header they set themselves, which a web page can't forge.
 - An **API key** (`Authorization: Bearer kumbu_…`): a user's key for an agent or a script, with rights on chosen vaults.
 - The **dev token**, if the operator configured one: what step 5 had. On a public instance it is left out, and then it opens nothing.
 

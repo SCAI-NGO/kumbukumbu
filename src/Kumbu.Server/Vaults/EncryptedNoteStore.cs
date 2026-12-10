@@ -1399,8 +1399,31 @@ public sealed class EncryptedNoteStore(
     public async Task<IReadOnlyList<Checkpoint>> ListCheckpointsAsync(VaultPath vaultOrRoot, CancellationToken ct)
     {
         IEnumerable<VaultAccess> vaults = vaultOrRoot.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(vaultOrRoot, ct) is { } v ? [v] : [];
-        return [.. vaults.SelectMany(v => v.Vault.Checkpoints.Select(c => Shown(v, c.Checkpoint))).OrderBy(c => c.Vault, StringComparer.Ordinal).ThenBy(c => c.CreatedAt).ThenBy(c => c.Name, StringComparer.Ordinal)];
+        return [.. vaults.SelectMany(v => v.Vault.Checkpoints.Select(c => Shown(v, Unhidden(v, c)))).OrderBy(c => c.Vault, StringComparer.Ordinal).ThenBy(c => c.CreatedAt).ThenBy(c => c.Name, StringComparer.Ordinal)];
     }
+
+    /// <summary>The checkpoint without the files hidden from the caller (ADR 0148), named in <see cref="Checkpoint.Withheld"/>.</summary>
+    private Checkpoint Unhidden(VaultAccess a, StoredCheckpoint stored)
+    {
+        var c = stored.Checkpoint;
+        if (Person) return c;
+        var withheld = c.Notes.Select(n => n.Path).Concat(c.Attachments.Select(f => f.Path)).Where(p => HiddenThen(a, stored, p)).ToHashSet();
+        if (withheld.Count == 0) return c;
+        return c with
+        {
+            Notes = [.. c.Notes.Where(n => !withheld.Contains(n.Path))],
+            Attachments = [.. c.Attachments.Where(f => !withheld.Contains(f.Path))],
+            Withheld = withheld.Select(a.ToCaller).ToHashSet(),
+        };
+    }
+
+    /// <summary>
+    /// Whether the file a checkpoint holds at <paramref name="stored"/> is hidden from the caller: by its marks when the
+    /// checkpoint was made (ADR 0153), or by those of the file at that path now, which alone hold for a checkpoint made
+    /// before marks were sealed into it.
+    /// </summary>
+    private bool HiddenThen(VaultAccess a, StoredCheckpoint checkpoint, VaultPath stored) =>
+        !Person && ((checkpoint.Marks.TryGetValue(stored, out var then) && Hides(a, then)) || HiddenIn(a, stored));
 
     /// <summary>One transaction: the checkpoint's document, and each content it holds that the vault doesn't
     /// store yet (an upsert on the content's keyed hash, so equal texts are stored once). Its attachments name blobs the
@@ -1414,6 +1437,13 @@ public sealed class EncryptedNoteStore(
         checkpoint = Stored(access, checkpoint);
         notes = [.. notes.Select(n => n with { Path = access.ToVault(n.Path) })];
         var textIds = notes.ToDictionary(n => n.Path, n => vault.TextId(n.Content));
+        var marks = new Dictionary<VaultPath, Protection>();
+        foreach (var path in checkpoint.Notes.Select(n => n.Path).Concat(checkpoint.Attachments.Select(f => f.Path)))
+        {
+            var p = vault.Notes.TryGetValue(path, out var n) ? n.Note.Protection : vault.Attachments.TryGetValue(path, out var f) ? f.Attachment.Protection : null;
+            if (p is { NotForAi: true } or { NotForAiBy.Count: > 0 }) marks[path] = p;
+        }
+
         return await WriteAsync(vault, [], async session =>
         {
             var id = ObjectId.GenerateNewId();
@@ -1421,7 +1451,7 @@ public sealed class EncryptedNoteStore(
             {
                 await catalog.Checkpoints.InsertOneAsync(
                     session,
-                    new SealedDocument { Id = id, Vault = vault.Id, PathId = vault.NameId(checkpoint.Name), At = checkpoint.CreatedAt, Blob = vault.SealCheckpoint(id, checkpoint, textIds) },
+                    new SealedDocument { Id = id, Vault = vault.Id, PathId = vault.NameId(checkpoint.Name), At = checkpoint.CreatedAt, Blob = vault.SealCheckpoint(id, checkpoint, textIds, marks) },
                     cancellationToken: ct);
             }
             catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
@@ -1441,7 +1471,7 @@ public sealed class EncryptedNoteStore(
             }
 
             await RequireBlobsAsync(session, vault, checkpoint.Attachments.Select(a => (a.Path, a.State.BlobId)), ct);
-            var stored = new StoredCheckpoint(id, checkpoint, textIds);
+            var stored = new StoredCheckpoint(id, checkpoint, textIds, marks);
             return () => vault.Checkpoints = vault.Checkpoints.Add(stored);
         }, ct, adding: RecordBytes + notes.DistinctBy(n => n.Content).Sum(n => Bytes(n.Content)));
     }
@@ -1500,7 +1530,7 @@ public sealed class EncryptedNoteStore(
                 $"checkpoint '{checkpoint.Name}' doesn't open: content it holds is missing, or was changed or damaged outside Kumbu²");
         }
 
-        return [.. stored.TextIds.Where(t => !HiddenIn(access, t.Key)).Select(t => new Note(access.ToCaller(t.Key), texts[Convert.ToBase64String(t.Value)]))];
+        return [.. stored.TextIds.Where(t => !HiddenThen(access, stored, t.Key)).Select(t => new Note(access.ToCaller(t.Key), texts[Convert.ToBase64String(t.Value)]))];
     }
 
     /// <summary>Within a transaction: deletes the note if it is still at <c>current.Revision</c> and keeps it in
@@ -1983,7 +2013,7 @@ public sealed class EncryptedNoteStore(
 
     /// <summary><see cref="Hides(VaultAccess, Protection?)"/> for the note or attachment at <paramref name="stored"/>, a
     /// path in the vault's own name.</summary>
-    private bool HiddenIn(VaultAccess a, VaultPath stored) =>
+    internal bool HiddenIn(VaultAccess a, VaultPath stored) =>
         !Person && (a.Vault.Notes.TryGetValue(stored, out var n) ? Hides(a, n.Note.Protection)
             : a.Vault.Attachments.TryGetValue(stored, out var f) && Hides(a, f.Attachment.Protection));
 

@@ -101,7 +101,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0084](0084-the-lightbox-shows-text-formats-as-text.md) | The lightbox shows common text formats as their text | Accepted |
 | [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Superseded by [0118](0118-write-mode-runs-on-codemirror-only.md) |
 | [0086](0086-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
-| [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Accepted |
+| [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Superseded in part by [0160](0160-an-import-filter-escape-meets-a-server-that-is-not-dumpable.md) |
 | [0088](0088-the-interface-speaks-eight-languages.md) | The interface speaks eight languages, English its source | Superseded by [0132](0132-the-interface-speaks-eleven-languages.md) |
 | [0089](0089-sorting-and-filtering-a-table-is-a-view.md) | Sorting and filtering a table in Read mode is a view, kept on the device | Accepted |
 | [0090](0090-vault-icons-are-each-persons-own-and-sealed.md) | A vault's icon is each person's own, sealed under her user key | Accepted |
@@ -114,7 +114,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0097](0097-an-apps-first-fetch-is-allowed-in-one-window.md) | An app's first fetch is allowed in one window | Accepted |
 | [0098](0098-webdav-reports-checksums-for-rclone.md) | WebDAV reports SHA-1 and MD5 checksums the ownCloud way | Accepted |
 | [0099](0099-voice-reaches-elevenlabs-without-a-key-in-the-browser.md) | Voice reaches ElevenLabs without a key in the browser, and under quotas | Proposed |
-| [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Accepted |
+| [0100](0100-a-note-is-handed-to-the-agent-in-its-frontmatter.md) | A note is handed to the agent in its frontmatter | Superseded in part by [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) |
 | [0101](0101-a-published-copy-may-follow-its-notes.md) | A published copy may follow its notes | Accepted |
 | [0102](0102-a-written-note-settles-before-it-is-embedded.md) | A written note settles before it is embedded | Accepted |
 | [0103](0103-a-copy-into-another-vault-stands-on-its-own.md) | A copy or move into another vault stands on its own there | Accepted |
@@ -136,13 +136,13 @@ Records are public. A security decision says what we do and why, never which con
 | [0121](0121-dates-in-plain-words-are-a-fixed-set-written-as-day-note-links.md) | Dates in plain words are a fixed set, written as day-note links | Accepted |
 | [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |
 | [0123](0123-day-and-week-notes-start-from-the-vaults-templates.md) | Day and week notes start from the vault's Daily and Weekly templates | Accepted |
-| [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Accepted |
+| [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Superseded in part by [0162](0162-a-share-is-saved-only-on-a-tap.md) |
 | [0125](0125-a-comment-is-a-callout-and-mentions-resolve-per-viewer.md) | A comment is a callout, and a mention resolves per viewer | Accepted |
 | [0126](0126-a-changeset-is-reverted-in-one-transaction-around-later-changes.md) | A changeset is reverted in one transaction, around later changes | Accepted |
 | [0127](0127-a-tag-is-renamed-through-a-previewed-plan.md) | A tag is renamed through a previewed plan | Accepted |
 | [0128](0128-a-published-link-may-expire-and-ask-for-a-password.md) | A published link may expire and ask for a reader password | Accepted |
 | [0129](0129-history-since-last-keeps-a-cursor-per-credential.md) | `history --since last` keeps a cursor per credential | Accepted |
-| [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Accepted |
+| [0130](0130-oauth-clients-may-sign-in-with-private-key-jwt.md) | OAuth clients by metadata document may sign in with private_key_jwt | Superseded in part by [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) |
 | [0131](0131-a-folder-compiles-into-one-manuscript-in-the-browser.md) | A folder compiles into one manuscript in the browser | Accepted |
 | [0132](0132-the-interface-speaks-eleven-languages.md) | The interface speaks eleven languages, by region where it matters | Superseded by [0134](0134-the-interface-speaks-swahili-too.md) |
 | [0133](0133-pandoc-citation-keys-become-chips-in-read-mode.md) | Pandoc citation keys become chips in Read mode | Accepted |
@@ -165,5 +165,13 @@ Records are public. A security decision says what we do and why, never which con
 | [0150](0150-languages-are-picked-beside-their-flags.md) | Languages are picked beside their flags, served by Kumbu² itself | Accepted |
 | [0151](0151-agents-learn-to-program-kumbu-from-help-code.md) | Agents learn to program Kumbu² from `help --code` | Accepted |
 | [0152](0152-write-keeps-python-scripts-anywhere.md) | `write` keeps Python scripts anywhere in a vault | Accepted |
+| [0153](0153-a-checkpoint-seals-the-not-for-ai-marks-of-its-files.md) | A checkpoint seals the Not for AI marks of its files | Accepted |
+| [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Accepted |
+| [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) | A hand-off is one's own only when no one else wrote its task | Accepted |
+| [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) | Client assertions' `jti`s are kept in MongoDB | Accepted |
+| [0159](0159-a-filter-run-from-the-shell-answers-within-45-seconds.md) | A filter run from the shell answers within 45 seconds | Accepted |
+| [0160](0160-an-import-filter-escape-meets-a-server-that-is-not-dumpable.md) | An import filter's escape meets a server that is not dumpable, in a container without capabilities | Accepted |
+| [0161](0161-the-offline-copy-opens-with-the-password-alone.md) | The offline copy opens with the password alone, also with a second factor on | Accepted |
+| [0162](0162-a-share-is-saved-only-on-a-tap.md) | A share is saved only on a tap | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

@@ -401,6 +401,7 @@ export default {
     loading: "Inapakia …",
     noBlock: "Dokezo hili halina kizuizi ^{{block}}.",
     noHeading: "Dokezo hili halina kichwa “{{heading}}”.",
+    embedsCapped: "Ni madokezo {{n}} ya kwanza yaliyopachikwa pekee yanayoonyeshwa hapa; mengine ni viungo.",
     openPdf: "Fungua PDF {{name}}",
     openImage: "Fungua picha {{name}}",
     openFile: "Fungua faili {{name}}",

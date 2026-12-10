@@ -290,6 +290,18 @@ function EmbeddedNote({ path, heading, block }: { path: string; heading: string 
   );
 }
 
+/** The line of embeds where the view stops embedding notes (L10-17): it says so above them, where notes are embedded. */
+function EmbedsCapped({ lines, count, ...props }: { lines: ReturnType<typeof useLines>; count: number } & ComponentPropsWithoutRef<"div">) {
+  const { t } = useTranslation();
+  const { nested, checkpointLink, path } = useContext(NoteContext);
+  return (
+    <>
+      {!nested && !checkpointLink && path && <p className="my-3 text-sm text-muted">{t("note.view.embedsCapped", { n: count })}</p>}
+      <div {...lines} {...props} />
+    </>
+  );
+}
+
 const missingClass = "text-muted underline decoration-dim decoration-dashed underline-offset-[3px]";
 
 /**
@@ -572,7 +584,7 @@ function InlineTag({ tag }: { tag: string }) {
   return <TagChip tag={tag} still={!!checkpointLink || !!tagsStill} />;
 }
 
-/** react-markdown's own check, which drops schemes it doesn't know, and `zotero:` kept by name (ADR 0133). */
+/** react-markdown's own check, which drops schemes it doesn't know, and `zotero://select/` kept by name (ADR 0133, L10-11). */
 const keepZotero = (url: string) => (isZoteroUrl(url) ? url : defaultUrlTransform(url));
 
 /**
@@ -1079,6 +1091,8 @@ const components: Components = {
       >
         {props.children}
       </KeptOutput>
+    ) : node?.properties.dataEmbedsCapped !== undefined ? (
+      <EmbedsCapped lines={lines} count={Number(node.properties.dataEmbedsCapped)} {...props} />
     ) : (
       <div {...lines} {...props} />
     );

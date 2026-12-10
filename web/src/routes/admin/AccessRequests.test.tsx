@@ -16,12 +16,15 @@ const lea = {
   expiresAt: "2026-12-31T09:00:00Z",
 };
 
+/** The admin list's answer: the open requests, whether the list is full and how many were turned away. */
+const listOf = (requests: (typeof lea)[], full = false, dropped = 0) => ({ requests, full, dropped });
+
 function api(extra: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
     "GET /api/session": () => json(200, { user: admin, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, []),
     "GET /api/access-requests": () => json(200, { enabled: true, days: 30 }),
-    "GET /api/admin/access-requests": () => json(200, [lea]),
+    "GET /api/admin/access-requests": () => json(200, listOf([lea])),
     "GET /api/admin/invitations": () => json(200, []),
     ...extra,
   });
@@ -53,7 +56,7 @@ describe("Admin access requests", () => {
   });
 
   it("has no tab while the server takes no requests and none are open", async () => {
-    api({ "GET /api/access-requests": () => json(200, { enabled: false, days: 30 }), "GET /api/admin/access-requests": () => json(200, []) });
+    api({ "GET /api/access-requests": () => json(200, { enabled: false, days: 30 }), "GET /api/admin/access-requests": () => json(200, listOf([])) });
     renderApp("/settings/admin/users");
     await screen.findByRole("tab", { name: "Users" });
     await waitFor(() => expect(screen.queryByRole("tab", { name: /Access requests/ })).not.toBeInTheDocument());
@@ -62,7 +65,7 @@ describe("Admin access requests", () => {
   it("invites: the link is shown once, with an e-mail to the person ready to write", async () => {
     let requests = [lea];
     const fetch = api({
-      "GET /api/admin/access-requests": () => json(200, requests),
+      "GET /api/admin/access-requests": () => json(200, listOf(requests)),
       "POST /api/admin/access-requests/r1/invite": () => {
         requests = [];
         return json(200, {
@@ -91,7 +94,7 @@ describe("Admin access requests", () => {
   it("declines after saying what happens", async () => {
     let declined = false;
     api({
-      "GET /api/admin/access-requests": () => json(200, declined ? [] : [lea]),
+      "GET /api/admin/access-requests": () => json(200, listOf(declined ? [] : [lea])),
       "POST /api/admin/access-requests/r1/decline": () => {
         declined = true;
         return noContent();
@@ -106,5 +109,38 @@ describe("Admin access requests", () => {
 
     await waitFor(() => expect(declined).toBe(true));
     await waitFor(() => expect(screen.queryByRole("listitem", { name: "Lea Example" })).not.toBeInTheDocument());
+  });
+
+  it("says when the list is full and how many were turned away, and declines all after asking (L10-05)", async () => {
+    let declined = false;
+    const fetch = api({
+      "GET /api/admin/access-requests": () => json(200, declined ? listOf([]) : listOf([lea], true, 1234)),
+      "POST /api/admin/access-requests/decline-all": () => {
+        declined = true;
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/access-requests");
+    const notice = (await screen.findByText("The list is full: 1,234 requests were turned away.")).closest<HTMLElement>('[role="status"]')!;
+    await userEvent.click(within(notice).getByRole("button", { name: "Decline all…" }));
+
+    const dialog = screen.getByRole("alertdialog", { name: "Decline all open requests?" });
+    expect(dialog).toHaveTextContent("Every open request is deleted, and Kumbu² tells the people nothing. New requests are taken again.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(fetch.mock.calls.some(([r]) => new URL(r.url).pathname === "/api/admin/access-requests/decline-all")).toBe(false);
+
+    await userEvent.click(within(notice).getByRole("button", { name: "Decline all…" }));
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Decline all" }));
+    await waitFor(() => expect(declined).toBe(true));
+    await waitFor(() => expect(screen.queryByText(/The list is full/)).not.toBeInTheDocument());
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("shows no notice while the list has room", async () => {
+    api();
+    renderApp("/settings/admin/access-requests");
+    await screen.findByRole("listitem", { name: "Lea Example" });
+    expect(screen.queryByText(/The list is full/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Decline all…" })).not.toBeInTheDocument();
   });
 });

@@ -37,6 +37,13 @@ export default {
     decline: "Kataa",
     declineQuestion: "Ukatae ombi la {{name}}?",
     declineConsequence: "Ombi litafutwa. Kumbu² haitamwambia chochote.",
+    full_zero: "Orodha imejaa: hakuna ombi lililokataliwa bado.",
+    full_one: "Orodha imejaa: ombi {{n}} lilikataliwa.",
+    full_other: "Orodha imejaa: maombi {{n}} yalikataliwa.",
+    declineAll: "Kataa yote…",
+    declineAllTitle: "Ukatae maombi yote yaliyo wazi?",
+    declineAllText: "Kila ombi lililo wazi linafutwa, na Kumbu² haiwaambii watu chochote. Maombi mapya yanapokelewa tena.",
+    declineAllAction: "Kataa yote",
   },
   roles: { user: "Mtumiaji", admin: "Msimamizi", primary_admin: "Msimamizi mkuu" },
   invitations: {
