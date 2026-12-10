@@ -449,6 +449,10 @@ public sealed class AccountLimits : IDisposable
     /// <summary>Blocks read aloud, a minute per user: a block is a paragraph or so, read in several seconds.</summary>
     public const int VoiceBlocksPerUser = 60;
 
+    /// <summary>Characters read aloud, a minute per user (L10-10): read aloud, a minute holds about 1,000; five times that
+    /// lets a person skip ahead, and keeps a loop from spending the operator's ElevenLabs credit at 60 blocks of 1,000.</summary>
+    public const int VoiceCharactersPerUser = 5_000;
+
     /// <summary>
     /// Access requests from the sign-in page, an hour per address and per network (access requests design §3): a person
     /// asks once, maybe again after a typo; a script on one network gets 20 an hour, which the proof of work makes cost
@@ -487,6 +491,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _embeddingsKeyCheckByUser = Limiter(EmbeddingsKeyChecksPerUser);
     private readonly PartitionedRateLimiter<string> _voiceTokenByUser = Limiter(VoiceTokensPerUser);
     private readonly PartitionedRateLimiter<string> _voiceBlockByUser = Limiter(VoiceBlocksPerUser);
+    private readonly PartitionedRateLimiter<string> _voiceCharactersByUser = Limiter(VoiceCharactersPerUser);
     private readonly PartitionedRateLimiter<string> _accessRequestByAddress = Limiter(AccessRequestsPerAddress, TimeSpan.FromHours(1));
     private readonly PartitionedRateLimiter<string> _accessRequestByNetwork = Limiter(AccessRequestsPerNetwork, TimeSpan.FromHours(1));
     private readonly PartitionedRateLimiter<string> _readerReadByAddress;
@@ -588,6 +593,14 @@ public sealed class AccountLimits : IDisposable
 
     /// <summary>A block read aloud, counted per user across their sessions.</summary>
     public TimeSpan? VoiceBlock(string userId) => Take(_voiceBlockByUser, userId);
+
+    /// <summary>The characters of a block read aloud, counted per user across their sessions.</summary>
+    public TimeSpan? VoiceCharacters(string userId, int characters)
+    {
+        using var lease = _voiceCharactersByUser.AttemptAcquire(userId, characters);
+        if (lease.IsAcquired) return null;
+        return lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? retryAfter : Window;
+    }
 
     /// <summary>An access request: the address is asked first, so one over its own limit uses up nothing of its network's.</summary>
     public TimeSpan? AccessRequest(HttpContext context) =>
@@ -698,6 +711,7 @@ public sealed class AccountLimits : IDisposable
         _metadataFetchByAddress.Dispose();
         _metadataFetchByHost.Dispose();
         _authorizationByNetwork.Dispose();
+        _voiceCharactersByUser.Dispose();
         _aliasRenameByUser.Dispose();
         _gitHubFetchByUser.Dispose();
         _embeddingsKeyCheckByUser.Dispose();

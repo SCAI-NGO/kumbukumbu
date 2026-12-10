@@ -127,7 +127,8 @@ public static class VoiceApi
         if (!KumbuOptionsValidator.IsVoiceName(body.Voice)) throw ApiErrors.BadRequest("voice is a voice's id.");
         if (body.Language is { } lang && !(lang.Length is 2 or 3 && lang.All(char.IsAsciiLetterLower))) throw ApiErrors.BadRequest("language is a language's code, such as en.");
         var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
-        if (limits.VoiceBlock(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
+        if ((limits.VoiceBlock(caller.User!.Id) ?? limits.VoiceCharacters(caller.User!.Id, text.Length)) is { } retryAfter)
+            throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
         // The juvenile-voice rule holds for reading too: only a voice of the filtered list, and none while it can't be loaded.
         var voices = await CallAsync(() => VoiceListAsync(key, elevenLabs, cache, ct), own);
         if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
@@ -179,7 +180,8 @@ public static class VoiceApi
         var name = $"voice-sample:{KeyHash(key)}:{options.Value.Voice.TtsModel}:{body.Voice}:{body.Language}";
         if (!cache.TryGetValue(name, out byte[]? audio) || audio is null)
         {
-            if (limits.VoiceBlock(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
+            if ((limits.VoiceBlock(caller.User!.Id) ?? limits.VoiceCharacters(caller.User!.Id, text.Length)) is { } retryAfter)
+            throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
             var voices = await CallAsync(() => VoiceListAsync(key, elevenLabs, cache, ct), own);
             if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
             await Charged(async () => { await usage.CheckCharactersAsync(caller.User!.Id, ct); return 0; });
