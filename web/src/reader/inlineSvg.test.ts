@@ -91,8 +91,8 @@ describe("inlineSvg", () => {
 
   it("prefixes ids, so two drawings on one page never share one", () => {
     const file = `<svg ${NS}><defs><linearGradient id="grad"/></defs><rect fill="url(#grad)"/></svg>`;
-    const one = inlineSvg(file, "a.svg")!;
-    const two = inlineSvg(file, "b.svg")!;
+    const one = inlineSvg(file, "a.svg") as SVGSVGElement;
+    const two = inlineSvg(file, "b.svg") as SVGSVGElement;
     const first = one.querySelector("linearGradient")!.id;
     const second = two.querySelector("linearGradient")!.id;
     expect(first).not.toBe("grad");
@@ -155,7 +155,7 @@ describe("inlineSvg", () => {
   });
 
   it("draws a file without the SVG namespace in it", () => {
-    const svg = inlineSvg('<svg width="10" height="10"><circle r="3"/></svg>', "hand.svg")!;
+    const svg = inlineSvg('<svg width="10" height="10"><circle r="3"/></svg>', "hand.svg") as SVGSVGElement;
     expect(svg.querySelector("circle")!.namespaceURI).toBe("http://www.w3.org/2000/svg");
   });
 
@@ -182,6 +182,28 @@ describe("inlineSvg", () => {
     expect(inlineSvg(doubling(20), "fan.svg")).toBe(TOO_COMPLEX);
     // A plot too large to lay out with the note, but no trouble as an image, still shows as one.
     expect(inlineSvg(`<svg ${NS}>${"<rect/>".repeat(MAX_ELEMENTS * 2)}</svg>`, "plot.svg")).toBeNull();
+  });
+
+  /** `doubling`, every reference written as `href(level)` gives it. */
+  const doublingWith = (levels: number, href: (level: number) => string) =>
+    `<svg ${NS} ${XLINK}><defs><g id="l0"><rect width="1" height="1"/></g>${Array.from({ length: levels }, (_, i) => `<g id="l${i + 1}"><use href="${href(i)}"/><use xlink:href="${href(i)}" x="1"/></g>`).join("")}</defs><use href="${href(levels)}"/></svg>`;
+
+  it("counts a <use> as the browser resolves it: spaces, tabs and controls around or in the reference, or a URL to the file itself", () => {
+    expect(inlineSvg(doublingWith(20, (i) => ` #l${i} `), "fan.svg")).toBe(TOO_COMPLEX);
+    expect(inlineSvg(doublingWith(20, (i) => `#&#9;l${i}`), "fan.svg")).toBe(TOO_COMPLEX);
+    expect(inlineSvg(doublingWith(20, (i) => `&#10;#l&#10;${i}&#13;`), "fan.svg")).toBe(TOO_COMPLEX);
+    expect(inlineSvg(doublingWith(20, (i) => `fan.svg#l${i}`), "fan.svg")).toBe(TOO_COMPLEX);
+    expect(inlineSvg(doublingWith(20, (i) => `#%6C${i}`), "fan.svg")).toBe(TOO_COMPLEX);
+  });
+
+  it("refuses as an image a file that nests another SVG, or uses one, from a data URL", () => {
+    const inner = encodeURIComponent(doubling(20));
+    const large = "<rect/>".repeat(MAX_ELEMENTS);
+    expect(inlineSvg(`<svg ${NS}>${large}<image href="data:image/svg+xml,${inner}" width="10" height="10"/></svg>`, "nest.svg")).toBe(TOO_COMPLEX);
+    expect(inlineSvg(`<svg ${NS}>${large}<use href=" data:image/svg+xml,${inner}#l20"/></svg>`, "nest.svg")).toBe(TOO_COMPLEX);
+    // Inline it is drawn without the nested one; a raster picture shows as an image as before.
+    expect(inlineSvg(`<svg ${NS}><image href="data:image/svg+xml,${inner}" width="10" height="10"/></svg>`, "nest.svg")).toBeInstanceOf(SVGSVGElement);
+    expect(inlineSvg(`<svg ${NS}>${large}<image href="data:image/png;base64,iVBORw0KGgo=" width="10" height="10"/></svg>`, "pic.svg")).toBeNull();
   });
 
   it("caps blur, morphology, convolution and turbulence sizes (L10-13)", () => {
