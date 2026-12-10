@@ -12,4 +12,5 @@ export default {
   open: "Fungua",
   nothing: "Hakuna kinachosubiri kuhifadhiwa. Shiriki maandishi, kiungo au faili kwa Kumbu² kutoka programu nyingine: kwenye Android, na kwenye Chrome au Edge kwenye kompyuta, baada ya kusakinisha Kumbu² kama programu.",
   noVault: "Hakuna ghala unaloruhusiwa kuandika ndani yake ili kuhifadhi hiki.",
+  full: "Kilichoshirikiwa hakikuhifadhiwa: kwenye kifaa hiki vinaweza kusubiri vitu {{count}} na {{size}} kwa jumla, si zaidi. Hifadhi au tupa vinavyosubiri, kisha shiriki tena.",
 } satisfies Messages<typeof en>;

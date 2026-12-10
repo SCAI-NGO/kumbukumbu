@@ -136,7 +136,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0121](0121-dates-in-plain-words-are-a-fixed-set-written-as-day-note-links.md) | Dates in plain words are a fixed set, written as day-note links | Accepted |
 | [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |
 | [0123](0123-day-and-week-notes-start-from-the-vaults-templates.md) | Day and week notes start from the vault's Daily and Weekly templates | Accepted |
-| [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Accepted |
+| [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Superseded in part by [0159](0159-a-share-is-saved-only-on-a-tap.md) |
 | [0125](0125-a-comment-is-a-callout-and-mentions-resolve-per-viewer.md) | A comment is a callout, and a mention resolves per viewer | Accepted |
 | [0126](0126-a-changeset-is-reverted-in-one-transaction-around-later-changes.md) | A changeset is reverted in one transaction, around later changes | Accepted |
 | [0127](0127-a-tag-is-renamed-through-a-previewed-plan.md) | A tag is renamed through a previewed plan | Accepted |
@@ -169,6 +169,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Accepted |
 | [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) | A hand-off is one's own only when no one else wrote its task | Accepted |
 | [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) | Client assertions' `jti`s are kept in MongoDB | Accepted |
+| [0159](0159-a-share-is-saved-only-on-a-tap.md) | A share is saved only on a tap | Accepted |
 | [0160](0160-an-import-filter-escape-meets-a-server-that-is-not-dumpable.md) | An import filter's escape meets a server that is not dumpable, in a container without capabilities | Accepted |
 | [0161](0161-the-offline-copy-opens-with-the-password-alone.md) | The offline copy opens with the password alone, also with a second factor on | Accepted |
 

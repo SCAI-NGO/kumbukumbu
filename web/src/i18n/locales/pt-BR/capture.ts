@@ -12,4 +12,5 @@ export default {
   open: "Abrir",
   nothing: "Nada esperando para ser salvo. Compartilhe um texto, um link ou um arquivo com o Kumbu² a partir de outro app: no Android e, no computador, no Chrome ou no Edge, depois de instalar o Kumbu² como app.",
   noVault: "Não há nenhum cofre em que você possa escrever para salvar isto.",
+  full: "Esse compartilhamento não foi guardado: no máximo {{count}} compartilhamentos e {{size}} no total podem esperar neste dispositivo. Salve ou descarte o que está esperando e compartilhe de novo.",
 } satisfies Messages<typeof en>;

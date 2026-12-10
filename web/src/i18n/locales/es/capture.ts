@@ -12,4 +12,5 @@ export default {
   open: "Abrir",
   nothing: "No hay nada pendiente de guardar. Comparte texto, un enlace o un archivo con Kumbu² desde otra app: en Android, y en Chrome o Edge en un ordenador, una vez instalado Kumbu² como app.",
   noVault: "No hay ninguna bóveda en la que puedas escribir para guardar esto.",
+  full: "Eso no se guardó: en este dispositivo pueden esperar como máximo {{count}} elementos compartidos y {{size}} en total. Guarda o descarta lo pendiente y vuelve a compartirlo.",
 } satisfies Messages<typeof en>;

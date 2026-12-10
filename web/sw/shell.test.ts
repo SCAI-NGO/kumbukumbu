@@ -62,8 +62,8 @@ describe("the build's list", () => {
 describe("which requests the worker answers", () => {
   const origin = "https://kumbu.example";
   const shell = new Set(["/index.html", "/assets/main-C1H6-F9b.js", "/manifest.webmanifest"]);
-  const at = (path: string, mode: RequestMode = "cors", method = "GET", base = origin) =>
-    route({ url: new URL(path, base).href, mode, method }, origin, shell);
+  const at = (path: string, mode: RequestMode = "cors", method = "GET", base = origin, referrer = "") =>
+    route({ url: new URL(path, base).href, mode, method, referrer }, origin, shell);
 
   it("answers a kept file from the cache", () => {
     expect(at("/assets/main-C1H6-F9b.js")).toBe("asset");
@@ -99,6 +99,13 @@ describe("which requests the worker answers", () => {
     expect(at("/capture", "navigate", "POST", "https://elsewhere.example")).toBeNull();
     expect(at("/capture/x", "navigate", "POST")).toBeNull();
     expect(at("/capture", "navigate")).toBe("page");
+  });
+
+  it("takes a share only from the system's share sheet or a page of its own, never a form another site posts (ADR 0159)", () => {
+    expect(at("/capture", "navigate", "POST", origin, "")).toBe("capture");
+    expect(at("/capture", "navigate", "POST", origin, `${origin}/notes/Work/plan.md`)).toBe("capture");
+    for (const referrer of ["https://elsewhere.example/", "https://kumbu.example.evil.example/", "http://kumbu.example/", "about:client"])
+      expect(at("/capture", "navigate", "POST", origin, referrer), referrer).toBeNull();
   });
 
   it("never answers a write, another origin, or a page asked for by a script", () => {

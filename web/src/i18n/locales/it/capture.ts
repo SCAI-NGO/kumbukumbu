@@ -12,4 +12,5 @@ export default {
   open: "Apri",
   nothing: "Niente da salvare. Condividi testo, un link o un file con Kumbu² da un’altra app: su Android e in Chrome o Edge su un computer, dopo aver installato Kumbu² come app.",
   noVault: "Non c’è nessun vault in cui puoi scrivere per salvarlo.",
+  full: "Questa condivisione non è stata conservata: su questo dispositivo possono attendere al massimo {{count}} condivisioni e {{size}} in tutto. Salva o scarta ciò che attende, poi condividila di nuovo.",
 } satisfies Messages<typeof en>;
