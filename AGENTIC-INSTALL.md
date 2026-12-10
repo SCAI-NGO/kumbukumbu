@@ -24,7 +24,8 @@ Run these, and stop with a clear message to the user on any failure:
 4. **An install that already exists.** Never overwrite one. Look for: a `.env` in the checkout; containers of the project (`docker compose ps -a`); its volumes (`docker volume ls`, names `<project>_mongo-data` and so on, where the project is the folder's name unless `COMPOSE_PROJECT_NAME` says otherwise). If any exist, this is an update or a repair, not an install: keep `.env` and the volumes, skip to step 3 ("Start"), and ask the user before changing anything in `.env`. **Never run `docker compose down -v`** or remove a volume: the volumes are the user's notes and keys.
 5. **The port.** Port 8080 on localhost must be free (`ss -ltn`, `lsof -i :8080`, `netstat -ano` or `Get-NetTCPConnection` on Windows). If it is taken, pick a free one and set `KUMBU_PORT` in step 2.
 6. **The Linux kernel (Linux hosts only).** On kernels 6.19 to 7.0.13, MongoDB 8 and 9 refuse to start. If `uname -r` is in that range, set `KUMBU_MONGO_IMAGE=mongo:7.0` in step 2. (Docker Desktop runs its own kernel; there you see it only in the `mongo` container's log, "Linux kernel versions 6.19 and newer has a known incompatibility".)
-7. **`COMPOSE_FILE`.** If the shell has `COMPOSE_FILE` set (the repository's `.envrc` sets it for direnv users to `compose.yaml:compose.build.yaml`), Compose builds the images from source instead of pulling them: slower, but it works. Run the commands below with `COMPOSE_FILE` unset to use the published images.
+7. **The processor.** The published images of Kumbu² (`kumbukumbu` and `kumbukumbu-pdf`) are built for x86-64 (amd64) only. Check `docker info --format '{{.Architecture}}'`: `x86_64` is fine. On `aarch64` (arm64), tell the user before you go on: on a Mac with Apple silicon (or Windows on Arm), Docker Desktop runs the images emulated, which works but is slower, search by meaning most of all; on Linux (a Raspberry Pi, an Arm server) they run only with emulation installed (QEMU through binfmt), and without it the containers stop at once with `exec format error`. Don't install emulation unless the user asks you to.
+8. **`COMPOSE_FILE`.** If the shell has `COMPOSE_FILE` set (the repository's `.envrc` sets it for direnv users to `compose.yaml:compose.build.yaml`), Compose builds the images from source instead of pulling them: slower, but it works. Run the commands below with `COMPOSE_FILE` unset to use the published images.
 
 ## 2. Write `.env`
 
@@ -63,10 +64,10 @@ Wait until these pass, polling every few seconds for up to about five minutes, t
 docker compose ps                                   # mongo: healthy; kumbu and pdf: running (Up), not restarting
 curl -fsS http://localhost:8080/healthz             # ok
 curl -fsS http://localhost:8080/api/version         # {"version":"X.Y.Z+<commit>"}, the release you checked out
-docker compose logs kumbu | grep -E '^(fail|crit):' # nothing
+docker compose logs --no-log-prefix kumbu | grep -E '^(fail|crit):'  # nothing
 ```
 
-On failure, read `docker compose logs kumbu` and `docker compose logs mongo` (the last hundred lines are usually enough). The causes you are most likely to meet: the port is taken (pick another, step 1.5); MongoDB refuses the kernel (step 1.6); a `KUMBU_PUBLIC_URL` that isn't an absolute `http(s)` address without a path; the container restarting at its memory ceiling (raise `KUMBU_MEM_LIMIT`, e.g. `6g`). The server names a wrong setting in its log and refuses to start rather than run misconfigured. Fix the cause, `docker compose up -d` again, check again.
+On failure, read `docker compose logs kumbu` and `docker compose logs mongo` (the last hundred lines are usually enough). The causes you are most likely to meet: the port is taken (pick another, step 1.5); MongoDB refuses the kernel (step 1.6); a `KUMBU_PUBLIC_URL` that isn't an absolute `http(s)` address without a path; the container restarting at its memory ceiling (raise `KUMBU_MEM_LIMIT`, e.g. `6g`); `exec format error` on an Arm machine without emulation (step 1.7). The server names a wrong setting in its log and refuses to start rather than run misconfigured. Fix the cause, `docker compose up -d` again, check again.
 
 ## 5. The first admin
 
