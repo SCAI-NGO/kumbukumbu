@@ -32,6 +32,8 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using MongoDB.Driver;
 
+ProcessHardening.MakeNotDumpable();
+
 // `kumbu bootstrap-admin` runs a command against the configured MongoDB instead of the server, then exits.
 var bootstrapCommand = args is [BootstrapAdmin.Command, ..];
 var builder = WebApplication.CreateBuilder(bootstrapCommand ? args[1..] : args);

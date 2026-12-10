@@ -101,7 +101,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0084](0084-the-lightbox-shows-text-formats-as-text.md) | The lightbox shows common text formats as their text | Accepted |
 | [0085](0085-write-mode-may-run-on-codemirror.md) | Write mode may run on CodeMirror, on trial beside the textarea | Superseded by [0118](0118-write-mode-runs-on-codemirror-only.md) |
 | [0086](0086-a-table-names-its-source-in-its-settings.md) | A table names its named source in its settings, and Update from source replaces its rows | Accepted |
-| [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Accepted |
+| [0087](0087-import-filters-run-in-pyodide-on-the-server.md) | Import filters run in Pyodide on the server, one Deno process per run | Superseded in part by [0160](0160-an-import-filter-escape-meets-a-server-that-is-not-dumpable.md) |
 | [0088](0088-the-interface-speaks-eight-languages.md) | The interface speaks eight languages, English its source | Superseded by [0132](0132-the-interface-speaks-eleven-languages.md) |
 | [0089](0089-sorting-and-filtering-a-table-is-a-view.md) | Sorting and filtering a table in Read mode is a view, kept on the device | Accepted |
 | [0090](0090-vault-icons-are-each-persons-own-and-sealed.md) | A vault's icon is each person's own, sealed under her user key | Accepted |
@@ -169,5 +169,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Accepted |
 | [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) | A hand-off is one's own only when no one else wrote its task | Accepted |
 | [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) | Client assertions' `jti`s are kept in MongoDB | Accepted |
+| [0160](0160-an-import-filter-escape-meets-a-server-that-is-not-dumpable.md) | An import filter's escape meets a server that is not dumpable, in a container without capabilities | Accepted |
+| [0161](0161-the-offline-copy-opens-with-the-password-alone.md) | The offline copy opens with the password alone, also with a second factor on | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

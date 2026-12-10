@@ -41,6 +41,8 @@ On the user document, sealed under a key derived from the user key, as the voice
 
 API keys, WebDAV shares and pairing codes are credentials of their own. MCP clients' OAuth passes through consent in a signed-in browser, so it is behind the second factor already. A session that exists when the second factor is turned on stays.
 
+The browser's offline copy opens offline with the password alone (ADR 0161, from the 2026-12-10 security audit, S10-08). *Why:* no server is there to check a code, and a check in the browser would need the TOTP secret on the device beside the copy; it would stop no one who has the device. Said in the README and the security architecture; the protection for a device that may be lost is to remove its copy. A device-held second secret or a passkey's PRF wrapping the copy is a design for after 1.0.0.
+
 ## 7. Admin
 
 - `KUMBU_REQUIRE_TWO_FACTOR=true` (`Kumbu:TwoFactor:Required`, default false): a session of someone without a second factor gets 403 of type `two-factor-setup-required` from every endpoint but its own session, the password window and the second factor's setup. The web app shows the setup until it is done. Enforced by the server, not only shown.
