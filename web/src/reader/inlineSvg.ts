@@ -82,8 +82,9 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | typeof 
   const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
   const root = parsed.documentElement;
   if (parsed.getElementsByTagName("parsererror").length > 0 || !isSvg(root, "svg")) return null;
-  const size = expandedSize(root);
-  if (size > MAX_IMAGE_ELEMENTS) return TOO_COMPLEX;
+  const { size, nests } = expandedSize(root);
+  // Inline, a nested SVG is left out; as an image it would be drawn, its own uses uncounted.
+  if (size > MAX_IMAGE_ELEMENTS || (size > MAX_ELEMENTS && nests)) return TOO_COMPLEX;
   if (size > MAX_ELEMENTS) return null;
 
   const prefix = `svg${++drawings}-`;
@@ -143,13 +144,16 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | typeof 
 
 /**
  * How many elements `root` draws with every `<use>` expanded, as the browser builds them: a small file of nested uses
- * can draw millions. Counts no further than past `MAX_IMAGE_ELEMENTS`; a use of its own ancestor, which draws nothing, adds none.
+ * can draw millions. A reference is read as the browser reads it, and taken to name an element here wherever its
+ * fragment does; `nests` when it draws another SVG from a data URL. Counts no further than past
+ * `MAX_IMAGE_ELEMENTS`; a use of its own ancestor, which draws nothing, adds none.
  */
-function expandedSize(root: Element): number {
+function expandedSize(root: Element): { size: number; nests: boolean } {
   const byId = new Map<string, Element>();
   for (const el of root.ownerDocument.querySelectorAll("[id]")) if (!byId.has(el.getAttribute("id")!)) byId.set(el.getAttribute("id")!, el);
   const sizes = new Map<Element, number>();
   const open = new Set<Element>();
+  let nests = false;
   const size = (el: Element): number => {
     const known = sizes.get(el);
     if (known !== undefined) return known;
@@ -157,14 +161,35 @@ function expandedSize(root: Element): number {
     open.add(el);
     let n = 1;
     for (const child of el.children) if ((n += size(child)) > MAX_IMAGE_ELEMENTS) break;
-    const href = el.localName === "use" ? (el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href")) : null;
-    const target = href?.startsWith("#") ? byId.get(href.slice(1)) : undefined;
-    if (target && n <= MAX_IMAGE_ELEMENTS) n += size(target);
+    const raw = el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href");
+    const href = raw === null ? null : browserHref(raw);
+    if (href !== null && (el.localName === "image" || el.localName === "use") && NOT_RASTER.test(href)) nests = true;
+    else if (href !== null && (el.localName === "use" || el.localName === "feImage") && href.includes("#") && n <= MAX_IMAGE_ELEMENTS) {
+      // Whatever comes before the '#' (the file's own URL in some form, or another file the image never loads), the
+      // fragment is taken to name an element here, encoded or not: counting too much is the safe side.
+      const fragment = href.slice(href.indexOf("#") + 1);
+      const target = byId.get(fragment) ?? byId.get(decoded(fragment));
+      if (target) n += size(target);
+    }
     open.delete(el);
     sizes.set(el, Math.min(n, MAX_IMAGE_ELEMENTS + 1));
     return Math.min(n, MAX_IMAGE_ELEMENTS + 1);
   };
-  return size(root);
+  return { size: size(root), nests };
+}
+
+/** A data URL that isn't a raster picture. */
+const NOT_RASTER = /^data:(?!image\/(png|jpeg|gif|webp)[;,])/i;
+
+/** A reference as the browser reads it: ASCII whitespace and C0 controls around it dropped, tabs and line breaks in it too. */
+const browserHref = (href: string) => href.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "").replace(/[\t\n\r]/g, "");
+
+function decoded(fragment: string) {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    return fragment;
+  }
 }
 
 /** A list of numbers, each at most `cap`; null when it isn't one. */
