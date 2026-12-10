@@ -137,8 +137,10 @@ public class DenoFilterRunnerTests
     {
         var result = await Run(Runner(Options(memoryMb: 400)), "x = []\nwhile True:\n    x.append(bytearray(10_000_000))\n");
 
-        Assert.Equal(FilterOutcome.Stopped, result.Outcome);
-        Assert.Equal("used more than 400 MB, the limit for a run", result.Reason);
+        // Whichever limit is reached first: the watch of the resident memory, or V8's cap on the Wasm memory (L10-09),
+        // which Python reports as a MemoryError.
+        if (result.Outcome == FilterOutcome.Stopped) Assert.Equal("used more than 400 MB, the limit for a run", result.Reason);
+        else Assert.Equal((FilterOutcome.Failed, "MemoryError"), (result.Outcome, result.Error?.Type));
     }
 
     [Fact]
