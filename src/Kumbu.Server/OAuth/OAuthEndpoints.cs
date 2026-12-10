@@ -35,7 +35,8 @@ public static partial class OAuthEndpoints
     /// stops the others. Every answer is <c>no-store</c>; tokens are never logged.
     /// </summary>
     private static async Task<IResult> TokenAsync(
-        HttpContext http, OAuthTokens tokens, OAuthLimits limits, OAuthClients clients, ClientAssertions assertions, IOptions<KumbuOptions> options, CancellationToken ct)
+        HttpContext http, OAuthTokens tokens, OAuthLimits limits, AccountLimits accountLimits, OAuthClients clients, ClientAssertions assertions,
+        IOptions<KumbuOptions> options, CancellationToken ct)
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.Pragma = "no-cache";
@@ -56,7 +57,7 @@ public static partial class OAuthEndpoints
         try
         {
             var origin = OAuthUrls.Canonical(OAuthUrls.Origin(http, options.Value.PublicUrl));
-            result = await TokenResultAsync(form, tokens, clients, assertions, [origin + "/oauth/token", origin], ct);
+            result = await TokenResultAsync(http, form, tokens, accountLimits, clients, assertions, [origin + "/oauth/token", origin], ct);
         }
         catch
         {
@@ -84,7 +85,7 @@ public static partial class OAuthEndpoints
     }
 
     private static async Task<TokenResult> TokenResultAsync(
-        Dictionary<string, Microsoft.Extensions.Primitives.StringValues> form, OAuthTokens tokens, OAuthClients clients, ClientAssertions assertions,
+        HttpContext http, Dictionary<string, Microsoft.Extensions.Primitives.StringValues> form, OAuthTokens tokens, AccountLimits limits, OAuthClients clients, ClientAssertions assertions,
         IReadOnlyList<string> audiences, CancellationToken ct)
     {
         // RFC 6749 §3.2: no parameter more than once; an empty one counts as missing.
@@ -102,6 +103,10 @@ public static partial class OAuthEndpoints
         var authenticated = false;
         if (Field("client_assertion_type") is not null || Field("client_assertion") is not null)
         {
+            // A fetch for a client id that isn't cached counts as /authorize's do (L10-01): a request to wherever the stranger says.
+            if (clients.WouldFetch(clientId) && limits.MetadataFetch(http, new Uri(clientId).IdnHost) is not null)
+                return TokenResult.Failure("invalid_client", "The client's metadata document can't be fetched now; try again in a minute.");
+
             OAuthClient? client;
             try
             {

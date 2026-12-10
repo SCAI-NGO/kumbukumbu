@@ -348,6 +348,32 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task The_token_endpoint_counts_its_metadata_fetches_as_authorize_does()
+    {
+        // L10-01: a token request with a client assertion fetches the client's document too.
+        var fetches = new CountingHandler();
+        var api = WithFetches(fetches);
+        using var client = api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+
+        for (var i = 0; i <= FetchesPerAddress; i++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/oauth/token")
+            {
+                Content = new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["grant_type"] = "refresh_token", ["refresh_token"] = "x", ["client_id"] = $"https://{(i % 2 == 0 ? "a" : "b")}.example/token-{i}.json",
+                    ["client_assertion_type"] = ClientAssertions.AssertionType, ["client_assertion"] = "a.b.c",
+                }),
+            };
+            request.Headers.Add("X-Forwarded-For", "198.29.1.1");
+            using var response = await client.SendAsync(request, Ct);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        Assert.Equal(FetchesPerAddress, fetches.Total);
+    }
+
+    [Fact]
     public async Task Authorize_limits_metadata_fetches_per_client_host()
     {
         var fetches = new CountingHandler();

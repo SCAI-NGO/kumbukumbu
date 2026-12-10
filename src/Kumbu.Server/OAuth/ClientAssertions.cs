@@ -146,7 +146,13 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
         var now = time.GetUtcNow();
         if (_keys.TryGetValue(uri, out var cached)
             && (refetch || cached.Failed ? now - cached.Fetched < RefetchAfter : now - cached.Fetched < KeysAge)) return cached.List;
-        await _fetches.WaitAsync(ct);
+        // A timed turn, as the documents' (ClientMetadataFetcher.TurnAsync): slow key sets hold no request past it.
+        if (!await TurnAsync(ct))
+        {
+            log.LogInformation("Client keys not fetched: too many fetches at once");
+            return cached?.List ?? [];
+        }
+
         IReadOnlyList<JsonElement>? list;
         try
         {
@@ -165,6 +171,22 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
         // A failed fetch keeps the keys known, marked, so the next request waits a minute before asking again.
         _keys[uri] = list is null ? new Keys(cached?.List ?? [], now, Failed: true) : new Keys(list, now);
         return list ?? cached?.List ?? [];
+    }
+
+    /// <summary>Waits for one of the fetches at once, on <see cref="TimeProvider"/>'s clock; false after <see cref="ClientMetadataFetcher.Timeout"/>.</summary>
+    private async Task<bool> TurnAsync(CancellationToken ct)
+    {
+        using var waited = new CancellationTokenSource(ClientMetadataFetcher.Timeout, time);
+        using var either = CancellationTokenSource.CreateLinkedTokenSource(ct, waited.Token);
+        try
+        {
+            await _fetches.WaitAsync(either.Token);
+            return true;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            return false;
+        }
     }
 
     private async Task<IReadOnlyList<JsonElement>?> FetchAsync(string uri, CancellationToken ct)
