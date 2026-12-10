@@ -188,6 +188,9 @@ public static partial class OAuthEndpoints
     /// rather than stored.</summary>
     public const int MaxStateLength = 1024;
 
+    /// <summary>A <c>resource</c> is a connection's URL, far shorter; longer is refused rather than stored (L10-02).</summary>
+    public const int MaxResourceLength = 1024;
+
     /// <summary>
     /// The authorisation endpoint (spec §4; Rulings 3, 7, 8). Anonymous, and it never reads the cookie: claude.ai's
     /// navigation here is cross-site, so the <c>SameSite=Strict</c> session cookie isn't sent anyway. It checks the
@@ -264,10 +267,14 @@ public static partial class OAuthEndpoints
 
         // RFC 8707: the connection's URL. Missing, sent twice or naming no connection, the consent page explains.
         var resource = One(query, "resource");
+        if (resource is { Length: > MaxResourceLength }) return Refuse("invalid_target", $"resource must be at most {MaxResourceLength} characters long.");
         var connectionId = resource is null ? null : OAuthUrls.ConnectionIdOf(issuer, resource);
         if (connectionId is not null && await connections.FindAsync(connectionId, ct) is null) connectionId = null;
         var scopes = (One(query, "scope") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var readOnly = scopes.Contains(OAuthScopes.Read, StringComparer.Ordinal) && !scopes.Contains(OAuthScopes.Write, StringComparer.Ordinal);
+
+        // Every request that gets this far is stored for ten minutes: limited per network (L10-02).
+        if (limits.Authorization(http) is not null) return Unavailable("rate_limited");
 
         var pending = new PendingAuthorisation(
             AuthorizationRequests.NewId(), client.ClientId, redirectUri, state, challenge, resource ?? "", connectionId, readOnly,

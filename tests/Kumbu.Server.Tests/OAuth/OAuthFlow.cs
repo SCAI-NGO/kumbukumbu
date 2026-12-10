@@ -134,13 +134,14 @@ public sealed class OAuthFlow
     }
 
     /// <summary>A GET of <c>/oauth/authorize</c> with <paramref name="query"/> (null values left out), as a browser
-    /// navigating there: no cookie unless given, no redirect followed.</summary>
-    public static async Task<HttpResponseMessage> AuthorizeAsync(WebApplicationFactory<Program> api, IEnumerable<KeyValuePair<string, string?>> query, string? cookie = null)
+    /// navigating there: no cookie unless given, no redirect followed, from <paramref name="address"/> or a random one.</summary>
+    public static async Task<HttpResponseMessage> AuthorizeAsync(
+        WebApplicationFactory<Program> api, IEnumerable<KeyValuePair<string, string?>> query, string? cookie = null, string? address = null)
     {
         var url = QueryHelpers.AddQueryString("/oauth/authorize", query.Where(p => p.Value is not null));
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
         if (cookie is not null) request.Headers.Add("Cookie", cookie);
-        request.Headers.Add("X-Forwarded-For", Address());
+        request.Headers.Add("X-Forwarded-For", address ?? Address());
         using var client = api.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
         return await client.SendAsync(request, Ct);
     }

@@ -196,6 +196,37 @@ public sealed class AuthorizeTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Authorize_stores_at_most_sixty_requests_a_minute_per_network()
+    {
+        // L10-02: each anonymous call stores a pending request; a network gets 60 a minute, wherever in its /24.
+        var flow = await FlowAsync();
+        var ofClient = new BsonDocument("client", flow.ClientId);
+        var before = await Collection("oauth_requests").CountDocumentsAsync(ofClient, cancellationToken: Ct);
+        for (var i = 0; i < 60; i++)
+        {
+            using var stored = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(), address: $"198.31.7.{i + 1}");
+            Assert.StartsWith("/consent?request=", Location(stored), StringComparison.Ordinal);
+        }
+
+        using var limited = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(), address: "198.31.7.200");
+
+        Assert.Equal("/consent?error=temporarily_unavailable", Location(limited));
+        Assert.Equal(before + 60, await Collection("oauth_requests").CountDocumentsAsync(ofClient, cancellationToken: Ct));
+        using var otherNetwork = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(), address: "198.31.8.1");
+        Assert.StartsWith("/consent?request=", Location(otherNetwork), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_resource_too_long_is_refused_and_not_stored()
+    {
+        var flow = await FlowAsync();
+
+        using var response = await OAuthFlow.AuthorizeAsync(Api, flow.Parameters(("resource", flow.Resource + "/" + new string('x', OAuthEndpoints.MaxResourceLength))));
+
+        AssertRedirectedError(response, flow, "invalid_target");
+    }
+
+    [Fact]
     public async Task Repeated_parameters_are_refused()
     {
         var flow = await FlowAsync();

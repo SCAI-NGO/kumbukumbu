@@ -415,6 +415,13 @@ public sealed class AccountLimits : IDisposable
     public const int MetadataFetchesPerHost = 10;
 
     /// <summary>
+    /// Anonymous requests to <c>/oauth/authorize</c> that would store a pending request, a minute per network (L10-02):
+    /// each keeps up to a few KB in MongoDB for ten minutes. Generous, as claude.ai's users all come from one egress
+    /// range (Ruling 12): a person starts one, maybe again; a loop gets 60 a minute.
+    /// </summary>
+    public const int AuthorizationsPerNetwork = 60;
+
+    /// <summary>
     /// A member's renames of vaults shared with her and an owner's renames of her own vaults, together a minute per user
     /// (spec §1.3; rename spec §1.4): each one is a transaction on her member or user slot. A person renames a vault now
     /// and then; a loop of them gets 30 a minute.
@@ -474,6 +481,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _accountInvitationPeekByNetwork = Limiter(AccountInvitationPeeksPerNetwork);
     private readonly PartitionedRateLimiter<string> _metadataFetchByAddress = Limiter(MetadataFetchesPerAddress);
     private readonly PartitionedRateLimiter<string> _metadataFetchByHost = Limiter(MetadataFetchesPerHost);
+    private readonly PartitionedRateLimiter<string> _authorizationByNetwork = Limiter(AuthorizationsPerNetwork);
     private readonly PartitionedRateLimiter<string> _aliasRenameByUser;
     private readonly PartitionedRateLimiter<string> _gitHubFetchByUser = Limiter(GitHubFetchesPerUser);
     private readonly PartitionedRateLimiter<string> _embeddingsKeyCheckByUser = Limiter(EmbeddingsKeyChecksPerUser);
@@ -561,6 +569,9 @@ public sealed class AccountLimits : IDisposable
     /// one over its own limit uses up nothing of the host's.</summary>
     public TimeSpan? MetadataFetch(HttpContext context, string host) =>
         Take(_metadataFetchByAddress, Address(context)) ?? Take(_metadataFetchByHost, host.ToLowerInvariant());
+
+    /// <summary>A pending authorisation request, counted per network.</summary>
+    public TimeSpan? Authorization(HttpContext context) => Take(_authorizationByNetwork, Network(context));
 
     /// <summary>A member's rename of a vault shared with her, or an owner's of her own vault, counted together per user
     /// across her sessions.</summary>
@@ -686,6 +697,7 @@ public sealed class AccountLimits : IDisposable
         _accountInvitationPeekByNetwork.Dispose();
         _metadataFetchByAddress.Dispose();
         _metadataFetchByHost.Dispose();
+        _authorizationByNetwork.Dispose();
         _aliasRenameByUser.Dispose();
         _gitHubFetchByUser.Dispose();
         _embeddingsKeyCheckByUser.Dispose();
