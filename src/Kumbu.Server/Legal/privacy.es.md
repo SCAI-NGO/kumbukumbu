@@ -15,7 +15,7 @@ Para preguntas y solicitudes sobre tus datos, dirígete al operador indicado en 
 
 **Tus notas y archivos.** Se guardan cifrados, con claves que solo pueden abrir tu contraseña, tus sesiones y las claves y conexiones que creas. Su contenido, sus nombres y sus rutas no se pueden leer en la base de datos, ni siquiera el operador. Quién comparte una bóveda con quién, y desde cuándo, se guarda sin cifrar para que compartir funcione.
 
-**Tus sesiones.** Al iniciar sesión se crea una cookie, `kumbu_session`. Contiene un secreto aleatorio y es estrictamente necesaria para iniciar sesión. Una sesión termina tras 30 minutos sin uso y como máximo a las 12 horas; si eliges mantener la sesión iniciada, tras 7 días sin uso y como máximo a los 30 días. De cada sesión el servidor guarda cuándo se usó por última vez y el tipo de navegador y sistema («Firefox on Linux»), deducido de lo que envía tu navegador, que no se guarda, para que puedas ver y cerrar tus sesiones en Ajustes.
+**Tus sesiones.** Al iniciar sesión se crea una cookie, `__Host-kumbu_session`. Contiene un secreto aleatorio y es estrictamente necesaria para iniciar sesión. Una sesión termina tras 30 minutos sin uso y como máximo a las 12 horas; si eliges mantener la sesión iniciada, tras 7 días sin uso y como máximo a los 30 días. De cada sesión el servidor guarda cuándo se usó por última vez y el tipo de navegador y sistema («Firefox on Linux»), deducido de lo que envía tu navegador, que no se guarda, para que puedas ver y cerrar tus sesiones en Ajustes.
 
 <!-- if:publish -->
 **Notas publicadas.** Abrir el enlace de una nota o habilidad publicada crea una cookie, `kumbu_reader` o `kumbu_skill`, que solo contiene el código del enlace y solo se envía a esa página.

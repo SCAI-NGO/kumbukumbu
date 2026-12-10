@@ -179,8 +179,9 @@ public static class SyncApi
         // Taken before the snapshot: whatever commits after it is recorded at or after the cursor.
         var cursor = now.ToString("O", CultureInfo.InvariantCulture);
         var changedAt = unlocked.ChangedAt;
-        var notes = unlocked.Notes;
-        var files = withFiles ? unlocked.Attachments.Where(a => withText || !IsText(a.Key, skillsVault)).ToDictionary() : [];
+        // A file hidden from an agent (ADR 0148) is absent here too, in the full list and in what changed since.
+        var notes = unlocked.Notes.Where(n => !store.HiddenIn(access, n.Key)).ToDictionary();
+        var files = withFiles ? unlocked.Attachments.Where(a => (withText || !IsText(a.Key, skillsVault)) && !store.HiddenIn(access, a.Key)).ToDictionary() : [];
         // Damaged attachment records count only for a client that knows attachments: the plain answer stays today's.
         var damaged = withFiles ? unlocked.DamagedPathIds.Count : unlocked.DamagedNotes;
         // The working set holds the vault's own paths; the answer is in the caller's view (a member's alias).
@@ -201,7 +202,7 @@ public static class SyncApi
 
         // Attachments' writes, moves and removals are logged with the notes'; a client that knows no attachments
         // must never see their paths, least of all in deleted, which would trash its copy of a file it keeps.
-        var touched = changedAt.Where(c => c.Value >= from && (withFiles || c.Key.IsNote) && (withText || !IsText(c.Key, skillsVault))).Select(c => c.Key).OrderBy(p => p.Value, TextOrder.Default).ToList();
+        var touched = changedAt.Where(c => c.Value >= from && (withFiles || c.Key.IsNote) && (withText || !IsText(c.Key, skillsVault)) && !store.HiddenIn(access, c.Key)).Select(c => c.Key).OrderBy(p => p.Value, TextOrder.Default).ToList();
         var listed = new List<VersionEntry>();
         var deleted = new List<string>();
         foreach (var path in touched)

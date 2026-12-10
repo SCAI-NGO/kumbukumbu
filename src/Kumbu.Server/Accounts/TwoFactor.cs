@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
 using Kumbu.Core.Crypto;
+using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
 
@@ -226,44 +227,53 @@ public sealed class TwoFactor(IMongoDatabase db, TimeProvider time)
     /// </summary>
     public async Task<bool> CheckAsync(string userId, byte[] userKey, string code, bool recoveryCode, CancellationToken ct)
     {
-        var state = await Users.Find(u => u.Id == userId).Project(u => u.TwoFactor).FirstOrDefaultAsync(ct);
-        if (state is null) return false;
         var now = Now;
-        if (state.Failures is { Count: >= MaxFailures } failures && failures.Order().TakeLast(MaxFailures).First() is var oldest && now - oldest < FailureWindow)
-        {
-            throw new TwoFactorThrottledException(oldest + FailureWindow - now);
-        }
-
-        var given = Normalise(code);
         var f = Builders<UserDocument>.Filter;
         var u = Builders<UserDocument>.Update;
-        var accepted = false;
+
+        // Every check is counted as a failure before the code is looked at, in one conditional write that only
+        // matches while fewer than MaxFailures lie in the window; a right code then clears the count. Reading the
+        // count first and writing the failure after the check would let requests in flight together pass it (S10-01).
+        var recentFailures = new BsonDocument("$size", new BsonDocument("$filter", new BsonDocument
+        {
+            { "input", new BsonDocument("$ifNull", new BsonArray { "$twoFactor.failures", new BsonArray() }) },
+            { "cond", new BsonDocument("$gt", new BsonArray { "$$this", now - FailureWindow }) },
+        }));
+        var reserved = await Users.UpdateOneAsync(
+            f.Eq(d => d.Id, userId) & f.Ne(d => d.TwoFactor, null) & new BsonDocument("$expr", new BsonDocument("$lt", new BsonArray { recentFailures, MaxFailures })),
+            u.PushEach(d => d.TwoFactor!.Failures, [now], slice: -MaxFailures),
+            cancellationToken: ct);
+        if (reserved.MatchedCount == 0)
+        {
+            var held = await Users.Find(d => d.Id == userId).Project(d => d.TwoFactor).FirstOrDefaultAsync(ct);
+            if (held is null) return false;
+            var inWindow = (held.Failures ?? []).Where(t => now - t < FailureWindow).Order().ToList();
+            throw new TwoFactorThrottledException(inWindow.Count >= MaxFailures ? inWindow[^MaxFailures] + FailureWindow - now : TimeSpan.FromSeconds(1));
+        }
+
+        var state = await Users.Find(d => d.Id == userId).Project(d => d.TwoFactor).FirstOrDefaultAsync(ct);
+        if (state is null) return false;
+
+        var given = Normalise(code);
         if (given.Length == Totp.Digits && Open(userId, userKey, state.Secret) is { } secret && Totp.Match(secret, given, time.GetUtcNow()) is { } step)
         {
             // Conditional on the step kept: of two requests with one code, only the first passes.
-            accepted = (await Users.UpdateOneAsync(
+            return (await Users.UpdateOneAsync(
                 f.Eq(d => d.Id, userId) & f.Lt(d => d.TwoFactor!.LastStep, step),
                 u.Set(d => d.TwoFactor!.LastStep, step).Unset(d => d.TwoFactor!.Failures),
                 cancellationToken: ct)).ModifiedCount == 1;
         }
-        else if (recoveryCode && given.Length == RecoveryCodeLength)
+
+        if (recoveryCode && given.Length == RecoveryCodeLength)
         {
             var hash = SHA256.HashData(Encoding.ASCII.GetBytes(given));
-            accepted = (await Users.UpdateOneAsync(
+            return (await Users.UpdateOneAsync(
                 f.Eq(d => d.Id, userId) & f.AnyEq(d => d.TwoFactor!.RecoveryCodes, hash),
                 u.Pull(d => d.TwoFactor!.RecoveryCodes, hash).Unset(d => d.TwoFactor!.Failures),
                 cancellationToken: ct)).ModifiedCount == 1;
         }
 
-        if (!accepted)
-        {
-            await Users.UpdateOneAsync(
-                f.Eq(d => d.Id, userId) & f.Ne(d => d.TwoFactor, null),
-                u.PushEach(d => d.TwoFactor!.Failures, [now], slice: -MaxFailures),
-                cancellationToken: ct);
-        }
-
-        return accepted;
+        return false;
     }
 
     /// <summary>Ten new recovery codes in place of the old ones; null if no second factor is on.</summary>

@@ -419,6 +419,7 @@ export default {
     loading: "Завантаження…",
     noBlock: "У цій нотатці немає блоку ^{{block}}.",
     noHeading: "У цій нотатці немає заголовка «{{heading}}».",
+    embedsCapped: "Тут показано лише перші {{n}} вбудованих нотаток; решта — посилання.",
     openPdf: "Відкрити PDF {{name}}",
     openImage: "Відкрити зображення {{name}}",
     openFile: "Відкрити файл {{name}}",

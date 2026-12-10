@@ -393,7 +393,7 @@ public static class AccountApi
     private static async Task<Ok<RecoveryKeyView>> RecoverAsync(
         RecoverRequest body, HttpContext http, UserCatalog users, Rekeying rekeying, AccountLimits limits, Pairings pairings, SyncHub hub, CancellationToken ct)
     {
-        if (limits.Recovery(http) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
+        if (limits.Recovery(http, body.Username) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
         var (recoveryKey, user, userKey) = await users.RecoverWithKeyAsync(body.Username, body.RecoveryKey, body.NewPassword, ct, body.Code)
             ?? throw new ApiException(StatusCodes.Status401Unauthorized, "The username or recovery key is wrong.");
         pairings.DropAll(user.Id);

@@ -398,6 +398,7 @@ export default {
     loading: "Loading …",
     noBlock: "This note has no block ^{{block}}.",
     noHeading: "This note has no heading “{{heading}}”.",
+    embedsCapped: "Only the first {{n}} embedded notes are shown here; the others are links.",
     openPdf: "Open the PDF {{name}}",
     openImage: "Open the image {{name}}",
     openFile: "Open the file {{name}}",

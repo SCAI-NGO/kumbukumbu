@@ -442,8 +442,9 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         }
 
         var leaving = moved.Values.Select(m => m.Now.Path).Concat(files.Moved.Values.Select(m => m.Now.Path)).ToHashSet();
-        var trash = now.Values.Where(n => !then.ContainsKey(n.Path) && !leaving.Contains(n.Path)).ToList();
-        files.Trash.AddRange(both.AttachmentsNow.Values.Where(a => !both.AttachmentsThen.ContainsKey(a.Path) && !leaving.Contains(a.Path)));
+        var withheld = checkpoint.Withheld;
+        var trash = now.Values.Where(n => !then.ContainsKey(n.Path) && !leaving.Contains(n.Path) && !withheld.Contains(n.Path)).ToList();
+        files.Trash.AddRange(both.AttachmentsNow.Values.Where(a => !both.AttachmentsThen.ContainsKey(a.Path) && !leaving.Contains(a.Path) && !withheld.Contains(a.Path)));
 
         var rewrites = new Dictionary<VaultPath, List<(Links.NoteLink, string)>>();
         var broken = new List<string>();

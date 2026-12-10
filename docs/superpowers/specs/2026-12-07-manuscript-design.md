@@ -20,7 +20,7 @@ A folder's ⋯ menu gains **Compile as manuscript…**. It opens a window (`/man
 2. **Otherwise, the tree's order.** Every note below the folder, in the order the tree shows on this device (its Sort menu), a level's folders before its notes, as the tree shows them. A subfolder with notes below it becomes a part: its name as a heading, its notes under it. Attachments are not chapters; a note embeds them where it wants them.
    *Why the tree's order:* what the person sees is what they get; numbered names (`01 Opening`) order a book as Longform's users already do.
 
-At most 200 notes: a larger folder says so and compiles nothing, rather than reading a whole vault into one page.
+At most 200 notes: a larger folder says so and compiles nothing, rather than reading a whole vault into one page. A compile list, which may name a note many times, compiles its first 200 chapters and says the rest is left out (L10-18, the 1.0.0 blue-team run): the bound holds for what is rendered, not only for what is read.
 
 ## How it reads
 

@@ -56,7 +56,8 @@ public sealed class CallerMiddleware(
     Connections connections, OAuthTokens tokens, Rekeying rekeying, DavShares davShares, Api.UploadTickets uploads, IHostEnvironment environment,
     MirrorSlots mirrors, ILogger<CallerMiddleware> log)
 {
-    public const string SessionCookie = "kumbu_session";
+    /// <summary>With <c>__Host-</c>, a sibling subdomain can't set it for this host (L10-04).</summary>
+    public const string SessionCookie = "__Host-kumbu_session";
 
     /// <summary>What <c>/api</c> answers, with a 401, a request without a caller: also a session ended meanwhile.</summary>
     internal const string SignInSentence = "Sign in, or send an API key.";

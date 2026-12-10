@@ -105,6 +105,12 @@ public static class ConsoleApi
                 return ShellResult.Error("handoff done: not in this console, which only reads");
             }
 
+            // Of query, properties set writes the vault's types.json; the verbs are positional, as the command reads them (L10-15).
+            if (stages.Any(s => s[0] == "query" && s.Count > 2 && s[1] == "properties" && s[2] == "set"))
+            {
+                return ShellResult.Error("query properties set: not in this console, which only reads");
+            }
+
             // Also when the shell then refuses the line: the check stays as simple as the read-only one.
             if (stages.Any(s => s[0] is "history" or "blame") && limits.HistoryScan(caller.User!.Id) is { } retryAfter)
             {
