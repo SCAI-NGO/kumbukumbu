@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Security.Cryptography;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Links;
 using Kumbu.Core.Paths;
@@ -87,6 +88,21 @@ public sealed partial class TreeWriter
         private static string Count(int n, string what) => n == 1 ? $"1 {what}" : $"{n} {what}s";
     }
 
+    /// <summary>Whether two files hold the same bytes, by full SHA-256: the version tokens they agree on are cut to 48
+    /// bits, which a writer of the target vault could make collide on purpose (L10-08).</summary>
+    private async Task<bool> SameBytesAsync(StoredAttachment one, StoredAttachment other, CancellationToken ct)
+    {
+        if (one.Current.Size != other.Current.Size) return false;
+        var blobs = (IAttachmentStore)store;
+        async Task<byte[]?> HashAsync(StoredAttachment file)
+        {
+            await using var stream = await blobs.OpenBlobAsync(file.Path.Vault!, file.Current.BlobId, ct);
+            return stream is null ? null : await SHA256.HashDataAsync(stream, ct);
+        }
+
+        return await HashAsync(one) is { } a && await HashAsync(other) is { } b && CryptographicOperations.FixedTimeEquals(a, b);
+    }
+
     /// <summary>
     /// Plans the copy of <paramref name="notes"/> and <paramref name="files"/> (by their paths in the target vault) into
     /// another vault. With <paramref name="bring"/>, a file a note links to or embeds comes along to its own path in the
@@ -116,7 +132,8 @@ public sealed partial class TreeWriter
                 if (was is not { Kind: LinkKind.Attachment, Target: { } file } || map.ContainsKey(file) || FolderMarker.Is(file)) continue;
                 if (await StoreAttachments.GetAsync(store, file, ct) is not { } stored) continue;
                 var at = file.WithVault(targetVault);
-                if (await StoreAttachments.GetAsync(store, at, ct) is { } present && present.Current.Version == stored.Current.Version)
+                if (await StoreAttachments.GetAsync(store, at, ct) is { } present && present.Current.Version == stored.Current.Version
+                    && await SameBytesAsync(stored, present, ct))
                 {
                     map[file] = at;
                     continue;

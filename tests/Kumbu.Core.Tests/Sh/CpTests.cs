@@ -91,6 +91,19 @@ public class CpTests
     }
 
     [Fact]
+    public async Task A_file_there_whose_token_matches_but_whose_bytes_differ_is_not_taken_for_the_same()
+    {
+        // L10-08: the version token is a truncated hash; the bytes decide.
+        var original = (await _store.GetAttachmentAsync(P("/W/Trip/beach.png"), Ct))!;
+        _store.AddFile("/P/Trip/beach.png", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00], original.Current.Version);
+
+        var result = await Run("cp /W/Trip/day.md /P/");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Contains("/P/Trip/Copy of beach.png", result.Output);
+    }
+
+    [Fact]
     public async Task A_link_that_would_find_another_file_there_is_rewritten_to_the_copy()
     {
         _store.AddAttachment("/P/Other/beach.png");
