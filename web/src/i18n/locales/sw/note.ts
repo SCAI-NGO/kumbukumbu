@@ -444,6 +444,7 @@ export default {
   inlineImage: {
     loading: "Inapakia …",
     broken: "Picha hii haiwezi kuonyeshwa. Ifungue ili ujaribu tena.",
+    tooComplex: "Mchoro huu ni mgumu mno kuonyeshwa hapa.",
   },
   code: {
     copy: "Nakili msimbo",

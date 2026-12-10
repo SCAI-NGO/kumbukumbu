@@ -160,7 +160,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0145](0145-the-apps-own-folders-fold-under-one-row.md) | The app's own folders fold under one row at the top of the tree | Accepted |
 | [0146](0146-the-phones-write-bar-opens-its-tools-in-groups.md) | The phone's Write mode bar opens its tools in groups | Accepted |
 | [0147](0147-read-only-is-a-sealed-flag-enforced-in-the-store.md) | Read-only is a sealed mark, enforced once in the store | Accepted |
-| [0148](0148-not-for-ai-on-files-hides-them-from-agents-in-the-store.md) | Not for AI on a file hides it from agents, in the store | Accepted |
+| [0148](0148-not-for-ai-on-files-hides-them-from-agents-in-the-store.md) | Not for AI on a file hides it from agents, in the store | Superseded in part by [0164](0164-an-agents-checkpoint-holds-the-files-hidden-from-her.md) |
 | [0149](0149-member-and-fetch-slots-wrap-with-p-256-and-ml-kem-768.md) | Member and fetch slots wrap with P-256 and ML-KEM-768 together | Accepted |
 | [0150](0150-languages-are-picked-beside-their-flags.md) | Languages are picked beside their flags, served by Kumbu² itself | Accepted |
 | [0151](0151-agents-learn-to-program-kumbu-from-help-code.md) | Agents learn to program Kumbu² from `help --code` | Accepted |
@@ -174,5 +174,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0161](0161-the-offline-copy-opens-with-the-password-alone.md) | The offline copy opens with the password alone, also with a second factor on | Accepted |
 | [0162](0162-a-share-is-saved-only-on-a-tap.md) | A share is saved only on a tap | Accepted |
 | [0163](0163-master-holds-released-code-development-and-fixes-have-their-own-branches.md) | `master` holds released code; development and fixes have branches of their own | Accepted |
+| [0164](0164-an-agents-checkpoint-holds-the-files-hidden-from-her.md) | An agent's checkpoint holds the files hidden from her | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

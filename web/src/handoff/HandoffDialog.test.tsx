@@ -88,6 +88,21 @@ describe("the hand-off dialog", () => {
     await openFromMenu();
     const dialog = await screen.findByRole("dialog", { name: "Handed to agent" });
     expect(within(dialog).getByRole("status")).toHaveTextContent(/^Bob handed it to the agent/);
+    expect(within(dialog).getByRole("textbox", { name: "What should the agent do?" })).toHaveAccessibleDescription(/asks you before doing it/);
+  });
+
+  it("doesn't call a task the person's own that someone else set, though she wrote its line last", async () => {
+    // ADR 0157: who asked is the newest writer of the line, while `own` says whether anyone else set or changed the task.
+    withHandoff(view({ task: "Tidy", requestedBy: { display: "You", kind: "self", at: new Date().toISOString(), own: false } }));
+    renderApp(`/notes${PLAN}`);
+    await openFromMenu();
+    const dialog = await screen.findByRole("dialog", { name: "Handed to agent" });
+    const status = within(dialog).getByRole("status");
+    expect(status).not.toHaveTextContent(/You handed/);
+    expect(status).toHaveTextContent("Someone else in this vault set or changed this task.");
+    const task = within(dialog).getByRole("textbox", { name: "What should the agent do?" });
+    expect(task).not.toHaveAccessibleDescription(/your hand-offs/);
+    expect(task).toHaveAccessibleDescription(/asks you before doing it/);
   });
 
   it("shows what the agent did and hands it off again", async () => {

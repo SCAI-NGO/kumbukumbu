@@ -298,6 +298,72 @@ public sealed class NotForAiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task An_agents_checkpoint_holds_the_hidden_files_too_without_naming_them()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateAsync("Tagebuch.md", "# Tagebuch\n\nGeheimnis Hecate\n");
+        await alice.CreateFileAsync("scan.png", FileApiTests.Png(4, 4));
+        await alice.CreateAsync("index.md", "# Index\n");
+        var key = await alice.KeyAsync("Claude", KeyRight.Maintain);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+        await MarkAsync(alice, "/Work/Tagebuch.md", true);
+        await MarkAsync(alice, "/Work/scan.png", true);
+
+        var (failed, made) = await alice.ShAsync("mkcp /Work cp-agent", key);
+
+        Assert.False(failed, made);
+        Assert.Contains("(1 note)", made, StringComparison.Ordinal);
+        var (_, list) = await alice.ShAsync("lscp /Work", key);
+        Assert.Contains("1 note", list, StringComparison.Ordinal);
+        Assert.DoesNotContain("attachment", list, StringComparison.Ordinal);
+
+        // The person's restore finds the hidden files in it and leaves them where they are.
+        var (_, preview) = await alice.ShAsync("restore --checkpoint cp-agent /Work/", device);
+        Assert.DoesNotContain("Tagebuch", preview, StringComparison.Ordinal);
+        Assert.DoesNotContain("scan.png", preview, StringComparison.Ordinal);
+        Assert.Contains("Geheimnis", (await alice.ShAsync("cat --checkpoint cp-agent /Work/Tagebuch.md", device)).Text, StringComparison.Ordinal);
+
+        // The agent still reads it as if they weren't there.
+        Assert.DoesNotContain("Geheimnis", (await alice.ShAsync("cat --checkpoint cp-agent /Work/Tagebuch.md", key)).Text, StringComparison.Ordinal);
+        var (_, ls) = await alice.ShAsync("ls --checkpoint cp-agent /Work", key);
+        Assert.DoesNotContain("Tagebuch", ls, StringComparison.Ordinal);
+        Assert.DoesNotContain("scan.png", ls, StringComparison.Ordinal);
+
+        // And after an unmark, the agent's restore leaves the note alone, as it does with a person's checkpoint.
+        await MarkAsync(alice, "/Work/Tagebuch.md", false);
+        using (var written = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch.md"), new { content = "# Tagebuch\n\nGeheimnis Hecate\n\nneu\n", version = (await alice.ReadAsync("Tagebuch.md"))["version"]!.GetValue<string>() }))
+        {
+            Assert.Equal(HttpStatusCode.OK, written.StatusCode);
+        }
+        var (restoreFailed, restored) = await alice.ShAsync("restore --checkpoint cp-agent /Work/", key);
+        Assert.False(restoreFailed, restored);
+        Assert.DoesNotContain("Tagebuch", restored, StringComparison.Ordinal);
+        Assert.Contains("neu", (await alice.ReadAsync("Tagebuch.md"))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_note_the_checkpoint_withholds_is_no_such_file_there_not_created_since()
+    {
+        var (alice, key, _) = await HiddenInCheckpointAsync();
+        await MarkAsync(alice, "/Work/Tagebuch.md", false);
+        await MarkAsync(alice, "/Work/scan.png", false);
+
+        foreach (var command in new[]
+        {
+            "cat --checkpoint before /Work/Tagebuch.md", "restore --checkpoint before /Work/Tagebuch.md", "restore --checkpoint before /Work/scan.png",
+        })
+        {
+            var (failed, text) = await alice.ShAsync(command, key);
+            Assert.True(failed, command);
+            Assert.Contains("No such file or directory", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("created since", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("rm ", text, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("Geheimnis", (await alice.ReadAsync("Tagebuch.md"))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_rest_graph_leaves_hidden_files_out_for_agents()
     {
         var (alice, key, device) = await HiddenInCheckpointAsync();

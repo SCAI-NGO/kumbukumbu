@@ -89,7 +89,7 @@ function HandoffForm({ path, view, suggestion }: { path: string; view: HandoffVi
             className={`${inputClass} h-auto py-2`}
           />
           <span id={`${id}-hint`} className="text-sm text-muted">
-            {t("handoff.hint")}
+            {t(state === "none" || view.requestedBy?.own ? "handoff.hint" : "handoff.hintOthers")}
           </span>
         </div>
       ) : (
@@ -116,7 +116,8 @@ function HandoffForm({ path, view, suggestion }: { path: string; view: HandoffVi
 }
 
 /** Who asked and since when; for a done one also who did it, on which day, and what it says it did. The person herself is
- * "you"; her agents and devices, and others in a shared vault, by the names the server gives them. */
+ * "you"; her agents and devices, and others in a shared vault, by the names the server gives them. A task someone else
+ * set or changed isn't hers though she wrote its line last (ADR 0157): it says so, without "you". */
 function Status({ view }: { view: HandoffView }) {
   const { t } = useTranslation();
   const day = view.done && /^\d{4}-\d{2}-\d{2}$/.test(view.done) ? new Intl.DateTimeFormat(formatLocale(), { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${view.done}T00:00:00Z`)) : view.done;
@@ -128,7 +129,9 @@ function Status({ view }: { view: HandoffView }) {
         {!asked
           ? t("handoff.askedByUnknown")
           : asked.kind === "self"
-            ? t("handoff.askedByYou", { when: ago(asked.at) })
+            ? asked.own
+              ? t("handoff.askedByYou", { when: ago(asked.at) })
+              : t("handoff.askedByOthers")
             : t("handoff.askedBy", { who: asked.display, when: ago(asked.at) })}
         {!view.done && <> {t("handoff.waiting")}</>}
       </p>

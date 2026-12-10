@@ -444,6 +444,7 @@ export default {
   inlineImage: {
     loading: "불러오는 중…",
     broken: "이 이미지를 표시할 수 없어요. 열어서 다시 시도해 주세요.",
+    tooComplex: "이 그림은 너무 복잡해서 여기에 표시할 수 없어요.",
   },
   code: {
     copy: "코드 복사",
