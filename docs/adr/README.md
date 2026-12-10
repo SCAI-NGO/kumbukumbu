@@ -166,6 +166,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0151](0151-agents-learn-to-program-kumbu-from-help-code.md) | Agents learn to program Kumbu² from `help --code` | Accepted |
 | [0152](0152-write-keeps-python-scripts-anywhere.md) | `write` keeps Python scripts anywhere in a vault | Accepted |
 | [0153](0153-a-checkpoint-seals-the-not-for-ai-marks-of-its-files.md) | A checkpoint seals the Not for AI marks of its files | Accepted |
+| [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Accepted |
 | [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) | A hand-off is one's own only when no one else wrote its task | Accepted |
 | [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) | Client assertions' `jti`s are kept in MongoDB | Accepted |
 

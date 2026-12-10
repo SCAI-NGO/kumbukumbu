@@ -119,13 +119,15 @@ public sealed class OAuthTokens(
     /// URI, PKCE challenge) and the grant sealed under the code. In one transaction, which also seals the client into
     /// the connection's meta and checks again that the connection is the user's, neither revoked nor expired, with the
     /// rights the slots were made from, and that the user's credentials haven't changed since
-    /// <paramref name="credentialReadAt"/> (the session's check, as for a new API key). The code carries only the vaults
+    /// <paramref name="credentialReadAt"/> (the session's check, as for a new API key). The connection's new public key is
+    /// pinned with her <paramref name="fetchKey"/> (ADR 0155). The code carries only the vaults
     /// the session lists: none of <paramref name="hidden"/>, which stay in the connection's grant for an Allow while
     /// they are shown. Whether the connection has vaults left is judged on its grant, before that.
     /// </summary>
     /// <exception cref="ConnectionUnavailableException">The connection or the client can't be authorised (any more).</exception>
     /// <exception cref="CredentialsChangedException">The user's credentials changed, or the user was deactivated.</exception>
-    public async Task<string> IssueCodeAsync(User user, byte[] userKey, DateTime credentialReadAt, PendingAuthorisation request, IReadOnlySet<string> hidden, CancellationToken ct)
+    public async Task<string> IssueCodeAsync(
+        User user, byte[] userKey, byte[] fetchKey, DateTime credentialReadAt, PendingAuthorisation request, IReadOnlySet<string> hidden, CancellationToken ct)
     {
         if (request.ConnectionId is not { } connectionId || request.Problem is not null) throw new ConnectionUnavailableException("This request names no connection.");
         await EnsureReadyAsync(ct);
@@ -230,7 +232,11 @@ public sealed class OAuthTokens(
                 // None for a connection whose vaults the session all hides: the code is issued as any other.
                 if (kept.Count > 0) await catalog.Slots.InsertManyAsync(s, kept, cancellationToken: token);
                 await connections.SetClientAsync(s, user, userKey, connectionId, connected, token);
-                await ConnectionDocs.UpdateOneAsync(s, c => c.Id == connectionId, Wrapped.Set(c => c.FetchPublicKey, fetchPublic).Unset(c => c.FetchSlot), cancellationToken: token);
+                await ConnectionDocs.UpdateOneAsync(
+                    s,
+                    c => c.Id == connectionId,
+                    Wrapped.Set(c => c.FetchPublicKey, fetchPublic).Set(c => c.FetchPin, Curl.FetchKeys.Pin(fetchKey, user.Id, Curl.FetchKeys.ConnectionKind, connectionId, fetchPublic)).Unset(c => c.FetchSlot),
+                    cancellationToken: token);
                 return true;
             },
             cancellationToken: ct);
@@ -685,7 +691,7 @@ public sealed class OAuthTokens(
         if (connection.FetchPublicKey is { } current && current.AsSpan().SequenceEqual(fetchPublic)) return update;
         update = update.Set(c => c.FetchPublicKey, fetchPublic);
         return connection.FetchSlot is { } slot && fetchPrivate.Old is { } old && Curl.FetchKeys.Rewrap(old, fetchPrivate.New, slot, connection.User, connection.Id) is { } moved
-            ? update.Set(c => c.FetchSlot, moved)
+            ? update.Set(c => c.FetchSlot, moved.Slot).Set(c => c.FetchPin, moved.Pin)
             : update.Unset(c => c.FetchSlot);
     }
 
