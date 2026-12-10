@@ -43,7 +43,9 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options)
             var path = System.IO.Path.Combine(options.Value.Legal.Path, file);
             if (!File.Exists(path)) continue;
             using var reader = new StreamReader(path, Encoding.UTF8);
-            var buffer = new char[MaxChars];
+            // UTF-8 has no fewer bytes than characters: sized by the file, not by the cap, so an anonymous request for a
+            // short imprint doesn't allocate a megabyte (L10-07).
+            var buffer = new char[(int)Math.Min(MaxChars, new FileInfo(path).Length)];
             var read = await reader.ReadBlockAsync(buffer, ct);
             var text = new string(buffer, 0, read).Trim();
             return text.Length > 0 ? text : null;
