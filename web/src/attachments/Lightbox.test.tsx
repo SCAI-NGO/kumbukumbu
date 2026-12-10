@@ -182,6 +182,14 @@ describe("Lightbox", () => {
     expect(writeText).toHaveBeenCalledWith("[[report.pdf]]");
   });
 
+  it("says an SVG is too complex to draw rather than hand it to an <img> the browser would hang on", async () => {
+    const bomb = `<svg xmlns="http://www.w3.org/2000/svg"><defs><g id="l0"><rect width="1" height="1"/></g>${Array.from({ length: 10 }, (_, i) => `<g id="l${i + 1}">${`<use href="#l${i}"/>`.repeat(10)}</g>`).join("")}</defs><use href="#l10"/></svg>`;
+    api({ "GET /api/files/W/fan.svg": () => new Response(bomb, { headers: { "Content-Type": "image/svg+xml" } }) });
+    renderApp(opened("/W/fan.svg", ["/W/fan.svg"]));
+    expect(await screen.findByText("This drawing is too complex to show here.")).toBeInTheDocument();
+    expect(within(screen.getByTestId("image-stage")).queryByRole("img")).toBeNull();
+  });
+
   it("a double tap zooms to 200 % and another back", async () => {
     api();
     renderApp(opened("/W/shots/b.png"));

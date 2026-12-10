@@ -81,7 +81,7 @@ let drawings = 0;
 export function inlineSvg(source: string, name: string): SVGSVGElement | typeof TOO_COMPLEX | null {
   const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
   const root = parsed.documentElement;
-  if (parsed.getElementsByTagName("parsererror").length > 0 || !isSvg(root, "svg")) return null;
+  if (!isSvgFile(parsed)) return null;
   const { size, nests } = expandedSize(root);
   // Inline, a nested SVG is left out; as an image it would be drawn, its own uses uncounted.
   if (size > MAX_IMAGE_ELEMENTS || (size > MAX_ELEMENTS && nests)) return TOO_COMPLEX;
@@ -140,6 +140,22 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | typeof 
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", title || name);
   return svg;
+}
+
+/**
+ * Whether the SVG file `source`, shown as an image (the lightbox, a thumbnail), would keep the browser busy for good:
+ * more than `MAX_IMAGE_ELEMENTS` elements with every `<use>` expanded, or another SVG drawn from a data URL. A file
+ * that isn't an SVG isn't; the browser draws nothing of it.
+ */
+export function tooComplexAsImage(source: string): boolean {
+  const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
+  if (!isSvgFile(parsed)) return false;
+  const { size, nests } = expandedSize(parsed.documentElement);
+  return size > MAX_IMAGE_ELEMENTS || nests;
+}
+
+function isSvgFile(parsed: Document) {
+  return parsed.getElementsByTagName("parsererror").length === 0 && isSvg(parsed.documentElement, "svg");
 }
 
 /**
