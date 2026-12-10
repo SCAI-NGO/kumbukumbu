@@ -493,14 +493,17 @@ public sealed class QuotaApiTests(KumbuAppFactory app) : IAsyncDisposable
         await free.CreateAsync("a.md", "a\n");
     }
 
-    /// <summary>The first count after a start runs in the background (brief open point 8): until it is known, writes go through.</summary>
+    /// <summary>The first count after a start runs in the background (brief open point 8): until it is known, writes go through.
+    /// On a server of its own, as after a start: the shared server's cache may have read lately that no user carries an
+    /// override, and the one written here behind its back would then show only after <see cref="StorageQuota.RecountAfter"/>.</summary>
     [Fact]
     public async Task Writes_are_allowed_until_the_first_count_is_known()
     {
-        var user = await RestClient.NewAsync(Api, vault: "Work");
+        var api = Own();
+        var user = await RestClient.NewAsync(api, vault: "Work");
         await OverrideAsync(user, OneMb);
         await FillAsync(user);
-        var quota = Quota(Api);
+        var quota = Quota(api);
         Assert.Null(quota.KnownUsage(user.User.Id));
 
         // The first write goes through; the cache learns in the background, at most one step a write (whether overrides
