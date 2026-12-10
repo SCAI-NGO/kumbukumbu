@@ -72,6 +72,7 @@ export default {
     column: "Zwei-Faktor",
     on: "Zwei-Faktor an",
     remove: "Zwei-Faktor-Anmeldung entfernen…",
+    removePrimary: "Nur der Haupt-Admin kann die eigene Zwei-Faktor-Anmeldung ausschalten, in den Einstellungen.",
     removeTitle: "Zwei-Faktor-Anmeldung von {{name}} entfernen?",
     removeText: "Für ein verlorenes Handy ohne übrige Wiederherstellungscodes. {{name}} meldet sich dann nur mit dem Passwort an und erfährt es bei der nächsten Anmeldung.",
     removeAction: "Entfernen",

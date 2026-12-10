@@ -72,6 +72,7 @@ export default {
     column: "Duas etapas",
     on: "Duas etapas ativado",
     remove: "Remover o login em duas etapas…",
+    removePrimary: "Só o administrador principal pode desativar o próprio login em duas etapas, nas Configurações.",
     removeTitle: "Remover o login em duas etapas de {{name}}?",
     removeText: "Para um celular perdido sem códigos de recuperação restantes. {{name}} passa a entrar só com a senha e fica sabendo disso no próximo login.",
     removeAction: "Remover",

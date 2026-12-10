@@ -10,6 +10,10 @@ namespace Kumbu.Server.Accounts;
 /// <summary>An open access request, as admins see it.</summary>
 public sealed record AccessRequestInfo(string Id, string Name, string Email, string? Message, DateTime CreatedAt, DateTime ExpiresAt);
 
+/// <summary>The open requests, oldest first; whether the list is full (<see cref="AccessRequests.MaxOpen"/>), and how many
+/// requests were turned away since one was last taken (L10-05).</summary>
+public sealed record AccessRequestList(IReadOnlyList<AccessRequestInfo> Requests, bool Full, long Dropped);
+
 /// <summary>
 /// Access requests (access requests design; ADR 0093): a stranger leaves a name, an e-mail address and an optional message
 /// on the sign-in page; an admin answers with an invitation (<see cref="Invitations"/>) or declines. Only open requests are
@@ -25,12 +29,19 @@ public sealed class AccessRequests(IMongoDatabase db, Invitations invitations, I
     public const int MaxMessageLength = 500;
 
     /// <summary>Open requests kept at most: past it, new ones are dropped, so that requests from many networks can't
-    /// bury the admin's list or fill the database.</summary>
+    /// bury the admin's list or fill the database. The drops are counted for the admins, who can decline all at once
+    /// (L10-05).</summary>
     public const int MaxOpen = 200;
+
+    private const string DropsId = "drops";
 
     private volatile bool _ready;
 
     private IMongoCollection<AccessRequestDocument> Docs { get; } = db.GetCollection<AccessRequestDocument>("access_requests");
+
+    /// <summary>One document, <see cref="DropsId"/>: the requests turned away since one was last taken, kept in the
+    /// database so that a restart doesn't hide them.</summary>
+    private IMongoCollection<AccessRequestDropsDocument> Drops { get; } = db.GetCollection<AccessRequestDropsDocument>("access_request_drops");
 
     private IMongoCollection<UserDocument> Users { get; } = db.GetCollection<UserDocument>("users");
 
@@ -51,6 +62,7 @@ public sealed class AccessRequests(IMongoDatabase db, Invitations invitations, I
         if (await Docs.CountDocumentsAsync(d => d.ExpiresAt > now, new CountOptions { Limit = MaxOpen }, ct) >= MaxOpen)
         {
             log.LogWarning("An access request was dropped: {Max} are open already", MaxOpen);
+            await Drops.UpdateOneAsync(d => d.Id == DropsId, Builders<AccessRequestDropsDocument>.Update.Inc(d => d.Count, 1), new UpdateOptions { IsUpsert = true }, ct);
             return false;
         }
 
@@ -75,16 +87,19 @@ public sealed class AccessRequests(IMongoDatabase db, Invitations invitations, I
 
         // No name or address in the log: the request is what an admin reads, the log is what travels.
         log.LogInformation("Access request {RequestId} received", doc.Id);
+        await Drops.DeleteOneAsync(d => d.Id == DropsId, CancellationToken.None);
         return true;
     }
 
-    /// <summary>The open requests, oldest first, for admins.</summary>
-    public async Task<IReadOnlyList<AccessRequestInfo>> ListAsync(User actor, CancellationToken ct)
+    /// <summary>The open requests, oldest first, for admins; with whether the list is full and how many were turned away.</summary>
+    public async Task<AccessRequestList> ListAsync(User actor, CancellationToken ct)
     {
         await AdminRules.RequireAdminAsync(Users, actor, ct);
         await EnsureReadyAsync(ct);
         var now = Now;
-        return [.. (await Docs.Find(d => d.ExpiresAt > now).SortBy(d => d.CreatedAt).ToListAsync(ct)).Select(Info)];
+        var open = (await Docs.Find(d => d.ExpiresAt > now).SortBy(d => d.CreatedAt).ToListAsync(ct)).Select(Info).ToList();
+        var drops = await Drops.Find(d => d.Id == DropsId).FirstOrDefaultAsync(ct);
+        return new AccessRequestList(open, open.Count >= MaxOpen, drops?.Count ?? 0);
     }
 
     /// <summary>
@@ -121,6 +136,18 @@ public sealed class AccessRequests(IMongoDatabase db, Invitations invitations, I
         if (result.DeletedCount == 0) return false;
         log.LogInformation("{Username} declined access request {RequestId}", actor.Username, requestId);
         return true;
+    }
+
+    /// <summary>Declines every open request, for a list filled by requests nobody would answer (L10-05): they are deleted,
+    /// the people hear nothing, and the count of turned-away requests starts again. Returns how many were declined.</summary>
+    public async Task<long> DeclineAllAsync(User actor, CancellationToken ct)
+    {
+        await AdminRules.RequireAdminAsync(Users, actor, ct);
+        await EnsureReadyAsync(ct);
+        var result = await Docs.DeleteManyAsync(FilterDefinition<AccessRequestDocument>.Empty, ct);
+        await Drops.DeleteOneAsync(d => d.Id == DropsId, CancellationToken.None);
+        log.LogInformation("{Username} declined all {Count} open access requests", actor.Username, result.DeletedCount);
+        return result.DeletedCount;
     }
 
     private static AccessRequestInfo Info(AccessRequestDocument d) => new(d.Id, d.Name, d.Email, d.Message, d.CreatedAt, d.ExpiresAt);
@@ -197,4 +224,15 @@ public sealed class AccessRequestDocument
 
     [BsonElement("expiresAt")]
     public DateTime ExpiresAt { get; set; }
+}
+
+/// <summary>The requests turned away by a full list since one was last taken (collection <c>access_request_drops</c>).</summary>
+[BsonIgnoreExtraElements]
+public sealed class AccessRequestDropsDocument
+{
+    [BsonId]
+    public string Id { get; set; } = "";
+
+    [BsonElement("count")]
+    public long Count { get; set; }
 }

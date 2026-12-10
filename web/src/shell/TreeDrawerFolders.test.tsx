@@ -863,7 +863,7 @@ describe("leaving the vault from its menu", () => {
     const lea = { id: "r1", name: "Lea", email: "lea@example.org", message: null, createdAt: "2026-12-01T09:00:00Z", expiresAt: "2026-12-31T09:00:00Z" };
     api({
       "GET /api/session": () => json(200, { user: { ...user, role: "admin" }, previousSignInAt: null, publishEnabled: true }),
-      "GET /api/admin/access-requests": () => json(200, [lea, { ...lea, id: "r2" }]),
+      "GET /api/admin/access-requests": () => json(200, { requests: [lea, { ...lea, id: "r2" }], full: false, dropped: 0 }),
     });
     await openDrawer();
     const account = within(drawer()).getByRole("navigation", { name: "Account" });

@@ -12,4 +12,5 @@ export default {
   open: "열기",
   nothing: "저장을 기다리는 항목이 없어요. 다른 앱에서 텍스트, 링크, 파일을 Kumbu²로 공유해 보세요. Kumbu²를 앱으로 설치하면 Android와 컴퓨터의 Chrome 또는 Edge에서 쓸 수 있어요.",
   noVault: "여기에 저장할 수 있는, 쓰기 권한이 있는 보관함이 없어요.",
+  full: "이 공유는 보관되지 않았어요. 이 기기에는 최대 {{count}}개, 모두 합쳐 {{size}}까지만 기다릴 수 있어요. 기다리는 항목을 저장하거나 버린 다음 다시 공유해 주세요.",
 } satisfies Messages<typeof en>;

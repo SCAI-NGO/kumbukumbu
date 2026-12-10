@@ -34,7 +34,7 @@ export default function Admin() {
   const { t } = useTranslation();
   const isAdmin = useIsAdmin() === true;
   const state = useQuery({ queryKey: ["access-requests"], queryFn: () => call(api.GET("/api/access-requests")), enabled: isAdmin });
-  const open = useAccessRequests(isAdmin).data?.length ?? 0;
+  const open = useAccessRequests(isAdmin).data?.requests.length ?? 0;
   // While unknown the tab stays, so that a link to it doesn't land on Users.
   const requests = state.isPending || state.data?.enabled || open > 0 ? open : null;
   return (

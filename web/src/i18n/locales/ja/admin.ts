@@ -37,6 +37,13 @@ export default {
     decline: "辞退",
     declineQuestion: "{{name}} さんのリクエストを辞退しますか？",
     declineConsequence: "リクエストは削除されます。Kumbu² から相手には何も伝えません。",
+    full_zero: "リストがいっぱいです：まだ断られたリクエストはありません。",
+    full_one: "リストがいっぱいです：{{n}} 件のリクエストが断られました。",
+    full_other: "リストがいっぱいです：{{n}} 件のリクエストが断られました。",
+    declineAll: "すべて辞退…",
+    declineAllTitle: "未対応のリクエストをすべて辞退しますか？",
+    declineAllText: "未対応のリクエストはすべて削除され、Kumbu² は相手に何も伝えません。新しいリクエストは再び受け付けられます。",
+    declineAllAction: "すべて辞退",
   },
   roles: { user: "ユーザー", admin: "管理者", primary_admin: "主管理者" },
   invitations: {

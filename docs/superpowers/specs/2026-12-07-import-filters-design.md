@@ -173,7 +173,7 @@ A run over its time or memory is killed (the whole process tree) and answers "fi
 
 ### 7.3 Why this is enough, and what it isn't
 
-Deno's documentation counts its permissions as one layer, not a whole boundary for hostile code. The layers here: WebAssembly (Python can't leave Pyodide's memory but through its JavaScript bridge), Deno's permissions (the bridge reaches nothing), a process of its own with an empty environment (a Deno or V8 escape finds no secret in memory and no key in the environment; it runs as the server's user, though, and could read what that user may read on disk and open connections, which is why it is off by default and the operator's call), limits on time and memory. For a hosted service with strangers' code (1.2.0), a VM or gVisor boundary around the runner is the next layer; recorded in the ADR.
+Deno's documentation counts its permissions as one layer, not a whole boundary for hostile code. The layers here: WebAssembly (Python can't leave Pyodide's memory but through its JavaScript bridge), Deno's permissions (the bridge reaches nothing), a process of its own with an empty environment (a Deno or V8 escape finds no key in Deno's environment; it runs as the server's user, though, and could read what that user may read on disk, `/data` included, and open connections, MongoDB included, which is why it is off by default and the operator's call; since the 2026-12-10 security audit the server is not dumpable, so the server's environment and memory are closed to it, and the container has no capabilities: ADR 0160), limits on time and memory. For a hosted service with strangers' code (1.2.0), a VM or gVisor boundary around the runner is the next layer; recorded in the ADR.
 
 ### 7.4 Switching it on
 

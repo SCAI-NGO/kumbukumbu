@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Status:** Accepted
-- **Decided by:** Claude, fixing finding S10-06 of the 2026-12-10 security audit; for Chris to confirm
+- **Decided by:** Claude, fixing finding S10-06 of the 2026-12-10 security audit; confirmed by Chris (2026-12-10)
 - **Spec:** none; ADR 0130 and this record
 
 ## Context

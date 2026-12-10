@@ -28,7 +28,7 @@ In the order the server checks them:
 1. **Rate limits**, per address 5 and per network 20 an hour (`AccountLimits.AccessRequest`). No server-wide count, which would let anyone hold off everyone's requests.
 2. **Proof of work**, in the manner of ALTCHA but our own: `POST /api/access-requests/challenge` hands out 16 random bytes and the time, signed with a key from the server secret, so the server keeps nothing until it comes back. The browser finds `n` such that SHA-256 of `"{challenge}:{n}"` starts with 16 zero bits (about 65,000 hashes, a second or two) while the person types; the button says "Getting ready…" until then. A challenge is good for 20 minutes and once (spent ones are remembered in memory until they expire), and is refused within 3 seconds of being issued: nobody fills in the form that fast.
 3. **Honeypot**: a field named `website` that people neither see nor hear (`sr-only` and `aria-hidden`, out of the tab order). A request with it filled in gets the same 202 and is dropped.
-4. **One open request per address**, and **at most 200 open** server-wide: past either, the request is dropped with the same 202.
+4. **One open request per address**, and **at most 200 open** server-wide: past either, the request is dropped with the same 202. A request dropped because the list is full is counted (in `access_request_drops`, so a restart keeps the count), and the count starts again once a request is taken (L10-05). *Why:* a few networks can fill the list for up to the request lifetime, and admins should hear that real requests are being turned away rather than find out from a log line; the person still gets the same 202.
 
 Why no third-party captcha: it would send every visitor of the sign-in page to someone else, against the privacy statement's promise that the server alone is asked. A proof of work costs a person nothing but a second and a script the same second per request, which with the rate limits is enough for an instance of friends and colleagues.
 
@@ -39,9 +39,10 @@ Why no third-party captcha: it would send every visitor of the sign-in page to s
 | `GET /api/access-requests` | anonymous: `{ enabled, days }` |
 | `POST /api/access-requests/challenge` | anonymous, 404 while off: `{ challenge, difficulty }` |
 | `POST /api/access-requests` | anonymous, 404 while off: `{ name, email, message?, challenge, nonce, website? }` → 202, 400 for bad input or a failed check, 429 |
-| `GET /api/admin/access-requests` | admins: the open requests, oldest first |
+| `GET /api/admin/access-requests` | admins: `{ requests, full, dropped }`, the open requests oldest first, whether the list is full, and how many requests were turned away since one was last taken |
 | `POST /api/admin/access-requests/{id}/invite` | admins, in the password window: `{ link, name, email, invitation }`, the request deleted |
 | `POST /api/admin/access-requests/{id}/decline` | admins: 204, the request deleted |
+| `POST /api/admin/access-requests/decline-all` | admins: 204, every open request deleted and the count of turned-away ones cleared (L10-05) |
 
 The admin endpoints work while the switch is off, so that requests left from before can be answered until they expire. Every accepted request gets the same empty 202: the answer never tells whether an address asked before.
 
@@ -51,7 +52,7 @@ Name (autocomplete `name`), e-mail (`type=email`, autocomplete `email`), message
 
 ## 6. The admin tab
 
-The drawer's **Settings** entry carries the open requests' count for admins, and leads to this tab while there are any. The tab sits between Invitations and Server, shown while the server takes requests or any are open, labelled "Access requests (3)" while some are. A row per request: the name as title, the address and message below it, "asked … · deleted unanswered …" as its meta. **Invite** is the row's primary action; **Decline** its removal, confirmed inline ("Decline the request from Lea? The request is deleted. Kumbu² tells them nothing."). Invite shows the invitation reveal (link, QR, Copy link) with one more button, **Write an e-mail to lea@example.org**, a `mailto:` link with subject and body filled in: Kumbu² sends no mail of its own, and an admin's own mail app is where such a mail belongs anyway.
+The drawer's **Settings** entry carries the open requests' count for admins, and leads to this tab while there are any. The tab sits between Invitations and Server, shown while the server takes requests or any are open, labelled "Access requests (3)" while some are. A row per request: the name as title, the address and message below it, "asked … · deleted unanswered …" as its meta. **Invite** is the row's primary action; **Decline** its removal, confirmed inline ("Decline the request from Lea? The request is deleted. Kumbu² tells them nothing."). While the list is full, a notice above it says "The list is full: 12 requests were turned away." with **Decline all…**, which asks first ("Decline all open requests? Every open request is deleted, and Kumbu² tells the people nothing. New requests are taken again."): a list filled with junk is cleared in one step, not 200 (L10-05). Invite shows the invitation reveal (link, QR, Copy link) with one more button, **Write an e-mail to lea@example.org**, a `mailto:` link with subject and body filled in: Kumbu² sends no mail of its own, and an admin's own mail app is where such a mail belongs anyway.
 
 ### UX review (for the maintainer, point by point)
 

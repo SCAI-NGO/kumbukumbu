@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Status:** Accepted
-- **Decided by:** Claude, fixing finding S10-05 of the 2026-12-10 security audit; for Chris to confirm
+- **Decided by:** Claude, fixing finding S10-05 of the 2026-12-10 security audit; confirmed by Chris (2026-12-10)
 - **Spec:** [2026-12-07-agent-handoff-design.md](../superpowers/specs/2026-12-07-agent-handoff-design.md)
 
 ## Context

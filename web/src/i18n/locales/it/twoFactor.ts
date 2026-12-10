@@ -72,6 +72,7 @@ export default {
     column: "Due fattori",
     on: "Due fattori attivo",
     remove: "Rimuovi l'accesso a due fattori…",
+    removePrimary: "Solo l'amministratore principale può disattivare il proprio accesso a due fattori, nelle Impostazioni.",
     removeTitle: "Rimuovere l'accesso a due fattori di {{name}}?",
     removeText: "Per un telefono perso senza codici di recupero rimasti. {{name}} accede poi con la sola password, e lo saprà al prossimo accesso.",
     removeAction: "Rimuovi",

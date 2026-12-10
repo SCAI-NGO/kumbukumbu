@@ -72,6 +72,7 @@ export default {
     column: "Hatua mbili",
     on: "Hatua mbili imewashwa",
     remove: "Ondoa kuingia kwa hatua mbili…",
+    removePrimary: "Msimamizi mkuu pekee anaweza kuzima kuingia kwake kwa hatua mbili, katika Mipangilio.",
     removeTitle: "Ondoa kuingia kwa hatua mbili kwa {{name}}?",
     removeText: "Kwa simu iliyopotea bila misimbo ya kurejesha iliyobaki. {{name}} ataingia kwa nenosiri pekee, na ataambiwa hivyo atakapoingia tena.",
     removeAction: "Ondoa",

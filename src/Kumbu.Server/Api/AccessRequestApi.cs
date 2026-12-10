@@ -21,12 +21,16 @@ public sealed record AccessRequestSubmission(string Name, string Email, string C
 
 public sealed record AdminAccessRequestView(string Id, string Name, string Email, string? Message, DateTime CreatedAt, DateTime ExpiresAt);
 
+/// <summary>The open requests; <c>full</c> while new ones are turned away, and <c>dropped</c>, how many were since one was
+/// last taken (L10-05).</summary>
+public sealed record AdminAccessRequestListView(AdminAccessRequestView[] Requests, bool Full, long Dropped);
+
 /// <summary>The invitation an access request was answered with, and to whom to send its link; shown once.</summary>
 public sealed record AccessRequestInvitedView(string Link, string Name, string Email, AdminInvitationView Invitation);
 
 /// <summary>
 /// Access requests (access requests design §4; ADR 0093). Three anonymous endpoints for the sign-in page, which answer 404
-/// while <c>KUMBU_ALLOW_ACCESS_REQUEST</c> is off (all but whether it is on); three for admins, which work either way so
+/// while <c>KUMBU_ALLOW_ACCESS_REQUEST</c> is off (all but whether it is on); four for admins, which work either way so
 /// that the requests left when it was switched off can still be answered until they expire.
 /// </summary>
 public static class AccessRequestApi
@@ -45,6 +49,7 @@ public static class AccessRequestApi
         admin.MapGet("", ListAsync).Errors(401, 403);
         admin.MapPost("/{id}/invite", InviteAsync).Errors(401, 403, 404);
         admin.MapPost("/{id}/decline", DeclineAsync).Errors(401, 403, 404);
+        admin.MapPost("/decline-all", DeclineAllAsync).Errors(401, 403);
     }
 
     private static async Task<Ok<AccessChallengeView>> ChallengeAsync(AccessChallenges challenges, IOptions<KumbuOptions> options, CancellationToken ct)
@@ -76,8 +81,11 @@ public static class AccessRequestApi
         return TypedResults.Accepted((string?)null);
     }
 
-    private static async Task<Ok<AdminAccessRequestView[]>> ListAsync(RequestCaller caller, AccessRequests requests, CancellationToken ct) =>
-        TypedResults.Ok((await requests.ListAsync(caller.User!, ct)).Select(View).ToArray());
+    private static async Task<Ok<AdminAccessRequestListView>> ListAsync(RequestCaller caller, AccessRequests requests, CancellationToken ct)
+    {
+        var list = await requests.ListAsync(caller.User!, ct);
+        return TypedResults.Ok(new AdminAccessRequestListView([.. list.Requests.Select(View)], list.Full, list.Dropped));
+    }
 
     /// <summary>An invitation is a new way in, so it needs the password window, as making one by hand does.</summary>
     private static async Task<Ok<AccessRequestInvitedView>> InviteAsync(string id, RequestCaller caller, AccessRequests requests, IOptions<KumbuOptions> options, CancellationToken ct)
@@ -89,6 +97,12 @@ public static class AccessRequestApi
 
     private static async Task<NoContent> DeclineAsync(string id, RequestCaller caller, AccessRequests requests, CancellationToken ct) =>
         await requests.DeclineAsync(caller.User!, id, ct) ? TypedResults.NoContent() : throw ApiErrors.NotFound("There is no such open request.");
+
+    private static async Task<NoContent> DeclineAllAsync(RequestCaller caller, AccessRequests requests, CancellationToken ct)
+    {
+        await requests.DeclineAllAsync(caller.User!, ct);
+        return TypedResults.NoContent();
+    }
 
     private static AdminAccessRequestView View(AccessRequestInfo r) => new(r.Id, r.Name, r.Email, r.Message, r.CreatedAt, r.ExpiresAt);
 }

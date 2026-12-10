@@ -72,6 +72,7 @@ export default {
     column: "兩步驟",
     on: "兩步驟登入已開啟",
     remove: "移除兩步驟登入…",
+    removePrimary: "只有主要管理員本人能在設定中關閉自己的兩步驟登入。",
     removeTitle: "要移除 {{name}} 的兩步驟登入嗎？",
     removeText: "適用於手機遺失且沒有剩餘復原碼的情況。{{name}} 之後只需密碼即可登入，並會在下次登入時收到通知。",
     removeAction: "移除",

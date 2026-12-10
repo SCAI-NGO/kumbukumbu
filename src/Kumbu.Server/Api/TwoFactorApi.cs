@@ -103,7 +103,7 @@ public static class TwoFactorApi
     /// <summary>
     /// An admin removes a member's second factor, for a lost phone with no recovery codes left (two-factor design §7):
     /// with the admin's own password or code, checked before anything about the target. Not one's own, which goes in
-    /// Settings. Logged with both ids; the member is told at their next sign-in.
+    /// Settings, nor the primary admin's (L10-03). Logged with both ids; the member is told at their next sign-in.
     /// </summary>
     private static async Task<NoContent> RemoveAsync(
         string id, TwoFactorOffRequest body, HttpContext http, RequestCaller caller, Admin admin, UserCatalog users, Sessions sessions, AccountLimits limits,

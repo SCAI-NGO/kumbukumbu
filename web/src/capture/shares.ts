@@ -5,7 +5,11 @@
 /** The cache the shares wait in, `CAPTURE_CACHE` of sw/capture.ts. */
 export const CAPTURE_CACHE = "kumbu-capture";
 
-/** The vault shared items go to, chosen once on this device by the user signed in. */
+/** How much may wait, `MAX_SHARES` and `MAX_SHARE_BYTES` of sw/capture.ts (ADR 0162). */
+export const MAX_SHARES = 20;
+export const MAX_SHARE_BYTES = 100 * 1024 * 1024;
+
+/** The vault shared items go to, chosen on this device by the user signed in and preselected next time. */
 export const CAPTURE_VAULT = "kumbu.capture.vault";
 
 /**
@@ -22,7 +26,7 @@ export function forgetCaptures(): void {
 }
 
 /** A share as it waits: its fields as the sending app gave them, and its files (`fileOf` reads each by its index). */
-export type Shared = { id: string; at: string; title: string; text: string; url: string; files: { name: string; type: string }[] };
+export type Shared = { id: string; at: string; title: string; text: string; url: string; files: { name: string; type: string; size: number }[] };
 
 const key = (origin: string, id: string, file?: number) => new URL(`/capture/${encodeURIComponent(id)}${file === undefined ? "" : `/${file}`}`, origin).href;
 

@@ -37,6 +37,13 @@ export default {
     decline: "거절",
     declineQuestion: "{{name}} 님의 신청을 거절할까요?",
     declineConsequence: "신청이 삭제돼요. Kumbu²는 상대방에게 아무것도 알리지 않아요.",
+    full_zero: "목록이 가득 찼어요: 아직 돌려보낸 신청은 없어요.",
+    full_one: "목록이 가득 찼어요: 신청 {{n}}건을 돌려보냈어요.",
+    full_other: "목록이 가득 찼어요: 신청 {{n}}건을 돌려보냈어요.",
+    declineAll: "모두 거절…",
+    declineAllTitle: "열린 신청을 모두 거절할까요?",
+    declineAllText: "열린 신청은 모두 삭제되고, Kumbu²는 상대에게 아무것도 알리지 않아요. 새 신청은 다시 받아요.",
+    declineAllAction: "모두 거절",
   },
   roles: { user: "사용자", admin: "관리자", primary_admin: "최고 관리자" },
   invitations: {

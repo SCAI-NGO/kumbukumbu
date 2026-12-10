@@ -114,7 +114,7 @@ public sealed class AccessRequestApiTests(KumbuAppFactory app)
         var session = await AdminSessionAsync();
         using var list = await SendAsync(On, HttpMethod.Get, "/api/admin/access-requests", session: session);
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        var mine = Assert.Single((await JsonAsync(list)).AsArray(), r => r!["email"]!.GetValue<string>() == email)!;
+        var mine = Assert.Single((await JsonAsync(list))["requests"]!.AsArray(), r => r!["email"]!.GetValue<string>() == email)!;
         Assert.Equal("Lea Example", mine["name"]!.GetValue<string>());
         Assert.Equal("Hello", mine["message"]!.GetValue<string>());
 
@@ -174,7 +174,57 @@ public sealed class AccessRequestApiTests(KumbuAppFactory app)
 
         using var list = await SendAsync(On, HttpMethod.Get, "/api/admin/access-requests", session: session);
         Assert.Equal(HttpStatusCode.Forbidden, list.StatusCode);
+        using var declineAll = await SendAsync(On, HttpMethod.Post, "/api/admin/access-requests/decline-all", session: session);
+        Assert.Equal(HttpStatusCode.Forbidden, declineAll.StatusCode);
         using var anonymous = await SendAsync(On, HttpMethod.Get, "/api/admin/access-requests");
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_full_list_says_so_with_the_count_turned_away_and_declining_all_makes_room()
+    {
+        // L10-05. The app's database is shared, so the test starts from an empty list.
+        var session = await AdminSessionAsync();
+        using (var clear = await SendAsync(On, HttpMethod.Post, "/api/admin/access-requests/decline-all", session: session))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, clear.StatusCode);
+        }
+
+        var now = DateTime.UtcNow;
+        await RequestDocs.InsertManyAsync(
+            Enumerable.Range(0, AccessRequests.MaxOpen).Select(i => new BsonDocument
+            {
+                { "_id", $"full{i}" }, { "name", "x" }, { "email", $"full{i}@example.org" }, { "emailKey", $"full{i}@example.org" }, { "createdAt", now }, { "expiresAt", now.AddDays(1) },
+            }),
+            cancellationToken: Ct);
+        using (var dropped = await SubmitAsync(NewEmail()))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, dropped.StatusCode);
+        }
+
+        using (var list = await SendAsync(On, HttpMethod.Get, "/api/admin/access-requests", session: session))
+        {
+            var json = await JsonAsync(list);
+            Assert.True(json["full"]!.GetValue<bool>());
+            Assert.Equal(1, json["dropped"]!.GetValue<int>());
+            Assert.Equal(AccessRequests.MaxOpen, json["requests"]!.AsArray().Count);
+        }
+
+        using (var declined = await SendAsync(On, HttpMethod.Post, "/api/admin/access-requests/decline-all", session: session))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, declined.StatusCode);
+        }
+
+        var email = NewEmail();
+        using (var taken = await SubmitAsync(email))
+        {
+            Assert.Equal(HttpStatusCode.Accepted, taken.StatusCode);
+        }
+
+        using var after = await SendAsync(On, HttpMethod.Get, "/api/admin/access-requests", session: session);
+        var body = await JsonAsync(after);
+        Assert.False(body["full"]!.GetValue<bool>());
+        Assert.Equal(0, body["dropped"]!.GetValue<int>());
+        Assert.Equal(email, Assert.Single(body["requests"]!.AsArray())!["email"]!.GetValue<string>());
     }
 }
