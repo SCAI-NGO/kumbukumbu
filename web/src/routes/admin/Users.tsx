@@ -94,8 +94,19 @@ export default function Users() {
             { label: t("admin.users.deleteItem"), icon: Trash2, group: "danger", danger: true, onSelect: open("delete") },
           ]
         : []),
-      // For a lost phone with no recovery codes left; one's own goes in Settings.
-      ...(user.twoFactor && !self ? [{ label: t("twoFactor.admin.remove"), icon: ShieldOff, group: "danger", onSelect: open("twoFactor") }] : []),
+      // For a lost phone with no recovery codes left; one's own goes in Settings. The server refuses the primary admin's
+      // (L10-03): shown disabled, with why.
+      ...(user.twoFactor && !self
+        ? [
+            {
+              label: t("twoFactor.admin.remove"),
+              icon: ShieldOff,
+              group: "danger",
+              onSelect: open("twoFactor"),
+              ...(primary ? { disabled: true, title: t("twoFactor.admin.removePrimary") } : {}),
+            },
+          ]
+        : []),
     ];
     return {
       id: user.id,

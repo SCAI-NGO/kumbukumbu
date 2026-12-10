@@ -307,4 +307,31 @@ public sealed class TwoFactorApiTests(KumbuAppFactory app)
         using var again = await SignInAsync(api, member.Username, RestClient.Password);
         Assert.Null((await RestClient.JsonAsync(again))["twoFactorRemovedAt"]);
     }
+
+    [Fact]
+    public async Task Another_admin_cannot_remove_the_primary_admins_and_she_still_removes_a_members()
+    {
+        // L10-03: nobody acts on the primary admin but the primary admin herself, as for her state, role and storage.
+        // The app's database has no other primary admin: there can only be one.
+        var api = Timed();
+        var primary = await RestClient.NewAsync(api, role: Roles.PrimaryAdmin);
+        var admin = await RestClient.NewAsync(api, role: Roles.Admin);
+        var member = await RestClient.NewAsync(api);
+        await TurnOnAsync(primary);
+        await TurnOnAsync(member);
+
+        using (var refused = await admin.SendAsync(HttpMethod.Post, $"/api/admin/users/{primary.User.Id}/two-factor/delete", new { password = RestClient.Password }))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal("The primary admin's two-factor sign-in can't be removed.", (await RestClient.JsonAsync(refused))["error"]!.GetValue<string>());
+        }
+
+        using (var still = await SignInAsync(api, primary.Username, RestClient.Password))
+        {
+            Assert.Equal("two-factor-required", (await RestClient.JsonAsync(still))["type"]?.GetValue<string>());
+        }
+
+        using var removed = await primary.SendAsync(HttpMethod.Post, $"/api/admin/users/{member.User.Id}/two-factor/delete", new { password = RestClient.Password });
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+    }
 }

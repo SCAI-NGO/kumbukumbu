@@ -288,12 +288,24 @@ public sealed class TwoFactor(IMongoDatabase db, TimeProvider time)
     }
 
     /// <summary>Turns it off; false if it wasn't on. <paramref name="byAdmin"/>: an admin removed it, which the user is told at
-    /// their next sign-in (<see cref="TakeRemovalNoticeAsync"/>).</summary>
+    /// their next sign-in (<see cref="TakeRemovalNoticeAsync"/>); never the primary admin's, as nobody but she acts on her
+    /// (L10-03).</summary>
     public async Task<bool> DisableAsync(string userId, bool byAdmin, CancellationToken ct)
     {
+        var filter = Builders<UserDocument>.Filter.Where(u => u.Id == userId && u.TwoFactor != null);
         var update = Builders<UserDocument>.Update.Unset(u => u.TwoFactor);
-        if (byAdmin) update = update.Set(u => u.TwoFactorRemovedAt, Now);
-        return (await Users.UpdateOneAsync(u => u.Id == userId && u.TwoFactor != null, update, cancellationToken: ct)).ModifiedCount == 1;
+        if (byAdmin)
+        {
+            if (await Users.Find(u => u.Id == userId && u.Role == Roles.PrimaryAdmin).AnyAsync(ct))
+            {
+                throw new NotPermittedException("The primary admin's two-factor sign-in can't be removed.");
+            }
+
+            filter &= Builders<UserDocument>.Filter.Where(u => u.Role != Roles.PrimaryAdmin);
+            update = update.Set(u => u.TwoFactorRemovedAt, Now);
+        }
+
+        return (await Users.UpdateOneAsync(filter, update, cancellationToken: ct)).ModifiedCount == 1;
     }
 
     /// <summary>When an admin removed the user's second factor, if one did since they last signed in; read once, then gone.</summary>

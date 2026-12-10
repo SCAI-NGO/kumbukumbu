@@ -72,6 +72,7 @@ export default {
     column: "2단계",
     on: "2단계 로그인 켜짐",
     remove: "2단계 로그인 해제…",
+    removePrimary: "최고 관리자의 2단계 로그인은 최고 관리자 본인만 설정에서 끌 수 있어요.",
     removeTitle: "{{name}} 님의 2단계 로그인을 해제할까요?",
     removeText: "복구 코드가 남지 않은 채 휴대폰을 잃어버린 경우를 위한 거예요. {{name}} 님은 이후 비밀번호만으로 로그인하고, 다음 로그인 때 이 사실을 안내받아요.",
     removeAction: "해제",

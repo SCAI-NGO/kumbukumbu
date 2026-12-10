@@ -47,7 +47,7 @@ The browser's offline copy opens offline with the password alone (ADR 0161, from
 
 - `KUMBU_REQUIRE_TWO_FACTOR=true` (`Kumbu:TwoFactor:Required`, default false): a session of someone without a second factor gets 403 of type `two-factor-setup-required` from every endpoint but its own session, the password window and the second factor's setup. The web app shows the setup until it is done. Enforced by the server, not only shown.
 - The users list shows who has a second factor.
-- **Lost phone, no codes left:** an admin removes a member's second factor (their own code or password). It is logged on the server with both ids, and the member is told at their next sign-in. *Why not in access history:* access history is the vaults' (who came into which vault); this is about an account.
+- **Lost phone, no codes left:** an admin removes a member's second factor (their own code or password). It is logged on the server with both ids, and the member is told at their next sign-in. *Why not in access history:* access history is the vaults' (who came into which vault); this is about an account. Never the primary admin's (L10-03): nobody acts on the primary admin but herself, as for her state, role and storage; *why:* another admin who also had her password could otherwise strip her code and sign in as her. The row shows the action disabled, with why.
 
 ## 8. Not done
 
