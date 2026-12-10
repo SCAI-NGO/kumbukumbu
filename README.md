@@ -984,15 +984,15 @@ GitHub Actions (`.github/workflows/docker.yml`) builds two images in the same ru
 | --- | --- | --- |
 | Pull request | built, not pushed | none |
 | Push to `master` | built, pushed, signed | `master`, `sha-<commit>` |
-| Tag `vX.Y.Z` | built, pushed, signed | `X.Y.Z`, `X.Y`, `X`, `sha-<commit>`, `latest`, `prerelease` |
-| Tag `vX.Y.Z-pre.N` (pre-release) | built, pushed, signed | `X.Y.Z-pre.N`, `sha-<commit>`, `prerelease` |
+| Tag `vX.Y.Z` | built, pushed, signed | `X.Y.Z`, `X.Y`, `sha-<commit>`; `X` and `latest` if it is the highest release, `prerelease` if it is the highest version |
+| Tag `vX.Y.Z-pre.N` (pre-release) | built, pushed, signed | `X.Y.Z-pre.N`, `sha-<commit>`; `prerelease` if it is the highest version |
 
-`:latest` moves **only** on a `v*.*.*` tag, never on a push to `master`, so a server that follows `:latest` (Komodo on the VPS does) updates on a deliberate release, not on every merge. A pre-release tag such as `v0.2.5-pre.1` (any tag with a `-`) leaves `:latest`, `X.Y` and `X` alone: it is for trying a build on a server pinned to it (`KUMBU_IMAGE` and `KUMBU_PDF_IMAGE` set to `…:0.2.5-pre.1`), which reports itself as `0.2.5-pre.1`. `:prerelease` moves on every version tag, a pre-release's and a release's, so a staging server that follows it always runs the newest tagged build and never falls behind `:latest`. Builds that are not a tag report themselves as `<version.txt>-pre.<run number>`; `version.txt` holds the next release's base version. The server image carries its version in `/app/VERSION`: `docker run --rm --entrypoint cat ghcr.io/scai-ngo/kumbukumbu:latest /app/VERSION`. Run both images of the same release (or the same `sha-<commit>`): pinning one, pin the other to the same tag.
+`:latest` moves **only** on a `v*.*.*` tag, never on a push to `master`, so a server that follows `:latest` (Komodo on the VPS does) updates on a deliberate release, not on every merge. A pre-release tag such as `v0.2.5-pre.1` (any tag with a `-`) leaves `:latest`, `X.Y` and `X` alone: it is for trying a build on a server pinned to it (`KUMBU_IMAGE` and `KUMBU_PDF_IMAGE` set to `…:0.2.5-pre.1`), which reports itself as `0.2.5-pre.1`. `:prerelease` moves on a pre-release's tag and a release's, so a staging server that follows it never falls behind `:latest`. Both follow the version, not the order of the tags: `:latest` and `X` move only to the highest release there is, and `:prerelease` only to the highest version of all, a pre-release counting below its release. A patch release of an older line, such as `v1.0.1` after `v1.1.0`, gets `1.0.1` and `1.0` and leaves the rest alone; a server that should stay on 1.0 follows `:1.0`. Builds that are not a tag report themselves as `<version.txt>-pre.<run number>`; `version.txt` holds the next release's base version. The server image carries its version in `/app/VERSION`: `docker run --rm --entrypoint cat ghcr.io/scai-ngo/kumbukumbu:latest /app/VERSION`. Run both images of the same release (or the same `sha-<commit>`): pinning one, pin the other to the same tag.
 
-To release, set `version.txt` to the next version if it has changed, merge to `master`, and tag:
+`master` holds released code (ADR 0163): the next version is built on `development/X.Y.Z`, fixes of a released version on `fixes/X.Y.Z`, which go into `maintenance/X.Y` and from there into `master`. To release, set `version.txt` to the version, merge into `master` (or `maintenance/X.Y` for a patch release), and tag the merge commit:
 
 ```sh
-git tag v0.2.0 && git push origin v0.2.0
+git tag -a v1.1.0 -m "Kumbu² 1.1.0" && git push origin v1.1.0
 ```
 
 A new GHCR package is private. For a server to pull it without credentials, make it public once (GitHub, the organisation's Packages, `kumbukumbu`, Package settings, Change visibility), and the same for `kumbukumbu-pdf` after its first push.

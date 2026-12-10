@@ -51,8 +51,9 @@ Tests stay deterministic under a loaded runner:
 
 ## Git and pull requests
 
-- A branch per change, a pull request, squash merge. Commit messages imperative and free-form ("Let the admin choose the default embedding provider"), no Conventional Commits prefix.
-- CI (`.github/workflows/ci.yml`) and the image build (`docker.yml`) run on every pull request. A push to `master` publishes `:master` and `:sha-…` images; only a version tag publishes `:latest`, which deployments follow.
+- **Branch model** (ADR 0163, from the 1.0.0 release on): `master` holds released, audited code and stays equal to `maintenance/X.Y`; the next version is built on `development/X.Y.Z` (now `development/1.1.0`), fixes of a released version on `fixes/X.Y.Z` (e.g. `fixes/1.0.1`). **Pull requests target `development/X.Y.Z`** unless they fix a released version; never `master`. Until the 1.0.0 release, 1.0.0's own fixes still go to `master`.
+- A branch per change, a pull request, squash merge. Between the long-lived branches (`fixes/…` → `maintenance/…` → `master`, forward into `development/…`, `development/…` → `master` at a release) merge commits, never squash. Every fix goes forward into the current `development/…` the same day; in the version files the development side wins. Commit messages imperative and free-form ("Let the admin choose the default embedding provider"), no Conventional Commits prefix.
+- CI (`.github/workflows/ci.yml`) and the image build (`docker.yml`) run on every pull request. A push to `master` publishes `:master` and `:sha-…` images; only a version tag publishes `:latest`, which deployments follow, and only for the highest stable version.
 - Specs go to `docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, plans to `docs/superpowers/plans/`.
 - A decision that shapes the architecture, the security model, the data format or a lasting behaviour gets an architecture decision record in `docs/adr/` (`template.md`, the next number, listed in `docs/adr/README.md`), in the pull request that makes or specifies it. A changed decision is a new record that supersedes the old one, never an edit of it. Specs keep their reasons as before; the record is the short, findable version.
 
@@ -74,11 +75,12 @@ Cloud runs (routines on Anthropic's servers) use the current Opus model (now `cl
 Only when the maintainer asks for a release.
 
 1. Set the version in `version.txt`, `src/Kumbu.Server/Kumbu.Server.csproj` (`<Version>`) and `web/package.json`, and add the release notes to `CHANGELOG.md`: the version's note in Kumbu² (see below), dated, word for word.
-2. Pull request "Release vX.Y.Z", squash merge once CI is green.
-3. Annotated tag on the merge commit: `git tag -a vX.Y.Z -m "Kumbu² X.Y.Z"`, then `git push origin vX.Y.Z`. The tag's image build is the release; there are no GitHub release objects.
-4. Cut `maintenance/X.Y` from `master`; it takes fixes of the released version only. The previous maintenance branch goes, on the maintainer's yes.
+2. Pull request "Release vX.Y.Z" into the version's branch (`development/X.Y.Z` for a minor or major release, `fixes/X.Y.Z` for a patch release), squash merge once CI is green.
+3. Bring it to `master` with merge commits: a minor or major release by a pull request `development/X.Y.Z` → `master`; a patch release by `fixes/X.Y.Z` → `maintenance/X.Y`, then `maintenance/X.Y` → `master`, and `fixes/X.Y.Z` forward into the current `development/…`.
+4. The maintainer sets the annotated tag on the merge commit (`master`'s, or `maintenance/X.Y`'s for a patch): `git tag -a vX.Y.Z -m "Kumbu² X.Y.Z"`, then `git push origin vX.Y.Z`. Cloud sessions can't push tags; hand over the exact command. The tag's image build is the release; there are no GitHub release objects.
+5. After a minor or major release, cut `maintenance/X.Y` and the next `development/…` from the tag, and move `target-branch` in `.github/dependabot.yml` to the new development branch (in the release pull request, as `master` takes no other change). The previous maintenance branch goes, on the maintainer's yes.
 
-A pre-release, for trying a build on a server pinned to it before the release: an annotated tag `vX.Y.Z-pre.N` (`-m "Kumbu² X.Y.Z-pre.N"`) on a `master` commit, without a release pull request; the version comes from the tag, `:latest` stays where it is, and `:prerelease` (which staging follows, as it moves on every version tag) moves to it.
+A pre-release, for trying a build on a server pinned to it before the release: an annotated tag `vX.Y.Z-pre.N` (`-m "Kumbu² X.Y.Z-pre.N"`) on a commit of the branch it tries (`development/X.Y.Z` or `fixes/X.Y.Z`), without a release pull request; the version comes from the tag, `:latest` stays where it is, and `:prerelease` (which staging follows) moves to it if it is the highest version there is.
 
 The Obsidian plugin is versioned on its own; it only changes version when its code changes.
 
@@ -86,6 +88,6 @@ The Eidolon core is versioned on its own too, as `@second-circuit/eidolon` on np
 
 ## Dependabot
 
-Pull requests for NuGet packages of `src/Kumbu.Server` fail CI with `NU1004`: Dependabot updates the server's `packages.lock.json` but not the test project's. On the branch, merge `master`, run `dotnet restore Kumbu.slnx --force-evaluate`, commit the lock files, run the full test suite.
+Pull requests for NuGet packages of `src/Kumbu.Server` fail CI with `NU1004`: Dependabot updates the server's `packages.lock.json` but not the test project's. On the branch, merge its target branch (`development/…`), run `dotnet restore Kumbu.slnx --force-evaluate`, commit the lock files, run the full test suite.
 
 Images are signed with cosign 3 (Sigstore bundle format); the README's `cosign verify` needs cosign 3 or newer.

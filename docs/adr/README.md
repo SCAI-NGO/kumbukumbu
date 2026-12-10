@@ -173,5 +173,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0160](0160-an-import-filter-escape-meets-a-server-that-is-not-dumpable.md) | An import filter's escape meets a server that is not dumpable, in a container without capabilities | Accepted |
 | [0161](0161-the-offline-copy-opens-with-the-password-alone.md) | The offline copy opens with the password alone, also with a second factor on | Accepted |
 | [0162](0162-a-share-is-saved-only-on-a-tap.md) | A share is saved only on a tap | Accepted |
+| [0163](0163-master-holds-released-code-development-and-fixes-have-their-own-branches.md) | `master` holds released code; development and fixes have branches of their own | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

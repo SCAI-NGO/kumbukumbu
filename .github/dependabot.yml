@@ -12,15 +12,20 @@
 # end in the same November), so taking it would only add a framework jump a year. A new even major comes each
 # November; move to it then (.NET 12 in November 2027). The ASP.NET Core packages, the Microsoft.Extensions packages
 # (TimeProvider.Testing among them) and System.Numerics.Tensors follow the framework's major and wait with it.
+#
+# Every update targets the version in development (ADR 0163): Dependabot reads this file from the default branch only,
+# so the minor release's pull request moves target-branch to the next development branch.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    target-branch: development/1.1.0
     schedule:
       interval: weekly
 
   - package-ecosystem: docker
     directory: /
+    target-branch: development/1.1.0
     schedule:
       interval: weekly
     ignore:
@@ -31,11 +36,13 @@ updates:
 
   - package-ecosystem: docker-compose
     directory: /
+    target-branch: development/1.1.0
     schedule:
       interval: weekly
 
   - package-ecosystem: nuget
     directory: /
+    target-branch: development/1.1.0
     schedule:
       interval: weekly
     ignore:
@@ -52,6 +59,7 @@ updates:
   # with the sidecar's, in one pull request.
   - package-ecosystem: npm
     directory: /
+    target-branch: development/1.1.0
     schedule:
       interval: weekly
     groups:
@@ -65,6 +73,7 @@ updates:
 
   - package-ecosystem: docker
     directory: /pdf
+    target-branch: development/1.1.0
     schedule:
       interval: weekly
     ignore:
@@ -76,6 +85,7 @@ updates:
   # and move web/package.json's pdfjs-dist to the same version. Every PDF is then analysed again once.
   - package-ecosystem: npm
     directory: /pdf
+    target-branch: development/1.1.0
     schedule:
       interval: weekly
     ignore:
