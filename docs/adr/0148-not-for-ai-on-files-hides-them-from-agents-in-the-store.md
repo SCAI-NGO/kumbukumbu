@@ -1,7 +1,7 @@
 # 0148. Not for AI on a file hides it from agents, in the store
 
 - **Date:** 2026-12-08
-- **Status:** Accepted
+- **Status:** Accepted; superseded in part by [0164](0164-an-agents-checkpoint-holds-the-files-hidden-from-her.md) for the checkpoints agents make
 - **Decided by:** Chris
 - **Spec:** [Not for AI on files](../superpowers/specs/2026-12-08-not-for-ai-files-design.md)
 

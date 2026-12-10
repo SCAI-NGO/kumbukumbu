@@ -309,7 +309,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         {
             return existing is null
                 ? ShellResult.Error($"restore: {path.Value}: No such file or directory, now or in checkpoint '{name}'")
-                : ShellResult.Error($"restore: {path.Value} was not in checkpoint '{name}' (created since); rm it to match the checkpoint");
+                : NotIn(view, path);
         }
 
         var label = Writers.Marked(by, "restore");
@@ -333,16 +333,19 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             : ShellResult.Error($"restore: {path.Value} changed while restoring it; try again");
     }
 
+    /// <summary>The answer for a file there now that the checkpoint doesn't hold: made since, or withheld from the caller
+    /// (ADR 0153), whom it answers as for a hidden file, without "created since" and the advice to rm it.</summary>
+    private static ShellResult NotIn(CheckpointView view, VaultPath path) => view.Checkpoint.Withheld.Contains(path)
+        ? ShellResult.Error($"restore: {path.Value}: No such file or directory in checkpoint '{view.Checkpoint.Name}'")
+        : ShellResult.Error($"restore: {path.Value} was not in checkpoint '{view.Checkpoint.Name}' (created since); rm it to match the checkpoint");
+
     /// <summary>An attachment back to its state in the checkpoint, by the rules of <see cref="RestoreNoteAsync"/>.</summary>
     private async Task<ShellResult> RestoreAttachmentAsync(CheckpointView view, VaultPath path, string by, CancellationToken ct)
     {
         var name = view.Checkpoint.Name;
         var then = (await view.GetAttachmentAsync(path, ct))?.Current;
         var existing = await StoreAttachments.GetAsync(store, path, ct);
-        if (then is null)
-        {
-            return ShellResult.Error($"restore: {path.Value} was not in checkpoint '{name}' (created since); rm it to match the checkpoint");
-        }
+        if (then is null) return NotIn(view, path);
 
         var label = Writers.Marked(by, "restore");
         if (existing is null)

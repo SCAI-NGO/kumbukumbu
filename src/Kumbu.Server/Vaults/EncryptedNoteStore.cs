@@ -4,6 +4,7 @@ using Kumbu.Core.Attachments;
 using Kumbu.Core.Graph;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Sh;
 using Kumbu.Core.Skills;
 using MongoDB.Bson;
 using MongoDB.Driver;
@@ -1436,6 +1437,7 @@ public sealed class EncryptedNoteStore(
         var vault = access.Vault;
         checkpoint = Stored(access, checkpoint);
         notes = [.. notes.Select(n => n with { Path = access.ToVault(n.Path) })];
+        if (checkpoint.Folder && !Person) (checkpoint, notes) = WithHidden(access, checkpoint, notes);
         var textIds = notes.ToDictionary(n => n.Path, n => vault.TextId(n.Content));
         var marks = new Dictionary<VaultPath, Protection>();
         foreach (var path in checkpoint.Notes.Select(n => n.Path).Concat(checkpoint.Attachments.Select(f => f.Path)))
@@ -1474,6 +1476,23 @@ public sealed class EncryptedNoteStore(
             var stored = new StoredCheckpoint(id, checkpoint, textIds, marks);
             return () => vault.Checkpoints = vault.Checkpoints.Add(stored);
         }, ct, adding: RecordBytes + notes.DistinctBy(n => n.Content).Sum(n => Bytes(n.Content)));
+    }
+
+    /// <summary>
+    /// An agent's folder checkpoint with the files in its scope hidden from her added (ADR 0164): it holds the vault's
+    /// state as a person's does, so a person's restore of it doesn't trash them as made since. What she reads of it
+    /// stays filtered (<see cref="Unhidden"/>), and the answer to her <c>mkcp</c> counts only what she sees.
+    /// </summary>
+    private (Checkpoint, IReadOnlyList<Note>) WithHidden(VaultAccess a, Checkpoint checkpoint, IReadOnlyList<Note> notes)
+    {
+        var hiddenNotes = a.Vault.Notes.Values.Select(n => n.Note).Where(n => InScope(checkpoint.Path, n.Path) && Hides(a, n.Protection)).ToList();
+        var hiddenFiles = a.Vault.Attachments.Values.Select(f => f.Attachment).Where(f => InScope(checkpoint.Path, f.Path) && Hides(a, f.Protection)).ToList();
+        if (hiddenNotes.Count == 0 && hiddenFiles.Count == 0) return (checkpoint, notes);
+        return (checkpoint with
+        {
+            Notes = [.. checkpoint.Notes.Concat(hiddenNotes.Select(n => new CheckpointNote(n.Path, VersionToken.Of(n.Content)))).OrderBy(n => n.Path.Value, TextOrder.Default)],
+            Attachments = [.. checkpoint.Attachments.Concat(hiddenFiles.Select(f => new CheckpointAttachment(f.Path, f.Current))).OrderBy(f => f.Path.Value, TextOrder.Default)],
+        }, [.. notes, .. hiddenNotes.Select(n => new Note(n.Path, n.Content))]);
     }
 
     /// <summary>One transaction: the checkpoint's document, and the texts no other checkpoint holds. The blobs of its
