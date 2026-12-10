@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type RefObject 
 import { fetchFile, useAttachmentUrl } from "../api/notes";
 import { fileKindOf, inVault, type FileAt, type FileKind } from "../api/paths";
 import { fileIcon } from "../components/fileKindIcon";
+import { TOO_COMPLEX } from "../reader/inlineSvg";
 import { MAX_ATTACHMENT_BYTES } from "../upload/planUpload";
 import { openPdf } from "./pdf";
 
@@ -78,7 +79,7 @@ const fitClass = { cover: "object-cover", contain: "object-contain" };
 function ImageThumb({ vault, path, at, fit, alt }: Required<Omit<Props, "kind" | "size">>) {
   const url = useAttachmentUrl(vault, inVault(path), at.version, at.checkpoint, imageThumbTurn);
   const [broken, setBroken] = useState(false);
-  if (!url || broken) return <Placeholder pdf={false} alt={alt} />;
+  if (!url || url === TOO_COMPLEX || broken) return <Placeholder pdf={false} alt={alt} />;
   return <img src={url} alt={alt} draggable={false} decoding="async" onError={() => setBroken(true)} className={`absolute inset-0 size-full ${fitClass[fit]}`} />;
 }
 
