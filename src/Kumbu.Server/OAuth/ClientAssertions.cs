@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using MongoDB.Bson;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.OAuth;
 
@@ -13,8 +15,11 @@ namespace Kumbu.Server.OAuth;
 /// client as <c>iss</c> and <c>sub</c>, the token endpoint or the issuer as <c>aud</c>, expire within the hour, and carry
 /// a <c>jti</c> that is used once. Assertions and keys are never logged.
 /// </summary>
-public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time, ILogger<ClientAssertions> log)
+public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time, IMongoDatabase db, ILogger<ClientAssertions> log)
 {
+    /// <summary>The <c>jti</c>s seen, until their assertion expires (ADR 0158).</summary>
+    internal const string JtiCollection = "oauth_jtis";
+
     public const string AssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
 
     /// <summary>The signing algorithms taken: asymmetric only, so the server never holds a client's secret.</summary>
@@ -23,10 +28,6 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
     private const int MaxAssertionLength = 8 * 1024;
     private const int MaxJwksBytes = 64 * 1024;
     private const int MaxJtiLength = 256;
-    private const int MaxSeen = 100_000;
-
-    /// <summary>Live <c>jti</c>s one client may hold: a client that sends more is refused alone, never the others.</summary>
-    private const int MaxSeenPerClient = 1_000;
 
     /// <summary>JWKS documents kept; the oldest goes beyond.</summary>
     private const int MaxKeySets = 1_000;
@@ -43,11 +44,7 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
     /// <summary>JWKS fetches at once, as the metadata documents' (<see cref="ClientMetadataFetcher"/>).</summary>
     private readonly SemaphoreSlim _fetches = new(8, 8);
 
-    /// <summary>The <c>jti</c>s seen, by client, until their assertion expires.</summary>
-    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, DateTimeOffset>> _seen = new(StringComparer.Ordinal);
-
-    private int _seenCount;
-    private long _sweptAt;
+    private volatile bool _ready;
 
     /// <summary>Null if the assertion authenticates <paramref name="client"/> for <paramref name="audiences"/>; else why not,
     /// in words for the <c>invalid_client</c> answer.</summary>
@@ -98,40 +95,43 @@ public sealed class ClientAssertions(IHttpClientFactory http, TimeProvider time,
             if (exp > now + MaxLifetime + Skew) return "lifetime";
             if (Seconds(c, "nbf") is { } nbf && nbf > now + Skew) return "nbf";
             if (Str(c, "jti") is not { Length: > 0 and <= MaxJtiLength } jti) return "jti";
-            return Remember(client.ClientId, jti, exp + Skew, now) ? null : "replayed";
+            return await RememberAsync(client.ClientId, jti, exp + Skew, ct) ? null : "replayed";
         }
     }
 
-    /// <summary>Remembers the <c>jti</c> until <paramref name="until"/>; false if it is live already, or the client (or, as a
-    /// backstop, the server) holds as many live ones as it may: refused rather than forgetting one that might come back.</summary>
-    private bool Remember(string clientId, string jti, DateTimeOffset until, DateTimeOffset now)
+    /// <summary>
+    /// Remembers the <c>jti</c> until <paramref name="until"/>; false if it is live already. In MongoDB, by the hash of
+    /// client and <c>jti</c>, with a TTL index (S10-06, ADR 0158): no count of entries one client or all together may hold,
+    /// so no one's assertions can refuse another client's, and a restart forgets none. What one network can leave is
+    /// bounded by the token endpoint's limits (failures per network and client, fetches of new clients per address).
+    /// </summary>
+    internal async Task<bool> RememberAsync(string clientId, string jti, DateTimeOffset until, CancellationToken ct)
     {
-        Sweep(now);
-        var mine = _seen.GetOrAdd(clientId, _ => new ConcurrentDictionary<string, DateTimeOffset>(StringComparer.Ordinal));
-        if (mine.TryGetValue(jti, out var held)) return held <= now && mine.TryUpdate(jti, until, held);
-        if (mine.Count >= MaxSeenPerClient)
+        await EnsureReadyAsync(ct);
+        var docs = db.GetCollection<BsonDocument>(JtiCollection);
+        var id = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(clientId + "\n" + jti)));
+        try
         {
-            foreach (var (seen, expires) in mine)
-                if (expires <= now && mine.TryRemove(seen, out _)) Interlocked.Decrement(ref _seenCount);
-            if (mine.Count >= MaxSeenPerClient) return false;
+            await docs.InsertOneAsync(new BsonDocument { ["_id"] = id, ["expiresAt"] = until.UtcDateTime }, cancellationToken: ct);
+            return true;
         }
-
-        if (Volatile.Read(ref _seenCount) >= MaxSeen || !mine.TryAdd(jti, until)) return false;
-        Interlocked.Increment(ref _seenCount);
-        return true;
+        catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
+        {
+            // Expired but not yet removed by the TTL monitor, which runs once a minute: taken again, by one request only.
+            var filter = Builders<BsonDocument>.Filter.Eq("_id", id) & Builders<BsonDocument>.Filter.Lte("expiresAt", time.GetUtcNow().UtcDateTime);
+            var taken = await docs.UpdateOneAsync(filter, Builders<BsonDocument>.Update.Set("expiresAt", until.UtcDateTime), cancellationToken: ct);
+            return taken.ModifiedCount == 1;
+        }
     }
 
-    /// <summary>Drops expired <c>jti</c>s and empty clients, at most once a minute.</summary>
-    private void Sweep(DateTimeOffset now)
+    /// <summary>Creates the TTL index once per process; lazy, so the server starts before MongoDB is reachable.</summary>
+    private async Task EnsureReadyAsync(CancellationToken ct)
     {
-        var last = Interlocked.Read(ref _sweptAt);
-        if (now.UtcTicks - last < TimeSpan.TicksPerMinute || Interlocked.CompareExchange(ref _sweptAt, now.UtcTicks, last) != last) return;
-        foreach (var (client, seen) in _seen)
-        {
-            foreach (var (jti, expires) in seen)
-                if (expires <= now && seen.TryRemove(jti, out _)) Interlocked.Decrement(ref _seenCount);
-            if (seen.IsEmpty) _seen.TryRemove(new KeyValuePair<string, ConcurrentDictionary<string, DateTimeOffset>>(client, seen));
-        }
+        if (_ready) return;
+        await db.GetCollection<BsonDocument>(JtiCollection).Indexes.CreateOneAsync(
+            new CreateIndexModel<BsonDocument>(Builders<BsonDocument>.IndexKeys.Ascending("expiresAt"), new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }),
+            cancellationToken: ct);
+        _ready = true;
     }
 
     private static bool Audience(JsonElement claims, IReadOnlyList<string> audiences)
