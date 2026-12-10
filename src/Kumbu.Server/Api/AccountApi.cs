@@ -597,9 +597,11 @@ public static class AccountApi
         var open = await caller.OpenVaultsAsync(ct);
         var names = open.ToDictionary(v => v.Id, v => v.Name, StringComparer.Ordinal);
         var vaults = RightsByVaultId(body.Vaults, names);
+        // Her fetch key, made if she has none, pins the public key the new key derives (ADR 0155).
+        var fetchKey = await fetchKeys.EnsureAsync(caller.User!.Id, caller.UserKey!, ct);
         var (key, info) = await keys.CreateAsync(
             caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, body.Name, vaults, ct, body.ExpiresInDays, publish: PublishByVaultId(body.Publish, names, SkillsVaultIds(open)),
-            mayFetch: body.MayFetch == true && FetchSitesApi.CurlOn(http));
+            mayFetch: body.MayFetch == true && FetchSitesApi.CurlOn(http), fetchKey: fetchKey);
         // Its slot of her fetch key, wrapped to the public key it was made with (fetch keys at rest design §2 #4).
         if (info.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         return TypedResults.Created($"/api/keys/{info.Id}", new CreatedApiKeyView(key, KeyView(info, names)));
@@ -636,7 +638,12 @@ public static class AccountApi
         var hidden = (await keys.ListAsync(caller.User!, caller.UserKey!, ct)).Any(k => k.Id == id && onlyHidden(k.Vaults.Keys));
         if (hidden || !await keys.SetMayFetchAsync(caller.User!, caller.UserKey!, id, body.MayFetch, ct)) throw ApiErrors.NotFound("You have no such API key that isn't revoked.");
         // Switched on, the key gets its slot of her fetch key here, in the session that holds it (fetch keys at rest design §2 #4).
-        if (body.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        if (body.MayFetch)
+        {
+            await fetchKeys.TrustNextKeyAsync(caller.User!.Id, caller.UserKey!, Curl.FetchKeys.KeyKind, id, ct);
+            await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        }
+
         return TypedResults.NoContent();
     }
 
