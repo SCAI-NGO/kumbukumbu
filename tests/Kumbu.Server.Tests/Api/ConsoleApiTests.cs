@@ -282,6 +282,20 @@ public sealed class ConsoleApiTests(KumbuAppFactory app)
     }
 
     [Theory]
+    [InlineData("query properties set status text /Work")]
+    [InlineData("ls /Work | query properties set status text /Work")]
+    public async Task The_console_refuses_setting_a_property_type(string line)
+    {
+        var user = await WorkAsync();
+
+        var view = await ConsoleAsync(user, line);
+
+        Assert.True(IsError(view));
+        Assert.Equal("query properties set: not in this console, which only reads", Text(view));
+        Assert.False(IsError(await ConsoleAsync(user, "query properties /Work")));
+    }
+
+    [Theory]
     [InlineData("calendar close /Work/plan.md", "calendar close")]
     [InlineData("calendar set /Work/plan.md --when 2026-11-20", "calendar set")]
     [InlineData("ls /Work | calendar unset /Work/plan.md", "calendar unset")]
