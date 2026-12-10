@@ -82,9 +82,9 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | typeof 
   const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
   const root = parsed.documentElement;
   if (!isSvgFile(parsed)) return null;
-  const { size, nests } = expandedSize(root);
-  // Inline, a nested SVG is left out; as an image it would be drawn, its own uses uncounted.
-  if (size > MAX_IMAGE_ELEMENTS || (size > MAX_ELEMENTS && nests)) return TOO_COMPLEX;
+  const size = expandedSize(root);
+  // Inline, a nested drawing is left out; as an image it would be drawn, its own uses uncounted.
+  if (size > MAX_IMAGE_ELEMENTS || (size > MAX_ELEMENTS && nestsDrawing(parsed))) return TOO_COMPLEX;
   if (size > MAX_ELEMENTS) return null;
 
   const prefix = `svg${++drawings}-`;
@@ -144,14 +144,25 @@ export function inlineSvg(source: string, name: string): SVGSVGElement | typeof 
 
 /**
  * Whether the SVG file `source`, shown as an image (the lightbox, a thumbnail), would keep the browser busy for good:
- * more than `MAX_IMAGE_ELEMENTS` elements with every `<use>` expanded, or another SVG drawn from a data URL. A file
+ * more than `MAX_IMAGE_ELEMENTS` elements with every `<use>` expanded, or another drawing nested in it. A file
  * that isn't an SVG isn't; the browser draws nothing of it.
  */
 export function tooComplexAsImage(source: string): boolean {
   const parsed = new DOMParser().parseFromString(source, "image/svg+xml");
   if (!isSvgFile(parsed)) return false;
-  const { size, nests } = expandedSize(parsed.documentElement);
-  return size > MAX_IMAGE_ELEMENTS || nests;
+  return expandedSize(parsed.documentElement) > MAX_IMAGE_ELEMENTS || nestsDrawing(parsed);
+}
+
+/**
+ * Whether the file may draw another document, whose own elements nothing here counts: a data URL anywhere that isn't a
+ * raster picture (in an attribute, a style, a stylesheet), a `foreignObject`, or an escape in its CSS that could spell
+ * one. Read from the file as parsed, so character references are already resolved; counting too much is the safe side.
+ */
+function nestsDrawing(parsed: Document) {
+  if (parsed.getElementsByTagNameNS("*", "foreignObject").length > 0) return true;
+  if (NOT_RASTER.test(new XMLSerializer().serializeToString(parsed))) return true;
+  const css = [...parsed.querySelectorAll("[style]")].map((e) => e.getAttribute("style")!).concat([...parsed.getElementsByTagNameNS("*", "style")].map((e) => e.textContent ?? ""));
+  return css.some((text) => text.includes("\\"));
 }
 
 function isSvgFile(parsed: Document) {
@@ -161,15 +172,14 @@ function isSvgFile(parsed: Document) {
 /**
  * How many elements `root` draws with every `<use>` expanded, as the browser builds them: a small file of nested uses
  * can draw millions. A reference is read as the browser reads it, and taken to name an element here wherever its
- * fragment does; `nests` when it draws another SVG from a data URL. Counts no further than past
+ * fragment does. Counts no further than past
  * `MAX_IMAGE_ELEMENTS`; a use of its own ancestor, which draws nothing, adds none.
  */
-function expandedSize(root: Element): { size: number; nests: boolean } {
+function expandedSize(root: Element): number {
   const byId = new Map<string, Element>();
   for (const el of root.ownerDocument.querySelectorAll("[id]")) if (!byId.has(el.getAttribute("id")!)) byId.set(el.getAttribute("id")!, el);
   const sizes = new Map<Element, number>();
   const open = new Set<Element>();
-  let nests = false;
   const size = (el: Element): number => {
     const known = sizes.get(el);
     if (known !== undefined) return known;
@@ -179,8 +189,7 @@ function expandedSize(root: Element): { size: number; nests: boolean } {
     for (const child of el.children) if ((n += size(child)) > MAX_IMAGE_ELEMENTS) break;
     const raw = el.getAttribute("href") ?? el.getAttributeNS(XLINK, "href");
     const href = raw === null ? null : browserHref(raw);
-    if (href !== null && (el.localName === "image" || el.localName === "use") && NOT_RASTER.test(href)) nests = true;
-    else if (href !== null && (el.localName === "use" || el.localName === "feImage") && href.includes("#") && n <= MAX_IMAGE_ELEMENTS) {
+    if (href !== null && (el.localName === "use" || el.localName === "feImage") && href.includes("#") && n <= MAX_IMAGE_ELEMENTS) {
       // Whatever comes before the '#' (the file's own URL in some form, or another file the image never loads), the
       // fragment is taken to name an element here, encoded or not: counting too much is the safe side.
       const fragment = href.slice(href.indexOf("#") + 1);
@@ -191,11 +200,11 @@ function expandedSize(root: Element): { size: number; nests: boolean } {
     sizes.set(el, Math.min(n, MAX_IMAGE_ELEMENTS + 1));
     return Math.min(n, MAX_IMAGE_ELEMENTS + 1);
   };
-  return { size: size(root), nests };
+  return size(root);
 }
 
-/** A data URL that isn't a raster picture. */
-const NOT_RASTER = /^data:(?!image\/(png|jpeg|gif|webp)[;,])/i;
+/** A data URL that isn't a raster picture, written with whatever spaces and case. */
+const NOT_RASTER = /data\s*:(?!\s*image\s*\/\s*(png|jpe?g|gif|webp|avif)\s*[;,])/i;
 
 /** A reference as the browser reads it: ASCII whitespace and C0 controls around it dropped, tabs and line breaks in it too. */
 const browserHref = (href: string) => href.replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "").replace(/[\t\n\r]/g, "");
