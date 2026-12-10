@@ -80,6 +80,17 @@ public class DenoFilterRunnerTests
     }
 
     [Fact]
+    public async Task A_failure_keeps_what_the_filter_printed_before_it_the_last_2000_characters()
+    {
+        var some = await Run(Runner(), "print('12 = XII')\nraise ValueError('bad')\n");
+        var much = await Run(Runner(), "print('x' * 5000, end='')\nprint('last', end='')\nraise ValueError('bad')\n");
+
+        Assert.Equal("12 = XII\n", some.Error!.Printed);
+        Assert.Equal("…" + new string('x', 1995) + "last", much.Error!.Printed);
+        Assert.Empty(some.Output);
+    }
+
+    [Fact]
     public async Task A_package_that_is_not_there_is_a_ModuleNotFoundError()
     {
         var result = await Run(Runner(), "import requests\n");

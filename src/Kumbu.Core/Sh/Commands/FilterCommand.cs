@@ -38,8 +38,9 @@ public sealed class FilterCommand(INoteStore notes, TimeProvider time, Attachmen
           Runs the filter on a text file of the vault (a CSV, JSON, ...; not a note). Without -o the
           output is printed: for small results. With -o <path> it goes into that file and only one
           line comes back, so the data stays out of the model; -o may name the input itself, whose
-          history then keeps the unfiltered version. A failure with -o names the exception and its
-          line, never the data.
+          history then keeps the unfiltered version. A failure without -o shows what the filter
+          printed before it (the last 2,000 characters) above the traceback; with -o it names the
+          exception and its line, never the data.
 
         A filter is a built-in's name, a path to a .py file, or the file name (without .py) of
         exactly one listed filter. A built-in's name always means the built-in; a file of the same
