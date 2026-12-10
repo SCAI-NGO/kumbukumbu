@@ -166,4 +166,25 @@ describe("inlineSvg", () => {
     expect(inlineSvg(`<svg ${NS}>${"<rect/>".repeat(MAX_ELEMENTS)}</svg>`, "plot.svg")).toBeNull();
     expect(inlineSvg(`<svg ${NS}>${"<rect/>".repeat(MAX_ELEMENTS - 1)}</svg>`, "plot.svg")).not.toBeNull();
   });
+
+  /** Levels of groups, each using the one below twice: a file of about 3 × `levels` elements, 2^`levels` expanded. */
+  const doubling = (levels: number) =>
+    `<svg ${NS} ${XLINK}><defs><g id="l0"><rect width="1" height="1"/></g>${Array.from({ length: levels }, (_, i) => `<g id="l${i + 1}"><use href="#l${i}"/><use xlink:href="#l${i}" x="1"/></g>`).join("")}</defs><use href="#l${levels}"/></svg>`;
+
+  it("refuses a drawing whose <use> elements expand past the limit, though the file itself is small (L10-13)", () => {
+    expect(inlineSvg(doubling(14), "fan.svg")).toBeNull();
+    expect(inlineSvg(doubling(8), "fan.svg")).not.toBeNull();
+    // A <use> of its own ancestor draws nothing in a browser; it is counted once and the drawing stays.
+    expect(inlineSvg(`<svg ${NS}><g id="a"><rect/><use href="#a"/></g></svg>`, "loop.svg")).not.toBeNull();
+  });
+
+  it("caps blur, morphology, convolution and turbulence sizes (L10-13)", () => {
+    const svg = draw(
+      '<filter id="f"><feGaussianBlur stdDeviation="1e9 4"/><feMorphology radius="100000"/><feConvolveMatrix order="400"/><feTurbulence numOctaves="1000000"/><feGaussianBlur stdDeviation="2"/></filter>',
+    );
+    expect([...svg.querySelectorAll("feGaussianBlur")].map((e) => e.getAttribute("stdDeviation"))).toEqual(["100 4", "2"]);
+    expect(svg.querySelector("feMorphology")!.getAttribute("radius")).toBe("100");
+    expect(svg.querySelector("feConvolveMatrix")!.getAttribute("order")).toBe("9");
+    expect(svg.querySelector("feTurbulence")!.getAttribute("numOctaves")).toBe("10");
+  });
 });
