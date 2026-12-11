@@ -117,7 +117,10 @@ public static partial class OAuthEndpoints
                 return TokenResult.Failure("invalid_client", e.Message);
             }
 
-            if (client is null) return TokenResult.Failure("invalid_client", "This client authenticates with none; it sends no client assertion.");
+            if (client is null)
+                return TokenResult.Failure("invalid_client", clients.Refusal(clientId) is { } refusal
+                    ? $"The client's metadata document was refused ({refusal})."
+                    : "This client authenticates with none; it sends no client assertion.");
             if (await assertions.VerifyAsync(client, Field("client_assertion_type"), Field("client_assertion"), audiences, ct) is { } refused)
                 return TokenResult.Failure("invalid_client", refused);
             authenticated = true;

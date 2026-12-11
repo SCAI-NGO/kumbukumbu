@@ -123,6 +123,15 @@ describe("/capture, what another app shared", () => {
     expect(screen.getByText(/That share wasn't kept: at most 20 shares and 100 MB in all can wait on this device/)).toBeInTheDocument();
   });
 
+  it("drops that notice once she discards what waits", async () => {
+    stubCaches({ "/capture/b": share("b", { text: "Call the plumber" }) });
+    api(null);
+    renderApp("/capture?full");
+    await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(await screen.findByText(/Nothing is waiting to be saved/)).toBeInTheDocument();
+    expect(screen.queryByText(/That share wasn't kept/)).not.toBeInTheDocument();
+  });
+
   it("says so when nothing is waiting", async () => {
     stubCaches({});
     api(null);

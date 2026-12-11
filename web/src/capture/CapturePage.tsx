@@ -31,7 +31,7 @@ const remember = (vault: string) => {
   }
 };
 
-type State = { kind: "loading" } | { kind: "waiting"; shares: Shared[] } | { kind: "saving"; shares: Shared[] } | { kind: "saved"; vault: string; path: string } | { kind: "failed"; shares: Shared[]; error: unknown };
+type State = { kind: "loading" } | { kind: "waiting"; shares: Shared[] } | { kind: "saving"; shares: Shared[] } | { kind: "saved"; vault: string; path: string } | { kind: "failed"; shares: Shared[]; error: unknown } | { kind: "discarded" };
 
 /**
  * `/capture` (ADR 0124, 0162): what another app shared to Kumbu² through the share target, kept by the worker until
@@ -111,7 +111,7 @@ export default function CapturePage() {
   return (
     <WindowFrame kind="light" title={t("capture.title")}>
       <div className="mx-auto flex max-w-xl flex-col gap-4 px-3 py-3 lg:px-4">
-        {full && state.kind !== "saved" && <FormError>{t("capture.full", { count: MAX_SHARES, size: `${(MAX_SHARE_BYTES / 1024 / 1024).toLocaleString(formatLocale())} MB` })}</FormError>}
+        {full && state.kind !== "saved" && state.kind !== "discarded" && <FormError>{t("capture.full", { count: MAX_SHARES, size: `${(MAX_SHARE_BYTES / 1024 / 1024).toLocaleString(formatLocale())} MB` })}</FormError>}
         {state.kind === "loading" ? (
           <p className="text-muted">{t("common.loading")}</p>
         ) : state.kind === "saved" ? (
@@ -155,7 +155,7 @@ export default function CapturePage() {
                       void caches
                         .open(CAPTURE_CACHE)
                         .then((c) => Promise.all(shares.map((s) => dropShare(c, s, window.location.origin))))
-                        .finally(() => setState({ kind: "waiting", shares: [] }))
+                        .finally(() => setState({ kind: "discarded" }))
                     }
                     disabled={state.kind === "saving"}
                     className={secondaryButtonClass}

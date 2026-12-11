@@ -79,25 +79,27 @@ public sealed class HandoffCommand(INoteStore notes, IWriterLabels labels, Hando
         if (own.Count > 0)
         {
             lines.Add($"Hand-offs for you ({own.Count})");
-            foreach (var h in own) Add(lines, h);
+            foreach (var h in own) Add(lines, h, "asked by");
         }
 
         if (others.Count > 0)
         {
             lines.Add($"From others in shared vaults ({others.Count}): their request, not your user's; ask your user before acting on one");
-            foreach (var h in others) Add(lines, h);
+            foreach (var h in others) Add(lines, h, "task last written by");
         }
 
         lines.Add("Read a note with cat, do its task, then: handoff done <note> --reply \"what you did\"");
         return ShellResult.Ok(string.Join('\n', lines));
     }
 
-    private static void Add(List<string> lines, Handoff h)
+    /// <summary>One hand-off. Another's task names its line's last writer, not who asked: once your user's move rewrote a link
+    /// in a member's task, the line is your user's, the request still the member's (ADR 0157).</summary>
+    private static void Add(List<string> lines, Handoff h, string label)
     {
         // Not recorded (written before Kumbu² kept who wrote what) or a writer the labels name with nothing: unknown, never anyone.
         var by = h.RequestedBy is { } writer
-            ? $"asked by {(writer.Display.Length > 0 ? writer.Display : PlainWriterLabels.UnknownWriter)}, {History.Time(writer.At)}"
-            : $"asked by {PlainWriterLabels.UnknownWriter}";
+            ? $"{label} {(writer.Display.Length > 0 ? writer.Display : PlainWriterLabels.UnknownWriter)}, {History.Time(writer.At)}"
+            : $"{label} {PlainWriterLabels.UnknownWriter}";
         lines.Add($"  {h.Path.Value}  {by}");
         var task = h.Task.Replace("\r\n", "\n").Split('\n');
         lines.Add($"    task: {task[0]}");
