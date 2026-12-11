@@ -24,8 +24,6 @@ export default {
     copy: "링크 복사",
     qr: "초대 링크 QR 코드",
     mail: "{{to}}에게 이메일 쓰기",
-    mailSubject: "Kumbu² 초대장",
-    mailBody: "{{name}} 님, 안녕하세요.\n\nKumbu² 초대장을 보내 드려요. 이 링크는 7일 안에 한 번만 쓸 수 있어요.\n\n{{link}}\n",
     copyFailed: "복사하지 못했어요. 링크를 선택해서 직접 복사하세요.",
   },
   accessRequests: {

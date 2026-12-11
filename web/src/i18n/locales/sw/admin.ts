@@ -24,8 +24,6 @@ export default {
     copy: "Nakili kiungo",
     qr: "Msimbo wa QR wa kiungo cha mwaliko",
     mail: "Mwandikie {{to}} barua pepe",
-    mailSubject: "Mwaliko wako wa Kumbu²",
-    mailBody: "Habari {{name}},\n\nhuu hapa mwaliko wako wa Kumbu². Kiungo kinafanya kazi mara moja, ndani ya siku 7:\n\n{{link}}\n",
     copyFailed: "Kunakili hakukufanya kazi. Chagua kiungo na ukinakili mwenyewe.",
   },
   accessRequests: {

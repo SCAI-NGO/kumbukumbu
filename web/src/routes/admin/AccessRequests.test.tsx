@@ -2,6 +2,7 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyLanguage, i18n } from "../../i18n/i18n";
 import { useSession } from "../../state/session";
 import { fakeApi, json, noContent, renderApp } from "../../test/app";
 
@@ -89,6 +90,31 @@ describe("Admin access requests", () => {
     expect(href.searchParams.get("body")).toContain(`Hello Lea Example,\n\nhere is your invitation to Kumbu²`);
     expect(href.searchParams.get("body")).toContain(link);
     expect(fetch.mock.calls.some(([r]) => r.method === "POST" && new URL(r.url).pathname === "/api/admin/access-requests/r1/invite")).toBe(true);
+  });
+
+  it("writes the invitation e-mail in English whatever the admin's language", async () => {
+    await applyLanguage("de");
+    try {
+      api({
+        "POST /api/admin/access-requests/r1/invite": () =>
+          json(200, {
+            link,
+            name: lea.name,
+            email: lea.email,
+            invitation: { id: "i1", role: "user", note: lea.name, createdBy: "u1", createdAt: "2026-12-07T09:00:00Z", expiresAt: "2026-12-14T09:00:00Z", usedAt: null, usedBy: null, revokedAt: null, state: "open" },
+          }),
+      });
+      renderApp("/settings/admin/access-requests");
+      const row = within(await screen.findByRole("listitem", { name: "Lea Example" }));
+      await userEvent.click(row.getByRole("button", { name: "Einladen" }));
+
+      const href = new URL((await screen.findByRole("link", { name: "E-Mail an lea@example.org schreiben" })).getAttribute("href")!);
+      expect(href.searchParams.get("subject")).toBe("Your invitation to Kumbu²");
+      expect(href.searchParams.get("body")).toBe(`Hello Lea Example,\n\nhere is your invitation to Kumbu². The link works once, within 7 days:\n\n${link}\n`);
+    } finally {
+      await applyLanguage("system");
+      await i18n.changeLanguage("en");
+    }
   });
 
   it("declines after saying what happens", async () => {
