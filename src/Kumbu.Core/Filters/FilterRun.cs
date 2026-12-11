@@ -76,7 +76,10 @@ public static class FilterRun
                 var error = result.Error ?? new FilterError("Error", null, "", "");
                 var where = error.Line is { } line ? $" at line {line.ToString(CultureInfo.InvariantCulture)}" : "";
                 var head = $"{command}: {filter.Name} failed after {after}: {error.Type}{where}";
-                return (null, ShellResult.Error(quote && error.Traceback.Length > 0 ? head + "\n" + error.Traceback.TrimEnd() : head + nothing) with { Kind = ShellErrorKind.Invalid });
+                if (!quote) return (null, ShellResult.Error(head + nothing) with { Kind = ShellErrorKind.Invalid });
+                var printed = error.Printed.TrimEnd('\n');
+                if (printed.Length > 0) head += "\nIt printed before the error:\n" + printed + (error.Traceback.Length > 0 ? "\n" : "");
+                return (null, ShellResult.Error(error.Traceback.Length > 0 ? head + "\n" + error.Traceback.TrimEnd() : head) with { Kind = ShellErrorKind.Invalid });
         }
     }
 

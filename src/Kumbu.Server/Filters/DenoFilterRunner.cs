@@ -246,7 +246,8 @@ public sealed class DenoFilterRunner(FiltersOptions options, FilterSlots slots, 
                 error?["type"]?.GetValue<string>() ?? "Error",
                 error?["line"]?.GetValueKind() == JsonValueKind.Number ? error["line"]!.GetValue<int>() : null,
                 error?["message"]?.GetValue<string>() ?? "",
-                traceback);
+                traceback,
+                error?["printed"]?.GetValue<string>() ?? "");
         }
         catch (JsonException)
         {

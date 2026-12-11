@@ -256,6 +256,26 @@ public class FilterCommandTests
     }
 
     [Fact]
+    public async Task A_failure_without_a_target_shows_what_the_filter_printed_above_the_traceback()
+    {
+        _runner.Answer = _ => new FilterResult(FilterOutcome.Failed, [], TimeSpan.FromSeconds(1.2),
+            new FilterError("ValueError", 43, "invalid numeral: 'IIII'", "Traceback ...\nValueError: invalid numeral: 'IIII'", "12 = XII\n"));
+
+        var written = await Fails("filter run above /Work/Data/xc001.csv --arg column=temp -o /Work/Data/out.csv");
+        var printed = await Fails("filter run above /Work/Data/xc001.csv --arg column=temp");
+
+        Assert.Equal("filter: /Work/Filters/above.py failed after 1.2 s: ValueError at line 43; nothing was written", written);
+        Assert.Equal("""
+            filter: /Work/Filters/above.py failed after 1.2 s: ValueError at line 43
+            It printed before the error:
+            12 = XII
+
+            Traceback ...
+            ValueError: invalid numeral: 'IIII'
+            """, printed);
+    }
+
+    [Fact]
     public async Task A_run_stopped_by_a_limit_says_which()
     {
         _runner.Answer = _ => new FilterResult(FilterOutcome.Stopped, [], TimeSpan.FromSeconds(60), Reason: "stopped after 60 s, the limit for a run");
