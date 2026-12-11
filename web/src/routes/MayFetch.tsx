@@ -58,7 +58,8 @@ export function useMayFetch(kind: "keys" | "connections") {
   const queryClient = useQueryClient();
   const save = useMutation({
     mutationFn: ({ id, next }: { id: string; next: boolean }) => setMayFetch(kind, id, next),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: [kind] }),
+    // After a refusal too: the server switches off an app that can't be given her sites.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: [kind] }),
   });
   const item = (id: string, mayFetch: boolean | undefined): MenuItem => {
     // While the answer is out, the switch shows what was asked for.

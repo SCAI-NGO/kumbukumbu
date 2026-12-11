@@ -637,10 +637,16 @@ public static class AccountApi
         var onlyHidden = await OnlyHiddenAsync(caller, ct);
         var hidden = (await keys.ListAsync(caller.User!, caller.UserKey!, ct)).Any(k => k.Id == id && onlyHidden(k.Vaults.Keys));
         if (hidden || !await keys.SetMayFetchAsync(caller.User!, caller.UserKey!, id, body.MayFetch, ct)) throw ApiErrors.NotFound("You have no such API key that isn't revoked.");
-        // Switched on, the key gets its slot of her fetch key here, in the session that holds it (fetch keys at rest design §2 #4).
+        // Switched on, the key gets its slot of her fetch key here, in the session that holds it (fetch keys at rest design
+        // §2 #4): if a pin vouches for its key. A key without one never gets a slot, so its switch doesn't stay on (ADR 0170).
         if (body.MayFetch)
         {
-            await fetchKeys.TrustNextKeyAsync(caller.User!.Id, caller.UserKey!, Curl.FetchKeys.KeyKind, id, ct);
+            if (await fetchKeys.IsUnpinnedAsync(caller.User!.Id, caller.UserKey!, Curl.FetchKeys.KeyKind, id, ct))
+            {
+                await keys.SetMayFetchAsync(caller.User!, caller.UserKey!, id, false, ct);
+                throw new ApiException(StatusCodes.Status409Conflict, Curl.FetchKeys.KeyNotPinned);
+            }
+
             await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         }
 

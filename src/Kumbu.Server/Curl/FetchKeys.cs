@@ -21,7 +21,7 @@ namespace Kumbu.Server.Curl;
 /// a connection's private key is carried in its token records (<see cref="OAuthTokens"/>). So her sessions open it with the
 /// user key and each app with its own credential, and nothing the server keeps on its own opens it.
 /// </summary>
-public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlKey, IOptions<KumbuOptions> options, ILogger<FetchKeys> log)
+public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<KumbuOptions> options, ILogger<FetchKeys> log)
 {
     private const string Label = "kumbu/v1/fetch-key";
     private const string SlotInfo = "kumbu/v1/fetch-slot";
@@ -31,6 +31,12 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
     private const string PinLabel = "kumbu/v1/fetch-pin";
     internal const string KeyKind = "key";
     internal const string ConnectionKind = "connection";
+
+    /// <summary>Her "May fetch: on" for an API key whose recorded key no pin of her fetch key vouches for (ADR 0170).</summary>
+    public const string KeyNotPinned = "This key can't be given your saved sites: it is from before Kumbu² 1.0.0, or its record was changed. Make a new key for its agent.";
+
+    /// <summary>As <see cref="KeyNotPinned"/>, for a connection.</summary>
+    public const string ConnectionNotPinned = "This app can't be given your saved sites: it was connected before Kumbu² 1.0.0, or its record was changed. Connect it again.";
 
     private IMongoCollection<UserDocument> Users { get; } = db.GetCollection<UserDocument>("users");
 
@@ -91,18 +97,17 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
         {
             case ApiKeyCredential { Device: false } key:
             {
-                var doc = await Keys.Find(k => k.Id == key.KeyId && k.User == user.Id && k.RevokedAt == null).Project(k => new { k.FetchPublicKey, k.FetchSlot, k.FetchPin, k.FetchShown }).FirstOrDefaultAsync(ct);
+                var doc = await Keys.Find(k => k.Id == key.KeyId && k.User == user.Id && k.RevokedAt == null).Project(k => new { k.FetchPublicKey, k.FetchSlot, k.FetchPin }).FirstOrDefaultAsync(ct);
                 if (doc is null) return null;
                 using var pair = ApiKeyPair(key.KeyId, key.Secret);
                 var opened = OpenSlot(pair, doc.FetchSlot, user.Id, KeyKind, key.KeyId);
                 var publicKey = pair.PublicKey;
                 var moveSlot = opened is not null && MemberSlotCrypto.AlgorithmOf(doc.FetchSlot) == MemberSlotCrypto.P256;
-                var shown = Shown(user.Id, KeyKind, key.KeyId, publicKey);
                 if (moveSlot || doc.FetchPublicKey is null || !doc.FetchPublicKey.AsSpan().SequenceEqual(publicKey)
-                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, KeyKind, key.KeyId, publicKey)) || !SameTag(doc.FetchShown, shown))
+                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, KeyKind, key.KeyId, publicKey)))
                 {
                     var f = Builders<ApiKeyDocument>.Filter;
-                    var update = Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, publicKey).Set(k => k.FetchShown, shown);
+                    var update = Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, publicKey);
                     if (moveSlot) update = update.Set(k => k.FetchSlot, Wrap(publicKey, opened!, user.Id, KeyKind, key.KeyId));
                     if (opened is not null) update = update.Set(k => k.FetchPin, Pin(opened, user.Id, KeyKind, key.KeyId, publicKey));
                     await Keys.UpdateOneAsync(
@@ -119,17 +124,16 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
                 var sealedPrivate = await Tokens.Find(t => t.Id == connection.TokenId).Project(t => t.FetchPrivate).FirstOrDefaultAsync(ct);
                 if (OpenPrivate(connection.TokenId, connection.Secret, sealedPrivate) is not { } fetchPrivate) return null;
                 var doc = await ConnectionDocs.Find(c => c.Id == connection.ConnectionId && c.User == user.Id && c.RevokedAt == null)
-                    .Project(c => new { c.FetchPublicKey, c.FetchSlot, c.FetchPin, c.FetchShown }).FirstOrDefaultAsync(ct);
+                    .Project(c => new { c.FetchPublicKey, c.FetchSlot, c.FetchPin }).FirstOrDefaultAsync(ct);
                 if (doc is null) return null;
                 using var pair = PairOf(fetchPrivate);
                 var opened = OpenSlot(pair, doc.FetchSlot, user.Id, ConnectionKind, connection.ConnectionId);
                 var publicKey = pair.PublicKey;
-                var shown = Shown(user.Id, ConnectionKind, connection.ConnectionId, publicKey);
                 if (doc.FetchPublicKey is null || !doc.FetchPublicKey.AsSpan().SequenceEqual(publicKey)
-                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, ConnectionKind, connection.ConnectionId, publicKey)) || !SameTag(doc.FetchShown, shown))
+                    || (opened is not null && !Vouches(doc.FetchPin, opened, user.Id, ConnectionKind, connection.ConnectionId, publicKey)))
                 {
                     var f = Builders<ConnectionDocument>.Filter;
-                    var update = Builders<ConnectionDocument>.Update.Set(c => c.FetchPublicKey, publicKey).Set(c => c.FetchShown, shown);
+                    var update = Builders<ConnectionDocument>.Update.Set(c => c.FetchPublicKey, publicKey);
                     if (opened is not null) update = update.Set(c => c.FetchPin, Pin(opened, user.Id, ConnectionKind, connection.ConnectionId, publicKey));
                     await ConnectionDocs.UpdateOneAsync(
                         f.Eq(c => c.Id, connection.ConnectionId) & f.Eq(c => c.FetchPublicKey, doc.FetchPublicKey) & f.Eq(c => c.FetchSlot, doc.FetchSlot),
@@ -171,10 +175,10 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
             if (key is null) return null;
 
             var keys = await Keys.Find(k => k.User == userId && k.RevokedAt == null && k.MayFetch && k.FetchPublicKey != null && k.FetchSlot == null)
-                .Project(k => new { k.Id, k.FetchPublicKey, k.FetchPin, k.FetchShown }).ToListAsync(ct);
+                .Project(k => new { k.Id, k.FetchPublicKey, k.FetchPin }).ToListAsync(ct);
             foreach (var k in keys)
             {
-                if (SlotFor(key, userId, KeyKind, k.Id, k.FetchPublicKey!, k.FetchPin, k.FetchShown) is not { } wrapped)
+                if (SlotFor(key, userId, KeyKind, k.Id, k.FetchPublicKey!, k.FetchPin) is not { } wrapped)
                 {
                     Unvouched(userId, KeyKind, k.Id);
                     continue;
@@ -187,10 +191,10 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
             }
 
             var connections = await ConnectionDocs.Find(c => c.User == userId && c.RevokedAt == null && c.MayFetch && c.FetchPublicKey != null && c.FetchSlot == null)
-                .Project(c => new { c.Id, c.FetchPublicKey, c.FetchPin, c.FetchShown }).ToListAsync(ct);
+                .Project(c => new { c.Id, c.FetchPublicKey, c.FetchPin }).ToListAsync(ct);
             foreach (var c in connections)
             {
-                if (SlotFor(key, userId, ConnectionKind, c.Id, c.FetchPublicKey!, c.FetchPin, c.FetchShown) is not { } wrapped)
+                if (SlotFor(key, userId, ConnectionKind, c.Id, c.FetchPublicKey!, c.FetchPin) is not { } wrapped)
                 {
                     Unvouched(userId, ConnectionKind, c.Id);
                     continue;
@@ -214,28 +218,28 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
     /// <summary>
     /// Pins the public keys recorded on her API keys and connections as they are now (ADR 0155), when the 0.8.0 preview's
     /// sites move: the one moment they are trusted as found, anchored in the preview's copy of her sites, which only the
-    /// curl key seals and the move removes. A record already pinned keeps its pin. An app that may fetch but hasn't shown
-    /// its key yet (design §2 #7) gets the pin of no key: the key it records first is trusted.
+    /// curl key seals and the move removes. A record already pinned keeps its pin. An app that hasn't shown
+    /// its key by then gets no pin, and so needs a new key or connection (ADR 0170).
     /// </summary>
     private async Task PinRecordedAsync(string userId, byte[] fetchKey, CancellationToken ct)
     {
-        var keys = await Keys.Find(k => k.User == userId && k.RevokedAt == null && (k.FetchPublicKey != null || k.MayFetch))
+        var keys = await Keys.Find(k => k.User == userId && k.RevokedAt == null && k.FetchPublicKey != null)
             .Project(k => new { k.Id, k.FetchPublicKey, k.FetchPin }).ToListAsync(ct);
-        foreach (var k in keys.Where(k => !Vouches(k.FetchPin, fetchKey, userId, KeyKind, k.Id, k.FetchPublicKey ?? [])))
+        foreach (var k in keys.Where(k => !Vouches(k.FetchPin, fetchKey, userId, KeyKind, k.Id, k.FetchPublicKey)))
         {
             await Keys.UpdateOneAsync(
                 d => d.Id == k.Id && d.FetchPublicKey == k.FetchPublicKey,
-                Builders<ApiKeyDocument>.Update.Set(d => d.FetchPin, Pin(fetchKey, userId, KeyKind, k.Id, k.FetchPublicKey ?? [])),
+                Builders<ApiKeyDocument>.Update.Set(d => d.FetchPin, Pin(fetchKey, userId, KeyKind, k.Id, k.FetchPublicKey)),
                 cancellationToken: ct);
         }
 
-        var connections = await ConnectionDocs.Find(c => c.User == userId && c.RevokedAt == null && (c.FetchPublicKey != null || c.MayFetch))
+        var connections = await ConnectionDocs.Find(c => c.User == userId && c.RevokedAt == null && c.FetchPublicKey != null)
             .Project(c => new { c.Id, c.FetchPublicKey, c.FetchPin }).ToListAsync(ct);
-        foreach (var c in connections.Where(c => !Vouches(c.FetchPin, fetchKey, userId, ConnectionKind, c.Id, c.FetchPublicKey ?? [])))
+        foreach (var c in connections.Where(c => !Vouches(c.FetchPin, fetchKey, userId, ConnectionKind, c.Id, c.FetchPublicKey)))
         {
             await ConnectionDocs.UpdateOneAsync(
                 d => d.Id == c.Id && d.FetchPublicKey == c.FetchPublicKey,
-                Builders<ConnectionDocument>.Update.Set(d => d.FetchPin, Pin(fetchKey, userId, ConnectionKind, c.Id, c.FetchPublicKey ?? [])),
+                Builders<ConnectionDocument>.Update.Set(d => d.FetchPin, Pin(fetchKey, userId, ConnectionKind, c.Id, c.FetchPublicKey)),
                 cancellationToken: ct);
         }
 
@@ -243,31 +247,29 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
     }
 
     /// <summary>
-    /// Her "May fetch: on" for an app no pin vouches for (from before pins, or whose connection's key pair was lost): its
-    /// recorded key goes and it gets the pin of no key, so the next key the app itself shows, at its next fetch, is trusted
-    /// and the next settling wraps its slot to it (ADR 0155). Her fetch key is made if she has none.
+    /// Whether an app can never get a slot as it stands, so that her "May fetch: on" for it is refused (ADR 0170): no pin
+    /// of her fetch key vouches for the public key recorded for it (ADR 0155), or it is an API key with none recorded
+    /// (one from before 1.0.0; a key's is recorded and pinned when it is made). A connection without a recorded key
+    /// isn't authorised yet: its key is pinned when it is.
     /// </summary>
-    public async Task TrustNextKeyAsync(string userId, byte[] userKey, string kind, string id, CancellationToken ct)
+    public async Task<bool> IsUnpinnedAsync(string userId, byte[] userKey, string kind, string id, CancellationToken ct)
     {
-        var key = await EnsureAsync(userId, userKey, ct);
+        byte[]? recorded, pin;
         if (kind == KeyKind)
         {
             var doc = await Keys.Find(k => k.Id == id && k.User == userId && k.RevokedAt == null).Project(k => new { k.FetchPublicKey, k.FetchPin }).FirstOrDefaultAsync(ct);
-            if (doc is null || (doc.FetchPublicKey is { } recorded && Vouched(key, userId, kind, id, recorded, doc.FetchPin))) return;
-            await Keys.UpdateOneAsync(
-                d => d.Id == id && d.FetchPublicKey == doc.FetchPublicKey && d.FetchPin == doc.FetchPin,
-                Builders<ApiKeyDocument>.Update.Unset(d => d.FetchPublicKey).Unset(d => d.FetchSlot).Set(d => d.FetchPin, Pin(key, userId, kind, id, [])),
-                cancellationToken: ct);
+            if (doc is null) return false;
+            (recorded, pin) = (doc.FetchPublicKey, doc.FetchPin);
         }
         else
         {
             var doc = await ConnectionDocs.Find(c => c.Id == id && c.User == userId && c.RevokedAt == null).Project(c => new { c.FetchPublicKey, c.FetchPin }).FirstOrDefaultAsync(ct);
-            if (doc is null || (doc.FetchPublicKey is { } recorded && Vouched(key, userId, kind, id, recorded, doc.FetchPin))) return;
-            await ConnectionDocs.UpdateOneAsync(
-                d => d.Id == id && d.FetchPublicKey == doc.FetchPublicKey && d.FetchPin == doc.FetchPin,
-                Builders<ConnectionDocument>.Update.Unset(d => d.FetchPublicKey).Unset(d => d.FetchSlot).Set(d => d.FetchPin, Pin(key, userId, kind, id, [])),
-                cancellationToken: ct);
+            if (doc is null) return false;
+            (recorded, pin) = (doc.FetchPublicKey, doc.FetchPin);
         }
+
+        if (recorded is null) return kind == KeyKind;
+        return await OpenAsync(userId, userKey, ct) is not { } key || !Vouched(key, userId, kind, id, recorded, pin);
     }
 
     private void Unvouched(string userId, string kind, string id) =>
@@ -298,34 +300,11 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, CurlKey curlK
     /// <summary>Her fetch key wrapped to <paramref name="publicKey"/> if <paramref name="pin"/> vouches for it, with the pin
     /// to keep; null if not. A hybrid key whose P-256 half was pinned alone (recorded before ADR 0149, its ML-KEM half added
     /// since at the app's own fetch or refresh, with no slot to open) gets a hybrid slot, which needs that P-256 private key
-    /// as well; so does the first key of an app pinned without one, which is pinned from then on. A P-256 key gets a P-256
-    /// slot only where that key itself was pinned, never as the first bytes of a pinned hybrid key.</summary>
-    private (byte[] Slot, byte[] Pin)? SlotFor(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin, byte[]? shown)
-    {
-        if (pin is null) return null;
-        if (Vouched(fetchKey, userId, kind, id, publicKey, pin)) return (Wrap(publicKey, fetchKey, userId, kind, id), pin);
-        return publicKey.Length == MemberSlotCrypto.HybridPublicKeySize && Vouches(pin, fetchKey, userId, kind, id, [])
-            && SameTag(shown, Shown(userId, kind, id, publicKey))
-            ? (Wrap(publicKey, fetchKey, userId, kind, id), Pin(fetchKey, userId, kind, id, publicKey))
-            : null;
-    }
-
-    /// <summary>The tag of a public key an app showed itself (ADR 0155): a MAC under a key derived from the curl key, which
-    /// isn't in the database, so a key written there alone carries none that verifies.</summary>
-    private byte[] Shown(string userId, string kind, string id, byte[] publicKey)
-    {
-        var key = curlKey.ForShownKeys(userId);
-        try
-        {
-            return HMACSHA256.HashData(key, Message(userId, kind, id, publicKey));
-        }
-        finally
-        {
-            CryptographicOperations.ZeroMemory(key);
-        }
-    }
-
-    private static bool SameTag(byte[]? stored, byte[] expected) => stored is not null && CryptographicOperations.FixedTimeEquals(stored, expected);
+    /// as well. A P-256 key gets a P-256 slot only where that key itself was pinned, never as the first bytes of a pinned
+    /// hybrid key. No pin vouches for a key it doesn't name: the pin over an empty key, which 1.0.0's first builds wrote,
+    /// counts for nothing (ADR 0170).</summary>
+    private static (byte[] Slot, byte[] Pin)? SlotFor(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin) =>
+        pin is not null && Vouched(fetchKey, userId, kind, id, publicKey, pin) ? (Wrap(publicKey, fetchKey, userId, kind, id), pin) : null;
 
     /// <summary>Whether <paramref name="pin"/> vouches for <paramref name="publicKey"/> itself, or for the P-256 half of a hybrid key.</summary>
     private static bool Vouched(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin) =>
