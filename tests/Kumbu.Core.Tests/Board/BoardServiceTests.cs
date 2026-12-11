@@ -128,6 +128,18 @@ public class BoardServiceTests
         Assert.Equal("board: no card 'Nothing' in /Work/Board ('board /Work' lists them)", missing.Output);
     }
 
+    [Theory]
+    [InlineData("/Work/Board/Kanban spec")]
+    [InlineData("/Work/Board/Kanban spec.md:3")]
+    public async Task A_card_is_found_by_its_path_without_md_or_with_a_line(string card)
+    {
+        var store = Store(("/Work/Board/Kanban spec.md", Card("Ideas")));
+
+        var result = await Service(store).MoveAsync("Work", card, "Doing", null, null, Ct);
+
+        Assert.Equal("board: moved 'Kanban spec' to Doing (1 of 1)", result.Output);
+    }
+
     [Fact]
     public async Task Move_to_top_bottom_before_after_orders_the_lane()
     {

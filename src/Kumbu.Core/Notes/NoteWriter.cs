@@ -183,7 +183,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
                 : written;
         }
 
-        if (NotText(tool, path, skillsVault) is { } attachment) return attachment;
+        if (NotText(tool, path, skillsVault) is { } attachment) return await MeantAsync(attachment, pathText, ct);
         if (caller.Refuse(tool, path) is { } refused) return refused;
         content = Normalize(content);
         if (TooLarge(tool, content) is { } sizeError) return sizeError;
@@ -242,7 +242,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
                 : ShellResult.Error(AppendOnly(path));
         }
 
-        if (NotText(tool, path, skillsVault) is { } attachment) return attachment;
+        if (NotText(tool, path, skillsVault) is { } attachment) return await MeantAsync(attachment, pathText, ct);
         if (caller.Refuse(tool, path) is { } refused) return refused;
         if (replaceSection && fragment is null)
         {
@@ -255,7 +255,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         }
 
         var existing = await store.GetAsync(path, ct);
-        if (existing is null) return await MissingAsync(tool, path, ct);
+        if (existing is null) return await MeantAsync(await MissingAsync(tool, path, ct), pathText, ct);
         if (existing.Version != version) return Conflict(tool, path, version, existing);
 
         var current = existing.Content;
@@ -377,11 +377,11 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
 
         var (notePath, fragment) = SectionAddress.Split(pathText);
         if (!TryParse(tool, notePath, out var path, out var error)) return error;
-        if (NotText(tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return attachment;
+        if (NotText(tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return await MeantAsync(attachment, pathText, ct);
         if (caller.Refuse(tool, path) is { } refused) return refused;
 
         var existing = await store.GetAsync(path, ct);
-        if (existing is null) return await MissingAsync(tool, path, ct);
+        if (existing is null) return await MeantAsync(await MissingAsync(tool, path, ct), pathText, ct);
         if (existing.Version != version) return Conflict(tool, path, version, existing);
 
         var current = existing.Content;
@@ -639,6 +639,10 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
 
         return null;
     }
+
+    /// <summary>The error, naming the note a path pasted from the output means ("note.md:3", a note without ".md"), if one does.</summary>
+    private async Task<ShellResult> MeantAsync(ShellResult error, string pathText, CancellationToken ct) =>
+        await PastedPaths.NoteAsync(store, pathText, ct) is { } note ? error with { Output = $"{error.Output} (did you mean {note}?)" } : error;
 
     private static bool TryParse(string tool, string text, out VaultPath path, out ShellResult error)
     {
