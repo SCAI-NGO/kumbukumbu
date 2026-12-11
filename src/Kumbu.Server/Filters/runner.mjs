@@ -3,7 +3,8 @@
 // reading Pyodide's folder (the first argument), so neither Python nor this script can connect, write, read the
 // environment or start anything. The job comes on stdin as JSON ({ code, params, types, input }); the filter's output
 // goes to stdout. On a failure stdout stays empty, stderr holds one JSON line ({ type, line, message, traceback }) and
-// the exit code is 2. DenoFilterRunner (DenoFilterRunner.cs) holds the limits.
+// the exit code is 2. DenoFilterRunner (DenoFilterRunner.cs) holds the limits and keeps the first 32 KB of stderr, so the
+// line cuts the message to its start and the traceback, with everything the filter wrote to stderr, to its end.
 const folder = Deno.args[0];
 const job = JSON.parse(await new Response(Deno.stdin.readable).text());
 
@@ -15,6 +16,13 @@ const run = pyodide.runPython(`
 import ast, datetime, inspect, io, json, sys, traceback
 
 READ = {"number": float, "date": datetime.date.fromisoformat, "datetime": datetime.datetime.fromisoformat}
+
+def failed(kind, line, message, trace):
+    if len(message) > 1024:
+        message = message[:1023] + "…"
+    if len(trace) > 4096:
+        trace = "…" + trace[-4095:]
+    return {"ok": False, "type": kind, "line": line, "message": message, "traceback": trace}
 
 async def run(code, params_json, types_json, text):
     params = json.loads(params_json)
@@ -30,14 +38,13 @@ async def run(code, params_json, types_json, text):
             await ran
     except SystemExit as e:
         if e.code not in (None, 0):
-            return {"ok": False, "type": "SystemExit", "line": None, "message": str(e.code), "traceback": err.getvalue()}
+            return failed("SystemExit", None, str(e.code), err.getvalue())
     except BaseException as e:
         line = e.lineno if isinstance(e, SyntaxError) and e.filename == "<filter>" else None
         for frame, lineno in traceback.walk_tb(e.__traceback__):
             if frame.f_code.co_filename == "<filter>":
                 line = lineno
-        return {"ok": False, "type": type(e).__name__, "line": line, "message": str(e),
-                "traceback": err.getvalue() + "".join(traceback.format_exception(e))}
+        return failed(type(e).__name__, line, str(e), err.getvalue() + "".join(traceback.format_exception(e)))
     finally:
         sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
     return {"ok": True, "output": out.getvalue()}

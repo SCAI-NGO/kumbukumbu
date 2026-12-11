@@ -162,6 +162,22 @@ public class DenoFilterRunnerTests
 
         Assert.Equal(FilterOutcome.Failed, result.Outcome);
         Assert.NotEqual("stopped after 30 s, the limit for a run", result.Reason);
+        // What it wrote goes into the traceback, cut to its end, so the error itself still comes back.
+        Assert.Equal("ValueError", result.Error!.Type);
+        Assert.Equal("done", result.Error.Message);
+        Assert.Equal(4, result.Error.Line);
+        Assert.EndsWith("ValueError: done\n", result.Error.Traceback);
+    }
+
+    [Fact]
+    public async Task A_long_message_is_cut_and_the_error_still_comes_back()
+    {
+        var result = await Run(Runner(), "raise ValueError('\\x00' * 50_000)\n");
+
+        Assert.Equal(FilterOutcome.Failed, result.Outcome);
+        Assert.Equal("ValueError", result.Error!.Type);
+        Assert.Equal(1, result.Error.Line);
+        Assert.True(result.Error.Message.Length <= 1024, $"message of {result.Error.Message.Length} characters");
     }
 
     [Fact]
