@@ -244,6 +244,28 @@ public sealed class PrivateKeyJwtTests(KumbuAppFactory app) : IDisposable
     }
 
     [Fact]
+    public async Task The_token_endpoint_says_why_a_document_was_refused()
+    {
+        await using var server = await MetadataServer.StartAsync(new MetadataResponse());
+        server.Response = () => new MetadataResponse(Document(server.ClientId, server.Origin + "/jwks.json").Replace("private_key_jwt", "client_secret_basic", StringComparison.Ordinal));
+        var fields = new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code", ["client_id"] = server.ClientId, ["code"] = "c", ["redirect_uri"] = Callback,
+            ["code_verifier"] = OAuthFlow.NewVerifier(), ["client_assertion_type"] = AssertionType, ["client_assertion"] = Assertion(server.ClientId),
+        };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/oauth/token") { Content = new FormUrlEncodedContent(fields) };
+        request.Headers.Add("X-Forwarded-For", $"198.24.{Random.Shared.Next(256)}.{Random.Shared.Next(1, 255)}");
+        using var client = Api().CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false, BaseAddress = new Uri("https://localhost") });
+
+        using var response = await client.SendAsync(request, Ct);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var body = await RestClient.JsonAsync(response);
+        Assert.Equal("invalid_client", body["error"]!.GetValue<string>());
+        Assert.Equal("The client's metadata document was refused (not_public_client).", body["error_description"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task A_refused_document_says_why_on_our_page()
     {
         var api = Api();
