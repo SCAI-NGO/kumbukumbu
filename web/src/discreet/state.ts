@@ -69,15 +69,26 @@ export const useDiscreet = create<DiscreetState>()((set, get) => ({
  * call that stops it.
  */
 export function followVaults(queryClient: QueryClient): () => void {
-  const read = () => useDiscreet.getState().setFromVaults(queryClient.getQueryData<{ name: string; discreet?: boolean }[]>(["vaults"]) ?? []);
+  const vaults = () => queryClient.getQueryData<{ name: string; discreet?: boolean }[]>(["vaults"]);
+  // Which vaults the list names, in any order: the list is read again often (a note opened, another vault chosen), mostly unchanged.
+  const listing = () => {
+    const list = vaults();
+    return list ? JSON.stringify(list.map((v) => [v.name, !!v.discreet]).sort()) : null;
+  };
+  let listed = listing();
+  const read = () => useDiscreet.getState().setFromVaults(vaults() ?? []);
   read();
   return queryClient.getQueryCache().subscribe((event) => {
     const key = event.query.queryKey;
     if (key.length !== 1 || key[0] !== "vaults") return;
     if (event.type === "removed" || (event.type === "updated" && event.action.type === "success")) {
       read();
+      const now = listing();
+      if (event.type !== "removed" && now === listed) return;
+      listed = now;
       // The favourites answered are those of the vaults listed: a shown or hidden discreet vault changes them. Forgotten,
-      // so none is cached unseen (a hidden vault's would show once the palette opens); mounted ones read again.
+      // so none is cached unseen (a hidden vault's would show once the palette opens); mounted ones read again. Only
+      // when the vaults changed: forgotten on every read, the icons went and came back, and the names beside them jumped.
       forgetFavourites(queryClient);
       forgetVaultIcons(queryClient);
     }

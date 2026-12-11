@@ -227,6 +227,23 @@ describe("useFavourites", () => {
     stop();
   });
 
+  it("keeps the favourites and vault icons when the vaults are read again unchanged", async () => {
+    fakeApi({ "GET /api/account/favourites": () => json(200, { favourites: [{ kind: "vault", vault: "Work", added }] }) });
+    const { result, queryClient } = setup();
+    const stop = followVaults(queryClient);
+    act(() => queryClient.setQueryData(["vaults"], [{ name: "Work" }, { name: "Secret", discreet: true }]));
+    await waitFor(() => expect(result.current.ready).toBe(true));
+    queryClient.setQueryData(["vault-icons"], { icons: { Work: "💼" } });
+    // A refetch with the same vaults (opening a note, switching vaults): the icon stays in place, nothing jumps.
+    act(() => queryClient.setQueryData(["vaults"], [{ name: "Secret", discreet: true }, { name: "Work" }]));
+    expect(queryClient.getQueryData(["vault-icons"])).toEqual({ icons: { Work: "💼" } });
+    expect(result.current.ready).toBe(true);
+    // Hidden again: forgotten.
+    act(() => queryClient.setQueryData(["vaults"], [{ name: "Work" }]));
+    expect(queryClient.getQueryData(["vault-icons"])).toBeUndefined();
+    stop();
+  });
+
   it("reads again once every write has failed", async () => {
     let reads = 0;
     fakeApi({
