@@ -7,7 +7,7 @@ export const helpBlock = `In this console:
   cd [path] (.. alone is cd ..), pwd, clear, exit
   l, la and lsa for ls -l, ls -a and ls -la; p <note> shows a note as it reads in the app (help p).
   Relative paths work here; the console turns them into absolute ones, and → shows the result.
-  It only reads: pdfimages, curl, filter, restore, mv, cp, archive, mkdir, rm, mkcp, rmcp, publish add, update and rm, skills copy, handoff done, and calendar set, move, close, reopen and unset are refused, and the write tools aren't here.
+  It only reads: pdfimages, curl, filter, restore, mv, cp, archive, mkdir, rm, mkcp, rmcp, publish add, update and rm, skills copy, handoff done, agent-task create and done, and calendar set, move, close, reopen and unset are refused, and the write tools aren't here.
 
 The manual agents get, unchanged:`;
 
@@ -16,7 +16,7 @@ export const consoleCommands = ["cd", "pwd", "clear", "exit", "l", "la", "lsa", 
 
 /** The shell's commands the console runs (the writing ones are refused here), for completion; `paths.ts` has the same names. */
 export const shCommands = [
-  "backlinks", "blame", "board", "calendar", "callouts", "cat", "csv", "df", "diff", "du", "graph", "handoff", "head", "help", "history", "html", "img",
+  "agent-task", "backlinks", "blame", "board", "calendar", "callouts", "cat", "csv", "df", "diff", "du", "graph", "handoff", "head", "help", "history", "html", "img",
   "links", "ls", "lscp", "outline", "pdf", "publish", "query", "rg", "semsearch", "similar", "skills", "sort", "tags", "tail", "tasks", "tour", "trash", "uname", "wc",
   "xml",
 ];

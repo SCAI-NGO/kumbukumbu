@@ -40,7 +40,7 @@ public static class ConsoleApi
     internal static readonly FrozenSet<string> Allowed = FrozenSet.Create(
         StringComparer.Ordinal,
         "ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "callouts", "board", "calendar", "tasks", "query", "head", "tail", "wc", "sort",
-        "csv", "html", "xml", "handoff", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help");
+        "csv", "html", "xml", "handoff", "agent-task", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help");
 
     /// <summary>The commands that write. Not what the check reads (that is <see cref="Allowed"/>): it is for the test
     /// that every command of the shell has been decided on, and for the web app's help.</summary>
@@ -103,6 +103,12 @@ public static class ConsoleApi
             if (stages.Any(s => s[0] == "handoff" && s.Skip(1).FirstOrDefault(a => !a.StartsWith('-')) == "done"))
             {
                 return ShellResult.Error("handoff done: not in this console, which only reads");
+            }
+
+            // Of agent-task, get reads; create and done write.
+            if (stages.FirstOrDefault(s => s[0] == "agent-task" && s.Skip(1).FirstOrDefault(a => !a.StartsWith('-')) is "create" or "done") is { } task)
+            {
+                return ShellResult.Error($"agent-task {task.Skip(1).First(a => !a.StartsWith('-'))}: not in this console, which only reads");
             }
 
             // Of query, properties set writes the vault's types.json; the verbs are positional, as the command reads them (L10-15).
