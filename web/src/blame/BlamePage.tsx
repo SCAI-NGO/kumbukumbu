@@ -33,8 +33,8 @@ const dayAndClock = (iso: string) => `${day(iso)} ${clock(iso)}`;
 /** Today's time alone, an earlier one with its day: "14:02", "17 Nov 14:02". */
 const shortTime = (iso: string) => (new Date(iso).toDateString() === new Date().toDateString() ? clock(iso) : dayAndClock(iso));
 
-/** The kind as History shows it. */
-const kindText = (t: TFunction, kind: string | null | undefined) => (kind === "device" ? t("blame.device") : null);
+/** The kind beside the writer: an Obsidian device's, as History shows it, and an agent's (an API key or a connection). */
+const kindText = (t: TFunction, kind: string | null | undefined) => (kind === "device" ? t("blame.device") : kind === "agent" ? t("blame.agent") : null);
 
 const asIndex = (writer: number | string | null) => (writer === null ? null : Number(writer));
 

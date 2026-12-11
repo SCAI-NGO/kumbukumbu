@@ -8,6 +8,7 @@ export default {
   writers: "Writers",
   writersOf: "Writers of {{title}}",
   device: "Obsidian device",
+  agent: "agent",
   legend: {
     firstBy_one: "{{n}} section by {{name}}",
     firstBy_other: "{{n}} sections by {{name}}",

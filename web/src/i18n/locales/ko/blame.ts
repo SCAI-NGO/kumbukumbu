@@ -11,6 +11,7 @@ export default {
   writers: "작성자",
   writersOf: "{{title}} 작성자",
   device: "Obsidian 기기",
+  agent: "에이전트",
   legend: {
     firstBy_one: "{{name}}: 섹션 {{n}}개",
     firstBy_other: "{{name}}: 섹션 {{n}}개",
