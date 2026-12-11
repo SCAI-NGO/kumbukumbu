@@ -709,4 +709,14 @@ public class ReplacerTests
 
         Assert.Equal(ShellResult.Error("edit: replace_all needs old_text (and no replace_section): it replaces every occurrence of old_text"), result);
     }
+
+    [Fact]
+    public async Task A_note_named_without_md_is_named_in_the_error()
+    {
+        var path = (await _store.ListNotesUnderAsync(P("/"), Ct))[0].Value;
+
+        var result = await Run(path[..^".md".Length], "x", "y");
+
+        Assert.Equal($"replace: {path[..^".md".Length]}: No such file or directory (did you mean {path}?)", result.Output);
+    }
 }
