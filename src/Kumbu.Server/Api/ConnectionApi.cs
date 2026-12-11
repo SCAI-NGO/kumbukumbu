@@ -269,10 +269,15 @@ public static class ConnectionApi
         if (body.MayFetch && !FetchSitesApi.CurlOn(http)) throw ApiErrors.NotFound(FetchSitesApi.CurlOffSentence);
         if (body.MayFetch) Security.RequirePasswordWindow(caller);
         if (await IsOnlyHiddenAsync(id, caller, connections, ct) || !await connections.SetMayFetchAsync(caller.User!, id, body.MayFetch, ct)) throw ApiErrors.NotFound(NoSuchConnection);
-        // As for a key: switched on, its slot is wrapped here, to the key pair its tokens carry.
+        // As for a key: switched on, its slot is wrapped here, to the key pair its tokens carry, if a pin vouches for it.
         if (body.MayFetch)
         {
-            await fetchKeys.TrustNextKeyAsync(caller.User!.Id, caller.UserKey!, Curl.FetchKeys.ConnectionKind, id, ct);
+            if (await fetchKeys.IsUnpinnedAsync(caller.User!.Id, caller.UserKey!, Curl.FetchKeys.ConnectionKind, id, ct))
+            {
+                await connections.SetMayFetchAsync(caller.User!, id, false, ct);
+                throw new ApiException(StatusCodes.Status409Conflict, Curl.FetchKeys.ConnectionNotPinned);
+            }
+
             await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         }
 

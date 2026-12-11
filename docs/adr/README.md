@@ -166,7 +166,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0151](0151-agents-learn-to-program-kumbu-from-help-code.md) | Agents learn to program Kumbu² from `help --code` | Accepted |
 | [0152](0152-write-keeps-python-scripts-anywhere.md) | `write` keeps Python scripts anywhere in a vault | Accepted |
 | [0153](0153-a-checkpoint-seals-the-not-for-ai-marks-of-its-files.md) | A checkpoint seals the Not for AI marks of its files | Accepted |
-| [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Accepted |
+| [0155](0155-a-fetch-slot-is-wrapped-only-to-a-pinned-key.md) | A fetch slot is wrapped only to a public key her fetch key pinned | Superseded in part by [0170](0170-an-app-without-a-pinned-key-gets-no-fetch-slot.md) |
 | [0157](0157-a-hand-off-is-ones-own-only-when-no-one-else-wrote-its-task.md) | A hand-off is one's own only when no one else wrote its task | Accepted |
 | [0158](0158-client-assertion-jtis-are-kept-in-mongodb.md) | Client assertions' `jti`s are kept in MongoDB | Accepted |
 | [0159](0159-a-filter-run-from-the-shell-answers-within-45-seconds.md) | A filter run from the shell answers within 45 seconds | Accepted |
@@ -180,5 +180,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0167](0167-a-path-pasted-from-the-output-is-read-as-the-note-it-names.md) | A path pasted from the output is read as the note it names | Accepted |
 | [0168](0168-an-agent-task-key-is-eight-letters-in-the-notes-frontmatter.md) | An agent task key is eight letters in the note's frontmatter | Accepted |
 | [0169](0169-a-share-lands-in-the-note-she-picks.md) | A share lands in the note she picks | Accepted |
+| [0170](0170-an-app-without-a-pinned-key-gets-no-fetch-slot.md) | An app without a pinned key gets no fetch slot, whatever she switches | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
