@@ -12,13 +12,17 @@ export const MAX_SHARE_BYTES = 100 * 1024 * 1024;
 /** The vault shared items go to, chosen on this device by the user signed in and preselected next time. */
 export const CAPTURE_VAULT = "kumbu.capture.vault";
 
+/** The notes shared items went to last, per vault (capture/targets.ts). */
+export const CAPTURE_TARGETS = "kumbu.capture.targets";
+
 /**
- * Forgets what waits and the vault chosen (L10-12): at a session's end, so that the next person at the device is
+ * Forgets what waits, the vault chosen and the notes used last (L10-12): at a session's end, so that the next person at the device is
  * neither shown the shares nor has them saved into a vault of the same name. Storage may be blocked: then there is none.
  */
 export function forgetCaptures(): void {
   try {
     localStorage.removeItem(CAPTURE_VAULT);
+    localStorage.removeItem(CAPTURE_TARGETS);
   } catch {
     // Nothing is stored.
   }

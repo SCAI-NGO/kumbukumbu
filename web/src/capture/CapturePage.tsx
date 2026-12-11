@@ -60,7 +60,7 @@ export default function CapturePage() {
       const zone = await callerZone(queryClient);
       let path = `/${to}`;
       for (const share of shares) {
-        path = await saveShare(share, to, (i) => fileOf(cache, share.id, i, origin), new Date(), zone);
+        path = await saveShare(share, to, { kind: "inbox" }, (i) => fileOf(cache, share.id, i, origin), new Date(), zone);
         await dropShare(cache, share, origin);
       }
       remember(to);
