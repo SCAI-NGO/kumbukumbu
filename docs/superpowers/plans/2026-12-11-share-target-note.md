@@ -71,4 +71,4 @@ New English strings (`en/capture.ts`): `note: "Note"`, `inbox: "Inbox"`, `choose
 
 ### Task 3: Docs
 
-- [ ] README's "Share to Kumbu²" paragraph: the Note choice (Inbox, recent, Choose another note…, New note…), the entry at the end of the chosen note, files still in `Inbox/`, ADR 0168. Commit "Describe choosing the note a share lands in".
+- [ ] README's "Share to Kumbu²" paragraph: the Note choice (Inbox, recent, Choose another note…, New note…), the entry at the end of the chosen note, files still in `Inbox/`, ADR 0169. Commit "Describe choosing the note a share lands in".

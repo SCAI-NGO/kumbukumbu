@@ -1,4 +1,4 @@
-# 0168. A share lands in the note she picks
+# 0169. A share lands in the note she picks
 
 - **Date:** 2026-12-11
 - **Status:** Accepted

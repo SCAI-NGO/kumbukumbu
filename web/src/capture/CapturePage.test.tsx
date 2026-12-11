@@ -179,7 +179,7 @@ describe("/capture, what another app shared", () => {
   });
 });
 
-describe("/capture, the note a share goes to (ADR 0168)", () => {
+describe("/capture, the note a share goes to (ADR 0169)", () => {
   const plumber = () => stubCaches({ "/capture/b": share("b", { text: "Call the plumber" }) });
 
   it("preselects the note used last and saves the entry at its end, against the version read", async () => {

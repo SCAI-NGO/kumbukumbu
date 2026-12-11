@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Version:** 1.1.0
 - **Decided by:** Chris, with Claude
-- **Records:** [ADR 0168](../../adr/0168-a-share-lands-in-the-note-she-picks.md), amending [ADR 0124](../../adr/0124-shared-items-land-in-a-vaults-inbox.md)
+- **Records:** [ADR 0169](../../adr/0169-a-share-lands-in-the-note-she-picks.md), amending [ADR 0124](../../adr/0124-shared-items-land-in-a-vaults-inbox.md)
 - **Builds on:** [Daily notes, templates and capture](2026-12-07-daily-notes-templates-capture-design.md), U4
 
 ## Why

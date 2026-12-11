@@ -32,7 +32,7 @@ export const targetName = (target: Target, inbox: string) => (target.kind === "i
 type Mode = { kind: "rows" } | { kind: "browse"; folder: string } | { kind: "new" };
 
 /**
- * The note of `vault` a share goes to (ADR 0168): the Inbox, the recent targets still there, and a note picked or
+ * The note of `vault` a share goes to (ADR 0169): the Inbox, the recent targets still there, and a note picked or
  * named here, as rows; "Choose another note…" browses the vault's folders in place, "New note…" names one to be made.
  * Nothing is written here: a new note is made when she saves.
  */

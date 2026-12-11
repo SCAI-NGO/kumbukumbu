@@ -12,7 +12,7 @@ import { appendEntry, INBOX_FOLDER, INBOX_NOTE, inboxEntry, inboxFileName } from
 const TRIES = 5;
 
 /**
- * Saves a share into `vault` (ADR 0124, 0168): its files into Inbox/ under their own names (numbered while taken), then
+ * Saves a share into `vault` (ADR 0124, 0169): its files into Inbox/ under their own names (numbered while taken), then
  * one entry with the time in `zone` at the end of the `target` note, written against the version read so that a change
  * made meanwhile is never overwritten. Inbox.md is made when missing; a note picked that is gone meanwhile is not, and a
  * new note is only ever created, never written over. Answers the note's path, or the first file's where nothing went

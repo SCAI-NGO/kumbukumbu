@@ -38,7 +38,7 @@ type State = { kind: "loading" } | { kind: "waiting"; shares: Shared[] } | { kin
 /**
  * `/capture` (ADR 0124, 0162): what another app shared to Kumbu² through the share target, kept by the worker until
  * here. It shows what came and saves only when she presses Save, into the vault she picks of those she may write (the
- * one chosen last preselected) and the note there she picks (ADR 0168; the one used last preselected, else Inbox.md):
+ * one chosen last preselected) and the note there she picks (ADR 0169; the one used last preselected, else Inbox.md):
  * text and links as a line at its end, files into Inbox/. Saving on a tap alone keeps a form another site posts here
  * from writing into her vault.
  */

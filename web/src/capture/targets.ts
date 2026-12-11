@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// The notes a share can land in (ADR 0168), and those used last, kept per vault on this device.
+// The notes a share can land in (ADR 0169), and those used last, kept per vault on this device.
 import { CAPTURE_TARGETS } from "./shares";
 
 /** Where a share's entry goes: the vault's Inbox.md, a note there, or a note made for it (`path` in the vault, with `.md`). */
