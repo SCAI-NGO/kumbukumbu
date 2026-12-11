@@ -692,6 +692,19 @@ describe("May fetch from the web", () => {
     await waitFor(() => expect(bodies).toEqual([{ mayFetch: true }]));
   });
 
+  it("reads the list again after a refusal, which may have switched it off", async () => {
+    let reads = 0;
+    fetching(true, {
+      "GET /api/keys": () => (reads++, json(200, [{ ...listed, kind: "agent", mayFetch: reads === 1 }])),
+      "PUT /api/keys/k1/fetch": () => json(409, { error: "This key can't be given your saved sites." }),
+    });
+    renderApp("/settings/access/keys");
+    await screen.findByText("Laptop");
+    await userEvent.click(await within(await menuOf("Laptop")).findByRole("menuitemcheckbox", fetchSwitch));
+    expect(await screen.findByText("This key can't be given your saved sites.")).toBeInTheDocument();
+    await waitFor(() => expect(reads).toBe(2));
+  });
+
   it("shows the server's refusal above the list", async () => {
     fetching(true, { "PUT /api/keys/k1/fetch": () => json(403, { error: "Confirm your password first." }) });
     renderApp("/settings/access/keys");
