@@ -32,18 +32,52 @@ const vaults = [
   { name: "Shared", notes: 3, embeddings: "internal", level: "read", canWrite: false, shared: true, owner: "Bob" },
 ];
 
-function api(inbox: string | null, list: unknown[] = vaults) {
+const workTree = {
+  damaged: 0,
+  root: {
+    name: "Work",
+    path: "/Work",
+    notes: [
+      { name: "Reading list.md", path: "/Work/Reading list.md", kind: "note" },
+      { name: "Locked.md", path: "/Work/Locked.md", kind: "note", readOnlyMine: true },
+    ],
+    folders: [
+      { name: "Inbox", path: "/Work/Inbox", folders: [], notes: [{ name: "IMG_1.jpg", path: "/Work/Inbox/IMG_1.jpg", kind: "image" }] },
+      {
+        name: "Projects",
+        path: "/Work/Projects",
+        folders: [],
+        notes: [
+          { name: "Pump.md", path: "/Work/Projects/Pump.md", kind: "note" },
+          { name: "Diagram.png", path: "/Work/Projects/Diagram.png", kind: "image" },
+        ],
+      },
+    ],
+  },
+};
+
+const homeTree = { damaged: 0, root: { name: "Home", path: "/Home", folders: [], notes: [{ name: "Shopping.md", path: "/Home/Shopping.md", kind: "note" }] } };
+
+/** The server: `inbox` is Work's Inbox.md (null: none yet), `notes` the other notes there are (path → content). */
+function api(inbox: string | null, list: unknown[] = vaults, notes: Record<string, string> = {}) {
   const writes: { path: string; body: unknown }[] = [];
+  const content: Record<string, string> = { ...notes, ...(inbox === null ? {} : { "/Work/Inbox.md": inbox }) };
+  const pathOf = (r: Request) => decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
   const fetch = fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, list),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/account/calendar": () => json(200, { zone: "Europe/Vienna", serverZone: "UTC" }),
-    "GET /api/vaults/Work/tree": () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", notes: [], folders: [{ name: "Inbox", path: "/Work/Inbox", folders: [], notes: [{ name: "IMG_1.jpg", path: "/Work/Inbox/IMG_1.jpg", kind: "image" }] }] } }),
-    "GET /api/notes/Work/Inbox.md": () => (inbox === null ? json(404, { error: "No such note" }) : json(200, { path: "/Work/Inbox.md", content: inbox, version: "v7", lastWriter: "ada", lastWriteAt: "2026-12-07T09:00:00Z" })),
-    "PUT /api/notes/Work/Inbox.md": async (r) => {
-      writes.push({ path: "/Work/Inbox.md", body: await r.json() });
-      return json(200, { path: "/Work/Inbox.md", content: "", version: "v8", lastWriter: "ada", lastWriteAt: "2026-12-08T08:14:00Z" });
+    "GET /api/vaults/Work/tree": () => json(200, workTree),
+    "GET /api/vaults/Home/tree": () => json(200, homeTree),
+    "GET /api/notes/*": (r) => {
+      const path = pathOf(r);
+      return path in content ? json(200, { path, content: content[path], version: "v7", lastWriter: "ada", lastWriteAt: "2026-12-07T09:00:00Z" }) : json(404, { error: "No such note" });
+    },
+    "PUT /api/notes/*": async (r) => {
+      const path = pathOf(r);
+      writes.push({ path, body: await r.json() });
+      return json(200, { path, content: "", version: "v8", lastWriter: "ada", lastWriteAt: "2026-12-08T08:14:00Z" });
     },
     "PUT /api/files/*": async (r) => {
       const path = decodeURIComponent(new URL(r.url).pathname.slice("/api/files".length));
@@ -56,6 +90,11 @@ function api(inbox: string | null, list: unknown[] = vaults) {
   });
   return { fetch, writes };
 }
+
+const recent = (targets: Record<string, string[]>) => localStorage.setItem("kumbu.capture.targets", JSON.stringify(targets));
+const stored = () => JSON.parse(localStorage.getItem("kumbu.capture.targets") ?? "{}") as Record<string, string[]>;
+/** The note rows: each one's label, and whether it is selected. */
+const radios = () => screen.getAllByRole("radio").map((r) => [(r as HTMLInputElement).labels?.[0]?.textContent, (r as HTMLInputElement).checked]);
 
 beforeEach(() => {
   localStorage.clear();
@@ -84,7 +123,7 @@ describe("/capture, what another app shared", () => {
     expect(screen.getByText("IMG_1.jpg · 3 B")).toBeInTheDocument();
     const select = screen.getByLabelText("Shared items go to");
     expect([...(select as HTMLSelectElement).options].map((o) => o.textContent)).toEqual(["Work"]);
-    await userEvent.click(screen.getByRole("button", { name: "Save to Work" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save to Work › Inbox" }));
 
     expect(await screen.findByText("Saved to Work › Inbox.md")).toBeInTheDocument();
     expect(writes).toEqual([
@@ -104,7 +143,7 @@ describe("/capture, what another app shared", () => {
     renderApp("/capture");
 
     expect(await screen.findByText("Call the plumber")).toBeInTheDocument();
-    const save = await screen.findByRole("button", { name: "Save to Work" });
+    const save = await screen.findByRole("button", { name: "Save to Work › Inbox" });
     expect(save).toBeEnabled();
     expect((screen.getByLabelText("Shared items go to") as HTMLSelectElement).value).toBe("Work");
     expect(writes).toEqual([]);
@@ -137,6 +176,141 @@ describe("/capture, what another app shared", () => {
     api(null);
     renderApp("/capture");
     expect(await screen.findByText(/Nothing is waiting to be saved/)).toBeInTheDocument();
+  });
+});
+
+describe("/capture, the note a share goes to (ADR 0168)", () => {
+  const plumber = () => stubCaches({ "/capture/b": share("b", { text: "Call the plumber" }) });
+
+  it("preselects the note used last and saves the entry at its end, against the version read", async () => {
+    recent({ Work: ["Projects/Pump.md"] });
+    plumber();
+    const { writes } = api(null, vaults, { "/Work/Projects/Pump.md": "# Pump\n\n- valve" });
+    renderApp("/capture");
+
+    const save = await screen.findByRole("button", { name: "Save to Work › Pump" });
+    expect(radios()).toEqual([
+      ["Inbox", false],
+      ["Projects / Pump", true],
+    ]);
+    expect(writes).toEqual([]);
+    await userEvent.click(save);
+    expect(await screen.findByText("Saved to Work › Projects/Pump.md")).toBeInTheDocument();
+    expect(writes).toEqual([{ path: "/Work/Projects/Pump.md", body: { content: "# Pump\n\n- valve\n- 2026-12-08 09:14 Call the plumber\n", version: "v7" } }]);
+  });
+
+  it("lets her browse to another note, showing folders and notes she may write but no files, and remembers it", async () => {
+    plumber();
+    const { writes } = api(null, vaults, { "/Work/Projects/Pump.md": "# Pump\n" });
+    renderApp("/capture");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Choose another note…" }));
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reading list" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Locked" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Projects" }));
+    expect(screen.queryByText(/Diagram/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Pump" }));
+
+    expect(radios()).toEqual([
+      ["Inbox", false],
+      ["Projects / Pump", true],
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Save to Work › Pump" }));
+    expect(await screen.findByText("Saved to Work › Projects/Pump.md")).toBeInTheDocument();
+    expect(writes).toEqual([{ path: "/Work/Projects/Pump.md", body: { content: "# Pump\n- 2026-12-08 09:14 Call the plumber\n", version: "v7" } }]);
+    expect(stored()).toEqual({ Work: ["Projects/Pump.md"] });
+  });
+
+  it("returns from the browser without a pick on Back", async () => {
+    plumber();
+    api(null);
+    renderApp("/capture");
+    await userEvent.click(await screen.findByRole("button", { name: "Choose another note…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(radios()).toEqual([["Inbox", true]]);
+  });
+
+  it("leaves out remembered notes that are read-only or gone, and selects the Inbox", async () => {
+    recent({ Work: ["Locked.md", "Gone.md"] });
+    plumber();
+    api(null);
+    renderApp("/capture");
+    expect(await screen.findByRole("button", { name: "Choose another note…" })).toBeInTheDocument();
+    expect(radios()).toEqual([["Inbox", true]]);
+    expect(screen.getByRole("button", { name: "Save to Work › Inbox" })).toBeEnabled();
+  });
+
+  it("makes a new note in the folder she picks, with its heading, written only to create, and remembers it first", async () => {
+    recent({ Work: ["Reading list.md"] });
+    plumber();
+    const { writes } = api(null);
+    renderApp("/capture");
+
+    await userEvent.click(await screen.findByRole("button", { name: "New note…" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Ideas");
+    const folder = screen.getByLabelText("Folder") as HTMLSelectElement;
+    expect([...folder.options].map((o) => o.textContent)).toEqual(["Work (top level)", "Work / Inbox", "Work / Projects"]);
+    await userEvent.selectOptions(folder, "/Work/Projects");
+    await userEvent.click(screen.getByRole("button", { name: "Use this name" }));
+
+    expect(radios()).toEqual([
+      ["Inbox", false],
+      ["Reading list", false],
+      ["Projects / Ideas", true],
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "Save to Work › Ideas" }));
+    expect(await screen.findByText("Saved to Work › Projects/Ideas.md")).toBeInTheDocument();
+    expect(writes).toEqual([{ path: "/Work/Projects/Ideas.md", body: { content: "# Ideas\n\n- 2026-12-08 09:14 Call the plumber\n" } }]);
+    expect(stored()).toEqual({ Work: ["Projects/Ideas.md", "Reading list.md"] });
+  });
+
+  it.each([
+    ["pump", "There's a note named pump.md already."],
+    ["a/b", "A name can't be empty or contain /."],
+    ["  ", "A name can't be empty or contain /."],
+  ])("refuses the new note name %j", async (name, problem) => {
+    plumber();
+    api(null);
+    renderApp("/capture");
+    await userEvent.click(await screen.findByRole("button", { name: "New note…" }));
+    await userEvent.type(screen.getByLabelText("Name"), name);
+    await userEvent.selectOptions(screen.getByLabelText("Folder"), "/Work/Projects");
+    await userEvent.click(screen.getByRole("button", { name: "Use this name" }));
+    expect(screen.getByText(problem)).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  });
+
+  it("selects the chosen vault's own last note, else its Inbox, when she changes the vault", async () => {
+    recent({ Work: ["Projects/Pump.md"], Home: ["Shopping.md"] });
+    plumber();
+    api(null, [{ name: "Home", notes: 1, embeddings: "internal", level: "owner", canWrite: true }, ...vaults]);
+    localStorage.setItem("kumbu.capture.vault", '"Work"');
+    renderApp("/capture");
+
+    expect(await screen.findByRole("button", { name: "Save to Work › Pump" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Inbox" }));
+    await userEvent.selectOptions(screen.getByLabelText("Shared items go to"), "Home");
+    expect(await screen.findByRole("button", { name: "Save to Home › Shopping" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Shopping" })).toBeChecked();
+    await userEvent.selectOptions(screen.getByLabelText("Shared items go to"), "Work");
+    expect(await screen.findByRole("button", { name: "Save to Work › Pump" })).toBeInTheDocument();
+    localStorage.setItem("kumbu.capture.targets", JSON.stringify({ Work: ["Projects/Pump.md"] }));
+    await userEvent.selectOptions(screen.getByLabelText("Shared items go to"), "Home");
+    expect(await screen.findByRole("button", { name: "Save to Home › Inbox" })).toBeInTheDocument();
+  });
+
+  it("writes nothing when the note picked is gone by the time she saves, and says so", async () => {
+    recent({ Work: ["Projects/Pump.md"] });
+    const { map } = plumber();
+    const { writes } = api(null);
+    renderApp("/capture");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Save to Work › Pump" }));
+    expect(await screen.findByText("No such note")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+    expect(writes).toEqual([]);
+    expect(map.size).toBe(1);
   });
 });
 
