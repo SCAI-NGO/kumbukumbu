@@ -24,8 +24,6 @@ export default {
     copy: "複製連結",
     qr: "邀請連結的 QR Code",
     mail: "寫電子郵件給 {{to}}",
-    mailSubject: "你的 Kumbu² 邀請",
-    mailBody: "{{name}} 你好：\n\n這是你的 Kumbu² 邀請。這個連結在 7 天內有效，只能使用一次：\n\n{{link}}\n",
     copyFailed: "複製失敗。請選取連結後手動複製。",
   },
   accessRequests: {
