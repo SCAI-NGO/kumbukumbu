@@ -50,14 +50,16 @@ describe("citations in Read mode", () => {
   it("keeps a zotero: link and still drops an unknown scheme", () => {
     show("[paper](zotero://select/items/@smith2024) and [other](foo://bar)");
     expect(screen.getByRole("link", { name: "paper" })).toHaveAttribute("href", "zotero://select/items/@smith2024");
-    expect(screen.queryByRole("link", { name: "other" })?.getAttribute("href") ?? "").toBe("");
+    expect(screen.queryByRole("link", { name: "other" })).not.toBeInTheDocument();
+    // A refused link stays as its text, not as something that looks clickable and does nothing.
+    expect(screen.getByText("other").tagName).toBe("SPAN");
   });
 
   it("keeps only Zotero's select command, not the scheme's other commands (L10-11)", () => {
     show("[a](zotero://debug) and [b](ZOTERO://select/items/@x) and [c](zotero://selected) and [d](zotero:select/items/@x)");
-    expect(screen.queryByRole("link", { name: "a" })?.getAttribute("href") ?? "").toBe("");
+    expect(screen.queryByRole("link", { name: "a" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "b" })).toHaveAttribute("href", "ZOTERO://select/items/@x");
-    expect(screen.queryByRole("link", { name: "c" })?.getAttribute("href") ?? "").toBe("");
-    expect(screen.queryByRole("link", { name: "d" })?.getAttribute("href") ?? "").toBe("");
+    expect(screen.queryByRole("link", { name: "c" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "d" })).not.toBeInTheDocument();
   });
 });
