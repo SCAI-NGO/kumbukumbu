@@ -36,6 +36,10 @@ describe("appendEntry", () => {
     expect(appendEntry(null, "- a")).toBe("# Inbox\n\n- a\n");
   });
 
+  it("starts another new note with the heading given", () => {
+    expect(appendEntry(null, "- x", "Pump")).toBe("# Pump\n\n- x\n");
+  });
+
   it("adds below what is there, on a line of its own", () => {
     expect(appendEntry("# Inbox\n\n- a\n", "- b")).toBe("# Inbox\n\n- a\n- b\n");
     expect(appendEntry("# Inbox\n\n- a", "- b")).toBe("# Inbox\n\n- a\n- b\n");

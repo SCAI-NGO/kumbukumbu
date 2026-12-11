@@ -23,9 +23,9 @@ export function inboxEntry(share: { title: string; text: string; url: string }, 
   return [`- ${stamp} ${lines[0]}`, ...lines.slice(1).map((l) => `  ${l}`)].join("\n");
 }
 
-/** Inbox.md with the entry added below what it holds (`current`, null for a new one, which gets its heading). */
-export function appendEntry(current: string | null, entry: string): string {
-  if (current === null) return `# Inbox\n\n${entry}\n`;
+/** A note with the entry added below what it holds (`current`, null for a new one, which gets `heading`). */
+export function appendEntry(current: string | null, entry: string, heading = "Inbox"): string {
+  if (current === null) return `# ${heading}\n\n${entry}\n`;
   return `${current}${current === "" || current.endsWith("\n") ? "" : "\n"}${entry}\n`;
 }
 

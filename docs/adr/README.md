@@ -136,7 +136,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0121](0121-dates-in-plain-words-are-a-fixed-set-written-as-day-note-links.md) | Dates in plain words are a fixed set, written as day-note links | Accepted |
 | [0122](0122-a-folders-default-template-is-its-template-note.md) | A folder's default template is its `_template.md` | Accepted |
 | [0123](0123-day-and-week-notes-start-from-the-vaults-templates.md) | Day and week notes start from the vault's Daily and Weekly templates | Accepted |
-| [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Superseded in part by [0162](0162-a-share-is-saved-only-on-a-tap.md) |
+| [0124](0124-shared-items-land-in-a-vaults-inbox.md) | Shared items land in a vault's Inbox, kept by the worker until signed in | Superseded in part by [0162](0162-a-share-is-saved-only-on-a-tap.md) and [0169](0169-a-share-lands-in-the-note-she-picks.md) |
 | [0125](0125-a-comment-is-a-callout-and-mentions-resolve-per-viewer.md) | A comment is a callout, and a mention resolves per viewer | Accepted |
 | [0126](0126-a-changeset-is-reverted-in-one-transaction-around-later-changes.md) | A changeset is reverted in one transaction, around later changes | Accepted |
 | [0127](0127-a-tag-is-renamed-through-a-previewed-plan.md) | A tag is renamed through a previewed plan | Accepted |
@@ -179,5 +179,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0166](0166-ls-l-shows-rights-as-a-posix-mode-with-owner-and-group.md) | `ls -l` shows rights as a POSIX mode, with owner and group | Accepted |
 | [0167](0167-a-path-pasted-from-the-output-is-read-as-the-note-it-names.md) | A path pasted from the output is read as the note it names | Accepted |
 | [0168](0168-an-agent-task-key-is-eight-letters-in-the-notes-frontmatter.md) | An agent task key is eight letters in the note's frontmatter | Accepted |
+| [0169](0169-a-share-lands-in-the-note-she-picks.md) | A share lands in the note she picks | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

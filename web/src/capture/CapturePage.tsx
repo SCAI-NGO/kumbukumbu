@@ -13,6 +13,8 @@ import { useOpenNote } from "../shell/openInPane";
 import WindowFrame from "../windows/WindowFrame";
 import { CAPTURE_CACHE, CAPTURE_VAULT as KEY, dropShare, fileOf, MAX_SHARE_BYTES, MAX_SHARES, sharesIn, type Shared } from "./shares";
 import { saveShare } from "./save";
+import { recentTargets, rememberTarget, type Target } from "./targets";
+import TargetPicker, { offeredTargets, targetName, useVaultTree } from "./TargetPicker";
 
 const remembered = (): string | null => {
   try {
@@ -36,8 +38,9 @@ type State = { kind: "loading" } | { kind: "waiting"; shares: Shared[] } | { kin
 /**
  * `/capture` (ADR 0124, 0162): what another app shared to Kumbu² through the share target, kept by the worker until
  * here. It shows what came and saves only when she presses Save, into the vault she picks of those she may write (the
- * one chosen last preselected): text and links as a line in the vault's Inbox.md, files into Inbox/. Saving on a tap
- * alone keeps a form another site posts here from writing into her vault.
+ * one chosen last preselected) and the note there she picks (ADR 0169; the one used last preselected, else Inbox.md):
+ * text and links as a line at its end, files into Inbox/. Saving on a tap alone keeps a form another site posts here
+ * from writing into her vault.
  */
 export default function CapturePage() {
   const { t } = useTranslation();
@@ -49,10 +52,17 @@ export default function CapturePage() {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [chosen, setChosen] = useState<string | null>(remembered);
   const vault = chosen && writable.includes(chosen) ? chosen : (writable[0] ?? null);
+  // Her pick holds for the vault it was made in; until then the vault's last target still there, else its Inbox.
+  const [picked, setPicked] = useState<{ vault: string; target: Target } | null>(null);
+  const root = useVaultTree(vault);
+  const last = vault && root ? offeredTargets(vault, root)[0] : undefined;
+  const target: Target = picked && picked.vault === vault ? picked.target : last ? { kind: "note", path: last } : { kind: "inbox" };
+  // Until the vault's remembered notes are checked against its tree, the preselection could change under her thumb.
+  const checking = !!vault && !root && recentTargets(vault).length > 0;
   const started = useRef(false);
   const full = new URLSearchParams(useLocation().search).has("full");
 
-  const save = async (shares: Shared[], to: string) => {
+  const save = async (shares: Shared[], to: string, into: Target) => {
     setState({ kind: "saving", shares });
     const origin = window.location.origin;
     try {
@@ -60,14 +70,23 @@ export default function CapturePage() {
       const zone = await callerZone(queryClient);
       let path = `/${to}`;
       for (const share of shares) {
-        path = await saveShare(share, to, (i) => fileOf(cache, share.id, i, origin), new Date(), zone);
+        path = await saveShare(share, to, into, (i) => fileOf(cache, share.id, i, origin), new Date(), zone);
+        // Made by this share, the new note is the next one's, and Try again's, to add to, under the path the server
+        // answered. A share of files alone made none.
+        if (into.kind === "new" && path.toLowerCase() === `/${to}/${into.path}`.toLowerCase()) {
+          into = { kind: "note", path: path.slice(to.length + 2) };
+          setPicked({ vault: to, target: into });
+        }
         await dropShare(cache, share, origin);
       }
       remember(to);
+      if (into.kind !== "inbox") rememberTarget(to, into.path);
       void queryClient.invalidateQueries({ queryKey: ["tree", to] });
       setState({ kind: "saved", vault: to, path });
     } catch (error) {
       // What is saved is gone from the cache; the rest waits for Try again.
+      // A note picked that is gone, or a name taken meanwhile, shows in the rows as the vault has it now.
+      void queryClient.invalidateQueries({ queryKey: ["tree", to] });
       const left = await caches.open(CAPTURE_CACHE).then((c) => sharesIn(c, window.location.origin)).catch(() => shares);
       setState({ kind: "failed", shares: left, error });
     }
@@ -95,6 +114,7 @@ export default function CapturePage() {
         value={vault ?? ""}
         onChange={(e) => {
           setChosen(e.target.value);
+          setPicked(null);
           if (state.kind === "saved") remember(e.target.value);
         }}
         className={inputClass}
@@ -147,6 +167,7 @@ export default function CapturePage() {
             ) : (
               <>
                 {choice}
+                {vault && <TargetPicker key={vault} vault={vault} value={target} onChange={(next) => setPicked({ vault, target: next })} />}
                 {state.kind === "failed" && <FormError>{errorText(state.error)}</FormError>}
                 <div className="flex gap-2">
                   <button
@@ -162,8 +183,13 @@ export default function CapturePage() {
                   >
                     {t("capture.discard")}
                   </button>
-                  <button type="button" onClick={() => vault && void save(shares, vault)} disabled={state.kind === "saving" || !vault} className={primaryButtonClass}>
-                    {state.kind === "failed" ? t("capture.retry") : t("capture.save", { vault })}
+                  <button
+                    type="button"
+                    onClick={() => vault && void save(shares, vault, target)}
+                    disabled={state.kind === "saving" || !vault || checking}
+                    className={primaryButtonClass}
+                  >
+                    {state.kind === "failed" ? t("capture.retry") : t("capture.saveTo", { vault, note: targetName(target, t("capture.inbox")) })}
                   </button>
                 </div>
               </>
