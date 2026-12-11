@@ -58,8 +58,11 @@ const workTree = {
 
 const homeTree = { damaged: 0, root: { name: "Home", path: "/Home", folders: [], notes: [{ name: "Shopping.md", path: "/Home/Shopping.md", kind: "note" }] } };
 
-/** The server: `inbox` is Work's Inbox.md (null: none yet), `notes` the other notes there are (path → content). */
-function api(inbox: string | null, list: unknown[] = vaults, notes: Record<string, string> = {}) {
+/**
+ * The server: `inbox` is Work's Inbox.md (null: none yet), `notes` the other notes there are (path → content). Work's
+ * tree is `work.tree`, answered once `work.gate` (if any) resolves; a test changes it to show the vault changed meanwhile.
+ */
+function api(inbox: string | null, list: unknown[] = vaults, notes: Record<string, string> = {}, work: { tree: unknown; gate?: Promise<unknown> } = { tree: workTree }) {
   const writes: { path: string; body: unknown }[] = [];
   const content: Record<string, string> = { ...notes, ...(inbox === null ? {} : { "/Work/Inbox.md": inbox }) };
   const pathOf = (r: Request) => decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
@@ -68,15 +71,18 @@ function api(inbox: string | null, list: unknown[] = vaults, notes: Record<strin
     "GET /api/vaults": () => json(200, list),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/account/calendar": () => json(200, { zone: "Europe/Vienna", serverZone: "UTC" }),
-    "GET /api/vaults/Work/tree": () => json(200, workTree),
+    "GET /api/vaults/Work/tree": async () => (await work.gate, json(200, work.tree)),
     "GET /api/vaults/Home/tree": () => json(200, homeTree),
     "GET /api/notes/*": (r) => {
-      const path = pathOf(r);
+      // Names compare ignoring case, as in a vault.
+      const path = Object.keys(content).find((p) => p.toLowerCase() === pathOf(r).toLowerCase()) ?? pathOf(r);
       return path in content ? json(200, { path, content: content[path], version: "v7", lastWriter: "ada", lastWriteAt: "2026-12-07T09:00:00Z" }) : json(404, { error: "No such note" });
     },
     "PUT /api/notes/*": async (r) => {
       const path = pathOf(r);
-      writes.push({ path, body: await r.json() });
+      const body = (await r.json()) as { content: string };
+      writes.push({ path, body });
+      content[path] = body.content;
       return json(200, { path, content: "", version: "v8", lastWriter: "ada", lastWriteAt: "2026-12-08T08:14:00Z" });
     },
     "PUT /api/files/*": async (r) => {
@@ -88,7 +94,7 @@ function api(inbox: string | null, list: unknown[] = vaults, notes: Record<strin
     "GET /api/backlinks/*": () => json(200, []),
     "GET /api/changes": () => json(200, []),
   });
-  return { fetch, writes };
+  return { fetch, writes, work };
 }
 
 const recent = (targets: Record<string, string[]>) => localStorage.setItem("kumbu.capture.targets", JSON.stringify(targets));
@@ -267,8 +273,8 @@ describe("/capture, the note a share goes to (ADR 0169)", () => {
 
   it.each([
     ["pump", "There's a note named pump.md already."],
-    ["a/b", "A name can't be empty or contain /."],
-    ["  ", "A name can't be empty or contain /."],
+    ["a/b", /^That name can't be used/],
+    ["  ", /^That name can't be used/],
   ])("refuses the new note name %j", async (name, problem) => {
     plumber();
     api(null);
@@ -311,6 +317,96 @@ describe("/capture, the note a share goes to (ADR 0169)", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(writes).toEqual([]);
     expect(map.size).toBe(1);
+  });
+  it("uploads nothing when the note picked is gone from the vault by the time she saves, and drops it from the rows", async () => {
+    recent({ Work: ["Projects/Pump.md"] });
+    const { map } = stubCaches({
+      "/capture/b": share("b", { text: "Call the plumber", files: [{ name: "IMG_2.jpg", type: "image/jpeg", size: 3 }] }),
+      "/capture/b/0": new Response("jpg", { headers: { "Content-Type": "image/jpeg" } }),
+    });
+    const { writes, work } = api(null, vaults, { "/Work/Projects/Pump.md": "# Pump\n" });
+    renderApp("/capture");
+
+    const save = await screen.findByRole("button", { name: "Save to Work › Pump" });
+    const projects = workTree.root.folders[1];
+    work.tree = { ...workTree, root: { ...workTree.root, folders: [workTree.root.folders[0], { ...projects, notes: projects.notes.filter((n) => n.name !== "Pump.md") }] } };
+    await userEvent.click(save);
+
+    expect(await screen.findByText("That note isn't there any more.")).toBeInTheDocument();
+    expect(writes).toEqual([]);
+    expect(map.size).toBe(2);
+    await vi.waitFor(() => expect(radios()).toEqual([["Inbox", true]]));
+  });
+
+  it("uploads nothing when a note of the new note's name appeared meanwhile", async () => {
+    stubCaches({
+      "/capture/b": share("b", { text: "Call the plumber", files: [{ name: "IMG_2.jpg", type: "image/jpeg", size: 3 }] }),
+      "/capture/b/0": new Response("jpg", { headers: { "Content-Type": "image/jpeg" } }),
+    });
+    const { writes, work } = api(null);
+    renderApp("/capture");
+
+    await userEvent.click(await screen.findByRole("button", { name: "New note…" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Ideas");
+    await userEvent.click(screen.getByRole("button", { name: "Use this name" }));
+    work.tree = { ...workTree, root: { ...workTree.root, notes: [...workTree.root.notes, { name: "ideas.md", path: "/Work/ideas.md", kind: "note" }] } };
+    await userEvent.click(screen.getByRole("button", { name: "Save to Work › Ideas" }));
+
+    expect(await screen.findByText("There's a note named Ideas.md already.")).toBeInTheDocument();
+    expect(writes).toEqual([]);
+  });
+
+  it("adds every further share to the new note the first one made, under the path the server answered", async () => {
+    stubCaches({ "/capture/a": share("a", { text: "Call the plumber" }), "/capture/b": share("b", { text: "Buy a valve" }) });
+    const { writes, fetch, work } = api(null);
+    // The server answers the note's path as it stored it, here in another case.
+    fetch.mockImplementation(
+      ((inner) => async (r: Request) => {
+        const response = await inner(r);
+        if (r.method !== "PUT" || !r.url.includes("/api/notes/")) return response;
+        const body = (await response.clone().json()) as { path: string };
+        work.tree = { ...workTree, root: { ...workTree.root, notes: [...workTree.root.notes, { name: "IDEAS.md", path: "/Work/IDEAS.md", kind: "note" }] } };
+        return json(200, { ...body, path: body.path.replace("Ideas.md", "IDEAS.md") });
+      })(fetch.getMockImplementation()!),
+    );
+    renderApp("/capture");
+
+    await userEvent.click(await screen.findByRole("button", { name: "New note…" }));
+    await userEvent.type(screen.getByLabelText("Name"), "Ideas");
+    await userEvent.click(screen.getByRole("button", { name: "Use this name" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save to Work › Ideas" }));
+
+    expect(await screen.findByText(/^Saved to Work › /)).toBeInTheDocument();
+    expect(writes.map((w) => w.path)).toEqual(["/Work/Ideas.md", "/Work/IDEAS.md"]);
+    expect(stored()).toEqual({ Work: ["IDEAS.md"] });
+  });
+
+  it("keeps Save from being pressed while the vault's remembered notes can't be checked yet", async () => {
+    recent({ Work: ["Projects/Pump.md"] });
+    plumber();
+    let release = () => {};
+    api(null, vaults, {}, { tree: workTree, gate: new Promise<void>((r) => (release = r)) });
+    renderApp("/capture");
+
+    expect(await screen.findByRole("button", { name: "Save to Work › Inbox" })).toBeDisabled();
+    release();
+    expect(await screen.findByRole("button", { name: "Save to Work › Pump" })).toBeEnabled();
+  });
+
+  it("names the new note as the server would take it, and refuses a name it wouldn't", async () => {
+    plumber();
+    const { writes } = api(null);
+    renderApp("/capture");
+    await userEvent.click(await screen.findByRole("button", { name: "New note…" }));
+    await userEvent.type(screen.getByLabelText("Name"), "CON");
+    await userEvent.click(screen.getByRole("button", { name: "Use this name" }));
+    expect(screen.getByText(/That name can't be used/)).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("Name"));
+    await userEvent.type(screen.getByLabelText("Name"), "Cafe\u0301");
+    await userEvent.click(screen.getByRole("button", { name: "Use this name" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save to Work › Caf\u00e9" }));
+    expect(await screen.findByText("Saved to Work › Caf\u00e9.md")).toBeInTheDocument();
+    expect(writes.map((w) => w.path)).toEqual(["/Work/Caf\u00e9.md"]);
   });
 });
 

@@ -13,7 +13,7 @@ import { useOpenNote } from "../shell/openInPane";
 import WindowFrame from "../windows/WindowFrame";
 import { CAPTURE_CACHE, CAPTURE_VAULT as KEY, dropShare, fileOf, MAX_SHARE_BYTES, MAX_SHARES, sharesIn, type Shared } from "./shares";
 import { saveShare } from "./save";
-import { rememberTarget, type Target } from "./targets";
+import { recentTargets, rememberTarget, type Target } from "./targets";
 import TargetPicker, { offeredTargets, targetName, useVaultTree } from "./TargetPicker";
 
 const remembered = (): string | null => {
@@ -57,6 +57,8 @@ export default function CapturePage() {
   const root = useVaultTree(vault);
   const last = vault && root ? offeredTargets(vault, root)[0] : undefined;
   const target: Target = picked && picked.vault === vault ? picked.target : last ? { kind: "note", path: last } : { kind: "inbox" };
+  // Until the vault's remembered notes are checked against its tree, the preselection could change under her thumb.
+  const checking = !!vault && !root && recentTargets(vault).length > 0;
   const started = useRef(false);
   const full = new URLSearchParams(useLocation().search).has("full");
 
@@ -69,12 +71,13 @@ export default function CapturePage() {
       let path = `/${to}`;
       for (const share of shares) {
         path = await saveShare(share, to, into, (i) => fileOf(cache, share.id, i, origin), new Date(), zone);
-        await dropShare(cache, share, origin);
-        // Made by the first share, the new note is the next one's, and Try again's, to add to.
-        if (into.kind === "new" && path === `/${to}/${into.path}`) {
-          into = { kind: "note", path: into.path };
+        // Made by this share, the new note is the next one's, and Try again's, to add to, under the path the server
+        // answered. A share of files alone made none.
+        if (into.kind === "new" && path.toLowerCase() === `/${to}/${into.path}`.toLowerCase()) {
+          into = { kind: "note", path: path.slice(to.length + 2) };
           setPicked({ vault: to, target: into });
         }
+        await dropShare(cache, share, origin);
       }
       remember(to);
       if (into.kind !== "inbox") rememberTarget(to, into.path);
@@ -82,6 +85,8 @@ export default function CapturePage() {
       setState({ kind: "saved", vault: to, path });
     } catch (error) {
       // What is saved is gone from the cache; the rest waits for Try again.
+      // A note picked that is gone, or a name taken meanwhile, shows in the rows as the vault has it now.
+      void queryClient.invalidateQueries({ queryKey: ["tree", to] });
       const left = await caches.open(CAPTURE_CACHE).then((c) => sharesIn(c, window.location.origin)).catch(() => shares);
       setState({ kind: "failed", shares: left, error });
     }
@@ -181,7 +186,7 @@ export default function CapturePage() {
                   <button
                     type="button"
                     onClick={() => vault && void save(shares, vault, target)}
-                    disabled={state.kind === "saving" || !vault || (target.kind !== "inbox" && !root)}
+                    disabled={state.kind === "saving" || !vault || checking}
                     className={primaryButtonClass}
                   >
                     {state.kind === "failed" ? t("capture.retry") : t("capture.saveTo", { vault, note: targetName(target, t("capture.inbox")) })}

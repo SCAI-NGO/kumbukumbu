@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { fileKindOfEntry, findFolder, useTree, type TreeFolder, type TreeNote } from "../api/notes";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { INBOX_NOTE } from "./inbox";
-import { recentTargets, type Target } from "./targets";
+import { newNoteName, recentTargets, type Target } from "./targets";
 
 const allFolders = (f: TreeFolder): TreeFolder[] => [f, ...f.folders.flatMap(allFolders)];
 
@@ -104,9 +104,8 @@ export default function TargetPicker({ vault, value, onChange }: { vault: string
   if (mode.kind === "new" && root) {
     const submit = (e: FormEvent) => {
       e.preventDefault();
-      const typed = name.trim();
-      if (!typed || typed.includes("/")) return setProblem(t("capture.badName"));
-      const fileName = /\.md$/i.test(typed) ? typed : `${typed}.md`;
+      const fileName = newNoteName(name);
+      if (fileName === null) return setProblem(t("capture.badName"));
       const path = `${parent}/${fileName}`;
       // Taken ignoring case, as the vault compares names; nothing is ever appended to a note by that name unasked.
       if (findFolder(root, parent)?.notes.some((n) => n.path.toLowerCase() === path.toLowerCase())) return setProblem(t("capture.exists", { name: fileName }));

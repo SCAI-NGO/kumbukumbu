@@ -36,3 +36,24 @@ export function rememberTarget(vault: string, path: string): void {
     // Storage is blocked: nothing is remembered.
   }
 }
+
+/** The names Windows keeps for devices, compared on the part before the first dot. */
+const RESERVED = new Set(["CON", "PRN", "AUX", "NUL", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`COM${n}`, `LPT${n}`])]);
+
+/** The longest name a file system stores, in UTF-8 bytes (`NoteNames.MaxNameBytes`). */
+const MAX_NAME_BYTES = 255;
+
+/**
+ * The file name a new note typed as `typed` gets (NFC, with `.md`), or null where the server would refuse it
+ * (`NoteNames.NameProblem`): empty, a leading dot, a control or unseen character, one Windows can't store, a trailing
+ * dot or space, a name Windows reserves, or too long. Refused here, it is never refused after the files went up.
+ */
+export function newNoteName(typed: string): string | null {
+  const name = typed.normalize("NFC").trim();
+  const file = /\.md$/i.test(name) ? name : `${name}.md`;
+  if (!name || file.startsWith(".") || /[/<>:"\\|?*]/.test(file) || /[. ]$/.test(file)) return null;
+  // Controls (C0, DEL, C1), line and paragraph separators, and format characters but the joiners and the tag characters.
+  if (/[\p{Cc}\p{Zl}\p{Zp}]/u.test(file) || [...file].some((c) => /\p{Cf}/u.test(c) && !/[\u200c\u200d\u{e0020}-\u{e007f}]/u.test(c))) return null;
+  if (RESERVED.has(file.split(".")[0].toUpperCase())) return null;
+  return new TextEncoder().encode(file).length <= MAX_NAME_BYTES ? file : null;
+}
