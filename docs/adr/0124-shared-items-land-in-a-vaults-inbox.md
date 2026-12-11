@@ -1,7 +1,7 @@
 # 0124. Shared items land in a vault's Inbox, kept by the worker until signed in
 
 - **Date:** 2026-12-07
-- **Status:** Superseded in part by [0162](0162-a-share-is-saved-only-on-a-tap.md)
+- **Status:** Superseded in part by [0162](0162-a-share-is-saved-only-on-a-tap.md) and [0168](0168-a-share-lands-in-the-note-she-picks.md)
 - **Decided by:** Chris (default approved for Run 1), with Claude
 - **Spec:** [Daily notes, templates and capture](../superpowers/specs/2026-12-07-daily-notes-templates-capture-design.md)
 
