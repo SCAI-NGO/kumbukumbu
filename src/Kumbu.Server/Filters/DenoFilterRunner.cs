@@ -35,8 +35,10 @@ public sealed class DenoFilterRunner(FiltersOptions options, FilterSlots slots, 
     private static readonly TimeSpan SlotWait = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Watch = TimeSpan.FromMilliseconds(100);
 
-    /// <summary>The most of stderr kept: the error's JSON line with its traceback.</summary>
-    private const int MaxErrorBytes = 16 * 1024;
+    /// <summary>The most of stderr kept: the error's JSON line, which runner.mjs cuts to a 1,024-character message, a
+    /// 4,096-character traceback and 2,000 printed characters; JSON's escapes take up to six bytes a character, so 48 KB
+    /// hold the longest.</summary>
+    private const int MaxErrorBytes = 48 * 1024;
 
     /// <summary>The most of a traceback shown.</summary>
     private const int MaxTraceback = 4 * 1024;
