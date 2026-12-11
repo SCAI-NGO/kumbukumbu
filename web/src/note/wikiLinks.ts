@@ -95,7 +95,7 @@ export function remarkWikiLinks({ links }: { links: LinkView[] }) {
         return [{ type: "wikiLink", data: { hName: "span", hProperties: { dataWikiLink: index, dataEmbed: "inline" } }, children: [{ type: "text", value: label }] }];
       }
       if (node.type !== "text" || !node.value || !node.position) {
-        if (node.children) node.children = node.children.flatMap(replace);
+        if (node.children) node.children = joinSplitLinks(node.children, String(file.value)).flatMap(replace);
         return [node];
       }
 
@@ -122,6 +122,48 @@ export function remarkWikiLinks({ links }: { links: LinkView[] }) {
     replace(tree);
     blockEmbeds(tree, links, { notes: 0 });
   };
+}
+
+/** The marks Markdown may find inside a wiki link's heading (`[[Note#The **road**map]]`, as Obsidian's completion writes it). */
+const marks = new Set(["text", "strong", "emphasis", "delete", "inlineCode", "inlineMath"]);
+
+/**
+ * Wiki links that Markdown split at marks inside them, each joined back into one text node with the link as written in
+ * the source, so that the links are found as any other: a text node with an open `[[`, marks, then a text node with
+ * the `]]`, all on one line.
+ */
+function joinSplitLinks(nodes: MdNode[], source: string): MdNode[] {
+  const children = [...nodes];
+  const out: MdNode[] = [];
+  for (let i = 0; i < children.length; i++) {
+    const first = children[i];
+    const open = first.type === "text" ? (first.value ?? "").lastIndexOf("[[") : -1;
+    const from = first.position?.start.offset;
+    if (open < 0 || (first.value ?? "").indexOf("]]", open) >= 0 || from === undefined || first.position?.end?.offset === undefined) {
+      out.push(first);
+      continue;
+    }
+    let j = i + 1;
+    while (j < children.length && marks.has(children[j].type) && !(children[j].type === "text" && children[j].value?.includes("]]"))) j++;
+    const last = children[j];
+    const lastFrom = last?.position?.start.offset;
+    if (last?.type !== "text" || !last.value?.includes("]]") || lastFrom === undefined || j === i + 1) {
+      out.push(first);
+      continue;
+    }
+    const start = source.lastIndexOf("[[", first.position.end.offset - 1);
+    const end = source.indexOf("]]", lastFrom) + 2;
+    const raw = source.slice(start, end);
+    if (start < from || !/^\[\[[^[\]\n]+\]\]$/.test(raw)) {
+      out.push(first);
+      continue;
+    }
+    const close = last.value.indexOf("]]") + 2;
+    // Looked at again: what follows the link may open the next one.
+    children[j] = { type: "text", value: first.value!.slice(0, open) + raw + last.value.slice(close), position: { start: first.position.start, end: last.position!.end } };
+    i = j - 1;
+  }
+  return out;
 }
 
 const isEmbed = (n: MdNode) => n.type === "wikiLink" && n.data?.hProperties?.dataEmbed !== undefined;
