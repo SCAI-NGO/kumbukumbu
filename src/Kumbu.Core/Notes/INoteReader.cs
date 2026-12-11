@@ -9,8 +9,9 @@ namespace Kumbu.Core.Notes;
 public sealed record Note(VaultPath Path, string Content);
 
 /// <summary>What <c>ls -l</c> shows of a note: its UTF-8 size and when its current version was written; null when the
-/// reader can't say. <paramref name="ReadOnly"/>: it is read-only for the caller (ADR 0147).</summary>
-public sealed record NoteStamp(VaultPath Path, long Size, DateTime? At, bool ReadOnly = false);
+/// reader can't say. <paramref name="ReadOnly"/>, <paramref name="NotForAi"/>: its marks as the caller sees them (ADR
+/// 0147, 0148).</summary>
+public sealed record NoteStamp(VaultPath Path, long Size, DateTime? At, ReadOnlySeen ReadOnly = default, ReadOnlySeen NotForAi = default);
 
 /// <summary>Where a note went with <c>mv</c>; kept for a while, so an old path can say so.</summary>
 /// <param name="Changeset">The writer's changeset the move belongs to; null for a restore, or a move recorded before
@@ -26,6 +27,23 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144).
 /// </summary>
 public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false);
+
+/// <summary>
+/// What <c>ls -l</c> shows of the caller's rights to a vault (ADR 0166). <paramref name="Owner"/>, <paramref name="Group"/>:
+/// the names of its owner and its group as the caller is shown them (sanitised and quoted). <paramref name="IsOwner"/>:
+/// the caller is the owner or acts for her, so the owner's triplet is hers. <paramref name="OwnerWrites"/>: the owner's
+/// triplet holds <c>w</c>: for the owner her own effective right, her key's included; for a member the owner's, without
+/// <c>w</c> under the owner's read-only mark or while the owner is gone. <paramref name="GroupLevel"/>: the group's
+/// triplet, null for <c>---</c>: for a member her effective level, down to <c>Read</c> under a mark that binds her; for
+/// the owner the highest level an active member has. <paramref name="Role"/>: the caller's role (<c>Owner</c> for the
+/// owner); <paramref name="Key"/>: her key's or connection's right where it cuts that role. <paramref name="Inactive"/>:
+/// <see cref="Refusals.OwnerInactive"/> or <see cref="Refusals.Closing"/>. <paramref name="ReadOnly"/>,
+/// <paramref name="NotForAi"/>: the vault's marks as the caller sees them. <paramref name="Person"/>: a mark of her own
+/// reads "by you"; to an agent, "by the user".
+/// </summary>
+public sealed record VaultRights(
+    string Owner, string Group, bool IsOwner, bool OwnerWrites, AccessLevel? GroupLevel, AccessLevel Role, AccessLevel? Key = null,
+    string? Inactive = null, ReadOnlySeen ReadOnly = default, ReadOnlySeen NotForAi = default, bool Person = true);
 
 /// <summary>Read-only access to the notes of the vault tree.</summary>
 public interface INoteReader
@@ -94,6 +112,9 @@ public interface INoteReader
     /// <summary>What the caller is to <paramref name="vault"/> (named as the store names it to her); null if the store
     /// doesn't say (an own vault nobody else reaches), or there is no such vault.</summary>
     Task<VaultInfo?> VaultInfoAsync(string vault, CancellationToken ct) => Task.FromResult<VaultInfo?>(null);
+
+    /// <summary>The caller's rights to <paramref name="vault"/> for <c>ls -l</c>; null if the reader can't say.</summary>
+    Task<VaultRights?> VaultRightsAsync(string vault, CancellationToken ct) => Task.FromResult<VaultRights?>(null);
 
     /// <summary>The caller's name for her vault marked as the vault Skills; null if she has none, or the store doesn't say.</summary>
     Task<string?> SkillsVaultAsync(CancellationToken ct) => Task.FromResult<string?>(null);

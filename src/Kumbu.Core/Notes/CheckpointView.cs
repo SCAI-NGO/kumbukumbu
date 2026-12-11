@@ -10,8 +10,12 @@ namespace Kumbu.Core.Notes;
 /// (<c>ls</c>, <c>cat</c>, <c>rg</c> …), as it does on the current state. An attachment appears as it was then, written
 /// by the checkpoint's maker at its time; its bytes come from <paramref name="blobs"/>, the vault's store.
 /// </summary>
-public sealed class CheckpointView(Checkpoint checkpoint, IReadOnlyList<Note> notes, IAttachmentStore? blobs = null) : INoteReader, IAttachmentStore
+public sealed class CheckpointView(Checkpoint checkpoint, IReadOnlyList<Note> notes, IAttachmentStore? blobs = null, VaultRights? rights = null) : INoteReader, IAttachmentStore
 {
+    /// <summary>The vault's rights with every <c>w</c> taken away: a checkpoint is restored, not edited (ADR 0166).</summary>
+    public Task<VaultRights?> VaultRightsAsync(string vault, CancellationToken ct) => Task.FromResult(
+        vault == checkpoint.Vault && rights is not null ? rights with { OwnerWrites = false, GroupLevel = rights.GroupLevel is null ? null : AccessLevel.Read } : null);
+
     private readonly Dictionary<VaultPath, string> _byPath = notes.ToDictionary(n => n.Path, n => n.Content);
 
     private readonly Dictionary<VaultPath, StoredAttachment> _attachments = checkpoint.Attachments.ToDictionary(

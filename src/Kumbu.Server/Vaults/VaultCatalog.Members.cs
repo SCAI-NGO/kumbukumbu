@@ -305,6 +305,14 @@ public sealed partial class VaultCatalog
         (int)await db.GetCollection<MembershipDocument>(Memberships.CollectionName)
             .CountDocumentsAsync(m => m.Vault == vaultId && m.Status == MembershipStatus.Active, cancellationToken: ct);
 
+    /// <summary>The highest level the vault's active memberships give (<see cref="LevelOf"/>); null for none.</summary>
+    internal async Task<Kumbu.Core.Notes.AccessLevel?> HighestMemberLevelAsync(string vaultId, CancellationToken ct)
+    {
+        var active = await db.GetCollection<MembershipDocument>(Memberships.CollectionName)
+            .Find(m => m.Vault == vaultId && m.Status == MembershipStatus.Active).ToListAsync(ct);
+        return active.Count == 0 ? null : active.Max(LevelOf);
+    }
+
     /// <summary>Whether <paramref name="memberId"/> holds an active membership of <paramref name="vaultId"/>.</summary>
     internal Task<bool> HasActiveMembershipAsync(string vaultId, string memberId, CancellationToken ct) =>
         db.GetCollection<MembershipDocument>(Memberships.CollectionName)

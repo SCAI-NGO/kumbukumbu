@@ -65,7 +65,7 @@ public sealed class ReadOnlyTests(KumbuAppFactory app)
 
         var (_, ls) = await alice.ShAsync("ls -l /Work", key);
         Assert.Contains("plan.md", ls, StringComparison.Ordinal);
-        Assert.Contains("(read-only)", ls.Split('\n').Single(l => l.Contains("plan.md", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.Contains("(read-only by the user)", ls.Split('\n').Single(l => l.Contains("plan.md", StringComparison.Ordinal)), StringComparison.Ordinal);
         var blocks = await alice.ShBlocksAsync("cat /Work/plan.md", key);
         Assert.Contains(blocks, b => b.Contains("read-only", StringComparison.Ordinal) && b.Contains("version", StringComparison.Ordinal));
 

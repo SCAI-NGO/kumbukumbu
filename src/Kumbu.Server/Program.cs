@@ -220,7 +220,10 @@ builder.Services.AddScoped(sp => sp.GetRequiredService<RequestCaller>().Credenti
 builder.Services.AddScoped(sp => new EncryptedNoteStore(
     sp.GetRequiredService<VaultCatalog>(), sp.GetRequiredService<ICredential>(), sp.GetService<SearchIndex>(), sp.GetService<ApiKeys>(),
     sp.GetService<PdfAnalysisRunner>(), sp.GetRequiredService<Publications>(), sp.GetRequiredService<StorageQuota>(),
-    sp.GetRequiredService<RequestCaller>().User?.Id));
+    sp.GetRequiredService<RequestCaller>().User?.Id)
+{
+    MineNotForAi = ct => NoteApi.MineNotForAiAsync(sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<NotForAiVaults>(), ct),
+});
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());
 builder.Services.AddScoped<INoteStore>(sp => sp.GetRequiredService<EncryptedNoteStore>());

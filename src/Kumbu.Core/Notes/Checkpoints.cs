@@ -177,7 +177,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
     public async Task<(CheckpointView? View, ShellResult? Error)> OpenAsync(string command, string vault, string name, CancellationToken ct)
     {
         if (await FindAsync(vault, name, ct) is not { } checkpoint) return (null, ShellResult.Error(Missing(command, vault, name)));
-        return (new CheckpointView(checkpoint, await store.ReadCheckpointAsync(checkpoint, ct), store as IAttachmentStore), null);
+        return (new CheckpointView(checkpoint, await store.ReadCheckpointAsync(checkpoint, ct), store as IAttachmentStore, await store.VaultRightsAsync(vault, ct)), null);
     }
 
     public static string Missing(string command, string vault, string name) =>
