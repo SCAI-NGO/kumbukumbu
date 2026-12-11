@@ -61,17 +61,18 @@ public class SkillsCommandTests
 
         Assert.False(result.IsError, result.Output);
         var lines = result.Output.Split('\n');
-        Assert.Equal(10, lines.Length);
-        Assert.StartsWith("answer-questions (system): ", lines[0]);
-        Assert.StartsWith("create-query (system): ", lines[1]);
-        Assert.StartsWith("create-skill (system): ", lines[2]);
-        Assert.StartsWith("ingest-attachments (system): ", lines[3]);
-        Assert.StartsWith("kumbu-binary-upload (system): ", lines[4]);
-        Assert.StartsWith("project-memory (system): ", lines[5]);
-        Assert.StartsWith("synthesize-knowledge (system): ", lines[6]);
-        Assert.StartsWith("write-data-science-query (system): ", lines[7]);
-        Assert.Equal("write-as-alice (/Skills/write-as-alice, last changed by claude): Writes posts in Alice's voice.", lines[8]);
-        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude): Drafts release notes.", lines[9]);
+        Assert.Equal(11, lines.Length);
+        Assert.StartsWith("agent-tasks (system): ", lines[0]);
+        Assert.StartsWith("answer-questions (system): ", lines[1]);
+        Assert.StartsWith("create-query (system): ", lines[2]);
+        Assert.StartsWith("create-skill (system): ", lines[3]);
+        Assert.StartsWith("ingest-attachments (system): ", lines[4]);
+        Assert.StartsWith("kumbu-binary-upload (system): ", lines[5]);
+        Assert.StartsWith("project-memory (system): ", lines[6]);
+        Assert.StartsWith("synthesize-knowledge (system): ", lines[7]);
+        Assert.StartsWith("write-data-science-query (system): ", lines[8]);
+        Assert.Equal("write-as-alice (/Skills/write-as-alice, last changed by claude): Writes posts in Alice's voice.", lines[9]);
+        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude): Drafts release notes.", lines[10]);
     }
 
     [Fact]
@@ -88,8 +89,8 @@ public class SkillsCommandTests
 
         var lines = (await Run("skills ls")).Output.Split('\n');
 
-        Assert.EndsWith("Drafts release notes. [update available: Skills screen]", lines[9]);
-        Assert.DoesNotContain("update available", lines[8]);
+        Assert.EndsWith("Drafts release notes. [update available: Skills screen]", lines[10]);
+        Assert.DoesNotContain("update available", lines[9]);
     }
 
     [Fact]
@@ -101,7 +102,7 @@ public class SkillsCommandTests
         var lines = (await Run("skills ls")).Output.Split('\n');
         var found = (await Run("skills find \"release notes\"")).Output;
 
-        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude, origin edited): Drafts release notes.", lines[9]);
+        Assert.Equal("release-notes (/Work/_skills/release-notes, last changed by claude, origin edited): Drafts release notes.", lines[10]);
         Assert.DoesNotContain("update available", string.Join('\n', lines));
         Assert.StartsWith("1. release-notes (/Work/_skills/release-notes, last changed by claude, origin edited): Drafts release notes.", found);
     }
@@ -318,7 +319,7 @@ public class SkillsCommandTests
         Assert.Equal("/Skills/write-as-alice: ok", (await Run("skills check /Skills/write-as-alice")).Output);
         var all = await Run("skills check");
         Assert.False(all.IsError, all.Output);
-        Assert.Equal("answer-questions: ok\ncreate-query: ok\ncreate-skill: ok\ningest-attachments: ok\nkumbu-binary-upload: ok\nproject-memory: ok\nsynthesize-knowledge: ok\nwrite-data-science-query: ok\n/Skills/write-as-alice: ok\n/Work/_skills/release-notes: ok", all.Output);
+        Assert.Equal("agent-tasks: ok\nanswer-questions: ok\ncreate-query: ok\ncreate-skill: ok\ningest-attachments: ok\nkumbu-binary-upload: ok\nproject-memory: ok\nsynthesize-knowledge: ok\nwrite-data-science-query: ok\n/Skills/write-as-alice: ok\n/Work/_skills/release-notes: ok", all.Output);
     }
 
     [Fact]

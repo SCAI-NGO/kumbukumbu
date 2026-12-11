@@ -44,7 +44,7 @@ public static class HandoffKeys
     }
 
     // YAML reads 2026-12-07 as a date and 12 as a number; both are text here.
-    private static string? Text(object? value) => value switch
+    internal static string? Text(object? value) => value switch
     {
         string s when !string.IsNullOrWhiteSpace(s) => s.Trim(),
         DateTime d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -65,10 +65,22 @@ public static class HandoffReader
         var lines = Lines.Split(note.Content);
         var byLine = Authorship.Of(note).ByLine();
         var vault = note.Path.Segments[0];
-        var requestedBy = await WriterAsync(vault, lines, byLine, HandoffKeys.Task, labels, ct);
-        if (requestedBy is { Own: true } && !await AllOwnAsync(vault, note, lines, byLine, labels, ct)) requestedBy = requestedBy with { Own = false };
+        var requestedBy = await SetterAsync(note, lines, byLine, HandoffKeys.Task, labels, ct);
         return new Handoff(note.Path, task, done, reply, requestedBy,
             done is null ? null : await WriterAsync(vault, lines, byLine, HandoffKeys.Done, labels, ct));
+    }
+
+    /// <summary>Who set the frontmatter key <paramref name="key"/> of the note: its lines' newest writer, the caller's own only
+    /// as <see cref="AllOwnAsync"/> has it (ADR 0157). Null without the key or a recorded writer.</summary>
+    internal static Task<HandoffWriter?> SetterAsync(StoredNote note, string key, IWriterLabels labels, CancellationToken ct) =>
+        SetterAsync(note, Lines.Split(note.Content), Authorship.Of(note).ByLine(), key, labels, ct);
+
+    private static async Task<HandoffWriter?> SetterAsync(
+        StoredNote note, IReadOnlyList<string> lines, IReadOnlyList<Authorship.Write?> byLine, string key, IWriterLabels labels, CancellationToken ct)
+    {
+        var vault = note.Path.Segments[0];
+        var writer = await WriterAsync(vault, lines, byLine, key, labels, ct);
+        return writer is { Own: true } && !await AllOwnAsync(vault, note, lines, byLine, key, labels, ct) ? writer with { Own = false } : writer;
     }
 
     /// <summary>
@@ -78,9 +90,9 @@ public static class HandoffReader
     /// other writer counts, not only the newest. A version that has aged out of the history is no longer asked.
     /// </summary>
     private static async Task<bool> AllOwnAsync(
-        string vault, StoredNote note, IReadOnlyList<string> lines, IReadOnlyList<Authorship.Write?> byLine, IWriterLabels labels, CancellationToken ct)
+        string vault, StoredNote note, IReadOnlyList<string> lines, IReadOnlyList<Authorship.Write?> byLine, string key, IWriterLabels labels, CancellationToken ct)
     {
-        if (KeyLines(lines, HandoffKeys.Task) is not var (start, end)) return false;
+        if (KeyLines(lines, key) is not var (start, end)) return false;
         for (var i = start; i < end; i++)
         {
             if (byLine[i] is not { } write || !await labels.IsOwnAsync(vault, write.Ref, ct)) return false;
@@ -90,7 +102,7 @@ public static class HandoffReader
         string? before = null;
         foreach (var state in note.History.Reverse())
         {
-            var task = TaskOf(state.Content);
+            var task = ValueOf(state.Content, key);
             if (task is not null && task != before && !await labels.IsOwnAsync(vault, state.Ref, ct)) return false;
             before = task;
         }
@@ -98,10 +110,10 @@ public static class HandoffReader
         return true;
     }
 
-    private static string? TaskOf(string content)
+    private static string? ValueOf(string content, string key)
     {
         var read = Frontmatter.Read(content);
-        return read.Problem is null ? HandoffKeys.Read(read.Values)?.Task : null;
+        return read.Problem is null ? HandoffKeys.Text(read.Values.GetValueOrDefault(key)) : null;
     }
 
     /// <summary>The hand-offs of <paramref name="vault"/> (null: every vault the caller reads), the open ones only unless

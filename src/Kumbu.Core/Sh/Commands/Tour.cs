@@ -82,7 +82,9 @@ public sealed class Tour : ICommand
         7. Working on knowledge
         The user hands notes to you with a task ("clean up this transcript"): `handoff ls` lists
         what waits, `handoff done <note> --reply` marks one done once you did it; in doubt, ask your
-        user as you work rather than guess.
+        user as you work rather than guess. A task the user wants to carry to another agent gets a
+        key: `agent-task create <note>` prints one such as FARA-SAKA (tell the user), and
+        `agent-task get FARA-SAKA` finds the note again → skills cat agent-tasks.
         Synthesis finds what notes know together but never say → skills cat synthesize-knowledge;
         it writes its hypotheses to a report note, each with its evidence and `source`. Questions
         left for you → skills cat answer-questions. Writing a query → skills cat create-query.
