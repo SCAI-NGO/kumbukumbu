@@ -85,8 +85,8 @@ public sealed class Html(INoteReader notes, WriterMarks? marks = null) : IComman
         }
 
         var path = Shown(options.Operands[0]);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        budget.CancelAfter(Budget);
+        using var timeout = new CancellationTokenSource(Budget);
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         IHtmlDocument document;
         try
         {
