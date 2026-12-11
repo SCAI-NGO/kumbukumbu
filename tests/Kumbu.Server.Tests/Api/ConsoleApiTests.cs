@@ -282,6 +282,20 @@ public sealed class ConsoleApiTests(KumbuAppFactory app)
     }
 
     [Theory]
+    [InlineData("agent-task create /Work/plan.md", "create")]
+    [InlineData("ls /Work | agent-task done FARA-SAKA", "done")]
+    public async Task The_console_refuses_creating_a_task_key_or_marking_one_done(string line, string verb)
+    {
+        var user = await WorkAsync();
+
+        var view = await ConsoleAsync(user, line);
+
+        Assert.True(IsError(view));
+        Assert.Equal($"agent-task {verb}: not in this console, which only reads", Text(view));
+        Assert.Equal("agent-task: no note you can read has the key FARA-SAKA", Text(await ConsoleAsync(user, "agent-task get FARA-SAKA")));
+    }
+
+    [Theory]
     [InlineData("query properties set status text /Work")]
     [InlineData("ls /Work | query properties set status text /Work")]
     public async Task The_console_refuses_setting_a_property_type(string line)

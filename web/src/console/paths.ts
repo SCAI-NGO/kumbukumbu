@@ -148,6 +148,8 @@ export const commandTable: Record<string, CommandEntry> = {
   },
   // HandoffCommand.cs: operand 0 is the subcommand; ls takes a vault, done a note. Without a vault, ls covers every vault.
   handoff: { values: ["--reply"], find: (o) => ({ paths: o.length > 1 ? [1] : [] }) },
+  // AgentTaskCommand.cs: operand 0 is the subcommand; create takes a note, get and done a key, which stays a key.
+  "agent-task": { values: [], find: (o) => ({ paths: o.length > 1 && o[0] === "create" ? [1] : [] }) },
   // Df.cs: without a vault, every vault of one's own; Du.cs: without a path, every vault, so the working directory goes in.
   df: { values: [], find: (o) => ({ paths: first(o) }) },
   du: { values: ["-d", "--max-depth"], find: (o) => ({ paths: first(o), missing: "cwd" }) },
