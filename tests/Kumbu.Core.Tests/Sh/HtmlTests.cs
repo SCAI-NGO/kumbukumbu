@@ -379,13 +379,13 @@ public class HtmlTests
     [Fact]
     public async Task Parsing_stops_at_the_time_budget()
     {
-        // The tree builder looks through every open element for each tag: quadratic in the depth.
-        _store.AddTextFile("/Work/deep.html", string.Concat(Enumerable.Repeat("<div>", 60_000)));
-        _sh.Register(new Html(_store) { Budget = TimeSpan.FromMilliseconds(100) });
+        // AngleSharp 1.11.1 builds deep trees in linear time, so the page is large and the budget tiny: unbounded, its
+        // parse takes about a second, a hundred times the budget even on a fast runner.
+        _store.AddTextFile("/Work/deep.html", string.Concat(Enumerable.Repeat("<b>", 200_000)));
+        _sh.Register(new Html(_store) { Budget = TimeSpan.FromMilliseconds(1) });
         var started = Stopwatch.GetTimestamp();
 
-        Assert.Equal(ShellResult.Error("html: /Work/deep.html took longer than 0.1 seconds to parse; Kumbu² reads it no further"), await Run("html /Work/deep.html div"));
-        // Unbounded, this takes about half a minute.
+        Assert.Equal(ShellResult.Error("html: /Work/deep.html took longer than 0.001 seconds to parse; Kumbu² reads it no further"), await Run("html /Work/deep.html div"));
         Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(10));
     }
 
