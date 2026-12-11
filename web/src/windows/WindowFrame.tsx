@@ -71,7 +71,7 @@ export default function WindowFrame({
         aria-labelledby={titleId}
         data-frame={light ? "light" : "robust"}
         data-sheet={desktop ? undefined : ""}
-        className={`flex flex-col overflow-hidden border-line bg-surface ${look.window} ${desktop ? `relative rounded-[14px] ${size[kind]}` : sheet}`}
+        className={`flex flex-col overflow-clip border-line bg-surface ${look.window} ${desktop ? `relative rounded-[14px] ${size[kind]}` : sheet}`}
       >
         <div className={`flex h-14 flex-none items-center gap-2 border-b border-line pl-4 ${look.bar}`}>
           <div className="flex min-w-0 flex-1 items-baseline gap-2">
@@ -88,7 +88,10 @@ export default function WindowFrame({
         </div>
         <div className="relative flex min-h-0 flex-1">
           {nav}
-          <div inert={navOpen} className={`min-h-0 min-w-0 flex-1 overflow-y-auto ${nav && !desktop ? "pl-10" : ""}`}>{children}</div>
+          {/* Relative, so that an input hidden as `sr-only` (absolute) is placed in the scrolled page: placed against the
+              window, focusing it (a theme chosen far down) scrolled the whole window and left its lower part empty. The
+              frame clips rather than hides for the same reason: nothing can scroll it. */}
+          <div inert={navOpen} className={`relative min-h-0 min-w-0 flex-1 overflow-y-auto ${nav && !desktop ? "pl-10" : ""}`}>{children}</div>
         </div>
       </div>
     </div>
