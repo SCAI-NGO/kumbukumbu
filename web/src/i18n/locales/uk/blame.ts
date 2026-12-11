@@ -11,6 +11,7 @@ export default {
   writers: "Автори",
   writersOf: "Автори «{{title}}»",
   device: "Пристрій Obsidian",
+  agent: "агент",
   legend: {
     firstBy_one: "{{n}} розділ від {{name}}",
     firstBy_few: "{{n}} розділи від {{name}}",

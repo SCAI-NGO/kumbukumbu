@@ -152,11 +152,8 @@ describe("renameFromHeading", () => {
     expect(queryClient.getQueryState(["tree", "Home"])?.error).toBeNull();
   });
 
-  it("an untitled note given a Done offline is named from its heading at its first Done online", async () => {
-    const queryClient = client();
-    offline();
-    await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
-    setOfflineWrites(null);
+  /** The server once back: the tree, the vault list, and the moves asked for. */
+  function online() {
     const moves: unknown[] = [];
     fakeApi({
       "GET /api/vaults/Home/tree": () => json(200, tree),
@@ -167,7 +164,39 @@ describe("renameFromHeading", () => {
         return json(200, { message: `Moved ${UNTITLED} to ${body.to}`, path: body.to, version: "v1" });
       },
     });
+    return moves;
+  }
+
+  it("an untitled note given a Done offline is named from its heading once its changes have uploaded, with no Done again", async () => {
+    const queryClient = client();
+    offline();
     await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
-    expect(moves).toEqual([{ from: UNTITLED, to: "/Home/Offline new.md", keepLinks: false, exact: true }]);
+    const moves = online();
+    setOfflineWrites(null);
+    await vi.waitFor(() => expect(moves).toEqual([{ from: UNTITLED, to: "/Home/Offline new.md", keepLinks: false, exact: true }]));
+    await vi.waitFor(() => expect(useEditor.getState().renaming).toEqual([]));
+    expect(useEditor.getState().renameProblem).toBeNull();
+  });
+
+  it("a Done online after that names it once, as any untitled note", async () => {
+    const queryClient = client();
+    offline();
+    await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
+    const moves = online();
+    setOfflineWrites(null);
+    await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
+    await vi.waitFor(() => expect(useEditor.getState().renaming).toEqual([]));
+    expect(moves).toHaveLength(1);
+  });
+
+  it("forgets a Done given offline when the renames are reset", async () => {
+    const queryClient = client();
+    offline();
+    await renameFromHeading(queryClient, UNTITLED, "# Offline new\n");
+    resetRenames();
+    const moves = online();
+    setOfflineWrites(null);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(moves).toEqual([]);
   });
 });

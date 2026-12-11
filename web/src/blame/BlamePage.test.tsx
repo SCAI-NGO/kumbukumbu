@@ -190,6 +190,30 @@ describe("Who wrote what", () => {
     expect(within(results).queryByRole("list", { name: "Writers of Results" })).not.toBeInTheDocument();
   });
 
+  it("marks an agent's writes as an agent's, in the legend, the gutter and the detail", async () => {
+    const byAgent: BlameView = {
+      ...protocol,
+      earlier: null,
+      writers: [...protocol.writers, { display: "Claude Code", kind: "agent" }],
+      sections: [
+        protocol.sections[0],
+        { start: 4, end: 5, title: "Top", writer: 2, others: false, counts: [{ writer: 2, display: "Claude Code", lines: 1, at: veyalt }] },
+        { start: 6, end: 13, title: "Results", writer: 0, others: true, counts: [{ writer: 0, display: "Brita", lines: 2, at: brita }, { writer: 2, display: "Claude Code (mv)", lines: 1, at: veyalt }] },
+      ],
+    };
+    api(() => json(200, byAgent));
+    renderApp("/blame/Work/protocol.md");
+    await page();
+    const legend = await screen.findByRole("list", { name: "Writers" });
+    expect(within(legend).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["2 sections by Brita", "1 by Claude Code · agent"]);
+    const [, top, results] = sections();
+    expect(gutter(top)).toHaveTextContent("Claude Code");
+    expect(gutter(top)).toHaveTextContent("agent");
+    await userEvent.click(gutter(results));
+    const rows = within(within(results).getByRole("list", { name: "Writers of Results" })).getAllByRole("listitem");
+    expect(rows[1]).toHaveTextContent(/^Claude Code \(mv\) · agent, 1 line, /);
+  });
+
   it("the lines before the record in the detail", async () => {
     api(() => json(200, protocol));
     renderApp("/blame/Work/protocol.md");

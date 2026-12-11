@@ -78,6 +78,8 @@ describe("a copy opened with the slot's key", () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(useOfflineCopy.getState().mirror).toBeNull();
     expect(useSession.getState().ended).toBe(true);
+    // Offline it is the copy that locked; whether the server's session ended isn't known.
+    expect(useSession.getState().notice).toBe("The notes kept on this device locked after a while without use.");
   });
 
   test("online, while the server vouches for the session, it stays open past the limit", async () => {

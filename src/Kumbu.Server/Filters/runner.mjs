@@ -2,8 +2,9 @@
 // The import filters' runner (import filters spec §7.1): one filter, one process. Deno starts it with no permission but
 // reading Pyodide's folder (the first argument), so neither Python nor this script can connect, write, read the
 // environment or start anything. The job comes on stdin as JSON ({ code, params, types, input }); the filter's output
-// goes to stdout. On a failure stdout stays empty, stderr holds one JSON line ({ type, line, message, traceback }) and
-// the exit code is 2. DenoFilterRunner (DenoFilterRunner.cs) holds the limits.
+// goes to stdout. On a failure stdout stays empty, stderr holds one JSON line ({ type, line, message, traceback, printed },
+// printed being the last 2,000 characters the filter printed before it) and the exit code is 2. DenoFilterRunner
+// (DenoFilterRunner.cs) holds the limits.
 const folder = Deno.args[0];
 const job = JSON.parse(await new Response(Deno.stdin.readable).text());
 
@@ -15,6 +16,10 @@ const run = pyodide.runPython(`
 import ast, datetime, inspect, io, json, sys, traceback
 
 READ = {"number": float, "date": datetime.date.fromisoformat, "datetime": datetime.datetime.fromisoformat}
+
+def printed(out):
+    text = out.getvalue()
+    return text if len(text) <= 2000 else "…" + text[-1999:]
 
 async def run(code, params_json, types_json, text):
     params = json.loads(params_json)
@@ -30,14 +35,14 @@ async def run(code, params_json, types_json, text):
             await ran
     except SystemExit as e:
         if e.code not in (None, 0):
-            return {"ok": False, "type": "SystemExit", "line": None, "message": str(e.code), "traceback": err.getvalue()}
+            return {"ok": False, "type": "SystemExit", "line": None, "message": str(e.code), "traceback": err.getvalue(), "printed": printed(out)}
     except BaseException as e:
         line = e.lineno if isinstance(e, SyntaxError) and e.filename == "<filter>" else None
         for frame, lineno in traceback.walk_tb(e.__traceback__):
             if frame.f_code.co_filename == "<filter>":
                 line = lineno
         return {"ok": False, "type": type(e).__name__, "line": line, "message": str(e),
-                "traceback": err.getvalue() + "".join(traceback.format_exception(e))}
+                "traceback": err.getvalue() + "".join(traceback.format_exception(e)), "printed": printed(out)}
     finally:
         sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
     return {"ok": True, "output": out.getvalue()}

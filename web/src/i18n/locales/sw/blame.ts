@@ -11,6 +11,7 @@ export default {
   writers: "Waandishi",
   writersOf: "Waandishi wa {{title}}",
   device: "Kifaa cha Obsidian",
+  agent: "wakala",
   legend: {
     firstBy_one: "Sehemu {{n}} ya {{name}}",
     firstBy_other: "Sehemu {{n}} za {{name}}",

@@ -11,6 +11,7 @@ export default {
   writers: "Schreibende",
   writersOf: "Schreibende von {{title}}",
   device: "Obsidian-Gerät",
+  agent: "Agent",
   legend: {
     firstBy_one: "{{n}} Abschnitt von {{name}}",
     firstBy_other: "{{n}} Abschnitte von {{name}}",

@@ -513,8 +513,8 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
     /// The connection's vaults and levels worked out again, its presence on vaults it can no longer edit cleared, and
     /// a socket left with no vault closed; false if it was closed. One that can't be worked out closes with
     /// <see cref="CheckFailed"/>: a failure never leaves a socket the vaults it held. Recomputations of one connection
-    /// may overlap (the check, and a notification of a revoke): the one started last wins, so one that read the
-    /// memberships before a revoke never gives the vault back after the revoke's own dropped it (collab design §13 M1).
+    /// may overlap (the check, and a notification of a revoke): the one started last wins, and none adds a vault, so one
+    /// that read the memberships before a revoke never gives the vault back after another dropped it (collab design §13 M1).
     /// </summary>
     private async Task<bool> RecomputeAsync(Connection connection, CancellationToken ct)
     {
@@ -846,6 +846,9 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
         /// <summary>
         /// The vaults recomputation <paramref name="generation"/> worked out, unless a later one applied already or the
         /// connection was closed; <paramref name="then"/> runs under the same gate, given the vaults held until then. A name renamed meanwhile is kept.
+        /// Only vaults still held are kept: a recomputation never adds one, so one that read before a revoke can't give
+        /// back a vault that another, started earlier but read later, dropped meanwhile; the revoke's own check then finds
+        /// the socket without the vault and makes no later generation that would win over it.
         /// Presence waiting for a vault no longer held goes with it (the send loop checks again).
         /// </summary>
         public bool TryApply(long generation, IReadOnlyDictionary<string, VaultState> vaults, Action<IReadOnlyDictionary<string, VaultState>> then)
@@ -855,11 +858,10 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
                 if (_ended || generation <= _applied) return false;
                 _applied = generation;
                 var now = _vaults;
-                _vaults = vaults.ToDictionary(
-                    v => v.Key,
-                    v => now.TryGetValue(v.Key, out var current) && current.Membership == v.Value.Membership ? v.Value with { Name = current.Name } : v.Value,
-                    StringComparer.Ordinal);
-                foreach (var key in _presence.Keys.Where(k => !vaults.ContainsKey(k.Vault))) _presence.TryRemove(key, out _);
+                _vaults = vaults
+                    .Where(v => now.TryGetValue(v.Key, out var current) && current.Membership == v.Value.Membership)
+                    .ToDictionary(v => v.Key, v => v.Value with { Name = now[v.Key].Name }, StringComparer.Ordinal);
+                foreach (var key in _presence.Keys.Where(k => !_vaults.ContainsKey(k.Vault))) _presence.TryRemove(key, out _);
                 then(now);
                 return true;
             }

@@ -94,6 +94,9 @@ public sealed class SyncHubReviewTests(KumbuAppFactory app) : IAsyncDisposable
         finally
         {
             Hub.AfterRecomputeRead = null;
+            // A failure above mustn't leave the held recomputation waiting: held in the socket's own upgrade, it would
+            // keep the host from stopping.
+            release.TrySetResult();
         }
 
         Assert.DoesNotContain(Hub.Held, h => h.Subject.User == bob.User.Id && h.VaultId == vaultId);
@@ -106,6 +109,67 @@ public sealed class SyncHubReviewTests(KumbuAppFactory app) : IAsyncDisposable
         {
             read.SetResult();
             await release.Task;
+        }
+    }
+
+    /// <summary>Of two checks, the one started first reads last: it reads the revoke and drops the vault before the
+    /// revoke's own check looks, which then finds no socket of Bob's with the vault and checks none. The check started
+    /// second read before the revoke; its later generation mustn't give the vault back.</summary>
+    [Fact]
+    public async Task A_check_that_read_before_the_revoke_never_gives_back_a_vault_an_earlier_check_dropped()
+    {
+        var (alice, bob, _, membership) = await SharedAsync();
+        var vaultId = await alice.VaultIdAsync();
+        using var bobs = await OpenAsync(Api, bob);
+        // His own presence line says the upgrade's recomputation is done, so the ones held below are the checks'.
+        await EditingAsync(bobs, "garten", "plan.md", on: true);
+        Assert.NotNull(await PresenceAsync(bobs, Wait));
+        var startedFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var readFirst = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var goOn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (before, after) = (1, 1);
+        Task? first = null;
+        // The first check is held before it reads, the second after; the first goes on once the revoke has committed.
+        Hub.BeforeRecompute = s => s.User == bob.User.Id && Interlocked.Exchange(ref before, 0) == 1 ? Hold(startedFirst, goOn.Task) : Task.CompletedTask;
+        Hub.AfterRecomputeRead = s => s.User == bob.User.Id && Interlocked.Exchange(ref after, 0) == 1 ? Hold(readFirst, release.Task) : Task.CompletedTask;
+        Hub.BeforeAccessChange = async () =>
+        {
+            goOn.TrySetResult();
+            await first!;
+        };
+        try
+        {
+            first = Hub.CheckAsync(TestContext.Current.CancellationToken);
+            await startedFirst.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
+            var second = Hub.CheckAsync(TestContext.Current.CancellationToken);
+            await readFirst.Task.WaitAsync(Wait, TestContext.Current.CancellationToken);
+            using (var revoked = await alice.SendAsync(HttpMethod.Post, $"/api/vaults/Gartenarbeit/memberships/{membership}/revoke"))
+            {
+                Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+            }
+
+            Assert.DoesNotContain(Hub.Held, h => h.Subject.User == bob.User.Id && h.VaultId == vaultId);
+            release.SetResult();
+            await second;
+        }
+        finally
+        {
+            Hub.BeforeRecompute = null;
+            Hub.AfterRecomputeRead = null;
+            Hub.BeforeAccessChange = null;
+            goOn.TrySetResult();
+            release.TrySetResult();
+        }
+
+        Assert.DoesNotContain(Hub.Held, h => h.Subject.User == bob.User.Id && h.VaultId == vaultId);
+        await alice.CreateAsync("plan.md", "x\n");
+        Assert.Equal(["""{"type":"mirror"}"""], await DrainAsync(bobs, TimeSpan.FromSeconds(1.5)));
+
+        static async Task Hold(TaskCompletionSource reached, Task until)
+        {
+            reached.TrySetResult();
+            await until;
         }
     }
 

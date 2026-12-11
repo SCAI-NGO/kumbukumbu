@@ -101,6 +101,24 @@ describe("MarkdownView", () => {
     }
   });
 
+  it("links a heading with Markdown marks in it, as Obsidian's completion writes it", () => {
+    show("See [[Roadmap#The **road**map]], [[Roadmap#An _easy_ way|the way]] and [[Roadmap#Use `kumbu` ~~now~~]].", [
+      link(1, "[[Roadmap#The **road**map]]", "note", "/Work/Roadmap.md"),
+      link(1, "[[Roadmap#An _easy_ way|the way]]", "note", "/Work/Roadmap.md"),
+      link(1, "[[Roadmap#Use `kumbu` ~~now~~]]", "note", "/Work/Roadmap.md"),
+    ]);
+    expect(screen.getByRole("link", { name: "Roadmap › The **road**map" })).toHaveAttribute("href", "/notes/Work/Roadmap.md");
+    expect(screen.getByRole("link", { name: "the way" })).toHaveAttribute("href", "/notes/Work/Roadmap.md");
+    expect(screen.getByRole("link", { name: "Roadmap › Use `kumbu` ~~now~~" })).toHaveAttribute("href", "/notes/Work/Roadmap.md");
+    expect(screen.queryByText(/\[\[/)).not.toBeInTheDocument();
+  });
+
+  it("leaves marks alone where no wiki link closes on their line", () => {
+    show("Open [[Roadmap#The **road**\nmap]] and [[an **open** one", []);
+    expect(screen.getAllByText("road")[0].tagName).toBe("STRONG");
+    expect(screen.getByText("open").tagName).toBe("STRONG");
+  });
+
   it("maps each link to the API's result by line and occurrence, not by its name", () => {
     // The same text on two lines can resolve differently (the API is the authority, e.g. after a move).
     show("[[x]] and [[x]]\n\n[[x]]", [

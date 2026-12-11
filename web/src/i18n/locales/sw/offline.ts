@@ -4,6 +4,7 @@ import type en from "../en/offline";
 
 export default {
   wiped: "Nakala ya nje ya mtandao kwenye kifaa hiki imeondolewa.",
+  lockedIdle: "Madokezo yaliyo kwenye kifaa hiki yalifungwa baada ya muda bila kutumika.",
   needsConnection: "Inahitaji muunganisho",
   pendingSignOut: "Kipindi chako kitaisha kwenye seva kifaa hiki kitakaporudi mtandaoni.",
   search: "Uko nje ya mtandao: utafutaji unapata maneno tu. Utafutaji wa kimaana utarudi utakapounganishwa tena.",

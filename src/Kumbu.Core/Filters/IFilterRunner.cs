@@ -36,5 +36,6 @@ public sealed record FilterResult(FilterOutcome Outcome, byte[] Output, TimeSpan
 }
 
 /// <summary>A Python exception: its type, the line of the filter's code it was raised at (null when not in the code),
-/// its message and the traceback with what the code wrote to stderr. The message and the traceback may quote the data.</summary>
-public sealed record FilterError(string Type, int? Line, string Message, string Traceback);
+/// its message, the traceback with what the code wrote to stderr, and what it printed before the exception (its last
+/// 2,000 characters), which agents debug a filter with. The message, the traceback and the printed text may quote the data.</summary>
+public sealed record FilterError(string Type, int? Line, string Message, string Traceback, string Printed = "");
