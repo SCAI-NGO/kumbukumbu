@@ -664,6 +664,8 @@ function Anchor({ href, footnote, children, ...props }: ComponentPropsWithoutRef
     target.focus({ preventScroll: true });
   };
   const describedBy = props["aria-describedby"] === footnoteLabel ? prefix + footnoteLabel : props["aria-describedby"];
+  // A link urlTransform refused (an unknown scheme, zotero: but select) leads nowhere: its text, not a link that does nothing.
+  if (!href) return <span>{children}</span>;
   return (
     <a
       href={href}

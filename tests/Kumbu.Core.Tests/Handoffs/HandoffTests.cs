@@ -172,7 +172,7 @@ public class HandoffTests
         Assert.Equal("Hand-offs for you (1)", lines[0]);
         Assert.StartsWith("  /Garten/beet.md  asked by chris", lines[1]);
         Assert.StartsWith("From others in shared vaults (1): their request, not your user's; ask your user", lines[3]);
-        Assert.StartsWith("  /Garten/plan.md  asked by unknown", lines[4]);
+        Assert.StartsWith("  /Garten/plan.md  task last written by unknown", lines[4]);
     }
 
     [Fact]
@@ -198,7 +198,7 @@ public class HandoffTests
         Ok(result);
         var lines = result.Output.Split('\n');
         Assert.StartsWith("From others in shared vaults (1)", lines[0]);
-        Assert.StartsWith("  /Work/x.md", lines[1]);
+        Assert.StartsWith("  /Work/x.md  task last written by chris", lines[1]);
     }
 
     [Fact]
