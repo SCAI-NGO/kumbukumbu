@@ -915,7 +915,7 @@ Later packages add their rows to `monitoring/grafana/dashboards/kumbu.json`, or 
 
 ## Development
 
-Any .NET 10 SDK works (`global.json` rolls forward from 10.0.100, so distribution builds in the 1xx band are fine).
+Any .NET 11 SDK works (`global.json` rolls forward from 11.0.100, so distribution builds in the 1xx band are fine).
 
 ```sh
 dotnet test                        # all tests; the Mongo tests need Docker or KUMBU_TEST_MONGO

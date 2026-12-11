@@ -13,8 +13,8 @@ namespace Kumbu.Core.Sh.Commands;
 /// Reads an HTML file (spec 2026-11-19, decisions 7 and 8): its outline, or the elements a CSS selector picks. AngleSharp's
 /// parser on its own, with no loader and no scripting engine: no <c>&lt;script&gt;</c> runs, and no source a page refers
 /// to (<c>&lt;img&gt;</c>, <c>&lt;link&gt;</c>, <c>&lt;iframe&gt;</c>, <c>&lt;object&gt;</c>) is fetched. Parsing, matching
-/// and printing stop at <see cref="Budget"/>: AngleSharp's tree builder is quadratic in a page's depth, and some
-/// selectors in a page's length (<see cref="CssSelection"/>).
+/// and printing stop at <see cref="Budget"/>: AngleSharp's tree builder was quadratic in a page's depth before 1.11.1,
+/// a page of 15 MB still takes seconds, and some selectors are quadratic in a page's length (<see cref="CssSelection"/>).
 /// </summary>
 /// <param name="marks">Marks a file another user wrote last, as cat does; none if null.</param>
 public sealed class Html(INoteReader notes, WriterMarks? marks = null) : ICommand
@@ -85,8 +85,8 @@ public sealed class Html(INoteReader notes, WriterMarks? marks = null) : IComman
         }
 
         var path = Shown(options.Operands[0]);
-        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        budget.CancelAfter(Budget);
+        using var timeout = new CancellationTokenSource(Budget);
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
         IHtmlDocument document;
         try
         {

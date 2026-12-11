@@ -210,9 +210,9 @@ public static class HistoryApi
     private static OpenApiResponse OneOf(OpenApiOperationTransformerContext context, string description, params string[] schemas) => new()
     {
         Description = description,
-        Content = new Dictionary<string, OpenApiMediaType>
+        Content = new Dictionary<string, IOpenApiMediaType>
         {
-            ["application/json"] = new() { Schema = new OpenApiSchema { OneOf = [.. schemas.Select(s => (IOpenApiSchema)new OpenApiSchemaReference(s, context.Document))] } },
+            ["application/json"] = new OpenApiMediaType { Schema = new OpenApiSchema { OneOf = [.. schemas.Select(s => (IOpenApiSchema)new OpenApiSchemaReference(s, context.Document))] } },
         },
     };
 
