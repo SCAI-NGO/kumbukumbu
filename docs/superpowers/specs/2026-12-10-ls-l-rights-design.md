@@ -1,7 +1,7 @@
 # `ls -l` shows rights as POSIX does
 
 - **Date:** 2026-12-10
-- **Decided by:** Chris (brief for 1.1.0, stream C); the group's name is still open, see §9
+- **Decided by:** Chris (brief for 1.1.0, stream C; the group's name on 2026-12-11, §9)
 - **ADR:** [0166](../../adr/0166-ls-l-shows-rights-as-a-posix-mode-with-owner-and-group.md)
 
 ## 1. Why
@@ -106,7 +106,7 @@ stored or compared by name. The group triplet's members are read through the sam
 "the members of this vault", the active memberships today), so 2.0.0, with groups of users in an organisation, swaps
 the source of the reference and of its members, not the `ls` code.
 
-The proposed name: **user private groups, as Linux has them** (§9). The group of a vault owned by a person is that
+The name: **user private groups, as Linux has them** (§9). The group of a vault owned by a person is that
 person's name, so in 1.1.0 the group column repeats the owner's.
 
 ## 6. Marks in words
@@ -192,9 +192,10 @@ Edge cases:
 - **`_archive/`**: an ordinary folder line, with `-a`.
 - **Damaged entries and locked vaults**: the lines they print today, after the listing.
 
-## 9. Open: what the group is called
+## 9. What the group is called
 
-Proposed, for Chris to decide: **user private groups, as Linux has them.** The group of a vault owned by a person is
+Decided by Chris, 2026-12-11: **user private groups, as Linux has them**, because 1.1.0 has only these and organisations
+come later. The group of a vault owned by a person is
 that person's name: in an unbound instance (1.1.0), and in 2.0.0 for private vaults under a team, enterprise or family.
 Only a vault an organisation itself owns would show the organisation's name.
 

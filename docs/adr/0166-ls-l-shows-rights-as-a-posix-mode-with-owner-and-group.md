@@ -1,7 +1,7 @@
 # 0166. `ls -l` shows rights as a POSIX mode, with owner and group
 
 - **Date:** 2026-12-10
-- **Status:** Proposed (the group's name, below, is open for Chris; the rest follows his brief)
+- **Status:** Accepted
 - **Decided by:** Chris
 - **Spec:** [`ls -l` shows rights as POSIX does](../superpowers/specs/2026-12-10-ls-l-rights-design.md)
 
@@ -21,8 +21,9 @@ right, without `w` under a mark that binds her); for the owner, the highest leve
 none. `x` only on vaults and folders. Read-only takes `w`; Not for AI only adds `+` and words. Plain `ls` is unchanged.
 
 No group is stored: one place (`VaultGroup`) derives a reference (kind and id) from the owner and reads its members;
-the name is made only when printed. **Proposed for the name:** user private groups, as Linux has them: the group of a
-vault a person owns is that person; only a vault an organisation owns would show the organisation.
+the name is made only when printed. **The name:** user private groups, as Linux has them: the group of a vault a person
+owns is that person (Chris, 2026-12-11: 1.1.0 has only user private groups, organisations come later); only a vault an
+organisation owns will show the organisation.
 
 ## Why
 
