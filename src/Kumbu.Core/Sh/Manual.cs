@@ -65,7 +65,7 @@ public static class Manual
         Pipes: cat /Work/plan.md | rg -n TODO, rg -l Hecate | head -5, ls /Work | wc -l.
         '|' is the only operator: no redirection, &&, ;, $() or globbing. Right of a pipe: head, tail, wc, sort, rg, csv.
         All paths are absolute (e.g. /Work/projects/plan.md); there is no working directory.
-        Quote paths with spaces: cat "/Work/Meeting Notes.md". Quote regexes with | ( ) or spaces.
+        Quote paths with spaces: cat "/Work/Meeting Notes.md"; a place as rg prints it ("/Work/Meeting Notes.md:12") or a note without .md is read as the note. Quote regexes with | ( ) or spaces.
         Sections: cat "/Work/plan.md#Architecture#Gates"; a unique heading works alone (#Gates); duplicates take [2]; a block by its id: cat "/Work/plan.md#^goal".
         Links: every form is read, [[wikilinks]] and Markdown links; follow one with 'links <path>'. Write new links as [text](/Folder/Note.md): the path inside the vault, without the vault's name (/Work/projects/plan.md is linked as [plan](/projects/plan.md)), %20 for spaces: unambiguous, survives moving the note it stands in, standard Markdown every tool reads.
         Output is limited to about 8000 tokens per call. A whole note longer than that prints its outline.

@@ -191,7 +191,8 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
             {
                 return (null, 0, await store.IsDamagedAsync(path, ct)
                     ? ShellResult.Error(Damage.Message(Tool, path))
-                    : ShellResult.Error($"replace: {path.Value}: No such file or directory"));
+                    : ShellResult.Error($"replace: {path.Value}: No such file or directory"
+                        + (await PastedPaths.NoteAsync(store, path.Value, ct) is { } meant ? $" (did you mean {meant}?)" : "")));
             }
         }
 

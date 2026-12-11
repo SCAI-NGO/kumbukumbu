@@ -32,6 +32,7 @@ public sealed class Shell
     private readonly IShellObserver? _observer;
     private readonly IAttachmentPixels? _pixels;
     private readonly ICallerZone _zone;
+    private readonly INoteStore _notes;
 
     public Shell(
         INoteStore notes, NoteWriter writer, NoteMover mover, Checkpoints? checkpoints = null, Search.ISearchIndex? search = null, IShellObserver? observer = null,
@@ -40,6 +41,7 @@ public sealed class Shell
         Curl.IFetcher? fetcher = null, Curl.IFetchLog? fetchLog = null, Filters.IFilterRunner? filters = null, IHistoryCursors? cursors = null)
     {
         _observer = observer;
+        _notes = notes;
         _pixels = pixels;
         _now = () => writer.Now;
         _zone = zone ?? ServerZone.Instance;
@@ -83,6 +85,12 @@ public sealed class Shell
     public bool HasCommand(string name) => _commands.ContainsKey(name);
 
     internal static readonly string[] Readers = ["ls", "cat", "outline", "rg", "links", "backlinks", "tags", "callouts", "board", "calendar", "tasks", "head", "tail", "wc", "sort"];
+
+    /// <summary>The commands that only read, which read a pasted path as the note it means (<see cref="PastedPaths"/>).</summary>
+    private static readonly HashSet<string> Lenient =
+    [
+        .. Readers, "graph", "semsearch", "similar", "csv", "html", "xml", "img", "pdf", "history", "blame", "diff",
+    ];
 
     /// <summary>The commands that only read notes (<see cref="Readers"/>): they run on a checkpoint as they do on the current state.</summary>
     private static ICommand[] ReadingCommands(INoteReader notes, Func<DateTime> now, ICallerZone zone, IAttachmentPixels? pixels, bool live = true, WriterMarks? marks = null) =>
@@ -142,6 +150,21 @@ public sealed class Shell
                 else if (command is CurlCommand curl) result = await curl.RunAsync(args, piped: stages.Count > 1, ct);
                 else if (command is FilterCommand filter) result = await filter.RunAsync(args, piped: stages.Count > 1, ct);
                 else result = await command.RunAsync(args, input, ct);
+
+                if (result.IsError && !args.Contains("--help") && !args.Any(a => a.StartsWith("--checkpoint", StringComparison.Ordinal))
+                    && await PastedPaths.ArgsAsync(_notes, args, ct) is { } repair)
+                {
+                    // A path pasted from the output ("note.md:3", a note without ".md") is read as the note it names; a
+                    // command that changes something, and a path with spaces that came apart, get the command that works.
+                    var suggestion = string.Join(' ', [name, .. repair.Args.Select(PastedPaths.Quote)]);
+                    if (repair.Joined) result = ShellResult.Error($"{name}: a path with spaces needs quotes: {suggestion}") with { Kind = ShellErrorKind.Invalid };
+                    else if (Lenient.Contains(name) && !(command is CalendarCommand && CalendarCommand.WriteVerb(args) is not null))
+                    {
+                        args = repair.Args;
+                        result = await command.RunAsync(args, input, ct);
+                    }
+                    else result = result with { Output = $"{result.Output} (did you mean: {suggestion})" };
+                }
             }
             finally
             {

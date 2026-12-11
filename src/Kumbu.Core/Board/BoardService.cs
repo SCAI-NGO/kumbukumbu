@@ -305,12 +305,20 @@ public sealed class BoardService(INoteStore store, NoteWriter writer, NoteMover 
     private static VaultPath? ResolveCard(Board board, string card)
     {
         card = card.Trim().Normalize(NormalizationForm.FormC);
-        if (card.StartsWith('/')) return VaultPath.TryParse(card, out var given) ? given : null;
+        var known = KnownCards(board);
+        if (card.StartsWith('/'))
+        {
+            if (!VaultPath.TryParse(card, out var given)) return null;
+            // A card's path as the shell prints a place in it ("card.md:3"), or without its ".md".
+            var place = card.LastIndexOf(".md:", StringComparison.Ordinal);
+            var meant = place > 0 && VaultPath.TryParse(card[..(place + 3)], out var placed) ? placed : VaultPath.TryParse(card + ".md", out var named) ? named : null;
+            return known.Contains(given) || meant is null || !known.Contains(meant) ? given : meant;
+        }
+
         if (card.Length == 0 || card.Contains('/')) return null;
 
         var folder = BoardPaths.Folder(board.Definition.Vault!);
         var exact = folder.Child(card + ".md");
-        var known = KnownCards(board);
         if (known.Contains(exact)) return exact;
         var alike = known.Where(p => string.Equals(TitleOf(p), card, StringComparison.OrdinalIgnoreCase)).ToList();
         return alike.Count == 1 ? alike[0] : exact;

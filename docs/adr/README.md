@@ -177,5 +177,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0164](0164-an-agents-checkpoint-holds-the-files-hidden-from-her.md) | An agent's checkpoint holds the files hidden from her | Accepted |
 | [0165](0165-the-server-runs-on-dotnet-11.md) | The server runs on .NET 11 | Accepted |
 | [0166](0166-ls-l-shows-rights-as-a-posix-mode-with-owner-and-group.md) | `ls -l` shows rights as a POSIX mode, with owner and group | Accepted |
+| [0167](0167-a-path-pasted-from-the-output-is-read-as-the-note-it-names.md) | A path pasted from the output is read as the note it names | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
