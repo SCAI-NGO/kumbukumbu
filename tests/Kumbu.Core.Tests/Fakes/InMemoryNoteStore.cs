@@ -132,8 +132,12 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         return Task.FromResult(_notes.TryGetValue(path, out var note) ? note.Content : null);
     }
 
+    /// <summary>How often the notes below a folder were listed by <see cref="ListNotesUnderAsync"/>.</summary>
+    public int Listings { get; private set; }
+
     public Task<IReadOnlyList<VaultPath>> ListNotesUnderAsync(VaultPath dir, CancellationToken ct)
     {
+        Listings++;
         IReadOnlyList<VaultPath> result = [.. _notes.Keys.Where(p => IsBelow(p, dir))];
         return Task.FromResult(result);
     }
