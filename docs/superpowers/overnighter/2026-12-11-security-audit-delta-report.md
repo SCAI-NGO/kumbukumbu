@@ -46,7 +46,7 @@ Of the 26 findings of 2026-12-10, the fixes of 23 read as closed and the one acc
 ## Test runs
 
 - `pnpm -C web test --run`: 446 files, 7,325 tests, all passed.
-- `dotnet test --solution Kumbu.slnx`: still running when this report was opened (unsharded, on a small machine); its numbers follow in this pull request. CI ran the same suite green on `3812a1c` and on `531acde`.
+- `dotnet test --solution Kumbu.slnx`: 9,915 tests: 9,803 passed, 109 skipped (no embedding model, tokenizer or Deno here), 3 failed. `Kumbu.Server.Tests` passed whole. The three failures are one timing test of `Kumbu.Core.Tests` (`LinkParserCostTests`, a 500 ms bound) that ran while the machine was loaded with the other runs; run alone three times afterwards, the class passed each time (14 of 14). Its code is not part of the changes reviewed. Run in a container with OpenSSL 3.5, which ML-KEM needs; CI ran the same suite green on `3812a1c` and on `531acde`.
 - `pnpm audit` at the root, `pnpm -C pdf audit --ignore-workspace` and `dotnet list package --vulnerable --include-transitive`: no known vulnerability.
 
 ## What was not reached
