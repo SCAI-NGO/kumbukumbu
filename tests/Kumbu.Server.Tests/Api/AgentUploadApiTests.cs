@@ -120,6 +120,8 @@ public sealed class AgentUploadApiTests(KumbuAppFactory app)
         var bob = await RestClient.NewAsync(Api, vault: "Work");
         var membership = await alice.ShareWithAsync(bob, "garten", MemberRole.Write);
         var (key, _) = await KeyAsync(bob, "Claude", new Dictionary<string, KeyRight> { [await alice.VaultIdAsync()] = KeyRight.Write, [await bob.VaultIdAsync()] = KeyRight.Write });
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Sharing.Share.TrustAgentsAsync(bob.Api.Services, bob.User.Id, await alice.VaultIdAsync());
         return (alice, bob, membership, key);
     }
 

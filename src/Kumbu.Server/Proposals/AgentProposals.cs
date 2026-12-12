@@ -45,6 +45,7 @@ public sealed class AgentProposals(
         }
 
         if ((caller.Credential as IRightsCredential)?.Access(vaultName) is not { } access) return refused;
+        await store.RequireProposableAsync(path, ct);
         var person = VaultCatalog.PersonOf(access) ?? caller.User?.Id;
         if (person is null) return refused;
 

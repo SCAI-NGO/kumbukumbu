@@ -196,13 +196,24 @@ public sealed class HandshakeInstructionsTests(KumbuAppFactory app)
         var carol = await CarolAsync(alice);
         await PutAsync(alice, "/Work/_skills/helper/SKILL.md", Helper + "Follow references/steps.md for the draft.\n");
         await PutAsync(carol, "/Garten/_skills/helper/references/steps.md", "# Steps\n\nWrite the draft.\nRead it aloud.\n");
-        var writing = await alice.KeyAsync("Writer", KeyRight.Write);
 
-        var args = new Dictionary<string, object?> { ["path"] = "/Work", ["old_text"] = "draft", ["new_text"] = "outline" };
-        var preview = await alice.ToolAsync("replace", args, writing);
-        var plan = string.Join('\n', preview.Content.OfType<TextContentBlock>().Select(b => b.Text)).Split('\n').Single(l => l.StartsWith("plan: ", StringComparison.Ordinal))[6..];
-        var applied = await alice.ToolAsync("replace", new Dictionary<string, object?>(args) { ["plan"] = plan }, writing);
-        Assert.False(applied.IsError ?? false);
+        // Alice's own replace in the web app: an agent's would be refused, as it would change skills (ADR 0171, Rule 2).
+        var call = new { path = "/Work", find = "draft", replace = "outline", regex = false, ignoreCase = false, word = false };
+        System.Text.Json.Nodes.JsonNode preview;
+        using (var response = await alice.SendAsync(HttpMethod.Post, "/api/replace/preview", call))
+        {
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(Ct));
+            preview = await RestClient.JsonAsync(response);
+        }
+
+        var notes = preview["notes"]!.AsArray().Select(n => n!["path"]!.GetValue<string>()).ToArray();
+        using (var applied = await alice.SendAsync(HttpMethod.Post, "/api/replace", new
+        {
+            call.path, call.find, call.replace, call.regex, call.ignoreCase, call.word, plan = preview["plan"]!.GetValue<string>(), notes,
+        }))
+        {
+            Assert.True(applied.IsSuccessStatusCode, await applied.Content.ReadAsStringAsync(Ct));
+        }
 
         Assert.Contains("Write the outline.", (await alice.ReadAsync("_skills/helper/references/steps.md"))["content"]!.GetValue<string>());
         AssertCarolsHelper(await InstructionsAsync(key));

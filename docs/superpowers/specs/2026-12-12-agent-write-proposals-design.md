@@ -70,6 +70,7 @@ The refusal and the proposal answer follow *the error is the way in* (design pri
 **States.** `open`, then `approved`, `rejected`, `withdrawn` (by the agent) or `expired`. On leaving `open` the sealed content is deleted at once; what is left (id, state, vault id, number of notes, times) stays seven more days, so the agent can see the outcome, then goes (a TTL index).
 - **Expiry: seven days after creation** (idea note). Expired proposals are deleted, not archived: private content must not lie around. Expiry is applied whenever proposals are read, and a TTL index on the same document removes any open proposal a day after it expired, should nothing read them.
 - **A re-keying of the vault deletes its proposals.** A re-key follows a member leaving: the audience the agent wrote for is gone, and the agent's own slot is revoked by the re-key anyway.
+- **A vault's deletion takes its proposals and every trust in it along; an account's deletion takes the person's proposals and her trust in every vault**, so nothing left names her.
 
 **Who sees it.** Only the user whose agent made it, in the web app, signed in. Not the vault's other members, not its owner (unless the owner's own agent made it). It is in no index: not in search (rg, semsearch), the calendar, the board, tags or the graph. (Idea note must-have 2.)
 

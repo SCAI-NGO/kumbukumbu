@@ -121,13 +121,18 @@ public sealed class RestClient
     /// <summary>The same session on another factory of the same database, e.g. one with other settings.</summary>
     public RestClient On(WebApplicationFactory<Program> api) => new(api, Username, Session, User, UserKey, Vault);
 
-    /// <summary>An API key of this user for its vault, with <paramref name="right"/>, and "May publish" there if <paramref name="mayPublish"/>.</summary>
+    /// <summary>
+    /// An API key of this user for its vault, with <paramref name="right"/>, and "May publish" there if <paramref name="mayPublish"/>.
+    /// The user trusts the vault's people as they are now (ADR 0171), so that its agent writes into a vault shared with them
+    /// as before: a test of agent proposals makes its keys itself.
+    /// </summary>
     public async Task<string> KeyAsync(string name, KeyRight right, ApiKeyKind kind = ApiKeyKind.Agent, bool mayPublish = false)
     {
         var vault = (await _api.Services.GetRequiredService<VaultCatalog>().OpenForUserAsync(User.Id, UserKey, Ct)).Single(v => v.Name == Vault);
         var (key, _) = await _api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             User, UserKey, DateTime.UtcNow, name, new Dictionary<string, KeyRight> { [vault.Id] = right }, Ct, kind: kind,
             publish: mayPublish ? new HashSet<string> { vault.Id } : null);
+        await Sharing.Share.TrustAgentsAsync(_api.Services, User.Id, vault.Id);
         return key;
     }
 

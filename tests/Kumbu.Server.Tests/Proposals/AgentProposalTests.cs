@@ -413,4 +413,21 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
     [InlineData("<a href=\"https:\\\\evil.example/x\">x</a>", "https://evil.example/x")]
     public void A_link_out_is_listed_however_it_is_spelt(string after, string link) =>
         Assert.Contains(link, ProposalApi.LinksOut(after, ""));
+
+    [Fact]
+    public async Task A_read_only_note_is_refused_and_not_proposed()
+    {
+        var (alice, _, _, key) = await SharedAsync();
+        var version = await alice.CreateAsync("plan.md", "# Plan\n");
+        using (var marked = await alice.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Team/plan.md", readOnly = true }))
+        {
+            Assert.True(marked.IsSuccessStatusCode, marked.StatusCode.ToString());
+        }
+
+        var result = await alice.ToolAsync("write", Args(("path", "/Team/plan.md"), ("content", "x\n"), ("version", version)), key);
+
+        Assert.True(result.IsError, Text(result));
+        Assert.Contains("read-only", Text(result), StringComparison.Ordinal);
+        Assert.Empty((await ProposalsAsync(alice))["proposals"]!.AsArray());
+    }
 }

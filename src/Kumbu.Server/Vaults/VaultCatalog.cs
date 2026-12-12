@@ -953,6 +953,8 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
                         await Kumbu.Server.Notes.HistoryCursors.DeleteOfVaultsInAsync(db, s, ids, token);
                         await Accounts.Watches.DeleteOfVaultsInAsync(db, s, ids, token);
                         await WriteActivity.DeleteOfVaultsInAsync(db, s, ids, token);
+                        await Proposals.Proposals.DeleteOfVaultsInAsync(db, s, ids, token);
+                        await DeleteAgentTrustOfVaultsInAsync(db, s, ids, token);
 
                         await Sharing.VaultEvents.DeleteAsync(db, s, ids, null, token);
                         // Their memberships, tombstones included (collab design §2.1): nothing is left to reach or name.

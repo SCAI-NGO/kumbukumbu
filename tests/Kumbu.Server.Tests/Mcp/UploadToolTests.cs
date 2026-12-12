@@ -154,14 +154,15 @@ public sealed class UploadToolTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task Names_a_file_a_skills_folder_refuses_once()
+    public async Task An_agents_file_in_a_skills_folder_waits_for_its_person()
     {
         var (vault, _, key, _) = await OwnVaultAsync();
         await using var client = await app.ConnectAsync(key);
 
         var result = await UploadAsync(client, $"/{vault}/_skills/x/tool.bin");
 
-        Assert.Equal($"upload: /{vault}/_skills/x/tool.bin: {Kumbu.Core.Attachments.AttachmentFormat.SkillFolderMessage}", Text(result));
+        // ADR 0171, Rule 2: an agent changes no skill without its person, before any check of what the file is.
+        Assert.StartsWith($"upload: {vault}/_skills is shared or holds skills", Text(result), StringComparison.Ordinal);
     }
 
     [Fact]

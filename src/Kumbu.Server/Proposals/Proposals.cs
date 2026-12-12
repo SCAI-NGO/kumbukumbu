@@ -264,4 +264,13 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
     /// the old key, and the agents' slots on the vault are revoked by the re-key anyway (ADR 0171).</summary>
     internal static Task DropForVaultAsync(IMongoDatabase db, IClientSessionHandle s, string vaultId, CancellationToken ct) =>
         db.GetCollection<ProposalDocument>(CollectionName).DeleteManyAsync(s, Builders<ProposalDocument>.Filter.Eq(d => d.Vault, vaultId), cancellationToken: ct);
+
+    /// <summary>For a vault's deletion, in its transaction: its proposals go with it.</summary>
+    internal static Task DeleteOfVaultsInAsync(IMongoDatabase db, IClientSessionHandle s, IReadOnlyCollection<string> vaultIds, CancellationToken ct) =>
+        db.GetCollection<ProposalDocument>(CollectionName).DeleteManyAsync(s, Builders<ProposalDocument>.Filter.In(d => d.Vault, vaultIds), cancellationToken: ct);
+
+    /// <summary>For an account's deletion, in its transaction: every proposal waiting for the person, or kept after her
+    /// decision, goes; nothing is left that names her (ADR 0171).</summary>
+    internal static Task DeleteOfUserInAsync(IMongoDatabase db, IClientSessionHandle s, string userId, CancellationToken ct) =>
+        db.GetCollection<ProposalDocument>(CollectionName).DeleteManyAsync(s, Builders<ProposalDocument>.Filter.Eq(d => d.User, userId), cancellationToken: ct);
 }

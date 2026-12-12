@@ -1637,6 +1637,8 @@ public sealed class AccountApiTests(KumbuAppFactory app)
         var vaultId = await Sharing.Share.VaultIdAsync(alice);
         var (key, _) = await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "Bobs-Agent", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Sharing.Share.TrustAgentsAsync(Api.Services, bob.User.Id, vaultId);
         // His writes: by his session and his agent, a note trashed and one moved.
         using (var r = await bob.SendAsync(HttpMethod.Put, "/api/notes/garten/kohl.md", new { content = "Kohl\n" })) Assert.Equal(HttpStatusCode.Created, r.StatusCode);
         using (var r = await bob.SendAsync(HttpMethod.Put, "/api/notes/garten/klee.md", new { content = "Klee\n" }, bearer: key)) Assert.Equal(HttpStatusCode.Created, r.StatusCode);

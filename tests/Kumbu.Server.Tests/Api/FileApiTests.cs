@@ -750,6 +750,8 @@ public sealed class FileApiTests(KumbuAppFactory app)
         var vaultId = await Kumbu.Server.Tests.Sharing.Share.VaultIdAsync(alice);
         var bobsKey = (await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "Bobs-Agent", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct)).Key;
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Kumbu.Server.Tests.Sharing.Share.TrustAgentsAsync(Api.Services, bob.User.Id, vaultId);
         string replaced;
         using (var r = await bob.SendContentAsync(HttpMethod.Put, $"/api/files/beete/beet.png?version={Uri.EscapeDataString(version)}", Bytes(Png(8, 8)), bobsKey))
         {

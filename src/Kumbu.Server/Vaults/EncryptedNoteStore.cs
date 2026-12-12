@@ -2085,6 +2085,22 @@ public sealed class EncryptedNoteStore(
     private bool Person => credential is UserCredential or ApiKeyCredential { Device: true };
 
     /// <summary>
+    /// An agent's proposal of a write of the note at <paramref name="path"/> is refused as the write itself would be by the
+    /// marks (ADR 0171): a note read-only for the caller (ADR 0147), or one hidden from it (ADR 0148). A proposal never
+    /// reaches the store's own check, so it asks here first.
+    /// </summary>
+    public async Task RequireProposableAsync(VaultPath path, CancellationToken ct)
+    {
+        if (await VaultAsync(path, ct) is not { } a) return;
+        var stored = a.ToVault(path);
+        if (!Person && HiddenIn(a, stored)) throw HiddenThere();
+        if (a.Vault.Notes.TryGetValue(stored, out var entry) && entry.Note.Protection?.SeenBy(MarkedAs(a)) is { Any: true } seen)
+        {
+            throw Protected(a, [(stored, seen)]);
+        }
+    }
+
+    /// <summary>
     /// The read-only marks (ADR 0147), the store's last check of every write: a batch that replaces, moves or removes a
     /// file read-only for the caller is refused as a whole, naming each such file, whatever route it came by. Only a
     /// move's link rewrites (<see cref="NoteBatch.LinkRewrites"/>) pass. A vault read-only for her never gets here: its

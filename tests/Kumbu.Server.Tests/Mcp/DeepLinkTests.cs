@@ -114,6 +114,8 @@ public sealed class DeepLinkTests(KumbuAppFactory app)
         var keys = app.Services.GetRequiredService<ApiKeys>();
         var user = (await users.TrySignInAsync(member.Username, "correct horse battery staple", Ct))!.Value.User;
         var (key, _) = await keys.CreateAsync(user, member.Key, DateTime.UtcNow, "member", new Dictionary<string, KeyRight> { [o.VaultId] = KeyRight.Write }, Ct);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Share.TrustAgentsAsync(app.Services, member.Id, o.VaultId);
         await using var client = await app.ConnectAsync(key);
 
         var result = await CallAsync(client, "write", new() { ["path"] = $"/{alias}/Plan.md", ["content"] = "Hi\n" });

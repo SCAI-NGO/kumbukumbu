@@ -53,6 +53,18 @@ public sealed partial class VaultCatalog
 
     private IMongoCollection<AgentTrustForbiddenDocument> AgentTrustForbidden => db.GetCollection<AgentTrustForbiddenDocument>(AgentTrustForbiddenCollection);
 
+    /// <summary>For a vault's deletion, in its transaction: every trust in it and its owner's "no" go with it.</summary>
+    internal static async Task DeleteAgentTrustOfVaultsInAsync(IMongoDatabase db, IClientSessionHandle s, IReadOnlyCollection<string> vaultIds, CancellationToken ct)
+    {
+        await db.GetCollection<AgentTrustDocument>(AgentTrustCollection).DeleteManyAsync(s, Builders<AgentTrustDocument>.Filter.In(d => d.Vault, vaultIds), cancellationToken: ct);
+        await db.GetCollection<AgentTrustForbiddenDocument>(AgentTrustForbiddenCollection)
+            .DeleteManyAsync(s, Builders<AgentTrustForbiddenDocument>.Filter.In(d => d.Vault, vaultIds), cancellationToken: ct);
+    }
+
+    /// <summary>For an account's deletion, in its transaction: her trust in every vault goes, so nothing names her.</summary>
+    internal static Task DeleteAgentTrustOfUserInAsync(IMongoDatabase db, IClientSessionHandle s, string userId, CancellationToken ct) =>
+        db.GetCollection<AgentTrustDocument>(AgentTrustCollection).DeleteManyAsync(s, Builders<AgentTrustDocument>.Filter.Eq(d => d.User, userId), cancellationToken: ct);
+
     /// <summary>The person a credential's access to a vault acts for: its owner, or the member of its membership.</summary>
     internal static string? PersonOf(VaultAccess access) => access.Membership is { } membership ? membership.Member : access.Vault.Owner;
 
