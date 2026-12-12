@@ -26,15 +26,29 @@ public sealed record AiKeyView(string Provider, string Last4);
 public sealed record AiView(
     IReadOnlyList<AiProviderView> Providers, IReadOnlyList<AiKeyView> Keys, IReadOnlyDictionary<string, LevelChoice> Levels,
     IReadOnlyDictionary<string, LevelChoice> Defaults, IReadOnlyDictionary<string, string> Remembered, IReadOnlyList<string> Targets,
-    IReadOnlyList<AiGlossaryRow> Glossary);
+    IReadOnlyList<AiGlossaryRow> Glossary, IReadOnlyList<string> RecentPrompts);
+
+/// <summary>A custom prompt as the bee menu and the prompt sheet list it: where it is, its name, text, mode and level, and
+/// why it can't run, if it can't.</summary>
+public sealed record AiPromptView(string Path, string Name, string Text, string Mode, string Level, string Version, string? Problem);
+
+/// <summary>A custom prompt to run: a saved one by its <c>path</c>, or an unsaved one by its <c>text</c>, <c>mode</c> and
+/// <c>level</c>, run once as it stands.</summary>
+public sealed record AiPromptRef(string? Path = null, string? Text = null, string? Mode = null);
 
 public sealed record AiGlossaryRow(string Term, string Note);
 
+/// <summary>A note a vault's glossary (<c>kind</c> <c>glossary</c>) or fixed translations (<c>translations</c>) come from:
+/// the terms or rows it gave, and why it gave none, if it didn't.</summary>
+public sealed record AiGlossarySourceView(string Path, string Kind, int Count, string? Problem);
+
 public sealed record SetAiKeyRequest(string Key);
 
-public sealed record SetAiSettingsRequest(Dictionary<string, LevelChoice>? Levels = null, List<AiGlossaryRow>? Glossary = null);
+/// <summary><c>forget</c>: actions whose remembered level goes, so they start from their default again (a prompt saved
+/// with a new level).</summary>
+public sealed record SetAiSettingsRequest(Dictionary<string, LevelChoice>? Levels = null, List<AiGlossaryRow>? Glossary = null, List<string>? Forget = null);
 
-public sealed record AiRunRequest(string Vault, string Path, string Version, string Action, string Level, string? Target = null);
+public sealed record AiRunRequest(string Vault, string Path, string Version, string Action, string Level, string? Target = null, AiPromptRef? Prompt = null);
 
 /// <summary>
 /// AI actions (AI actions spec, ADR 0178): a person runs an action on a note, the server sends the note's body to the
@@ -65,6 +79,8 @@ public static class AiApi
         ai.MapPut("/keys/{provider}", SetKeyAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 429, 502);
         ai.MapDelete("/keys/{provider}", RemoveKeyAsync).Errors(401, 403, 404);
         ai.MapPut("/settings", SetSettingsAsync).Errors(400, 401, 403, 404);
+        ai.MapGet("/prompts", PromptsAsync).Errors(401, 403, 404);
+        ai.MapGet("/glossary", GlossarySourcesAsync).Errors(400, 401, 403, 404);
         ai.MapPost("/run", RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 413, 429);
     }
 
@@ -88,7 +104,8 @@ public static class AiApi
             defaults,
             state.Remembered,
             state.Targets,
-            [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))]);
+            [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
+            state.RecentPrompts);
     }
 
     private static Dictionary<string, LevelChoice> Defaults(AiActionsOptions options) =>
@@ -160,6 +177,7 @@ public static class AiApi
         {
             if (body.Levels is { } l) { s.Levels.Clear(); foreach (var (k, v) in l) s.Levels[k] = v; }
             if (body.Glossary is { } g) { s.Glossary.Clear(); s.Glossary.AddRange(g.Select(t => new GlossaryTerm(t.Term.Trim(), t.Note?.Trim() ?? ""))); }
+            foreach (var action in body.Forget ?? []) s.Remembered.Remove(action);
         }, ct);
         return TypedResults.NoContent();
     }
@@ -173,7 +191,10 @@ public static class AiApi
         AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiRuns runs,
         IEnumerable<ILlmProvider> providers, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
-        var action = ActionPrompts.Find(body.Action ?? "") ?? throw ApiErrors.BadRequest("action is proofread, fair-copy, summary or translate.");
+        var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, ct) : null;
+        var action = custom is not null
+            ? new AiAction(custom.Value.Key, custom.Value.Prompt.Text, custom.Value.Prompt.Mode, custom.Value.Prompt.Level, 64_000)
+            : ActionPrompts.Find(body.Action ?? "") ?? throw ApiErrors.BadRequest("action is proofread, fair-copy, summary, translate or prompt.");
         if (!LevelNames.Contains(body.Level)) throw ApiErrors.BadRequest("level is quick, balanced or thorough.");
         var target = body.Target?.Trim();
         if (action.Id == "translate" && target is not { Length: >= 1 and <= 100 }) throw ApiErrors.BadRequest("target is 1 to 100 characters.");
@@ -198,14 +219,22 @@ public static class AiApi
         if (!state.Keys.TryGetValue(provider.Id, out var key)) throw new ApiException(StatusCodes.Status409Conflict, NoKeySentence);
 
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
-        var system = ActionPrompts.System(action, target, Glossary.Merge(glossary, state.Glossary, Glossary.MaxTerms), translations);
+        var merged = Glossary.Merge(glossary, state.Glossary, Glossary.MaxTerms);
+        var system = custom is not null ? ActionPrompts.Custom(action.Prompt, merged) : ActionPrompts.System(action, target, merged, translations);
 
         using var slot = runs.Enter(userId, options.Value.AiActions)
             ?? throw new ApiException(StatusCodes.Status429TooManyRequests, "Too many AI actions running at once; wait for one to finish.");
 
         await store.ChangeAsync(userId, caller.UserKey!, s =>
         {
-            s.Remembered[action.Id] = body.Level;
+            if (action.Id.Length > 0) s.Remembered[action.Id] = body.Level;
+            if (custom?.Path is { } promptPath)
+            {
+                s.RecentPrompts.Remove(promptPath);
+                s.RecentPrompts.Insert(0, promptPath);
+                if (s.RecentPrompts.Count > MaxTargets) s.RecentPrompts.RemoveRange(MaxTargets, s.RecentPrompts.Count - MaxTargets);
+            }
+
             if (target is null) return;
             s.Targets.RemoveAll(t => string.Equals(t, target, StringComparison.OrdinalIgnoreCase));
             s.Targets.Insert(0, target);
@@ -215,7 +244,7 @@ public static class AiApi
         http.Response.StatusCode = StatusCodes.Status200OK;
         http.Response.ContentType = "application/x-ndjson";
         http.Response.Headers.CacheControl = "no-store";
-        await WriteAsync(http, new { t = "start", level = body.Level, model = model.Name, effort = choice.Effort, mode = action.Mode.ToString().ToLowerInvariant() }, ct);
+        await WriteAsync(http, new { t = "start", level = body.Level, model = model.Name, effort = choice.Effort, mode = action.Mode.ToString().ToLowerInvariant(), name = custom?.Name }, ct);
 
         var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var watch = Stopwatch.StartNew();
@@ -240,7 +269,7 @@ public static class AiApi
         {
             log.LogInformation(
                 "AI action {Action} by user {UserId}: {Provider} {Model} {Effort}, {In} in, {Out} out, {Ms} ms, {Outcome}",
-                action.Id, userId, provider.Id, model.Id, choice.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,
+                custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, choice.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,
                 last?.Error ?? last?.Stop ?? "cancelled");
         }
     }
@@ -252,13 +281,72 @@ public static class AiApi
         await http.Response.Body.FlushAsync(ct);
     }
 
+    /// <summary>The saved prompts in <c>Prompts/</c> of the caller's own vaults (spec §6.2), the vault named first when it is
+    /// one of hers, then by vault and name.</summary>
+    private static async Task<Ok<List<AiPromptView>>> PromptsAsync(string? vault, EncryptedNoteStore notes, CancellationToken ct)
+    {
+        var list = new List<AiPromptView>();
+        foreach (var own in (await notes.UnlockedVaultsAsync(ct)).Where(v => v.IsOwner && v.Membership is null).OrderBy(v => v.Name != vault).ThenBy(v => v.Name, StringComparer.Ordinal))
+        {
+            var folder = VaultPath.Root.Child(own.Name).Child(PromptsFolder);
+            foreach (var n in (await notes.ReadNotesUnderAsync(folder, ct)).OrderBy(n => n.Path.Value, StringComparer.Ordinal))
+            {
+                var p = CustomPrompt.Parse(n.Content);
+                list.Add(new AiPromptView(n.Path.Value, n.Path.Segments[^1][..^3], p.Text, p.Mode.ToString().ToLowerInvariant(), p.Level, VersionToken.Of(n.Content), p.Problem));
+            }
+        }
+
+        return TypedResults.Ok(list);
+    }
+
+    public const string PromptsFolder = "Prompts";
+
+    /// <summary>The notes a vault's glossary and fixed translations come from, with how many terms or rows each gave and why
+    /// one gave none (the studio's Glossary tab, spec §7).</summary>
+    private static async Task<Ok<List<AiGlossarySourceView>>> GlossarySourcesAsync(string? vault, EncryptedNoteStore notes, CancellationToken ct)
+    {
+        if ((await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) is not { } access) throw ApiErrors.NotFound($"There is no vault '{vault}'.");
+        var sources = new List<AiGlossarySourceView>();
+        await GlossaryAsync(notes, access.Name, translations: true, ct, sources);
+        return TypedResults.Ok(sources.OrderBy(x => x.Path, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// The prompt a run names (spec §8): a saved one only from <c>Prompts/</c> of the caller's own vaults (no trust check for
+    /// others' prompts in 1.1.0), or an unsaved one as the editor holds it. Its key is the action id its level is remembered
+    /// under; an unsaved prompt has none.
+    /// </summary>
+    private static async Task<(string Key, CustomPrompt Prompt, string? Path, string Name)?> PromptAsync(AiPromptRef? reference, EncryptedNoteStore notes, CancellationToken ct)
+    {
+        if (reference is { Path: { } given })
+        {
+            var parts = given.TrimStart('/').Split('/', 2);
+            var path = ApiPaths.Parse(parts[0], parts.Length > 1 ? parts[1] : null, note: true);
+            var owned = (await notes.UnlockedVaultsAsync(ct)).Any(v => v.Name == path.Segments[0] && v.IsOwner && v.Membership is null);
+            if (!owned || path.Segments.Count < 3 || path.Segments[1] != PromptsFolder) throw ApiErrors.BadRequest("A saved prompt is a note in Prompts/ of one of your own vaults.");
+            var content = await notes.ReadAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
+            var saved = CustomPrompt.Parse(content);
+            if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
+            return ("prompt:" + path.Value, saved, path.Value, path.Segments[^1][..^3]);
+        }
+
+        if (reference is { Text: { } text })
+        {
+            var unsaved = CustomPrompt.Make(text.Trim(), reference.Mode ?? "new", "balanced");
+            if (unsaved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
+            return ("", unsaved, null, "Custom prompt");
+        }
+
+        throw ApiErrors.BadRequest("prompt names a saved prompt's path, or gives a prompt's text and mode.");
+    }
+
     /// <summary>
     /// The vault's glossary and fixed translations (spec §5.1): <c>Glossary.md</c> and <c>Translations.md</c> at its root,
     /// and every note with <c>glossary: true</c> or <c>translations: true</c> in its frontmatter. One that doesn't parse
     /// adds nothing.
     /// </summary>
     internal static async Task<(IReadOnlyList<GlossaryTerm> Terms, TranslationTable? Translations)> GlossaryAsync(
-        INoteReader notes, string vault, bool translations, CancellationToken ct)
+        INoteReader notes, string vault, bool translations, CancellationToken ct, List<AiGlossarySourceView>? sources = null)
     {
         var root = VaultPath.Root.Child(vault);
         var terms = new List<GlossaryTerm>();
@@ -273,12 +361,16 @@ public static class AiApi
             var flags = marked ? Frontmatter.Read(n.Content).Values : null;
             if ((atRoot && name.Equals("Glossary.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "glossary"))
             {
-                terms.AddRange(Glossary.ParseTerms(n.Content, out _));
+                var parsed = Glossary.ParseTerms(n.Content, out var problem);
+                terms.AddRange(parsed);
+                sources?.Add(new AiGlossarySourceView(n.Path.Value, "glossary", parsed.Count, problem));
             }
 
             if (translations && ((atRoot && name.Equals("Translations.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "translations")))
             {
-                table = table.Concat(Glossary.ParseTranslations(n.Content, out _));
+                var parsed = Glossary.ParseTranslations(n.Content, out var problem);
+                table = table.Concat(parsed);
+                sources?.Add(new AiGlossarySourceView(n.Path.Value, "translations", parsed.Rows.Count, problem));
             }
         }
 

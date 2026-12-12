@@ -190,7 +190,7 @@ function RemoveDialog({ provider, onClose }: { provider: AiProvider; onClose(): 
  * The three levels, a model and an effort each: the models of the providers with a key (all of them while there is
  * none), the efforts the model takes. A change is saved at once; Reset goes back to the server's defaults.
  */
-function LevelsSection({ info }: { info: AiInfo }) {
+export function LevelsSection({ info }: { info: AiInfo }) {
   const { t } = useTranslation();
   const id = useId();
   const save = useSaveAiSettings();

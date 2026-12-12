@@ -51,15 +51,29 @@ public static class ActionPrompts
 
     public static AiAction? Find(string id) => BuiltIn.FirstOrDefault(a => a.Id == id);
 
+    public const string LanguageLine = "Unless the instruction above asks for another language, answer in the same language as the note.";
+
+    /// <summary>A custom prompt's system text (spec §6.1): the prompt, the rule block, the language line, the glossary.</summary>
+    public static string Custom(string prompt, IReadOnlyList<GlossaryTerm> glossary)
+    {
+        var text = new StringBuilder(prompt.Trim());
+        text.Append("\n\n").Append(Rules).Append(' ').Append(LanguageLine);
+        AppendGlossary(text, glossary);
+        return text.ToString();
+    }
+
+    private static void AppendGlossary(StringBuilder text, IReadOnlyList<GlossaryTerm> glossary)
+    {
+        if (glossary.Count == 0) return;
+        text.Append("\n\nGlossary: these names and terms are spelled exactly like this. Where the note has a misheard or misspelled variant of one, use this spelling.");
+        foreach (var g in glossary) text.Append("\n- ").Append(g.Term).Append(g.Note.Length > 0 ? $" ({g.Note})" : "");
+    }
+
     public static string System(AiAction action, string? target, IReadOnlyList<GlossaryTerm> glossary, TranslationTable? translations)
     {
         var text = new StringBuilder(action.Prompt.Replace("{target}", target?.Trim() ?? ""));
         text.Append("\n\n").Append(Rules);
-        if (glossary.Count > 0)
-        {
-            text.Append("\n\nGlossary: these names and terms are spelled exactly like this. Where the note has a misheard or misspelled variant of one, use this spelling.");
-            foreach (var g in glossary) text.Append("\n- ").Append(g.Term).Append(g.Note.Length > 0 ? $" ({g.Note})" : "");
-        }
+        AppendGlossary(text, glossary);
 
         if (action.Id == "translate" && target is not null && translations is { Rows.Count: > 0 })
         {

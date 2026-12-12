@@ -73,3 +73,18 @@ Modes: `replace` (Proofread, Fair copy), `insert` (Summary), `new` (Translate). 
 `replace` = the note's own frontmatter + the result; `insert` = frontmatter + result + `\n\n---\n\n` + body; `new` = a
 note `<name> (<target>)` beside the original, numbered if taken, with `lang: <code>` in its frontmatter where the
 target is one of the UI languages, written with the run's start version as base for the first two.
+
+## Custom prompts (pull request 2)
+
+- `GET /api/ai` also gives `recentPrompts`: the paths of the saved prompts run last, most recent first (the menu shows 3).
+- `GET /api/ai/prompts?vault=Work`: the saved prompts of the caller's own vaults, `vault` first:
+  `[{ "path": "/Work/Prompts/Minutes.md", "name": "Minutes", "text": "…", "mode": "show", "level": "quick", "version": "…", "problem": null }]`.
+  A prompt with a `problem` is listed greyed out with it as tooltip.
+- `POST /api/ai/run` with `"action": "prompt"` and `"prompt": { "path": "/Work/Prompts/Minutes.md" }` runs a saved prompt (only
+  from `Prompts/` of one's own vaults), its level remembered under `prompt:<path>`; `"prompt": { "text": "…", "mode": "show" }`
+  runs an unsaved one once. The `start` frame then carries `name`, the prompt's name (Custom prompt for an unsaved one), for
+  a `new` note's suffix.
+- `PUT /api/ai/settings` takes `forget: ["prompt:/Work/Prompts/Minutes.md"]`: Save does that, so the saved level counts again.
+- Saving, copying and deleting prompts are ordinary note writes and moves to the trash through the note API.
+
+`GET /api/ai/glossary?vault=` lists the notes the vault's glossary and fixed translations come from, for the studio's Glossary tab: `[{path, kind, count, problem}]`, `kind` `glossary` or `translations`, `count` the terms or rows it gave, `problem` why it gave none. 404 for a vault the session doesn't open.

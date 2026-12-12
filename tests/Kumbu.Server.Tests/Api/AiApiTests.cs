@@ -134,6 +134,11 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Contains("- Ines Varga (coordinator)", call.System);
         var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
         Assert.Equal("thorough", info["remembered"]!["proofread"]!.GetValue<string>());
+        await WriteAsync(user, "Empty.md", "---\nglossary: true\n---\nNothing here.\n");
+        var sources = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/glossary?vault={user.Vault}"));
+        Assert.Equal(["/" + user.Vault + "/Empty.md", "/" + user.Vault + "/Glossary.md", "/" + user.Vault + "/Names.md"], sources.AsArray().Select(x => x!["path"]!.GetValue<string>()));
+        Assert.NotNull(sources[0]!["problem"]);
+        Assert.Equal(1, sources[1]!["count"]!.GetValue<int>());
     }
 
     [Fact]
@@ -213,5 +218,41 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
             .Find(u => u.Id == user.User.Id).Project(u => u.AiState).FirstAsync(ct);
         Assert.Null(AiStore.Open(user.User.Id, user.UserKey, stored, out _));
         Assert.Equal(Key, AiStore.Open(user.User.Id, newKey, stored, out _)!.Keys["anthropic"]);
+    }
+
+    [Fact]
+    public async Task Saved_prompts_from_own_vaults_are_listed_and_run_and_unsaved_ones_run_once()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        await WriteAsync(user, "Prompts/Minutes.md", "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nWrite formal minutes.\n");
+        await WriteAsync(user, "Prompts/Broken.md", "---\nmode: shout\n---\nx\n");
+        var version = await WriteAsync(user, "Meeting.md", "We met.");
+
+        var list = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/prompts?vault={user.Vault}"));
+        using var saved = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = user.Vault, path = "Meeting.md", version, action = "prompt", level = "quick", prompt = new { path = $"/{user.Vault}/Prompts/Minutes.md" },
+        });
+        var frames = await FramesAsync(saved);
+        using var unsaved = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = user.Vault, path = "Meeting.md", version, action = "prompt", level = "balanced", prompt = new { text = "Count the words.", mode = "show" },
+        });
+        await FramesAsync(unsaved);
+        using var outside = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = user.Vault, path = "Meeting.md", version, action = "prompt", level = "quick", prompt = new { path = $"/{user.Vault}/Meeting.md" },
+        });
+
+        Assert.Equal(["Broken", "Minutes"], list.AsArray().Select(p => p!["name"]!.GetValue<string>()));
+        Assert.NotNull(list[0]!["problem"]);
+        Assert.Equal(("show", "Minutes"), (frames[0]["mode"]!.GetValue<string>(), frames[0]["name"]!.GetValue<string>()));
+        Assert.StartsWith("Write formal minutes.", _provider.Calls[0].System);
+        Assert.StartsWith("Count the words.", _provider.Calls[1].System);
+        Assert.Equal(HttpStatusCode.BadRequest, outside.StatusCode);
+        var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+        Assert.Equal([$"/{user.Vault}/Prompts/Minutes.md"], info["recentPrompts"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Equal("quick", info["remembered"]![$"prompt:/{user.Vault}/Prompts/Minutes.md"]!.GetValue<string>());
     }
 }

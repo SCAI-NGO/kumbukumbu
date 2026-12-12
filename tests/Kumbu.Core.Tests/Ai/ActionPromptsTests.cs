@@ -74,3 +74,42 @@ public class ActionPromptsTests
         Assert.Equal(("", "Text"), ActionPrompts.Split("Text"));
     }
 }
+
+public class CustomPromptTests
+{
+    [Fact]
+    public void A_prompt_note_gives_its_text_mode_and_level()
+    {
+        var p = CustomPrompt.Parse("---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nList the open questions.\n");
+
+        Assert.Equal(("List the open questions.", AiMode.Show, "quick", (string?)null), (p.Text, p.Mode, p.Level, p.Problem));
+    }
+
+    [Fact]
+    public void Missing_keys_default_to_a_new_note_at_balanced()
+    {
+        var p = CustomPrompt.Parse("Turn this into minutes.");
+
+        Assert.Equal((AiMode.New, "balanced", (string?)null), (p.Mode, p.Level, p.Problem));
+    }
+
+    [Theory]
+    [InlineData("---\nmode: shout\n---\nx", "mode")]
+    [InlineData("---\nlevel: ludicrous\n---\nx", "level")]
+    [InlineData("---\nmode: new\n---\n", "empty")]
+    public void An_unknown_mode_or_level_or_no_text_is_a_problem(string content, string word)
+    {
+        Assert.Contains(word, CustomPrompt.Parse(content).Problem);
+    }
+
+    [Fact]
+    public void A_custom_prompt_gets_the_rules_the_glossary_and_the_language_line()
+    {
+        var system = ActionPrompts.Custom("Make minutes.", [new GlossaryTerm("Kumbu²", "")]);
+
+        Assert.StartsWith("Make minutes.", system);
+        Assert.Contains(ActionPrompts.Rules, system);
+        Assert.Contains("answer in the same language as the note", system);
+        Assert.Contains("- Kumbu²", system);
+    }
+}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// AI actions, block 1 (AI actions spec, API between server and web app): what the server offers, the person's keys and
-// settings, and a run's stream. The types are written here by hand: schema.d.ts is generated from a running server and
+// AI actions (AI actions spec, API between server and web app): what the server offers, the person's keys, settings and
+// custom prompts, and a run's stream. The types are written here by hand: schema.d.ts is generated from a running server and
 // is behind openapi-typescript's, so it isn't regenerated for these few endpoints.
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Client } from "openapi-fetch";
@@ -8,12 +8,15 @@ import { api, call, HttpError } from "../api/client";
 
 export type AiLevel = "quick" | "balanced" | "thorough";
 export type AiAction = "proofread" | "fair-copy" | "summary" | "translate";
-export type AiMode = "replace" | "insert" | "new";
+/** What a run is: a built-in action, or a custom prompt (spec §6). */
+export type AiRunAction = AiAction | "prompt";
+export type AiMode = "replace" | "insert" | "new" | "show";
 export type AiStop = "end_turn" | "max_tokens" | "refusal";
 export type AiErrorKind = "key" | "rate" | "too-long" | "unavailable";
 
 export const levels: readonly AiLevel[] = ["quick", "balanced", "thorough"];
 export const actions: readonly AiAction[] = ["proofread", "fair-copy", "summary", "translate"];
+export const modes: readonly AiMode[] = ["new", "replace", "insert", "show"];
 
 /** What Accept does with each action's result (spec §3). */
 export const modeOf = (action: AiAction): AiMode => (action === "summary" ? "insert" : action === "translate" ? "new" : "replace");
@@ -47,22 +50,52 @@ export interface AiInfo {
   keys: { provider: string; last4: string }[];
   levels: Levels;
   defaults: Levels;
-  remembered: Partial<Record<AiAction, AiLevel>>;
+  /** By action, a saved prompt's under `prompt:<path>`. */
+  remembered: Partial<Record<string, AiLevel>>;
   targets: string[];
   glossary: GlossaryRow[];
+  /** The paths of the saved prompts run last, most recent first. */
+  recentPrompts?: string[];
 }
+/** A saved prompt (spec §6.1): a note in `Prompts/` of one of the person's own vaults. */
+export interface AiPrompt {
+  path: string;
+  name: string;
+  text: string;
+  mode: AiMode;
+  level: AiLevel;
+  version: string;
+  /** Why it can't run (an unknown mode or level, say), or null. */
+  problem: string | null;
+}
+/** A note the vault's glossary or fixed translations come from (spec §5.1), with what it gave or why it gave none. */
+export interface GlossarySource {
+  path: string;
+  kind: "glossary" | "translations";
+  count: number;
+  problem: string | null;
+}
+/** The prompt a run names: a saved one by its path, or one as the editor holds it, run once unsaved. */
+export type PromptRef = { path: string } | { text: string; mode: AiMode };
 export interface RunBody {
   vault: string;
   path: string;
   version: string;
-  action: AiAction;
+  action: AiRunAction;
   level: AiLevel;
   target: string | null;
+  prompt?: PromptRef;
+}
+export interface AiSettingsBody {
+  levels?: Levels;
+  glossary?: GlossaryRow[];
+  /** Remembered levels to drop: a saved prompt's, so its saved level counts again. */
+  forget?: string[];
 }
 
 /** One line of a run's answer. */
 export type Frame =
-  | { t: "start"; level: AiLevel; model: string; effort: string; mode: AiMode }
+  | { t: "start"; level: AiLevel; model: string; effort: string; mode: AiMode; name?: string }
   | { t: "thinking" }
   | { t: "text"; d: string }
   | { t: "done"; stop: AiStop; in: number; out: number }
@@ -72,6 +105,7 @@ type Answer<T> = { headers: Record<string, unknown>; content: { "application/jso
 type NoContent = { headers: Record<string, unknown>; content?: never };
 type Refused = Answer<{ error: string }>;
 type NoParameters = { query?: never; header?: never; path?: never; cookie?: never };
+type VaultQuery = { query: { vault: string }; header?: never; path?: never; cookie?: never };
 type ProviderParameter = { query?: never; header?: never; path: { provider: string }; cookie?: never };
 type Responses<Ok> = { 200: Ok; 204: NoContent; default: Refused };
 type Operation<P, Body, Ok> = { parameters: P; requestBody: { content: { "application/json": Body } }; responses: Responses<Ok> };
@@ -84,7 +118,9 @@ interface AiPaths {
     put: Operation<ProviderParameter, { key: string }, NoContent>;
     delete: Bodiless<ProviderParameter, NoContent>;
   };
-  "/api/ai/settings": { parameters: NoParameters; put: Operation<NoParameters, { levels?: Levels; glossary?: GlossaryRow[] }, NoContent> };
+  "/api/ai/settings": { parameters: NoParameters; put: Operation<NoParameters, AiSettingsBody, NoContent> };
+  "/api/ai/prompts": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<AiPrompt[]>> };
+  "/api/ai/glossary": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<GlossarySource[]>> };
   "/api/ai/run": { parameters: NoParameters; post: Operation<NoParameters, RunBody, Answer<unknown>> };
 }
 
@@ -116,17 +152,45 @@ export const levelOf = (info: AiInfo, action: AiAction): AiLevel => info.remembe
 /** The model a level runs with, by its display name, if the server still lists it. */
 export const modelOf = (info: AiInfo, id: string): AiModel | undefined => info.providers.flatMap((p) => p.models).find((m) => m.id === id);
 
+/** The key a saved prompt's level is remembered under. */
+export const promptKey = (path: string) => `prompt:${path}`;
+
+/** The level a saved prompt runs with: the one last used, else its frontmatter's (spec §4). */
+export const promptLevelOf = (info: AiInfo, prompt: AiPrompt): AiLevel => info.remembered[promptKey(prompt.path)] ?? prompt.level;
+
 /**
- * What a run just started changes of the settings, as the server records it: the level becomes the action's, a
- * Translate target the most recent of at most 8.
+ * What a run just started changes of the settings, as the server records it: the level becomes the action's (a saved
+ * prompt's under its key, which also becomes the most recent prompt), a Translate target the most recent of at most 8.
+ * An unsaved prompt changes nothing.
  */
-export function remember(queryClient: QueryClient, action: AiAction, level: AiLevel, target: string | null) {
+export function remember(queryClient: QueryClient, action: AiRunAction, level: AiLevel, target: string | null, prompt: PromptRef | null = null) {
   queryClient.setQueryData<AiInfo | null>(["ai"], (info) => {
     if (!info) return info;
+    if (action === "prompt") {
+      if (!prompt || !("path" in prompt)) return info;
+      const recentPrompts = [prompt.path, ...(info.recentPrompts ?? []).filter((p) => p !== prompt.path)].slice(0, 8);
+      return { ...info, remembered: { ...info.remembered, [promptKey(prompt.path)]: level }, recentPrompts };
+    }
     const targets = target === null ? info.targets : [target, ...info.targets.filter((t) => t.toLowerCase() !== target.toLowerCase())].slice(0, 8);
     return { ...info, remembered: { ...info.remembered, [action]: level }, targets };
   });
 }
+
+/**
+ * The saved prompts of the person's own vaults, `vault` first (spec §6.2); asked only while `enabled`. Kept a minute:
+ * the prompt sheet's own writes refresh it.
+ */
+export const usePrompts = (vault: string, enabled = true) =>
+  useQuery({
+    queryKey: ["aiPrompts", vault],
+    queryFn: () => call(aiApi.GET("/api/ai/prompts", { params: { query: { vault } } })),
+    staleTime: 60_000,
+    enabled,
+  });
+
+/** The notes `vault`'s glossary and fixed translations come from, for the studio's Glossary tab. */
+export const useGlossarySources = (vault: string) =>
+  useQuery({ queryKey: ["aiGlossary", vault], queryFn: () => call(aiApi.GET("/api/ai/glossary", { params: { query: { vault } } })), staleTime: 60_000 });
 
 /** Saves a key for `provider`; the server checks it with the provider first and refuses one it won't take. */
 export function useSaveAiKey() {
@@ -145,20 +209,25 @@ export function useRemoveAiKey() {
   });
 }
 
-/** Saves the levels or the personal glossary, each replaced whole. */
+/** Saves the levels or the personal glossary, each replaced whole, or forgets remembered levels. */
 export function useSaveAiSettings() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { levels?: Levels; glossary?: GlossaryRow[] }) => call(aiApi.PUT("/api/ai/settings", { body })),
-    onSuccess: (_, body) => {
-      queryClient.setQueryData<AiInfo | null>(["ai"], (info) => info && { ...info, ...body });
+    mutationFn: (body: AiSettingsBody) => call(aiApi.PUT("/api/ai/settings", { body })),
+    onSuccess: (_, { forget, ...body }) => {
+      queryClient.setQueryData<AiInfo | null>(["ai"], (info) => {
+        if (!info) return info;
+        const remembered = { ...info.remembered };
+        for (const key of forget ?? []) delete remembered[key];
+        return { ...info, ...body, remembered };
+      });
       return queryClient.invalidateQueries({ queryKey: ["ai"] });
     },
   });
 }
 
 const levelSet = new Set<string>(levels);
-const modes = new Set(["replace", "insert", "new"]);
+const modeSet = new Set<string>(modes);
 const stops = new Set(["end_turn", "max_tokens", "refusal"]);
 const kinds = new Set(["key", "rate", "too-long", "unavailable"]);
 
@@ -175,8 +244,8 @@ function frameOf(line: string): Frame | null {
   const text = (v: unknown) => typeof v === "string";
   switch (f.t) {
     case "start":
-      return text(f.level) && levelSet.has(f.level as string) && text(f.model) && text(f.effort) && text(f.mode) && modes.has(f.mode as string)
-        ? { t: "start", level: f.level as AiLevel, model: f.model as string, effort: f.effort as string, mode: f.mode as AiMode }
+      return text(f.level) && levelSet.has(f.level as string) && text(f.model) && text(f.effort) && text(f.mode) && modeSet.has(f.mode as string)
+        ? { t: "start", level: f.level as AiLevel, model: f.model as string, effort: f.effort as string, mode: f.mode as AiMode, ...(text(f.name) ? { name: f.name as string } : {}) }
         : null;
     case "thinking":
       return { t: "thinking" };
