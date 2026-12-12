@@ -78,6 +78,11 @@ export default {
     exportTitle: "Hamisha nje {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Kalenda na kazi",
+      files: "Faili",
+      account: "Mimi na mipangilio",
+    },
     trashAsks: "Hamishia kwenye tupio…",
     showFolder: "Onyesha folda {{name}}",
     hideFolder: "Ficha folda {{name}}",

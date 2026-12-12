@@ -114,6 +114,10 @@ describe("the badge", () => {
     expect(await treeButton()).not.toHaveAccessibleDescription(/on/);
     expect(within(await treeButton()).queryByText("3 on, some overdue")).not.toBeInTheDocument();
     await userEvent.click(await treeButton());
+    // While their sections are closed, their headers carry the counts: the total, and the vault's share.
+    expect(within(drawer()).getByRole("button", { name: /^Me & settings/ })).toHaveTextContent("3 on, some overdue");
+    expect(within(drawer()).getByRole("button", { name: /^Calendar & tasks/ })).toHaveTextContent("2 on, some overdue");
+    await userEvent.click(within(drawer()).getByRole("button", { name: /^Me & settings/ }));
 
     const account = within(drawer()).getByRole("navigation", { name: "Account" });
     const links = within(account).getAllByRole("link");
@@ -122,6 +126,7 @@ describe("the badge", () => {
     expect(within(links[0]).getByText("3 on, some overdue")).toBeInTheDocument();
 
     // The Calendar entry above the tree carries the vault's share, as its description: its name stays what it does.
+    await userEvent.click(within(drawer()).getByRole("button", { name: /^Calendar & tasks/ }));
     expect(within(drawer()).getByRole("button", { name: "Calendar" })).toHaveAccessibleDescription("2 on, some overdue");
 
     await userEvent.click(within(drawer()).getByRole("button", { name: "Switch vault: Work" }));
@@ -135,6 +140,7 @@ describe("the badge", () => {
     renderApp("/notes/Work/inbox.md");
     await waitFor(() => expect(asked(fetch)).toBeGreaterThan(0));
     await userEvent.click(await treeButton());
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Me & settings" }));
     expect(within(drawer()).getByRole("link", { name: "What's on" })).toBeInTheDocument();
     expect(screen.queryByText(/^\d+ on/)).not.toBeInTheDocument();
     expect(await treeButton()).not.toHaveAccessibleDescription(/on/);

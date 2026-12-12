@@ -281,6 +281,7 @@ describe("the toolbar", () => {
     await openDrawer({ root: withBoard });
     expect(within(toolbar()).queryByRole("button", { name: "Calendar" })).not.toBeInTheDocument();
     expect(within(toolbar()).queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Calendar & tasks" }));
     expect(within(drawer()).getByRole("button", { name: "Calendar" })).toBeInTheDocument();
     expect(within(drawer()).getByRole("button", { name: "Board" })).toBeInTheDocument();
   });

@@ -600,7 +600,9 @@ describe("the board from the vault menu", () => {
     await openVaultMenu();
     expect(screen.queryByRole("menuitem", { name: "Create board" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(within(screen.getByRole("dialog", { name: "File tree" })).getByRole("button", { name: "Board" }));
+    const drawer = screen.getByRole("dialog", { name: "File tree" });
+    await userEvent.click(within(drawer).getByRole("button", { name: "Calendar & tasks" }));
+    await userEvent.click(within(drawer).getByRole("button", { name: "Board" }));
 
     expect(await screen.findByRole("list", { name: "Backlog" })).toBeInTheDocument();
   });

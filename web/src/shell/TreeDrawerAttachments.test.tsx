@@ -97,6 +97,7 @@ describe("attachments in the tree", () => {
     expect(screen.queryByRole("menuitem", { name: "Calendar" })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     // Every vault has a calendar: no folder to look for first.
+    await userEvent.click(within(drawer()).getByRole("button", { name: "Calendar & tasks" }));
     await userEvent.click(within(drawer()).getByRole("button", { name: "Calendar" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/calendar/Work"));
   });

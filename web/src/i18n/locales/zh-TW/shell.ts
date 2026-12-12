@@ -78,6 +78,11 @@ export default {
     exportTitle: "要匯出 {{vault}} 嗎？",
   },
   treeDrawer: {
+    sections: {
+      views: "行事曆與待辦事項",
+      files: "檔案",
+      account: "我與設定",
+    },
     trashAsks: "移到垃圾桶…",
     showFolder: "展開資料夾 {{name}}",
     hideFolder: "收合資料夾 {{name}}",

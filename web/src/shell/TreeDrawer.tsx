@@ -514,7 +514,7 @@ function ViewEntry({ icon: Icon, label, current, offline, disabled = false, badg
   );
 }
 
-function AccountRow() {
+function AccountRow({ fold }: { fold?: { open: boolean; onToggle(): void } }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   // The drawer's state outlives the page: left open, it would be open again on the way back to the notes.
@@ -578,8 +578,14 @@ function AccountRow() {
   // Domain decides where a function lives, frequency only how it is reached (ADR 0048): What's on is a shortcut
   // to its tab in Me, not a home of its own; Recent changes under it, as both span every vault (UX package spec §7);
   // a divider, then Me and Settings; what is used least sits in the row at the bottom, without a heading.
-  return (
-    <nav aria-label={t("shell.account.label")} className="flex flex-col">
+  const pill = requests > 0 && (
+    <span className="inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-full border border-line bg-surface-2 px-1.5 text-xs font-semibold tabular-nums text-text">
+      <span aria-hidden>{requests > 99 ? "99+" : requests}</span>
+      <span className="sr-only">{t("shell.account.accessRequests", { count: requests, n: requests.toLocaleString(formatLocale()) })}</span>
+    </span>
+  );
+  const links = (
+    <>
       <Link to="/me/whats-on" {...reach} className={link}>
         <CalendarClock size={16} aria-hidden className="text-muted" />
         <span className="flex-1">{t("shell.account.whatsOn")}</span>
@@ -600,14 +606,30 @@ function AccountRow() {
       >
         <Settings size={16} aria-hidden className="text-muted" />
         <span className="flex-1">{t("shell.account.settings")}</span>
-        {requests > 0 && (
-          <span className="inline-flex h-5 min-w-5 flex-none items-center justify-center rounded-full border border-line bg-surface-2 px-1.5 text-xs font-semibold tabular-nums text-text">
-            <span aria-hidden>{requests > 99 ? "99+" : requests}</span>
-            <span className="sr-only">{t("shell.account.accessRequests", { count: requests, n: requests.toLocaleString(formatLocale()) })}</span>
-          </span>
-        )}
+        {pill}
       </Link>
-      <div role="group" aria-label={t("shell.account.group")} className="mt-1 flex items-center border-t border-line pt-1">
+    </>
+  );
+  // In the drawer, all but the bottom row is a section of its own, which shows the counts it holds while it is closed.
+  return (
+    <nav aria-label={t("shell.account.label")} className="flex flex-1 flex-col">
+      {fold ? (
+        <Fold
+          label={t("shell.treeDrawer.sections.account")}
+          {...fold}
+          aside={
+            <>
+              <Badge count={badge.count} overdue={badge.overdue} />
+              {pill}
+            </>
+          }
+        >
+          <div className="flex flex-col px-3 pb-1">{links}</div>
+        </Fold>
+      ) : (
+        links
+      )}
+      <div role="group" aria-label={t("shell.account.group")} className={`flex items-center border-t border-line pt-1 ${fold ? "mt-auto px-3" : "mt-1"}`}>
         {/* The keyboard's shortcuts for now; a manual later. It needs no connection. */}
         <Link to="/shortcuts" onClick={close} title={t("shell.account.shortcutsTitle", { keys: labelOf("shortcuts") })} className={link}>
           <CircleHelp size={16} aria-hidden className="text-muted" />
@@ -645,6 +667,32 @@ function AccountRow() {
         />
       )}
     </nav>
+  );
+}
+
+/**
+ * One of the drawer's sections, which take turns (mobile sidebar accordion): its header, and below it what it holds
+ * while it is open. Hidden rather than gone when closed, so the tree keeps its place and its reveal.
+ */
+function Fold({ label, open, onToggle, grow = false, aside, children }: { label: string; open: boolean; onToggle(): void; grow?: boolean; aside?: ReactNode; children: ReactNode }) {
+  const id = useId();
+  return (
+    <div className={`flex flex-col border-t border-line ${open && grow ? "min-h-0 flex-1" : "flex-none"}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={onToggle}
+        className="flex min-h-11 flex-none items-center gap-2 px-3 text-left text-[0.8125rem] font-semibold text-text hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      >
+        <ChevronRight size={16} aria-hidden className={`flex-none text-muted transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`} />
+        <span className="flex-1">{label}</span>
+        {!open && aside}
+      </button>
+      <div id={id} hidden={!open} className={grow ? "flex min-h-0 flex-1 flex-col" : ""}>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -730,6 +778,9 @@ export default function TreeDrawer(props: {
   // The tree's search and order (spec §3): the rows of what the search finds, in the order chosen. While it finds,
   // every folder on the way is open; one closed by hand stays closed until the words or the flag change.
   const [search, setSearch] = useState<TreeSearch | null>(null);
+  // In the drawer one section is open at a time, Files whenever it opens (mobile sidebar accordion); docked, all are.
+  const [fold, setFold] = useState<"views" | "files" | "account" | null>("files");
+  const foldOf = (section: "views" | "files" | "account") => ({ open: fold === section, onToggle: () => setFold(fold === section ? null : section) });
   const [order, setOrder] = useTreeOrder(activeVault);
   // Find by name looks in one vault: another one, or this one hidden, starts it closed.
   useEffect(() => setSearch(null), [activeVault]);
@@ -913,6 +964,114 @@ export default function TreeDrawer(props: {
     else if (row.version) onDelete({ kind: "attachment", path: row.path, version: row.version });
   };
 
+  // Calendar, Tasks and the board: atop the tree when docked, a section of their own in the drawer.
+  const views = tree.data && activeVault && !notKept && !finding && (
+    <div className={`flex flex-col ${docked ? "mb-1 border-b border-line pb-1" : "px-2 pb-1"}`}>
+      <ViewEntry
+        icon={CalendarDays}
+        label={t("commands.vault.calendar")}
+        current={calendarShown}
+        offline={offline}
+        badge={share}
+        onOpen={() => openView(calendarUrl(activeVault))}
+      />
+      {/* The vault's tasks: Me › Tasks with this vault chosen (tasks design §6). */}
+      <ViewEntry
+        icon={SquareCheck}
+        label={t("tasks.page.title")}
+        current={false}
+        offline={offline}
+        onOpen={() => openView(`/me/tasks?vault=${encodeURIComponent(activeVault)}`)}
+      />
+      {hasBoard ? (
+        <ViewEntry icon={SquareKanban} label={t("commands.vault.board")} current={boardShown} offline={offline} onOpen={() => openView(boardUrl(activeVault))} />
+      ) : (
+        atLeast(level, "maintain") && (
+          <ViewEntry
+            icon={Plus}
+            label={t("board.page.create")}
+            current={false}
+            offline={offline}
+            disabled={createBoard.isPending}
+            onOpen={() =>
+              createBoard.mutate({ kind: "create" }, { onSuccess: () => openView(boardUrl(activeVault)), onError: (error) => copied.say(errorText(error)) })
+            }
+          />
+        )
+      )}
+    </div>
+  );
+  // The tree itself: the drawer's Files.
+  const list = (
+    <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none]">
+      {tree.isError && <p className="px-2.5 text-sm text-muted">{errorText(tree.error)}</p>}
+      {otherPath && (
+        <span id={otherPaneId} hidden>
+          {t("shell.treeDrawer.otherPane")}
+        </span>
+      )}
+      {docked && views}
+      {ownRoot && !notKept && (
+        <ul>
+          {grouped.length > 0 && (
+            <li className="flex items-center">
+              <SpecialFoldersButton count={grouped.length} open={specialOpen} onToggle={foldSpecial} />
+            </li>
+          )}
+          {[...(grouped.length && specialOpen ? rows({ ...ownRoot, folders: grouped, notes: [] }, expanded, 1) : []), ...rows(ownRoot, expanded)].map((row) => (
+            <li
+              key={row.kind === "folder" ? row.folder.path : row.path}
+              className="flex items-center"
+              style={{ paddingLeft: row.depth * 18 }}
+              onKeyDown={row.kind === "note" ? (e) => fileKeys(e, row) : undefined}
+            >
+              {row.kind === "folder" ? (
+                <>
+                  <FolderButton
+                    folder={row.folder}
+                    count={row.count}
+                    open={row.open}
+                    selected={row.folder.path === selectedFolder}
+                    unpublishable={!!marks?.includes(row.folder.path)}
+                    special={special.has(row.folder.path)}
+                    onToggle={() => toggle(row.folder.path)}
+                  />
+                  <FolderMenu folder={row.folder} {...folderActions} />
+                </>
+              ) : (
+                <>
+                  <NoteButton
+                    path={row.path}
+                    fileKind={row.fileKind}
+                    flag={row.flag}
+                    current={row.path === currentPath && !viewShown}
+                    other={row.path === otherPath}
+                    query={isBaseFile(row.path) || queryPaths.has(row.path)}
+                    unpublishable={!!marks?.includes(row.path)}
+                    locked={!!(row.readOnlyMine || row.readOnlyOwner)}
+                    hidden={!!(row.notForAiMine || row.notForAiOwner)}
+                    onOpen={() => openEntry(row.path, row.fileKind)}
+                  />
+                  <FileMenu row={row} names={names} vault={active} level={level} publishing={publishingActions} copy={copied.copy} say={copied.say} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />
+                </>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {tree.data && !notKept && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
+        <p className="px-2.5 py-2 text-sm text-muted">{t(atLeast(level, "write") ? "shell.treeDrawer.emptyWrite" : "shell.treeDrawer.empty")}</p>
+      )}
+      {!!tree.data?.damaged && !notKept && (
+        <p className="px-2.5 py-2 text-sm text-muted">
+          {t("shell.treeDrawer.damaged", { count: tree.data.damaged, n: tree.data.damaged.toLocaleString(formatLocale()) })}
+        </p>
+      )}
+      {tree.data?.archive && activeVault && !notKept && !found && (
+        <ArchiveEntry files={Number(tree.data.archive.files)} bytes={Number(tree.data.archive.bytes)} onOpen={() => onVaultSheet({ kind: "archive", vault: activeVault })} />
+      )}
+    </div>
+  );
   const style = { "--sidebar-width": `${sidebar.width}px` } as CSSProperties;
   const className = `relative flex h-full flex-col border-r border-line bg-surface ${resizing ? "select-none" : ""}`;
   // `data-autofocus` is for the drawer, a dialog that takes the focus in; the docked sidebar is a landmark beside the note.
@@ -945,126 +1104,51 @@ export default function TreeDrawer(props: {
           writes={atLeast(level, "write")}
           onNewNote={() => onNewNote(placeFor(tree.data.root.path))}
           onNewFolder={() => onNewFolder(placeFor(tree.data.root.path))}
-          onReveal={currentPath && vaultOf(currentPath) === activeVault ? () => reveal(currentPath) : null}
+          onReveal={
+            currentPath && vaultOf(currentPath) === activeVault
+              ? () => {
+                  setFold("files");
+                  reveal(currentPath);
+                }
+              : null
+          }
           onCollapse={() => useEditor.getState().collapseFolders()}
           onHistory={openHistory}
           menu={[...(paste && atLeast(level, "write") ? [pasteItem(paste, tree.data.root.path)] : []), ...vaultMenu.items]}
           flags={flagsInUse}
           search={search}
-          onSearch={setSearch}
+          onSearch={(next) => {
+            if (next) setFold("files");
+            setSearch(next);
+          }}
           order={order}
           onOrder={setOrder}
           nothing={nothing}
         />
       )}
 
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-2 py-1 [scrollbar-width:none]">
-        {tree.isError && <p className="px-2.5 text-sm text-muted">{errorText(tree.error)}</p>}
-        {otherPath && (
-          <span id={otherPaneId} hidden>
-            {t("shell.treeDrawer.otherPane")}
-          </span>
-        )}
-        {tree.data && activeVault && !notKept && !finding && (
-          <div className="mb-1 flex flex-col border-b border-line pb-1">
-            <ViewEntry
-              icon={CalendarDays}
-              label={t("commands.vault.calendar")}
-              current={calendarShown}
-              offline={offline}
-              badge={share}
-              onOpen={() => openView(calendarUrl(activeVault))}
-            />
-            {/* The vault's tasks: Me › Tasks with this vault chosen (tasks design §6). */}
-            <ViewEntry
-              icon={SquareCheck}
-              label={t("tasks.page.title")}
-              current={false}
-              offline={offline}
-              onOpen={() => openView(`/me/tasks?vault=${encodeURIComponent(activeVault)}`)}
-            />
-            {hasBoard ? (
-              <ViewEntry icon={SquareKanban} label={t("commands.vault.board")} current={boardShown} offline={offline} onOpen={() => openView(boardUrl(activeVault))} />
-            ) : (
-              atLeast(level, "maintain") && (
-                <ViewEntry
-                  icon={Plus}
-                  label={t("board.page.create")}
-                  current={false}
-                  offline={offline}
-                  disabled={createBoard.isPending}
-                  onOpen={() =>
-                    createBoard.mutate({ kind: "create" }, { onSuccess: () => openView(boardUrl(activeVault)), onError: (error) => copied.say(errorText(error)) })
-                  }
-                />
-              )
-            )}
-          </div>
-        )}
-        {ownRoot && !notKept && (
-          <ul>
-            {grouped.length > 0 && (
-              <li className="flex items-center">
-                <SpecialFoldersButton count={grouped.length} open={specialOpen} onToggle={foldSpecial} />
-              </li>
-            )}
-            {[...(grouped.length && specialOpen ? rows({ ...ownRoot, folders: grouped, notes: [] }, expanded, 1) : []), ...rows(ownRoot, expanded)].map((row) => (
-              <li
-                key={row.kind === "folder" ? row.folder.path : row.path}
-                className="flex items-center"
-                style={{ paddingLeft: row.depth * 18 }}
-                onKeyDown={row.kind === "note" ? (e) => fileKeys(e, row) : undefined}
-              >
-                {row.kind === "folder" ? (
-                  <>
-                    <FolderButton
-                      folder={row.folder}
-                      count={row.count}
-                      open={row.open}
-                      selected={row.folder.path === selectedFolder}
-                      unpublishable={!!marks?.includes(row.folder.path)}
-                      special={special.has(row.folder.path)}
-                      onToggle={() => toggle(row.folder.path)}
-                    />
-                    <FolderMenu folder={row.folder} {...folderActions} />
-                  </>
-                ) : (
-                  <>
-                    <NoteButton
-                      path={row.path}
-                      fileKind={row.fileKind}
-                      flag={row.flag}
-                      current={row.path === currentPath && !viewShown}
-                      other={row.path === otherPath}
-                      query={isBaseFile(row.path) || queryPaths.has(row.path)}
-                      unpublishable={!!marks?.includes(row.path)}
-                      locked={!!(row.readOnlyMine || row.readOnlyOwner)}
-                      hidden={!!(row.notForAiMine || row.notForAiOwner)}
-                      onOpen={() => openEntry(row.path, row.fileKind)}
-                    />
-                    <FileMenu row={row} names={names} vault={active} level={level} publishing={publishingActions} copy={copied.copy} say={copied.say} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {tree.data && !notKept && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
-          <p className="px-2.5 py-2 text-sm text-muted">{t(atLeast(level, "write") ? "shell.treeDrawer.emptyWrite" : "shell.treeDrawer.empty")}</p>
-        )}
-        {!!tree.data?.damaged && !notKept && (
-          <p className="px-2.5 py-2 text-sm text-muted">
-            {t("shell.treeDrawer.damaged", { count: tree.data.damaged, n: tree.data.damaged.toLocaleString(formatLocale()) })}
-          </p>
-        )}
-        {tree.data?.archive && activeVault && !notKept && !found && (
-          <ArchiveEntry files={Number(tree.data.archive.files)} bytes={Number(tree.data.archive.bytes)} onOpen={() => onVaultSheet({ kind: "archive", vault: activeVault })} />
-        )}
-      </div>
-
-      <div className="flex flex-none flex-col gap-2.5 border-t border-line px-3 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
-        <AccountRow />
-      </div>
+      {!docked && views && (
+        <Fold label={t("shell.treeDrawer.sections.views")} {...foldOf("views")} aside={share && <Badge count={share.count} overdue={share.overdue} />}>
+          {views}
+        </Fold>
+      )}
+      {docked ? (
+        list
+      ) : (
+        <Fold label={t("shell.treeDrawer.sections.files")} grow {...foldOf("files")}>
+          {list}
+        </Fold>
+      )}
+      {docked ? (
+        <div className="flex flex-none flex-col gap-2.5 border-t border-line px-3 pt-3 pb-[max(20px,env(safe-area-inset-bottom))]">
+          <AccountRow />
+        </div>
+      ) : (
+        // With Files closed, the bottom row still keeps to the bottom.
+        <div className={`flex flex-col pb-[max(20px,env(safe-area-inset-bottom))] ${fold === "files" ? "flex-none" : "min-h-0 flex-1"}`}>
+          <AccountRow fold={foldOf("account")} />
+        </div>
+      )}
       {revealed && <DiscreetFrame />}
       {/* Last in the tab order: the tree and its controls come first. */}
       <ResizeHandle pane={sidebar} edge="right" label={t("shell.treeDrawer.resize")} onDragging={setResizing} />
