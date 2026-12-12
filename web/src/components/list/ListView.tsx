@@ -314,6 +314,7 @@ function TableRow<T extends DataItem>({ item, columns, onOpen }: { item: T; colu
         <span className="flex items-center justify-end gap-1">
           {item.badge}
           {item.status && !columns.some((c) => c.key === "status") && <StatusPill {...item.status} />}
+          {item.control}
           {item.primaryAction && !removing && <PrimaryButton action={item.primaryAction} />}
           {removing ? <ConfirmRemoval item={item} onCancel={() => setRemoving(false)} /> : <RowTools item={item} removeRef={removeRef} onRemove={() => setRemoving(true)} />}
         </span>
