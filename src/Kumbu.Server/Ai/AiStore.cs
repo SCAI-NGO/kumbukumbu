@@ -24,6 +24,9 @@ public sealed record AiState(
     List<string> Targets,
     List<GlossaryTerm> Glossary)
 {
+    /// <summary>The saved custom prompts run last, most recent first, by path (<c>/Work/Prompts/Minutes.md</c>).</summary>
+    public List<string> RecentPrompts { get; init; } = [];
+
     public static AiState Empty() => new([], [], [], [], []);
 }
 
