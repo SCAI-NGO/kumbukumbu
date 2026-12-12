@@ -10,6 +10,7 @@ using Kumbu.Core.Sh;
 using Kumbu.Core.Skills;
 using Kumbu.Core.Tags;
 using Kumbu.Server;
+using Kumbu.Server.Wikipedia;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Attachments;
@@ -80,7 +81,7 @@ builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<IMongoClient>().GetDatabase(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Mongo.Database));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VaultCatalog>();
-builder.Services.AddSingleton<Kumbu.Server.Wikipedia.MountPolicy>();
+builder.Services.AddSingleton<MountPolicy>();
 builder.Services.AddSingleton<Memberships>();
 builder.Services.AddSingleton<Plans.Store>();
 // Each account's own: a plan token is no good to any other account.

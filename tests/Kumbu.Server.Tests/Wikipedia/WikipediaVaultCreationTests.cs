@@ -50,13 +50,13 @@ public sealed class WikipediaVaultCreationTests(KumbuAppFactory app) : IAsyncDis
     public async Task Refuses_a_second_wikipedia_vault()
     {
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
-        using var first = await CreateAsync(user, "Wikipedia", "wikipedia");
+        using var first = await CreateAsync(user, "Encyclopaedia", "wikipedia");
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
 
         using var second = await CreateAsync(user, "More", "wikipedia");
 
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
-        Assert.Contains("Wikipedia", (await RestClient.JsonAsync(second))["error"]!.GetValue<string>());
+        Assert.Contains("Encyclopaedia", (await RestClient.JsonAsync(second))["error"]!.GetValue<string>());
     }
 
     [Theory]

@@ -550,6 +550,7 @@ public static class NoteApi
         {
             if (!VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
             if (!await mounts.AllowedAsync(caller.User!.Id, kind, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow Wikipedia vaults.");
+            // Read, then create: two concurrent creates could both pass, and the cost is only a second Wikipedia vault for that person.
             var existing = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.IsOwner && a.Vault.Kind == kind);
             if (existing is not null) throw new ApiException(StatusCodes.Status409Conflict, $"You have a Wikipedia vault already: {existing.Name}.");
         }

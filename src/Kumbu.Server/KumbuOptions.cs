@@ -331,7 +331,6 @@ public sealed class DeletionsOptions
     public string? Path { get; set; }
 }
 
-/// <summary>What the deletion receipt's reply to a privacy request is signed with.</summary>
 /// <summary>Which mount vaults people may make (the mount vaults design, §9); an admin can set it per person.</summary>
 public sealed class MountsOptions
 {
@@ -339,6 +338,7 @@ public sealed class MountsOptions
     public bool Wikipedia { get; set; } = true;
 }
 
+/// <summary>What the deletion receipt's reply to a privacy request is signed with.</summary>
 public sealed class PrivacyOptions
 {
     /// <summary>Optional: the deployer's privacy contact (<c>KUMBU_PRIVACY_CONTACT</c>), e.g. <c>privacy@example.org</c>;
