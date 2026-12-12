@@ -184,6 +184,161 @@ describe("inlineSvg", () => {
     expect(inlineSvg(`<svg ${NS}>${"<rect/>".repeat(MAX_ELEMENTS * 2)}</svg>`, "plot.svg")).toBeNull();
   });
 
+  /** A marker of `shapes` elements and one shape `marked` draws it on: a file of about `shapes` elements, whatever it draws. */
+  const withMarker = (shapes: number, marked: string, extra = "") =>
+    `<svg ${NS}>${extra}<defs><marker id="m" markerWidth="2" markerHeight="2">${"<rect/>".repeat(shapes)}</marker></defs>${marked}</svg>`;
+  const line = (vertices: number) => `M0 0${" l1 0".repeat(vertices)}`;
+
+  it("counts a marker once for every vertex it is drawn at, though the file itself is small", () => {
+    expect(inlineSvg(withMarker(50, `<path d="${line(100)}" marker-mid="url(#m)"/>`), "dots.svg")).toBeInstanceOf(SVGSVGElement);
+    expect(inlineSvg(withMarker(50, `<path d="${line(1_000)}" marker-mid="url(#m)"/>`), "dots.svg")).toBeNull();
+    expect(inlineSvg(withMarker(2_000, `<path d="${line(10_000)}" marker-mid="url(#m)"/>`), "dots.svg")).toBe(TOO_COMPLEX);
+    expect(tooComplexAsImage(withMarker(2_000, `<path d="${line(10_000)}" marker-mid="url(#m)"/>`))).toBe(true);
+  });
+
+  it("counts a marker however it is set and however the vertices are written", () => {
+    const d = line(10_000);
+    const marked = [
+      withMarker(2_000, `<path d="${d}" style="marker-mid:url(#m)"/>`),
+      withMarker(2_000, `<path d="${d}" style="MARKER : url(#m)"/>`),
+      withMarker(2_000, `<path d="${d}" style="m\\61rker-mid:url(#m)"/>`),
+      withMarker(2_000, `<path d="${d}"/>`, "<style>path { marker-mid: url(#m) }</style>"),
+      withMarker(2_000, `<g marker-mid="url(#m)"><g><path d="${d}"/></g></g>`),
+      withMarker(2_000, `<polyline points="${"1,0 ".repeat(10_000)}" marker-mid="url(#m)"/>`),
+      withMarker(2_000, `<polygon points="${"1 0 ".repeat(10_000)}" marker-mid="url(#m)"/>`),
+      // One number is a vertex after h and v, and numbers run together where a sign or a point starts the next.
+      withMarker(2_000, `<path d="M0 0h${"1 ".repeat(10_000)}" marker-mid="url(#m)"/>`),
+      withMarker(2_000, `<path d="M0 0v${"-1".repeat(10_000)}" marker-mid="url(#m)"/>`),
+      withMarker(2_000, `<path d="M0 0v${".5".repeat(10_000)}" marker-mid="url(#m)"/>`),
+      withMarker(2_000, `<path d="M0 0${"a1 1 0 011 1".repeat(10_000)}" marker-mid="url(#m)"/>`),
+    ];
+    for (const source of marked) {
+      expect(inlineSvg(source, "dots.svg")).toBe(TOO_COMPLEX);
+      expect(tooComplexAsImage(source)).toBe(true);
+    }
+  });
+
+  it("leaves an arrowhead at the end of a long line alone, and a marker nothing uses", () => {
+    expect(inlineSvg(withMarker(5, `<path d="${line(20_000)}" marker-end="url(#m)"/>`), "arrow.svg")).toBeInstanceOf(SVGSVGElement);
+    expect(inlineSvg(withMarker(2_000, `<path d="${line(20_000)}"/>`), "plot.svg")).toBeInstanceOf(SVGSVGElement);
+  });
+
+  it("counts a marker drawn on a shape of a marker, level by level", () => {
+    const chain = (style: string, attr: (id: string) => string) =>
+      `<svg ${NS}>${style}<defs><marker id="a"><path d="${line(1_000)}" ${attr("b")}/></marker><marker id="b">${"<rect/>".repeat(200)}</marker></defs><path d="${line(1_000)}" ${attr("a")}/></svg>`;
+    expect(inlineSvg(chain("", (id) => `marker-mid="url(#${id})"`), "nested.svg")).toBe(TOO_COMPLEX);
+    expect(inlineSvg(chain("<style>path { marker-mid: url(#a) } #a path { marker-mid: url(#b) }</style>", () => ""), "nested.svg")).toBe(TOO_COMPLEX);
+    // An arrowhead that is a path itself, set by a stylesheet whose selectors aren't read: one marker draws no other.
+    const arrows = `<svg ${NS}><style>.edge { marker-end: url(#m) }</style><defs><marker id="m"><path d="M0 0 2 1 0 2z"/></marker></defs>${`<path class="edge" d="${line(10)}"/>`.repeat(500)}</svg>`;
+    expect(inlineSvg(arrows, "graph.svg")).toBeInstanceOf(SVGSVGElement);
+  });
+
+  it("counts a marker a shape inherits where a use draws it, and one a comment or a custom property hides", () => {
+    const big = `<marker id="m">${"<rect/>".repeat(2_000)}</marker>`;
+    for (const body of [
+      `<defs>${big}<path id="p" d="${line(10_000)}"/></defs><g marker-mid="url(#m)"><use href="#p"/></g>`,
+      `<style>path { marker-mid/* */: url(#m) }</style><defs>${big}</defs><path d="${line(10_000)}"/>`,
+      `<style>svg { --m: url(#m) }</style><defs>${big}<marker id="s"><rect/></marker></defs><path d="${line(10_000)}" style="marker-mid: var(--m)" marker-start="url(#s)"/>`,
+      `<style>path { d: path("${line(10_000)}") }</style><defs>${big}</defs><path d="M0 0" marker-mid="url(#m)"/>`,
+    ]) {
+      const source = `<svg ${NS}>${body}</svg>`;
+      expect(inlineSvg(source, "marked.svg"), body.slice(0, 60)).toBe(TOO_COMPLEX);
+      expect(tooComplexAsImage(source), body.slice(0, 60)).toBe(true);
+    }
+  });
+
+  it("counts a marker or a path's points that an animation sets, as an image shows them", () => {
+    const big = `<defs><marker id="m">${"<rect/>".repeat(2_000)}</marker></defs>`;
+    for (const body of [
+      `${big}<path d="${line(10_000)}"><set attributeName="marker-mid" to="url(#m)"/></path>`,
+      `${big}<path id="p" d="${line(10_000)}"/><animate href="#p" attributeName="marker-mid" values="none;url(#m)"/>`,
+      `${big}<path d="M0 0" marker-mid="url(#m)"><set attributeName="d" to="${line(10_000)}"/></path>`,
+    ]) expect(tooComplexAsImage(`<svg ${NS}>${body}</svg>`), body.slice(-70)).toBe(true);
+  });
+
+  it("counts a pattern, mask, clip path or filter once for every element that names it", () => {
+    const content = "<rect/>".repeat(1_000);
+    for (const body of [
+      `<defs><pattern id="k">${content}</pattern></defs>${'<rect fill="url(#k)"/>'.repeat(3_000)}`,
+      `<defs><pattern id="k">${content}</pattern></defs>${'<rect style="stroke: url( \'#k\' )"/>'.repeat(3_000)}`,
+      `<defs><pattern id="k">${content}</pattern></defs><g fill="url(#k)">${"<rect/>".repeat(3_000)}</g>`,
+      `<defs><pattern id="k">${content}</pattern><rect id="r"/></defs><g fill="url(#k)">${'<use href="#r"/>'.repeat(3_000)}</g>`,
+      `<defs><pattern id="k">${content}</pattern><pattern id="t" href="#k"/></defs>${'<rect fill="url(#t)"/>'.repeat(3_000)}`,
+      `<defs><mask id="k">${content}</mask></defs>${'<g mask="url(#k)"/>'.repeat(3_000)}`,
+      `<defs><clipPath id="k">${content}</clipPath></defs>${'<rect clip-path="url(#k)"/>'.repeat(3_000)}`,
+      `<defs><g id="g">${content}</g><filter id="k"><feImage href="#g"/></filter></defs>${'<rect filter="url(#k)"/>'.repeat(3_000)}`,
+      `<style>.a { fill: url(#k) }</style><defs><pattern id="k">${content}</pattern></defs>${'<rect class="a"/>'.repeat(3_000)}`,
+      `<defs><pattern id="k">${content}</pattern></defs>${'<rect><set attributeName="fill" to="url(#k)"/></rect>'.repeat(3_000)}`,
+    ]) {
+      const source = `<svg ${NS}>${body}</svg>`;
+      expect(inlineSvg(source, "redrawn.svg"), body.slice(-70)).toBe(TOO_COMPLEX);
+      expect(tooComplexAsImage(source), body.slice(-70)).toBe(true);
+    }
+  });
+
+  it("follows the stylesheet's selectors, so a rule counts where it holds and nowhere else", () => {
+    const content = "<rect/>".repeat(1_000);
+    const pattern = `<defs><pattern id="k">${content}</pattern></defs>`;
+    const filled = (style: string, shapes: string) => `<svg ${NS}><style>${style}</style>${pattern}${shapes}</svg>`;
+    for (const source of [
+      filled("g > rect:nth-child(odd) { fill: url(#k) }", `<g>${"<rect/>".repeat(6_000)}</g>`),
+      filled('rect[data-a="}"] { fill: url(#k) }', '<rect data-a="}"/>'.repeat(3_000)),
+      filled("@media all { rect { fill: url(#k) } }", "<rect/>".repeat(3_000)),
+      filled("rect:hover { fill: url(#k) }", "<rect/>".repeat(3_000)),
+      filled("svg { rect { fill: url(#k) } }", "<rect/>".repeat(3_000)),
+      filled("@keyframes f { to { fill: url(#k) } } rect { animation: f 1s }", "<rect/>".repeat(3_000)),
+      filled(".on { fill: url(#k) }", '<rect><set attributeName="class" to="on"/></rect>'.repeat(3_000)),
+      filled("rect { fill: url(#k)", "<rect/>".repeat(3_000)),
+    ]) {
+      expect(inlineSvg(source, "ruled.svg"), source.slice(0, 110)).toBe(TOO_COMPLEX);
+      expect(tooComplexAsImage(source), source.slice(0, 110)).toBe(true);
+    }
+    // One element in three thousand has the fill.
+    expect(inlineSvg(filled(".one { fill: url(#k) }", `<rect class="one"/>${"<rect/>".repeat(3_000)}`), "ruled.svg")).toBeInstanceOf(SVGSVGElement);
+  });
+
+  it("leaves a drawing alone whose stylesheet clips each layer to a path of its own, as drawing programs write it", () => {
+    const layers = Array.from({ length: 40 }, (_, i) => i);
+    const drawing = `<svg ${NS}><style>${layers.map((i) => `.cls-${i}{clip-path:url(#clip-path-${i});font-family:'Some Sans';}`).join("")}</style><defs>${layers
+      .map((i) => `<clipPath id="clip-path-${i}"><path d="M0 0h9v9z"/></clipPath><pattern id="hatch-${i}"><path d="M0 0l9 9"/></pattern>`)
+      .join("")}<path id="tile" d="M0 0h9v9z"/></defs>${layers.map((i) => `<g class="cls-${i}" fill="url(#hatch-${i})">${'<use href="#tile"/>'.repeat(20)}</g>`).join("")}</svg>`;
+    expect(inlineSvg(drawing, "layers.svg")).toBeInstanceOf(SVGSVGElement);
+    expect(tooComplexAsImage(drawing)).toBe(false);
+  });
+
+  it("counts what a pattern redraws wherever else it is drawn, though the pattern is filled with itself", () => {
+    const content = "<rect/>".repeat(1_000);
+    for (const body of [
+      // The pattern's own shapes inherit it and draw nothing; the three thousand beside it draw it.
+      `<g fill="url(#k)"><pattern id="k">${content}</pattern>${"<rect/>".repeat(3_000)}</g>`,
+      // The pattern draws a group that is filled with the pattern: nothing there, the whole pattern for the group itself.
+      `<pattern id="k"><use href="#g"/>${content}</pattern><g id="g" fill="url(#k)">${"<rect/>".repeat(3_000)}</g>`,
+    ]) {
+      const source = `<svg ${NS}>${body}</svg>`;
+      expect(inlineSvg(source, "itself.svg"), body.slice(0, 60)).toBe(TOO_COMPLEX);
+      expect(tooComplexAsImage(source), body.slice(0, 60)).toBe(true);
+    }
+  });
+
+  it("takes a chain of references too long to follow for too many", () => {
+    const chain = (link: (next: number) => string) => `<svg ${NS}>${Array.from({ length: 30_000 }, (_, i) => link(i)).join("")}</svg>`;
+    for (const source of [chain((i) => `<pattern id="k${i}"><rect fill="url(#k${i + 1})"/></pattern>`), chain((i) => `<g id="k${i}"><use href="#k${i + 1}"/></g>`)]) {
+      expect(inlineSvg(source, "chain.svg")).toBe(TOO_COMPLEX);
+      expect(tooComplexAsImage(source)).toBe(true);
+    }
+  });
+
+  it("refuses as an image a file with a stylesheet of its own beside it, which nothing here reads", () => {
+    const source = `<?xml-stylesheet type="text/css" href="data:text/css,path%7Bmarker-mid%3Aurl(%23m)%7D"?><svg ${NS}><path d="M0 0"/></svg>`;
+    expect(tooComplexAsImage(source)).toBe(true);
+    expect(inlineSvg(source, "styled.svg")).toBeInstanceOf(SVGSVGElement);
+  });
+
+  it("leaves a chart alone whose every element is clipped to its plot, or filled with a gradient", () => {
+    const chart = `<svg ${NS}><style>.bar { fill: url(#shade) }</style><defs><clipPath id="plot"><rect/></clipPath><linearGradient id="shade"><stop/><stop/></linearGradient></defs>${'<rect class="bar" clip-path="url(#plot)" stroke="url(#shade)"/>'.repeat(3_000)}</svg>`;
+    expect(inlineSvg(chart, "chart.svg")).toBeInstanceOf(SVGSVGElement);
+  });
+
   /** `doubling`, every reference written as `href(level)` gives it. */
   const doublingWith = (levels: number, href: (level: number) => string) =>
     `<svg ${NS} ${XLINK}><defs><g id="l0"><rect width="1" height="1"/></g>${Array.from({ length: levels }, (_, i) => `<g id="l${i + 1}"><use href="${href(i)}"/><use xlink:href="${href(i)}" x="1"/></g>`).join("")}</defs><use href="${href(levels)}"/></svg>`;
