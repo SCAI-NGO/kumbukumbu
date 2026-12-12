@@ -301,6 +301,39 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Glossaries_and_saved_prompts_marked_Not_for_AI_never_reach_the_model()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        await WriteAsync(user, "Glossary.md", "| Term | What it is |\n|---|---|\n| Kumbu² | note-taking app |\n");
+        await WriteAsync(user, "Secret names.md", "---\nglossary: true\n---\n- Ines Varga: coordinator\n");
+        await WriteAsync(user, "Prompts/Private.md", "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nKeep this prompt to myself.\n");
+        var version = await WriteAsync(user, "Dictated.md", "kumbu square is grate");
+        foreach (var marked in new[] { "Secret names.md", "Prompts/Private.md" })
+        {
+            using var set = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/{marked}", notForAi = true });
+            Assert.True(set.IsSuccessStatusCode);
+        }
+
+        using (var run = await RunAsync(user, "Dictated.md", version)) await FramesAsync(run);
+        using var prompt = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = user.Vault, path = "Dictated.md", version, action = "prompt", level = "quick", prompt = new { path = $"/{user.Vault}/Prompts/Private.md" },
+        });
+        var sources = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/glossary?vault={user.Vault}"));
+        var prompts = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/prompts?vault={user.Vault}"));
+
+        var call = Assert.Single(_provider.Calls);
+        Assert.Contains("- Kumbu² (note-taking app)", call.System);
+        Assert.DoesNotContain("Ines Varga", call.System);
+        Assert.Equal(HttpStatusCode.Forbidden, prompt.StatusCode);
+        var secret = sources.AsArray().Single(x => x!["path"]!.GetValue<string>() == $"/{user.Vault}/Secret names.md")!;
+        Assert.Equal((0, AiApi.NotForAiSourceSentence), (secret["count"]!.GetValue<int>(), secret["problem"]!.GetValue<string>()));
+        Assert.Empty(secret["rows"]!.AsArray());
+        Assert.Equal(AiApi.NotForAiPromptSentence, prompts.AsArray().Single()!["problem"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Saved_prompts_from_own_vaults_are_listed_and_run_and_unsaved_ones_run_once()
     {
         var user = await RestClient.NewAsync(Api());

@@ -90,6 +90,8 @@ public static class AiApi
     public const string RefusedSentence = "The provider refused this key.";
     public const string ChangedSentence = "The note changed meanwhile.";
     public const string NotForAiSentence = "This note is Not for AI.";
+    public const string NotForAiSourceSentence = "This note is Not for AI, so it isn't used.";
+    public const string NotForAiPromptSentence = "This prompt is Not for AI.";
     public const string AdultOffSentence = "This server has adult mode off, so adult vaults have no AI actions.";
 
     public const int MaxBody = 400_000;
@@ -440,10 +442,12 @@ public static class AiApi
         foreach (var own in (await notes.UnlockedVaultsAsync(ct)).Where(v => v.IsOwner && v.Membership is null).OrderBy(v => v.Name != vault).ThenBy(v => v.Name, StringComparer.Ordinal))
         {
             var folder = VaultPath.Root.Child(own.Name).Child(PromptsFolder);
+            var notForAi = await NotForAiAsync(notes, folder, ct);
             foreach (var n in (await notes.ReadNotesUnderAsync(folder, ct)).OrderBy(n => n.Path.Value, StringComparer.Ordinal))
             {
                 var p = CustomPrompt.Parse(n.Content);
-                list.Add(new AiPromptView(n.Path.Value, n.Path.Segments[^1][..^3], p.Text, p.Mode.ToString().ToLowerInvariant(), p.Level, VersionToken.Of(n.Content), p.Problem));
+                var problem = notForAi.Contains(n.Path) ? NotForAiPromptSentence : p.Problem;
+                list.Add(new AiPromptView(n.Path.Value, n.Path.Segments[^1][..^3], p.Text, p.Mode.ToString().ToLowerInvariant(), p.Level, VersionToken.Of(n.Content), problem));
             }
         }
 
@@ -475,8 +479,9 @@ public static class AiApi
             var path = ApiPaths.Parse(parts[0], parts.Length > 1 ? parts[1] : null, note: true);
             var owned = (await notes.UnlockedVaultsAsync(ct)).Any(v => v.Name == path.Segments[0] && v.IsOwner && v.Membership is null);
             if (!owned || path.Segments.Count < 3 || path.Segments[1] != PromptsFolder) throw ApiErrors.BadRequest("A saved prompt is a note in Prompts/ of one of your own vaults.");
-            var content = await notes.ReadAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
-            var saved = CustomPrompt.Parse(content);
+            var stored = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
+            if (stored.NotForAi.Mine || stored.NotForAi.Owner) throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
+            var saved = CustomPrompt.Parse(stored.Content);
             if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
             return ("prompt:" + path.Value, saved, path.Value, path.Segments[^1][..^3]);
         }
@@ -502,6 +507,7 @@ public static class AiApi
         var root = VaultPath.Root.Child(vault);
         var terms = new List<GlossaryTerm>();
         var table = TranslationTable.Empty;
+        var notForAi = await NotForAiAsync(notes, root, ct);
         foreach (var n in await notes.ReadNotesUnderAsync(root, ct))
         {
             var atRoot = n.Path.Segments.Count == 2;
@@ -510,14 +516,24 @@ public static class AiApi
             var marked = n.Content.StartsWith("---", StringComparison.Ordinal)
                 && (n.Content.Contains("glossary:", StringComparison.Ordinal) || n.Content.Contains("translations:", StringComparison.Ordinal));
             var flags = marked ? Frontmatter.Read(n.Content).Values : null;
-            if ((atRoot && name.Equals("Glossary.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "glossary"))
+            var glossaryNote = (atRoot && name.Equals("Glossary.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "glossary");
+            var translationsNote = translations && ((atRoot && name.Equals("Translations.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "translations"));
+            // A note marked Not for AI never reaches a model, not even as a glossary (ADR 0144): the studio lists it as unused.
+            if (notForAi.Contains(n.Path))
+            {
+                if (glossaryNote) sources?.Add(new AiGlossarySourceView(n.Path.Value, "glossary", 0, NotForAiSourceSentence, [], []));
+                if (translationsNote) sources?.Add(new AiGlossarySourceView(n.Path.Value, "translations", 0, NotForAiSourceSentence, [], []));
+                continue;
+            }
+
+            if (glossaryNote)
             {
                 var parsed = Glossary.ParseTerms(n.Content, out var problem);
                 terms.AddRange(parsed);
                 sources?.Add(new AiGlossarySourceView(n.Path.Value, "glossary", parsed.Count, problem, [], [.. parsed.Select(g => (IReadOnlyList<string?>)[g.Term, g.Note])]));
             }
 
-            if (translations && ((atRoot && name.Equals("Translations.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "translations")))
+            if (translationsNote)
             {
                 var parsed = Glossary.ParseTranslations(n.Content, out var problem);
                 table = table.Concat(parsed);
@@ -527,6 +543,10 @@ public static class AiApi
 
         return (terms, translations ? table : null);
     }
+
+    /// <summary>The notes below <paramref name="root"/> that are Not for AI for the caller: by her own mark or the owner's.</summary>
+    private static async Task<HashSet<VaultPath>> NotForAiAsync(INoteReader notes, VaultPath root, CancellationToken ct) =>
+        [.. (await notes.ListNoteStampsAsync(root, ct)).Where(s => s.NotForAi.Mine || s.NotForAi.Owner).Select(s => s.Path)];
 
     private static bool Flag(IReadOnlyDictionary<string, object?>? values, string key) =>
         values?.GetValueOrDefault(key) is true or "true";

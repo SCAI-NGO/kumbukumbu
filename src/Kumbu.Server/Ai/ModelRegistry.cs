@@ -65,7 +65,10 @@ public sealed class ModelRegistry
 
     public RegistryModel? Find(string id) => Models.FirstOrDefault(m => m.Id == id);
 
-    public bool Restricted(RegistryModel model) => RestrictedInAdult.Contains(model.Creator, StringComparer.OrdinalIgnoreCase);
+    /// <summary>Whether <paramref name="model"/> stays out of adult vaults: a restricted maker's, or one by an unknown maker,
+    /// which may well be a restricted maker's newer model the registry doesn't list yet (fails closed, ADR 0186).</summary>
+    public bool Restricted(RegistryModel model) =>
+        model.Creator == Unknown || RestrictedInAdult.Contains(model.Creator, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The registry's model behind <paramref name="name"/> at <paramref name="upstream"/>: by alias, then
     /// mechanically (maker prefix dropped, dots as dashes, lowercase), else a model of its own with score 0.</summary>
