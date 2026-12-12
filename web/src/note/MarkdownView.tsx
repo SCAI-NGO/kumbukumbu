@@ -732,7 +732,10 @@ function FoldCaret({ fold, folded, name }: { fold: string; folded: boolean; name
   const { folds } = useContext(NoteContext);
   if (!folds) return null;
   return (
-    <span className={`absolute top-1/2 -left-[1.3125rem] flex -translate-y-1/2 font-sans normal-case tracking-normal print:hidden ${folded ? "" : quietActions}`}>
+    // On a phone the heading's buttons are a row above its text (headingRoom): the caret stays beside the text's first line.
+    <span
+      className={`absolute top-1/2 -left-[1.3125rem] flex -translate-y-1/2 font-sans normal-case tracking-normal max-sm:top-[calc(2rem+0.5lh)] print:hidden ${folded ? "" : quietActions}`}
+    >
       <button
         type="button"
         aria-label={t(folded ? "note.fold.unfold" : "note.fold.fold", { name })}

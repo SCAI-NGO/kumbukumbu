@@ -304,6 +304,7 @@ export default {
     expires: "link works until {{when}}",
     expired: "the link expired {{when}} and reads nothing until you change it",
     password: "asks for a password",
+    details: "Link and actions",
     settings: "Link settings",
     current: "The link works until {{when}}.",
     currentNever: "The link works until you unpublish it.",

@@ -315,6 +315,7 @@ export default {
     expires: "link valido fino al {{when}}",
     expired: "il link è scaduto il {{when}} e non mostra nulla finché non lo cambi",
     password: "chiede una password",
+    details: "Link e azioni",
     settings: "Impostazioni del link",
     current: "Il link funziona fino al {{when}}.",
     currentNever: "Il link funziona finché non annulli la pubblicazione.",

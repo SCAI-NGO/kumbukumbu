@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { ChevronDown } from "lucide-react";
 import { lazy, Suspense, useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -33,7 +34,8 @@ function olderText(snapshotAt: string, changedAt: string | null) {
 /**
  * Above a published note (publish spec §3.11): for the owner its state, green when the copy is up to date, yellow when
  * the note changed since, with the link to copy again, Update copy and Unpublish. A member learns only that it is
- * published (§3.10). Switched off, only Unpublish is left: withdrawing always works.
+ * published (§3.10). Switched off, only Unpublish is left: withdrawing always works. On a phone the buttons are folded
+ * away behind a toggle and the state takes one line (Chris, 2026-12-12): the note, not the bar, fills the screen.
  */
 export default function PublicationBar({ path, owner, lastWriteAt }: { path: string; owner: boolean; lastWriteAt?: string }) {
   const { t } = useTranslation();
@@ -47,6 +49,8 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
   const [comparing, setComparing] = useState(false);
   const [settings, setSettings] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  const [open, setOpen] = useState(false);
+  const buttonsId = useId();
   const starts = useBundledIn(path);
 
   const p = publication.data;
@@ -77,7 +81,8 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
       <section aria-label={t("note.publication.label")} data-tone={tone} className={barClass}>
         <span aria-hidden className={`size-2 flex-none rounded-full ${tone === "green" ? "bg-success" : tone === "yellow" ? "bg-warning" : "bg-dim"}`} />
         {/* A status, as the bar about a write elsewhere: a failure or a changed state is announced. */}
-        <span role="status" className="min-w-0 flex-1 py-2 pl-1.5">
+        {/* Room for a few words before the buttons wrap below it, rather than a word to each line beside them. */}
+        <span role="status" className={`min-w-0 flex-[1_1_14rem] py-2 pl-1.5 ${open ? "" : "max-sm:truncate"}`}>
           {!enabled
             ? t("note.publication.switchedOff")
             : older
@@ -96,43 +101,57 @@ export default function PublicationBar({ path, owner, lastWriteAt }: { path: str
           {error && <span className="block text-text">{errorText(error)}</span>}
           {copyFailed && <span className="block text-text">{t("note.publication.copyFailed")}</span>}
         </span>
-        {/* The answer holds the link: reset once in, so the mutation keeps none. */}
-        {/* A bundle's update walks again: its list is shown first, as when it was published. */}
-        {enabled && older && (
-          <button
-            type="button"
-            disabled={update.isPending}
-            onClick={() => (bundle ? setUpdating(true) : update.mutate(undefined, { onSuccess: () => update.reset() }))}
-            className={buttonClass}
-          >
-            {t("note.publication.update")}
-          </button>
-        )}
-        {older && p.copied && p.copied.length > 0 && (
-          <button type="button" onClick={() => setComparing(true)} className={buttonClass}>
-            {t("note.publication.compare")}
-          </button>
-        )}
-        {enabled && p.link && <CopyButton value={p.link} label={t("note.publication.copyLink")} className={buttonClass} onResult={(ok) => setCopyFailed(!ok)} />}
-        {/* Off works while publishing is switched off, as Unpublish does; on is offered disabled, with the reason. */}
-        <label className={`${buttonClass} flex items-center gap-1.5`} title={!enabled && !auto ? t("note.publication.switchedOff") : t("note.publication.autoHint")}>
-          <input
-            type="checkbox"
-            checked={auto}
-            disabled={follow.isPending || (!enabled && !auto)}
-            onChange={(e) => follow.mutate({ path, auto: e.target.checked })}
-            className="size-4 accent-accent"
-          />
-          {t("note.publication.auto")}
-        </label>
-        {enabled && (
-          <button type="button" onClick={() => setSettings(true)} className={buttonClass}>
-            {t("note.publication.settings")}
-          </button>
-        )}
-        <button type="button" onClick={() => setAsking(true)} className={buttonClass}>
-          {t("note.publication.unpublish")}
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={buttonsId}
+          aria-label={t("note.publication.details")}
+          title={t("note.publication.details")}
+          onClick={() => setOpen(!open)}
+          className={`${buttonClass} flex items-center sm:hidden`}
+        >
+          <ChevronDown size={18} strokeWidth={1.9} aria-hidden className={`transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
+        {/* Contents on a wide screen, so the buttons stay in the bar's row; on a phone shown only when asked. */}
+        <div id={buttonsId} className={`contents ${open ? "" : "max-sm:hidden"}`}>
+          {/* The answer holds the link: reset once in, so the mutation keeps none. */}
+          {/* A bundle's update walks again: its list is shown first, as when it was published. */}
+          {enabled && older && (
+            <button
+              type="button"
+              disabled={update.isPending}
+              onClick={() => (bundle ? setUpdating(true) : update.mutate(undefined, { onSuccess: () => update.reset() }))}
+              className={buttonClass}
+            >
+              {t("note.publication.update")}
+            </button>
+          )}
+          {older && p.copied && p.copied.length > 0 && (
+            <button type="button" onClick={() => setComparing(true)} className={buttonClass}>
+              {t("note.publication.compare")}
+            </button>
+          )}
+          {enabled && p.link && <CopyButton value={p.link} label={t("note.publication.copyLink")} className={buttonClass} onResult={(ok) => setCopyFailed(!ok)} />}
+          {/* Off works while publishing is switched off, as Unpublish does; on is offered disabled, with the reason. */}
+          <label className={`${buttonClass} flex items-center gap-1.5`} title={!enabled && !auto ? t("note.publication.switchedOff") : t("note.publication.autoHint")}>
+            <input
+              type="checkbox"
+              checked={auto}
+              disabled={follow.isPending || (!enabled && !auto)}
+              onChange={(e) => follow.mutate({ path, auto: e.target.checked })}
+              className="size-4 accent-accent"
+            />
+            {t("note.publication.auto")}
+          </label>
+          {enabled && (
+            <button type="button" onClick={() => setSettings(true)} className={buttonClass}>
+              {t("note.publication.settings")}
+            </button>
+          )}
+          <button type="button" onClick={() => setAsking(true)} className={buttonClass}>
+            {t("note.publication.unpublish")}
+          </button>
+          </div>
       </section>
       {settings && (
         <Suspense fallback={null}>
