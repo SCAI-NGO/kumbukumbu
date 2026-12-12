@@ -76,6 +76,8 @@ export function useVaultMenu(
     ? [
         ...(root && atLeast(level, "write")
           ? [
+              // Her Wikipedia vault takes articles from Wikipedia, into its top here (mount vaults design §7.2).
+              ...(mount ? [entry("vault.add-articles", () => useEditor.getState().setAddArticles(root), { needsConnection: true })] : []),
               entry("vault.upload", () => useEditor.getState().openUpload(root), { needsConnection: true }),
               ...(photo ? [entry("folder.photo", () => photo(root), { group: "open", needsConnection: true })] : []),
             ]

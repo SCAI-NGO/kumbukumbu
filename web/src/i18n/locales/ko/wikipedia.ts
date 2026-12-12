@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/wikipedia";
+
+export default {
+  add: {
+    title: "문서 추가",
+    search: "위키백과 검색 또는 링크 붙여넣기",
+    languages: "내 위키백과 언어: {{names}}",
+    direct: "입력한 그대로 추가됩니다",
+    meanings: "여러 의미: 보기",
+    already: "이미 <note>{{path}}</note>에 있음",
+    add_one: "문서 {{n}}개 추가",
+    add_other: "문서 {{n}}개 추가",
+    added: "<note>{{path}}</note>(으)로 추가됨",
+    none: "내 언어의 위키백과에서 찾은 것이 없습니다.",
+    into: "추가 위치: {{folder}}",
+  },
+  languages: {
+    title: "위키백과 언어",
+    lead: "문서는 내 언어 중 문서가 있는 첫 번째 언어로 표시됩니다. 선택은 모든 기기에 적용됩니다.",
+    find: "언어 찾기",
+    chosen: "내 언어(순서대로)",
+    others: "다른 언어",
+    up: "{{name}} 위로",
+    down: "{{name}} 아래로",
+    limit: "언어를 1~{{max}}개 고르세요.",
+  },
+} satisfies Messages<typeof en>;

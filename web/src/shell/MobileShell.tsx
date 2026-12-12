@@ -90,6 +90,7 @@ const loadMoveDialog = () =>
   });
 const MoveDialog = lazy(loadMoveDialog);
 const ArchiveSheet = lazy(() => import("./ArchiveSheet"));
+const AddArticles = lazy(() => import("../wikipedia/AddArticles"));
 const loadSearch = () => import("../search/SearchSheet");
 const SearchSheet = lazy(loadSearch);
 const Palette = lazy(() => import("../palette/Palette"));
@@ -220,15 +221,17 @@ export default function MobileShell() {
   const unnamed = useUnnamedVault(focusedPath);
   const missing = useNoteMissing(focusedPath);
   // Picked, so that the editor's text published as it is typed (`live`) doesn't render the shell again on every key.
-  const { recentPaths, overlay, mode, activeVault, upload, noteTool, openUpload, setOverlay, setActiveVault } = useEditor(
-    useShallow(({ recentPaths, overlay, mode, activeVault, upload, noteTool, openUpload, setOverlay, setActiveVault }) => ({
+  const { recentPaths, overlay, mode, activeVault, upload, addArticles, noteTool, openUpload, setAddArticles, setOverlay, setActiveVault } = useEditor(
+    useShallow(({ recentPaths, overlay, mode, activeVault, upload, addArticles, noteTool, openUpload, setAddArticles, setOverlay, setActiveVault }) => ({
       recentPaths,
       overlay,
       mode,
       activeVault,
       upload,
+      addArticles,
       noteTool,
       openUpload,
+      setAddArticles,
       setOverlay,
       setActiveVault,
     })),
@@ -763,6 +766,13 @@ export default function MobileShell() {
           </Suspense>
         </LoadBoundary>
       )}
+      {addArticles && (
+        <LoadBoundary fallback={<LoadFailedSheet onClose={() => setAddArticles(null)} />}>
+          <Suspense>
+            <AddArticles folder={addArticles} onClose={() => setAddArticles(null)} />
+          </Suspense>
+        </LoadBoundary>
+      )}
       {moving && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setMoving(null)} />}>
           {LoadedMoveDialog ? (
@@ -808,12 +818,12 @@ export default function MobileShell() {
       {vaultDialog && (
         <NewVaultDialog
           onClose={() => setVaultDialog(false)}
-          // `then.addArticles` (a new Wikipedia vault) is where the Add articles screen opens (mount vaults plan, Task 11).
+          // A new Wikipedia vault goes on to Add articles, into its top (mount vaults design §7.1).
           onCreated={(name, then) => {
             setVaultDialog(false);
             setActiveVault(name);
             setOverlay("tree");
-            void then;
+            if (then?.addArticles) setAddArticles(`/${name}`);
           }}
         />
       )}

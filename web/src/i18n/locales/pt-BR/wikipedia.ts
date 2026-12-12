@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/wikipedia";
+
+export default {
+  add: {
+    title: "Adicionar artigos",
+    search: "Pesquisar na Wikipédia ou colar um link",
+    languages: "Seus idiomas da Wikipédia: {{names}}",
+    direct: "Adicionado como você informou",
+    meanings: "Vários significados: mostrar",
+    already: "Já está em <note>{{path}}</note>",
+    add_one: "Adicionar {{n}} artigo",
+    add_many: "Adicionar {{n}} de artigos",
+    add_other: "Adicionar {{n}} artigos",
+    added: "Adicionado como <note>{{path}}</note>",
+    none: "Nada encontrado na Wikipédia nos seus idiomas.",
+    into: "Em {{folder}}",
+  },
+  languages: {
+    title: "Idiomas da Wikipédia",
+    lead: "Os artigos aparecem no primeiro dos seus idiomas que tiverem. Sua escolha vale em todos os dispositivos.",
+    find: "Encontrar um idioma",
+    chosen: "Seus idiomas, em ordem",
+    others: "Mais idiomas",
+    up: "Mover {{name}} para cima",
+    down: "Mover {{name}} para baixo",
+    limit: "Escolha de 1 a {{max}} idiomas.",
+  },
+} satisfies Messages<typeof en>;

@@ -147,6 +147,8 @@ type FolderActions = {
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
   paste: { name: string; into(folder: string): void } | null;
+  /** A Wikipedia vault's: what lets her add articles into the folder (mount vaults design §7.2). */
+  wikipedia: boolean;
 };
 
 /** The board's folder: `Board` at the vault's top, holding the board. */
@@ -168,7 +170,7 @@ const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
     ? root
     : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
 
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, wikipedia }: FolderActions): MenuItem[] {
   const reserved = (folder as Reserved).reserved === true;
   const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
@@ -184,6 +186,8 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { needsConnection: true }),
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
+          // The vault's top has it in the vault's menu.
+          ...(wikipedia && inner ? [entry("folder.add-articles", () => useEditor.getState().setAddArticles(folder.path), { needsConnection: true })] : []),
           ...(paste && !reserved ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
@@ -917,6 +921,7 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
+    wikipedia: vaults.data?.find((v) => v.name === activeVault)?.kind === "wikipedia",
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {

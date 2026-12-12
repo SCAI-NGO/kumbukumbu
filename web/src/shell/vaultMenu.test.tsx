@@ -21,6 +21,7 @@ function api() {
     "GET /api/links/*": () => json(200, []),
     "GET /api/backlinks/*": () => json(200, []),
     "GET /api/changes": () => json(200, []),
+    "GET /api/account/wikipedia": () => json(200, { languages: ["de"], known: ["de", "en"], allowed: true }),
   });
 }
 
@@ -51,6 +52,16 @@ describe("a vault's menu", () => {
     expect(items.some((i) => /WebDAV/i.test(i))).toBe(false);
     // What stays hers: reading, her own marks and her data.
     expect(items).toEqual(expect.arrayContaining(["Gallery", "Agent access…", "Export as ZIP…", "Rename vault…", "Delete vault…"]));
+  });
+
+  it("offers a Wikipedia vault Add articles…, which opens for its top", async () => {
+    api();
+    expect(await menuOf("Work")).not.toContain("Add articles…");
+    cleanup();
+    const items = await menuOf("Wiki");
+    expect(items).toContain("Add articles…");
+    await userEvent.click(screen.getByRole("menuitem", { name: /Add articles…/ }));
+    expect(await screen.findByRole("dialog", { name: "Add articles" })).toHaveTextContent("Into Wiki");
   });
 
   it("offers her own vault both, so only the kind takes them away", async () => {
