@@ -70,6 +70,8 @@ import Pane, { useNoteAccess } from "./Pane";
 import { usePaneUrl } from "./usePaneUrl";
 import DateDialog from "../calendar/DateDialog";
 import HandoffDialogHost from "../handoff/HandoffDialog";
+import PromptHost from "../ai/PromptSheet";
+import StudioHost from "../ai/Studio";
 import TranslateHost from "../ai/TranslateSheet";
 import { useFlagging } from "../flags/FlagMenu";
 import { ShellRedirect, useShellNavigate } from "../windows/context";
@@ -791,6 +793,8 @@ export default function MobileShell() {
       {dating && <DateDialog path={dating} onClose={() => setDating(null)} />}
       <HandoffDialogHost />
       <TranslateHost />
+      <PromptHost />
+      <StudioHost />
       {flagging.element}
       {folderDialog && <NewFolderDialog parent={folderDialog} onClose={() => setFolderDialog(null)} />}
       {templateFolder && (

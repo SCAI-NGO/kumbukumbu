@@ -23,7 +23,6 @@ export default function TranslateHost() {
  */
 function TranslateSheet({ path }: { path: string }) {
   const { t } = useTranslation();
-  const id = useId();
   const info = useAi().data;
   const start = useStartRun();
   // Run again keeps the level the run had; from the menu, the one Translate last ran with.
@@ -35,6 +34,24 @@ function TranslateSheet({ path }: { path: string }) {
     e.preventDefault();
     if (target) start(path, "translate", level ?? levelOf(info, "translate"), target.slice(0, 100));
   };
+
+  return (
+    <Sheet title={t("ai.translate.title")} onClose={closePicker}>
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <TargetField to={to} onChange={setTo} targets={info.targets} />
+        <button type="submit" disabled={!target} className={primaryButtonClass}>
+          {t("ai.translate.run")}
+        </button>
+      </form>
+    </Sheet>
+  );
+}
+
+/** Translate's "To" and its chips: the person's own targets and the interface's languages; the studio has them too. */
+export function TargetField({ to, onChange, targets }: { to: string; onChange(to: string): void; targets: string[] }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const target = to.trim();
   const chips = (heading: string, names: readonly string[]) =>
     names.length > 0 && (
       <div role="group" aria-labelledby={`${id}-${heading}`} className="flex flex-col gap-1.5">
@@ -43,7 +60,7 @@ function TranslateSheet({ path }: { path: string }) {
         </span>
         <div className="flex flex-wrap gap-1.5">
           {names.map((name) => (
-            <button key={name} type="button" aria-pressed={name === target} onClick={() => setTo(name)} className={chipClass}>
+            <button key={name} type="button" aria-pressed={name === target} onClick={() => onChange(name)} className={chipClass}>
               {name}
             </button>
           ))}
@@ -52,23 +69,18 @@ function TranslateSheet({ path }: { path: string }) {
     );
 
   return (
-    <Sheet title={t("ai.translate.title")} onClose={closePicker}>
-      <form onSubmit={submit} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor={`${id}-to`} className={labelClass}>
-            {t("ai.translate.to")}
-          </label>
-          <input id={`${id}-to`} value={to} maxLength={100} onChange={(e) => setTo(e.target.value)} className={inputClass} />
-        </div>
-        {chips("own", info.targets)}
-        {chips(
-          "languages",
-          languages.map((l) => l.name),
-        )}
-        <button type="submit" disabled={!target} className={primaryButtonClass}>
-          {t("ai.translate.run")}
-        </button>
-      </form>
-    </Sheet>
+    <>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-to`} className={labelClass}>
+          {t("ai.translate.to")}
+        </label>
+        <input id={`${id}-to`} value={to} maxLength={100} onChange={(e) => onChange(e.target.value)} className={inputClass} />
+      </div>
+      {chips("own", targets)}
+      {chips(
+        "languages",
+        languages.map((l) => l.name),
+      )}
+    </>
   );
 }
