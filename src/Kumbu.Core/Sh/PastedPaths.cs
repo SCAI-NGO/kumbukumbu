@@ -18,13 +18,26 @@ public static partial class PastedPaths
     /// <summary>The most words one unquoted path is rejoined from.</summary>
     private const int MaxWords = 32;
 
+    /// <summary>The most paths one failing line is looked up for. Each lookup asks the store what lies below the path, which
+    /// walks the vault, and a line has as many words as its writer likes: past this, the rest stays as typed. Twice
+    /// <see cref="MaxWords"/>: room for one path of that many words and the paths around it.</summary>
+    private const int MaxLookups = 64;
+
+    private sealed class Lookups
+    {
+        public int Left { get; set; } = MaxLookups;
+    }
+
     /// <summary>The changed arguments, and whether a path with spaces had to be rejoined; null if nothing changed.</summary>
     public sealed record Repair(List<string> Args, bool Joined);
 
     /// <summary><paramref name="arg"/> pointed at the note it means, or null where it names something as it is or no note fits.</summary>
-    public static async Task<string?> NoteAsync(INoteReader notes, string arg, CancellationToken ct)
+    public static async Task<string?> NoteAsync(INoteReader notes, string arg, CancellationToken ct) =>
+        !arg.StartsWith('/') || await ExistsAsync(notes, arg, new Lookups(), ct) ? null : await MeantAsync(notes, arg, ct);
+
+    /// <summary>The note a path that names nothing means, or null.</summary>
+    private static async Task<string?> MeantAsync(INoteReader notes, string arg, CancellationToken ct)
     {
-        if (!arg.StartsWith('/') || await ExistsAsync(notes, arg, ct)) return null;
         foreach (var candidate in Candidates(arg))
         {
             if (VaultPath.TryParse(SectionAddress.Split(candidate).Path, out var path) && path.IsNote && await notes.ReadAsync(path, ct) is not null)
@@ -42,9 +55,10 @@ public static partial class PastedPaths
         var result = new List<string>();
         var changed = false;
         var joined = false;
+        var lookups = new Lookups();
         for (var i = 0; i < args.Count; i++)
         {
-            if (!args[i].StartsWith('/') || await ExistsAsync(notes, args[i], ct))
+            if (!args[i].StartsWith('/') || lookups.Left == 0 || await ExistsAsync(notes, args[i], lookups, ct))
             {
                 result.Add(args[i]);
                 continue;
@@ -52,11 +66,11 @@ public static partial class PastedPaths
 
             // The longest run of words that, joined by spaces, names something: "/Work/My" "Note.md" is "/Work/My Note.md".
             var found = (Text: (string?)null, End: i);
-            for (var end = Math.Min(args.Count - 1, i + MaxWords - 1); end > i && found.Text is null; end--)
+            for (var end = Math.Min(args.Count - 1, i + MaxWords - 1); end > i && found.Text is null && lookups.Left > 0; end--)
             {
                 if (args.Skip(i + 1).Take(end - i).Any(a => a.StartsWith('-') || a.StartsWith('/'))) continue;
                 var words = string.Join(' ', args.Skip(i).Take(end - i + 1));
-                found = (await ExistsAsync(notes, words, ct) ? words : await NoteAsync(notes, words, ct), end);
+                found = (await ExistsAsync(notes, words, lookups, ct) ? words : await MeantAsync(notes, words, ct), end);
             }
 
             if (found.Text is not null)
@@ -65,7 +79,7 @@ public static partial class PastedPaths
                 i = found.End;
                 changed = joined = true;
             }
-            else if (await NoteAsync(notes, args[i], ct) is { } note)
+            else if (await MeantAsync(notes, args[i], ct) is { } note)
             {
                 result.Add(note);
                 changed = true;
@@ -93,8 +107,9 @@ public static partial class PastedPaths
     }
 
     /// <summary>Whether the path, without a section, names a note, a file, a folder or a vault as given.</summary>
-    private static async Task<bool> ExistsAsync(INoteReader notes, string arg, CancellationToken ct)
+    private static async Task<bool> ExistsAsync(INoteReader notes, string arg, Lookups lookups, CancellationToken ct)
     {
+        lookups.Left--;
         if (!VaultPath.TryParse(SectionAddress.Split(arg).Path, out var path)) return false;
         if (path.IsRoot || await notes.ReadAsync(path, ct) is not null || await StoreAttachments.GetAsync(notes, path, ct) is not null) return true;
         if ((await notes.ListNotesUnderAsync(path, ct)).Count > 0 || (await StoreAttachments.UnderAsync(notes, path, ct)).Count > 0) return true;
