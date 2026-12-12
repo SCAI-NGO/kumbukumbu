@@ -7,6 +7,7 @@ using Kumbu.Core.Attachments;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Search;
+using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Attachments;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Vaults;
@@ -357,8 +358,14 @@ public sealed class SearchIndex : BackgroundService
             var semantic = vault.Semantic;
             if (IsCurrent(vault.Embeddings.GetValueOrDefault(path), note.Version, driver, semantic: semantic)) return;
             var bound = Bound;
+            // A Wikipedia article's other stored languages beside its shown text, so that it is found in each (mount vaults
+            // design §5.5); its properties only as shown.
+            var alternates = note.Source is { } source
+                ? ArticleNote.Alternates(source).SelectMany(a => Chunker.Split(new Note(path, a.Text), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText, (string?)a.Language)))
+                : [];
             await EmbedAsync(vault, path, filter, configured, note.Version,
-                [.. Chunker.Split(new Note(path, note.Content), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText))], PropertyTexts.Of(path, note.Content, bound, semantic), ct, semantic);
+                [.. Chunker.Split(new Note(path, note.Content), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText, (string?)null)), .. alternates],
+                PropertyTexts.Of(path, note.Content, bound, semantic), ct, semantic);
         }
         finally
         {
@@ -392,16 +399,16 @@ public sealed class SearchIndex : BackgroundService
         var title = Chunker.PdfTitle(path);
         var bound = Bound;
         await EmbedAsync(vault, path, filter, configured, state.Version,
-            [.. texts.SelectMany((text, i) => Chunker.SplitPage(title, i + 1, text, bound).Select(c => (i + 1, c.Part, c.EmbeddingText)))], [],
+            [.. texts.SelectMany((text, i) => Chunker.SplitPage(title, i + 1, text, bound).Select(c => (i + 1, c.Part, c.EmbeddingText, (string?)null)))], [],
             ct);
     }
 
-    /// <summary>Embeds the chunks (start line or page, part, and the text to embed) and the properties (name and the
-    /// text to embed) and stores them as the path's embeddings at <paramref name="version"/> under the current scheme;
-    /// under the vault's index gate.</summary>
+    /// <summary>Embeds the chunks (start line or page, part, the text to embed, and an article's other language or null)
+    /// and the properties (name and the text to embed) and stores them as the path's embeddings at <paramref name="version"/>
+    /// under the current scheme; under the vault's index gate.</summary>
     private async Task EmbedAsync(
         UnlockedVault vault, VaultPath path, FilterDefinition<SealedDocument> filter, EmbeddingProvider configured, string version,
-        IReadOnlyList<(int StartLine, int Part, string Text)> chunks, IReadOnlyList<(string Name, string Text)> properties, CancellationToken ct,
+        IReadOnlyList<(int StartLine, int Part, string Text, string? Lang)> chunks, IReadOnlyList<(string Name, string Text)> properties, CancellationToken ct,
         IReadOnlyList<string>? semantic = null)
     {
         var provider = configured.Name;
@@ -414,7 +421,7 @@ public sealed class SearchIndex : BackgroundService
         var hashes = texts.Select(Hash).ToList();
         // A missing property list fails the comparison below, for a PDF as for a note, so the PDF's [] is stored once.
         if (vault.Embeddings.GetValueOrDefault(path) is { } stored && IsCurrent(stored, version, driver, pdf: true)
-            && stored.Chunks.Select(c => (c.StartLine, c.Part, c.Hash)).SequenceEqual(chunks.Select((c, i) => (c.StartLine, c.Part, hashes[i])))
+            && stored.Chunks.Select(c => (c.StartLine, c.Part, c.Hash, c.Lang)).SequenceEqual(chunks.Select((c, i) => (c.StartLine, c.Part, hashes[i], c.Lang)))
             && stored.Properties is { } had && had.Select(p => (p.Name, p.Hash)).SequenceEqual(properties.Select((p, i) => (p.Name, hashes[chunks.Count + i])))
             && (semantic is null || stored.EmbeddedUnder(semantic)))
         {
@@ -466,7 +473,7 @@ public sealed class SearchIndex : BackgroundService
             KumbuMetrics.EmbeddingBatchDone(kind, Stopwatch.GetElapsedTime(started));
         }
 
-        var embeddings = new NoteEmbeddings(model, version, [.. chunks.Select((c, i) => new EmbeddedChunk(c.StartLine, hashes[i], known[hashes[i]], c.Part))], scheme,
+        var embeddings = new NoteEmbeddings(model, version, [.. chunks.Select((c, i) => new EmbeddedChunk(c.StartLine, hashes[i], known[hashes[i]], c.Part, c.Lang))], scheme,
             [.. properties.Select((p, i) => new EmbeddedProperty(p.Name, hashes[chunks.Count + i], known[hashes[chunks.Count + i]]))],
             semantic is null || semantic.SequenceEqual(PropertyTexts.Defaults, StringComparer.Ordinal) ? null : semantic);
         // Again: embedding takes seconds, and meanwhile the owner may have switched the vault's provider

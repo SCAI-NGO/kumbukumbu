@@ -109,9 +109,11 @@ public sealed class WikipediaArticles(
         return await RowsAsync(meanings, vault, langs, ct);
     }
 
-    public async Task<IReadOnlyList<AddOutcome>> AddAsync(IReadOnlyList<string> inputs, string folder, CancellationToken ct)
+    /// <summary>Adds each input to <paramref name="folder"/> of her Wikipedia vault; null: its top.</summary>
+    public async Task<IReadOnlyList<AddOutcome>> AddAsync(IReadOnlyList<string> inputs, string? folder, CancellationToken ct)
     {
         var vault = await RequireVaultAsync(ct);
+        folder ??= "/" + vault.Name;
         if (!VaultPath.TryParse(folder, out var at) || at.Vault != vault.Name)
         {
             throw new WikipediaRefusedException(WikipediaRefusedException.NotHere, $"Articles are added to your Wikipedia vault, /{vault.Name}; {folder} isn't in it.");
@@ -194,7 +196,7 @@ public sealed class WikipediaArticles(
         var vault = await RequireVaultAsync(ct);
         if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { Type: VaultKinds.Wikipedia } source }) throw NotArticle(path);
         if (!source.Bodies.ContainsKey(language) || !source.Languages.ContainsKey(language)) throw new WikipediaRefusedException(WikipediaRefusedException.NotArticle, $"{path} has no text in {language}.");
-        return ArticleNote.Compose(source, language, PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+        return ArticleNote.Compose(source, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
     }
 
     public async Task ReshowAsync(CancellationToken ct)
@@ -269,7 +271,7 @@ public sealed class WikipediaArticles(
             }
 
             if (await FreePathAsync(folder, title, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
-            var content = ArticleNote.Compose(source, shown, PathsOf(current));
+            var content = ArticleNote.Compose(source, shown, ArticleNote.PathsOf(current));
             if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
             var now = time.GetUtcNow().UtcDateTime;
@@ -416,7 +418,7 @@ public sealed class WikipediaArticles(
             }
 
             if (now.Version != article.Version) return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
-            var content = ArticleNote.Compose(updated, updated.Shown, PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+            var content = ArticleNote.Compose(updated, updated.Shown, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
             if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
             var at = time.GetUtcNow().UtcDateTime;
             var next = NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated };
@@ -449,7 +451,7 @@ public sealed class WikipediaArticles(
         // Links point at every article, also one hidden from an agent, so that an agent's pass and hers agree; only what
         // the caller may write is written.
         var articles = await ArticlesAsync(vault, ct, hidden: true);
-        var pathFor = PathsOf(articles);
+        var pathFor = ArticleNote.PathsOf(articles);
         var now = time.GetUtcNow().UtcDateTime;
         var batch = new NoteBatch();
         foreach (var article in articles.Where(a => !a.Hidden && !a.ReadOnly.Any))
@@ -476,18 +478,6 @@ public sealed class WikipediaArticles(
         {
             gate.Release();
         }
-    }
-
-    /// <summary>Each article's path from the vault's root, by every language and title it has.</summary>
-    private static Func<string, string, string?> PathsOf(List<StoredNote> articles)
-    {
-        var paths = new Dictionary<(string, string), string>();
-        foreach (var article in articles)
-        {
-            foreach (var (language, stored) in article.Source!.Languages) paths.TryAdd((language, stored.Title), "/" + string.Join('/', article.Path.Segments.Skip(1)));
-        }
-
-        return (language, title) => paths.GetValueOrDefault((language, title));
     }
 
     /// <summary>One row per item (or page without one), in the order first found; its languages are hers it has, in her
@@ -568,7 +558,7 @@ public sealed class WikipediaArticles(
     }
 
     /// <summary>Her languages, or English while she hasn't chosen (the web app proposes hers and saves them).</summary>
-    private async Task<IReadOnlyList<string>> LanguagesAsync(CancellationToken ct) =>
+    public async Task<IReadOnlyList<string>> LanguagesAsync(CancellationToken ct) =>
         caller.User is { } user && await languages.ReadAsync(user.Id, ct) is { Count: > 0 } chosen ? chosen : ["en"];
 
     /// <summary>Her first language among <paramref name="available"/>; else <paramref name="fallback"/> if available, else the first.</summary>

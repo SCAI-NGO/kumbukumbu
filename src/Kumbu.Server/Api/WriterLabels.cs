@@ -68,10 +68,11 @@ public sealed class WriterLabels(RequestCaller caller, ApiKeys keys, Connections
     }
 
     /// <summary>Whether the entry of <paramref name="vault"/> is the caller's own: on her own vault the owner's writes, on a
-    /// shared one those under her membership's writer ids.</summary>
+    /// shared one those under her membership's writer ids. A mount vault's source's writes are never hers (mount vaults
+    /// design §8): an article's text is data from Wikipedia, not her words or instructions.</summary>
     public async Task<bool> IsOwnAsync(string vault, WriterRef? reference, CancellationToken ct)
     {
-        if (reference is null || reference.IsUnknown) return false;
+        if (reference is null || reference.IsUnknown || reference.Kind == WriterRef.SourceKind) return false;
         var access = (caller.Credential as IRightsCredential)?.Access(vault);
         if (access?.Membership is not { } membership) return reference.Owner;
         return !reference.Owner && reference.Writer is { } writer && (await NamesAsync(access.Vault, membership.Id, ct)).Any(m => m.WriterIds.ContainsKey(writer));

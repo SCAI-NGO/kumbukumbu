@@ -149,7 +149,7 @@ public sealed class EncryptedNoteStore(
         if (_infos.TryGetValue(vault, out var known)) return known;
         var info = access.Membership is { } membership
             ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval)
-            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval);
+            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Mount: VaultKinds.IsMount(access.Vault.Kind));
         return _infos[vault] = info;
     }
 
@@ -1187,7 +1187,7 @@ public sealed class EncryptedNoteStore(
                     }
 
                     if (e.Version != note.Version) pending++;
-                    foreach (var chunk in e.Chunks) hits.Add(new(access.ToCaller(path), chunk.StartLine, Search.Vectors.Dot(vector, chunk.Vector)) { Part = chunk.Part });
+                    foreach (var chunk in e.Chunks) hits.Add(new(access.ToCaller(path), chunk.StartLine, Search.Vectors.Dot(vector, chunk.Vector), chunk.Lang) { Part = chunk.Part });
                 }
 
                 // The pages of PDFs, as embedded for their current version; any other version's pages are left out
@@ -1276,7 +1276,8 @@ public sealed class EncryptedNoteStore(
                 if (!InScope(within, path) || HiddenIn(access, path)) continue;
                 if (!embeddings.TryGetValue(path, out var e) || e.Model != model || e.Scheme != scheme) { pending++; continue; }
                 var caller = access.ToCaller(path);
-                foreach (var chunk in e.Chunks) chunks.Add(new(caller, chunk.StartLine, chunk.Part, model, chunk.Vector));
+                // An article's other languages aren't compared: similar and the graph go by the text a note shows.
+                foreach (var chunk in e.Chunks.Where(c => c.Lang is null)) chunks.Add(new(caller, chunk.StartLine, chunk.Part, model, chunk.Vector));
             }
         }
 

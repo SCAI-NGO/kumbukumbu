@@ -3,7 +3,10 @@ using System.Net;
 using Kumbu.Core.Curl;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Sh;
+using Kumbu.Core.Sh.Commands;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
 using Kumbu.Server.Tests.Api;
@@ -14,6 +17,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using MongoDB.Driver;
 using static Kumbu.Server.Tests.Wikipedia.FakeWikipediaWorld;
 
 namespace Kumbu.Server.Tests.Wikipedia;
@@ -647,5 +651,76 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         var note = await NoteAsync(env, path);
         Assert.Equal("en", note.Source!.Shown);
         Assert.DoesNotContain("großer", note.Source.Bodies["de"], StringComparison.Ordinal);
+    }
+
+    // ----- sh wikipedia (mount vaults design §8)
+
+    private Task<ShellResult> ShAsync(Env env, string line)
+    {
+        Assert.True(Pipeline.TryParse(line, out var stages, out _));
+        return new WikipediaCommand(new ShellWikipedia(env.Articles, app.PublicApi.Services.GetRequiredService<MountPolicy>(), env.Caller))
+            .RunAsync([.. stages[0].Skip(1)], null, Ct);
+    }
+
+    [Fact]
+    public async Task An_agent_without_may_fetch_gets_fetchers_sentence_from_sh()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        var agent = await AgentAsync(her, mayFetch: false);
+
+        var result = await ShAsync(agent, "wikipedia add Weimar");
+
+        Assert.True(result.IsError);
+        Assert.Equal((ShellErrorKind.Refused, FetchRefusals.NotPermitted), (result.Kind, result.Code));
+        Assert.StartsWith("wikipedia add: This app may not fetch from the web. Allow it to fetch from de.wikipedia.org: ", result.Output, StringComparison.Ordinal);
+        Assert.Empty(her.World.Requests);
+    }
+
+    [Fact]
+    public async Task An_agent_with_may_fetch_adds_searches_and_updates_from_sh()
+    {
+        var her = await NewAsync(["de", "en"], Schiller());
+        var agent = await AgentAsync(her, mayFetch: true);
+
+        var added = await ShAsync(agent, "wikipedia add \"Friedrich Schiller\"");
+        var again = await ShAsync(agent, "wikipedia add Q22670 --to /Wikipedia");
+        var found = await ShAsync(agent, "wikipedia search Schiller");
+        var updated = await ShAsync(agent, "wikipedia update --all");
+        var languages = await ShAsync(agent, "wikipedia languages");
+
+        Assert.Equal("Friedrich Schiller: added as /Wikipedia/Friedrich Schiller.md", added.Output);
+        Assert.Equal("Q22670: Already in /Wikipedia/Friedrich Schiller.md.", again.Output);
+        Assert.Contains("Q22670  Friedrich Schiller  DE · EN  deutscher Dichter  (already in /Wikipedia/Friedrich Schiller.md)", found.Output, StringComparison.Ordinal);
+        Assert.Equal("/Wikipedia/Friedrich Schiller.md: up to date", updated.Output);
+        Assert.Equal("de  German\nen  English", languages.Output);
+    }
+
+    [Fact]
+    public async Task Sh_says_when_her_admin_doesnt_allow_wikipedia_or_she_has_no_vault()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        await app.Database.GetCollection<UserDocument>("users").UpdateOneAsync(
+            u => u.Id == her.User.User.Id, Builders<UserDocument>.Update.Set(u => u.Mounts, new Dictionary<string, bool> { ["wikipedia"] = false }), cancellationToken: Ct);
+        var other = await RestClient.NewAsync(app.PublicApi, "Arbeit");
+        var none = Make(other, RequestCaller.ForSession(other.User, other.UserKey, DateTime.UtcNow, true, Catalog), her.World, her.Time, her.Cache);
+
+        var switchedOff = await ShAsync(her, "wikipedia search Schiller");
+        var noVault = await ShAsync(none, "wikipedia add Weimar");
+
+        Assert.Equal("wikipedia search: the person's admin doesn't allow Wikipedia vaults for them.", switchedOff.Output);
+        Assert.Equal(ShellErrorKind.Refused, switchedOff.Kind);
+        Assert.Equal("wikipedia add: You have no Wikipedia vault yet; make one first.", noVault.Output);
+        Assert.Equal(ShellErrorKind.NotFound, noVault.Kind);
+        Assert.Empty(her.World.Requests);
+    }
+
+    [Fact]
+    public async Task An_articles_text_is_never_her_own_to_an_agent()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        var labels = ActivatorUtilities.CreateInstance<WriterLabels>(app.PublicApi.Services, her.Caller);
+
+        Assert.False(await labels.IsOwnAsync(Vault, WriterRef.ForSource("wikipedia"), Ct));
+        Assert.True(await labels.IsOwnAsync(Vault, WriterRef.ForOwner(WriterRef.Session, null), Ct));
     }
 }

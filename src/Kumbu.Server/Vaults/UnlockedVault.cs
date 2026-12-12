@@ -520,7 +520,7 @@ public sealed class UnlockedVault
     public byte[] SealEmbeddings(VaultPath path, NoteEmbeddings embeddings) =>
         Seal($"embeddings:{Id}:{Convert.ToBase64String(PathId(path))}", new EmbeddingsPayload(
             path.Value, embeddings.Version,
-            [.. embeddings.Chunks.Select(c => new EmbeddedChunkPayload(c.StartLine, c.Hash, Convert.ToBase64String(Halves(c.Vector)), c.Part))],
+            [.. embeddings.Chunks.Select(c => new EmbeddedChunkPayload(c.StartLine, c.Hash, Convert.ToBase64String(Halves(c.Vector)), c.Part, c.Lang))],
             embeddings.Model, embeddings.Scheme,
             embeddings.Properties?.Select(e => new EmbeddedPropertyPayload(e.Name, e.Hash, Convert.ToBase64String(Halves(e.Vector)))).ToList(),
             embeddings.Semantic?.ToList()));
@@ -535,7 +535,7 @@ public sealed class UnlockedVault
         }
 
         return (path, new NoteEmbeddings(
-            p.Model ?? "arctic-m", p.Version, [.. p.Chunks.Select(c => new EmbeddedChunk(c.StartLine, c.Hash, Floats(Convert.FromBase64String(c.Vector)), c.Part))], p.Scheme,
+            p.Model ?? "arctic-m", p.Version, [.. p.Chunks.Select(c => new EmbeddedChunk(c.StartLine, c.Hash, Floats(Convert.FromBase64String(c.Vector)), c.Part, c.Lang))], p.Scheme,
             p.Properties?.Select(e => new EmbeddedProperty(e.Name, e.Hash, Floats(Convert.FromBase64String(e.Vector)))).ToList(), p.Semantic));
     }
 
@@ -1055,8 +1055,10 @@ internal sealed record VaultMeta(
     public string Shown => DisplayName ?? Name;
 }
 
-/// <remarks>Part is missing in embeddings written before structural chunking: they had one chunk per start line.</remarks>
-internal sealed record EmbeddedChunkPayload(int StartLine, string Hash, string Vector, int Part = 0);
+/// <remarks>Part is missing in embeddings written before structural chunking: they had one chunk per start line. Lang is
+/// missing for every chunk of a note's own text.</remarks>
+internal sealed record EmbeddedChunkPayload(
+    int StartLine, string Hash, string Vector, int Part = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Lang = null);
 
 internal sealed record EmbeddedPropertyPayload(string Name, string Hash, string Vector);
 
@@ -1124,8 +1126,9 @@ internal sealed record LinkPayload(
 }
 
 /// <summary>A chunk's vector, with the hash of the text it was made from, to reuse it while the text stays. A chunk
-/// is keyed by its start line (a PDF's page) and its <paramref name="Part"/> on it.</summary>
-public sealed record EmbeddedChunk(int StartLine, string Hash, float[] Vector, int Part = 0);
+/// is keyed by its start line (a PDF's page) and its <paramref name="Part"/> on it, and for a Wikipedia article's text in
+/// another stored language than the shown one by that <paramref name="Lang"/> (mount vaults design §5.5).</summary>
+public sealed record EmbeddedChunk(int StartLine, string Hash, float[] Vector, int Part = 0, string? Lang = null);
 
 /// <summary>The embeddings of one note at one version, made by one model (its key): vectors of different models
 /// don't compare. <paramref name="Scheme"/> is the chunking they were made with (<see cref="Kumbu.Core.Search.ChunkBound.Scheme"/>),

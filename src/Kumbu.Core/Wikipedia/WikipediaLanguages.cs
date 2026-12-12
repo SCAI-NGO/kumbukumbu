@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace Kumbu.Core.Wikipedia;
 
@@ -44,4 +45,20 @@ public static class WikipediaLanguages
 
     /// <summary>Whether this is, exactly (lower case, hyphens and all), the code of an open Wikipedia.</summary>
     public static bool IsKnown(string code) => Known.Contains(code);
+
+    /// <summary>The language's English name ("German" for <c>de</c>), as .NET knows it; the code itself where it knows none
+    /// (most of Wikipedia's own codes, such as <c>bat-smg</c>, aren't cultures).</summary>
+    public static string Name(string code)
+    {
+        if (code == "simple") return "Simple English";
+        try
+        {
+            var name = CultureInfo.GetCultureInfo(code, predefinedOnly: true).EnglishName;
+            return name.StartsWith("Unknown", StringComparison.Ordinal) ? code : name;
+        }
+        catch (CultureNotFoundException)
+        {
+            return code;
+        }
+    }
 }

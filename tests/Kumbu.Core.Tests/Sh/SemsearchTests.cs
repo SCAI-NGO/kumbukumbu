@@ -6,6 +6,7 @@ using Kumbu.Core.Search;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Tests.Fakes;
 using Kumbu.Core.Tests.Search;
+using Kumbu.Core.Wikipedia;
 using Microsoft.Extensions.Time.Testing;
 
 namespace Kumbu.Core.Tests.Sh;
@@ -332,5 +333,27 @@ public class SemsearchTests
         // No line wider than the option lines that were there before.
         var widest = "  --archive  search a vault's archive (_archive/) too: its notes and PDF pages; a path inside it always is".Length;
         Assert.All(help.Split('\n'), l => Assert.True(l.Length <= widest, l));
+    }
+
+    [Fact]
+    public async Task A_hit_in_an_articles_other_language_prints_that_languages_text_and_names_it()
+    {
+        var store = WikipediaVault.Store();
+        var path = P("/Wikipedia/People/Schiller.md");
+        var english = Chunker.Split(new Note(path, ArticleNote.Searchable(WikipediaVault.Schiller, "en")!), ChunkBound.Unbounded).Single(c => c.Text.Contains("playwright"));
+        var german = Chunker.Split(new Note(path, (await store.ReadAsync(path, Ct))!), ChunkBound.Unbounded).Single(c => c.Text.Contains("Dichter"));
+        var index = new FakeIndex(ChunkBound.Unbounded, new SemanticHit(path, english.StartLine, 0.9, "en") { Part = english.Part }, new SemanticHit(path, german.StartLine, 0.5));
+
+        var output = (await ShellOf(store, index).RunAsync("semsearch --meaning playwright /Wikipedia", Ct)).Output;
+
+        var lines = output.Split('\n');
+        Assert.Equal($"[/Wikipedia/People/Schiller.md: {WriterMarks.Mark}]", lines[0]);
+        Assert.Equal($"1. /Wikipedia/People/Schiller.md#Life (English)  lines {english.StartLine + 1}-{english.EndLine}  score 0.90", lines[1]);
+        var first = output[output.IndexOf("1. ", StringComparison.Ordinal)..output.IndexOf("\n2. ", StringComparison.Ordinal)];
+        Assert.Contains("   Schiller was a playwright who wrote ballads", first);
+        Assert.DoesNotContain("Dichter", first);
+        var second = output[(output.IndexOf("\n2. ", StringComparison.Ordinal) + 1)..];
+        Assert.StartsWith("2. /Wikipedia/People/Schiller.md  lines", second);
+        Assert.Contains("Schiller war ein Dichter", second);
     }
 }

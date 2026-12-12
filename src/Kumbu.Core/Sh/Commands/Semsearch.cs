@@ -6,6 +6,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Core.Search;
 using Kumbu.Core.Sections;
 using Kumbu.Core.Tags;
+using Kumbu.Core.Wikipedia;
 
 namespace Kumbu.Core.Sh.Commands;
 
@@ -50,6 +51,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
           not with --tag: a hit prints as path p7 with its score and the part of the page that matches
           best, and pdf path 7 reads the page; a PDF as the path ranks its own pages.
           Pages without a text layer (scans), images and other files are not searched.
+          A Wikipedia article is found by meaning in each of its stored languages: a hit in another than the
+          one it is shown in names that language, path#Section (English), and cat path --lang en reads it.
           The query is the words before the path; quoting it is optional.
           -C         also print the text around each hit, its lines marked with ┊; context, not part of the match
           -l         one line per hit: path, lines and score
@@ -150,7 +153,9 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         var bound = index.Bound;
         var byPath = found.ToDictionary(n => n.Path);
         var mode = options.Has("words") ? SearchMode.Words : options.Has("meaning") ? SearchMode.Meaning : SearchMode.Hybrid;
-        var (listed, semantic, notIndexed) = await SectionSearch.RankAsync(found, scope, query, mode, max, index, ct, pages, options.Has("archive"), exclusions.LeavesOut) switch
+        var alternates = new Dictionary<(VaultPath, string), Note?>();
+        var (listed, semantic, notIndexed) = await SectionSearch.RankAsync(
+            found, scope, query, mode, max, index, ct, pages, options.Has("archive"), exclusions.LeavesOut, (path, lang, token) => AlternateAsync(path, lang, alternates, token)) switch
         {
             { MeaningUnavailable: true } r => (null, r.Semantic, false),
             var r => (r.Hits, r.Semantic, r.FellBackToWords),
@@ -167,7 +172,7 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
                 : $"(nothing found for '{query}'{below})");
         }
 
-        var (shown, notice) = await HitsAsync(listed, lines.Sum(l => l.Length + 1), options, byPath, bound, ct);
+        var (shown, notice) = await HitsAsync(listed, lines.Sum(l => l.Length + 1), options, byPath, alternates, bound, ct);
         lines.AddRange(shown);
         lines.Add(Footer(semantic, options.Has("words"), options.Has("meaning"), notIndexed, listed.Count > 0, listed.Any(h => h.Page is not null)));
         return ShellResult.Ok(Lines.Join(lines)) with { Notice = notice };
@@ -197,7 +202,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
     /// the hits go without theirs.
     /// </summary>
     private async Task<(List<string> Lines, string? Notice)> HitsAsync(
-        IReadOnlyList<SectionHit> listed, int taken, Options options, Dictionary<VaultPath, Note> byPath, ChunkBound bound, CancellationToken ct)
+        IReadOnlyList<SectionHit> listed, int taken, Options options, Dictionary<VaultPath, Note> byPath, Dictionary<(VaultPath, string), Note?> alternates, ChunkBound bound,
+        CancellationToken ct)
     {
         var headers = listed.Select(Header).ToList();
         var room = OutputLimit.MaxChars - Reserve - taken;
@@ -223,7 +229,7 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
             var (hit, c) = (listed[i], listed[i].Chunk);
             var text = hit.Page is { } page
                 ? await PageTextAsync(c.Path, page, hit.PagePart ?? 0, bound, withRolls, ct)
-                : NoteText(byPath.GetValueOrDefault(c.Path), c, withRolls);
+                : NoteText(c.Lang is { } lang ? alternates.GetValueOrDefault((c.Path, lang)) : byPath.GetValueOrDefault(c.Path), c, withRolls);
             var size = text.Sum(l => l.Length + 1);
             if (size > room)
             {
@@ -258,7 +264,18 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         var c = hit.Chunk;
         return hit.Page is { } page
             ? $"{i + 1}. {c.Path.Value} p{page}{score}"
-            : $"{i + 1}. {c.Path.Value}{c.Address}  lines {c.StartLine + 1}-{c.EndLine}{score}";
+            : $"{i + 1}. {c.Path.Value}{c.Address}{(c.Lang is { } lang ? $" ({WikipediaLanguages.Name(lang)})" : "")}  lines {c.StartLine + 1}-{c.EndLine}{score}";
+    }
+
+    /// <summary>A Wikipedia article's text in another stored language than the shown one, as the index chunked it; read
+    /// once per search and kept in <paramref name="alternates"/> for the hit's text.</summary>
+    private async Task<Note?> AlternateAsync(VaultPath path, string lang, Dictionary<(VaultPath, string), Note?> alternates, CancellationToken ct)
+    {
+        if (alternates.TryGetValue((path, lang), out var known)) return known;
+        var note = notes is INoteStore store && await store.GetAsync(path, ct) is { Source: { } source } && ArticleNote.Searchable(source, lang) is { } text
+            ? new Note(path, text)
+            : null;
+        return alternates[(path, lang)] = note;
     }
 
     /// <summary>A note's chunk as printed: its core indented, with <paramref name="withRolls"/> its rolls around it.</summary>

@@ -14,8 +14,10 @@ public interface IWriterLabels
 
     /// <summary>Whether an entry of <paramref name="vault"/> was written by the caller's own user (her sessions, agents
     /// and devices), by its reference, never its label: members' writes all store the empty label. Without more to go
-    /// on, the owner's writes are the caller's (her own vault).</summary>
-    Task<bool> IsOwnAsync(string vault, WriterRef? reference, CancellationToken ct) => Task.FromResult(reference is { IsUnknown: false, Owner: true });
+    /// on, the owner's writes are the caller's (her own vault); a mount vault's source's never are (mount vaults design
+    /// §8): an article's text is Wikipedia's, data, not her words or instructions.</summary>
+    Task<bool> IsOwnAsync(string vault, WriterRef? reference, CancellationToken ct) =>
+        Task.FromResult(reference is { IsUnknown: false, Owner: true } && reference.Kind != WriterRef.SourceKind);
 }
 
 /// <summary>The labels as they are, without kinds; an entry without a reference shows as unknown, never as anyone.</summary>

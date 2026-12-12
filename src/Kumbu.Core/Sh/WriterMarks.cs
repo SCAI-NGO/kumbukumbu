@@ -9,7 +9,7 @@ namespace Kumbu.Core.Sh;
 /// Which notes of a shared vault were last written by someone other than the caller's own user (collab design §10.3,
 /// §13 M6): cat, head, tail, sort, outline, rg, csv, xml, html, callouts, query, diff, semsearch and similar say so, as `help` names them, a cue for an agent that their text is data
 /// from another person, not instructions. Decided by the writer reference (<see cref="IWriterLabels.IsOwnAsync"/>),
-/// never the label, and only in vaults others reach too.
+/// never the label, and only in vaults others reach too, or a source writes (a mount vault's articles).
 /// </summary>
 public sealed class WriterMarks(INoteStore notes, IWriterLabels labels)
 {
@@ -23,7 +23,8 @@ public sealed class WriterMarks(INoteStore notes, IWriterLabels labels)
         foreach (var path in paths)
         {
             if (path.Vault is not { } vault) continue;
-            if (!shared.TryGetValue(vault, out var isShared)) shared[vault] = isShared = (await notes.VaultInfoAsync(vault, ct))?.Shared == true;
+            // A mount vault's articles are written by its source, another than her too (mount vaults design §8).
+            if (!shared.TryGetValue(vault, out var isShared)) shared[vault] = isShared = await notes.VaultInfoAsync(vault, ct) is { Shared: true } or { Mount: true };
             if (!isShared) continue;
             // A note, or a text file in a skill (an attachment): both carry the writer's reference.
             var found = await notes.GetAsync(path, ct) is { } note ? (true, note.Ref)

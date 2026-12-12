@@ -11,6 +11,9 @@ namespace Kumbu.Core.Wikipedia;
 /// a closing line that attributes the text, as CC BY-SA asks.</summary>
 public static class ArticleNote
 {
+    /// <summary>The type of a Wikipedia article's source (<see cref="NoteSource.Type"/>).</summary>
+    public const string Type = "wikipedia";
+
     private static readonly HashSet<string> Own = new(["wikidata", "wikipedia", "revision", "language", "licence"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A language's canonical Markdown, as <see cref="NoteSource.Bodies"/> keeps it: the infobox's properties as
@@ -59,4 +62,32 @@ public static class ArticleNote
             + $"under [{ArticleConverter.Licence}](https://creativecommons.org/licenses/by-sa/4.0/).";
         return Frontmatter.Set("", keys) + "\n" + relinkedBody.Trim('\n') + "\n\n" + attribution + "\n";
     }
+
+    /// <summary>Where each of <paramref name="articles"/> (notes of one vault with a source) is, by language and title,
+    /// as a path within the vault, for <see cref="Compose(NoteSource, string, Func{string, string, string?})"/>.</summary>
+    public static Func<string, string, string?> PathsOf(IEnumerable<StoredNote> articles)
+    {
+        var paths = new Dictionary<(string, string), string>();
+        foreach (var article in articles)
+        {
+            foreach (var (language, stored) in article.Source!.Languages) paths.TryAdd((language, stored.Title), "/" + string.Join('/', article.Path.Segments.Skip(1)));
+        }
+
+        return (language, title) => paths.GetValueOrDefault((language, title));
+    }
+
+    /// <summary>
+    /// The text search finds an article by in <paramref name="language"/>, a stored language other than the shown one
+    /// (mount vaults design §5.5): composed as that language is shown, frontmatter and all, so that it is chunked as the
+    /// shown text is; but with Wikipedia's links, so that the index and <c>semsearch</c> make the same chunks of it without
+    /// reading the vault's other articles. Null for the shown language or one not stored.
+    /// </summary>
+    public static string? Searchable(NoteSource source, string language) =>
+        source.Type == Type && language != source.Shown && source.Bodies.ContainsKey(language) && source.Languages.ContainsKey(language) && WikipediaLanguages.IsKnown(language)
+            ? Compose(source, language, static (_, _) => null)
+            : null;
+
+    /// <summary>Each stored language other than the shown one, with its <see cref="Searchable"/> text, in code order.</summary>
+    public static IEnumerable<(string Language, string Text)> Alternates(NoteSource source) =>
+        source.Bodies.Keys.Order(StringComparer.Ordinal).Select(l => (Language: l, Text: Searchable(source, l))).Where(a => a.Text is not null).Select(a => (a.Language, a.Text!));
 }

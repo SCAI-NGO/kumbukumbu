@@ -257,6 +257,7 @@ builder.Services.AddSingleton<Kumbu.Server.Api.HeavyCallGate>();
 builder.Services.AddScoped(sp => sp.GetRequiredService<Kumbu.Server.Api.HeavyCallGate>().For(sp.GetRequiredService<RequestCaller>().User?.Id ?? ""));
 builder.Services.AddScoped<IAttachmentPixels, AttachmentPixels>();
 builder.Services.AddScoped<IPublisher, ShellPublisher>();
+builder.Services.AddScoped<Kumbu.Core.Wikipedia.IWikipedia, ShellWikipedia>();
 builder.Services.AddScoped<IStorageFigures, ShellStorageFigures>();
 builder.Services.AddScoped<ISkillUpdates, RecordedSkillUpdates>();
 // The shell takes it through ActivatorUtilities: sh calendar's today is the caller's.
