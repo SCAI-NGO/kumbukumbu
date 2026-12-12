@@ -41,6 +41,8 @@
   --code-string: #6cc070;
   --code-number: #f0d048;
   --code-name: #6aa8f0;
+  --kind-shared: #6aa8f0;
+  --kind-source: #6cc070;
 }
 
 [data-scheme="catppuccin-mocha"] {
@@ -71,6 +73,8 @@
   --code-string: #a6e3a1;
   --code-number: #f9e2af;
   --code-name: #89b4fa;
+  --kind-shared: #89b4fa;
+  --kind-source: #a6e3a1;
 }
 
 [data-scheme="catppuccin-latte"] {
@@ -101,6 +105,8 @@
   --code-string: #2d701e;
   --code-number: #885712;
   --code-name: #1a59d5;
+  --kind-shared: #1e66f5;
+  --kind-source: #3a9027;
 }
 
 [data-scheme="tokyo-night"] {
@@ -131,6 +137,8 @@
   --code-string: #9ece6a;
   --code-number: #e0af68;
   --code-name: #7aa2f7;
+  --kind-shared: #bb9af7;
+  --kind-source: #9ece6a;
 }
 
 [data-scheme="tokyo-night-day"] {
@@ -161,6 +169,8 @@
   --code-string: #43592b;
   --code-number: #664f2e;
   --code-name: #1e5298;
+  --kind-shared: #894cd9;
+  --kind-source: #587539;
 }
 
 [data-scheme="gruvbox-dark"] {
@@ -191,6 +201,8 @@
   --code-string: #bfc23c;
   --code-number: #fabd2f;
   --code-name: #a9c1b8;
+  --kind-shared: #d3869b;
+  --kind-source: #83a598;
 }
 
 [data-scheme="gruvbox-light"] {
@@ -221,6 +233,8 @@
   --code-string: #57530a;
   --code-number: #6f490c;
   --code-name: #065968;
+  --kind-shared: #8f3f71;
+  --kind-source: #076678;
 }
 
 [data-scheme="nord"] {
@@ -251,6 +265,8 @@
   --code-string: #adc599;
   --code-number: #ebcb8b;
   --code-name: #abc0d5;
+  --kind-shared: #b690af;
+  --kind-source: #a3be8c;
 }
 
 [data-scheme="dracula"] {
@@ -281,6 +297,8 @@
   --code-string: #50fa7b;
   --code-number: #f1fa8c;
   --code-name: #81a9ff;
+  --kind-shared: #7ea7ff;
+  --kind-source: #50fa7b;
 }
 
 [data-scheme="solarized-dark"] {
@@ -311,6 +329,8 @@
   --code-string: #a8b74a;
   --code-number: #cbac4d;
   --code-name: #75b5e3;
+  --kind-shared: #8488cd;
+  --kind-source: #859900;
 }
 
 [data-scheme="solarized-light"] {
@@ -341,6 +361,8 @@
   --code-string: #576500;
   --code-number: #775a00;
   --code-name: #1b6395;
+  --kind-shared: #6c71c4;
+  --kind-source: #708100;
 }
 
 [data-scheme="everforest-dark"] {
@@ -371,6 +393,8 @@
   --code-string: #a7c080;
   --code-number: #dbbc7f;
   --code-name: #88c0b8;
+  --kind-shared: #d699b6;
+  --kind-source: #7fbbb3;
 }
 
 [data-scheme="everforest-light"] {
@@ -401,6 +425,8 @@
   --code-string: #5c6901;
   --code-number: #815c00;
   --code-name: #29698c;
+  --kind-shared: #c05aa0;
+  --kind-source: #3485b1;
 }
 
 [data-scheme="rose-pine"] {
@@ -431,6 +457,8 @@
   --code-string: #95c99a;
   --code-number: #f6c177;
   --code-name: #6e9fd8;
+  --kind-shared: #6e9fd8;
+  --kind-source: #95c99a;
 }
 
 [data-scheme="rose-pine-dawn"] {
@@ -461,6 +489,8 @@
   --code-string: #4b714d;
   --code-number: #8e5f20;
   --code-name: #286983;
+  --kind-shared: #286983;
+  --kind-source: #5b8a5e;
 }
 
 [data-scheme="one-dark"] {
@@ -491,6 +521,8 @@
   --code-string: #98c379;
   --code-number: #e5c07b;
   --code-name: #67b2f0;
+  --kind-shared: #c678dd;
+  --kind-source: #98c379;
 }
 
 [data-scheme="one-light"] {
@@ -521,6 +553,8 @@
   --code-string: #387137;
   --code-number: #885d01;
   --code-name: #3461c4;
+  --kind-shared: #a626a4;
+  --kind-source: #489147;
 }
 
 @theme inline {
@@ -547,6 +581,8 @@
   --color-flag-blue: var(--flag-blue);
   --color-flag-purple: var(--flag-purple);
   --color-flag-yellow: var(--flag-yellow);
+  --color-kind-shared: var(--kind-shared);
+  --color-kind-source: var(--kind-source);
   /* What can't be undone (UX package spec §0.2): each scheme's red, never the accent. Its solid form carries white text. */
   --color-danger: var(--flag-red);
   --color-danger-solid: #d13f3f;

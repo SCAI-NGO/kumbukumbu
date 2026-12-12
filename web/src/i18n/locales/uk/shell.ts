@@ -200,6 +200,12 @@ export default {
     onDevice: "На цьому пристрої",
     yours: "Ваші сховища",
     sharedWithMe: "Надані мені",
+    sources: "Джерела",
+    kind: {
+      sharedByMe: "Ви надали доступ",
+      sharedWithMe: "Надано вам",
+      wikipedia: "З Вікіпедії",
+    },
     yourName: "Ваша назва для цього сховища…",
     newVault: "Нове сховище",
     allVaults: "Усі сховища",

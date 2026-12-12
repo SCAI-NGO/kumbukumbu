@@ -182,6 +182,12 @@ export default {
     onDevice: "Kwenye kifaa hiki",
     yours: "Maghala yako",
     sharedWithMe: "Yaliyoshirikiwa nami",
+    sources: "Vyanzo",
+    kind: {
+      sharedByMe: "Umeshiriki wewe",
+      sharedWithMe: "Umeshirikiwa",
+      wikipedia: "Kutoka Wikipedia",
+    },
     yourName: "Jina lako la ghala hili…",
     newVault: "Ghala jipya",
     allVaults: "Maghala yote",

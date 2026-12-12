@@ -182,6 +182,12 @@ export default {
     onDevice: "Auf diesem Gerät",
     yours: "Deine Vaults",
     sharedWithMe: "Mit mir geteilt",
+    sources: "Quellen",
+    kind: {
+      sharedByMe: "Von dir geteilt",
+      sharedWithMe: "Mit dir geteilt",
+      wikipedia: "Aus Wikipedia",
+    },
     yourName: "Dein Name für diesen Vault…",
     newVault: "Neuer Vault",
     allVaults: "Alle Vaults",

@@ -80,6 +80,11 @@ describe("vaultRows", () => {
     expect(rows.filter((r) => r.emoji).map((r) => [r.key, r.emoji])).toEqual([["vault:Work", "💼"]]);
   });
 
+  it("marks the vault's own row with its kind, and her own vault with none (ADR 0174)", () => {
+    const rows = vaultRows([{ name: "Work" } as VaultView, { name: "Wikipedia", kind: "wikipedia" } as VaultView, { name: "Garden", owner: "Alice" } as VaultView]);
+    expect(rows.filter((r) => r.mark).map((r) => [r.key, r.mark])).toEqual([["vault:Wikipedia", "wikipedia"], ["vault:Garden", "sharedWithMe"]]);
+  });
+
   it("lists the vault, its board, calendar, gallery and History hub", () => {
     const rows = vaultRows([{ name: "Work" } as VaultView]);
     expect(rows.map((r) => r.key)).toEqual(["vault:Work", "board:Work", "calendar:Work", "gallery:Work", "vault-history:Work"]);

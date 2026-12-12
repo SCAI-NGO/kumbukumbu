@@ -21,6 +21,18 @@ const grounds = ["bg", "surface", "surface2"] as const satisfies readonly (keyof
 // Highlighted code's colours (python blocks, the code editor): text, so 4.5:1 like every other.
 const codeTokens = ["codeKeyword", "codeString", "codeNumber", "codeName"] as const satisfies readonly (keyof Tokens)[];
 const flagTokens = ["flagRed", "flagGreen", "flagBlue", "flagPurple", "flagYellow"] as const satisfies readonly (keyof Tokens)[];
+// A vault kind's colour (vault kinds design §5): a mark, so 3:1, away from the accent, amber, yellow and red, and from each other.
+const kindTokens = ["kindShared", "kindSource"] as const satisfies readonly (keyof Tokens)[];
+
+function hue(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+const hueApart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
 describe("colour schemes", () => {
   it("ships the schemes decided in MOBILE_EDITOR section 6, each once", () => {
@@ -96,6 +108,24 @@ describe("colour schemes", () => {
   it.each(schemes)("every stop of the star ramp and the neutral colour read at 3:1 on $name's grounds", (scheme) => {
     for (const stop of scheme.light ? [...lightRamp, neutral.light] : [...darkRamp, neutral.dark])
       for (const ground of grounds) expect(contrast(stop, scheme.tokens[ground])).toBeGreaterThanOrEqual(3);
+  });
+
+  describe.each(schemes)("the vault kinds' colours in $name", (scheme) => {
+    const t = scheme.tokens;
+    it.each(kindTokens.flatMap((k) => grounds.map((g) => [k, g] as const)))("%s on %s is at least 3:1", (kind, ground) => {
+      expect(contrast(t[kind], t[ground])).toBeGreaterThanOrEqual(3);
+    });
+
+    it.each(kindTokens)("%s keeps 30° from the accent's hue, and off red, amber and yellow", (kind) => {
+      expect(hueApart(hue(t[kind]), hue(t.accent))).toBeGreaterThanOrEqual(30);
+      const h = hue(t[kind]);
+      expect(h >= 15 && h <= 345).toBe(true);
+      expect(h > 30 && h < 66).toBe(false);
+    });
+
+    it("tells the kinds apart by 30° of hue", () => {
+      expect(hueApart(hue(t.kindShared), hue(t.kindSource))).toBeGreaterThanOrEqual(30);
+    });
   });
 
   it("draws the light frame brighter than the light text", () => {

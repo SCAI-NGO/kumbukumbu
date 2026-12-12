@@ -191,6 +191,12 @@ export default {
     onDevice: "Sur cet appareil",
     yours: "Vos coffres",
     sharedWithMe: "Partagés avec moi",
+    sources: "Sources",
+    kind: {
+      sharedByMe: "Partagé par vous",
+      sharedWithMe: "Partagé avec vous",
+      wikipedia: "Depuis Wikipédia",
+    },
     yourName: "Votre nom pour ce coffre…",
     newVault: "Nouveau coffre",
     allVaults: "Tous les coffres",

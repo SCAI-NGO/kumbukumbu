@@ -182,6 +182,12 @@ export default {
     onDevice: "この端末に保存済み",
     yours: "あなたの保管庫",
     sharedWithMe: "自分への共有",
+    sources: "ソース",
+    kind: {
+      sharedByMe: "あなたが共有",
+      sharedWithMe: "あなたへの共有",
+      wikipedia: "Wikipedia から",
+    },
     yourName: "この保管庫に付ける自分用の名前…",
     newVault: "新規保管庫",
     allVaults: "すべての保管庫",
