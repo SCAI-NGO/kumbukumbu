@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, RefreshCw, Trash2, Variable, Volume2, X } from "lucide-react";
+import { ArrowLeftRight, BotMessageSquare, Columns2, FastForward, FolderInput, Glasses, LoaderCircle, RefreshCw, Square, Trash2, Variable, Volume2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { HandoffState } from "../handoff/store";
@@ -22,7 +22,7 @@ const buttonClass =
  * is out of date (kept output and runs spec §3). `variables`: the note's Python variables panel, beside it (Python session tools
  * spec §4), pressed while open.
  * `readAloud`: Read aloud, where voice is offered, in Read mode (voice spec,
- * decision 8); while it reads, the same button stops it.
+ * decision 8); while it reads, the same button is Stop reading, with the reading control's stop icon.
  * `handoff`: Hand to agent (ADR 0100), where the note may be changed, in the accent
  * colour while the note waits for the agent or the agent is done with it.
  */
@@ -81,7 +81,7 @@ export default function NoteBar({
           onClick={readAloud.toggle}
           className={`${buttonClass} ${readAloud.reading ? "text-accent-text" : ""}`}
         >
-          <Volume2 size={19} strokeWidth={1.8} aria-hidden />
+          {readAloud.reading ? <Square size={17} strokeWidth={1.9} aria-hidden /> : <Volume2 size={19} strokeWidth={1.8} aria-hidden />}
         </button>
       )}
       {runStale && (

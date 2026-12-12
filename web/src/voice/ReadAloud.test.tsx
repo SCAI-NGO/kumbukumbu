@@ -85,15 +85,19 @@ describe("Read aloud", () => {
     expect(closed.count).toBeGreaterThan(0);
   });
 
-  it("reads from the top where nothing was clicked, brackets as parentheses; the button pressed again stops", async () => {
+  it("reads from the top where nothing was clicked, brackets as parentheses; the button, a stop button meanwhile, pressed again stops", async () => {
     const person = userEvent.setup();
     open(() => json(200, info));
-    await person.click(await screen.findByRole("button", { name: "Read aloud" }));
+    const read = await screen.findByRole("button", { name: "Read aloud" });
+    expect(read.querySelector("svg")).toHaveClass("lucide-volume-2");
+    await person.click(read);
     await waitFor(() => expect(asked[0]).toEqual({ text: "Plan (draft).", language: "de" }));
     const bar = screen.getByRole("group", { name: "This note" });
-    await person.click(within(bar).getByRole("button", { name: "Stop reading" }));
+    const stop = within(bar).getByRole("button", { name: "Stop reading" });
+    expect(stop.querySelector("svg")).toHaveClass("lucide-square");
+    await person.click(stop);
     expect(screen.queryByRole("region", { name: "Reading aloud" })).toBeNull();
-    expect(within(bar).getByRole("button", { name: "Read aloud" })).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "Read aloud" }).querySelector("svg")).toHaveClass("lucide-volume-2");
   });
 
   it("stops when Write mode is entered", async () => {
