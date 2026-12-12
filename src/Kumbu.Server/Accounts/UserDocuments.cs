@@ -29,6 +29,11 @@ public sealed class UserDocument
     [BsonElement("username")]
     public string Username { get; set; } = "";
 
+    /// <summary>The admin's say for this person on which mount vaults she may make, by kind (<see cref="Vaults.VaultKinds"/>);
+    /// a kind absent follows the server's setting (<see cref="Wikipedia.MountPolicy"/>).</summary>
+    [BsonElement("mounts"), BsonIgnoreIfNull]
+    public Dictionary<string, bool>? Mounts { get; set; }
+
     /// <summary>The username as typed at sign-up.</summary>
     [BsonElement("display")]
     public string Display { get; set; } = "";

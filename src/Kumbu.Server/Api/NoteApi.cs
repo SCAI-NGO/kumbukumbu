@@ -15,6 +15,7 @@ using Kumbu.Server.Auth;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Search;
 using Kumbu.Server.Vaults;
+using Kumbu.Server.Wikipedia;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -93,8 +94,9 @@ public sealed record EmbeddingProviderView(string Name, string Label, string? De
 public sealed record SetEmbeddingsRequest(string Provider);
 
 /// <summary><c>provider</c>: as for <c>PUT /api/vaults/{vault}/embeddings</c>; missing, TensorX with her own key when she
-/// saved one, else this server's default.</summary>
-public sealed record CreateVaultRequest(string Name, string? Provider = null);
+/// saved one, else this server's default.
+/// <c>kind</c>: missing for an ordinary vault, <c>wikipedia</c> for the person's one Wikipedia vault; any other is refused.</summary>
+public sealed record CreateVaultRequest(string Name, string? Provider = null, string? Kind = null);
 
 /// <summary>The name the owner sees her vault under from now on; the vault's stored paths keep the name it was made with.</summary>
 public sealed record RenameVaultRequest(string Name);
@@ -539,9 +541,19 @@ public static class NoteApi
     }
 
     private static async Task<Created<VaultView>> CreateVaultAsync(
-        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, CancellationToken ct)
+        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, MountPolicy mounts, CancellationToken ct)
     {
         var name = VaultNames.Check(body.Name);
+        // Only a mount kind can be asked for: Skills is made by the server, and any other name is no kind at all.
+        var kind = body.Kind;
+        if (kind is not null)
+        {
+            if (!VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
+            if (!await mounts.AllowedAsync(caller.User!.Id, kind, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow Wikipedia vaults.");
+            var existing = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.IsOwner && a.Vault.Kind == kind);
+            if (existing is not null) throw new ApiException(StatusCodes.Status409Conflict, $"You have a Wikipedia vault already: {existing.Name}.");
+        }
+
         // The provider before the vault, so that one refused leaves no vault. Only a provider named puts a vault on
         // TensorX (BYOK spec, "Decisions"): the dialog names it when its box is ticked; any other create stays on the
         // server's default.
@@ -551,7 +563,7 @@ public static class NoteApi
         UnlockedVault created;
         try
         {
-            created = await catalog.CreateForUserAsync(name, caller.User!.Id, caller.UserKey!, ct, caller.CredentialReadAt);
+            created = await catalog.CreateForUserAsync(name, caller.User!.Id, caller.UserKey!, ct, caller.CredentialReadAt, kind: kind);
         }
         catch (VaultNameTakenException)
         {
@@ -565,7 +577,7 @@ public static class NoteApi
             index.CatchUp(created);
         }
 
-        return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0));
+        return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0, Kind: kind));
     }
 
     /// <summary>The vault with every note, its history, trash, checkpoints and embeddings, for good.</summary>

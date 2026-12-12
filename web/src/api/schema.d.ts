@@ -18006,6 +18006,7 @@ export interface components {
         CreateVaultRequest: {
             name: string;
             provider?: null | string;
+            kind?: null | string;
         };
         CredentialsView: {
             /** Format: date-time */

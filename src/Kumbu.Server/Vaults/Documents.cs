@@ -51,6 +51,12 @@ public static class VaultKinds
 {
     /// <summary>The vault that holds its owner's skills.</summary>
     public const string Skills = "skills";
+
+    /// <summary>The vault of Wikipedia articles, at most one per person (the mount vaults design, §3.1).</summary>
+    public const string Wikipedia = "wikipedia";
+
+    /// <summary>True for a kind that mounts an outside source into the vault; not for <see cref="Skills"/>.</summary>
+    public static bool IsMount(string? kind) => kind == Wikipedia;
 }
 
 /// <summary>A key slot: the vault key, wrapped with a key derived from one credential.</summary>
