@@ -202,9 +202,14 @@ public sealed class Fetcher(
             {
                 var state = await sites.ReadAsync(userId, await fetchKeys.ForCallerAsync(caller, either.Token), either.Token);
                 // Her sites are sealed under her fetch key, and this app holds no slot of it yet (fetch keys at rest design
-                // §2 #6): which site the URL is, and with which headers, can't be told; her next visit makes the slot.
+                // §2 #6): which site the URL is, and with which headers, can't be told; her next visit makes the slot, if a
+                // pin vouches for the app's key. Whether one does, only her fetch key tells, which isn't at hand here.
                 if (state.Locked)
-                    return FetchResult.Refused(FetchRefusals.NotAllowed, $"curl: this app can use your saved sites once you open Kumbu² again: {Origin()}/settings/fetching");
+                {
+                    return FetchResult.Refused(
+                        FetchRefusals.NotAllowed,
+                        $"curl: this app can use your saved sites once you open Kumbu² again: {Origin()}/settings/fetching (if it still can't after that, it needs a new API key or connection)");
+                }
                 return await FollowAsync(request, state, attempt, either.Token);
             }
             catch (OperationCanceledException) when (timeout.IsCancellationRequested && !ct.IsCancellationRequested)

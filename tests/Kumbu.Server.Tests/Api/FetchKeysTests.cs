@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Kumbu.Core.Crypto;
 using Kumbu.Server.Accounts;
@@ -24,7 +25,7 @@ public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable
     private const string Fetch = "curl https://localhost/api/health";
 
     private const string PastTheSites = "resolves to no public address";
-    private const string Locked = "curl: this app can use your saved sites once you open Kumbu² again: https://kumbu.test/settings/fetching";
+    private const string Locked = "curl: this app can use your saved sites once you open Kumbu² again: https://kumbu.test/settings/fetching (if it still can't after that, it needs a new API key or connection)";
     private const string Token = "glsa_secret-token-value-3f2a";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -143,41 +144,80 @@ public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_key_no_pin_vouches_for_gets_its_slot_once_she_switches_it_on_and_it_fetches()
+    public async Task A_key_no_pin_vouches_for_is_refused_the_switch_and_what_it_shows_changes_nothing()
     {
         var user = await RestClient.NewAsync(Api());
         await AllowLocalhostAsync(user);
         var (key, id) = await NewKeyAsync(user, mayFetch: false);
-        // As a key from before pins (S10-03), or one from before 1.0.0 that never fetched: no pin, perhaps no key.
+        // As a key from before pins, or one from before 1.0.0: no pin.
         await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Unset(k => k.FetchPin), cancellationToken: Ct);
 
-        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/keys/{id}/fetch", new { mayFetch = true })) Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
+        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/keys/{id}/fetch", new { mayFetch = true }))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, on.StatusCode);
+            Assert.Equal(FetchKeys.KeyNotPinned, (await RestClient.JsonAsync(on))["error"]!.GetValue<string>());
+        }
 
-        // Her switch trusts the next key the app itself shows, not the one the database holds.
-        Assert.Null((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchPublicKey);
-        Assert.Equal(Locked, (await user.ShAsync(Fetch, key)).Text);
+        Assert.False((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).MayFetch);
+        await user.ShAsync(Fetch, key);
         await OpenSettingsAsync(user);
-        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+        Assert.Null((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot);
+    }
+
+    /// <summary>What someone who writes the database does with a key string of his own: the record answers to it, under
+    /// the same id.</summary>
+    private static UpdateDefinition<ApiKeyDocument> AnswersTo(string his, ApiKeyDocument doc) =>
+        Builders<ApiKeyDocument>.Update
+            .Set(k => k.Lookup, VaultCrypto.Derive(his, "kumbu/v1/api-key-lookup", []))
+            .Set(k => k.Writer, VaultCrypto.Seal(VaultCrypto.Derive(his, "kumbu/v1/api-key-writer", []), Encoding.UTF8.GetBytes("agent"), $"api-key:{doc.Id}:writer"));
+
+    /// <summary>ADR 0170: the pin over an empty key, which 1.0.0's first builds wrote at her switch and trusted the next key
+    /// the server saw the app show, vouches for nothing. An API key answers to whatever its record's lookup says, so the
+    /// server "sees" a key of whoever writes the database.</summary>
+    [Fact]
+    public async Task A_key_of_his_that_the_server_saw_gets_no_slot_where_a_pin_of_no_key_stands()
+    {
+        var user = await RestClient.NewAsync(Api());
+        await AllowLocalhostAsync(user);
+        var (_, id) = await NewKeyAsync(user, mayFetch: false);
+        var genuine = await Keys(user).Find(k => k.Id == id).FirstAsync(Ct);
+        await Keys(user).UpdateOneAsync(
+            k => k.Id == id,
+            Builders<ApiKeyDocument>.Update.Set(k => k.MayFetch, true).Unset(k => k.FetchPublicKey).Unset(k => k.FetchSlot)
+                .Set(k => k.FetchPin, FetchKeys.Pin(await FetchKeyAsync(user), user.User.Id, "key", id, [])),
+            cancellationToken: Ct);
+
+        var his = Secrets.New(ApiKeys.KeyPrefix);
+        await Keys(user).UpdateOneAsync(k => k.Id == id, AnswersTo(his, genuine), cancellationToken: Ct);
+        await user.ShAsync(Fetch, his);
+        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Set(k => k.Lookup, genuine.Lookup).Set(k => k.Writer, genuine.Writer), cancellationToken: Ct);
+        using (var pair = FetchKeys.ApiKeyPair(id, his)) Assert.Equal(pair.PublicKey, (await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchPublicKey);
+
+        await OpenSettingsAsync(user);
+
+        Assert.Null((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot);
     }
 
     [Fact]
-    public async Task A_key_planted_after_her_switch_gets_no_slot_but_the_apps_own_key_does()
+    public async Task An_app_that_showed_no_key_before_the_previews_sites_move_is_pinned_to_none()
     {
         var user = await RestClient.NewAsync(Api());
-        await AllowLocalhostAsync(user);
-        var (key, id) = await NewKeyAsync(user, mayFetch: false);
-        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Unset(k => k.FetchPin), cancellationToken: Ct);
-        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/keys/{id}/fetch", new { mayFetch = true })) Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
+        var (key, id) = await NewKeyAsync(user, mayFetch: true);
+        Site[] preview = [new("s1", ["localhost"], [], null, DateTime.UnixEpoch, [])];
+        await Users(user).UpdateOneAsync(
+            u => u.Id == user.User.Id,
+            Builders<UserDocument>.Update
+                .Set(u => u.PreviewFetchSites, VaultCrypto.Seal(CurlKey.Derive(Convert.FromBase64String(_curlKey), user.User.Id), JsonSerializer.SerializeToUtf8Bytes(preview), $"fetch-sites:{user.User.Id}"))
+                .Unset(u => u.FetchKey).Unset(u => u.FetchSitesSealed),
+            cancellationToken: Ct);
+        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Unset(k => k.FetchPublicKey).Unset(k => k.FetchSlot).Unset(k => k.FetchPin), cancellationToken: Ct);
 
-        // Between her switch and the app's next fetch, someone who writes the database records a key of his.
-        var planted = FetchKeys.NewPrivate();
-        await Keys(user).UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Set(k => k.FetchPublicKey, FetchKeys.PublicOf(planted)), cancellationToken: Ct);
         await OpenSettingsAsync(user);
-        Assert.False(Opens((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot, planted, user.User.Id, "key", id));
 
+        Assert.Null((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchPin);
         Assert.Equal(Locked, (await user.ShAsync(Fetch, key)).Text);
         await OpenSettingsAsync(user);
-        Assert.Contains(PastTheSites, (await user.ShAsync(Fetch, key)).Text, StringComparison.Ordinal);
+        Assert.Null((await Keys(user).Find(k => k.Id == id).FirstAsync(Ct)).FetchSlot);
     }
 
     [Fact]
@@ -440,7 +480,7 @@ public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_connection_whose_tokens_lost_their_key_pair_fetches_again_once_she_switches_it_on()
+    public async Task A_connection_whose_tokens_lost_their_key_pair_is_refused_the_switch_and_needs_connecting_again()
     {
         var api = Api();
         var user = await RestClient.NewAsync(api);
@@ -458,11 +498,17 @@ public sealed class FetchKeysTests(KumbuAppFactory app) : IAsyncDisposable
         await OpenSettingsAsync(user);
         Assert.Equal(Locked, await ConnectionShAsync(api, id, access, Fetch));
 
-        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/connections/{id}/fetch", new { mayFetch = true })) Assert.Equal(HttpStatusCode.NoContent, on.StatusCode);
-        Assert.Equal(Locked, await ConnectionShAsync(api, id, access, Fetch));
-        await OpenSettingsAsync(user);
+        using (var on = await user.SendAsync(HttpMethod.Put, $"/api/connections/{id}/fetch", new { mayFetch = true }))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, on.StatusCode);
+            Assert.Equal(FetchKeys.ConnectionNotPinned, (await RestClient.JsonAsync(on))["error"]!.GetValue<string>());
+        }
 
-        Assert.Contains(PastTheSites, await ConnectionShAsync(api, id, access, Fetch), StringComparison.Ordinal);
+        await OpenSettingsAsync(user);
+        var after = await ConnectionDocs(user).Find(c => c.Id == id).FirstAsync(Ct);
+        Assert.Null(after.FetchSlot);
+        // A switch that can give nothing doesn't stay on.
+        Assert.False(after.MayFetch);
     }
 
     /// <summary>Her fetch key, opened with her user key, as a test wraps it by hand.</summary>
