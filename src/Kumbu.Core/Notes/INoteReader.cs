@@ -26,7 +26,7 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
 /// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144).
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false);
+public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false);
 
 /// <summary>
 /// What <c>ls -l</c> shows of the caller's rights to a vault (ADR 0166). <paramref name="Owner"/>, <paramref name="Group"/>:
@@ -39,11 +39,12 @@ public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bo
 /// owner); <paramref name="Key"/>: her key's or connection's right where it cuts that role. <paramref name="Inactive"/>:
 /// <see cref="Refusals.OwnerInactive"/> or <see cref="Refusals.Closing"/>. <paramref name="ReadOnly"/>,
 /// <paramref name="NotForAi"/>: the vault's marks as the caller sees them. <paramref name="Person"/>: a mark of her own
-/// reads "by you"; to an agent, "by the user".
+/// reads "by you"; to an agent, "by the user". <paramref name="NeedsApproval"/>: an agent's changes there wait for its
+/// person's approval (ADR 0171).
 /// </summary>
 public sealed record VaultRights(
     string Owner, string Group, bool IsOwner, bool OwnerWrites, AccessLevel? GroupLevel, AccessLevel Role, AccessLevel? Key = null,
-    string? Inactive = null, ReadOnlySeen ReadOnly = default, ReadOnlySeen NotForAi = default, bool Person = true);
+    string? Inactive = null, ReadOnlySeen ReadOnly = default, ReadOnlySeen NotForAi = default, bool Person = true, bool NeedsApproval = false);
 
 /// <summary>Read-only access to the notes of the vault tree.</summary>
 public interface INoteReader

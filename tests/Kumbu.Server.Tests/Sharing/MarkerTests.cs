@@ -41,6 +41,8 @@ public sealed class MarkerTests(KumbuAppFactory app)
     {
         var (key, info) = await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             user.User, user.UserKey, DateTime.UtcNow, name, new Dictionary<string, KeyRight> { [vaultId] = right }, Ct, kind: kind, writerName: writer);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Share.TrustAgentsAsync(Api.Services, user.User.Id, vaultId);
         return (key, info.Id);
     }
 

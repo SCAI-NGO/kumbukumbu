@@ -40,6 +40,8 @@ public sealed class MemberDeletionTests(KumbuAppFactory app)
     {
         var (key, _) = await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             user.User, user.UserKey, DateTime.UtcNow, name, vaultIds.ToDictionary(v => v, _ => KeyRight.Write), Ct);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Share.TrustAgentsAsync(Api.Services, user.User.Id, vaultIds);
         return key;
     }
 

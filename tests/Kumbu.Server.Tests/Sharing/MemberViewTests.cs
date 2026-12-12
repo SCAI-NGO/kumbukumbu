@@ -30,9 +30,14 @@ public sealed class MemberViewTests(KumbuAppFactory app)
         return (alice, bob, await alice.VaultIdAsync());
     }
 
-    private async Task<string> KeyAsync(RestClient user, KeyRight right, params string[] vaultIds) =>
-        (await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
-            user.User, user.UserKey, DateTime.UtcNow, "Claude " + right, vaultIds.ToDictionary(v => v, _ => right), Ct)).Key;
+    private async Task<string> KeyAsync(RestClient user, KeyRight right, params string[] vaultIds)
+    {
+        var (key, _) = await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
+            user.User, user.UserKey, DateTime.UtcNow, "Claude " + right, vaultIds.ToDictionary(v => v, _ => right), Ct);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Share.TrustAgentsAsync(Api.Services, user.User.Id, vaultIds);
+        return key;
+    }
 
     private static async Task<System.Text.Json.Nodes.JsonArray> VaultsAsync(RestClient user, string? bearer = null)
     {

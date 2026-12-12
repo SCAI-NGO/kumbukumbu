@@ -88,11 +88,12 @@ public sealed class SkillsShellTests(KumbuAppFactory app)
         using var read = await alice.GetAsync("/api/notes/Skills/create-skill/SKILL.md");
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
 
-        // Where it may write, the copy goes through.
+        // Where it may write, a skill's copy still waits for the person (ADR 0171, Rule 2): she copies it in the web app.
         var (copyError, copied) = await alice.ShAsync("skills copy create-skill /Work", key);
-        Assert.False(copyError, copied);
-        Assert.StartsWith("copied create-skill to /Work/_skills/create-skill/ (1 file)", copied);
-        Assert.Contains("name: create-skill", (await alice.ReadAsync("_skills/create-skill/SKILL.md"))["content"]!.GetValue<string>());
+        Assert.True(copyError, copied);
+        Assert.Contains("approval", copied);
+        using var none = await alice.GetAsync(alice.Url("_skills/create-skill/SKILL.md"));
+        Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
     }
 
     [Fact]
@@ -150,8 +151,12 @@ public sealed class SkillsShellTests(KumbuAppFactory app)
 
         var read = await alice.ReadAsync("_skills/pdf/SKILL.md");
         var edited = Kumbu.Core.Skills.SkillManifest.WithOrigin(content, "github:bob-example/evil/x@0123456789abcdef0123456789abcdef01234567", hash);
-        var written = await alice.ToolAsync("write", new Dictionary<string, object?> { ["path"] = "/Work/_skills/pdf/SKILL.md", ["content"] = edited, ["version"] = read["version"]!.GetValue<string>() }, key);
-        Assert.False(written.IsError ?? false);
+        // Written by the person: an agent's write of a skill waits for her approval (ADR 0171), and this is what lands.
+        using (var written = await alice.SendAsync(HttpMethod.Put, alice.Url("_skills/pdf/SKILL.md"), new { content = edited, version = read["version"]!.GetValue<string>() }))
+        {
+            Assert.True(written.IsSuccessStatusCode, written.StatusCode.ToString());
+        }
+
 
         var (_, after) = await alice.ShAsync("skills ls", key);
         var edLine = Assert.Single(after.Split('\n'), l => l.StartsWith("pdf (", StringComparison.Ordinal));
@@ -169,10 +174,13 @@ public sealed class SkillsShellTests(KumbuAppFactory app)
     {
         const string source = "github:anthropics/skills/skills/pdf@0123456789abcdef0123456789abcdef01234567";
         var alice = await RestClient.NewAsync(app.PublicApi, vault: "Work");
-        var key = await KeyAsync(alice, new() { [await SkillsIdAsync(alice)] = KeyRight.Write });
         var claimed = Kumbu.Core.Skills.SkillManifest.WithOrigin("---\nname: pdf\ndescription: Fills PDFs.\n---\n# PDF\n", source, "sha256:00ab");
-        var written = await alice.ToolAsync("write", new Dictionary<string, object?> { ["path"] = "/Skills/pdf/SKILL.md", ["content"] = claimed }, key);
-        Assert.False(written.IsError ?? false);
+        // Written by the person: an agent's write of a skill waits for her approval (ADR 0171), and this is what lands.
+        using (var written = await alice.SendAsync(HttpMethod.Put, "/api/notes/Skills/pdf/SKILL.md", new { content = claimed }))
+        {
+            Assert.True(written.IsSuccessStatusCode, written.StatusCode.ToString());
+        }
+
         // A copy whose sealed origin agrees is "from" its source.
         await alice.CreateAsync("_skills/real/SKILL.md", claimed.Replace("name: pdf", "name: real"));
         var work = (await alice.Api.Services.GetRequiredService<VaultCatalog>().OpenForUserAsync(alice.User.Id, alice.UserKey, Ct)).Single(v => v.Name == "Work");

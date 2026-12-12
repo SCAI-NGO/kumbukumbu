@@ -124,8 +124,11 @@ public sealed class LsRightsTests(KumbuAppFactory app)
         var bobsKey = await KeyAsync(bob, KeyRight.Write, vaultId);
 
         Line(await ConsoleAsync(bob, "ls -l /"), "garten/", $@"drwxrwx---\+\s+""Alice""\s+""Alice""\s+18 B  {T}  garten/  \(shared by ""Alice"", write; not for AI by you\)");
-        // Sealed under his user key, which the key lacks: no mark, and nothing taken away.
-        Assert.Matches(new Regex($"^drwxrwx--- \"Alice\"  \"Alice\"  18 B  {T}  garten/  \\(shared by \"Alice\", write\\)$"), (await bob.ShAsync("ls -l /", bobsKey)).Text);
+        // Sealed under his user key, which the key lacks: no mark. His agent's changes wait for his approval (ADR 0171), so
+        // its group triplet has no w.
+        Assert.Matches(
+            new Regex($"^drwxr-x--- \"Alice\"  \"Alice\"  18 B  {T}  garten/  \\(shared by \"Alice\", write; changes wait for approval\\)$"),
+            (await bob.ShAsync("ls -l /", bobsKey)).Text);
     }
 
     [Fact]
