@@ -221,12 +221,6 @@ export const promptKey = (path: string) => `prompt:${path}`;
 /** The level a saved prompt runs with: the one last used, else its frontmatter's (spec §4). */
 export const promptLevelOf = (info: AiInfo, prompt: AiPrompt): AiLevel => info.remembered[promptKey(prompt.path)] ?? prompt.level;
 
-/** The key a saved prompt's level is remembered under. */
-export const promptKey = (path: string) => `prompt:${path}`;
-
-/** The level a saved prompt runs with: the one last used, else its frontmatter's (spec §4). */
-export const promptLevelOf = (info: AiInfo, prompt: AiPrompt): AiLevel => info.remembered[promptKey(prompt.path)] ?? prompt.level;
-
 /**
  * What a run just started changes of the settings, as the server records it: the level becomes the action's (a saved
  * prompt's under its key, which also becomes the most recent prompt), a Translate target the most recent of at most 8.

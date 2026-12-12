@@ -32,34 +32,6 @@ export function PreviewBadge() {
   return <span className="rounded-full bg-accent/15 px-2 py-0.5 font-mono text-[0.6875rem] tracking-normal text-accent-text normal-case">{t("ai.menu.preview")}</span>;
 }
 
-/** Custom prompts are complete in 1.1.0 but marked so (spec §6). */
-export function PreviewBadge() {
-  const { t } = useTranslation();
-  return <span className="rounded-full bg-accent/15 px-2 py-0.5 font-mono text-[0.6875rem] tracking-normal text-accent-text normal-case">{t("ai.menu.preview")}</span>;
-}
-
-/** Why no AI action may run on the note (Not for AI: its vault's mark, or the note's), or null. */
-export function useBlocked(path: string): string | null {
-  const { t } = useTranslation();
-  const vault = useVaults().data?.find((v) => v.name === vaultOf(path));
-  const marks = useFileMarks(path).notForAi;
-  return isNotForAi(vault) ? t("ai.menu.notForAiVault") : marks.mine || marks.owner ? t("ai.menu.notForAiNote") : null;
-}
-
-/** The saved prompts run last that are still listed, at most `count`, most recent first (spec §2). */
-export function useRecentPrompts(path: string, info: AiInfo, count = 3): AiPrompt[] {
-  const recent = info.recentPrompts ?? [];
-  const listed = usePrompts(vaultOf(path), recent.length > 0).data ?? [];
-  return recent.flatMap((p) => listed.filter((prompt) => prompt.path === p)).slice(0, count);
-}
-
-const heading = (text: string, badge = false) => (
-  <p className="flex items-center gap-2 px-1 pt-1 font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">
-    {text}
-    {badge && <PreviewBadge />}
-  </p>
-);
-
 /**
  * Why no AI action may run on the note, or null: Not for AI (its vault's mark, or the note's), which wins, or an adult
  * vault while the server's adult mode is off (more AI providers spec §6.1).
