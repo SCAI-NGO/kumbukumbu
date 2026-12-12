@@ -215,9 +215,11 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
       {creating && (
         <NewVaultDialog
           onClose={() => setCreating(false)}
-          onCreated={(name) => {
+          // `then.addArticles` (a new Wikipedia vault) is where the Add articles screen opens (mount vaults plan, Task 11).
+          onCreated={(name, then) => {
             setCreating(false);
             openVault(name);
+            void then;
           }}
         />
       )}

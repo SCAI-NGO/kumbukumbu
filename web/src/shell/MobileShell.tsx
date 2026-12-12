@@ -808,10 +808,12 @@ export default function MobileShell() {
       {vaultDialog && (
         <NewVaultDialog
           onClose={() => setVaultDialog(false)}
-          onCreated={(name) => {
+          // `then.addArticles` (a new Wikipedia vault) is where the Add articles screen opens (mount vaults plan, Task 11).
+          onCreated={(name, then) => {
             setVaultDialog(false);
             setActiveVault(name);
             setOverlay("tree");
+            void then;
           }}
         />
       )}

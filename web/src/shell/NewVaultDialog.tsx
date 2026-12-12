@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { lazy, Suspense, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { byokProvider, useByok } from "../api/notes";
+import { byokProvider, useByok, useVaults } from "../api/notes";
 import { useDialog } from "../hooks/useDialog";
-import { FormError, primaryButtonClass, secondaryButtonClass, TextField } from "../components/form";
+import { FormError, labelClass, primaryButtonClass, secondaryButtonClass, TextField } from "../components/form";
+import VaultKindMark from "../vaults/VaultKindMark";
 
 // Only when chosen: the import and its ZIP reader stay out of the shell's bundle.
 const ImportDialog = lazy(() => import("../data/ImportDialog"));
@@ -14,10 +15,14 @@ const ImportDialog = lazy(() => import("../data/ImportDialog"));
 /**
  * Asks for a vault's name and creates it; the server says what a name may be. With her own TensorX key saved, the dialog
  * offers TensorX, ticked, says so in one line and names it in the create; unticked, or before the key's status is known,
- * the vault stays on this server. "Start from the example" adds Campy Data Science instead, through the import of the
- * ZIP the app ships (UX package spec §11.9), its preview first.
+ * the vault stays on this server. The kind is a list of choices (mount vaults design §7.1): an empty vault; a Wikipedia
+ * vault, only where the admin allows it and while she has none, else "Open your Wikipedia vault"; and, last, Campy Data
+ * Science, which adds the example through the import of the ZIP the app ships (UX package spec §11.9), its preview
+ * first. A new Wikipedia vault tells `onCreated` to go on to Add articles.
  */
-export default function NewVaultDialog(props: { onClose(): void; onCreated(name: string): void }) {
+export type Created = (name: string, then?: { addArticles: true }) => void;
+
+export default function NewVaultDialog(props: { onClose(): void; onCreated: Created }) {
   const [example, setExample] = useState(false);
   if (example)
     return (
@@ -28,26 +33,38 @@ export default function NewVaultDialog(props: { onClose(): void; onCreated(name:
   return <NameDialog {...props} onExample={() => setExample(true)} />;
 }
 
-function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCreated(name: string): void; onExample(): void }) {
+type Choice = "empty" | "wikipedia" | "open" | "example";
+
+function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCreated: Created; onExample(): void }) {
   const { t } = useTranslation();
+  const id = useId();
   const [name, setName] = useState("");
+  const [choice, setChoice] = useState<Choice>("empty");
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const byok = useByok();
+  // Until the server has said, the Wikipedia choice stays out: a refusal after choosing it would be the worse surprise.
+  const wikipedia = useQuery({ queryKey: ["wikipedia-account"], queryFn: () => call(api.GET("/api/account/wikipedia")), staleTime: 60_000 });
+  const vaults = useVaults();
+  const hers = vaults.data?.find((v) => v.kind === "wikipedia" && v.owner == null);
   const withKey = byok.data?.offered === true && byok.data.keySaved;
   const [tensorx, setTensorx] = useState(true);
   const create = useMutation({
     // The choice goes with the create: unticked, nothing of the vault is ever embedded with the key.
-    mutationFn: () => call(api.POST("/api/vaults", { body: withKey ? { name, provider: tensorx ? byokProvider : "internal" } : { name } })),
+    mutationFn: () =>
+      call(api.POST("/api/vaults", { body: choice === "wikipedia" ? { name, kind: "wikipedia" } : withKey ? { name, provider: tensorx ? byokProvider : "internal" } : { name } })),
     onSuccess: async (vault) => {
       await queryClient.invalidateQueries({ queryKey: ["vaults"] });
-      onCreated(vault.name);
+      if (choice === "wikipedia") onCreated(vault.name, { addArticles: true });
+      else onCreated(vault.name);
     },
   });
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate();
+    if (choice === "open" && hers) onCreated(hers.name);
+    else if (choice === "example") onExample();
+    else create.mutate();
   };
 
   return (
@@ -63,8 +80,31 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
         <h2 id="new-vault-title" className="text-[1.375rem] font-bold text-text">
           {t("shell.vaultSwitcher.newVault")}
         </h2>
-        <TextField label={t("shell.newFolder.name")} value={name} onChange={setName} autoComplete="off" />
-        {withKey && (
+        <fieldset role="radiogroup" className="flex flex-col gap-1">
+          <legend className={labelClass}>{t("shell.newVault.choices")}</legend>
+          {[
+            { value: "empty", label: t("shell.newVault.empty"), note: null, mark: null },
+            ...(hers
+              ? [{ value: "open", label: t("shell.newVault.openWikipedia"), note: hers.name, mark: "wikipedia" as const }]
+              : wikipedia.data?.allowed
+                ? [{ value: "wikipedia", label: t("shell.newVault.wikipedia"), note: t("shell.newVault.wikipediaNote"), mark: "wikipedia" as const }]
+                : []),
+            { value: "example", label: "Campy Data Science", note: null, mark: null },
+          ].map((c) => (
+            <label key={c.value} className="flex min-h-11 items-start gap-3 text-text">
+              <input type="radio" name={`${id}-kind`} value={c.value} checked={choice === c.value} onChange={() => setChoice(c.value as Choice)} className="mt-1 size-4 flex-none accent-accent" />
+              <span className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-2">
+                  {c.label}
+                  <VaultKindMark mark={c.mark} />
+                </span>
+                {c.note && <span className="text-sm text-muted">{c.note}</span>}
+              </span>
+            </label>
+          ))}
+        </fieldset>
+        {(choice === "empty" || choice === "wikipedia") && <TextField label={t("shell.newFolder.name")} value={name} onChange={setName} autoComplete="off" first />}
+        {choice === "empty" && withKey && (
           <div className="flex min-h-11 items-start gap-3 text-text">
             <input
               id="new-vault-tensorx"
@@ -87,13 +127,10 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
           <button type="button" onClick={onClose} className={secondaryButtonClass}>
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={create.isPending || !name.trim()} className={primaryButtonClass}>
-            {t("shell.newVault.create")}
+          <button type="submit" disabled={create.isPending || ((choice === "empty" || choice === "wikipedia") && !name.trim())} className={primaryButtonClass}>
+            {choice === "open" ? t("shell.newVault.openWikipedia") : choice === "example" ? t("shell.newVault.example", { name: "Campy Data Science" }) : t("shell.newVault.create")}
           </button>
         </div>
-        <button type="button" onClick={onExample} className="min-h-11 self-start text-left text-accent-text underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-accent">
-          {t("shell.newVault.example", { name: "Campy Data Science" })}
-        </button>
       </form>
     </div>
   );

@@ -41,7 +41,12 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
   const dialog = useDialog<HTMLFormElement>(onClose);
   const from = vaultOf(subject.path);
   const [vault, setVault] = useState(from);
-  const vaults = (useVaults().data ?? []).filter((v) => v.name === from || (v.canWrite && !v.pending));
+  const all = useVaults().data ?? [];
+  // An article never leaves her Kumbu² (mount vaults design §3.2), and a copy elsewhere would stand on its own. The tree
+  // doesn't say yet which note is an article, so anything in a Wikipedia vault stays in it; her own notes there still
+  // move and rename within it.
+  const mount = all.find((v) => v.name === from)?.kind === "wikipedia";
+  const vaults = all.filter((v) => v.name === from || (!mount && v.canWrite && !v.pending));
   const across = vault !== from;
   const tree = useTree(vault);
   const move = useMove();

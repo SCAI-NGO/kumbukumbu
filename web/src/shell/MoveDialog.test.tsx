@@ -79,6 +79,23 @@ describe("the store after a move", () => {
 });
 
 describe("Rename or move", () => {
+  it("offers a note of a Wikipedia vault no other vault, as an article never leaves her Kumbu²", async () => {
+    api(() => json(500, { error: "" }), {
+      "GET /api/vaults": () =>
+        json(200, [
+          { name: "Work", notes: 3, canWrite: true, pending: false },
+          { name: "Wiki", notes: 1, canWrite: true, pending: false, kind: "wikipedia" },
+        ]),
+      "GET /api/vaults/Wiki/tree": () => json(200, { damaged: 0, root: { name: "Wiki", path: "/Wiki", folders: [], notes: [note("/Wiki/Ada.md")] } }),
+    });
+    renderApp("/notes/Wiki/Ada.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename or move Ada" });
+    await within(dialog).findByRole("option", { name: "Wiki (top level)" });
+    expect(within(dialog).queryByLabelText("Vault")).not.toBeInTheDocument();
+  });
+
   it("mounts the dialog inside the tap, its name field focused, for iOS to raise the keyboard", async () => {
     api(() => json(500, { error: "" }));
     renderApp("/notes/Work/inbox.md");

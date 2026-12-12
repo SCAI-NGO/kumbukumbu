@@ -221,6 +221,11 @@ export default {
     tensorxNote: "O texto do cofre e as buscas que o incluem vão para a TensorX. Desmarcado, tudo fica neste servidor.",
     create: "Criar cofre",
     example: "Começar pelo exemplo: {{name}}",
+    choices: "Como começar",
+    empty: "Um cofre vazio",
+    wikipedia: "Um cofre da Wikipédia",
+    wikipediaNote: "Artigos que você escolhe, guardados como estão na Wikipédia",
+    openWikipedia: "Abrir seu cofre da Wikipédia",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

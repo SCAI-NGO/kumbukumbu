@@ -45,6 +45,8 @@ export function TextField(props: {
   maxLength?: number;
   /** For a person's name, which starts with capitals; everything else is typed as it is. */
   words?: boolean;
+  /** For a dialog's first field when something else comes before it: the dialog focuses the one marked. */
+  first?: boolean;
 }) {
   const id = useId();
   return (
@@ -63,6 +65,7 @@ export function TextField(props: {
         autoCorrect="off"
         spellCheck={false}
         required
+        data-autofocus={props.first ? true : undefined}
         {...(props.ignoreManagers && { "data-bwignore": "true", "data-1p-ignore": "true", "data-lpignore": "true" })}
         className={`${inputClass}${props.mono ? " font-mono" : ""}`}
       />
