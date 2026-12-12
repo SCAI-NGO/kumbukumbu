@@ -134,6 +134,11 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Contains("- Ines Varga (coordinator)", call.System);
         var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
         Assert.Equal("thorough", info["remembered"]!["proofread"]!.GetValue<string>());
+        await WriteAsync(user, "Empty.md", "---\nglossary: true\n---\nNothing here.\n");
+        var sources = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/glossary?vault={user.Vault}"));
+        Assert.Equal(["/" + user.Vault + "/Empty.md", "/" + user.Vault + "/Glossary.md", "/" + user.Vault + "/Names.md"], sources.AsArray().Select(x => x!["path"]!.GetValue<string>()));
+        Assert.NotNull(sources[0]!["problem"]);
+        Assert.Equal(1, sources[1]!["count"]!.GetValue<int>());
     }
 
     [Fact]

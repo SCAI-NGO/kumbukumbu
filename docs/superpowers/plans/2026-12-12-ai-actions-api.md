@@ -86,3 +86,5 @@ target is one of the UI languages, written with the run's start version as base 
   a `new` note's suffix.
 - `PUT /api/ai/settings` takes `forget: ["prompt:/Work/Prompts/Minutes.md"]`: Save does that, so the saved level counts again.
 - Saving, copying and deleting prompts are ordinary note writes and moves to the trash through the note API.
+
+`GET /api/ai/glossary?vault=` lists the notes the vault's glossary and fixed translations come from, for the studio's Glossary tab: `[{path, kind, count, problem}]`, `kind` `glossary` or `translations`, `count` the terms or rows it gave, `problem` why it gave none. 404 for a vault the session doesn't open.
