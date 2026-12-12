@@ -11,6 +11,7 @@ export default {
     access: "Доступ",
     skills: "Навички",
     calendar: "Календар",
+    wikipedia: "Вікіпедія",
     external: "Зовнішні сервіси",
     account: "Обліковий запис",
     admin: "Адміністрування",
@@ -23,6 +24,7 @@ export default {
   account: { signIn: "Вхід", keys: "Ключі", privacy: "Приватність", data: "Дані" },
   admin: { users: "Користувачі", invitations: "Запрошення", accessRequests: "Запити на доступ", accessRequestsCount: "Запити на доступ ({{n}})", server: "Сервер" },
   external: { semanticSearch: "Семантичний пошук", webFetching: "Завантаження з вебу", voice: "Голос", none: "Цей сервер не пропонує зовнішніх сервісів." },
+  wikipedia: { title: "Вікіпедія", lead: "Ваші мови для сховищ Вікіпедії: статті показуються першою з них, яку мають. Ваш вибір діє на кожному пристрої.", languages: "Ваші мови: {{names}}", none: "Мови ще не вибрано.", change: "Змінити мови" },
   editor: {
     title: "Зміни, внесені деінде",
     refresh: "Автоматично оновлювати режим читання",

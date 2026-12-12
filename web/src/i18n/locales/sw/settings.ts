@@ -11,6 +11,7 @@ export default {
     access: "Ufikiaji",
     skills: "Ujuzi",
     calendar: "Kalenda",
+    wikipedia: "Wikipedia",
     external: "Huduma za nje",
     account: "Akaunti",
     admin: "Usimamizi",
@@ -23,6 +24,7 @@ export default {
   account: { signIn: "Kuingia", keys: "Funguo", privacy: "Faragha", data: "Data" },
   admin: { users: "Watumiaji", invitations: "Mialiko", accessRequests: "Maombi ya ufikiaji", accessRequestsCount: "Maombi ya ufikiaji ({{n}})", server: "Seva" },
   external: { semanticSearch: "Utafutaji wa kimaana", webFetching: "Upakuaji kutoka mtandaoni", voice: "Sauti", none: "Seva hii haitoi huduma zozote za nje." },
+  wikipedia: { title: "Wikipedia", lead: "Lugha zako za hifadhi za Wikipedia: makala huonyeshwa kwa lugha ya kwanza walizo nazo. Chaguo lako linatumika kwenye kila kifaa.", languages: "Lugha zako: {{names}}", none: "Bado hujachagua lugha.", change: "Badilisha lugha" },
   editor: {
     title: "Mabadiliko yaliyofanywa kwingine",
     refresh: "Onyesha upya hali ya kusoma kiotomatiki",

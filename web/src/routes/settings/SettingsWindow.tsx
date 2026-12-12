@@ -10,6 +10,7 @@ import { useIsAdmin } from "../admin/AdminOnly";
 import { useLegal } from "../../legal/legal";
 import { useVoice } from "../../voice/api";
 import { useCurlEnabled } from "../MayFetch";
+import { useWikipediaAccount } from "../../wikipedia/api";
 
 /**
  * The maintainer's order (windows design, "Settings"; UX package spec §11.1): Kumbu² is built around agents, so Access
@@ -24,6 +25,7 @@ const entries = (t: TFunction): NavEntry[] => [
   { to: "/settings/access/keys", label: t("settings.tabs.access"), match: "/settings/access" },
   { to: "/settings/skills/installed", label: t("settings.tabs.skills"), match: "/settings/skills" },
   { to: "/settings/calendar", label: t("settings.tabs.calendar"), match: "/settings/calendar" },
+  { to: "/settings/wikipedia", label: t("settings.tabs.wikipedia"), match: "/settings/wikipedia" },
   { to: "/settings/external", label: t("settings.tabs.external"), match: "/settings/external" },
   { to: "/settings/account/sign-in", label: t("settings.tabs.account"), match: "/settings/account" },
   { to: "/settings/admin/users", label: t("settings.tabs.admin"), match: "/settings/admin", tone: "admin" },
@@ -41,10 +43,13 @@ export default function SettingsWindow() {
   const voice = useVoice().data != null;
   const fetching = useCurlEnabled();
   const admin = useIsAdmin() === true;
+  // Only where she may have Wikipedia vaults: the one answer the New vault dialog asks as well. A vault she already has
+  // when the type is taken away stays readable, but there is nothing left to set.
+  const wikipedia = useWikipediaAccount().data?.allowed === true;
   // The imprint and the privacy statement, last, where the server shows them (ADR 0092).
   const legal = useLegal() != null;
   const { pathname } = useLocation();
-  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || fetching) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
+  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || fetching) && (e.match !== "/settings/wikipedia" || wikipedia) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
   return (
     <TabbedWindow title={t("common.settings")} entries={shown}>
       {/* Offline, This device is the one page that works (offline mode design §3a). */}

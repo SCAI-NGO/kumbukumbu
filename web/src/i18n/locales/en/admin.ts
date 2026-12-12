@@ -107,6 +107,7 @@ export default {
   },
   users: {
     setLimit: "Set storage limit…",
+    setWikipedia: "Wikipedia vaults…",
     makeAdminItem: "Make admin…",
     makeUser: "Make user",
     deactivateItem: "Deactivate…",
@@ -147,6 +148,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
+  wikipedia: { title: "Wikipedia vaults of {{name}}", legend: "Wikipedia vaults", default: "As the server", allowed: "Allowed", denied: "Not allowed" },
   limit: {
     title: "Storage limit of {{name}}",
     legend: "Storage limit",

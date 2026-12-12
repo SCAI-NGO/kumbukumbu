@@ -110,6 +110,7 @@ export default {
   },
   users: {
     setLimit: "設定儲存空間上限…",
+    setWikipedia: "維基百科保管庫…",
     makeAdminItem: "設為管理員…",
     makeUser: "設為使用者",
     deactivateItem: "停用…",
@@ -150,6 +151,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} 分鐘",
     figureMinutesFree: "{{used}} 分鐘",
   },
+  wikipedia: { title: "{{name}} 的維基百科保管庫", legend: "維基百科保管庫", default: "依伺服器設定", allowed: "允許", denied: "不允許" },
   limit: {
     title: "{{name}} 的儲存空間上限",
     legend: "儲存空間上限",
