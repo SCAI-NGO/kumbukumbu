@@ -568,4 +568,84 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Equal(WikipediaRefusedException.NotArticle, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => env.Articles.UpdateAsync("Wikipedia/Weimar.md", Ct))).Code);
         Assert.Empty(env.World.Requests);
     }
+
+    private static async Task MarkNotForAiAsync(Env env, string path)
+    {
+        using var marked = await env.User.SendAsync(HttpMethod.Put, "/api/protection", new { path, notForAi = true });
+        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_agent_adding_where_a_note_is_hidden_from_it_takes_another_name()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        await WriteOwnAsync(her, "/Wikipedia/Weimar.md", "Meine Reise nach Weimar.\n");
+        await MarkNotForAiAsync(her, "/Wikipedia/Weimar.md");
+        var agent = await AgentAsync(her, mayFetch: true);
+
+        var outcome = Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
+
+        Assert.Equal(new AddOutcome("Weimar", "/Wikipedia/Weimar (2).md", null), outcome);
+        Assert.Equal("Meine Reise nach Weimar.\n", (await NoteAsync(her, "/Wikipedia/Weimar.md")).Content);
+    }
+
+    [Fact]
+    public async Task An_agent_s_relink_leaves_an_article_hidden_from_it_untouched()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        Assert.Single(await her.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
+        await MarkNotForAiAsync(her, "/Wikipedia/Friedrich Schiller.md");
+        var before = await NoteAsync(her, "/Wikipedia/Friedrich Schiller.md");
+        var agent = await AgentAsync(her, mayFetch: true);
+
+        Assert.Equal(new AddOutcome("Weimar", "/Wikipedia/Weimar.md", null), Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)));
+
+        var after = await NoteAsync(her, "/Wikipedia/Friedrich Schiller.md");
+        Assert.Equal(before.Content, after.Content);
+        Assert.Equal(before.Revision, after.Revision);
+    }
+
+    [Fact]
+    public async Task An_agent_adding_an_item_hidden_from_it_is_told_only_that_it_is_there()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        Assert.Single(await her.Articles.AddAsync(["Weimar"], "/Wikipedia/Geheim", Ct));
+        await MarkNotForAiAsync(her, "/Wikipedia/Geheim/Weimar.md");
+        var agent = await AgentAsync(her, mayFetch: true);
+
+        var outcomes = await agent.Articles.AddAsync(["Weimar", "Q3955"], "/Wikipedia", Ct);
+
+        Assert.All(outcomes, o => Assert.Equal(new AddOutcome(o.Input, null, "This article is already in the vault."), o));
+        Assert.Single(await her.Store.ListNotesUnderAsync(P("/Wikipedia"), Ct));
+    }
+
+    [Fact]
+    public async Task An_update_built_on_a_state_changed_meanwhile_is_refused()
+    {
+        var env = await NewAsync(["de", "en"], Schiller());
+        var path = Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)).Path!;
+        env.World["de", "Friedrich Schiller"].Revision = 2000;
+        env.World["de", "Friedrich Schiller"].Html = Html("Schiller war ein großer Dichter.");
+
+        // Her reshow lands while the update fetches: it is kept, and the update says so.
+        var reshown = false;
+        env.World.Busy = uri =>
+        {
+            if (!reshown && uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal))
+            {
+                reshown = true;
+                Setting.SetAsync(env.User.User.Id, ["en", "de"], Ct).GetAwaiter().GetResult();
+                Make(env.User, env.Caller, env.World, env.Time, env.Cache).Articles.ReshowAsync(Ct).GetAwaiter().GetResult();
+            }
+
+            return null;
+        };
+
+        var outcome = Assert.Single(await env.Articles.UpdateAsync(path, Ct));
+
+        Assert.Equal(new AddOutcome(path, null, $"{path} changed meanwhile; nothing was updated."), outcome);
+        var note = await NoteAsync(env, path);
+        Assert.Equal("en", note.Source!.Shown);
+        Assert.DoesNotContain("großer", note.Source.Bodies["de"], StringComparison.Ordinal);
+    }
 }

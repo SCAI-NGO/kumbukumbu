@@ -125,7 +125,7 @@ public sealed class WikipediaArticles(
         RequireWritable(vault);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(langs[0], vault, ct);
-        var articles = await ArticlesAsync(vault, ct);
+        var articles = await ArticlesAsync(vault, ct, hidden: true);
         var outcomes = await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, langs, articles, ct));
 
         // A conflict left is someone's move meanwhile; the next pass catches up, and the adds stand.
@@ -243,11 +243,11 @@ public sealed class WikipediaArticles(
         // Checked again under the vault's lock: another add of the item, or of the name, may have come in meanwhile.
         return await LockedAsync(vault, async () =>
         {
-            var current = await ArticlesAsync(vault, ct);
+            var current = await ArticlesAsync(vault, ct, hidden: true);
             if (Existing(current, target.Item, target.Titles) is { } there)
             {
                 if (!articles.Contains(there)) articles.Add(there);
-                return new AddOutcome(input, there.Path.Value, $"Already in {there.Path.Value}.");
+                return there.Hidden ? new AddOutcome(input, null, HiddenAlready) : new AddOutcome(input, there.Path.Value, $"Already in {there.Path.Value}.");
             }
 
             if (await FreePathAsync(folder, title, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
@@ -303,7 +303,11 @@ public sealed class WikipediaArticles(
         return new Resolved(new Target(item, titles.Count > 0 ? titles : own));
     }
 
-    private static Resolved Already(StoredNote there) => new(null, $"Already in {there.Path.Value}.", there);
+    /// <summary>One item, one note, also where the note is hidden from the agent (ADR 0148): then without its path, so
+    /// nothing of it is told.</summary>
+    private static Resolved Already(StoredNote there) => there.Hidden ? new(null, HiddenAlready) : new(null, $"Already in {there.Path.Value}.", there);
+
+    private const string HiddenAlready = "This article is already in the vault.";
 
     /// <summary>The article of <paramref name="item"/>, or of one of <paramref name="titles"/>: one item, one note.</summary>
     private static StoredNote? Existing(List<StoredNote> articles, string? item, IReadOnlyDictionary<string, string> titles) =>
@@ -386,13 +390,15 @@ public sealed class WikipediaArticles(
 
         return await LockedAsync(vault, async () =>
         {
-            // Its state now, which another writer may have moved on meanwhile: the update applies to that.
+            // The update was built from the state read before the fetches: if another writer (an update, a reshow) changed
+            // it since, theirs stands and this one is refused, as the store would refuse it.
             if (await notes.GetAsync(path, ct) is not { Source.Type: VaultKinds.Wikipedia } now)
             {
                 return new AddOutcome(path.Value, null, $"{path.Value} was moved or removed meanwhile; nothing was updated.");
             }
 
-            var content = ArticleNote.Compose(updated, updated.Shown, PathsOf(await ArticlesAsync(vault, ct)));
+            if (now.Version != article.Version) return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
+            var content = ArticleNote.Compose(updated, updated.Shown, PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
             if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
             var at = time.GetUtcNow().UtcDateTime;
             var next = NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated };
@@ -422,11 +428,13 @@ public sealed class WikipediaArticles(
 
     private async Task<NoteBatch> RelinkBatchAsync(VaultAccess vault, IReadOnlyList<string>? langs, CancellationToken ct)
     {
-        var articles = await ArticlesAsync(vault, ct);
+        // Links point at every article, also one hidden from an agent, so that an agent's pass and hers agree; only what
+        // the caller may write is written.
+        var articles = await ArticlesAsync(vault, ct, hidden: true);
         var pathFor = PathsOf(articles);
         var now = time.GetUtcNow().UtcDateTime;
         var batch = new NoteBatch();
-        foreach (var article in articles.Where(a => !a.ReadOnly.Any))
+        foreach (var article in articles.Where(a => !a.Hidden && !a.ReadOnly.Any))
         {
             var source = article.Source!;
             var shown = langs is null ? source.Shown : Pick(langs, source.Languages.Keys, source.Shown);
@@ -520,13 +528,22 @@ public sealed class WikipediaArticles(
     private static WikipediaRefusedException NotArticle(string path) =>
         new(WikipediaRefusedException.NotArticle, $"{path} isn't a Wikipedia article in your Wikipedia vault.");
 
-    /// <summary>The articles of the vault, the notes with a source; her own notes aren't among them.</summary>
-    private async Task<List<StoredNote>> ArticlesAsync(VaultAccess vault, CancellationToken ct)
+    /// <summary>The articles of the vault, the notes with a source; her own notes aren't among them. With
+    /// <paramref name="hidden"/>, also those hidden from an agent (ADR 0148), read as the system's upkeep and marked
+    /// <see cref="StoredNote.Hidden"/>: for one item one note and for the links, never to be shown or written.</summary>
+    private async Task<List<StoredNote>> ArticlesAsync(VaultAccess vault, CancellationToken ct, bool hidden = false)
     {
+        var root = VaultPath.Root.Child(vault.Name);
         var articles = new List<StoredNote>();
-        foreach (var path in await notes.ListNotesUnderAsync(VaultPath.Root.Child(vault.Name), ct))
+        foreach (var path in await notes.ListNotesUnderAsync(root, ct))
         {
             if (await notes.GetAsync(path, ct) is { Source.Type: VaultKinds.Wikipedia } article) articles.Add(article);
+        }
+
+        if (!hidden) return articles;
+        foreach (var path in await notes.HiddenAsync(root, ct))
+        {
+            if (await notes.GetForUpkeepAsync(path, ct) is { Source.Type: VaultKinds.Wikipedia } article) articles.Add(article);
         }
 
         return articles;
