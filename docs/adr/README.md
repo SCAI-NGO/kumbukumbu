@@ -184,5 +184,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0171](0171-agent-writes-into-shared-vaults-and-skills-wait-for-a-persons-approval.md) | Agent writes into shared vaults and skills wait for a person's approval | Proposed |
 | [0172](0172-table-formulas-call-pure-python-functions-from-the-vaults-own-library.md) | Table formulas call pure Python functions from the vault's own Library | Accepted |
 | [0173](0173-double-colon-is-kept-for-function-namespaces.md) | `::` is kept for function namespaces | Accepted |
+| [0174](0174-a-vaults-kind-shows-as-a-symbol-on-the-right-with-a-colour-beside-it.md) | A vault's kind shows as a symbol on the right, with a colour beside it | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
