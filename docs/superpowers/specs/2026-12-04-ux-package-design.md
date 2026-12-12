@@ -360,11 +360,13 @@ interface DataItem {
 ### 10.2 ListRow
 
 ```
-[icon/avatar]  Title                       [status pill]  [primary action]  [⋯]
+[icon/avatar]  Title                       [control]  [primary action]  [⋯]
                muted meta line
+               [badge] [status pill]
 ```
 
 - One row per item: no cards, no buttons stacked under the item.
+- Badges and the status pill sit under the text, wrapping as they need, not beside the title (2026-12-12): beside it they squeezed the title to "Claude …" and broke an app's vaults one per line at settings width and on the phone. A control of the row's own (a role select, Ask, Later) stays at the row's end with its actions.
 - The primary action is an accent button when it is *the* thing to do now ("Update copy"), a ghost button otherwise ("Copy link").
 - Destructive actions live in "⋯" (or as a quiet icon) and confirm **inline in the row**, with the consequence spelled out (Share §6, Fetching below).
 

@@ -98,13 +98,8 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
         tags: entry.tags,
         searchText: entry.vault,
         group: agendaHeading(agendaGroup(entry, view.today)),
-        badge:
-          entry.kind === "task" || (may && movable(entry)) ? (
-            <span className="flex flex-none items-center gap-1">
-              {entry.kind === "task" && <StatusPill label={t("calendar.whatsOn.task")} tone="neutral" />}
-              {may && movable(entry) && <LaterMenu entry={entry} onProblem={say} onMoved={onMoved} />}
-            </span>
-          ) : undefined,
+        badge: entry.kind === "task" ? <StatusPill label={t("calendar.whatsOn.task")} tone="neutral" /> : undefined,
+        control: may && movable(entry) ? <LaterMenu entry={entry} onProblem={say} onMoved={onMoved} /> : undefined,
       };
     });
 

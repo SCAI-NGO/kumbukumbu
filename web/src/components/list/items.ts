@@ -48,8 +48,10 @@ export interface DataItem {
   meta?: string;
   /** A link at the end of the meta line: "Fetch log". */
   link?: { label: string; to: string; ariaLabel?: string };
-  /** A badge after the title that is no status to filter by: "Bearer …1379". */
+  /** A badge that is no status to filter by: "Bearer …1379". Under the text with the status, wrapping as it needs. */
   badge?: ReactNode;
+  /** A control of the row's own at its end, before the primary action: a role select, an Ask button. */
+  control?: ReactNode;
   /** Only where it says something (spec §0.13). */
   status?: { label: string; tone: Tone };
   primaryAction?: Action;
