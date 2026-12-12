@@ -194,5 +194,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0184](0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) | A shipped model registry with maker-qualified ids, scores and quirks as data | Proposed |
 | [0185](0185-a-level-is-auto-by-score-or-pinned.md) | A level is Auto by score, or pinned | Proposed |
 | [0186](0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) | Adult vaults keep restricted makers out and hold a hard line on minors | Proposed |
+| [0187](0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) | Each AI upstream has a mode of its own, apart from the embeddings | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

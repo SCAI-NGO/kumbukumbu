@@ -38,7 +38,7 @@ upstreams, their models and the scores, curated by the maintainer.
 - Keys and OAuth tokens are the person's own, sealed in their AI state (block 1 §11.3), refreshed by the server, never
   sent to the browser.
 - Each upstream shows its **privacy sheet** (retention, training use, ZDR, region, date checked).
-- An admin can restrict which upstreams the instance offers.
+- An admin can restrict which upstreams the instance offers (§2.4).
 
 ### 2.2 Order
 
@@ -51,6 +51,25 @@ comes through Nano-GPT. The order is per person and holds in every vault.
 OpenAI's "Sign in with ChatGPT" for open-source apps lets eligible Plus and Pro users run requests on their plan without
 an API key. Kumbu² (AGPL) uses that flow as an upstream of its own. Open: whether a self-hosted instance registers
 itself or each operator needs a registration.
+
+
+### 2.4 Who pays: each upstream's mode
+
+Added by the maintainer on 2026-12-12, 22:57: an operator who shares TensorX with everyone for embeddings has not
+thereby shared it for LLM functions, which cost far more. So each upstream has a mode for AI actions of its own,
+`Kumbu:AiActions:Upstreams:<id>:Mode`, set apart from the embeddings:
+
+| Mode | Meaning |
+|---|---|
+| `Own` (default) | Each person adds their own key. |
+| `Shared` | The operator's key for AI actions (`…:Key` or `…:KeyFile`) serves everyone; a person's own key wins. |
+| `Off` | Not offered, not even with a person's own key: the explicit "no". |
+
+- An embeddings key is never used for AI actions. *Why:* what the operator pays for is named per capability, never
+  inferred from another.
+- A shared upstream shows as connected for everyone, in their order like any other, without a key's last four characters;
+  they can switch it off or move it.
+- *Open:* a per-person allowance (calls or tokens a month) for shared upstreams, as voice has one for the operator's key.
 
 ## 3. The model registry
 
@@ -143,8 +162,8 @@ the adult filter and the restricted makers are enforced on the server.
 
 The registry with Anthropic's three models (scores and default efforts as block 1's levels), the upstream list with
 order and switches, level resolution, the base configuration and vault overrides, the adult switch, mark, filter and
-preamble, the quirks, a generic OpenAI-compatible adapter that no upstream uses yet, and the settings UI for all of it.
-Not built: any further upstream, model or score; Sign in with ChatGPT; privacy sheets; admin endpoints.
+preamble, the quirks, the upstream modes (§2.4), a generic OpenAI-compatible adapter that no upstream uses yet, and the settings UI for all of it.
+Not built: any further upstream, model or score; Sign in with ChatGPT; privacy sheets; admin endpoints; the allowance for shared upstreams.
 
 ## Decision records
 
@@ -152,4 +171,5 @@ Not built: any further upstream, model or score; Sign in with ChatGPT; privacy s
 [0184](../../adr/0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) registry ·
 [0185](../../adr/0185-a-level-is-auto-by-score-or-pinned.md) level resolution, superseding
 [0179](../../adr/0179-ai-action-levels-are-a-model-and-an-effort-remembered-per-action.md) in part ·
-[0186](../../adr/0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) adult mode.
+[0186](../../adr/0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) adult mode ·
+[0187](../../adr/0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) upstream modes.
