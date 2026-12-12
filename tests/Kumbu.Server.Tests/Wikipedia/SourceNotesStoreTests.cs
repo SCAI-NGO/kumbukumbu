@@ -251,6 +251,146 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.NotNull((await store.GetAsync(P("/Wikipedia/Der Dichter Goethe.md"), Ct))!.Source);
     }
 
+    private static async Task MoveAsync(RestClient user, string from, string to)
+    {
+        using var moved = await user.SendAsync(HttpMethod.Post, "/api/move", new { from, to });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+    }
+
+    /// <summary>The source updates the article at <paramref name="path"/>, as an update from Wikipedia does.</summary>
+    private static async Task UpdateAsync(EncryptedNoteStore store, string path, string content)
+    {
+        var current = (await store.GetAsync(P(path), Ct))!;
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Replaces = { (current, Next(current, content, Source, Schiller(content))) } }, Source));
+    }
+
+    /// <summary>A revert's plan of the newest changeset of hers that touched the vault, with its changes, skips and row as text.</summary>
+    private static async Task<(string Id, string? Plan, string Changes)> RevertPreviewAsync(RestClient user)
+    {
+        using var activity = await user.GetAsync($"/api/vaults/{Vault}/activity");
+        var row = (await RestClient.JsonAsync(activity))["rows"]!.AsArray().First(r => r!["id"] is not null && r["writerKind"]?.GetValue<string>() == "self")!;
+        var id = row["id"]!.GetValue<string>();
+        using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/preview", new { });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var body = await RestClient.JsonAsync(preview);
+        return (id, body["plan"]?.GetValue<string>(), string.Join(", ", body["changes"]!.AsArray().Select(c => $"{c!["kind"]} {c["path"]}").Order(StringComparer.Ordinal)) + "|" + body["skipped"]!.ToJsonString() + "|" + row.ToJsonString());
+    }
+
+    /// <summary>Her changeset renames the article twice, the source updating it in between: the revert doesn't undo the
+    /// rename, which would bring back the older text with it, and the source's text stays.</summary>
+    [Fact]
+    public async Task A_revert_of_a_move_after_a_source_update_keeps_the_sources_text()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store);
+        await MoveAsync(user, "/Wikipedia/Schiller.md", "/Wikipedia/Dichter.md");
+        await UpdateAsync(store, "/Wikipedia/Dichter.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        await MoveAsync(user, "/Wikipedia/Dichter.md", "/Wikipedia/Der Dichter Schiller.md");
+
+        var (id, plan, changes) = await RevertPreviewAsync(user);
+        if (plan is not null)
+        {
+            using var reverted = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/revert", new { plan });
+            Assert.NotEqual(HttpStatusCode.OK, reverted.StatusCode);
+        }
+
+        Assert.Contains("\"reason\":\"changed\",\"by\":\"Wikipedia\"", changes, StringComparison.Ordinal);
+        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/Wikipedia/Der Dichter Schiller.md"), Ct))!.Content);
+    }
+
+    /// <summary>A move whose target brings an older version of the article, as a changeset revert (<c>ChangesetReverter</c>'s
+    /// move with a state from the history) builds it, is refused; the article stays where it is, with its text.</summary>
+    [Fact]
+    public async Task A_move_with_an_older_version_is_refused()
+    {
+        var (_, store) = await NewAsync();
+        await ArticleAsync(store);
+        await UpdateAsync(store, "/Wikipedia/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        var article = (await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct))!;
+
+        var target = NoteWriter.Next(article, article.History[0].Content, "alice", Session, At, keepCurrent: true) with { Path = P("/Wikipedia/Dichter.md") };
+        var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(store, new NoteBatch { Moves = { (article, target) } }, Session));
+
+        AssertSourceText(refused, "/Wikipedia/Schiller.md");
+        Assert.Equal(article.Content, (await store.GetAsync(article.Path, Ct))!.Content);
+    }
+
+    /// <summary>A checkpoint holds the article's older text at its old path: restoring it would move the article back
+    /// with that text, so the restore is refused.</summary>
+    [Fact]
+    public async Task A_checkpoint_restore_of_a_moved_article_the_source_changed_since_is_refused()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store);
+        using (var made = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints", new { name = "before" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        }
+
+        await MoveAsync(user, "/Wikipedia/Schiller.md", "/Wikipedia/People/Schiller.md");
+        await UpdateAsync(store, "/Wikipedia/People/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+
+        using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/preview", new { });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var plan = (await RestClient.JsonAsync(preview))["plan"]!.GetValue<string>();
+        using var restored = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/restore", new { plan });
+
+        Assert.NotEqual(HttpStatusCode.OK, restored.StatusCode);
+        Assert.Contains("is a Wikipedia article", await restored.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/Wikipedia/People/Schiller.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct));
+    }
+
+    /// <summary>A restore from the trash that brings an older version of an article back, as a revert builds it when the
+    /// changeset's state before differs from the trashed one, is refused; one with the trashed text passes.</summary>
+    [Fact]
+    public async Task A_restore_from_the_trash_with_an_older_version_is_refused()
+    {
+        var (_, store) = await NewAsync();
+        await ArticleAsync(store);
+        await UpdateAsync(store, "/Wikipedia/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        var article = (await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct))!;
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Trashes = { article } }, Session));
+        var trashed = (await store.ListTrashAsync(P("/Wikipedia"), Ct)).Single();
+        var older = trashed.Note.History[0].Content;
+
+        var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(
+            store,
+            new NoteBatch { Restores = { (trashed, NoteWriter.Next(trashed.Note, older, "alice", Session, At, keepCurrent: true) with { Restored = true }) } },
+            Session));
+
+        AssertSourceText(refused, "/Wikipedia/Schiller.md");
+        Assert.Null(await store.GetAsync(article.Path, Ct));
+    }
+
+    [Fact]
+    public async Task A_rename_that_rewrites_the_articles_own_links_passes()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store, content: "Mehr unter [[Schiller#Leben]].\n\n## Leben\n");
+
+        await MoveAsync(user, "/Wikipedia/Schiller.md", "/Wikipedia/Der Dichter Schiller.md");
+
+        var read = (await store.GetAsync(P("/Wikipedia/Der Dichter Schiller.md"), Ct))!;
+        Assert.Equal("Mehr unter [[Der Dichter Schiller#Leben]].\n\n## Leben\n", read.Content);
+        Assert.Equal("Q22670", read.Source!.Item);
+    }
+
+    [Fact]
+    public async Task A_refusal_names_every_article()
+    {
+        var (_, store) = await NewAsync();
+        var schiller = await ArticleAsync(store);
+        var goethe = await ArticleAsync(store, "/Wikipedia/Goethe.md", "Goethe\n");
+
+        var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(
+            store, new NoteBatch { Replaces = { (schiller, Next(schiller, "x\n", Session)), (goethe, Next(goethe, "y\n", Session)) } }, Session));
+
+        Assert.Equal(
+            "/Wikipedia/Goethe.md, /Wikipedia/Schiller.md are Wikipedia articles: their text comes from Wikipedia and isn't changed here. Write notes of your own about them beside them.",
+            refused.Message);
+    }
+
     [Fact]
     public async Task Readonly_vault_refuses_source()
     {

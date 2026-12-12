@@ -2155,24 +2155,48 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>
     /// A mount vault's articles are written by their source only (ADR 0176), whatever route a write came by: a batch that
-    /// replaces an article's text under any other writer is refused as a whole. A move's link rewrites
-    /// (<see cref="NoteBatch.LinkRewrites"/>) pass, as the source's own; moves, the trash and restores from it pass too.
+    /// changes an article's text under any other writer is refused as a whole, naming each such article. That is a replace,
+    /// a move whose target brings other text (a checkpoint's or a revert's older version) and a restore from the trash with
+    /// other text than the trashed state's. A move's link rewrites (<see cref="NoteBatch.LinkRewrites"/>, by path for a
+    /// replace and by target for a move) pass, as the source's own; plain moves, the trash and restores from it pass too.
     /// Creating an article is the source's alone as well, but no refusal is needed: any other writer's note starts
     /// without a source (<see cref="SourceAfter"/>). Read-only marks bind the source as everyone (<see cref="RequireUnprotected"/>).
     /// </summary>
     private static void RequireSourceWrites(VaultAccess a, NoteBatch batch, WriterRef byRef)
     {
-        if (!VaultKinds.IsMount(a.Vault.Kind) || IsSource(byRef)) return;
+        var vault = a.Vault;
+        if (!VaultKinds.IsMount(vault.Kind) || IsSource(byRef)) return;
+        var blocked = new List<(VaultPath Path, NoteSource Source)>();
+        void Check(VaultPath path, StoredNote? stored, string? content)
+        {
+            if (stored?.Source is { } source && (content is null || content != stored.Content)) blocked.Add((path, source));
+        }
+
         foreach (var (current, _) in batch.Replaces.Where(r => !batch.LinkRewrites.Contains(r.Current.Path)))
         {
-            if (a.Vault.Notes.TryGetValue(current.Path, out var entry) && entry.Note.Source is not null)
-            {
-                throw new VaultReadOnlyException(
-                    Refusals.SourceText,
-                    $"{a.ToCaller(current.Path).Value} is a Wikipedia article: its text comes from Wikipedia and isn't changed here. Write a note of your own about it beside it.");
-            }
+            Check(current.Path, vault.Notes.TryGetValue(current.Path, out var entry) ? entry.Note : null, null);
         }
+
+        foreach (var (current, target) in batch.Moves.Where(m => !batch.LinkRewrites.Contains(m.Target.Path)))
+        {
+            Check(current.Path, vault.Notes.TryGetValue(current.Path, out var entry) ? entry.Note : null, target.Content);
+        }
+
+        foreach (var (trashed, restored) in batch.Restores)
+        {
+            Check(restored.Path, vault.Trash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed)).Trashed?.Note, restored.Content);
+        }
+
+        if (blocked.Count == 0) return;
+        var paths = blocked.Select(b => a.ToCaller(b.Path).Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var name = SourceName(blocked[0].Source.Type);
+        throw new VaultReadOnlyException(Refusals.SourceText, paths.Count == 1
+            ? $"{paths[0]} is a {name} article: its text comes from {name} and isn't changed here. Write a note of your own about it beside it."
+            : $"{string.Join(", ", paths)} are {name} articles: their text comes from {name} and isn't changed here. Write notes of your own about them beside them.");
     }
+
+    /// <summary>A source's name in a sentence, by its type.</summary>
+    private static string SourceName(string type) => type == VaultKinds.Wikipedia ? "Wikipedia" : type;
 
     private static bool IsSource(WriterRef? by) => by is { Owner: true, Kind: WriterRef.SourceKind };
 

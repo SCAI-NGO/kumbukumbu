@@ -275,6 +275,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             {
                 if (Apply(current.Content, own) is not { } content) return Changed(command, from);
                 moved = NoteWriter.Next(current, content, marked, reference, now, changeset) with { Path = to };
+                // Only link targets change in a source's note (ADR 0176): the store lets the rewrite pass with the move.
+                if (current.Source is not null) batch.LinkRewrites.Add(to);
                 links += own.Count;
                 changed.Add(to);
             }

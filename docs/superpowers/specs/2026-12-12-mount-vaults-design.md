@@ -140,6 +140,13 @@ Markdown lies in `alternates`, sealed with it. *(Claude's call, for the builder 
 than hidden sibling notes, since a sibling would show in search, `ls` and the graph as a note of its own.)* History
 versions keep the shown text, as for any note; alternates are current only.
 
+**A checkpoint keeps the text, not the source's record.** Restoring a checkpoint that holds an article deleted since
+brings it back as her own plain note, without a `source`. *(Decided in the build of the store rule, 2026-12-12.)* A
+create by anyone but the source carrying a `source` would break the rule that only the source writes an article; she
+gains nothing she couldn't have by pasting the text herself; and the provenance is then rightly hers. The usual way
+back for a removed article is restoring it from the trash, which keeps its `source`. A checkpoint restore that would
+change an article still there (older text, at its place or moved back) is refused like any other change of its text.
+
 ## 4. A Wikipedia article is its Wikidata item
 
 Decided by Chris, 2026-12-12, from his alternative during the review: *"NUR die Wikidata-ID, aber mit Language
