@@ -15,6 +15,9 @@ export default {
     added: "<note>{{path}}</note>(으)로 추가됨",
     none: "내 언어의 위키백과에서 찾은 것이 없습니다.",
     into: "추가 위치: {{folder}}",
+    selected: "선택됨",
+    outcomes: "결과",
+    tooMany: "한 번에 최대 {{max}}개까지입니다.",
   },
   languages: {
     title: "위키백과 언어",
@@ -25,5 +28,6 @@ export default {
     up: "{{name}} 위로",
     down: "{{name}} 아래로",
     limit: "언어를 1~{{max}}개 고르세요.",
+    position: "{{name}}, {{total}}개 중 {{at}}번째",
   },
 } satisfies Messages<typeof en>;

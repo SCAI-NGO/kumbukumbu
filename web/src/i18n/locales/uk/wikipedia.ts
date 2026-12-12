@@ -17,6 +17,9 @@ export default {
     added: "Додано як <note>{{path}}</note>",
     none: "У Вікіпедії вашими мовами нічого не знайдено.",
     into: "До {{folder}}",
+    selected: "Вибрані",
+    outcomes: "Що з ними сталося",
+    tooMany: "Щонайбільше {{max}} за раз.",
   },
   languages: {
     title: "Мови Вікіпедії",
@@ -27,5 +30,6 @@ export default {
     up: "Перемістити {{name}} вгору",
     down: "Перемістити {{name}} вниз",
     limit: "Виберіть від 1 до {{max}} мов.",
+    position: "{{name}}, {{at}} з {{total}}",
   },
 } satisfies Messages<typeof en>;

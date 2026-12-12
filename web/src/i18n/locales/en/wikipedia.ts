@@ -12,6 +12,9 @@ export default {
     added: "Added as <note>{{path}}</note>",
     none: "Nothing found on Wikipedia in your languages.",
     into: "Into {{folder}}",
+    selected: "Selected",
+    outcomes: "What became of them",
+    tooMany: "At most {{max}} at once.",
   },
   languages: {
     title: "Wikipedia languages",
@@ -22,5 +25,6 @@ export default {
     up: "Move {{name}} up",
     down: "Move {{name}} down",
     limit: "Choose 1 to {{max}} languages.",
+    position: "{{name}}, {{at}} of {{total}}",
   },
 } as const;

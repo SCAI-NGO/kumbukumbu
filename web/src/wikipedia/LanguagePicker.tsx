@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -33,7 +33,8 @@ const moveButtonClass =
 
 /**
  * Her Wikipedia languages (mount vaults design §4.2): those she has on top, in her order, moved by buttons; every other
- * below, found by name or code, ticked to add. Saved for her account, not this device.
+ * below, found by name or code, ticked to add. Saved for her account, not this device. The focus stays with what she
+ * moved, or goes to the row beside what she ticked away, and a moved language's new place is said aloud.
  */
 export default function LanguagePicker({ languages, known, onClose }: { languages: string[]; known: string[]; onClose(): void }) {
   const { t } = useTranslation();
@@ -52,12 +53,42 @@ export default function LanguagePicker({ languages, known, onClose }: { language
       .sort((a, b) => a.name.localeCompare(b.name, formatLocale()));
   }, [known, chosen, query, name]);
 
-  const move = (at: number, by: -1 | 1) =>
-    setChosen((list) => {
-      const next = [...list];
-      [next[at], next[at + by]] = [next[at + by], next[at]];
-      return next;
-    });
+  // The control to focus once the list has changed, by its id.
+  const focusNext = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (!focusNext.current) return;
+    document.getElementById(focusNext.current)?.focus();
+    focusNext.current = null;
+  });
+  const [said, setSaid] = useState("");
+  const control = (part: "chosen" | "up" | "down" | "other", code: string) => `${id}-${part}-${code}`;
+  const say = (code: string, at: number, total: number) => setSaid(t("wikipedia.languages.position", { name: name(code), at: at + 1, total }));
+
+  const move = (at: number, by: -1 | 1) => {
+    const code = chosen[at];
+    const to = at + by;
+    const next = [...chosen];
+    [next[at], next[to]] = [next[to], next[at]];
+    setChosen(next);
+    // At the edge its arrow is off: the other one takes the focus.
+    const edge = to === 0 || to === next.length - 1;
+    focusNext.current = control(edge ? (by < 0 ? "down" : "up") : by < 0 ? "up" : "down", code);
+    say(code, to, next.length);
+  };
+  const remove = (code: string) => {
+    const at = chosen.indexOf(code);
+    const next = chosen.filter((c) => c !== code);
+    setChosen(next);
+    const beside = next[at] ?? next[at - 1];
+    focusNext.current = beside ? control("chosen", beside) : `${id}-chosen`;
+  };
+  const choose = (code: string) => {
+    const at = others.findIndex((l) => l.code === code);
+    const beside = others[at + 1] ?? others[at - 1];
+    setChosen([...chosen, code]);
+    focusNext.current = beside ? control("other", beside.code) : `${id}-others`;
+    say(code, chosen.length, chosen.length + 1);
+  };
   const fits = chosen.length >= 1 && chosen.length <= MAX_LANGUAGES;
 
   return (
@@ -75,20 +106,20 @@ export default function LanguagePicker({ languages, known, onClose }: { language
         <p className="text-sm text-muted">{t("wikipedia.languages.lead")}</p>
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
           <section aria-labelledby={`${id}-chosen`} className="flex flex-col gap-1">
-            <h3 id={`${id}-chosen`} className={labelClass}>
+            <h3 id={`${id}-chosen`} tabIndex={-1} className={`${labelClass} focus:outline-none`}>
               {t("wikipedia.languages.chosen")}
             </h3>
             <ol className="flex flex-col">
               {chosen.map((code, at) => (
                 <li key={code} className="flex min-h-11 items-center gap-2">
                   <label className="flex min-w-0 flex-1 items-center gap-3 text-text">
-                    <input type="checkbox" checked onChange={() => setChosen((list) => list.filter((c) => c !== code))} className="size-4 flex-none accent-accent" />
+                    <input id={control("chosen", code)} type="checkbox" checked onChange={() => remove(code)} className="size-4 flex-none accent-accent" />
                     <span className="truncate">{name(code)}</span>
                   </label>
-                  <button type="button" aria-label={t("wikipedia.languages.up", { name: name(code) })} disabled={at === 0} onClick={() => move(at, -1)} className={moveButtonClass}>
+                  <button id={control("up", code)} type="button" aria-label={t("wikipedia.languages.up", { name: name(code) })} disabled={at === 0} onClick={() => move(at, -1)} className={moveButtonClass}>
                     <ArrowUp size={18} aria-hidden />
                   </button>
-                  <button type="button" aria-label={t("wikipedia.languages.down", { name: name(code) })} disabled={at === chosen.length - 1} onClick={() => move(at, 1)} className={moveButtonClass}>
+                  <button id={control("down", code)} type="button" aria-label={t("wikipedia.languages.down", { name: name(code) })} disabled={at === chosen.length - 1} onClick={() => move(at, 1)} className={moveButtonClass}>
                     <ArrowDown size={18} aria-hidden />
                   </button>
                 </li>
@@ -96,7 +127,7 @@ export default function LanguagePicker({ languages, known, onClose }: { language
             </ol>
           </section>
           <section aria-labelledby={`${id}-others`} className="flex flex-col gap-1.5">
-            <h3 id={`${id}-others`} className={labelClass}>
+            <h3 id={`${id}-others`} tabIndex={-1} className={`${labelClass} focus:outline-none`}>
               {t("wikipedia.languages.others")}
             </h3>
             <input
@@ -113,7 +144,7 @@ export default function LanguagePicker({ languages, known, onClose }: { language
               {others.map((l) => (
                 <li key={l.code}>
                   <label className="flex min-h-11 items-center gap-3 text-text">
-                    <input type="checkbox" checked={false} onChange={() => setChosen((list) => [...list, l.code])} className="size-4 flex-none accent-accent" />
+                    <input id={control("other", l.code)} type="checkbox" checked={false} onChange={() => choose(l.code)} className="size-4 flex-none accent-accent" />
                     <span className="truncate">{l.name}</span>
                   </label>
                 </li>
@@ -121,6 +152,9 @@ export default function LanguagePicker({ languages, known, onClose }: { language
             </ul>
           </section>
         </div>
+        <p aria-live="polite" className="sr-only">
+          {said}
+        </p>
         {!fits && <p className="text-sm text-muted">{t("wikipedia.languages.limit", { max: MAX_LANGUAGES })}</p>}
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex gap-2">

@@ -15,6 +15,9 @@ export default {
     added: "<note>{{path}}</note> として追加しました",
     none: "あなたの言語の Wikipedia では見つかりませんでした。",
     into: "追加先: {{folder}}",
+    selected: "選択済み",
+    outcomes: "結果",
+    tooMany: "一度に {{max}} 件まで。",
   },
   languages: {
     title: "Wikipedia の言語",
@@ -25,5 +28,6 @@ export default {
     up: "{{name}} を上へ",
     down: "{{name}} を下へ",
     limit: "1〜{{max}} 個の言語を選んでください。",
+    position: "{{name}}、{{total}} 件中 {{at}} 番目",
   },
 } satisfies Messages<typeof en>;

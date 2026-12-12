@@ -15,6 +15,9 @@ export default {
     added: "Добавена като <note>{{path}}</note>",
     none: "Нищо не е намерено в Уикипедия на вашите езици.",
     into: "В {{folder}}",
+    selected: "Избрани",
+    outcomes: "Какво стана с тях",
+    tooMany: "Най-много {{max}} наведнъж.",
   },
   languages: {
     title: "Езици в Уикипедия",
@@ -25,5 +28,6 @@ export default {
     up: "Премести {{name}} нагоре",
     down: "Премести {{name}} надолу",
     limit: "Изберете от 1 до {{max}} езика.",
+    position: "{{name}}, {{at}} от {{total}}",
   },
 } satisfies Messages<typeof en>;

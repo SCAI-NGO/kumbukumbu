@@ -16,6 +16,9 @@ export default {
     added: "Ajouté comme <note>{{path}}</note>",
     none: "Rien trouvé sur Wikipédia dans vos langues.",
     into: "Dans {{folder}}",
+    selected: "Sélection",
+    outcomes: "Ce qu'il en est",
+    tooMany: "{{max}} au plus à la fois.",
   },
   languages: {
     title: "Langues Wikipédia",
@@ -26,5 +29,6 @@ export default {
     up: "Monter {{name}}",
     down: "Descendre {{name}}",
     limit: "Choisissez de 1 à {{max}} langues.",
+    position: "{{name}}, {{at}} sur {{total}}",
   },
 } satisfies Messages<typeof en>;

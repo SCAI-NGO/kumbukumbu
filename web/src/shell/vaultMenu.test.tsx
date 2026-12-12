@@ -7,7 +7,8 @@ import { useSession } from "../state/session";
 import { menuText } from "../test/menu";
 import { fakeApi, json, renderApp, user } from "../test/app";
 
-const tree = (vault: string) => ({ damaged: 0, root: { name: vault, path: `/${vault}`, folders: [], notes: [{ name: "inbox.md", path: `/${vault}/inbox.md`, size: 10, kind: "note", mediaType: "text/markdown" }] } });
+const people = (vault: string) => ({ name: "People", path: `/${vault}/People`, folders: [], notes: [] });
+const tree = (vault: string) => ({ damaged: 0, root: { name: vault, path: `/${vault}`, folders: [people(vault)], notes: [{ name: "inbox.md", path: `/${vault}/inbox.md`, size: 10, kind: "note", mediaType: "text/markdown" }] } });
 
 function api() {
   fakeApi({
@@ -62,6 +63,25 @@ describe("a vault's menu", () => {
     expect(items).toContain("Add articles…");
     await userEvent.click(screen.getByRole("menuitem", { name: /Add articles…/ }));
     expect(await screen.findByRole("dialog", { name: "Add articles" })).toHaveTextContent("Into Wiki");
+  });
+
+  it("offers Add articles here… in a Wikipedia vault's folder, which opens for that folder", async () => {
+    api();
+    renderApp("/notes/Wiki/inbox.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
+    const drawer = screen.getByRole("dialog", { name: "File tree" });
+    await userEvent.click(await within(drawer).findByRole("button", { name: "Actions for People" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: /Add articles here…/ }));
+    expect(await screen.findByRole("dialog", { name: "Add articles" })).toHaveTextContent("Into People");
+  });
+
+  it("offers no Add articles here… in her own vault's folder", async () => {
+    api();
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
+    const drawer = screen.getByRole("dialog", { name: "File tree" });
+    await userEvent.click(await within(drawer).findByRole("button", { name: "Actions for People" }));
+    expect(screen.getAllByRole("menuitem").map(menuText)).not.toContain("Add articles here…");
   });
 
   it("offers her own vault both, so only the kind takes them away", async () => {

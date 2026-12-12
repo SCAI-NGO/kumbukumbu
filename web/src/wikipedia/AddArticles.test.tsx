@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,7 +29,7 @@ const present: SearchRow = { ...schiller, item: "Q5", already: "/Wiki/People/Der
 const meaning: SearchRow = { item: "Q7", languages: [{ language: "de", title: "Schiller (Schiff)", description: "ein Schiff" }], disambiguation: false, already: null };
 const page: SearchRow = { item: null, languages: [{ language: "de", title: "Schiller (Begriffsklärung)", description: null }], disambiguation: true, already: null };
 
-type Answer = () => Response;
+type Answer = (q: string) => Response;
 
 function setup({
   languages = ["de", "en"] as string[] | null,
@@ -37,14 +37,20 @@ function setup({
   search,
   meanings = [meaning] as SearchRow[],
   folder = "/Wiki/People",
-}: { languages?: string[] | null; rows?: SearchRow[]; search?: Answer; meanings?: SearchRow[]; folder?: string } = {}) {
+  elsewhere,
+}: { languages?: string[] | null; rows?: SearchRow[]; search?: Answer; meanings?: SearchRow[]; folder?: string; elsewhere?: string[] } = {}) {
   const searched: string[] = [];
   const posted: unknown[] = [];
   const saved: unknown[] = [];
   const asked: string[] = [];
   let stored = languages;
+  let reads = 0;
   fakeApi({
-    "GET /api/account/wikipedia": () => json(200, { languages: stored, known: ["de", "en", "fr", "tlh"], allowed: true }),
+    // `elsewhere`: what another device saved after the first read.
+    "GET /api/account/wikipedia": () => {
+      if (reads++ > 0 && elsewhere && stored === null) stored = elsewhere;
+      return json(200, { languages: stored, known: ["de", "en", "fr", "tlh"], allowed: true });
+    },
     "PUT /api/account/wikipedia": async (r) => {
       const body = (await r.json()) as { languages: string[] };
       saved.push(body);
@@ -52,8 +58,9 @@ function setup({
       return json(200, { languages: stored, known: ["de", "en", "fr", "tlh"], allowed: true });
     },
     "GET /api/wikipedia/search": (r) => {
-      searched.push(new URL(r.url).searchParams.get("q")!);
-      return search ? search() : json(200, rows);
+      const q = new URL(r.url).searchParams.get("q")!;
+      searched.push(q);
+      return search ? search(q) : json(200, rows);
     },
     "GET /api/wikipedia/meanings": (r) => {
       const query = new URL(r.url).searchParams;
@@ -85,9 +92,20 @@ const field = () => screen.findByRole("searchbox", { name: "Search Wikipedia or 
 describe("AddArticles", () => {
   it("searches once, 300 ms after the typing stops", async () => {
     const { searched } = setup();
-    await userEvent.type(await field(), "Schiller");
+    const input = await field();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.change(input, { target: { value: "Schill" } });
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      fireEvent.change(input, { target: { value: "Schiller" } });
+      await act(() => vi.advanceTimersByTimeAsync(299));
+      expect(searched).toEqual([]);
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      await act(() => vi.runOnlyPendingTimersAsync());
+    } finally {
+      vi.useRealTimers();
+    }
     await screen.findByRole("checkbox", { name: /Schiller \(Band\)/ });
-    await new Promise((r) => setTimeout(r, 400));
     expect(searched).toEqual(["Schiller"]);
   });
 
@@ -105,8 +123,46 @@ describe("AddArticles", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: /Friedrich Schiller/ }));
     await userEvent.click(screen.getByRole("checkbox", { name: /Schiller \(Band\)/ }));
     await userEvent.click(screen.getByRole("button", { name: "Add 2 articles" }));
-    await screen.findByRole("link", { name: "Wiki/People/Q22670" });
+    await screen.findByRole("link", { name: "People/Q22670" });
     expect(posted).toEqual([{ inputs: ["Q22670", "Q101"], folder: "/Wiki/People" }]);
+    // Said by its title, in the status that was there all along, and the focus on it.
+    const outcomes = screen.getByRole("list", { name: "What became of them" });
+    expect(outcomes).toHaveTextContent("Friedrich Schiller: Added as People/Q22670");
+    expect(outcomes).toHaveTextContent("Schiller (Band): Added as People/Q101");
+    expect(outcomes.closest("[role=status]")).toBeInTheDocument();
+    expect(outcomes).toHaveFocus();
+  });
+
+  it("keeps what she ticked across searches, shown as Selected, where she can untick it", async () => {
+    const { posted } = setup({ search: (q) => json(200, q === "Schiller" ? [schiller, band] : [meaning]) });
+    expect(screen.queryByRole("region", { name: "Selected" })).not.toBeInTheDocument();
+    await userEvent.type(await field(), "Schiller");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Friedrich Schiller/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Schiller \(Band\)/ }));
+    await userEvent.clear(screen.getByRole("searchbox", { name: "Search Wikipedia or paste a link" }));
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search Wikipedia or paste a link" }), "Schiff");
+    await screen.findByRole("checkbox", { name: /Schiller \(Schiff\)/ });
+    const selected = screen.getByRole("region", { name: "Selected" });
+    expect(within(selected).getByRole("checkbox", { name: "Friedrich Schiller" })).toBeChecked();
+    await userEvent.click(within(selected).getByRole("checkbox", { name: "Schiller (Band)" }));
+    expect(within(selected).queryByRole("checkbox", { name: "Schiller (Band)" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Schiller \(Schiff\)/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 articles" }));
+    await vi.waitFor(() => expect(posted).toEqual([{ inputs: ["Q22670", "Q7"], folder: "/Wiki/People" }]));
+  });
+
+  it("adds at most 50 at once, as the server takes", async () => {
+    const many = Array.from({ length: 51 }, (_, i): SearchRow => ({ item: `Q${1000 + i}`, languages: [{ language: "de", title: `Artikel ${i}`, description: null }], disambiguation: false, already: null }));
+    setup({ rows: many });
+    await userEvent.type(await field(), "Artikel");
+    await screen.findByText("Artikel 50");
+    // Found once, by position: naming 51 checkboxes one by one is slow.
+    const boxes = screen.getAllByRole("checkbox");
+    for (const box of boxes.slice(0, 50)) fireEvent.click(box);
+    expect(screen.getByRole("button", { name: "Add 50 articles" })).toBeEnabled();
+    fireEvent.click(boxes[50]);
+    expect(screen.getByRole("button", { name: "Add 51 articles" })).toBeDisabled();
+    expect(screen.getByText("At most 50 at once.")).toBeInTheDocument();
   });
 
   it("takes a pasted link straight into the inputs, without a search", async () => {
@@ -125,15 +181,16 @@ describe("AddArticles", () => {
     await userEvent.type(await field(), "Schiller");
     const row = (await screen.findByText("Friedrich Schiller")).closest("li")!;
     expect(within(row).getByRole("checkbox")).toBeDisabled();
-    expect(within(row).getByRole("link", { name: "Wiki/People/Der Dichter Schiller" })).toHaveAttribute("href", "/notes/Wiki/People/Der%20Dichter%20Schiller.md");
-    expect(row).toHaveTextContent("Already in Wiki/People/Der Dichter Schiller");
+    expect(within(row).getByRole("checkbox")).toHaveAccessibleDescription("Already in People/Der Dichter Schiller");
+    expect(within(row).getByRole("link", { name: "People/Der Dichter Schiller" })).toHaveAttribute("href", "/notes/Wiki/People/Der%20Dichter%20Schiller.md");
   });
 
   it("opens a disambiguation page's meanings in place", async () => {
     const { asked } = setup({ rows: [page] });
     await userEvent.type(await field(), "Schiller");
-    await userEvent.click(await screen.findByRole("button", { name: /Schiller \(Begriffsklärung\)/ }));
-    expect(await screen.findByRole("checkbox", { name: /Schiller \(Schiff\)/ })).toBeInTheDocument();
+    const opener = await screen.findByRole("button", { name: /Schiller \(Begriffsklärung\)/ });
+    await userEvent.dblClick(opener);
+    expect(await screen.findByRole("checkbox", { name: /Schiller \(Schiff\)/ })).toHaveFocus();
     expect(asked).toEqual(["de:Schiller (Begriffsklärung)"]);
   });
 
@@ -141,6 +198,44 @@ describe("AddArticles", () => {
     setup({ search: () => new Response(JSON.stringify({ error: "Wikipedia asks us to wait; try again in 30 seconds." }), { status: 429, headers: { "Content-Type": "application/json", "Retry-After": "30" } }) });
     await userEvent.type(await field(), "Schiller");
     expect(await screen.findByRole("alert")).toHaveTextContent("Wikipedia asks us to wait; try again in 30 seconds.");
+  });
+
+  it("shows the server's sentence when Wikipedia is away, and the app's own for a fault of Kumbu²", async () => {
+    let status = 502;
+    setup({ search: () => new Response(JSON.stringify({ error: "Wikipedia doesn't answer just now." }), { status, headers: { "Content-Type": "application/json", "X-Kumbu-Version": "1" } }) });
+    await userEvent.type(await field(), "Schiller");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wikipedia doesn't answer just now.");
+    status = 500;
+    await userEvent.type(screen.getByRole("searchbox", { name: "Search Wikipedia or paste a link" }), "s");
+    await vi.waitFor(() => expect(screen.getByRole("alert")).not.toHaveTextContent("Wikipedia doesn't answer just now."));
+  });
+
+  it("says why when her languages can't be read", async () => {
+    setup();
+    fakeApi({ "GET /api/account/wikipedia": () => json(403, { error: "Your admin doesn't allow Wikipedia vaults." }) });
+    cleanup();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter>
+          <AddArticles folder="/Wiki" onClose={() => {}} />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your admin doesn't allow Wikipedia vaults.");
+  });
+
+  it("keeps the focus on a language she moves, on the other arrow at the edge, and says its place", async () => {
+    setup({ languages: ["de", "en", "fr"] });
+    await userEvent.click(await screen.findByRole("button", { name: /German, English, French/ }));
+    const picker = screen.getByRole("dialog", { name: "Wikipedia languages" });
+    await userEvent.click(within(picker).getByRole("button", { name: "Move English down" }));
+    expect(within(picker).getByRole("button", { name: "Move English up" })).toHaveFocus();
+    expect(within(picker).getByText("English, 3 of 3")).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    expect(within(picker).getByRole("button", { name: "Move English up" })).toHaveFocus();
+    expect(within(picker).getByText("English, 2 of 3")).toBeInTheDocument();
+    await userEvent.click(within(picker).getByRole("checkbox", { name: "English" }));
+    expect(within(picker).getByRole("checkbox", { name: "French" })).toHaveFocus();
   });
 
   it("shows her languages by name, and the picker saves them in the order she gives", async () => {
@@ -162,6 +257,15 @@ describe("AddArticles", () => {
     await screen.findByRole("checkbox", { name: /Friedrich Schiller/ });
     expect(saved).toEqual([{ languages: ["en"] }]);
     expect(searched).toEqual(["Schiller"]);
+  });
+
+  it("leaves a choice made on another device meanwhile as it is", async () => {
+    const { saved, searched } = setup({ languages: null, elsewhere: ["de"] });
+    await userEvent.type(await field(), "Schiller");
+    await screen.findByRole("checkbox", { name: /Friedrich Schiller/ });
+    expect(saved).toEqual([]);
+    expect(searched).toEqual(["Schiller"]);
+    expect(screen.getByRole("button", { name: /German/ })).toBeInTheDocument();
   });
 
   it("proposes the app's language first, then English, each once and only if Wikipedia has it", () => {

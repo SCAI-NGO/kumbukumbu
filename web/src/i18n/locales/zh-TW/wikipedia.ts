@@ -15,6 +15,9 @@ export default {
     added: "已新增為 <note>{{path}}</note>",
     none: "在你的語言的維基百科中找不到結果。",
     into: "新增至 {{folder}}",
+    selected: "已選取",
+    outcomes: "結果",
+    tooMany: "一次最多 {{max}} 個。",
   },
   languages: {
     title: "維基百科語言",
@@ -25,5 +28,6 @@ export default {
     up: "將 {{name}} 上移",
     down: "將 {{name}} 下移",
     limit: "請選擇 1 到 {{max}} 種語言。",
+    position: "{{name}},第 {{at}} 個,共 {{total}} 個",
   },
 } satisfies Messages<typeof en>;

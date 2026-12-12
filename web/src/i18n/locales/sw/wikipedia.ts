@@ -15,6 +15,9 @@ export default {
     added: "Imeongezwa kama <note>{{path}}</note>",
     none: "Hakuna kilichopatikana Wikipedia kwa lugha zako.",
     into: "Ndani ya {{folder}}",
+    selected: "Zilizochaguliwa",
+    outcomes: "Kilichotokea",
+    tooMany: "Zisizozidi {{max}} kwa mara moja.",
   },
   languages: {
     title: "Lugha za Wikipedia",
@@ -25,5 +28,6 @@ export default {
     up: "Sogeza {{name}} juu",
     down: "Sogeza {{name}} chini",
     limit: "Chagua lugha 1 hadi {{max}}.",
+    position: "{{name}}, {{at}} kati ya {{total}}",
   },
 } satisfies Messages<typeof en>;

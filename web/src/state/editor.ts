@@ -514,6 +514,8 @@ function forgotten(s: EditorState, vault: string, keepDraft: boolean): Partial<E
     ...closing(s, (path) => !outside(path)),
     draft: keepDraft || outside(s.draft?.path) ? s.draft : null,
     selectedFolder: outside(s.selectedFolder) ? s.selectedFolder : null,
+    // Add articles for a folder of the vault would file them in a vault that is gone.
+    addArticles: outside(s.addArticles) ? s.addArticles : null,
     refused: outside(s.refused?.path) ? s.refused : null,
     scrollTarget: outside(s.scrollTarget?.path) ? s.scrollTarget : null,
     live: outside(s.live?.path) ? s.live : null,

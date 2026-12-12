@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronDown, X } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { noteUrl } from "../api/paths";
-import { FormError, inputClass, primaryButtonClass } from "../components/form";
+import { FormError, inputClass, labelClass, primaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
@@ -15,6 +15,9 @@ import LanguagePicker, { languageNamer } from "./LanguagePicker";
 
 /** Typing pauses this long before Wikipedia is asked. */
 const DEBOUNCE_MS = 300;
+
+/** As many inputs as the server takes in one add. */
+const MAX_INPUTS = 50;
 
 /**
  * Until she chooses (mount vaults design §4.2): the app's language, then English, each once and only where Wikipedia
@@ -33,16 +36,17 @@ const inputOf = (row: SearchRow) => row.item ?? `https://${row.languages[0].lang
 
 const keyOf = (row: SearchRow) => row.item ?? `${row.languages[0].language}:${row.languages[0].title}`;
 
-/** A path as she reads it: `/Wiki/People/Schiller.md` is "Wiki/People/Schiller". */
-const shown = (path: string) => path.slice(1).replace(/\.md$/, "");
+/** A path inside its vault, as she reads it: `/Wiki/People/Schiller.md` is "People/Schiller"; the vault's top is its name. */
+const shown = (path: string) => path.split("/").slice(2).join("/").replace(/\.md$/, "") || path.split("/")[1];
 
-/** The server's sentence where it sent one (Wikipedia busy or away answers with its own), else the app's. */
-const sentence = (error: unknown) => (error instanceof HttpError && error.message ? error.message : errorText(error));
+/** Wikipedia away or failing (502) says so in the server's own sentence; everything else as the app says it. */
+const sentence = (error: unknown) => (error instanceof HttpError && error.status === 502 && error.message ? error.message : errorText(error));
 
 /**
  * Add articles (mount vaults design §7.2): one field searches Wikipedia in her languages, or takes a link or an id as
  * it is; rows to tick, one per item, those already in the vault linked instead; a disambiguation page opens its
- * meanings in place. One button adds the ticked to `folder` (`/Wiki/People`), and the outcome of each shows.
+ * meanings in place. What she ticked stays ticked across searches, shown as Selected while the rows don't show it.
+ * One button adds them to `folder` (`/Wiki/People`), and the outcome of each shows.
  */
 export default function AddArticles({ folder, onClose }: { folder: string; onClose(): void }) {
   const { t } = useTranslation();
@@ -54,15 +58,27 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [picking, setPicking] = useState(false);
-  // What she ticked, by input, in the order ticked; kept across searches, so one add can take the hits of several.
+  // What she ticked: input → its title, in the order ticked.
   const [ticked, setTicked] = useState<Map<string, string>>(new Map());
   // A link or id in the field counts as ticked until she unticks it.
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [meanings, setMeanings] = useState<Map<string, SearchRow[]>>(new Map());
+  const [opening, setOpening] = useState<string | null>(null);
   const [meaningsError, setMeaningsError] = useState<unknown>(null);
   const [outcomes, setOutcomes] = useState<{ outcome: AddOutcome; title: string }[]>([]);
   const add = useAddArticles();
   const name = useMemo(languageNamer, []);
+  const field = useRef<HTMLInputElement>(null);
+  const outcomeList = useRef<HTMLUListElement>(null);
+  // The element to focus once the next render is in: a row of meanings, the outcomes, or the field.
+  const focusNext = useRef<(() => HTMLElement | null) | null>(null);
+  useLayoutEffect(() => {
+    const target = focusNext.current?.();
+    if (focusNext.current && target) {
+      focusNext.current = null;
+      target.focus();
+    }
+  });
 
   const typed = text.trim();
   const direct = isDirect(typed) ? typed : null;
@@ -74,21 +90,32 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
 
   const saved = account.data?.languages ?? null;
   const languages = saved ?? (account.data ? proposedLanguages(i18n.resolvedLanguage ?? "en", account.data.known) : null);
-  // The proposal becomes hers on her first search: the server searches in what it has saved.
-  const { mutate: save, isPending: saving, isError: saveFailed } = saveLanguages;
+  // The proposal becomes hers on her first search, once: the server searches in what it has saved. Read again first, so
+  // a choice made on another device meanwhile stands.
+  const proposing = useRef(false);
+  const { mutate: save } = saveLanguages;
+  const { refetch } = account;
   useEffect(() => {
-    if (query && account.data && saved === null && languages?.length && !saving && !saveFailed) save(languages);
-  }, [query, account.data, saved, languages, saving, saveFailed, save]);
+    if (!query || !account.data || saved !== null || proposing.current) return;
+    proposing.current = true;
+    void refetch().then(({ data }) => {
+      if (!data || data.languages !== null) return;
+      const proposal = proposedLanguages(i18n.resolvedLanguage ?? "en", data.known);
+      if (proposal.length) save(proposal);
+    });
+  }, [query, account.data, saved, refetch, save]);
 
   const search = useWikipediaSearch(query, saved, !offline);
   const rows = (search.data ?? []).flatMap((row) => meanings.get(keyOf(row)) ?? [row]);
-  const titles = new Map(rows.map((row) => [inputOf(row), row.languages[0].title]));
+  const shownInputs = new Set(rows.map(inputOf));
+  const selected = [...ticked].filter(([input]) => direct || !shownInputs.has(input));
   const inputs = [...new Set([...ticked.keys(), ...(direct && !skipped.has(direct) ? [direct] : [])])];
+  const tooMany = inputs.length > MAX_INPUTS;
 
-  const tick = (input: string, on: boolean) =>
+  const tick = (input: string, title: string, on: boolean) =>
     setTicked((map) => {
       const next = new Map(map);
-      if (on) next.set(input, input);
+      if (on) next.set(input, title);
       else next.delete(input);
       return next;
     });
@@ -100,11 +127,23 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
       return next;
     });
 
+  const rowId = (key: string) => `${id}-${key}`;
+  // One request a page, however often it is tapped; the first meaning takes the focus, or the field where there is none.
   const openMeanings = (row: SearchRow) => {
+    const key = keyOf(row);
+    if (opening !== null) return;
+    setOpening(key);
     setMeaningsError(null);
     meaningsOf(row.languages[0].language, row.languages[0].title).then(
-      (found) => setMeanings((map) => new Map(map).set(keyOf(row), found)),
-      setMeaningsError,
+      (found) => {
+        focusNext.current = () => (found.length ? document.getElementById(rowId(keyOf(found[0]))) : field.current);
+        setMeanings((map) => new Map(map).set(key, found));
+        setOpening(null);
+      },
+      (error: unknown) => {
+        setMeaningsError(error);
+        setOpening(null);
+      },
     );
   };
 
@@ -113,15 +152,17 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
       { inputs, folder },
       {
         onSuccess: (done) => {
-          setOutcomes(done.map((outcome) => ({ outcome, title: titles.get(outcome.input) ?? outcome.input })));
+          setOutcomes(done.map((outcome) => ({ outcome, title: ticked.get(outcome.input) ?? outcome.input })));
           setTicked(new Map());
           if (direct) setText("");
+          focusNext.current = () => outcomeList.current ?? field.current;
         },
       },
     );
 
-  const error = search.error ?? add.error ?? saveLanguages.error ?? meaningsError;
+  const error = account.error ?? search.error ?? add.error ?? saveLanguages.error ?? meaningsError;
   const noteLink = (path: string) => <Link to={noteUrl(path)} onClick={onClose} className="text-kind-source underline underline-offset-2" />;
+  const checkboxClass = "mt-1 size-4 flex-none accent-accent";
 
   return (
     <>
@@ -146,6 +187,7 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
           </header>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <input
+              ref={field}
               type="search"
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -176,87 +218,116 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
             </p>
           )}
           {error !== null && <FormError>{sentence(error)}</FormError>}
-          <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto">
-            {direct && (
-              <li className="flex min-h-11 items-start gap-3">
-                <input id={`${id}-direct`} type="checkbox" checked={!skipped.has(direct)} onChange={(e) => tickDirect(e.target.checked)} className="mt-1 size-4 flex-none accent-accent" />
-                <label htmlFor={`${id}-direct`} className="flex min-w-0 flex-col">
-                  <span className="break-all text-text">{direct}</span>
-                  <span aria-hidden className="text-sm text-muted">
-                    {t("wikipedia.add.direct")}
-                  </span>
-                </label>
-              </li>
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+            {selected.length > 0 && (
+              <section aria-labelledby={`${id}-selected`} className="flex flex-col gap-1">
+                <h3 id={`${id}-selected`} className={labelClass}>
+                  {t("wikipedia.add.selected")}
+                </h3>
+                <ul className="flex flex-col gap-1">
+                  {selected.map(([input, title]) => (
+                    <li key={input} className="flex min-h-11 items-start gap-3">
+                      <input id={`${id}-selected-${input}`} type="checkbox" checked onChange={() => tick(input, title, false)} className={checkboxClass} />
+                      <label htmlFor={`${id}-selected-${input}`} className="min-w-0 break-words text-text">
+                        {title}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             )}
-            {!direct &&
-              rows.map((row) => {
-                const key = keyOf(row);
-                const first = row.languages[0];
-                const codes = row.languages.map((l) => l.language.toUpperCase()).join(" · ");
-                const description = row.languages.find((l) => l.description)?.description;
-                const details = (
-                  <>
-                    <span className="flex flex-wrap items-baseline gap-x-2">
-                      <span className={row.already ? "font-medium text-kind-source" : "font-medium text-text"}>{first.title}</span>
-                      <span className="font-mono text-[0.75rem] text-dim">{codes}</span>
+            <ul className="flex flex-col gap-1">
+              {direct && (
+                <li className="flex min-h-11 items-start gap-3">
+                  <input id={`${id}-direct`} type="checkbox" checked={!skipped.has(direct)} onChange={(e) => tickDirect(e.target.checked)} className={checkboxClass} />
+                  <label htmlFor={`${id}-direct`} className="flex min-w-0 flex-col">
+                    <span className="break-all text-text">{direct}</span>
+                    <span aria-hidden className="text-sm text-muted">
+                      {t("wikipedia.add.direct")}
                     </span>
-                    {row.disambiguation ? (
-                      <span className="text-sm text-muted">{t("wikipedia.add.meanings")}</span>
-                    ) : (
-                      description && <span className="text-sm text-muted">{description}</span>
-                    )}
-                  </>
-                );
-                if (row.disambiguation)
+                  </label>
+                </li>
+              )}
+              {!direct &&
+                rows.map((row) => {
+                  const key = keyOf(row);
+                  const first = row.languages[0];
+                  const codes = row.languages.map((l) => l.language.toUpperCase()).join(" · ");
+                  const description = row.languages.find((l) => l.description)?.description;
+                  const details = (
+                    <>
+                      <span className="flex flex-wrap items-baseline gap-x-2">
+                        <span className={row.already ? "font-medium text-kind-source" : "font-medium text-text"}>{first.title}</span>
+                        <span className="font-mono text-[0.75rem] text-dim">{codes}</span>
+                      </span>
+                      {row.disambiguation ? (
+                        <span className="text-sm text-muted">{t("wikipedia.add.meanings")}</span>
+                      ) : (
+                        description && <span className="text-sm text-muted">{description}</span>
+                      )}
+                    </>
+                  );
+                  if (row.disambiguation)
+                    return (
+                      <li key={key}>
+                        <button
+                          type="button"
+                          aria-busy={opening === key}
+                          onClick={() => openMeanings(row)}
+                          className="flex min-h-11 w-full flex-col rounded-[8px] py-1 pl-7 text-left hover:bg-surface-2 aria-busy:opacity-60 focus-visible:outline-2 focus-visible:outline-accent"
+                        >
+                          {details}
+                        </button>
+                      </li>
+                    );
+                  const input = inputOf(row);
                   return (
-                    <li key={key}>
-                      <button type="button" onClick={() => openMeanings(row)} className="flex min-h-11 w-full flex-col rounded-[8px] py-1 pl-7 text-left hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent">
-                        {details}
-                      </button>
+                    <li key={key} className="flex min-h-11 items-start gap-3">
+                      <input
+                        id={rowId(key)}
+                        type="checkbox"
+                        checked={!row.already && ticked.has(input)}
+                        disabled={!!row.already}
+                        aria-describedby={row.already ? `${rowId(key)}-already` : undefined}
+                        onChange={(e) => tick(input, first.title, e.target.checked)}
+                        className={checkboxClass}
+                      />
+                      <span className="flex min-w-0 flex-col">
+                        <label htmlFor={rowId(key)} className="flex flex-col">
+                          {details}
+                        </label>
+                        {row.already && (
+                          <span id={`${rowId(key)}-already`} className="text-sm text-muted">
+                            <Trans i18nKey="wikipedia.add.already" values={{ path: shown(row.already) }} components={{ note: noteLink(row.already) }} />
+                          </span>
+                        )}
+                      </span>
                     </li>
                   );
-                const input = inputOf(row);
-                return (
-                  <li key={key} className="flex min-h-11 items-start gap-3">
-                    <input
-                      id={`${id}-${key}`}
-                      type="checkbox"
-                      checked={!row.already && ticked.has(input)}
-                      disabled={!!row.already}
-                      onChange={(e) => tick(input, e.target.checked)}
-                      className="mt-1 size-4 flex-none accent-accent"
-                    />
-                    <span className="flex min-w-0 flex-col">
-                      <label htmlFor={`${id}-${key}`} className="flex flex-col">
-                        {details}
-                      </label>
-                      {row.already && (
-                        <span className="text-sm text-muted">
-                          <Trans i18nKey="wikipedia.add.already" values={{ path: shown(row.already) }} components={{ note: noteLink(row.already) }} />
-                        </span>
-                      )}
-                    </span>
-                  </li>
-                );
-              })}
-            {!direct && search.data?.length === 0 && <li className="text-text-body">{t("wikipedia.add.none")}</li>}
-          </ul>
-          {outcomes.length > 0 && (
-            <ul role="status" className="flex flex-col gap-1 border-t border-line pt-3">
-              {outcomes.map(({ outcome, title }) => (
-                <li key={outcome.input} className="text-text-body">
-                  <span className="font-medium text-text">{title}</span>
-                  {": "}
-                  {outcome.refusal === null && outcome.path ? (
-                    <Trans i18nKey="wikipedia.add.added" values={{ path: shown(outcome.path) }} components={{ note: noteLink(outcome.path) }} />
-                  ) : (
-                    outcome.refusal
-                  )}
-                </li>
-              ))}
+                })}
+              {!direct && search.data?.length === 0 && <li className="text-text-body">{t("wikipedia.add.none")}</li>}
             </ul>
-          )}
-          <button type="button" disabled={offline || inputs.length === 0 || add.isPending} onClick={submit} className={primaryButtonClass}>
+          </div>
+          {/* Always there, so a screen reader hears the outcomes as they come. */}
+          <div role="status">
+            {outcomes.length > 0 && (
+              <ul ref={outcomeList} tabIndex={-1} aria-label={t("wikipedia.add.outcomes")} className="flex flex-col gap-1 border-t border-line pt-3 focus:outline-none">
+                {outcomes.map(({ outcome, title }) => (
+                  <li key={outcome.input} className="text-text-body">
+                    <span className="font-medium text-text">{title}</span>
+                    {": "}
+                    {outcome.refusal === null && outcome.path ? (
+                      <Trans i18nKey="wikipedia.add.added" values={{ path: shown(outcome.path) }} components={{ note: noteLink(outcome.path) }} />
+                    ) : (
+                      outcome.refusal
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {tooMany && <p className="text-sm text-muted">{t("wikipedia.add.tooMany", { max: MAX_INPUTS })}</p>}
+          <button type="button" disabled={offline || inputs.length === 0 || tooMany || add.isPending} onClick={submit} className={primaryButtonClass}>
             {inputs.length > 0 ? t("wikipedia.add.add", { count: inputs.length, n: inputs.length.toLocaleString(formatLocale()) }) : t("wikipedia.add.title")}
           </button>
         </div>
