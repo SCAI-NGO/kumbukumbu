@@ -89,7 +89,7 @@ with a sentence that says why:
 | Way out | Where it is refused |
 |---|---|
 | Sharing (invitations, memberships) | `VaultInvites` and `SharingApi`, as the Skills vault is today (`VaultInvites.cs:103`) |
-| Obsidian sync | at the sync API itself (`SyncApi`, the endpoints of `packages/eidolon-core/src/api/client.ts`): for a mount vault only a session (the browser's offline copy) is served, every API key and device is refused. Refusing only at pairing would leave an agent key free to sync. |
+| Obsidian sync | at the sync API itself (`SyncApi`, the endpoints of `packages/eidolon-core/src/api/client.ts`): for a mount vault only a session (the browser's offline copy) is served, every API key and device is refused. Refusing only at pairing would leave an agent key free to sync. **And pairing offers only what can sensibly be paired** (Chris, 2026-12-12): a mount vault isn't listed for Obsidian at all, so nobody meets the refusal by choosing it; the refusal at the API stays as the guarantee. |
 | Moving or copying an article into another vault (her own notes move freely) | the store's cross-vault move and `sh mv`/`cp`, and the web app's move dialog offers no other vault. A copy there would stand on its own (ADR 0103): editable, shareable, synced, publishable. *(Claude's call, from the builder check; quoting from an article into her own note stays possible, as from any source.)* |
 | WebDAV serving (a share of Kumbu² as a WebDAV server) | `DavShares.CreateAsync` |
 | Publishing a note by secret link | `Publications` (add and update) and `sh publish` |
