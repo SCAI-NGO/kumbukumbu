@@ -160,6 +160,12 @@ export default {
     handoffOpen: "An den Agenten übergeben: wartet",
     handoffDone: "Der Agent ist damit fertig",
   },
+  zen: {
+    label: "Zen-Modus",
+    back: "Zurück",
+    forward: "Vorwärts",
+    leave: "Zen-Modus verlassen",
+  },
   pane: {
     left: "Linker Bereich",
     right: "Rechter Bereich",

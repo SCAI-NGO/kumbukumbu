@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { mayChange, refusalSentence, useFileMarks, useLevel, useNoteText, useVaults } from "../api/notes";
 import { handoffable, handoffState, openHandoff } from "../handoff/store";
@@ -13,6 +13,7 @@ import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { previewSide, useEditor, type Side } from "../state/editor";
 import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
+import ZenBar from "./ZenBar";
 import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
 import VariablesPanel, { toggleVariables, useVariablesOpen } from "../python/VariablesPanel";
 import { PaneSide, useOpenNote } from "./openInPane";
@@ -132,6 +133,20 @@ export default function Pane({
   useEffect(() => setReadingPath(null), [path, writing]);
   const readAloud = voice && !writing ? { reading, toggle: () => setReadingPath(reading ? null : path) } : null;
 
+  // Zen mode, in Read mode (zen mode spec): the note alone, full screen, through the links it follows; until it is left,
+  // Write mode or the pane goes. Full screen is asked for here, by the press: a browser grants it to nothing else.
+  const [zenOn, setZen] = useState(false);
+  const zen = zenOn && !writing && !gone;
+  const zenBox = useRef<HTMLDivElement>(null);
+  const leaveZen = useCallback(() => setZen(false), []);
+  useEffect(() => {
+    if (writing) setZen(false);
+  }, [writing]);
+  const enterZen = () => {
+    setZen(true);
+    document.documentElement.requestFullscreen?.().catch(() => {});
+  };
+
   // The note's python blocks that can run, shown in Read mode (Python read mode spec §4).
   const python = useRunAll(path);
   const variables = useVariablesOpen(path);
@@ -143,7 +158,7 @@ export default function Pane({
     <div className="flex-1 px-[1.375rem] pt-[1.375rem]">{!hiding && <p className="text-text-body">{NO_SUCH_NOTE}</p>}</div>
   ) : (
     <>
-      {(changes || split || onSplit || query || python.blocks > 0 || readAloud) && (
+      {(changes || split || onSplit || query || python.blocks > 0 || !writing) && (
         <NoteBar
           title={split ? titleOf(path) : null}
           dim={dim}
@@ -159,12 +174,25 @@ export default function Pane({
           runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
           runStale={python.stale > 0 ? { going: python.going, run: () => void runOutOfDate(path) } : null}
           readAloud={readAloud}
+          zen={writing ? null : enterZen}
           handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
           variables={python.blocks > 0 ? { open: variables, toggle: () => toggleVariables(path) } : null}
         />
       )}
       {python.blocks > 0 && variables && <VariablesPanel path={path} onClose={() => toggleVariables(path)} />}
-      <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split} readAloud={reading ? { onEnd: endReading } : null} />
+      {/* The same element in zen mode or not, only its attributes change: the note keeps where it was read. */}
+      <div
+        ref={zenBox}
+        role={zen ? "dialog" : undefined}
+        aria-modal={zen ? "true" : undefined}
+        aria-label={zen ? t("shell.zen.label") : undefined}
+        tabIndex={zen ? -1 : undefined}
+        data-zen={zen ? "" : undefined}
+        className={zen ? "fixed inset-0 z-40 flex flex-col bg-bg pb-[calc(3.5rem+max(1rem,env(safe-area-inset-bottom)))] outline-none sm:pb-0" : "contents"}
+      >
+        <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split && !zen} zen={zen} readAloud={reading ? { onEnd: endReading } : null} />
+        {zen && <ZenBar zen={zenBox} readAloud={readAloud} onOutline={() => useEditor.getState().setNoteTool("outline")} onLeave={leaveZen} />}
+      </div>
     </>
   );
 

@@ -810,7 +810,7 @@ describe("the shell", () => {
     renderApp("/notes/Home/garden.md");
     await screen.findByRole("heading", { name: "garden" });
     const bar = () => screen.getByRole("group", { name: "This note" });
-    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Hand to agent…", "Rename or move", "Move to trash"]);
+    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Zen mode", "Hand to agent…", "Rename or move", "Move to trash"]);
 
     await userEvent.click(within(bar()).getByRole("button", { name: "Rename or move" }));
     expect(await screen.findByRole("dialog", { name: /Rename or move garden/ })).toBeInTheDocument();
@@ -1013,8 +1013,8 @@ describe("vaults shared with the user", () => {
     expect(await screen.findByRole("heading", { name: "soup" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeDisabled());
     expect(screen.getByText("You can only read Rezepte.")).toBeInTheDocument();
-    // Nothing to offer on a note she can't change, so no bar either.
-    expect(screen.queryByRole("group", { name: "This note" })).not.toBeInTheDocument();
+    // Nothing to offer on a note she can't change but reading it in zen mode.
+    expect(within(screen.getByRole("group", { name: "This note" })).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Zen mode"]);
 
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     // Copying writes nothing: the three copy items stay.

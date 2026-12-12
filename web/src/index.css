@@ -11,6 +11,11 @@
   --write-size: 1rem;
 }
 
+/* Zen mode reads an eighth larger than the reader's text chosen (zen mode spec). */
+[data-zen] [data-note-view] {
+  font-size: calc(var(--reader-size) * 1.125);
+}
+
 /* The tokens of each scheme; the values live in src/theme/schemes.ts too (apply.test.ts keeps them in step). */
 :root,
 [data-scheme="kumbu"] {

@@ -160,6 +160,12 @@ export default {
     handoffOpen: "에이전트에게 맡김: 대기 중",
     handoffDone: "에이전트가 작업을 마쳤어요",
   },
+  zen: {
+    label: "젠 모드",
+    back: "뒤로",
+    forward: "앞으로",
+    leave: "젠 모드 종료",
+  },
   pane: {
     left: "왼쪽 창",
     right: "오른쪽 창",

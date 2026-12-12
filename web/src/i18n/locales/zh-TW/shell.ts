@@ -160,6 +160,12 @@ export default {
     handoffOpen: "已交給代理程式：等待中",
     handoffDone: "代理程式已處理完畢",
   },
+  zen: {
+    label: "禪模式",
+    back: "上一頁",
+    forward: "下一頁",
+    leave: "離開禪模式",
+  },
   pane: {
     left: "左窗格",
     right: "右窗格",

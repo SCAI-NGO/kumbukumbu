@@ -160,6 +160,12 @@ export default {
     handoffOpen: "Limekabidhiwa wakala: linasubiri",
     handoffDone: "Wakala amemaliza nalo",
   },
+  zen: {
+    label: "Hali ya utulivu",
+    back: "Rudi",
+    forward: "Mbele",
+    leave: "Ondoka kwenye hali ya utulivu",
+  },
   pane: {
     left: "Kidirisha cha kushoto",
     right: "Kidirisha cha kulia",
