@@ -130,6 +130,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/account/two-factor/setup",
     ];
 
+    private const string Wikipedia = "public encyclopaedia text read or added in her own vault, and her language choice: nothing account-sensitive";
     private const string Reading = "reading: the session reads anyway";
     private const string CleaningUp = "revoking and signing out are never guarded";
     private const string OwnPassword = "asks for the password itself, which opens the window";
@@ -213,6 +214,15 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/account/filters"] = Reading,
         ["POST /api/account/fetch-sources/fetch"] = "a table's Update from source: only from sites she allowed and sources she confirmed, both behind the window; it widens no access",
         ["GET /api/account/fetches"] = Reading,
+        // Wikipedia (mount vaults design §7): public encyclopaedia text read or added in her own vault; nothing account-sensitive.
+        ["GET /api/wikipedia/search"] = Wikipedia,
+        ["GET /api/wikipedia/meanings"] = Wikipedia,
+        ["GET /api/wikipedia/state"] = Wikipedia,
+        ["GET /api/wikipedia/text"] = Wikipedia,
+        ["POST /api/wikipedia/articles"] = Wikipedia,
+        ["POST /api/wikipedia/update"] = Wikipedia,
+        ["GET /api/account/wikipedia"] = Wikipedia,
+        ["PUT /api/account/wikipedia"] = Wikipedia,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["GET /api/watches/"] = Reading,
