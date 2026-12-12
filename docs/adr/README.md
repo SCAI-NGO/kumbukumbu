@@ -184,5 +184,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0171](0171-agent-writes-into-shared-vaults-and-skills-wait-for-a-persons-approval.md) | Agent writes into shared vaults and skills wait for a person's approval | Proposed |
 | [0172](0172-table-formulas-call-pure-python-functions-from-the-vaults-own-library.md) | Table formulas call pure Python functions from the vault's own Library | Accepted |
 | [0173](0173-double-colon-is-kept-for-function-namespaces.md) | `::` is kept for function namespaces | Accepted |
+| [0174](0174-a-mount-vault-is-a-copy-that-never-leaves-its-owners-kumbu.md) | A mount vault is a copy that never leaves its owner's Kumbu² | Proposed |
+| [0175](0175-a-sources-note-is-written-by-its-source-and-placed-by-its-person.md) | A source's note is written by its source and placed by its person | Proposed |
+| [0176](0176-a-wikipedia-article-is-its-wikidata-item.md) | A Wikipedia article is its Wikidata item | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
