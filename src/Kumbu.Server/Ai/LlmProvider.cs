@@ -6,16 +6,9 @@ using Anthropic.Models.Messages;
 
 namespace Kumbu.Server.Ai;
 
-/// <summary>A model a provider offers, as Kumbu² curates it (AI actions spec §11.2): <paramref name="Id"/> is
-/// <c>provider/model</c>, <paramref name="Efforts"/> the efforts it takes.</summary>
-public sealed record LlmModel(string Id, string Name, IReadOnlyList<string> Efforts)
-{
-    /// <summary>The provider's own id of the model, the part after the slash.</summary>
-    public string ProviderModel => Id[(Id.IndexOf('/') + 1)..];
-}
-
-/// <summary>One call: the model's provider id, an effort it takes, the system text, the user text and the output limit.</summary>
-public sealed record LlmCall(string Model, string Effort, string System, string User, int MaxTokens);
+/// <summary>One call: the model's name at the upstream, an effort it takes (null for a model that takes none), the system
+/// text, the user text and the output limit.</summary>
+public sealed record LlmCall(string Model, string? Effort, string System, string User, int MaxTokens);
 
 /// <summary>What a call streams: <c>thinking</c>, <c>text</c> (with <see cref="Text"/>), <c>done</c> (with the stop reason
 /// and token counts) or <c>error</c> (with a kind of <see cref="LlmErrors"/>).</summary>
@@ -39,13 +32,19 @@ public static class LlmErrors
     public const string Unavailable = "unavailable";
 }
 
+/// <summary>An upstream couldn't list its models: the key was refused (<see cref="Refused"/>) or it couldn't be reached.</summary>
+public sealed class LlmUnavailableException(bool refused) : Exception(refused ? "The key was refused." : "The provider can't be reached.")
+{
+    public bool Refused { get; } = refused;
+}
+
 /// <summary>What a key check says: good, refused by the provider, or the provider couldn't be reached.</summary>
 public enum KeyCheck { Good, Refused, Unavailable }
 
 /// <summary>
-/// A language model provider (AI actions spec §11): its curated models and one fixed host, named in the code (ADR 0178),
-/// so that no person or agent can point the server anywhere else. The actions, the settings and the result view know only
-/// this.
+/// An upstream (more AI providers spec §2): one fixed host, named in the code (ADR 0178, ADR 0183), so that no person or
+/// agent can point the server anywhere else. Which models it offers it says itself; the registry knows what they are.
+/// The actions, the settings and the result view know only this.
 /// </summary>
 public interface ILlmProvider
 {
@@ -56,9 +55,11 @@ public interface ILlmProvider
     /// <summary>Where a person gets a key.</summary>
     string KeyUrl { get; }
 
-    IReadOnlyList<LlmModel> Models { get; }
-
     Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct);
+
+    /// <summary>The names of the models the key may use; throws <see cref="LlmUnavailableException"/> when they can't be
+    /// listed.</summary>
+    Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct);
 
     IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, CancellationToken ct);
 }
@@ -75,15 +76,6 @@ public sealed class AnthropicProvider : ILlmProvider
     public string Name => "Anthropic · Claude";
 
     public string KeyUrl => "https://platform.claude.com/settings/keys";
-
-    private static readonly string[] Efforts = ["low", "medium", "high"];
-
-    public IReadOnlyList<LlmModel> Models { get; } =
-    [
-        new("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", Efforts),
-        new("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5", Efforts),
-        new("anthropic/claude-opus-5-5", "Claude Opus 5.5", Efforts),
-    ];
 
     // One connection pool for every person's calls; the key goes with each client, never into the shared one.
     private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
@@ -111,6 +103,23 @@ public sealed class AnthropicProvider : ILlmProvider
         }
     }
 
+    public async Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            var page = await Client(key).Models.List(cancellationToken: ct);
+            return [.. page.Items.Select(m => m.ID)];
+        }
+        catch (Exception e) when (e is AnthropicUnauthorizedException or AnthropicForbiddenException)
+        {
+            throw new LlmUnavailableException(refused: true);
+        }
+        catch (Exception e) when (e is AnthropicException or HttpRequestException)
+        {
+            throw new LlmUnavailableException(refused: false);
+        }
+    }
+
     public async IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, [EnumeratorCancellation] CancellationToken ct)
     {
         var parameters = new MessageCreateParams
@@ -118,7 +127,7 @@ public sealed class AnthropicProvider : ILlmProvider
             Model = call.Model,
             MaxTokens = call.MaxTokens,
             System = call.System,
-            OutputConfig = new OutputConfig { Effort = call.Effort switch { "low" => Effort.Low, "high" => Effort.High, _ => Effort.Medium } },
+            OutputConfig = call.Effort is null ? null : new OutputConfig { Effort = call.Effort switch { "low" => Effort.Low, "high" => Effort.High, _ => Effort.Medium } },
             Messages = [new UserMessageParam { Content = call.User }],
         };
 

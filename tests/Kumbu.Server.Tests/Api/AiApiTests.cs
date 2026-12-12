@@ -39,9 +39,11 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         public string KeyUrl => _real.KeyUrl;
 
-        public IReadOnlyList<LlmModel> Models => _real.Models;
-
         public Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct) => Task.FromResult(key == Key ? KeyCheck.Good : KeyCheck.Refused);
+
+        public Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct) => key == Key
+            ? Task.FromResult<IReadOnlyList<string>>(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-experimental"])
+            : throw new LlmUnavailableException(refused: true);
 
         public async IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, [EnumeratorCancellation] CancellationToken ct)
         {
@@ -54,11 +56,14 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         }
     }
 
-    private WebApplicationFactory<Program> Api(bool enabled = true)
+    private WebApplicationFactory<Program> Api(bool enabled = true, bool adultMode = true, string? anthropicMode = null)
     {
         var api = app.PublicApi.WithWebHostBuilder(b =>
         {
+            if (anthropicMode is not null) b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Mode", anthropicMode);
+            if (anthropicMode == "Shared") b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Key", Key);
             b.UseSetting("Kumbu:AiActions:Enabled", enabled ? "true" : "false");
+            b.UseSetting("Kumbu:AiActions:AdultMode", adultMode ? "true" : "false");
             b.ConfigureServices(services => services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(_provider));
         });
         _apis.Add(api);
@@ -104,12 +109,15 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
-        Assert.Equal("0042", info["keys"]![0]!["last4"]!.GetValue<string>());
+        Assert.Equal("0042", info["connected"]![0]!["last4"]!.GetValue<string>());
         Assert.DoesNotContain(Key, await raw.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
-        Assert.Equal("anthropic/claude-haiku-5-5", info["levels"]!["quick"]!["model"]!.GetValue<string>());
+        Assert.Equal("anthropic/claude-haiku-5-5", info["resolved"]!["quick"]!["model"]!.GetValue<string>());
+        Assert.Equal(4, info["models"]!.AsArray().Count);
 
         using var removed = await user.SendAsync(HttpMethod.Delete, "/api/ai/keys/anthropic");
-        Assert.Empty((await RestClient.JsonAsync(await user.GetAsync("/api/ai")))["keys"]!.AsArray());
+        var after = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+        Assert.Empty(after["connected"]!.AsArray());
+        Assert.Equal(LevelResolver.NoUpstream, after["resolved"]!["quick"]!["reason"]!.GetValue<string>());
     }
 
     [Fact]
@@ -127,6 +135,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, run.StatusCode);
         Assert.Equal(["start", "thinking", "text", "text", "done"], frames.Select(f => f["t"]!.GetValue<string>()));
         Assert.Equal(("Claude Opus 5.5", "high", "replace"), (frames[0]["model"]!.GetValue<string>(), frames[0]["effort"]!.GetValue<string>(), frames[0]["mode"]!.GetValue<string>()));
+        Assert.Equal("Anthropic · Claude", frames[0]["upstream"]!.GetValue<string>());
         var call = Assert.Single(_provider.Calls);
         Assert.Equal("claude-opus-5-5", call.Model);
         Assert.Equal("<note>\nkumbu square is grate\n\n</note>", call.User);
@@ -139,6 +148,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(["/" + user.Vault + "/Empty.md", "/" + user.Vault + "/Glossary.md", "/" + user.Vault + "/Names.md"], sources.AsArray().Select(x => x!["path"]!.GetValue<string>()));
         Assert.NotNull(sources[0]!["problem"]);
         Assert.Equal(1, sources[1]!["count"]!.GetValue<int>());
+        Assert.Equal(["Kumbu²", "note-taking app"], sources[1]!["rows"]![0]!.AsArray().Select(c => c!.GetValue<string>()));
     }
 
     [Fact]
@@ -180,25 +190,95 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Settings_take_only_curated_models_and_efforts_they_take()
+    public async Task Pins_take_model_ids_and_efforts_the_model_takes_and_a_level_left_out_is_Auto()
     {
         var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
 
-        using var unknown = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { levels = new { quick = new { model = "anthropic/claude-latest", effort = "low" } } });
-        using var effort = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { levels = new { quick = new { model = "anthropic/claude-haiku-5-5", effort = "max" } } });
+        using var malformed = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { pins = new { quick = new { model = "x", effort = "low" } } });
+        using var effort = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { pins = new { quick = new { model = "anthropic/claude-haiku-5-5", effort = "max" } } });
+        using var order = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { upstreams = new[] { new { id = "elsewhere", on = true } } });
         using var saved = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new
         {
-            levels = new { quick = new { model = "anthropic/claude-sonnet-5-5", effort = "low" } },
+            pins = new { quick = new { model = "anthropic/claude-experimental", effort = (string?)null } },
             glossary = new[] { new { term = "Tidesson", note = "studio" } },
         });
         var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+        var version = await WriteAsync(user, "Note.md", "Text.");
+        using (var run = await RunAsync(user, "Note.md", version)) await FramesAsync(run);
 
-        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, effort.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, order.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
-        Assert.Equal("anthropic/claude-sonnet-5-5", info["levels"]!["quick"]!["model"]!.GetValue<string>());
-        Assert.Equal("anthropic/claude-haiku-5-5", info["defaults"]!["quick"]!["model"]!.GetValue<string>());
+        Assert.Equal(("anthropic/claude-experimental", true), (info["resolved"]!["quick"]!["model"]!.GetValue<string>(), info["resolved"]!["quick"]!["pinned"]!.GetValue<bool>()));
+        Assert.Equal("anthropic/claude-sonnet-5-5", info["resolved"]!["balanced"]!["model"]!.GetValue<string>());
         Assert.Equal("Tidesson", info["glossary"]![0]!["term"]!.GetValue<string>());
+        var call = Assert.Single(_provider.Calls);
+        Assert.Equal(("claude-experimental", null), (call.Model, call.Effort));
+    }
+
+    [Fact]
+    public async Task A_vault_overrides_the_levels_for_its_caller_and_an_adult_vault_keeps_restricted_makers_out()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        var version = await WriteAsync(user, "Story.md", "Text.");
+
+        using var overridden = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new
+        {
+            overrides = new { quick = new { pin = new { model = "anthropic/claude-opus-5-5", effort = "low" } } },
+        });
+        var vault = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/vaults/{user.Vault}"));
+        using (var run = await RunAsync(user, "Story.md", version)) await FramesAsync(run);
+        using var marked = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { adult = true });
+        var adult = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/vaults/{user.Vault}"));
+        using var refused = await RunAsync(user, "Story.md", version);
+
+        Assert.Equal(HttpStatusCode.NoContent, overridden.StatusCode);
+        Assert.Equal(("anthropic/claude-opus-5-5", true), (vault["resolved"]!["quick"]!["model"]!.GetValue<string>(), vault["canMarkAdult"]!.GetValue<bool>()));
+        Assert.Equal(("claude-opus-5-5", "low"), (_provider.Calls[0].Model, _provider.Calls[0].Effort));
+        Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
+        Assert.True(adult["adult"]!.GetValue<bool>());
+        Assert.Equal(LevelResolver.NoModel, adult["resolved"]!["quick"]!["reason"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Single(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task With_adult_mode_off_no_vault_can_be_marked_adult()
+    {
+        var user = await RestClient.NewAsync(Api(adultMode: false));
+
+        using var marked = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { adult = true });
+        var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, marked.StatusCode);
+        Assert.False(info["adultMode"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_shared_upstream_serves_everyone_on_the_operators_key_and_an_upstream_off_is_not_offered()
+    {
+        var shared = await RestClient.NewAsync(Api(anthropicMode: "Shared"));
+        var version = await WriteAsync(shared, "Note.md", "Text.");
+
+        var info = await RestClient.JsonAsync(await shared.GetAsync("/api/ai"));
+        using var run = await RunAsync(shared, "Note.md", version);
+        var frames = await FramesAsync(run);
+
+        Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
+        var connected = Assert.Single(info["connected"]!.AsArray())!;
+        Assert.Null(connected["last4"]);
+        Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+        Assert.DoesNotContain(Key, info.ToJsonString());
+
+        var off = await RestClient.NewAsync(Api(anthropicMode: "Off"));
+        using var saved = await SaveKeyAsync(off, Key);
+        var offInfo = await RestClient.JsonAsync(await off.GetAsync("/api/ai"));
+
+        Assert.Equal(HttpStatusCode.NotFound, saved.StatusCode);
+        Assert.Empty(offInfo["upstreams"]!.AsArray());
     }
 
     [Fact]

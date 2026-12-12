@@ -161,12 +161,12 @@ services:
       # dictated; 0 means no limit.
       Kumbu__Voice__TtsCharacters: ${KUMBU_VOICE_TTS_CHARACTERS:-0}
       Kumbu__Voice__SttMinutes: ${KUMBU_VOICE_STT_MINUTES:-0}
-      # AI actions: the bee menu, with each person's own provider key (README, "AI actions"). Off by default. The levels'
-      # defaults are provider/model:effort, a model Kumbu² knows.
+      # AI actions: the bee menu, with each person's own provider key (README, "AI actions"). Off by default. Adult mode
+      # (on by default) lets owners mark a vault adult; its actions then run only on models whose makers allow that.
       Kumbu__AiActions__Enabled: ${KUMBU_AI_ACTIONS:-false}
-      Kumbu__AiActions__Quick: ${KUMBU_AI_ACTIONS_QUICK:-anthropic/claude-haiku-5-5:low}
-      Kumbu__AiActions__Balanced: ${KUMBU_AI_ACTIONS_BALANCED:-anthropic/claude-sonnet-5-5:medium}
-      Kumbu__AiActions__Thorough: ${KUMBU_AI_ACTIONS_THOROUGH:-anthropic/claude-opus-5-5:high}
+      Kumbu__AiActions__AdultMode: ${KUMBU_ADULT_MODE:-true}
+      # Per upstream, apart from the embeddings: Own (each person's key, the default), Shared (the operator's AI key for
+      # everyone, set in a compose.override.yaml as Kumbu__AiActions__Upstreams__<id>__KeyFile) or Off.
       # The embedding provider of vaults whose owner never chose one: internal, or an external provider's name.
       Kumbu__Embeddings__Default: ${KUMBU_EMBEDDINGS_DEFAULT:-internal}
       # Whether people may save their own TensorX key for their vaults' search by meaning; only with an internal default.

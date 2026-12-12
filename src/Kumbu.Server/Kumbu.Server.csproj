@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Accounts/common-passwords.txt" LogicalName="Kumbu.Server.Accounts.common-passwords.txt" />
+    <EmbeddedResource Include="Ai/models.json" LogicalName="Kumbu.Server.Ai.models.json" />
     <EmbeddedResource Include="Welcome/Notes/*.md" LogicalName="Kumbu.Server.Welcome.Notes.%(Filename)%(Extension)" />
     <!-- Not culture resources: privacy.de.md would otherwise go to a satellite assembly. -->
     <EmbeddedResource Include="Legal/privacy.*.md" LogicalName="Kumbu.Server.Legal.%(Filename)%(Extension)" WithCulture="false" />

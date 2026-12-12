@@ -134,6 +134,8 @@ builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceUsage>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiStore>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiRuns>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider, Kumbu.Server.Ai.AnthropicProvider>();
+builder.Services.AddSingleton(Kumbu.Server.Ai.ModelRegistry.Shipped);
+builder.Services.AddSingleton<Kumbu.Server.Ai.AiUpstreams>();
 builder.Services.AddMemoryCache();
 Kumbu.Server.Voice.ElevenLabs.Register(builder.Services);
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchSites>();

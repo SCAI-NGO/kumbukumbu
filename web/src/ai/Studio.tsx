@@ -6,10 +6,11 @@ import { errorText } from "../api/error-text";
 import { inVault, vaultOf } from "../api/paths";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { Sheet } from "../components/Sheet";
-import { LevelsSection } from "../routes/settings/LlmSection";
 import { useOpenNote } from "../shell/openInPane";
-import { actions, levelOf, levels, modelOf, promptLevelOf, useAi, useGlossarySources, usePrompts, type AiAction, type AiInfo, type AiLevel } from "./api";
+import { vaultPageUrl } from "../vaults/open";
+import { actions, connectedOn, levelOf, levels, promptLevelOf, useAi, useGlossarySources, usePrompts, type AiAction, type AiInfo, type AiLevel } from "./api";
 import { PreviewBadge, useBlocked } from "./BeeMenu";
+import { LevelsSection, resolvedText, useResolvedFor } from "./Levels";
 import { closeStudio, openPrompts, useAiRun, useRun } from "./run";
 import { TargetField } from "./TranslateSheet";
 
@@ -29,7 +30,8 @@ export default function StudioHost() {
 
 /**
  * The AI actions studio (AI actions spec §7): Actions (an action or a saved prompt, its level, Translate's target, Run),
- * Levels (the levels of Settings › External › LLM) and Glossary (what goes with a run on this note).
+ * Levels (the levels of Settings › External › LLM, and the way to this vault's own) and Glossary (what goes with a run
+ * on this note).
  */
 function Studio({ path }: { path: string }) {
   const { t } = useTranslation();
@@ -48,7 +50,7 @@ function Studio({ path }: { path: string }) {
       </div>
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} className="flex flex-col gap-3">
         {tab === "actions" && <ActionsTab path={path} info={info} />}
-        {tab === "levels" && <LevelsSection info={info} />}
+        {tab === "levels" && <LevelsTab path={path} info={info} />}
         {tab === "glossary" && <GlossaryTab path={path} info={info} />}
       </div>
     </Sheet>
@@ -71,8 +73,9 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
   const level = picked?.choice === choice ? picked.level : remembered;
   const [to, setTo] = useState(info.targets[0] ?? "");
   const translate = choice.kind === "action" && choice.action === "translate";
-  const keyed = info.keys.length > 0;
-  const ready = keyed && blocked === null && (translate ? to.trim() !== "" : choice.kind === "action" || (!!prompt && prompt.problem === null));
+  const keyed = connectedOn(info);
+  const { resolved } = useResolvedFor(path);
+  const ready = keyed && blocked === null && !!resolved?.[level].name && (translate ? to.trim() !== "" : choice.kind === "action" || (!!prompt && prompt.problem === null));
 
   const submit = () => {
     if (choice.kind === "action") run(path, { action: choice.action, level, target: translate ? to.trim().slice(0, 100) : null });
@@ -114,7 +117,7 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
         </span>
         <div className="flex flex-wrap gap-1.5">
           {levels.map((l) => {
-            const chosen = info.levels[l];
+            const r = resolved?.[l];
             const on = l === level;
             return (
               <button
@@ -126,9 +129,7 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
                 className={`${choiceClass(on)} w-auto min-w-0 flex-1 basis-32 flex-col items-start`}
               >
                 <span className="font-medium">{t(`ai.levels.${l}`)}</span>
-                <span className="text-[0.8125rem] text-text-body">
-                  {modelOf(info, chosen.model)?.name ?? chosen.model} · {["low", "medium", "high"].includes(chosen.effort) ? t(`ai.efforts.${chosen.effort as "low"}`) : chosen.effort}
-                </span>
+                {r && <span className={`text-[0.8125rem] ${r.name ? "text-text-body" : "text-danger"}`}>{resolvedText(t, r)}</span>}
               </button>
             );
           })}
@@ -152,6 +153,28 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
       {!keyed && <p className="text-sm text-text-body">{t("ai.menu.noKey")}</p>}
       <button type="button" disabled={!ready} title={blocked ?? undefined} onClick={submit} className={primaryButtonClass}>
         {t("ai.studio.run")}
+      </button>
+    </>
+  );
+}
+
+/** The base configuration's levels, and the way to the overrides of this note's vault (more AI providers spec §5). */
+function LevelsTab({ path, info }: { path: string; info: AiInfo }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const vault = vaultOf(path);
+  return (
+    <>
+      <LevelsSection info={info} />
+      <button
+        type="button"
+        onClick={() => {
+          closeStudio();
+          navigate(vaultPageUrl(vault, "ai"));
+        }}
+        className={`${secondaryButtonClass} self-start`}
+      >
+        {t("ai.studio.vaultLevels", { vault })}
       </button>
     </>
   );
@@ -183,18 +206,26 @@ function GlossaryTab({ path, info }: { path: string; info: AiInfo }) {
         {sources.data && sources.data.length > 0 && (
           <ul className="flex flex-col gap-1">
             {sources.data.map((source) => (
-              <li key={source.path} className="flex items-center gap-2 rounded-[10px] border border-line px-3 py-1">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-text">{inVault(source.path)}</span>
-                  {source.problem ? (
-                    <span className="text-[0.8125rem] text-danger">{source.problem}</span>
-                  ) : (
-                    <span className="text-[0.8125rem] text-muted">{t(`ai.studio.glossary.${source.kind}`, { count: source.count })}</span>
-                  )}
+              <li key={source.path} className="flex flex-col gap-1 rounded-[10px] border border-line px-3 py-1">
+                <span className="flex items-center gap-2">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-text">{inVault(source.path)}</span>
+                    {source.problem ? (
+                      <span className="text-[0.8125rem] text-danger">{source.problem}</span>
+                    ) : (
+                      <span className="text-[0.8125rem] text-muted">{t(`ai.studio.glossary.${source.kind}`, { count: source.count })}</span>
+                    )}
+                  </span>
+                  <button type="button" aria-label={t("ai.studio.glossary.openNamed", { name: inVault(source.path) })} onClick={() => open(source.path)} className={secondaryButtonClass}>
+                    {t("ai.studio.glossary.open")}
+                  </button>
                 </span>
-                <button type="button" aria-label={t("ai.studio.glossary.openNamed", { name: inVault(source.path) })} onClick={() => open(source.path)} className={secondaryButtonClass}>
-                  {t("ai.studio.glossary.open")}
-                </button>
+                {source.rows.length > 0 && (
+                  <TermTable
+                    headers={[t("ai.settings.term"), ...(source.kind === "glossary" ? [t("ai.settings.note")] : source.targets)]}
+                    rows={source.rows.map((row) => row.map((cell) => cell ?? ""))}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -217,28 +248,39 @@ function GlossaryTab({ path, info }: { path: string; info: AiInfo }) {
         {info.glossary.length === 0 ? (
           <p className="text-sm text-muted">{t("ai.studio.glossary.none")}</p>
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th scope="col" className={`${labelClass} font-normal`}>
-                  {t("ai.settings.term")}
-                </th>
-                <th scope="col" className={`${labelClass} font-normal`}>
-                  {t("ai.settings.note")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {info.glossary.map((row) => (
-                <tr key={row.term} className="border-t border-line">
-                  <td className="py-1 pr-2 text-text">{row.term}</td>
-                  <td className="py-1 text-text-body">{row.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TermTable headers={[t("ai.settings.term"), t("ai.settings.note")]} rows={info.glossary.map((row) => [row.term, row.note])} />
         )}
       </section>
     </>
+  );
+}
+
+/** A glossary or fixed translations as a table: the term first, then its note or one entry per target. */
+function TermTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr>
+            {headers.map((header, i) => (
+              <th key={i} scope="col" className={`${labelClass} pr-2 font-normal`}>
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r} className="border-t border-line">
+              {row.map((cell, c) => (
+                <td key={c} className={`py-1 pr-2 ${c === 0 ? "text-text" : "text-text-body"}`}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

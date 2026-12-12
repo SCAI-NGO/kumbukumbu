@@ -93,23 +93,47 @@ public sealed class AiActionsOptions
     /// <summary><c>KUMBU_AI_ACTIONS</c>: off, no AI actions and no LLM settings exist.</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>The default of each level, <c>provider/model:effort</c>, a curated model and an effort it takes.</summary>
-    public string Quick { get; set; } = "anthropic/claude-haiku-5-5:low";
-
-    public string Balanced { get; set; } = "anthropic/claude-sonnet-5-5:medium";
-
-    public string Thorough { get; set; } = "anthropic/claude-opus-5-5:high";
+    /// <summary><c>KUMBU_ADULT_MODE</c>: owners may mark a vault adult, and actions on an adult vault run only on models
+    /// whose makers allow adult content (more AI providers spec §6, ADR 0186). On by default; off, adult vaults run no
+    /// actions.</summary>
+    public bool AdultMode { get; set; } = true;
 
     /// <summary>Running actions at once, per person and on the server.</summary>
     public int PerUser { get; set; } = 2;
 
     public int Server { get; set; } = 20;
 
-    public IReadOnlyDictionary<string, string> Levels => new Dictionary<string, string> { ["quick"] = Quick, ["balanced"] = Balanced, ["thorough"] = Thorough };
+    /// <summary>Each upstream's mode for AI actions, by its id (<c>Kumbu:AiActions:Upstreams:&lt;id&gt;:…</c>); one not
+    /// named is <see cref="AiUpstreamMode.Own"/>. Apart from the embeddings: sharing a provider for search by meaning
+    /// shares nothing of it here (ADR 0187).</summary>
+    public Dictionary<string, AiUpstreamOptions> Upstreams { get; set; } = new(StringComparer.Ordinal);
+}
 
-    /// <summary><c>provider/model:effort</c> as a choice, or null for anything else.</summary>
-    public static Ai.LevelChoice? Parse(string value) =>
-        value.LastIndexOf(':') is var i and > 0 ? new Ai.LevelChoice(value[..i], value[(i + 1)..]) : null;
+/// <summary>How an upstream serves AI actions (ADR 0187).</summary>
+public enum AiUpstreamMode
+{
+    /// <summary>Not offered, not even with a person's own key.</summary>
+    Off,
+
+    /// <summary>Each person adds their own key.</summary>
+    Own,
+
+    /// <summary>The operator's AI key serves everyone; a person's own key, if they add one, is used instead.</summary>
+    Shared,
+}
+
+public sealed class AiUpstreamOptions
+{
+    public AiUpstreamMode Mode { get; set; } = AiUpstreamMode.Own;
+
+    /// <summary>The operator's key for AI actions on this upstream, only with <see cref="AiUpstreamMode.Shared"/>. Never
+    /// taken from the embeddings' settings. Sent to the upstream only, never logged or returned.</summary>
+    public string? Key { get; set; }
+
+    /// <summary>In place of <see cref="Key"/>: a file holding it, e.g. a Docker secret under <c>/run/secrets/</c>.</summary>
+    public string? KeyFile { get; set; }
+
+    public string? ReadKey() => !string.IsNullOrEmpty(Key) ? Key : EmbeddingProviderOptions.ReadKey(string.IsNullOrEmpty(KeyFile) ? null : KeyFile);
 }
 
 /// <summary>Dictation and read-aloud through ElevenLabs (voice spec, ADR 0099). Off by default.</summary>

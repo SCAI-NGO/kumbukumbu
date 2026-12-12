@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Info, KeyRound, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, GripVertical, Info, Plus, Trash2 } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
 import { dangerButtonClass, FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { useDialog } from "../../hooks/useDialog";
-import { levels, useAi, useRemoveAiKey, useSaveAiKey, useSaveAiSettings, type AiInfo, type AiProvider, type GlossaryRow, type Levels } from "../../ai/api";
+import { useAi, useRemoveAiKey, useSaveAiKey, useSaveAiSettings, type AiInfo, type AiUpstream, type GlossaryRow } from "../../ai/api";
+import { LevelsSection } from "../../ai/Levels";
 import { Section } from "./Section";
 
 /** The page's primary action at its own width, as on Voice. */
@@ -17,16 +18,17 @@ const dialogClass = "flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-a
 const MAX_TERMS = 300;
 
 /**
- * External › LLM (AI actions spec §9): the providers with the person's own key (Add provider, Replace key, Remove), the
- * three levels as a model and an effort each, and the personal glossary; above them, what goes to the provider.
+ * External › LLM (AI actions spec §9, more AI providers spec §2, §5): the person's connected providers in their order,
+ * each switched on or off, by their own key or shared by the server (Add provider, Replace key, Remove); the three levels,
+ * each Auto or pinned; and the personal glossary. Above them, what goes to the provider.
  */
 export default function LlmSection() {
   const { t } = useTranslation();
   const { data: info } = useAi();
-  const [asking, setAsking] = useState<{ kind: "add" } | { kind: "replace" | "remove"; provider: AiProvider } | null>(null);
+  const [asking, setAsking] = useState<{ kind: "add" } | { kind: "replace" | "remove"; provider: AiUpstream } | null>(null);
   if (!info) return null;
-  const added = info.providers.filter((p) => info.keys.some((k) => k.provider === p.id));
-  const open = info.providers.filter((p) => !added.includes(p));
+  // A shared upstream without the person's own key may still have one added (§2.4).
+  const open = info.upstreams.filter((u) => !info.connected.some((c) => c.id === u.id && c.last4));
 
   return (
     <>
@@ -37,24 +39,7 @@ export default function LlmSection() {
           <span>{t("ai.settings.privacy")}</span>
         </p>
         <h3 className="font-medium text-text">{t("ai.settings.providers")}</h3>
-        {added.length === 0 && <p className="text-text-body">{t("ai.settings.noProviders")}</p>}
-        {added.map((provider) => (
-          <div key={provider.id} role="group" aria-label={provider.name} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
-            <KeyRound aria-hidden="true" className="size-5 flex-none text-muted" />
-            <div className="min-w-0 flex-1 basis-48">
-              <p className="font-medium text-text">{provider.name}</p>
-              <p className="text-[0.875rem] text-text-body">{t("ai.settings.keyEnding", { last4: info.keys.find((k) => k.provider === provider.id)!.last4 })}</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setAsking({ kind: "replace", provider })} className={secondaryButtonClass}>
-                {t("ai.settings.replace")}
-              </button>
-              <button type="button" onClick={() => setAsking({ kind: "remove", provider })} className={dangerGhostClass}>
-                {t("ai.settings.remove")}
-              </button>
-            </div>
-          </div>
-        ))}
+        {info.connected.length === 0 ? <p className="text-text-body">{t("ai.settings.noProviders")}</p> : <ProviderList info={info} ask={(kind, provider) => setAsking({ kind, provider })} />}
         {open.length > 0 && (
           <button type="button" onClick={() => setAsking({ kind: "add" })} className={`${accentButtonClass} self-start`}>
             {t("ai.settings.add")}
@@ -70,11 +55,113 @@ export default function LlmSection() {
   );
 }
 
+const moveClass =
+  "flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-accent";
+
+/**
+ * The connected providers in the person's order (§2.2), which decides who serves a model several offer: dragged by the
+ * handle, or moved up and down by the buttons (keyboard, touch); each switched on or off, every change saved at once.
+ * A provider the server shares shows without a key of the person's own; a problem listing its models is said on its row.
+ */
+function ProviderList({ info, ask }: { info: AiInfo; ask(kind: "replace" | "remove", provider: AiUpstream): void }) {
+  const { t } = useTranslation();
+  const save = useSaveAiSettings();
+  const [dragging, setDragging] = useState<string | null>(null);
+  const order = info.connected.map(({ id, on }) => ({ id, on }));
+  const saveOrder = (next: typeof order) => save.mutate({ upstreams: next });
+  const move = (from: number, to: number) => {
+    if (from === to || to < 0 || to >= order.length) return;
+    const next = [...order];
+    next.splice(to, 0, ...next.splice(from, 1));
+    saveOrder(next);
+  };
+
+  return (
+    <>
+      <p className="text-text-body">{t("ai.settings.providersHint")}</p>
+      <ol aria-label={t("ai.settings.providers")} className="flex flex-col gap-2">
+        {info.connected.map((c, i) => {
+          const provider = info.upstreams.find((u) => u.id === c.id) ?? { id: c.id, name: c.id, keyUrl: "", shared: false };
+          return (
+            <li
+              key={c.id}
+              aria-label={provider.name}
+              onDragOver={(e) => dragging !== null && e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragging !== null) move(order.findIndex((o) => o.id === dragging), i);
+                setDragging(null);
+              }}
+              className={`flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[12px] border p-3 ${dragging === c.id ? "border-accent opacity-60" : "border-line"}`}
+            >
+              <span
+                draggable={!save.isPending}
+                onDragStart={(e) => {
+                  e.dataTransfer.effectAllowed = "move";
+                  e.dataTransfer.setData("text/plain", c.id);
+                  setDragging(c.id);
+                }}
+                onDragEnd={() => setDragging(null)}
+                title={t("ai.settings.drag", { provider: provider.name })}
+                className="flex size-11 flex-none cursor-grab items-center justify-center text-muted active:cursor-grabbing"
+              >
+                <GripVertical size={18} strokeWidth={1.8} aria-hidden />
+              </span>
+              <div className={`min-w-0 flex-1 basis-40 ${c.on ? "" : "opacity-60"}`}>
+                <p className="font-medium text-text">{provider.name}</p>
+                <p className="text-[0.875rem] text-text-body">{c.last4 ? t("ai.settings.keyEnding", { last4: c.last4 }) : t("ai.settings.shared")}</p>
+                {c.problem && <p className="text-[0.875rem] text-danger">{t(`ai.settings.problems.${c.problem}`)}</p>}
+              </div>
+              <div className="flex flex-none items-center">
+                <button type="button" aria-label={t("ai.settings.moveUp", { provider: provider.name })} title={t("ai.settings.moveUp", { provider: provider.name })} disabled={i === 0 || save.isPending} onClick={() => move(i, i - 1)} className={moveClass}>
+                  <ArrowUp size={18} strokeWidth={1.8} aria-hidden />
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("ai.settings.moveDown", { provider: provider.name })}
+                  title={t("ai.settings.moveDown", { provider: provider.name })}
+                  disabled={i === order.length - 1 || save.isPending}
+                  onClick={() => move(i, i + 1)}
+                  className={moveClass}
+                >
+                  <ArrowDown size={18} strokeWidth={1.8} aria-hidden />
+                </button>
+                <label className="flex min-h-11 items-center gap-2 px-2 text-sm text-text">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    aria-label={t("ai.settings.use", { provider: provider.name })}
+                    checked={c.on}
+                    disabled={save.isPending}
+                    onChange={(e) => saveOrder(order.map((o) => (o.id === c.id ? { ...o, on: e.target.checked } : o)))}
+                    className="size-5 shrink-0 accent-accent"
+                  />
+                </label>
+              </div>
+              {c.last4 && (
+                <div className="flex basis-full flex-wrap gap-2 sm:basis-auto">
+                  <button type="button" onClick={() => ask("replace", provider)} className={secondaryButtonClass}>
+                    {t("ai.settings.replace")}
+                  </button>
+                  <button type="button" onClick={() => ask("remove", provider)} className={dangerGhostClass}>
+                    {t("ai.settings.remove")}
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {save.isError && <FormError>{errorText(save.error)}</FormError>}
+    </>
+  );
+}
+
 /**
  * Add provider (one to pick where the server offers several), or Replace key: the key typed once, checked with the
  * provider on saving, then shown again by its last four characters only.
  */
-function KeyDialog({ providers, replacing = false, onClose }: { providers: AiProvider[]; replacing?: boolean; onClose(): void }) {
+function KeyDialog({ providers, replacing = false, onClose }: { providers: AiUpstream[]; replacing?: boolean; onClose(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
@@ -158,7 +245,7 @@ function KeyDialog({ providers, replacing = false, onClose }: { providers: AiPro
   );
 }
 
-function RemoveDialog({ provider, onClose }: { provider: AiProvider; onClose(): void }) {
+function RemoveDialog({ provider, onClose }: { provider: AiUpstream; onClose(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -170,7 +257,7 @@ function RemoveDialog({ provider, onClose }: { provider: AiProvider; onClose(): 
           {t("ai.settings.removeTitle", { provider: provider.name })}
         </h2>
         <p id={`${id}-text`} className="text-text-body">
-          {t("ai.settings.removeText", { provider: provider.name })}
+          {t(provider.shared ? "ai.settings.removeTextShared" : "ai.settings.removeText", { provider: provider.name })}
         </p>
         {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
         <div className="flex justify-end gap-2">
@@ -183,72 +270,6 @@ function RemoveDialog({ provider, onClose }: { provider: AiProvider; onClose(): 
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * The three levels, a model and an effort each: the models of the providers with a key (all of them while there is
- * none), the efforts the model takes. A change is saved at once; Reset goes back to the server's defaults.
- */
-export function LevelsSection({ info }: { info: AiInfo }) {
-  const { t } = useTranslation();
-  const id = useId();
-  const save = useSaveAiSettings();
-  const keyed = info.providers.filter((p) => info.keys.some((k) => k.provider === p.id));
-  const models = (keyed.length > 0 ? keyed : info.providers).flatMap((p) => p.models);
-  const change = (next: Levels) => save.mutate({ levels: next });
-  const same = levels.every((l) => info.levels[l].model === info.defaults[l].model && info.levels[l].effort === info.defaults[l].effort);
-
-  return (
-    <Section title={t("ai.settings.levels")}>
-      <p className="text-text-body">{t("ai.settings.levelsHint")}</p>
-      {levels.map((level) => {
-        const choice = info.levels[level];
-        const model = models.find((m) => m.id === choice.model);
-        const name = t(`ai.levels.${level}`);
-        return (
-          <div key={level} role="group" aria-labelledby={`${id}-${level}`} className="flex flex-wrap items-center gap-3">
-            <span id={`${id}-${level}`} className="w-24 flex-none font-medium text-text">
-              {name}
-            </span>
-            <select
-              aria-label={t("ai.settings.modelOf", { level: name })}
-              value={choice.model}
-              onChange={(e) => {
-                const next = models.find((m) => m.id === e.target.value)!;
-                // An effort the new model doesn't take becomes its middle one.
-                const effort = next.efforts.includes(choice.effort) ? choice.effort : next.efforts[Math.floor(next.efforts.length / 2)];
-                change({ ...info.levels, [level]: { model: next.id, effort } });
-              }}
-              className={`${inputClass} w-auto min-w-0 flex-1 basis-48`}
-            >
-              {!model && <option value={choice.model}>{choice.model}</option>}
-              {models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label={t("ai.settings.effortOf", { level: name })}
-              value={choice.effort}
-              onChange={(e) => change({ ...info.levels, [level]: { ...choice, effort: e.target.value } })}
-              className={`${inputClass} w-auto flex-none`}
-            >
-              {(model?.efforts ?? [choice.effort]).map((effort) => (
-                <option key={effort} value={effort}>
-                  {["low", "medium", "high"].includes(effort) ? t(`ai.efforts.${effort as "low"}`) : effort}
-                </option>
-              ))}
-            </select>
-          </div>
-        );
-      })}
-      {save.isError && <FormError>{errorText(save.error)}</FormError>}
-      <button type="button" disabled={same || save.isPending} onClick={() => change(info.defaults)} className={`${secondaryButtonClass} self-start`}>
-        {t("ai.settings.reset")}
-      </button>
-    </Section>
   );
 }
 

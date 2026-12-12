@@ -16,6 +16,7 @@ import { useOpenNote } from "../shell/openInPane";
 import { levels } from "./api";
 import { Bee } from "./Bee";
 import { accepted, bodyOf, newNoteName, newNoteText } from "./compose";
+import { effortText, useResolvedFor } from "./Levels";
 import { closeRun, openPicker, stopRun, useAiRun, useRun, type AiRun } from "./run";
 import { wordDiff } from "./wordDiff";
 
@@ -65,7 +66,8 @@ export function ResultFrame({ path, zen, children }: { path: string; zen: boolea
 type View = "rendered" | "source" | "changes";
 
 /**
- * A run's result (§8.2): which level, model and effort, how long it took; Run again at any level; the text rendered,
+ * A run's result (§8.2): which level, model, upstream and effort, how long it took; Run again at any level that resolves
+ * to a model in this vault (more AI providers spec §4); the text rendered,
  * as source, or (replacing the note) as its changes to the body it was run on; Accept as an ordinary edit on top of
  * the version the run started from, Discard, Stop and Copy. A refusal or an error keeps the text so far to copy.
  */
@@ -73,6 +75,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const start = useRun();
+  const { resolved } = useResolvedFor(run.path);
   const again = (level: (typeof levels)[number]) =>
     start(run.path, { action: run.action, level, target: run.target, prompt: run.prompt && { ref: run.prompt, name: run.name ?? "", mode: run.mode } });
   // A new note's suffix: the translation's target, or the prompt's name.
@@ -96,13 +99,13 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
 
   const seconds = ((run.endedAt ?? now) - run.startedAt) / 1000;
   const tenths = seconds.toLocaleString(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const effort = run.effort && (["low", "medium", "high"].includes(run.effort) ? t(`ai.efforts.${run.effort as "low"}`) : run.effort);
+  const effort = run.effort && effortText(t, run.effort);
   const statusText = [
     running
       ? t(run.phase === "thinking" ? "ai.result.thinking" : "ai.result.writing", { seconds: Math.floor(seconds) })
       : t(run.phase === "done" ? "ai.result.done" : "ai.result.stopped", { seconds: tenths }),
     t(`ai.levels.${run.level}`),
-    run.model,
+    run.model && run.upstream ? t("ai.via", { model: run.model, upstream: run.upstream }) : run.model,
     effort,
     run.stop === "max_tokens" && t("ai.result.cutShort"),
   ]
@@ -161,11 +164,22 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
       </div>
       <div role="group" aria-label={t("ai.result.runAgain")} className="flex flex-wrap items-center gap-1.5">
         <span className="text-sm text-muted">{t("ai.result.runAgain")}:</span>
-        {levels.map((level) => (
-          <button key={level} type="button" aria-pressed={level === run.level} onClick={() => again(level)} className={chipClass(level === run.level)}>
-            {t(`ai.levels.${level}`)}
-          </button>
-        ))}
+        {levels.map((level) => {
+          const none = resolved && !resolved[level].name ? (resolved[level].reason ?? "") : null;
+          return (
+            <button
+              key={level}
+              type="button"
+              aria-pressed={level === run.level}
+              disabled={none !== null}
+              title={none ?? undefined}
+              onClick={() => again(level)}
+              className={`${chipClass(level === run.level)} disabled:opacity-40`}
+            >
+              {t(`ai.levels.${level}`)}
+            </button>
+          );
+        })}
         {run.action === "translate" && (
           <button type="button" onClick={() => openPicker(run.path)} className={chipClass(false)}>
             {t("ai.result.otherLanguage")}
