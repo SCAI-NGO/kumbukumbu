@@ -4,6 +4,7 @@ import common from "./common";
 import app from "./app";
 import appearance from "./appearance";
 import activity from "./activity";
+import ai from "./ai";
 import api from "./api";
 import attachments from "./attachments";
 import blame from "./blame";
@@ -62,4 +63,4 @@ import watch from "./watch";
 import windows from "./windows";
 import twoFactor from "./twoFactor";
 
-export default { common, app, appearance, activity, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, proposals, watch, windows, twoFactor } satisfies Messages;
+export default { common, app, appearance, activity, ai, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, proposals, watch, windows, twoFactor } satisfies Messages;
