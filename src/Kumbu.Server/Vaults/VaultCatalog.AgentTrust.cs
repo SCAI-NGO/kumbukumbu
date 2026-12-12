@@ -71,7 +71,7 @@ public sealed partial class VaultCatalog
     /// <summary>
     /// An agent's vaults as it may write them (ADR 0171): the vault Skills, and every shared vault whose person has no
     /// trust there that holds, open with <see cref="Refusals.NeedsApproval"/> as their read-only code, so every write path
-    /// refuses before it touches the store. A code already there (a deactivated owner, a read-only mark) comes first.
+    /// refuses before it touches the store. A code already there (a deactivated owner, a read-only mark) stays.
     /// </summary>
     internal async Task<IReadOnlyList<VaultAccess>> GuardForAgentAsync(IReadOnlyList<VaultAccess> opened, CancellationToken ct)
     {
@@ -82,7 +82,8 @@ public sealed partial class VaultCatalog
             .Select(d => d.Vault).ToHashSet(StringComparer.Ordinal);
         var trusts = (await AgentTrust.Find(Builders<AgentTrustDocument>.Filter.In(d => d.Vault, ids)).ToListAsync(ct))
             .ToDictionary(d => d.Id, StringComparer.Ordinal);
-        return [.. opened.Select(a => Guarded(a) ? a with { ReadOnlyCode = a.ReadOnlyCode ?? Refusals.NeedsApproval } : a)];
+        // Only where it could write at all: a key that only reads is refused as one, never offered a proposal.
+        return [.. opened.Select(a => a.Writable && Guarded(a) ? a with { ReadOnlyCode = Refusals.NeedsApproval } : a)];
 
         bool Guarded(VaultAccess access)
         {

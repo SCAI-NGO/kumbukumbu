@@ -72,6 +72,8 @@ public sealed class NoNamesTests(MongoFixture fixture)
         var bob = await AccountAsync("Work");
         var vaultId = (await Catalog.FindForUserAsync(alice.User.Id, alice.Key, "Gartenarbeit", Ct))!;
         var membershipId = await Memberships.GrantAsync(alice.User.Id, alice.Key, vaultId, bob.User.Id, bob.Key, "garten", "Bob", MemberRole.Maintain, Ct);
+        // Bob trusts the vault's members, so his agent's writes go through as his own do (ADR 0171).
+        await Catalog.SetAgentTrustAsync(vaultId, bob.User.Id, true, Ct);
         return new(alice, bob, vaultId, membershipId, await Catalog.OwnerVaultKeyAsync(alice.User.Id, alice.Key, vaultId, Ct));
     }
 

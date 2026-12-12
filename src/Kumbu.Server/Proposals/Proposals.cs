@@ -95,6 +95,12 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
     /// <summary>How long a decided proposal's state stays, without its content, for the agent to see.</summary>
     public static readonly TimeSpan DecidedKept = TimeSpan.FromDays(7);
 
+    /// <summary>The most notes one proposal holds: a person reviews each, and a sealed document stays well below MongoDB's 16 MB.</summary>
+    public const int MaxNotes = 50;
+
+    /// <summary>The most open proposals one credential has at once: an agent that runs away fills nobody's database.</summary>
+    public const int MaxOpen = 20;
+
     /// <summary>An open proposal TTL-deleted this long after it expired, should nothing have read it meanwhile.</summary>
     private static readonly TimeSpan Backstop = TimeSpan.FromDays(1);
 
@@ -146,6 +152,10 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
                 & f.Gte(d => d.UpdatedAt, Now - Changeset.Idle))
             .SortByDescending(d => d.UpdatedAt).FirstOrDefaultAsync(ct);
     }
+
+    /// <summary>How many open proposals <paramref name="credential"/> has.</summary>
+    internal async Task<long> OpenCountAsync(string credential, CancellationToken ct) =>
+        await Docs.CountDocumentsAsync(d => d.Credential == credential && d.State == ProposalStates.Open, cancellationToken: ct);
 
     /// <summary>Stores <paramref name="content"/> as a new proposal (<paramref name="current"/> null), or in place of the
     /// content of <paramref name="current"/> if it is still as read. Returns the stored document.</summary>

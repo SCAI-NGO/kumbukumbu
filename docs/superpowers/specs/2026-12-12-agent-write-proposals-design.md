@@ -62,6 +62,8 @@ The refusal and the proposal answer follow *the error is the way in* (design pri
 **One proposal, several notes.** An agent's writes into one vault join its open proposal there while it was last added to within ten minutes, an agent changeset's idle time (`Changeset.Idle`); after that a new proposal starts. A note written twice in one proposal is one diff: the state the agent first read, and its latest text.
 - *Decided overnight: grouped by credential, vault and the changeset idle time.* MCP has no sessions; the changeset window is how Kumbu² already tells one agent run from the next, and the history will group the approved writes the same way.
 
+**Bounds.** A proposal holds at most 50 notes, and one credential has at most 20 open proposals; past either, the write is refused and the agent is told to have its user look at what waits. *Decided overnight:* a person reviews each note, and an agent that runs away must not fill the database; both bounds are far above a normal run.
+
 **What is kept.** Per proposal: who proposed it (the user, the credential's id), the vault's id, when it was created and last added to, when it expires, its state. Sealed under the vault key (HKDF purpose `kumbu/v1/proposals`, bound to the proposal's id): the agent's name as its writes will show, the writer label and reference its writes carry in that vault, and per note the path, the version and text it was based on (none for a new note), the proposed text and the agent's message.
 - *Why under the vault key:* a proposal holds the vault's content and possibly private content; it is sealed like the notes it would change, and opened only by a caller who opened the vault. Paths are sealed too: a path can say as much as a text.
 

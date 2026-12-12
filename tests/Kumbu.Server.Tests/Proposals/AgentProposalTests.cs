@@ -157,6 +157,20 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_key_that_only_reads_proposes_nothing()
+    {
+        var (alice, _, vaultId, _) = await SharedAsync();
+        var reader = (await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
+            alice.User, alice.UserKey, DateTime.UtcNow, "Reader", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Read }, Ct)).Key;
+
+        var result = await alice.ToolAsync("write", Args(("path", "/Team/r.md"), ("content", "x\n")), reader);
+
+        Assert.True(result.IsError, Text(result));
+        Assert.Contains("can only read", Text(result), StringComparison.Ordinal);
+        Assert.Empty((await ProposalsAsync(alice))["proposals"]!.AsArray());
+    }
+
+    [Fact]
     public async Task An_agent_key_on_the_rest_api_is_refused_too()
     {
         var (alice, _, _, key) = await SharedAsync();

@@ -52,10 +52,20 @@ public sealed class AgentProposals(
         for (var attempt = 0; ; attempt++)
         {
             var doc = await proposals.JoinableAsync(credential, access.Id, ct);
+            if (doc is null && await proposals.OpenCountAsync(credential, ct) >= Proposals.MaxOpen)
+            {
+                return refused with { Output = refused.Output + $". You have {Proposals.MaxOpen} proposals waiting already: ask your user to look at them first (sh untrusted ls)" };
+            }
+
             var content = doc is null ? null : Proposals.Open(access.Vault, doc);
             var overlay = new ProposalStore(store, content?.Notes.Select(n => Note(access, n)) ?? []);
             var result = await write(new NoteWriter(overlay, time, new ProposingCaller(caller)));
             if (result.IsError || !overlay.Changed) return result;
+            if (overlay.Notes.Count > Proposals.MaxNotes)
+            {
+                return refused with { Output = refused.Output + $". One proposal holds at most {Proposals.MaxNotes} notes: ask your user to look at this one first (sh untrusted ls)" };
+            }
+
 
             var reference = caller.ReferenceIn(vaultName);
             var next = new ProposalContent(
