@@ -193,6 +193,8 @@ Schiller", the English article, `Q22670`. Adding an item that is already in the 
 - **User-Agent** (Wikimedia's policy, enforced with rate limits since 2026): `Kumbu2/<version>
   (<KUMBU_PUBLIC_URL>; <privacy contact>)`, the contact from `Privacy.Contact` where set. Without a public URL the
   repository's URL stands in.
+- **Who may make it fetch:** her sessions; an agent only with "May fetch from the web" (§8, ADR 0060). Every fetch an
+  agent caused is in the fetch log.
 - **One queue per server**, a few requests at a time, honouring `Retry-After` on a 429. A person's request that waits
   says so ("Wikipedia asks us to slow down; trying again in 20 s"). A search typed is debounced in the web app.
 - Timeouts and a size cap per response (an article's HTML is well under a few MB; the cap is the builder's, generous).
@@ -338,6 +340,12 @@ connection.
 
 - `sh` gains **`wikipedia`**: `wikipedia search <words>` (her languages), `wikipedia add <link|title|id>... [--to <folder>]`,
   `wikipedia update [<note>|--all]`, `wikipedia languages`. The same inputs as §7.2.
+- **Agents fetch under ADR 0060's rules** (Chris, 2026-12-12, from the builder check): `wikipedia search`, `add` and
+  `update` make the server fetch with words an agent chose, a channel out even to a fixed host. So for an agent they
+  need "May fetch from the web" on its key or connection, like `curl`, and each fetch goes into the vault's fetch log.
+  Without it, the refusal names the switch and links to it (the error is the way in). Her own use in the web app needs
+  nothing more. A blanket pass through the admin's type switch was rejected: "das ist keine Sicherheit, das ist
+  Feature-Verstümmelung" (Chris), too coarse either way.
 - Adding is **direct, not a proposal** (ADR 0171 doesn't apply: the vault isn't shared and holds no skills, and the text
   comes from Wikipedia, not the agent). Moving, renaming and removing as in her other vaults. Writing an article's text
   is refused with the sentence of §3.3 and the hint to write a note of her own about it. Her own notes in the vault it
