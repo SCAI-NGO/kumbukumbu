@@ -25,6 +25,13 @@ describe("ListView", () => {
     expect(screen.getByRole("searchbox", { name: "Search API keys" })).toBeInTheDocument();
   });
 
+  it("wraps a row's meta line rather than cutting it, so a reconnect's reason stays whole", () => {
+    render(<ListView title="Apps" things="apps" items={[item("Claude", { meta: "A vault was re-encrypted; use Reconnect in the app · Created 7 Dec 2026" })]} empty="" />);
+    const meta = screen.getByText("A vault was re-encrypted; use Reconnect in the app · Created 7 Dec 2026");
+    expect(meta).not.toHaveClass("truncate");
+    expect(meta).toHaveClass("break-words");
+  });
+
   it("puts a row's badge and status pill under its text, and keeps its control at the row's end", () => {
     const control = <button type="button">Role</button>;
     render(

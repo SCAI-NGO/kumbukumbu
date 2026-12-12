@@ -44,7 +44,7 @@ export interface DataItem {
   href?: { to: string; replace?: boolean; state?: unknown };
   /** Under the title, before the meta, wrapping where the meta is cut: the vaults an access opens, with its caveats. */
   detail?: ReactNode;
-  /** One muted line: path, dates, counts, who. */
+  /** The muted line under the title: path, dates, counts, who. It wraps rather than being cut, so a reason stays whole. */
   meta?: string;
   /** A link at the end of the meta line: "Fetch log". */
   link?: { label: string; to: string; ariaLabel?: string };
