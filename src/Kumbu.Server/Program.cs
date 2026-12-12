@@ -161,6 +161,7 @@ builder.Services.AddHostedService<ExpiredKeySweep>();
 builder.Services.AddSingleton<Connections>();
 builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
+builder.Services.AddWikipediaClient();
 builder.Services.AddSingleton<MarketplaceFetcher>();
 builder.Services.AddSingleton<OAuthClients>();
 builder.Services.AddSingleton<AuthorizationRequests>();

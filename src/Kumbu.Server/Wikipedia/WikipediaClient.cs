@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Kumbu.Core.Wikipedia;
+using Kumbu.Server.Net;
+using Microsoft.Extensions.Options;
+
+namespace Kumbu.Server.Wikipedia;
+
+/// <summary>A search hit: the article's title in its language, and Wikipedia's short description of it.</summary>
+public sealed record WikiHit(string Language, string Title, string? Description);
+
+/// <summary>What a title is once redirects and normalisation are resolved. <see cref="Item"/> is the Wikidata item id, if the
+/// page has one; a <see cref="Missing"/> page (or an invalid title) has no <see cref="Title"/> of its own, only the one asked.</summary>
+public sealed record WikiPage(string Language, string Requested, string Title, string? Item, bool Disambiguation, bool Missing);
+
+/// <summary>An article's HTML as Wikipedia's REST API serves it, and the revision (with its time, UTC) it is.</summary>
+public sealed record WikiArticle(string Language, string Title, long Revision, DateTime At, string Html);
+
+/// <summary>Wikimedia answered 429: try again after <see cref="RetryAfter"/>.</summary>
+public sealed class WikipediaBusyException(TimeSpan retryAfter) : Exception($"Wikipedia is busy; try again in {(int)Math.Ceiling(retryAfter.TotalSeconds)} seconds.")
+{
+    public TimeSpan RetryAfter { get; } = retryAfter;
+}
+
+/// <summary>A request that gave no usable answer: unreachable, too slow, a redirect, an error status, too large or not the
+/// JSON expected. The message can be shown as it is.</summary>
+public sealed class WikipediaUnavailableException(string message) : Exception(message);
+
+public static class WikipediaServices
+{
+    public const string HttpClientName = "wikipedia";
+
+    /// <summary>The client and the one HTTP client it uses, which refuses redirects, cookies and proxies and connects only to
+    /// a public address it resolved itself (as <see cref="Skills.GitHubServices"/>).</summary>
+    public static IServiceCollection AddWikipediaClient(this IServiceCollection services)
+    {
+        services.AddHttpClient(HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = false,
+            ConnectTimeout = TimeSpan.FromSeconds(10),
+            ConnectCallback = (context, ct) => PublicAddresses.ConnectAsync(context, false, ct),
+        });
+        services.AddSingleton<WikipediaClient>();
+        return services;
+    }
+}
+
+/// <summary>The server's only way to Wikipedia and Wikidata: <c>{language}.wikipedia.org</c> for the languages of
+/// <see cref="WikipediaLanguages"/> and <c>www.wikidata.org</c>, over https, with every title and query value escaped. At most
+/// <see cref="MaxInFlight"/> requests run at once; each, body included, is given up after <see cref="RequestTimeout"/>.
+/// Nothing is cached and nothing is retried: a 429 is the caller's to wait out.</summary>
+public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<KumbuOptions> options, TimeProvider time, ILogger<WikipediaClient> log)
+{
+    public const string WikidataHost = "www.wikidata.org";
+    public const int MaxInFlight = 2, BatchSize = 50;
+    public const int MaxJsonBytes = 2 * 1024 * 1024, MaxHtmlBytes = 8 * 1024 * 1024;
+    public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10), DefaultRetryAfter = TimeSpan.FromSeconds(30);
+
+    private const string Repository = "https://github.com/SCAI-NGO/kumbukumbu";
+
+    private readonly SemaphoreSlim _slots = new(MaxInFlight);
+
+    /// <summary>The top ten pages whose title or text matches, by the core REST API.</summary>
+    public async Task<IReadOnlyList<WikiHit>> SearchAsync(string language, string query, CancellationToken ct)
+    {
+        var uri = new Uri($"{WikipediaOrigin(language)}/w/rest.php/v1/search/page?q={Uri.EscapeDataString(query)}&limit=10");
+        using var json = await GetJsonAsync(uri, ct);
+        return Read(() =>
+        {
+            var hits = new List<WikiHit>();
+            foreach (var page in json.RootElement.GetProperty("pages").EnumerateArray())
+            {
+                var title = page.GetProperty("title").GetString();
+                if (string.IsNullOrEmpty(title)) continue;
+                hits.Add(new WikiHit(language, title, StringOrNull(page, "description")));
+            }
+            return hits;
+        });
+    }
+
+    /// <summary>Each title as the page it is: redirects followed and titles normalised (<c>redirects=1</c>), in the order
+    /// asked. A title that can't exist (it holds <c>|</c>, or is empty) is missing without asking.</summary>
+    public async Task<IReadOnlyList<WikiPage>> PagesAsync(string language, IReadOnlyList<string> titles, CancellationToken ct)
+    {
+        var origin = WikipediaOrigin(language);
+        var askable = titles.Where(IsAskable).Distinct(StringComparer.Ordinal).ToList();
+        var found = new Dictionary<string, WikiPage>(StringComparer.Ordinal);
+        foreach (var batch in askable.Chunk(BatchSize))
+        {
+            var uri = new Uri($"{origin}/w/api.php?action=query&format=json&formatversion=2&redirects=1&prop=pageprops&ppprop=wikibase_item%7Cdisambiguation&titles={EscapeTitles(batch)}");
+            using var json = await GetJsonAsync(uri, ct);
+            Read(() =>
+            {
+                var query = json.RootElement.TryGetProperty("query", out var q) ? q : default;
+                var steps = Moves(query, "normalized").Concat(Moves(query, "redirects")).ToList();
+                var pages = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
+                if (query.ValueKind == JsonValueKind.Object && query.TryGetProperty("pages", out var list))
+                    foreach (var page in list.EnumerateArray()) if (page.TryGetProperty("title", out var t) && t.GetString() is { } name) pages[name] = page;
+
+                foreach (var requested in batch)
+                {
+                    var title = Follow(requested, steps);
+                    found[requested] = pages.TryGetValue(title, out var page) && !Flag(page, "missing") && !Flag(page, "invalid")
+                        ? new WikiPage(language, requested, title, PageProp(page, "wikibase_item"), HasPageProp(page, "disambiguation"), false)
+                        : new WikiPage(language, requested, requested, null, false, true);
+                }
+                return 0;
+            });
+        }
+        return titles.Select(t => found.TryGetValue(t, out var page) ? page : new WikiPage(language, t, t, null, false, true)).ToList();
+    }
+
+    /// <summary>The titles the items have in the languages asked: item → language → title. An item without a page in a
+    /// language, or one Wikidata doesn't know, just lacks that entry.</summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> SitelinksAsync(
+        IReadOnlyList<string> items, IReadOnlyList<string> languages, CancellationToken ct)
+    {
+        foreach (var language in languages) WikipediaOrigin(language);
+        foreach (var item in items)
+            if (!ItemPattern().IsMatch(item)) throw new ArgumentException("Not a Wikidata item id.", nameof(items));
+
+        var sites = languages.ToDictionary(SiteId, l => l, StringComparer.Ordinal);
+        var result = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        foreach (var batch in items.Distinct(StringComparer.Ordinal).Chunk(BatchSize))
+        {
+            var uri = new Uri($"https://{WikidataHost}/w/api.php?action=wbgetentities&format=json&props=sitelinks&ids={EscapeTitles(batch)}&sitefilter={EscapeTitles(sites.Keys)}");
+            using var json = await GetJsonAsync(uri, ct);
+            Read(() =>
+            {
+                foreach (var item in batch)
+                {
+                    var links = new Dictionary<string, string>(StringComparer.Ordinal);
+                    if (json.RootElement.GetProperty("entities").TryGetProperty(item, out var entity) && entity.TryGetProperty("sitelinks", out var sitelinks))
+                        foreach (var link in sitelinks.EnumerateObject())
+                            if (sites.TryGetValue(link.Name, out var language) && StringOrNull(link.Value, "title") is { } title) links[language] = title;
+                    result[item] = links;
+                }
+                return 0;
+            });
+        }
+        return result;
+    }
+
+    /// <summary>The article's HTML, with the revision it is. The title is taken as it is: resolve it with
+    /// <see cref="PagesAsync"/> first, as a redirect answer (3xx) isn't followed and fails. The revision is asked before the HTML, so
+    /// an edit in between leaves the revision older than the text: the next update fetches again, rather than missing one.</summary>
+    public async Task<WikiArticle> ArticleAsync(string language, string title, CancellationToken ct)
+    {
+        var origin = WikipediaOrigin(language);
+        var revisions = await RevisionsAsync(language, [title], ct);
+        if (!revisions.TryGetValue(title, out var revision)) throw new WikipediaUnavailableException("Wikipedia has no such article.");
+
+        var uri = new Uri($"{origin}/w/rest.php/v1/page/{Uri.EscapeDataString(title.Replace(' ', '_'))}/html");
+        var html = Encoding.UTF8.GetString(await GetAsync(uri, "text/html", MaxHtmlBytes, ct));
+        return new WikiArticle(language, title, revision.Revision, revision.At, html);
+    }
+
+    /// <summary>The latest revision and its time (UTC) of each title that exists, keyed by the title as asked. Redirects
+    /// aren't followed: a redirect page's own revision is answered.</summary>
+    public async Task<IReadOnlyDictionary<string, (long Revision, DateTime At)>> RevisionsAsync(string language, IReadOnlyList<string> titles, CancellationToken ct)
+    {
+        var origin = WikipediaOrigin(language);
+        var result = new Dictionary<string, (long Revision, DateTime At)>(StringComparer.Ordinal);
+        foreach (var batch in titles.Where(IsAskable).Distinct(StringComparer.Ordinal).Chunk(BatchSize))
+        {
+            var uri = new Uri($"{origin}/w/api.php?action=query&format=json&formatversion=2&prop=revisions&rvprop=ids%7Ctimestamp&titles={EscapeTitles(batch)}");
+            using var json = await GetJsonAsync(uri, ct);
+            Read(() =>
+            {
+                var query = json.RootElement.GetProperty("query");
+                var steps = Moves(query, "normalized").ToList();
+                var pages = new Dictionary<string, (long, DateTime)>(StringComparer.Ordinal);
+                foreach (var page in query.GetProperty("pages").EnumerateArray())
+                {
+                    if (Flag(page, "missing") || Flag(page, "invalid") || !page.TryGetProperty("revisions", out var revs) || revs.GetArrayLength() == 0) continue;
+                    var rev = revs[0];
+                    pages[page.GetProperty("title").GetString()!] = (rev.GetProperty("revid").GetInt64(),
+                        DateTime.Parse(rev.GetProperty("timestamp").GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal));
+                }
+                foreach (var requested in batch)
+                    if (pages.TryGetValue(Follow(requested, steps), out var revision)) result[requested] = revision;
+                return 0;
+            });
+        }
+        return result;
+    }
+
+    /// <summary>The origin of a language's Wikipedia; a code that isn't in the shipped list never reaches a URL.</summary>
+    private static string WikipediaOrigin(string language) =>
+        WikipediaLanguages.IsKnown(language) ? $"https://{language}.wikipedia.org" : throw new ArgumentException("Not a Wikipedia language.", nameof(language));
+
+    /// <summary>The site id Wikidata files a language's Wikipedia under: <c>dewiki</c>, <c>zh_yuewiki</c>, <c>be_x_oldwiki</c>.</summary>
+    private static string SiteId(string language) => (language == "be-tarask" ? "be_x_old" : language.Replace('-', '_')) + "wiki";
+
+    // A title with | would split into two in a joined list; an empty one is no page.
+    private static bool IsAskable(string title) => !string.IsNullOrWhiteSpace(title) && !title.Contains('|');
+
+    private static string EscapeTitles(IEnumerable<string> values) => Uri.EscapeDataString(string.Join('|', values));
+
+    private static IEnumerable<KeyValuePair<string, string>> Moves(JsonElement query, string name)
+    {
+        if (query.ValueKind != JsonValueKind.Object || !query.TryGetProperty(name, out var list)) yield break;
+        foreach (var move in list.EnumerateArray())
+            if (move.GetProperty("from").GetString() is { } from && move.GetProperty("to").GetString() is { } to) yield return new(from, to);
+    }
+
+    /// <summary>The title after normalisation, then after the redirect (which is of the normalised title).</summary>
+    private static string Follow(string title, List<KeyValuePair<string, string>> steps)
+    {
+        foreach (var step in steps) if (step.Key == title) title = step.Value;
+        return title;
+    }
+
+    private static bool Flag(JsonElement page, string name) => page.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    private static bool HasPageProp(JsonElement page, string name) => page.TryGetProperty("pageprops", out var props) && props.TryGetProperty(name, out _);
+
+    private static string? PageProp(JsonElement page, string name) =>
+        page.TryGetProperty("pageprops", out var props) ? StringOrNull(props, name) : null;
+
+    private static string? StringOrNull(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+    /// <summary>Reads what the caller needs from an answer; an answer of another shape than the API documents is unavailable.</summary>
+    private T Read<T>(Func<T> read)
+    {
+        try
+        {
+            return read();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
+        {
+            log.LogInformation("Wikimedia answered in an unexpected shape ({Type})", e.GetType().Name);
+            throw new WikipediaUnavailableException("Wikipedia's answer couldn't be read.");
+        }
+    }
+
+    private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken ct)
+    {
+        var body = await GetAsync(uri, "application/json", MaxJsonBytes, ct);
+        try
+        {
+            var json = JsonDocument.Parse(body);
+            if (json.RootElement.ValueKind == JsonValueKind.Object) return json;
+            json.Dispose();
+        }
+        catch (JsonException)
+        {
+        }
+        throw new WikipediaUnavailableException("Wikipedia's answer couldn't be read.");
+    }
+
+    /// <summary>The one way out: only <c>https://{known language}.wikipedia.org/…</c> and <c>https://www.wikidata.org/…</c>, a 2xx
+    /// answer or an exception, and the body read to at most <paramref name="maxBytes"/>.</summary>
+    private async Task<byte[]> GetAsync(Uri uri, string accept, int maxBytes, CancellationToken ct)
+    {
+        if (uri.Scheme != Uri.UriSchemeHttps || !HostAllowed(uri.Host) || !uri.IsDefaultPort || uri.UserInfo.Length > 0)
+            throw new InvalidOperationException("Only Wikipedia's and Wikidata's hosts are asked.");
+
+        await _slots.WaitAsync(ct);
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(RequestTimeout);
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                request.Headers.Accept.ParseAdd(accept);
+                request.Headers.TryAddWithoutValidation("User-Agent", UserAgent());
+                using var client = http.CreateClient(WikipediaServices.HttpClientName);
+                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
+
+                var status = (int)response.StatusCode;
+                if (status == 429) throw new WikipediaBusyException(RetryAfter(response));
+                if (status is >= 300 and < 400) throw Unavailable("Wikipedia answered with a redirect, which isn't followed.");
+                if (status is < 200 or >= 300) throw Unavailable($"Wikipedia answered {status}.");
+                if (response.Content.Headers.ContentLength > maxBytes) throw Unavailable("Wikipedia's answer is too large.");
+
+                await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
+                using var body = new MemoryStream();
+                var chunk = new byte[81920];
+                int read;
+                while ((read = await stream.ReadAsync(chunk, timeout.Token)) > 0)
+                {
+                    if (body.Length + read > maxBytes) throw Unavailable("Wikipedia's answer is too large.");
+                    body.Write(chunk, 0, read);
+                }
+                return body.ToArray();
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                log.LogInformation("Wikimedia timed out for {Host}", uri.Host);
+                throw new WikipediaUnavailableException("Wikipedia took too long to answer.");
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException)
+            {
+                // The type only: a message could carry an address or part of an answer.
+                log.LogInformation("Wikimedia unreachable for {Host} ({Type})", uri.Host, e.GetType().Name);
+                throw new WikipediaUnavailableException("Wikipedia can't be reached right now.");
+            }
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    private WikipediaUnavailableException Unavailable(string message)
+    {
+        log.LogInformation("Wikimedia request refused: {Message}", message);
+        return new WikipediaUnavailableException(message);
+    }
+
+    private TimeSpan RetryAfter(HttpResponseMessage response)
+    {
+        var header = response.Headers.RetryAfter;
+        var wait = header?.Delta ?? (header?.Date - time.GetUtcNow());
+        return wait is { } w && w > TimeSpan.Zero ? w : DefaultRetryAfter;
+    }
+
+    private static bool HostAllowed(string host)
+    {
+        if (host == WikidataHost) return true;
+        const string suffix = ".wikipedia.org";
+        return host.EndsWith(suffix, StringComparison.Ordinal) && WikipediaLanguages.IsKnown(host[..^suffix.Length]);
+    }
+
+    /// <summary>Wikimedia asks for a name, a way to find us and a contact. A header can't hold "²" (nor a line break), so the
+    /// two deployer-set parts are cut down to printable ASCII without parentheses, which would end the comment.</summary>
+    private string UserAgent()
+    {
+        var o = options.Value;
+        var site = Clean(o.PublicUrl) is { Length: > 0 } url ? url : Repository;
+        var contact = Clean(o.Privacy.Contact);
+        return $"Kumbu/{BuildVersion.Semver} (+wikipedia; {site}{(contact.Length > 0 ? "; " + contact : "")})";
+    }
+
+    private static string Clean(string? text) =>
+        string.Concat((text ?? "").Where(c => c is >= ' ' and <= '~' and not '(' and not ')')).Trim();
+
+    [GeneratedRegex(@"^Q[1-9][0-9]{0,15}\z")]
+    private static partial Regex ItemPattern();
+}

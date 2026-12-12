@@ -1,0 +1,384 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using Kumbu.Server.Skills;
+using Kumbu.Server.Wikipedia;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
+
+namespace Kumbu.Server.Tests.Wikipedia;
+
+/// <summary>The requests to Wikipedia and Wikidata and the rules they keep (spec §5.1, §5.2). The bodies are the shapes
+/// the core REST API, the action API and Wikidata's <c>wbgetentities</c> answer with, trimmed to what the client reads.</summary>
+public sealed class WikipediaClientTests
+{
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private const string SearchBody = """
+        {"pages":[
+          {"id":26903,"key":"Solar_System","title":"Solar System","excerpt":"The <span class=\"searchmatch\">Solar</span> System","matched_title":null,"description":"The Sun and objects orbiting it","thumbnail":null},
+          {"id":1,"key":"Solar","title":"Solar","excerpt":"","matched_title":null,"description":null,"thumbnail":null}]}
+        """;
+
+    private const string PagesBody = """
+        {"batchcomplete":true,"query":{
+          "normalized":[{"fromencoded":false,"from":"sun","to":"Sun"}],
+          "redirects":[{"from":"Mercury","to":"Mercury (planet)"},{"from":"Sonne","to":"Sun","tofragment":"Etymology"}],
+          "pages":[
+            {"pageid":26,"ns":0,"title":"Sun","pageprops":{"wikibase_item":"Q525"}},
+            {"pageid":22,"ns":0,"title":"Mercury (planet)","pageprops":{"wikibase_item":"Q308"}},
+            {"pageid":99,"ns":0,"title":"Mercury (disambiguation)","pageprops":{"disambiguation":"","wikibase_item":"Q1"}},
+            {"ns":0,"title":"No such page","missing":true},
+            {"title":"A|B","invalidreason":"The requested page title contains invalid characters: \"|\".","invalid":true}]}}
+        """;
+
+    private const string SitelinksBody = """
+        {"entities":{
+          "Q525":{"type":"item","id":"Q525","sitelinks":{"dewiki":{"site":"dewiki","title":"Sonne","badges":[]},"enwiki":{"site":"enwiki","title":"Sun","badges":[]}}},
+          "Q1":{"id":"Q1","missing":""}},"success":1}
+        """;
+
+    private const string RevisionsBody = """
+        {"batchcomplete":true,"query":{
+          "normalized":[{"fromencoded":false,"from":"sun","to":"Sun"}],
+          "pages":[
+            {"pageid":26,"ns":0,"title":"Sun","revisions":[{"revid":1234567890,"parentid":1234567800,"timestamp":"2026-11-30T08:15:42Z"}]},
+            {"ns":0,"title":"No such page","missing":true}]}}
+        """;
+
+    private static (WikipediaClient Client, FakeWikipedia Fake) Make(KumbuOptions? options = null, FakeWikipedia? fake = null)
+    {
+        fake ??= new FakeWikipedia();
+        var time = new FakeTimeProvider(DateTimeOffset.Parse("2037-03-01T12:00:00Z"));
+        return (new WikipediaClient(new StubFactory(fake), Options.Create(options ?? new KumbuOptions()), time, NullLogger<WikipediaClient>.Instance), fake);
+    }
+
+    [Fact]
+    public async Task Search_asks_the_core_rest_api_for_ten_hits()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(SearchBody);
+        var hits = await client.SearchAsync("en", "solar & system?", Ct);
+
+        Assert.Equal("https://en.wikipedia.org/w/rest.php/v1/search/page?q=solar%20%26%20system%3F&limit=10", Assert.Single(fake.Requests).Uri.AbsoluteUri);
+        Assert.Equal([new WikiHit("en", "Solar System", "The Sun and objects orbiting it"), new WikiHit("en", "Solar", null)], hits);
+    }
+
+    [Fact]
+    public async Task The_user_agent_names_version_public_url_and_contact()
+    {
+        var (client, fake) = Make(new KumbuOptions { PublicUrl = "https://kumbu.example.org", Privacy = new PrivacyOptions { Contact = "privacy@example.org" } });
+        fake.Answer = _ => Json(SearchBody);
+        await client.SearchAsync("en", "x", Ct);
+        Assert.Equal($"Kumbu/{BuildVersion.Semver} (+wikipedia; https://kumbu.example.org; privacy@example.org)", fake.Requests.Single().UserAgent);
+    }
+
+    [Fact]
+    public async Task The_user_agent_falls_back_to_the_repository_and_leaves_out_a_missing_contact()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(SearchBody);
+        await client.SearchAsync("en", "x", Ct);
+        Assert.Equal($"Kumbu/{BuildVersion.Semver} (+wikipedia; https://github.com/SCAI-NGO/kumbukumbu)", fake.Requests.Single().UserAgent);
+    }
+
+    [Fact]
+    public async Task A_contact_cannot_break_out_of_the_user_agent()
+    {
+        var (client, fake) = Make(new KumbuOptions { Privacy = new PrivacyOptions { Contact = "a@b.org) evil (²\r\nX: y" } });
+        fake.Answer = _ => Json(SearchBody);
+        await client.SearchAsync("en", "x", Ct);
+        var ua = fake.Requests.Single().UserAgent!;
+        Assert.DoesNotContain('\n', ua);
+        Assert.DoesNotContain('²', ua);
+        Assert.Single(ua, ')');
+    }
+
+    [Theory, InlineData("../"), InlineData("xx.evil"), InlineData("EN"), InlineData(""), InlineData("en.wikipedia.org/")]
+    public async Task An_unknown_language_is_refused_before_any_request(string language)
+    {
+        var (client, fake) = Make();
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SearchAsync(language, "x", Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.PagesAsync(language, ["Sun"], Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.ArticleAsync(language, "Sun", Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.RevisionsAsync(language, ["Sun"], Ct));
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SitelinksAsync(["Q525"], [language], Ct));
+        Assert.Empty(fake.Requests);
+    }
+
+    [Fact]
+    public async Task Pages_resolves_redirects_and_normalised_titles_marks_disambiguations_and_missing_pages()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(PagesBody);
+        var pages = await client.PagesAsync("en", ["sun", "Mercury", "Sonne", "Mercury (disambiguation)", "No such page", "A|B"], Ct);
+
+        var uri = Assert.Single(fake.Requests).Uri;
+        Assert.Equal("en.wikipedia.org", uri.Host);
+        Assert.Equal("/w/api.php", uri.AbsolutePath);
+        Assert.Equal("?action=query&format=json&formatversion=2&redirects=1&prop=pageprops&ppprop=wikibase_item%7Cdisambiguation&titles=sun%7CMercury%7CSonne%7CMercury%20%28disambiguation%29%7CNo%20such%20page", uri.Query);
+        Assert.Equal(
+        [
+            new WikiPage("en", "sun", "Sun", "Q525", false, false),
+            new WikiPage("en", "Mercury", "Mercury (planet)", "Q308", false, false),
+            new WikiPage("en", "Sonne", "Sun", "Q525", false, false),
+            new WikiPage("en", "Mercury (disambiguation)", "Mercury (disambiguation)", "Q1", true, false),
+            new WikiPage("en", "No such page", "No such page", null, false, true),
+            new WikiPage("en", "A|B", "A|B", null, false, true),
+        ], pages);
+    }
+
+    [Fact]
+    public async Task Pages_asks_fifty_titles_at_a_time()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""{"batchcomplete":true,"query":{"pages":[]}}""");
+        var titles = Enumerable.Range(0, 120).Select(i => $"T{i}").ToList();
+        var pages = await client.PagesAsync("en", titles, Ct);
+
+        Assert.Equal(3, fake.Requests.Count);
+        Assert.Equal(titles, pages.Select(p => p.Requested));
+        Assert.All(pages, p => Assert.True(p.Missing));
+    }
+
+    [Fact]
+    public async Task Sitelinks_maps_site_ids_to_languages_for_the_languages_asked()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(SitelinksBody);
+        var links = await client.SitelinksAsync(["Q525", "Q1"], ["de", "en", "fr"], Ct);
+
+        var uri = Assert.Single(fake.Requests).Uri;
+        Assert.Equal("www.wikidata.org", uri.Host);
+        Assert.Equal("/w/api.php", uri.AbsolutePath);
+        Assert.Equal("?action=wbgetentities&format=json&props=sitelinks&ids=Q525%7CQ1&sitefilter=dewiki%7Cenwiki%7Cfrwiki", uri.Query);
+        Assert.Equal("Sonne", links["Q525"]["de"]);
+        Assert.Equal("Sun", links["Q525"]["en"]);
+        Assert.False(links["Q525"].ContainsKey("fr"));
+        Assert.Empty(links["Q1"]);
+    }
+
+    [Theory, InlineData("Q525"), InlineData("q525"), InlineData("Q525|Q1"), InlineData("../x"), InlineData("")]
+    public async Task Sitelinks_only_asks_for_item_ids(string item)
+    {
+        var (client, fake) = Make();
+        if (item == "Q525") { fake.Answer = _ => Json(SitelinksBody); await client.SitelinksAsync([item], ["en"], Ct); return; }
+        await Assert.ThrowsAsync<ArgumentException>(() => client.SitelinksAsync([item], ["en"], Ct));
+        Assert.Empty(fake.Requests);
+    }
+
+    [Fact]
+    public async Task Article_reads_the_html_and_the_revision()
+    {
+        var (client, fake) = Make();
+        fake.Answer = uri => uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal)
+            ? Text("<html><body><p>Hello ² world</p></body></html>", "text/html")
+            : Json(RevisionsBody);
+        var article = await client.ArticleAsync("en", "Sun", Ct);
+
+        Assert.Equal("https://en.wikipedia.org/w/rest.php/v1/page/Sun/html", fake.Requests.Single(r => r.Uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal)).Uri.AbsoluteUri);
+        Assert.Equal("en", article.Language);
+        Assert.Equal("Sun", article.Title);
+        Assert.Equal(1234567890, article.Revision);
+        Assert.Equal(new DateTime(2026, 11, 30, 8, 15, 42, DateTimeKind.Utc), article.At);
+        Assert.Equal(DateTimeKind.Utc, article.At.Kind);
+        Assert.Contains("Hello ² world", article.Html);
+    }
+
+    [Fact]
+    public async Task Article_titles_become_underscored_escaped_path_segments()
+    {
+        var (client, fake) = Make();
+        fake.Answer = uri => uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal) ? Text("<p>x</p>", "text/html")
+            : Json("""{"batchcomplete":true,"query":{"pages":[{"pageid":5,"ns":0,"title":"AC/DC (band) ?x#y","revisions":[{"revid":7,"parentid":6,"timestamp":"2026-01-02T03:04:05Z"}]}]}}""");
+        await client.ArticleAsync("en", "AC/DC (band) ?x#y", Ct);
+        Assert.Equal("https://en.wikipedia.org/w/rest.php/v1/page/AC%2FDC_%28band%29_%3Fx%23y/html", fake.Requests.First(r => r.Uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal)).Uri.AbsoluteUri);
+    }
+
+    [Fact]
+    public async Task Revisions_maps_each_requested_title_through_normalisation_and_leaves_out_missing_pages()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(RevisionsBody);
+        var revisions = await client.RevisionsAsync("en", ["sun", "No such page"], Ct);
+
+        var uri = Assert.Single(fake.Requests).Uri;
+        Assert.Equal("?action=query&format=json&formatversion=2&prop=revisions&rvprop=ids%7Ctimestamp&titles=sun%7CNo%20such%20page", uri.Query);
+        var sun = Assert.Single(revisions);
+        Assert.Equal("sun", sun.Key);
+        Assert.Equal(1234567890, sun.Value.Revision);
+        Assert.Equal(new DateTime(2026, 11, 30, 8, 15, 42, DateTimeKind.Utc), sun.Value.At);
+    }
+
+    [Fact]
+    public async Task A_429_is_busy_for_as_long_as_retry_after_says()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Status(HttpStatusCode.TooManyRequests, retryAfter: 20);
+        var e = await Assert.ThrowsAsync<WikipediaBusyException>(() => client.SearchAsync("en", "x", Ct));
+        Assert.Equal(TimeSpan.FromSeconds(20), e.RetryAfter);
+    }
+
+    [Fact]
+    public async Task A_429_without_retry_after_is_busy_for_thirty_seconds()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Status(HttpStatusCode.TooManyRequests);
+        var e = await Assert.ThrowsAsync<WikipediaBusyException>(() => client.PagesAsync("en", ["Sun"], Ct));
+        Assert.Equal(TimeSpan.FromSeconds(30), e.RetryAfter);
+    }
+
+    [Fact]
+    public async Task A_redirect_is_not_followed_and_is_unavailable()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Status(HttpStatusCode.Found, location: "https://evil.example/");
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.ArticleAsync("en", "Sun", Ct));
+        Assert.Single(fake.Requests);
+    }
+
+    [Theory, InlineData(HttpStatusCode.NotFound), InlineData(HttpStatusCode.InternalServerError)]
+    public async Task Other_failures_are_unavailable(HttpStatusCode status)
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Status(status);
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.SearchAsync("en", "x", Ct));
+    }
+
+    [Fact]
+    public async Task A_json_answer_over_two_megabytes_is_unavailable()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Text(new string(' ', 2 * 1024 * 1024 + 1), "application/json");
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.SearchAsync("en", "x", Ct));
+    }
+
+    [Fact]
+    public async Task A_body_over_the_cap_is_unavailable_even_without_content_length()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new UnsizedContent(2 * 1024 * 1024 + 1) };
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.SearchAsync("en", "x", Ct));
+    }
+
+    [Fact]
+    public async Task An_html_answer_over_eight_megabytes_is_unavailable()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Text(new string('a', 8 * 1024 * 1024 + 1), "text/html");
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.ArticleAsync("en", "Sun", Ct));
+    }
+
+    [Fact]
+    public async Task An_answer_that_is_not_the_expected_json_is_unavailable()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("<html>maintenance</html>");
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.SearchAsync("en", "x", Ct));
+    }
+
+    [Fact]
+    public async Task At_most_two_requests_are_in_flight_at_once()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(SearchBody);
+        fake.Gate = new TaskCompletionSource();
+        var tasks = Enumerable.Range(0, 5).Select(i => client.SearchAsync("en", $"q{i}", Ct)).ToList();
+
+        await fake.TwoInFlight.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        fake.Gate.SetResult();
+        await Task.WhenAll(tasks);
+
+        Assert.Equal(5, fake.Requests.Count);
+        Assert.Equal(2, fake.MaxInFlight);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_waiting_call_frees_nothing_it_did_not_take()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(SearchBody);
+        fake.Gate = new TaskCompletionSource();
+        var first = client.SearchAsync("en", "a", Ct);
+        var second = client.SearchAsync("en", "b", Ct);
+        await fake.TwoInFlight.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var waiting = client.SearchAsync("en", "c", cts.Token);
+        await cts.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiting);
+
+        fake.Gate.SetResult();
+        await Task.WhenAll(first, second);
+        fake.Gate = null;
+        await client.SearchAsync("en", "d", Ct);
+        Assert.Equal(3, fake.Requests.Count);
+    }
+
+    private static HttpResponseMessage Json(string body) => Text(body, "application/json");
+
+    private static HttpResponseMessage Text(string body, string type) =>
+        new(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, type) };
+
+    private static HttpResponseMessage Status(HttpStatusCode status, int? retryAfter = null, string? location = null)
+    {
+        var response = new HttpResponseMessage(status);
+        if (retryAfter is { } s) response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(s));
+        if (location is not null) response.Headers.Location = new Uri(location);
+        return response;
+    }
+
+    private sealed class UnsizedContent(long length) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            var chunk = new byte[64 * 1024];
+            for (var left = length; left > 0; left -= chunk.Length) await stream.WriteAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, left)));
+        }
+
+        protected override bool TryComputeLength(out long l) { l = 0; return false; }
+    }
+
+    private sealed class FakeWikipedia : HttpMessageHandler
+    {
+        public sealed record Request(Uri Uri, string? UserAgent);
+
+        private int _inFlight;
+        private int _max;
+
+        public System.Collections.Concurrent.ConcurrentQueue<Request> Requests { get; } = new();
+        public Func<Uri, HttpResponseMessage> Answer { get; set; } = _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        /// <summary>When set, a request answers only once it completes.</summary>
+        public TaskCompletionSource? Gate { get; set; }
+
+        public TaskCompletionSource TwoInFlight { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public int MaxInFlight => Volatile.Read(ref _max);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests.Enqueue(new Request(request.RequestUri!, request.Headers.UserAgent.ToString()));
+            var gate = Gate;
+            if (gate is null) return Answer(request.RequestUri!);
+
+            var now = Interlocked.Increment(ref _inFlight);
+            int seen;
+            while ((seen = Volatile.Read(ref _max)) < now && Interlocked.CompareExchange(ref _max, now, seen) != seen) { }
+            if (now == 2) TwoInFlight.TrySetResult();
+            try { await gate.Task.WaitAsync(ct); }
+            finally { Interlocked.Decrement(ref _inFlight); }
+            return Answer(request.RequestUri!);
+        }
+    }
+
+    private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name)
+        {
+            Assert.Equal(WikipediaServices.HttpClientName, name);
+            return new HttpClient(handler, disposeHandler: false);
+        }
+    }
+}
