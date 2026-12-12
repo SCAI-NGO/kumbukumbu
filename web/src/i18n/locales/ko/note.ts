@@ -307,6 +307,7 @@ export default {
     expires: "링크 유효 기간: {{when}}까지",
     expired: "링크가 {{when}}에 만료되어, 설정을 바꿀 때까지 아무것도 볼 수 없어요",
     password: "비밀번호 필요",
+    details: "링크 및 작업",
     settings: "링크 설정",
     current: "링크는 {{when}}까지 유효해요.",
     currentNever: "게시를 취소할 때까지 링크가 유효해요.",

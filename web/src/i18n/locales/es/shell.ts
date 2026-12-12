@@ -78,6 +78,11 @@ export default {
     exportTitle: "¿Exportar {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Calendario y tareas",
+      files: "Archivos",
+      account: "Yo y ajustes",
+    },
     trashAsks: "Mover a la papelera…",
     showFolder: "Mostrar la carpeta {{name}}",
     hideFolder: "Ocultar la carpeta {{name}}",
@@ -164,6 +169,12 @@ export default {
     handoffOpen: "Pasada al agente: en espera",
     handoffDone: "El agente ha terminado con ella",
   },
+  zen: {
+    label: "Modo zen",
+    back: "Atrás",
+    forward: "Adelante",
+    leave: "Salir del modo zen",
+  },
   pane: {
     left: "Panel izquierdo",
     right: "Panel derecho",
@@ -191,6 +202,12 @@ export default {
     onDevice: "En este dispositivo",
     yours: "Tus bóvedas",
     sharedWithMe: "Compartidas conmigo",
+    sources: "Fuentes",
+    kind: {
+      sharedByMe: "Compartida por ti",
+      sharedWithMe: "Compartida contigo",
+      wikipedia: "De Wikipedia",
+    },
     yourName: "Tu nombre para esta bóveda…",
     newVault: "Nueva bóveda",
     allVaults: "Todas las bóvedas",

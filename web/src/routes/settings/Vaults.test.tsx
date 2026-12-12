@@ -83,9 +83,9 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     renderApp("/settings/vaults");
     const work = await row("Work");
     expect(within(await list()).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Vault", "Notes", "Size", "Search", "On this device", "Shared", "Actions"]);
-    await waitFor(() => expect(cells(work).slice(0, 6)).toEqual(["Work", "3", "2 MB", "Built-in", "Online only", "2 people"]));
+    await waitFor(() => expect(cells(work).slice(0, 6)).toEqual(["WorkShared by you", "3", "2 MB", "Built-in", "Online only", "2 people"]));
     expect(cells(await row("Diary")).slice(0, 6)).toEqual(["Diaryopen now", "1", "1 MB", "Built-in", "Online only", ""]);
-    expect(cells(await row("Garden")).slice(0, 6)).toEqual(["Gardenfrom Alice (alice)", "5", "", "Built-in", "Online only", ""]);
+    expect(cells(await row("Garden")).slice(0, 6)).toEqual(["GardenShared with youfrom Alice (alice)", "5", "", "Built-in", "Online only", ""]);
   });
 
   it("says how many notes are left while a vault is embedded anew, and reads the list again until none are", async () => {
@@ -128,6 +128,18 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     await waitFor(() => expect(within(region).getAllByRole("row").slice(1).map((r) => r.getAttribute("aria-label"))).toEqual(["Garden", "Diary", "Work"]));
     expect(within(await row("Garden")).getByText("Favourite:")).toHaveClass("sr-only");
     expect(within(await row("Work")).queryByText("Favourite:")).toBeNull();
+  });
+
+  it("lists a Wikipedia vault after her own and before those shared with her, each kind marked (ADR 0174)", async () => {
+    api({ "GET /api/vaults": () => json(200, [listed[2], { ...own("Wikipedia", "v-wiki", 4), kind: "wikipedia" }, ...listed.slice(0, 2)]) });
+    renderApp("/settings/vaults");
+    await row("Work");
+    const region = await list();
+    expect(within(region).getAllByRole("row").slice(1).map((r) => r.getAttribute("aria-label"))).toEqual(["Work", "Diary", "Wikipedia", "Garden"]);
+    expect((await row("Wikipedia")).querySelector("[data-vault-kind]")).toHaveTextContent("W");
+    expect(within(await row("Wikipedia")).getByText("From Wikipedia")).toHaveClass("sr-only");
+    expect((await row("Garden")).querySelector("[data-vault-kind]")).toHaveClass("text-kind-shared");
+    expect((await row("Diary")).querySelector("[data-vault-kind]")).toBeNull();
   });
 
   it("shows her icon before a vault's name, and nothing before one without", async () => {

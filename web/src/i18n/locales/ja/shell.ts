@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}} をエクスポートしますか？",
   },
   treeDrawer: {
+    sections: {
+      views: "カレンダーとタスク",
+      files: "ファイル",
+      account: "自分と設定",
+    },
     trashAsks: "ゴミ箱に移動…",
     showFolder: "フォルダー {{name}} を表示",
     hideFolder: "フォルダー {{name}} を隠す",
@@ -155,6 +160,12 @@ export default {
     handoffOpen: "エージェントに渡しました：待機中",
     handoffDone: "エージェントが完了しました",
   },
+  zen: {
+    label: "禅モード",
+    back: "戻る",
+    forward: "進む",
+    leave: "禅モードを終了",
+  },
   pane: {
     left: "左のペイン",
     right: "右のペイン",
@@ -182,6 +193,12 @@ export default {
     onDevice: "この端末に保存済み",
     yours: "あなたの保管庫",
     sharedWithMe: "自分への共有",
+    sources: "ソース",
+    kind: {
+      sharedByMe: "あなたが共有",
+      sharedWithMe: "あなたへの共有",
+      wikipedia: "Wikipedia から",
+    },
     yourName: "この保管庫に付ける自分用の名前…",
     newVault: "新規保管庫",
     allVaults: "すべての保管庫",

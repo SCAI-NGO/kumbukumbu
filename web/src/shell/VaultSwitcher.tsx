@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useFavourites } from "../api/favourites";
-import { groupVaults, useShownVaults, type ShownVault, type VaultView } from "../api/notes";
+import { groupVaults, useShownVaults, vaultMark, type ShownVault, type VaultView } from "../api/notes";
 import Badge from "../calendar/Badge";
 import { useBadge, type Share } from "../calendar/useBadge";
 import { useDialog } from "../hooks/useDialog";
@@ -15,6 +15,7 @@ import { OfflineMark } from "../offline/OfflineBar";
 import { useEditor } from "../state/editor";
 import { useOpenHome } from "../vaults/homeNote";
 import VaultIcon from "../vaults/VaultIcon";
+import VaultKindMark, { kindLine } from "../vaults/VaultKindMark";
 
 const entryClass = "flex min-h-11 w-full min-w-0 items-center gap-2.5 rounded-[8px] px-3 text-left text-[0.9375rem] focus-visible:outline-2 focus-visible:outline-accent";
 const groupTitle = "truncate px-3 pt-2 pb-1 font-mono text-[0.6875rem] tracking-[0.08em] text-dim uppercase";
@@ -26,10 +27,12 @@ const groupTitle = "truncate px-3 pt-2 pb-1 font-mono text-[0.6875rem] tracking-
 function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: ShownVault; current: boolean; share?: Share; notKept: boolean; onChoose(): void }) {
   const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(vault.name);
+  const mark = vaultMark(vault);
   return (
     <li>
       <button
         type="button"
+        aria-description={mark ? t(`shell.vaultSwitcher.kind.${mark}`) : undefined}
         aria-current={current ? "true" : undefined}
         data-autofocus={current ? true : undefined}
         disabled={notKept}
@@ -45,6 +48,7 @@ function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: Shown
           {notKept && <span className="text-[0.8125rem] text-muted">{t("shell.vaultSwitcher.notKept")}</span>}
         </span>
         {share && <Badge count={share.count} overdue={share.overdue} />}
+        <VaultKindMark mark={mark} />
       </button>
     </li>
   );
@@ -87,7 +91,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   const favourites = useFavourites();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? (vaults.data?.filter((v) => v.name === f.vault) ?? []) : []));
   const rest = vaults.data?.filter((v) => !starred.includes(v)) ?? [];
-  const { own, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
+  const { own, sources, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
   const kept = rest.filter((v) => v.fromCopy);
   const current = vaults.data?.find((v) => v.name === active);
   // Each vault's share of What's on; a vault the session doesn't show has none in the answer.
@@ -149,9 +153,21 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
               <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
             </>
           )}
+          {sources.length > 0 && (
+            <>
+              <h3 id={`${id}-sources`} className={`${groupTitle} mt-2 flex items-center gap-2 border-t border-line pt-3`}>
+                <span aria-hidden className="size-2 flex-none rounded-full bg-kind-source" />
+                {t("shell.vaultSwitcher.sources")}
+              </h3>
+              <ul aria-labelledby={`${id}-sources`}>{sources.map(entry)}</ul>
+            </>
+          )}
           {shared.length > 0 && (
             <>
-              <h3 className={`${groupTitle} mt-2 border-t border-line pt-3`}>{t("shell.vaultSwitcher.sharedWithMe")}</h3>
+              <h3 className={`${groupTitle} mt-2 flex items-center gap-2 border-t border-line pt-3`}>
+                <span aria-hidden className="size-2 flex-none rounded-full bg-kind-shared" />
+                {t("shell.vaultSwitcher.sharedWithMe")}
+              </h3>
               {shared.map(({ key, owner, vaults: list }) => (
                 <section key={key}>
                   {/* The owner's display name, as she typed it: quoted by the server, so it reads as a name and nothing more. */}
@@ -212,8 +228,12 @@ export default function VaultSwitcher({
   const active = useEditor((s) => s.activeVault);
   const [open, setOpen] = useState(false);
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(active ?? "");
+  const vaults = useShownVaults();
+  const current = vaults.data?.find((v) => v.name === active);
+  const mark = current ? vaultMark(current) : null;
+  const line = kindLine(mark);
   return (
-    <div className="relative flex min-w-0 items-center gap-1">
+    <div className="relative flex min-w-0 flex-wrap items-center gap-1">
       <h2 aria-labelledby={`${id}-name`} className="min-w-0 flex-1">
         <button
           type="button"
@@ -237,6 +257,7 @@ export default function VaultSwitcher({
               {active ?? t("shell.treeDrawer.noVault")}
             </span>
           </span>
+          <VaultKindMark mark={mark} size={18} />
           <ChevronsUpDown size={18} aria-hidden className="flex-none text-muted" />
         </button>
       </h2>
@@ -250,6 +271,8 @@ export default function VaultSwitcher({
       >
         <LayoutList size={18} strokeWidth={1.8} aria-hidden />
       </button>
+      {/* The kind's colour below the title, for a vault not her own (vault kinds design, finding 10). */}
+      {line && <div data-testid="vault-kind-line" aria-hidden className={`order-last mx-2 h-[3px] basis-full rounded-full ${line}`} />}
       {open && <Popout onClose={() => setOpen(false)} onNewVault={onNewVault} onRename={onRename} onMoreVaults={onMoreVaults} />}
     </div>
   );

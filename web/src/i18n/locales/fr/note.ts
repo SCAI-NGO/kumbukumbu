@@ -315,6 +315,7 @@ export default {
     expires: "lien valable jusqu’au {{when}}",
     expired: "le lien a expiré le {{when}} et n’affiche rien tant que vous ne le modifiez pas",
     password: "demande un mot de passe",
+    details: "Lien et actions",
     settings: "Réglages du lien",
     current: "Le lien fonctionne jusqu’au {{when}}.",
     currentNever: "Le lien fonctionne jusqu’à ce que vous dépubliiez la note.",

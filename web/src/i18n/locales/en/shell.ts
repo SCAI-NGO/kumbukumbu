@@ -75,6 +75,11 @@ export default {
     exportTitle: "Export {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Calendar & tasks",
+      files: "Files",
+      account: "Me & settings",
+    },
     trashAsks: "Move to trash…",
     showFolder: "Show the folder {{name}}",
     hideFolder: "Hide the folder {{name}}",
@@ -152,6 +157,12 @@ export default {
     handoffOpen: "Handed to agent: waiting",
     handoffDone: "The agent is done with it",
   },
+  zen: {
+    label: "Zen mode",
+    back: "Back",
+    forward: "Forward",
+    leave: "Leave zen mode",
+  },
   pane: {
     left: "Left pane",
     right: "Right pane",
@@ -179,6 +190,12 @@ export default {
     onDevice: "On this device",
     yours: "Your vaults",
     sharedWithMe: "Shared with me",
+    sources: "Sources",
+    kind: {
+      sharedByMe: "Shared by you",
+      sharedWithMe: "Shared with you",
+      wikipedia: "From Wikipedia",
+    },
     yourName: "Your name for this vault…",
     newVault: "New vault",
     allVaults: "All vaults",

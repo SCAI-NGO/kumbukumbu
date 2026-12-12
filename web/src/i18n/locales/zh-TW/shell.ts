@@ -78,6 +78,11 @@ export default {
     exportTitle: "要匯出 {{vault}} 嗎？",
   },
   treeDrawer: {
+    sections: {
+      views: "行事曆與待辦事項",
+      files: "檔案",
+      account: "我與設定",
+    },
     trashAsks: "移到垃圾桶…",
     showFolder: "展開資料夾 {{name}}",
     hideFolder: "收合資料夾 {{name}}",
@@ -155,6 +160,12 @@ export default {
     handoffOpen: "已交給代理程式：等待中",
     handoffDone: "代理程式已處理完畢",
   },
+  zen: {
+    label: "禪模式",
+    back: "上一頁",
+    forward: "下一頁",
+    leave: "離開禪模式",
+  },
   pane: {
     left: "左窗格",
     right: "右窗格",
@@ -182,6 +193,12 @@ export default {
     onDevice: "在這台裝置上",
     yours: "你的筆記庫",
     sharedWithMe: "與我分享的",
+    sources: "來源",
+    kind: {
+      sharedByMe: "由你分享",
+      sharedWithMe: "與你分享",
+      wikipedia: "來自維基百科",
+    },
     yourName: "你為這個筆記庫取的名稱…",
     newVault: "新增筆記庫",
     allVaults: "所有筆記庫",

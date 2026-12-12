@@ -33,6 +33,11 @@ export interface Tokens {
   codeString: string;
   codeNumber: string;
   codeName: string;
+  /** A vault kind's colour (vault kinds design §5): shared with her, and a web source's (Wikipedia). Each palette's blue
+   * and green, or another of its flags where that one is too near the accent; a mark, 3:1 on every ground. Her own
+   * vaults have none. */
+  kindShared: string;
+  kindSource: string;
 }
 
 export interface Scheme {
@@ -82,6 +87,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#6cc070",
       codeNumber: "#f0d048",
       codeName: "#6aa8f0",
+      kindShared: "#6aa8f0",
+      kindSource: "#6cc070",
     },
   },
   {
@@ -114,6 +121,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#a6e3a1",
       codeNumber: "#f9e2af",
       codeName: "#89b4fa",
+      kindShared: "#89b4fa",
+      kindSource: "#a6e3a1",
     },
   },
   {
@@ -145,6 +154,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#2d701e",
       codeNumber: "#885712",
       codeName: "#1a59d5",
+      kindShared: "#1e66f5",
+      kindSource: "#3a9027",
     },
   },
   {
@@ -177,6 +188,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#9ece6a",
       codeNumber: "#e0af68",
       codeName: "#7aa2f7",
+      kindShared: "#bb9af7",
+      kindSource: "#9ece6a",
     },
   },
   {
@@ -209,6 +222,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#43592b",
       codeNumber: "#664f2e",
       codeName: "#1e5298",
+      kindShared: "#894cd9",
+      kindSource: "#587539",
     },
   },
   {
@@ -241,6 +256,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#bfc23c",
       codeNumber: "#fabd2f",
       codeName: "#a9c1b8",
+      kindShared: "#d3869b",
+      kindSource: "#83a598",
     },
   },
   {
@@ -273,6 +290,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#57530a",
       codeNumber: "#6f490c",
       codeName: "#065968",
+      kindShared: "#8f3f71",
+      kindSource: "#076678",
     },
   },
   {
@@ -305,6 +324,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#adc599",
       codeNumber: "#ebcb8b",
       codeName: "#abc0d5",
+      kindShared: "#b690af",
+      kindSource: "#a3be8c",
     },
   },
   {
@@ -337,6 +358,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#50fa7b",
       codeNumber: "#f1fa8c",
       codeName: "#81a9ff",
+      kindShared: "#7ea7ff",
+      kindSource: "#50fa7b",
     },
   },
   {
@@ -369,6 +392,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#a8b74a",
       codeNumber: "#cbac4d",
       codeName: "#75b5e3",
+      kindShared: "#8488cd",
+      kindSource: "#859900",
     },
   },
   {
@@ -401,6 +426,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#576500",
       codeNumber: "#775a00",
       codeName: "#1b6395",
+      kindShared: "#6c71c4",
+      kindSource: "#708100",
     },
   },
   {
@@ -433,6 +460,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#a7c080",
       codeNumber: "#dbbc7f",
       codeName: "#88c0b8",
+      kindShared: "#d699b6",
+      kindSource: "#7fbbb3",
     },
   },
   {
@@ -465,6 +494,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#5c6901",
       codeNumber: "#815c00",
       codeName: "#29698c",
+      kindShared: "#c05aa0",
+      kindSource: "#3485b1",
     },
   },
   {
@@ -497,6 +528,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#95c99a",
       codeNumber: "#f6c177",
       codeName: "#6e9fd8",
+      kindShared: "#6e9fd8",
+      kindSource: "#95c99a",
     },
   },
   {
@@ -529,6 +562,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#4b714d",
       codeNumber: "#8e5f20",
       codeName: "#286983",
+      kindShared: "#286983",
+      kindSource: "#5b8a5e",
     },
   },
   {
@@ -562,6 +597,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#98c379",
       codeNumber: "#e5c07b",
       codeName: "#67b2f0",
+      kindShared: "#c678dd",
+      kindSource: "#98c379",
     },
   },
   {
@@ -594,6 +631,8 @@ export const schemes: readonly Scheme[] = [
       codeString: "#387137",
       codeNumber: "#885d01",
       codeName: "#3461c4",
+      kindShared: "#a626a4",
+      kindSource: "#489147",
     },
   },
 ];

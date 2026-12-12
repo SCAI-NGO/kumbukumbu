@@ -315,6 +315,7 @@ export default {
     expires: "el enlace funciona hasta el {{when}}",
     expired: "el enlace caducó el {{when}} y no muestra nada hasta que lo cambies",
     password: "pide una contraseña",
+    details: "Enlace y acciones",
     settings: "Ajustes del enlace",
     current: "El enlace funciona hasta el {{when}}.",
     currentNever: "El enlace funciona hasta que despubliques la nota.",

@@ -78,6 +78,11 @@ export default {
     exportTitle: "Hamisha nje {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Kalenda na kazi",
+      files: "Faili",
+      account: "Mimi na mipangilio",
+    },
     trashAsks: "Hamishia kwenye tupio…",
     showFolder: "Onyesha folda {{name}}",
     hideFolder: "Ficha folda {{name}}",
@@ -155,6 +160,12 @@ export default {
     handoffOpen: "Limekabidhiwa wakala: linasubiri",
     handoffDone: "Wakala amemaliza nalo",
   },
+  zen: {
+    label: "Hali ya utulivu",
+    back: "Rudi",
+    forward: "Mbele",
+    leave: "Ondoka kwenye hali ya utulivu",
+  },
   pane: {
     left: "Kidirisha cha kushoto",
     right: "Kidirisha cha kulia",
@@ -182,6 +193,12 @@ export default {
     onDevice: "Kwenye kifaa hiki",
     yours: "Maghala yako",
     sharedWithMe: "Yaliyoshirikiwa nami",
+    sources: "Vyanzo",
+    kind: {
+      sharedByMe: "Umeshiriki wewe",
+      sharedWithMe: "Umeshirikiwa",
+      wikipedia: "Kutoka Wikipedia",
+    },
     yourName: "Jina lako la ghala hili…",
     newVault: "Ghala jipya",
     allVaults: "Maghala yote",

@@ -78,6 +78,11 @@ export default {
     exportTitle: "Exporter {{vault}} ?",
   },
   treeDrawer: {
+    sections: {
+      views: "Calendrier et tâches",
+      files: "Fichiers",
+      account: "Moi et réglages",
+    },
     trashAsks: "Mettre à la corbeille…",
     showFolder: "Afficher le dossier {{name}}",
     hideFolder: "Masquer le dossier {{name}}",
@@ -164,6 +169,12 @@ export default {
     handoffOpen: "Confiée à l’agent : en attente",
     handoffDone: "L’agent en a terminé",
   },
+  zen: {
+    label: "Mode zen",
+    back: "Précédent",
+    forward: "Suivant",
+    leave: "Quitter le mode zen",
+  },
   pane: {
     left: "Volet de gauche",
     right: "Volet de droite",
@@ -191,6 +202,12 @@ export default {
     onDevice: "Sur cet appareil",
     yours: "Vos coffres",
     sharedWithMe: "Partagés avec moi",
+    sources: "Sources",
+    kind: {
+      sharedByMe: "Partagé par vous",
+      sharedWithMe: "Partagé avec vous",
+      wikipedia: "Depuis Wikipédia",
+    },
     yourName: "Votre nom pour ce coffre…",
     newVault: "Nouveau coffre",
     allVaults: "Tous les coffres",

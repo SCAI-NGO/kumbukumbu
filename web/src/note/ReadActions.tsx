@@ -66,10 +66,13 @@ function IconButton({ label, icon: Icon, done = false, pressed, onClick }: { lab
   );
 }
 
-/** Classes a heading takes where it has its buttons: room for them at its right, which it keeps whether they show or not. */
-export const headingRoom = "group/actions relative pr-[4.5rem]";
+/**
+ * Classes a heading takes where it has its buttons: room for them at its right, which it keeps whether they show or not.
+ * On a phone the buttons sit in a row above it instead (Chris, 2026-12-12): its text keeps the whole width.
+ */
+export const headingRoom = "group/actions relative pr-[4.5rem] max-sm:flex max-sm:flex-col max-sm:pr-0";
 
-/** A heading's buttons, at the right of its row: Copy section (its subsections with it) and Copy link to it. */
+/** A heading's buttons, at the right of its row, on a phone above it: Copy section (its subsections with it) and Copy link to it. */
 export function HeadingActions({ line, name }: { line: number; name: string }) {
   const { t } = useTranslation();
   const actions = useReadActions()!;
@@ -77,7 +80,9 @@ export function HeadingActions({ line, name }: { line: number; name: string }) {
   const link = useCopyResult();
   const noteLink = actions.noteLink();
   return (
-    <span className={`absolute top-1/2 right-0 flex -translate-y-1/2 gap-0.5 font-sans normal-case tracking-normal ${quietActions}`}>
+    <span
+      className={`absolute top-1/2 right-0 flex -translate-y-1/2 gap-0.5 font-sans normal-case tracking-normal max-sm:static max-sm:order-first max-sm:translate-y-0 max-sm:self-end ${quietActions}`}
+    >
       <IconButton label={t("note.readActions.copySection", { name })} icon={section.icon(Copy)} done={section.done} onClick={() => section.copy(sectionText(actions.content, line))} />
       {noteLink && (
         <IconButton
@@ -96,7 +101,7 @@ export function HeadingActions({ line, name }: { line: number; name: string }) {
 /** A table's filter row (ViewTable): whether it shows, whether a filter is set, and the press that shows or hides it. */
 export type TableFilter = { open: boolean; active: boolean; toggle(): void };
 
-/** A table's buttons, beside its top right corner: Filter, Copy (as Markdown or CSV) and Edit. */
+/** A table's buttons, beside its top right corner, on a phone above it: Filter, Copy (as Markdown or CSV) and Edit. */
 export function TableActions({ line, filter }: { line: number; filter?: TableFilter }) {
   const { t } = useTranslation();
   const actions = useReadActions()!;
@@ -104,7 +109,10 @@ export function TableActions({ line, filter }: { line: number; filter?: TableFil
   const table = () => tableCopy(actions.content, line);
   const at = useRef<HTMLDivElement>(null);
   return (
-    <div ref={at} className={`absolute top-0 left-full ml-1 flex gap-0.5 ${filter?.active ? "" : quietActions}`}>
+    <div
+      ref={at}
+      className={`absolute top-0 left-full ml-1 flex gap-0.5 max-sm:static max-sm:order-first max-sm:ml-0 max-sm:self-end ${filter?.active ? "" : quietActions}`}
+    >
       {filter && (
         <button
           type="button"
@@ -144,13 +152,16 @@ export function TableActions({ line, filter }: { line: number; filter?: TableFil
   );
 }
 
-/** The table's frame where it has its buttons: room for them at its right, kept whether they show or not, as a heading's. */
+/**
+ * The table's frame where it has its buttons: room for them at its right, kept whether they show or not, as a heading's;
+ * on a phone they sit in a row above its top right corner, and the table keeps the whole width.
+ */
 export function TableFrame({ line, filter, children }: { line: number | undefined; filter?: TableFilter; children: ReactNode }) {
   const actions = useReadActions();
   if (!actions || line === undefined) return <div className="overflow-x-auto">{children}</div>;
   return (
-    <div className={`group/actions ${filter ? "pr-[6.875rem]" : "pr-[4.75rem]"}`}>
-      <div className="relative w-fit max-w-full">
+    <div className={`group/actions ${filter ? "pr-[6.875rem]" : "pr-[4.75rem]"} max-sm:pr-0`}>
+      <div className="relative w-fit max-w-full max-sm:flex max-sm:flex-col">
         <div className="overflow-x-auto">{children}</div>
         <TableActions line={line} filter={filter} />
       </div>

@@ -78,6 +78,11 @@ export default {
     exportTitle: "Експортувати {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Календар і завдання",
+      files: "Файли",
+      account: "Я і налаштування",
+    },
     trashAsks: "Перемістити в кошик…",
     showFolder: "Показати папку {{name}}",
     hideFolder: "Сховати папку {{name}}",
@@ -173,6 +178,12 @@ export default {
     handoffOpen: "Передано агенту: очікує",
     handoffDone: "Агент це виконав",
   },
+  zen: {
+    label: "Режим дзен",
+    back: "Назад",
+    forward: "Вперед",
+    leave: "Вийти з режиму дзен",
+  },
   pane: {
     left: "Ліва панель",
     right: "Права панель",
@@ -200,6 +211,12 @@ export default {
     onDevice: "На цьому пристрої",
     yours: "Ваші сховища",
     sharedWithMe: "Надані мені",
+    sources: "Джерела",
+    kind: {
+      sharedByMe: "Ви надали доступ",
+      sharedWithMe: "Надано вам",
+      wikipedia: "З Вікіпедії",
+    },
     yourName: "Ваша назва для цього сховища…",
     newVault: "Нове сховище",
     allVaults: "Усі сховища",

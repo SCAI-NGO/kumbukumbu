@@ -78,6 +78,11 @@ export default {
     exportTitle: "Esportare {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Calendario e attività",
+      files: "File",
+      account: "Io e impostazioni",
+    },
     trashAsks: "Sposta nel cestino…",
     showFolder: "Mostra la cartella {{name}}",
     hideFolder: "Nascondi la cartella {{name}}",
@@ -164,6 +169,12 @@ export default {
     handoffOpen: "Affidata all’agente: in attesa",
     handoffDone: "L’agente ha finito",
   },
+  zen: {
+    label: "Modalità zen",
+    back: "Indietro",
+    forward: "Avanti",
+    leave: "Esci dalla modalità zen",
+  },
   pane: {
     left: "Riquadro sinistro",
     right: "Riquadro destro",
@@ -191,6 +202,12 @@ export default {
     onDevice: "Su questo dispositivo",
     yours: "I tuoi vault",
     sharedWithMe: "Condivisi con me",
+    sources: "Fonti",
+    kind: {
+      sharedByMe: "Condivisa da te",
+      sharedWithMe: "Condivisa con te",
+      wikipedia: "Da Wikipedia",
+    },
     yourName: "Il tuo nome per questo vault…",
     newVault: "Nuovo vault",
     allVaults: "Tutti i vault",

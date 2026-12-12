@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}}을(를) 내보낼까요?",
   },
   treeDrawer: {
+    sections: {
+      views: "캘린더와 할 일",
+      files: "파일",
+      account: "내 정보와 설정",
+    },
     trashAsks: "휴지통으로 이동…",
     showFolder: "{{name}} 폴더 펼치기",
     hideFolder: "{{name}} 폴더 접기",
@@ -155,6 +160,12 @@ export default {
     handoffOpen: "에이전트에게 맡김: 대기 중",
     handoffDone: "에이전트가 작업을 마쳤어요",
   },
+  zen: {
+    label: "젠 모드",
+    back: "뒤로",
+    forward: "앞으로",
+    leave: "젠 모드 종료",
+  },
   pane: {
     left: "왼쪽 창",
     right: "오른쪽 창",
@@ -182,6 +193,12 @@ export default {
     onDevice: "이 기기에 보관됨",
     yours: "내 보관함",
     sharedWithMe: "나와 공유됨",
+    sources: "출처",
+    kind: {
+      sharedByMe: "내가 공유함",
+      sharedWithMe: "나와 공유됨",
+      wikipedia: "위키백과에서",
+    },
     yourName: "이 보관함에 붙일 내 이름…",
     newVault: "새 보관함",
     allVaults: "모든 보관함",

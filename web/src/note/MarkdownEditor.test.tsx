@@ -1884,7 +1884,7 @@ describe("Offline after a reload, in a vault kept here", () => {
     renderApp(planUrl);
     expect(await screen.findByRole("button", { name: "Write" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: /write the roadmap/ })).toBeDisabled();
-    expect(screen.queryByRole("group", { name: "This note" })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "This note" })).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Zen mode"]);
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     expect(screen.queryByRole("menuitem", { name: /^Move to trash/ })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: /^Rename or move/ })).toBeNull();
@@ -1935,7 +1935,7 @@ describe("Offline after a reload, in a vault kept here", () => {
     editorApi([ok], undefined, { "GET /api/vaults": () => json(200, [{ name: "Home", notes: 1 }]) });
     renderApp(planUrl);
     await screen.findByRole("button", { name: "Write" });
-    expect(screen.queryByRole("group", { name: "This note" })).toBeNull();
+    expect(within(screen.getByRole("group", { name: "This note" })).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Zen mode"]);
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     expect(screen.queryByRole("menuitem", { name: /^Move to trash/ })).toBeNull();
   });

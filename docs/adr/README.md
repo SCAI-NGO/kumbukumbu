@@ -181,7 +181,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0168](0168-an-agent-task-key-is-eight-letters-in-the-notes-frontmatter.md) | An agent task key is eight letters in the note's frontmatter | Accepted |
 | [0169](0169-a-share-lands-in-the-note-she-picks.md) | A share lands in the note she picks | Accepted |
 | [0170](0170-an-app-without-a-pinned-key-gets-no-fetch-slot.md) | An app without a pinned key gets no fetch slot, whatever she switches | Accepted |
-| [0171](0171-agent-writes-into-shared-vaults-and-skills-wait-for-a-persons-approval.md) | Agent writes into shared vaults and skills wait for a person's approval | Proposed |
+| [0171](0171-agent-writes-into-shared-vaults-and-skills-wait-for-a-persons-approval.md) | Agent writes into shared vaults and skills wait for a person's approval | Accepted |
 | [0172](0172-table-formulas-call-pure-python-functions-from-the-vaults-own-library.md) | Table formulas call pure Python functions from the vault's own Library | Accepted |
 | [0173](0173-double-colon-is-kept-for-function-namespaces.md) | `::` is kept for function namespaces | Accepted |
 | [0174](0174-a-vaults-kind-shows-as-a-symbol-on-the-right-with-a-colour-beside-it.md) | A vault's kind shows as a symbol on the right, with a colour beside it | Accepted |

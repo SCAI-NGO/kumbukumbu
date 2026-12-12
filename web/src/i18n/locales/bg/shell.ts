@@ -78,6 +78,11 @@ export default {
     exportTitle: "Експортиране на {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Календар и задачи",
+      files: "Файлове",
+      account: "Аз и настройки",
+    },
     trashAsks: "Преместване в кошчето…",
     showFolder: "Показване на папката {{name}}",
     hideFolder: "Скриване на папката {{name}}",
@@ -155,6 +160,12 @@ export default {
     handoffOpen: "Предадена на агента: чака",
     handoffDone: "Агентът приключи с нея",
   },
+  zen: {
+    label: "Дзен режим",
+    back: "Назад",
+    forward: "Напред",
+    leave: "Изход от дзен режима",
+  },
   pane: {
     left: "Ляв панел",
     right: "Десен панел",
@@ -182,6 +193,12 @@ export default {
     onDevice: "На това устройство",
     yours: "Вашите хранилища",
     sharedWithMe: "Споделени с мен",
+    sources: "Източници",
+    kind: {
+      sharedByMe: "Споделен от вас",
+      sharedWithMe: "Споделен с вас",
+      wikipedia: "От Уикипедия",
+    },
     yourName: "Вашето име за това хранилище…",
     newVault: "Ново хранилище",
     allVaults: "Всички хранилища",

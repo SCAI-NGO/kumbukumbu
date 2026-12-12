@@ -508,7 +508,9 @@ describe("the shell", () => {
   ])("shows %s exactly What's on, Recent changes, Me, Settings and the utility row of Help, Console and Sign out", async (_, who) => {
     signedInApi({ "GET /api/session": () => json(200, { user: who, previousSignInAt: null, publishEnabled: true }) }, who);
     renderApp("/notes/Work/inbox.md");
-    const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
+    const drawer = await openDrawer();
+    await userEvent.click(within(drawer).getByRole("button", { name: /^Me & settings/ }));
+    const account = within(drawer).getByRole("navigation", { name: "Account" });
     expect(within(account).getAllByRole("link").map((l) => [l.getAttribute("aria-label") ?? l.textContent, l.getAttribute("href")])).toEqual([
       ["What's on", "/me/whats-on"],
       ["Recent changes", "/recent"],
@@ -549,7 +551,9 @@ describe("the shell", () => {
   ] as const)("closes the drawer when %s is followed, and ✕ hands the focus back to the file tree's button", async (link, title) => {
     signedInApi();
     renderApp("/notes/Work/inbox.md");
-    const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
+    const drawer = await openDrawer();
+    await userEvent.click(within(drawer).getByRole("button", { name: /^Me & settings/ }));
+    const account = within(drawer).getByRole("navigation", { name: "Account" });
     await userEvent.click(within(account).getByRole("link", { name: link }));
     // The page's first lazy import: slow on a busy machine.
     expect(await screen.findByRole("heading", { name: title }, { timeout: 5_000 })).toBeInTheDocument();
@@ -806,7 +810,7 @@ describe("the shell", () => {
     renderApp("/notes/Home/garden.md");
     await screen.findByRole("heading", { name: "garden" });
     const bar = () => screen.getByRole("group", { name: "This note" });
-    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Hand to agent…", "Rename or move", "Move to trash"]);
+    expect(within(bar()).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Zen mode", "Hand to agent…", "Rename or move", "Move to trash"]);
 
     await userEvent.click(within(bar()).getByRole("button", { name: "Rename or move" }));
     expect(await screen.findByRole("dialog", { name: /Rename or move garden/ })).toBeInTheDocument();
@@ -1009,8 +1013,8 @@ describe("vaults shared with the user", () => {
     expect(await screen.findByRole("heading", { name: "soup" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeDisabled());
     expect(screen.getByText("You can only read Rezepte.")).toBeInTheDocument();
-    // Nothing to offer on a note she can't change, so no bar either.
-    expect(screen.queryByRole("group", { name: "This note" })).not.toBeInTheDocument();
+    // Nothing to offer on a note she can't change but reading it in zen mode.
+    expect(within(screen.getByRole("group", { name: "This note" })).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Zen mode"]);
 
     await userEvent.click(screen.getByRole("button", { name: "Note actions" }));
     // Copying writes nothing: the three copy items stay.
@@ -1043,9 +1047,9 @@ describe("vaults shared with the user", () => {
     await userEvent.keyboard("{Escape}");
 
     await openDrawer();
-    // The board's note in the tree, and the Board entry above it.
-    expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
-    expect(within(drawer()).getAllByRole("button", { name: "Board" })[0].closest("ul")).toBeNull();
+    // The board's note in the tree, and the Board entry above it, in its closed section.
+    expect(await within(drawer()).findAllByRole("button", { name: "Board", hidden: true })).toHaveLength(2);
+    expect(within(drawer()).getAllByRole("button", { name: "Board", hidden: true })[0].closest("ul")).toBeNull();
     // A note beside it can be changed; the board's definition and its folder can't, and the definition is only copied.
     expect(await menuItems("Actions for plan")).toEqual(["Open graph…", "Copy", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Add to calendar…", "Hand to agent…", "Move to trash"]);
     expect(within(drawer()).getAllByRole("button", { name: "Actions for Board" })).toHaveLength(2);
@@ -1124,9 +1128,9 @@ describe("vaults shared with the user", () => {
     expect(await screen.findByRole("heading", { name: "Board" })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeEnabled());
     await openDrawer();
-    // The board's note in the tree, and the Board entry above it.
-    expect(await within(drawer()).findAllByRole("button", { name: "Board" })).toHaveLength(2);
-    expect(within(drawer()).getAllByRole("button", { name: "Board" })[0].closest("ul")).toBeNull();
+    // The board's note in the tree, and the Board entry above it, in its closed section.
+    expect(await within(drawer()).findAllByRole("button", { name: "Board", hidden: true })).toHaveLength(2);
+    expect(within(drawer()).getAllByRole("button", { name: "Board", hidden: true })[0].closest("ul")).toBeNull();
     // The folder's menu, then the note's.
     expect(await menuItems("Actions for Board")).toContain("Rename or move…");
     expect(await menuItems("Actions for Board", 1)).toEqual(["Open graph…", "Copy", "Copy wiki link", "Copy markdown link", "Copy file path", "Rename or move…", "Move to trash"]);

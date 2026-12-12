@@ -78,6 +78,11 @@ export default {
     exportTitle: "Exportar {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Calendário e tarefas",
+      files: "Arquivos",
+      account: "Eu e configurações",
+    },
     trashAsks: "Mover para a lixeira…",
     showFolder: "Mostrar a pasta {{name}}",
     hideFolder: "Ocultar a pasta {{name}}",
@@ -164,6 +169,12 @@ export default {
     handoffOpen: "Passada para o agente: aguardando",
     handoffDone: "O agente terminou",
   },
+  zen: {
+    label: "Modo zen",
+    back: "Voltar",
+    forward: "Avançar",
+    leave: "Sair do modo zen",
+  },
   pane: {
     left: "Painel esquerdo",
     right: "Painel direito",
@@ -191,6 +202,12 @@ export default {
     onDevice: "Neste dispositivo",
     yours: "Seus cofres",
     sharedWithMe: "Compartilhados comigo",
+    sources: "Fontes",
+    kind: {
+      sharedByMe: "Compartilhado por você",
+      sharedWithMe: "Compartilhado com você",
+      wikipedia: "Da Wikipédia",
+    },
     yourName: "Seu nome para este cofre…",
     newVault: "Novo cofre",
     allVaults: "Todos os cofres",

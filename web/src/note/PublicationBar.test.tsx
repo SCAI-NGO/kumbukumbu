@@ -302,7 +302,7 @@ describe("PublicationBar", () => {
     fakeApi({ "GET /api/session": session(false), [LIST]: listed(), [`GET ${API}`]: () => json(200, current) });
     renderBar();
     const region = await bar();
-    await waitFor(() => expect(within(region).getAllByRole("button").map((b) => b.textContent)).toEqual(["Unpublish"]));
+    await waitFor(() => expect(within(region).getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded")).map((b) => b.textContent)).toEqual(["Unpublish"]));
   });
 
   it("asks before unpublishing", async () => {
@@ -395,7 +395,7 @@ describe("PublicationBar", () => {
     );
     expect(within(region).queryByRole("button", { name: "Update copy" })).not.toBeInTheDocument();
     expect(within(region).queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
-    expect(within(region).getAllByRole("button").map((b) => b.textContent)).toEqual(["Unpublish"]);
+    expect(within(region).getAllByRole("button").filter((b) => !b.hasAttribute("aria-expanded")).map((b) => b.textContent)).toEqual(["Unpublish"]);
     await userEvent.click(within(region).getByRole("button", { name: "Unpublish" }));
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Unpublish" }));
     expect(del).toHaveBeenCalledTimes(1);
@@ -511,5 +511,23 @@ describe("PublicationBar", () => {
     await new Promise((r) => setTimeout(r, 50));
     expect(region).not.toHaveAttribute("data-tone");
     expect(region).not.toHaveTextContent("older");
+  });
+
+  it("folds its buttons away on a phone until asked, its state on one line", async () => {
+    fakeApi({ "GET /api/session": session(), [LIST]: listed(), [`GET ${API}`]: () => json(200, current) });
+    renderBar();
+    const region = await bar();
+    const toggle = await within(region).findByRole("button", { name: "Link and actions" });
+    // The buttons stay in the page (a wide window shows them); a phone hides them while the toggle is closed.
+    const buttons = document.getElementById(toggle.getAttribute("aria-controls")!)!;
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(buttons).toHaveClass("max-sm:hidden");
+    expect(within(buttons).getByRole("button", { name: "Copy link" })).toBeInTheDocument();
+    expect(within(region).getByText("Published, up to date")).toHaveClass("max-sm:truncate");
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(buttons).not.toHaveClass("max-sm:hidden");
+    expect(within(region).getByText("Published, up to date")).not.toHaveClass("max-sm:truncate");
   });
 });
