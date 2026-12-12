@@ -8,10 +8,11 @@ namespace Kumbu.Server.Accounts;
 /// <summary>A user as the admin's list shows them: metadata only, never a vault's name or anything in it.
 /// <c>LastActiveAt</c> is the latest sign-in or visit of a remembered session (<see cref="Sessions.ResolveAsync"/>).
 /// <c>SharedVaults</c>: how many of their vaults have an active member, for the deletion dialog's choice; a number only.
-/// <c>Quota</c>: their storage override as stored (<see cref="UserDocument.Quota"/>).</summary>
+/// <c>Quota</c>: their storage override as stored (<see cref="UserDocument.Quota"/>), <c>Mounts</c> theirs for the mount vaults
+/// (<see cref="UserDocument.Mounts"/>).</summary>
 public sealed record UserSummary(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastActiveAt, int Vaults, long BytesStored, int SharedVaults,
-    long? Quota = null, bool TwoFactor = false);
+    long? Quota = null, bool TwoFactor = false, Dictionary<string, bool>? Mounts = null);
 
 /// <summary>
 /// The admin's tools (accounts design, "Admin"): the user list, deactivating and reactivating, and roles. Every
@@ -35,7 +36,7 @@ public sealed class Admin(
     {
         await AdminRules.RequireAdminAsync(Users, actor, ct);
         var users = await Users.Find(FilterDefinition<UserDocument>.Empty).SortBy(u => u.CreatedAt)
-            .Project(u => new { u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, u.Quota, TwoFactor = u.TwoFactor != null }).ToListAsync(ct);
+            .Project(u => new { u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, u.Quota, u.Mounts, TwoFactor = u.TwoFactor != null }).ToListAsync(ct);
 
         var slotFilter = Builders<SlotDocument>.Filter;
         var owned = await catalog.Slots.Find(slotFilter.Eq(s => s.Kind, SlotDocument.User) & slotFilter.Exists(s => s.Owner)).ToListAsync(ct);
@@ -53,7 +54,7 @@ public sealed class Admin(
             var vaults = vaultsByOwner.GetValueOrDefault(u.Id) ?? [];
             return new UserSummary(
                 u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, vaults.Count, vaults.Sum(v => bytesByVault.GetValueOrDefault(v)),
-                vaults.Count(withMembers.Contains), u.Quota, u.TwoFactor);
+                vaults.Count(withMembers.Contains), u.Quota, u.TwoFactor, u.Mounts);
         })];
     }
 
@@ -188,12 +189,12 @@ public sealed class Admin(
     /// <summary>The checks of <see cref="SetQuotaAsync(User, string, long?, CancellationToken)"/>, before anything is
     /// written: a request that changes the role or the state as well checks the quota first, so that a refusal applies
     /// nothing. Null if there is no such user.</summary>
-    internal async Task<QuotaChange?> PrepareQuotaAsync(User actor, string userId, CancellationToken ct)
+    internal async Task<QuotaChange?> PrepareQuotaAsync(User actor, string userId, CancellationToken ct, string what = "storage")
     {
         var acting = await AdminRules.RequireAdminAsync(Users, actor, ct);
         var target = await Users.Find(u => u.Id == userId).FirstOrDefaultAsync(ct);
         if (target is null) return null;
-        if (target.Role == Roles.PrimaryAdmin && target.Id != acting.Id) throw new NotPermittedException("Only the primary admin sets the primary admin's storage.");
+        if (target.Role == Roles.PrimaryAdmin && target.Id != acting.Id) throw new NotPermittedException($"Only the primary admin sets the primary admin's {what}.");
         return new QuotaChange(acting, target);
     }
 
@@ -209,6 +210,29 @@ public sealed class Admin(
         log.LogInformation(
             "{Admin} set the storage of {Username} to {Quota}", acting.Username, target.Username,
             quota switch { null => "the default", < 0 => "unlimited", _ => $"{quota} bytes" });
+        return true;
+    }
+
+    /// <summary>
+    /// Allows or denies a person a kind of mount vault (the mount vaults design, §9), or with null clears the override so
+    /// that the server's setting applies again; false if there is no such user. Only Wikipedia is a kind so far. The
+    /// checks are the storage override's: nobody acts on the primary admin but the primary admin herself.
+    /// </summary>
+    public async Task<bool> SetMountAsync(User actor, string userId, string kind, bool? allowed, CancellationToken ct) =>
+        await PrepareQuotaAsync(actor, userId, ct, "mounts") is { } change && await SetMountAsync(change, kind, allowed, ct);
+
+    /// <summary>The write of a change <see cref="PrepareQuotaAsync"/> allowed (with "mounts" as what is set); false if the
+    /// user is gone meanwhile.</summary>
+    internal async Task<bool> SetMountAsync(QuotaChange change, string kind, bool? allowed, CancellationToken ct)
+    {
+        if (kind != VaultKinds.Wikipedia) throw new ArgumentException($"'{kind}' is not a kind of vault you can switch.", nameof(kind));
+        var (acting, target) = (change.Acting, change.Target);
+        var field = $"mounts.{kind}";
+        var update = allowed is { } value ? Builders<UserDocument>.Update.Set(field, value) : Builders<UserDocument>.Update.Unset(field);
+        var updated = await Users.UpdateOneAsync(u => u.Id == target.Id && (u.Role != Roles.PrimaryAdmin || u.Id == acting.Id), update, cancellationToken: ct);
+        if (updated.MatchedCount == 0) return false;
+        log.LogInformation(
+            "{Admin} set {Kind} vaults of {Username} to {Allowed}", acting.Username, kind, target.Username, allowed switch { null => "the server's setting", true => "allowed", false => "denied" });
         return true;
     }
 

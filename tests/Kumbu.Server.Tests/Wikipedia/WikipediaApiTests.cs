@@ -1,0 +1,407 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Text.Json.Nodes;
+using Kumbu.Core.Curl;
+using Kumbu.Core.Paths;
+using Kumbu.Server.Accounts;
+using Kumbu.Server.Auth;
+using Kumbu.Server.Curl;
+using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Vaults;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using MongoDB.Driver;
+using static Kumbu.Server.Tests.Wikipedia.FakeWikipediaWorld;
+
+namespace Kumbu.Server.Tests.Wikipedia;
+
+/// <summary>The web app's routes to her Wikipedia articles and languages (the mount vaults design, §7 and §9), against a
+/// fake Wikipedia: sessions only, input bounded at the boundary, and each refusal its own status.</summary>
+[Collection("app")]
+public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
+{
+    private const string Vault = "Wikipedia";
+
+    private WebApplicationFactory<Program>? _api;
+
+    private FakeWikipediaWorld World { get; } = Schiller();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private WebApplicationFactory<Program> Api => _api ??= app.PublicApi.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+        services.AddHttpClient(Kumbu.Server.Wikipedia.WikipediaServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => World)));
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_api is not null) await _api.DisposeAsync();
+    }
+
+    private static FakeWikipediaWorld Schiller()
+    {
+        var world = new FakeWikipediaWorld();
+        world.Add("de", "Friedrich Schiller", "Q22670", Html("Schiller war ein Dichter in [[Weimar]].", ("Geboren", "Marbach")), "deutscher Dichter");
+        world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet in [[Weimar]].", ("Born", "Marbach")), "German poet");
+        world.Add("de", "Weimar", "Q3955", Html("Weimar ist eine Stadt."));
+        world.Add("en", "Mercury", "Q1", "<html><body><p><b>Mercury</b> may refer to:</p><ul>"
+            + "<li><a rel=\"mw:WikiLink\" href=\"./Mercury_(planet)\">Mercury (planet)</a>, the closest planet to the Sun</li></ul></body></html>", disambiguation: true);
+        world.Add("en", "Mercury (planet)", "Q308", Html("A planet."));
+        return world;
+    }
+
+    /// <summary>A user with her languages, and a Wikipedia vault unless <paramref name="vault"/> is false.</summary>
+    private async Task<RestClient> UserAsync(bool vault = true, string[]? languages = null)
+    {
+        var user = (await RestClient.NewAsync(app.PublicApi, "Arbeit")).On(Api);
+        if (vault)
+        {
+            using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = Vault, kind = "wikipedia" });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+
+        using var saved = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = languages ?? ["de", "en"] });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        return user;
+    }
+
+    private static async Task<JsonNode> OkAsync(HttpResponseMessage response)
+    {
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return await RestClient.JsonAsync(response);
+    }
+
+    private static async Task AddSchillerAsync(RestClient user)
+    {
+        using var added = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder = "/Wikipedia" });
+        var outcome = (await OkAsync(added)).AsArray().Single()!;
+        Assert.Equal("/Wikipedia/Friedrich Schiller.md", outcome["path"]!.GetValue<string>());
+    }
+
+    private Task SetOverrideAsync(string userId, bool allowed) =>
+        app.Database.GetCollection<UserDocument>("users").UpdateOneAsync(
+            u => u.Id == userId, Builders<UserDocument>.Update.Set(u => u.Mounts, new Dictionary<string, bool> { ["wikipedia"] = allowed }), cancellationToken: Ct);
+
+    // ----- Search and meanings
+
+    [Fact]
+    public async Task Search_gives_one_row_per_item_with_her_languages()
+    {
+        var user = await UserAsync();
+
+        using var response = await user.GetAsync("/api/wikipedia/search?q=Friedrich%20Schiller");
+
+        var row = (await OkAsync(response)).AsArray().Single(r => r!["item"]!.GetValue<string>() == "Q22670")!;
+        Assert.Equal(["de", "en"], row["languages"]!.AsArray().Select(l => l!["language"]!.GetValue<string>()));
+        Assert.False(row["disambiguation"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task Meanings_lists_what_a_disambiguation_page_leads_to()
+    {
+        var user = await UserAsync();
+
+        using var response = await user.GetAsync("/api/wikipedia/meanings?lang=en&title=Mercury");
+
+        Assert.Equal(["Q308"], (await OkAsync(response)).AsArray().Select(r => r!["item"]!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData("/api/wikipedia/search")]
+    [InlineData("/api/wikipedia/search?q=")]
+    [InlineData("/api/wikipedia/meanings?lang=en")]
+    [InlineData("/api/wikipedia/meanings?lang=..%2F&title=Mercury")]
+    [InlineData("/api/wikipedia/meanings?lang=xx&title=Mercury")]
+    public async Task Search_and_meanings_refuse_input_that_is_missing_or_not_known(string url)
+    {
+        var user = await UserAsync();
+
+        using var response = await user.GetAsync(url);
+
+        // An empty q is no question to ask; it answers nothing rather than refusing.
+        Assert.Equal(url.EndsWith("q=", StringComparison.Ordinal) ? HttpStatusCode.OK : HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Empty(World.Requests);
+    }
+
+    [Fact]
+    public async Task Search_takes_at_most_300_characters()
+    {
+        var user = await UserAsync();
+
+        using var fine = await user.GetAsync($"/api/wikipedia/search?q={new string('a', 300)}");
+        using var long_ = await user.GetAsync($"/api/wikipedia/search?q={new string('a', 301)}");
+
+        Assert.Equal(HttpStatusCode.OK, fine.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, long_.StatusCode);
+    }
+
+    // ----- Add, update, state and text
+
+    [Fact]
+    public async Task Adds_an_article_and_shows_its_state_and_each_stored_language()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+
+        using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
+        var view = await OkAsync(state);
+        Assert.Equal("de", view["shown"]!.GetValue<string>());
+        Assert.Equal(["de", "en"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.Equal("https://de.wikipedia.org/wiki/Friedrich_Schiller", view["url"]!.GetValue<string>());
+
+        using var text = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=en");
+        var markdown = (await OkAsync(text))["markdown"]!.GetValue<string>();
+        Assert.Contains("Schiller was a poet", markdown, StringComparison.Ordinal);
+        Assert.Contains("language: en", markdown, StringComparison.Ordinal);
+        Assert.Contains("Born: Marbach", markdown, StringComparison.Ordinal);
+
+        // Not stored: no text to give; not a language: refused.
+        using var missing = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=fi");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        using var crafted = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=..%2F");
+        Assert.Equal(HttpStatusCode.BadRequest, crafted.StatusCode);
+    }
+
+    [Fact]
+    public async Task Updates_one_article_or_all()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+
+        using var all = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+        Assert.Equal("/Wikipedia/Friedrich Schiller.md", (await OkAsync(all)).AsArray().Single()!["path"]!.GetValue<string>());
+        using var one = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Wikipedia/Friedrich Schiller.md" });
+        Assert.Single((await OkAsync(one)).AsArray());
+
+        using var notAnArticle = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Wikipedia/Nothing.md" });
+        Assert.Equal(HttpStatusCode.NotFound, notAnArticle.StatusCode);
+    }
+
+    [Fact]
+    public async Task State_and_text_of_a_note_that_is_no_article_are_404()
+    {
+        var user = await UserAsync();
+        using var own = await user.SendAsync(HttpMethod.Put, "/api/notes/Wikipedia/Mine.md", new { content = "# Mine\n" });
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+
+        using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FMine.md");
+        using var text = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FMine.md&lang=en");
+
+        Assert.Equal(HttpStatusCode.NotFound, state.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, text.StatusCode);
+    }
+
+    [Fact]
+    public async Task Adding_a_folder_outside_the_vault_is_refused()
+    {
+        var user = await UserAsync();
+
+        using var response = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder = "/Arbeit" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Add_bounds_its_inputs_and_its_folder()
+    {
+        var user = await UserAsync();
+        var fifty = Enumerable.Range(0, 50).Select(i => $"Item {i}").ToArray();
+        var cases = new (object Body, HttpStatusCode Status)[]
+        {
+            (new { inputs = Array.Empty<string>(), folder = "/Wikipedia" }, HttpStatusCode.BadRequest),
+            (new { inputs = fifty.Append("one more").ToArray(), folder = "/Wikipedia" }, HttpStatusCode.BadRequest),
+            (new { inputs = new[] { new string('a', 2001) }, folder = "/Wikipedia" }, HttpStatusCode.BadRequest),
+            (new { inputs = new string?[] { null }, folder = "/Wikipedia" }, HttpStatusCode.BadRequest),
+            (new { inputs = new[] { "Friedrich Schiller" }, folder = "/Wikipedia/" + new string('a', 1100) }, HttpStatusCode.BadRequest),
+            (new { inputs = new[] { "Friedrich Schiller" }, folder = (string?)null }, HttpStatusCode.BadRequest),
+        };
+
+        foreach (var (body, status) in cases)
+        {
+            using var response = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", body);
+            Assert.Equal(status, response.StatusCode);
+        }
+
+        Assert.Empty(World.Requests);
+    }
+
+    [Fact]
+    public async Task Without_a_wikipedia_vault_adding_updating_state_and_text_are_409()
+    {
+        var user = await UserAsync(vault: false);
+
+        using var add = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "x" }, folder = "/Wikipedia" });
+        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+        using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2Fx.md");
+        using var text = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2Fx.md&lang=en");
+
+        Assert.All([add, update, state, text], r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
+        Assert.Contains("no Wikipedia vault", await RestClient.ErrorAsync(add), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_read_only_vault_refuses_add_and_update_with_403()
+    {
+        var user = await UserAsync();
+        using var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Wikipedia", readOnly = true });
+        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+
+        using var add = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder = "/Wikipedia" });
+        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+
+        Assert.All([add, update], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        Assert.Equal("read-only", (await RestClient.JsonAsync(add))["code"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_type_the_admin_took_away_refuses_what_asks_wikipedia_and_leaves_reading()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+        await SetOverrideAsync(user.User.Id, false);
+
+        using var search = await user.GetAsync("/api/wikipedia/search?q=Schiller");
+        using var meanings = await user.GetAsync("/api/wikipedia/meanings?lang=en&title=Mercury");
+        using var add = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Weimar" }, folder = "/Wikipedia" });
+        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+        using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
+        using var text = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=en");
+
+        Assert.All([search, meanings, add, update, state], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        Assert.Equal(HttpStatusCode.OK, text.StatusCode);
+    }
+
+    [Fact]
+    public async Task Wikipedia_asking_us_to_wait_is_429_with_retry_after_and_being_down_is_502()
+    {
+        var user = await UserAsync();
+
+        World.Busy = _ => 20;
+        using var busy = await user.GetAsync("/api/wikipedia/search?q=Schiller");
+        World.Busy = _ => null;
+        World.Down = _ => true;
+        using var down = await user.GetAsync("/api/wikipedia/search?q=Schiller");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, busy.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(20), busy.Headers.RetryAfter?.Delta);
+        Assert.Equal(HttpStatusCode.BadGateway, down.StatusCode);
+    }
+
+    [Fact]
+    public async Task Only_a_session_reaches_these_routes()
+    {
+        var user = await UserAsync();
+        var key = await user.KeyAsync("Claude", KeyRight.Write);
+
+        foreach (var (method, url) in new[]
+        {
+            (HttpMethod.Get, "/api/wikipedia/search?q=Schiller"), (HttpMethod.Get, "/api/wikipedia/meanings?lang=en&title=Mercury"),
+            (HttpMethod.Post, "/api/wikipedia/articles"), (HttpMethod.Post, "/api/wikipedia/update"),
+            (HttpMethod.Get, "/api/wikipedia/state?path=%2FWikipedia%2Fx.md"), (HttpMethod.Get, "/api/wikipedia/text?path=%2FWikipedia%2Fx.md&lang=en"),
+            (HttpMethod.Get, "/api/account/wikipedia"), (HttpMethod.Put, "/api/account/wikipedia"),
+        })
+        {
+            using var response = await user.SendAsync(method, url, method == HttpMethod.Get ? null : new { }, bearer: key);
+            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        }
+
+        Assert.Empty(World.Requests);
+    }
+
+    // ----- Her languages
+
+    [Fact]
+    public async Task Her_languages_are_null_until_chosen_and_come_with_the_known_ones_and_whether_she_may()
+    {
+        var user = (await RestClient.NewAsync(app.PublicApi)).On(Api);
+
+        var view = await OkAsync(await user.GetAsync("/api/account/wikipedia"));
+
+        Assert.Null(view["languages"]);
+        Assert.Contains("de", view["known"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.True(view["allowed"]!.GetValue<bool>());
+
+        await SetOverrideAsync(user.User.Id, false);
+        Assert.False((await OkAsync(await user.GetAsync("/api/account/wikipedia")))["allowed"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[\"de\",\"de\"]")]
+    [InlineData("[\"xx\"]")]
+    [InlineData("[\"..\\/\"]")]
+    [InlineData("[null]")]
+    public async Task Refuses_languages_that_are_none_repeated_or_not_known(string json)
+    {
+        var user = await UserAsync(languages: ["fr"]);
+
+        using var response = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", JsonNode.Parse($"{{\"languages\":{json}}}"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(["fr"], (await OkAsync(await user.GetAsync("/api/account/wikipedia")))["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Refuses_more_than_20_languages()
+    {
+        var user = await UserAsync(languages: ["fr"]);
+        var many = Kumbu.Core.Wikipedia.WikipediaLanguages.All.Take(21).ToArray();
+
+        using var response = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = many });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Saving_her_languages_shows_her_articles_in_the_new_order()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+        using (var before = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md"))
+        {
+            Assert.Contains("Schiller war ein Dichter", (await OkAsync(before))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+        }
+
+        using var saved = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = new[] { "en", "de" } });
+
+        var view = await OkAsync(saved);
+        Assert.Equal(["en", "de"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.Null(view["note"]);
+        using var note = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md");
+        Assert.Contains("Schiller was a poet", (await OkAsync(note))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Her_languages_stand_when_a_read_only_vault_cannot_show_them_anew()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+        using var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Wikipedia", readOnly = true });
+        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+
+        using var saved = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = new[] { "en" } });
+
+        var view = await OkAsync(saved);
+        Assert.Equal(["en"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.Contains("read-only", view["note"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(["en"], (await OkAsync(await user.GetAsync("/api/account/wikipedia")))["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+    }
+
+    // ----- The fetch log
+
+    [Fact]
+    public async Task The_fetch_log_shows_what_agents_fetched_from_wikipedia_while_curl_is_off()
+    {
+        var user = await UserAsync();
+        var caller = RequestCaller.ForSession(user.User, user.UserKey, DateTime.UtcNow, true, Api.Services.GetRequiredService<VaultCatalog>());
+        await Api.Services.GetRequiredService<FetchLog>().RecordAsync(
+            caller, new FetchRequest(new Uri("https://en.wikipedia.org/w/api.php"), null, VaultPath.Root.Child(Vault)),
+            FetchResult.Answer(200, "OK", new byte[10], "application/json", "application/json"), null, TimeSpan.FromMilliseconds(5), Ct);
+
+        using var vaultLog = await user.GetAsync($"/api/vaults/{Vault}/fetches?days=1");
+        using var mine = await user.GetAsync("/api/account/fetches?days=1");
+
+        Assert.Equal("en.wikipedia.org", (await OkAsync(vaultLog))["entries"]!.AsArray().Single()!["host"]!.GetValue<string>());
+        Assert.Single((await OkAsync(mine))["entries"]!.AsArray());
+    }
+}

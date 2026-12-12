@@ -179,6 +179,16 @@ public sealed class WikipediaArticles(
         return state;
     }
 
+    /// <summary>An article's text in one of its stored languages as it is shown, relinked to her notes; never the stored
+    /// body, which carries the infobox's properties apart from the frontmatter that shows them. Nothing is asked of Wikipedia.</summary>
+    public async Task<string> TextAsync(string path, string language, CancellationToken ct)
+    {
+        var vault = await RequireVaultAsync(ct);
+        if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { Type: VaultKinds.Wikipedia } source }) throw NotArticle(path);
+        if (!source.Bodies.ContainsKey(language) || !source.Languages.ContainsKey(language)) throw new WikipediaRefusedException(WikipediaRefusedException.NotArticle, $"{path} has no text in {language}.");
+        return ArticleNote.Compose(source, language, PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+    }
+
     public async Task ReshowAsync(CancellationToken ct)
     {
         if (await VaultAsync(ct) is not { } vault) return;
