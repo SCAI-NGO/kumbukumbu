@@ -164,6 +164,12 @@ export default {
     handoffOpen: "Pasada al agente: en espera",
     handoffDone: "El agente ha terminado con ella",
   },
+  zen: {
+    label: "Modo zen",
+    back: "Atrás",
+    forward: "Adelante",
+    leave: "Salir del modo zen",
+  },
   pane: {
     left: "Panel izquierdo",
     right: "Panel derecho",

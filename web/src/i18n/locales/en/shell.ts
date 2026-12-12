@@ -152,6 +152,12 @@ export default {
     handoffOpen: "Handed to agent: waiting",
     handoffDone: "The agent is done with it",
   },
+  zen: {
+    label: "Zen mode",
+    back: "Back",
+    forward: "Forward",
+    leave: "Leave zen mode",
+  },
   pane: {
     left: "Left pane",
     right: "Right pane",

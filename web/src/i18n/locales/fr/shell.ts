@@ -164,6 +164,12 @@ export default {
     handoffOpen: "Confiée à l’agent : en attente",
     handoffDone: "L’agent en a terminé",
   },
+  zen: {
+    label: "Mode zen",
+    back: "Précédent",
+    forward: "Suivant",
+    leave: "Quitter le mode zen",
+  },
   pane: {
     left: "Volet de gauche",
     right: "Volet de droite",

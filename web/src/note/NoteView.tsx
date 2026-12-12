@@ -176,12 +176,16 @@ export default function NoteView({
   panel = false,
   dim = false,
   clickToWrite = false,
+  zen = false,
   readAloud = null,
 }: {
   path: string;
   panel?: boolean;
   dim?: boolean;
   clickToWrite?: boolean;
+  /** Zen mode (zen mode spec): the note's title and text alone, in a reading column; the lines and bars about it, its
+   * properties, word count and backlinks left out, and no double click to write. */
+  zen?: boolean;
   /** While the note is read aloud (voice spec, decision 8): `onEnd` once that is over. */
   readAloud?: { onEnd(): void } | null;
 }) {
@@ -899,23 +903,26 @@ export default function NoteView({
 
   return (
     <>
-      {boardOfNote && (
+      {boardOfNote && !zen && (
         <nav aria-label={t("note.view.board")} className="flex min-h-11 flex-none items-center border-b border-line bg-surface px-4 text-sm">
           <Link to={boardUrl(boardOfNote)} className="font-medium text-accent-text underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent">
             {t("note.view.openBoard")}
           </Link>
         </nav>
       )}
-      {cameFrom && <BackLink from={cameFrom} />}
-      {note.data && <FlagLine key="flag-line" path={path} version={note.data.version} />}
-      {note.data && <EntryLine key="entry-line" path={path} version={note.data.version} />}
-      {note.data && card && <BoardLine column={card.column} since={card.since} />}
+      {/* Zen mode leaves out the lines and bars about the note (zen mode spec). */}
+      {cameFrom && !zen && <BackLink from={cameFrom} />}
+      {note.data && !zen && <FlagLine key="flag-line" path={path} version={note.data.version} />}
+      {note.data && !zen && <EntryLine key="entry-line" path={path} version={note.data.version} />}
+      {note.data && card && !zen && <BoardLine column={card.column} since={card.since} />}
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
-      {vault && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
-      <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
-        {bannerHasIt && failedText}
-      </AgentBanner>
-      {elsewhere.gone ? (
+      {vault && !zen && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
+      {!zen && (
+        <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
+          {bannerHasIt && failedText}
+        </AgentBanner>
+      )}
+      {zen ? null : elsewhere.gone ? (
         <ElsewhereBar>
           <GoneText movedTo={elsewhere.movedTo} />
         </ElsewhereBar>
@@ -944,8 +951,10 @@ export default function NoteView({
         onScroll={panel ? readAt : undefined}
         onMouseDown={mode === "read" ? pressed : undefined}
         onClick={clickToWrite ? writeHere : undefined}
-        onDoubleClick={mode === "read" ? writeAtDouble : undefined}
-        className={`min-h-0 flex-1 overflow-y-auto px-[1.375rem] pt-[1.375rem] pb-7 ${dropping ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : ""}`}>
+        onDoubleClick={mode === "read" && !zen ? writeAtDouble : undefined}
+        tabIndex={zen ? -1 : undefined}
+        // In zen mode, a reading column of 42 rem in the middle: padding, so the whole width still scrolls it.
+        className={`min-h-0 flex-1 overflow-y-auto pt-[1.375rem] pb-7 ${zen ? "px-[max(1.375rem,calc((100%-42rem)/2))] outline-none sm:pt-24" : "px-[1.375rem]"} ${dropping ? "outline-2 -outline-offset-4 outline-dashed outline-accent" : ""}`}>
         {/* A note with its own H1 would show two titles; the page keeps exactly one. */}
         {/* Nor one made from the path of a missing note whose vault the list doesn't name (a hidden one's bookmark). */}
         {!(note.data && startsWithH1(parts.body)) && !(unnamed && isNotFound(note.error)) && <h1 ref={fileTitle} tabIndex={-1} className={`text-[calc(var(--reader-size)*1.75)] leading-tight font-bold focus:outline-none ${dim ? "text-dim" : "text-text"}`}>{titleOf(path)}</h1>}
@@ -968,7 +977,7 @@ export default function NoteView({
         {note.data && (
           <article ref={article} onClick={formulaClick} className="mt-4">
             {/* Not in a Word document: only its title is (ADR 0142). */}
-            {parts.frontmatter !== null && (
+            {parts.frontmatter !== null && !zen && (
               <div data-word-skip>
               <Properties
                 yaml={parts.frontmatter}
@@ -1029,10 +1038,10 @@ export default function NoteView({
               </ReadActionsContext.Provider>
             </NoteQuery>
             </RenderBoundary>
-            <WordCountLine body={parts.body} frontmatter={parts.frontmatter} />
+            {!zen && <WordCountLine body={parts.body} frontmatter={parts.frontmatter} />}
           </article>
         )}
-        {note.data && !panel && (
+        {note.data && !panel && !zen && (
           <div className="print:hidden">
             <BacklinksList path={path} />
           </div>
@@ -1050,9 +1059,9 @@ export default function NoteView({
           ]}
         />
       )}
-      {noteTool === "outline" && note.data && !panel && <OutlineSheet headings={headings} onJump={jump} onClose={() => useEditor.getState().setNoteTool(null)} />}
+      {noteTool === "outline" && note.data && (!panel || zen) && <OutlineSheet headings={headings} onJump={jump} onClose={() => useEditor.getState().setNoteTool(null)} />}
       {noteTool === "addProperty" && note.data && mayWrite && !preview && <AddPropertyDialog name={addingName} onAdd={addProp} onClose={() => (setAddingName(""), useEditor.getState().setNoteTool(null))} />}
-      {mode === "read" && note.data && writeOn && !preview && <CommentButton article={article} onComment={(target) => setCommenting({ ...target, content })} />}
+      {mode === "read" && note.data && writeOn && !preview && !zen && <CommentButton article={article} onComment={(target) => setCommenting({ ...target, content })} />}
       {commenting && <CommentDialog vault={vaultOf(path)} excerpt={commentTitle(commenting.excerpt)} onComment={addComment} onClose={() => setCommenting(null)} />}
       {editingQuery && <QueryEditorDialog path={path} content={editingQuery.content} block={editingQuery.index} onSave={saveQuery} onClose={() => setEditingQuery(null)} />}
     </>

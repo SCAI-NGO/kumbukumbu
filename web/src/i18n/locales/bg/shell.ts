@@ -155,6 +155,12 @@ export default {
     handoffOpen: "Предадена на агента: чака",
     handoffDone: "Агентът приключи с нея",
   },
+  zen: {
+    label: "Дзен режим",
+    back: "Назад",
+    forward: "Напред",
+    leave: "Изход от дзен режима",
+  },
   pane: {
     left: "Ляв панел",
     right: "Десен панел",
