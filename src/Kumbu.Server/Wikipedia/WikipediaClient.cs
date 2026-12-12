@@ -96,7 +96,8 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
             using var json = await GetJsonAsync(uri, ct);
             Read(() =>
             {
-                var query = json.RootElement.TryGetProperty("query", out var q) ? q : default;
+                // An error answer is HTTP 200 with {"error":…} and no query: that is unavailable, not "every title is missing".
+                var query = json.RootElement.GetProperty("query");
                 var steps = Moves(query, "normalized").Concat(Moves(query, "redirects")).ToList();
                 var pages = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
                 if (query.ValueKind == JsonValueKind.Object && query.TryGetProperty("pages", out var list))
@@ -105,7 +106,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
                 foreach (var requested in batch)
                 {
                     var title = Follow(requested, steps);
-                    found[requested] = pages.TryGetValue(title, out var page) && !Flag(page, "missing") && !Flag(page, "invalid")
+                    found[requested] = pages.TryGetValue(title, out var page) && IsArticle(page)
                         ? new WikiPage(language, requested, title, PageProp(page, "wikibase_item"), HasPageProp(page, "disambiguation"), false)
                         : new WikiPage(language, requested, requested, null, false, true);
                 }
@@ -124,7 +125,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         foreach (var item in items)
             if (!ItemPattern().IsMatch(item)) throw new ArgumentException("Not a Wikidata item id.", nameof(items));
 
-        var sites = languages.ToDictionary(SiteId, l => l, StringComparer.Ordinal);
+        var sites = languages.Distinct(StringComparer.Ordinal).ToDictionary(SiteId, l => l, StringComparer.Ordinal);
         var result = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
         foreach (var batch in items.Distinct(StringComparer.Ordinal).Chunk(BatchSize))
         {
@@ -177,7 +178,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
                 var pages = new Dictionary<string, (long, DateTime)>(StringComparer.Ordinal);
                 foreach (var page in query.GetProperty("pages").EnumerateArray())
                 {
-                    if (Flag(page, "missing") || Flag(page, "invalid") || !page.TryGetProperty("revisions", out var revs) || revs.GetArrayLength() == 0) continue;
+                    if (!IsArticle(page) || !page.TryGetProperty("revisions", out var revs) || revs.GetArrayLength() == 0) continue;
                     var rev = revs[0];
                     pages[page.GetProperty("title").GetString()!] = (rev.GetProperty("revid").GetInt64(),
                         DateTime.Parse(rev.GetProperty("timestamp").GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal));
@@ -215,6 +216,10 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         foreach (var step in steps) if (step.Key == title) title = step.Value;
         return title;
     }
+
+    /// <summary>Only an existing page of the main namespace is an article: no User:, Talk: or Special: page.</summary>
+    private static bool IsArticle(JsonElement page) =>
+        !Flag(page, "missing") && !Flag(page, "invalid") && page.TryGetProperty("ns", out var ns) && ns.ValueKind == JsonValueKind.Number && ns.GetInt32() == 0;
 
     private static bool Flag(JsonElement page, string name) => page.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
@@ -265,8 +270,8 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         await _slots.WaitAsync(ct);
         try
         {
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeout.CancelAfter(RequestTimeout);
+            using var timer = new CancellationTokenSource(RequestTimeout, time);
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, uri);

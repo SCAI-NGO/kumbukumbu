@@ -48,10 +48,12 @@ public sealed class WikipediaClientTests
             {"ns":0,"title":"No such page","missing":true}]}}
         """;
 
-    private static (WikipediaClient Client, FakeWikipedia Fake) Make(KumbuOptions? options = null, FakeWikipedia? fake = null)
+    private static (WikipediaClient Client, FakeWikipedia Fake) Make(KumbuOptions? options = null, FakeWikipedia? fake = null) =>
+        Make(new FakeTimeProvider(DateTimeOffset.Parse("2037-03-01T12:00:00Z")), options, fake);
+
+    private static (WikipediaClient Client, FakeWikipedia Fake) Make(FakeTimeProvider time, KumbuOptions? options = null, FakeWikipedia? fake = null)
     {
         fake ??= new FakeWikipedia();
-        var time = new FakeTimeProvider(DateTimeOffset.Parse("2037-03-01T12:00:00Z"));
         return (new WikipediaClient(new StubFactory(fake), Options.Create(options ?? new KumbuOptions()), time, NullLogger<WikipediaClient>.Instance), fake);
     }
 
@@ -234,9 +236,10 @@ public sealed class WikipediaClientTests
     public async Task A_redirect_is_not_followed_and_is_unavailable()
     {
         var (client, fake) = Make();
-        fake.Answer = _ => Status(HttpStatusCode.Found, location: "https://evil.example/");
+        fake.Answer = uri => IsHtml(uri) ? Status(HttpStatusCode.Found, location: "https://evil.example/") : Json(RevisionsBody);
         await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.ArticleAsync("en", "Sun", Ct));
-        Assert.Single(fake.Requests);
+        Assert.Equal(2, fake.Requests.Count);
+        Assert.Contains(fake.Requests, r => IsHtml(r.Uri));
     }
 
     [Theory, InlineData(HttpStatusCode.NotFound), InlineData(HttpStatusCode.InternalServerError)]
@@ -267,8 +270,64 @@ public sealed class WikipediaClientTests
     public async Task An_html_answer_over_eight_megabytes_is_unavailable()
     {
         var (client, fake) = Make();
-        fake.Answer = _ => Text(new string('a', 8 * 1024 * 1024 + 1), "text/html");
+        fake.Answer = uri => IsHtml(uri) ? Text(new string('a', 8 * 1024 * 1024 + 1), "text/html") : Json(RevisionsBody);
         await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.ArticleAsync("en", "Sun", Ct));
+        Assert.Contains(fake.Requests, r => IsHtml(r.Uri));
+    }
+
+    [Fact]
+    public async Task An_html_answer_of_just_under_eight_megabytes_is_read()
+    {
+        var (client, fake) = Make();
+        fake.Answer = uri => IsHtml(uri) ? Text(new string('a', 8 * 1024 * 1024), "text/html") : Json(RevisionsBody);
+        Assert.Equal(8 * 1024 * 1024, (await client.ArticleAsync("en", "Sun", Ct)).Html.Length);
+    }
+
+    private static bool IsHtml(Uri uri) => uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal);
+
+    [Fact]
+    public async Task An_api_error_answer_is_unavailable_not_a_missing_page()
+    {
+        const string error = """{"error":{"code":"x","info":"y"}}""";
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(error);
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.PagesAsync("en", ["Sun"], Ct));
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.RevisionsAsync("en", ["Sun"], Ct));
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.SitelinksAsync(["Q525"], ["en"], Ct));
+    }
+
+    [Fact]
+    public async Task Only_pages_of_the_main_namespace_are_articles()
+    {
+        var (client, fake) = Make();
+        fake.Answer = uri => uri.Query.Contains("prop=pageprops", StringComparison.Ordinal)
+            ? Json("""{"batchcomplete":true,"query":{"pages":[{"pageid":5,"ns":2,"title":"User:Bob","pageprops":{"wikibase_item":"Q5"}},{"pageid":6,"ns":-1,"title":"Special:Random"}]}}""")
+            : Json("""{"batchcomplete":true,"query":{"pages":[{"pageid":5,"ns":2,"title":"User:Bob","revisions":[{"revid":7,"parentid":6,"timestamp":"2026-01-02T03:04:05Z"}]}]}}""");
+        var pages = await client.PagesAsync("en", ["User:Bob", "Special:Random"], Ct);
+        Assert.All(pages, p => Assert.True(p.Missing));
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.ArticleAsync("en", "User:Bob", Ct));
+        Assert.DoesNotContain(fake.Requests, r => IsHtml(r.Uri));
+    }
+
+    [Fact]
+    public async Task Duplicate_languages_are_asked_once()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(SitelinksBody);
+        await client.SitelinksAsync(["Q525"], ["de", "de", "en"], Ct);
+        Assert.EndsWith("sitefilter=dewiki%7Cenwiki", fake.Requests.Single().Uri.Query);
+    }
+
+    [Fact]
+    public async Task A_request_that_takes_longer_than_ten_seconds_is_unavailable()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.Parse("2037-03-01T12:00:00Z"));
+        var (client, fake) = Make(time);
+        fake.Gate = new TaskCompletionSource();
+        var search = client.SearchAsync("en", "x", Ct);
+        await fake.FirstInFlight.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        time.Advance(WikipediaClient.RequestTimeout + TimeSpan.FromSeconds(1));
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => search);
     }
 
     [Fact]
@@ -354,6 +413,7 @@ public sealed class WikipediaClientTests
         /// <summary>When set, a request answers only once it completes.</summary>
         public TaskCompletionSource? Gate { get; set; }
 
+        public TaskCompletionSource FirstInFlight { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource TwoInFlight { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int MaxInFlight => Volatile.Read(ref _max);
 
@@ -366,6 +426,7 @@ public sealed class WikipediaClientTests
             var now = Interlocked.Increment(ref _inFlight);
             int seen;
             while ((seen = Volatile.Read(ref _max)) < now && Interlocked.CompareExchange(ref _max, now, seen) != seen) { }
+            if (now == 1) FirstInFlight.TrySetResult();
             if (now == 2) TwoInFlight.TrySetResult();
             try { await gate.Task.WaitAsync(ct); }
             finally { Interlocked.Decrement(ref _inFlight); }
