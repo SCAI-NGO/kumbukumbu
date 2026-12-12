@@ -18383,6 +18383,9 @@ export interface components {
             newer: string[];
             gained: string[];
             url: string;
+            stored: {
+                [key: string]: components["schemas"]["StoredLanguage"];
+            };
         };
         ArticleTextView: {
             markdown: string;
@@ -19221,6 +19224,8 @@ export interface components {
             notForAiMine: boolean;
             /** @default false */
             notForAiOwner: boolean;
+            /** @default false */
+            source: boolean;
         };
         OpenNoteRequest: {
             vault?: null | string;
@@ -19715,6 +19720,12 @@ export interface components {
             readOnly?: null | boolean;
             notForAi?: null | boolean;
         };
+        StoredLanguage: {
+            title: string;
+            /** Format: date-time */
+            at: string;
+            url: string;
+        };
         SharedSkillView: {
             id: string;
             path: string;
@@ -19948,6 +19959,8 @@ export interface components {
             readOnlyOwner?: null | boolean;
             notForAiMine?: null | boolean;
             notForAiOwner?: null | boolean;
+            /** @default false */
+            source: boolean;
         };
         TreeView: {
             root: components["schemas"]["TreeFolder"];

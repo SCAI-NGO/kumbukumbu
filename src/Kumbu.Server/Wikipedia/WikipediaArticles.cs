@@ -25,8 +25,13 @@ public sealed record SearchRow(string? Item, IReadOnlyList<RowLanguage> Language
 public sealed record AddOutcome(string Input, string? Path, string? Refusal);
 
 /// <summary>An article as Wikipedia has it now (mount vaults design §6): its languages in her order, those of them with a
-/// newer revision there, those of her languages the item gained since, and the shown language's address.</summary>
-public sealed record ArticleState(string Shown, IReadOnlyList<string> Languages, IReadOnlyList<string> Newer, IReadOnlyList<string> Gained, string Url);
+/// newer revision there, those of her languages the item gained since, and the shown language's address. <c>stored</c>:
+/// each stored language's title, the time of its revision kept and its address, for the article's bar (§7.3).</summary>
+public sealed record ArticleState(
+    string Shown, IReadOnlyList<string> Languages, IReadOnlyList<string> Newer, IReadOnlyList<string> Gained, string Url, IReadOnlyDictionary<string, StoredLanguage> Stored);
+
+/// <summary>One stored language of an article: its title there, when the revision kept was made, and its address.</summary>
+public sealed record StoredLanguage(string Title, DateTime At, string Url);
 
 /// <summary>Why nothing was asked or written; <see cref="Code"/> tells which: an app that may not fetch (with Fetcher's
 /// sentence, which links to the switch), no Wikipedia vault, a folder or note outside it, or no article there.</summary>
@@ -162,7 +167,7 @@ public sealed class WikipediaArticles(
         if (!ask)
         {
             return new ArticleState(
-                source.Shown, InHerOrder(source.Languages.Keys, await LanguagesAsync(ct)), [], [], ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title));
+                source.Shown, InHerOrder(source.Languages.Keys, await LanguagesAsync(ct)), [], [], ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title), Stored(source));
         }
 
         // By its text's version too: an update, a relink or a reshow asks afresh.
@@ -184,10 +189,13 @@ public sealed class WikipediaArticles(
             : [];
         var state = new ArticleState(
             source.Shown, InHerOrder(source.Languages.Keys, langs), InHerOrder(newer, langs), InHerOrder(gained, langs),
-            ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title));
+            ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title), Stored(source));
         cache.Set(key, (state, now), CheckFor);
         return state;
     }
+
+    private static Dictionary<string, StoredLanguage> Stored(NoteSource source) =>
+        source.Languages.ToDictionary(l => l.Key, l => new StoredLanguage(l.Value.Title, l.Value.At, ArticleConverter.ArticleUrl(l.Key, l.Value.Title)), StringComparer.Ordinal);
 
     /// <summary>An article's text in one of its stored languages as it is shown, relinked to her notes; never the stored
     /// body, which carries the infobox's properties apart from the frontmatter that shows them. Nothing is asked of Wikipedia.</summary>

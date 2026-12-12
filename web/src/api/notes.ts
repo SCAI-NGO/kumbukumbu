@@ -23,8 +23,9 @@ import { mediaTypeOf } from "eidolon-core/links/formats";
 
 type Gen = components["schemas"];
 // The tree's flag and folder times, by hand until the generated schema has them.
-/** A note or attachment of the tree; a note carries its flag. */
-export type TreeNote = Gen["TreeNote"] & { flag?: FlagName | null; createdAt?: string | null };
+/** A note or attachment of the tree; a note carries its flag. `source`: an article its source wrote (ADR 0176); the
+ * offline copy's tree doesn't know it. */
+export type TreeNote = Omit<Gen["TreeNote"], "source"> & { flag?: FlagName | null; createdAt?: string | null; source?: boolean };
 /** A folder of the tree; `writtenAt` is the newest write anywhere below it, `createdAt` the oldest creation. */
 export type TreeFolder = Omit<Gen["TreeFolder"], "folders" | "notes"> & { writtenAt?: string | null; createdAt?: string | null; folders: TreeFolder[]; notes: TreeNote[] };
 export type TreeView = Omit<Gen["TreeView"], "root"> & { root: TreeFolder };
@@ -147,6 +148,16 @@ export function useFileMarks(path: string | null): FileMarks & { sentence: strin
   const vault = path ? vaults.data?.find((v) => v.name === vaultOf(path)) : undefined;
   const marks = marksOf(vault, read ?? inTree);
   return { ...marks, sentence: path && isMarked(marks) ? markSentence(marks, vaultOf(path)) : null, notForAi: notForAiOf(read ?? inTree) };
+}
+
+/**
+ * Whether the note is an article its source wrote (mount vaults design §3.3): not edited here, and marked. From what
+ * the note's read and the tree hold already, asking nothing more, as `useFileMarks`.
+ */
+export function useIsArticle(path: string | null): boolean {
+  const inTree = useQuery({ ...treeQuery(path ? vaultOf(path) : null), enabled: false, select: (tree: TreeView) => (path ? entryOf(tree, path)?.source : undefined) }).data;
+  const read = useQuery({ queryKey: ["note", path], queryFn: () => readNote(path!), enabled: false, select: (note: NoteView) => note.source }).data;
+  return !!(read || inTree);
 }
 
 type MarkFields = { readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null };

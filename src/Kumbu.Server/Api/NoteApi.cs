@@ -153,7 +153,8 @@ public sealed record TreeFolder(
 /// <c>flag</c> (<c>red</c>, <c>done</c>, …) when it carries one, in the frontmatter or the text. A checkpoint's tree has a
 /// note's entry without <c>writtenAt</c> and <c>flag</c>. <c>readOnlyMine</c> and <c>readOnlyOwner</c>: the file's own
 /// read-only marks (ADR 0147), the caller's and, for a member, its owner's; <c>notForAiMine</c> and <c>notForAiOwner</c> its
-/// Not for AI marks alike (ADR 0148); absent when not set, and in a checkpoint's tree.</summary>
+/// Not for AI marks alike (ADR 0148); absent when not set, and in a checkpoint's tree. <c>source</c>: a note its source
+/// wrote, a mount vault's article (ADR 0176), which the web app marks and doesn't offer to edit; false in a checkpoint's tree.</summary>
 public sealed record TreeNote(
     string Name,
     string Path,
@@ -167,7 +168,8 @@ public sealed record TreeNote(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnlyMine = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnlyOwner = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiMine = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiOwner = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiOwner = null,
+    bool Source = false)
 {
     /// <summary>The entry with the file's own read-only (ADR 0147) and Not for AI (ADR 0148) marks as the caller sees
     /// them, each only when set.</summary>
@@ -187,12 +189,14 @@ public sealed record TreeNote(
 /// <c>notForAiMine</c> and <c>notForAiOwner</c>: its Not for AI marks alike (ADR 0148).</summary>
 public sealed record NoteView(
     string Path, string Content, string Version, string LastWriter, DateTime LastWriteAt, bool Current, string? LastWriterKind = null,
-    bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAiMine = false, bool NotForAiOwner = false)
+    bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAiMine = false, bool NotForAiOwner = false, bool Source = false)
 {
     public static async Task<NoteView> FromAsync(StoredNote note, IWriterLabels labels, CancellationToken ct)
     {
         var (writer, kind) = await labels.RenderAsync(note.Path.Segments[0], note.LastWriter, note.Ref, ct);
-        return new(note.Path.Value, note.Content, note.Version, writer, note.LastWriteAt, Current: true, kind, note.ReadOnly.Mine, note.ReadOnly.Owner, note.NotForAi.Mine, note.NotForAi.Owner);
+        return new(
+            note.Path.Value, note.Content, note.Version, writer, note.LastWriteAt, Current: true, kind, note.ReadOnly.Mine, note.ReadOnly.Owner, note.NotForAi.Mine, note.NotForAi.Owner,
+            note.Source is not null);
     }
 }
 
@@ -678,10 +682,12 @@ public static class NoteApi
         foreach (var (path, at) in stored.Select(n => (n.Path, NoteCreation.Of(n).At)).Concat(attachments.Select(a => (a.Path, CreatedAt(a)))))
             created.TryAdd(path, at);
         var marks = stored.Where(n => n.ReadOnly.Mine || n.ReadOnly.Owner || n.NotForAi.Mine || n.NotForAi.Owner).ToDictionary(n => n.Path, n => (n.ReadOnly, n.NotForAi));
+        // Read with the note already: an article's source costs the tree nothing more.
+        var sourced = stored.Where(n => n.Source is not null).Select(n => n.Path).ToHashSet();
         var tree = TreeOf(
             root, notes.Where(n => !ArchiveFolder.Contains(n.Path)), attachments.Where(a => !ArchiveFolder.Contains(a.Path)),
             p => written.TryGetValue(p, out var at) ? at : null, p => created.TryGetValue(p, out var at) ? at : null,
-            p => marks.GetValueOrDefault(p));
+            p => marks.GetValueOrDefault(p), sourced.Contains);
         return TypedResults.Ok(new TreeView(tree, await store.CountDamagedAsync(root, ct), summary));
     }
 
@@ -750,12 +756,14 @@ public static class NoteApi
             .Concat(attachments.Select(a => (a.Path, TreeFile(a)))), null, null);
 
     /// <summary>The live tree: each note with its flag and <paramref name="writtenAt"/>'s time, each folder as new as the newest
-    /// file below it; each file with <paramref name="createdAt"/>'s time, each folder as old as the oldest file below it.</summary>
+    /// file below it; each file with <paramref name="createdAt"/>'s time, each folder as old as the oldest file below it; each
+    /// note its <paramref name="sourced"/> source wrote marked so.</summary>
     internal static TreeFolder TreeOf(
         VaultPath dir, IEnumerable<Note> notes, IEnumerable<StoredAttachment> attachments, Func<VaultPath, DateTime?> writtenAt, Func<VaultPath, DateTime?> createdAt,
-        Func<VaultPath, (ReadOnlySeen ReadOnly, ReadOnlySeen NotForAi)> marks) =>
+        Func<VaultPath, (ReadOnlySeen ReadOnly, ReadOnlySeen NotForAi)> marks, Func<VaultPath, bool> sourced) =>
         TreeOf(dir, notes.Select(n => (n.Path, new TreeNote(
-                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path)).Marked(marks(n.Path).ReadOnly, marks(n.Path).NotForAi)))
+                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path),
+                Source: sourced(n.Path)).Marked(marks(n.Path).ReadOnly, marks(n.Path).NotForAi)))
             .Concat(attachments.Select(a => (a.Path, TreeFile(a).Marked(a.ReadOnly, a.NotForAi) with { CreatedAt = createdAt(a.Path) }))), writtenAt, createdAt);
 
     /// <summary>When an attachment came into being: its oldest version kept (the history keeps the last ones only).</summary>
@@ -813,7 +821,7 @@ public static class NoteApi
         }
 
         var (writer, kind) = await labels.RenderAsync(notePath.Segments[0], found.Writer, found.Ref, ct);
-        return TypedResults.Ok(new NoteView(notePath.Value, found.Content, found.Version, writer, found.WrittenAt, found.Current, kind, note?.ReadOnly.Mine ?? false, note?.ReadOnly.Owner ?? false, note?.NotForAi.Mine ?? false, note?.NotForAi.Owner ?? false));
+        return TypedResults.Ok(new NoteView(notePath.Value, found.Content, found.Version, writer, found.WrittenAt, found.Current, kind, note?.ReadOnly.Mine ?? false, note?.ReadOnly.Owner ?? false, note?.NotForAi.Mine ?? false, note?.NotForAi.Owner ?? false, note?.Source is not null));
     }
 
     private static async Task<Results<Created<NoteView>, Ok<NoteView>, Conflict<ConflictView>>> WriteAsync(

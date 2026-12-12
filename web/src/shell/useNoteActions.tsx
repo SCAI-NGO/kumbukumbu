@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { atLeast, mayChange, roleOf, useDuplicateNote, notForAiSentence, useFileMarks, useLevel, useNoteText, useSetNotForAi, useSetReadOnly, useTree, useVaults } from "../api/notes";
+import { atLeast, mayChange, roleOf, useDuplicateNote, notForAiSentence, useFileMarks, useIsArticle, useLevel, useNoteText, useSetNotForAi, useSetReadOnly, useTree, useVaults } from "../api/notes";
 import { blameUrl, inVault, publishableAsNote, titleOf, vaultOf } from "../api/paths";
 import { useOpenNote } from "./openInPane";
 import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
@@ -141,6 +141,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   const noteChanges = !!path && mayChange(noteLevel, path);
   // A read-only mark on the note (ADR 0147): what would change it stays in the menu, disabled, with whose mark it is.
   const marks = useFileMarks(path);
+  // An article's text is its source's (mount vaults design §3.3): renamed, moved and trashed, but nothing written into it.
+  const article = useIsArticle(path);
   const guarded = (items: MenuItem[]) => (marks.sentence ? items.map((item) => ({ ...item, disabled: true, title: marks.sentence! })) : items);
   const setReadOnly = useSetReadOnly();
   // Her own mark, a switch; the owner's or the vault's shows on and locked, as she can't clear it here.
@@ -281,7 +283,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               // Offline, the copy can make, change and trash notes, nothing else (offline mode design §3, §4.9).
               ...(renaming || inVault(path).startsWith("_archive/") ? [] : [entry("note.duplicate", () => void duplicate(path), { needsConnection: true })]),
               ...(renaming ? [] : guarded([entry("file.rename", () => shell.onMove({ kind: "note", path }), { in: "note", needsConnection: true })])),
-              ...(preview || marks.sentence
+              ...(preview || marks.sentence || article
                 ? []
                 : [
                     ...(flaggable(path) ? [flagItem(flag, (chosen) => shell.onFlag(path, chosen), () => shell.onFlag(path))] : []),
@@ -289,7 +291,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
                     // The hand-off is written by the server, as the calendar's keys are.
                     ...(handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
                   ]),
-              ...(boxless && mode === "read" && !preview && !marks.sentence ? [entry("note.add-property", () => useEditor.getState().setNoteTool("addProperty"))] : []),
+              ...(boxless && mode === "read" && !preview && !marks.sentence && !article ? [entry("note.add-property", () => useEditor.getState().setNoteTool("addProperty"))] : []),
             ])
           : []),
         ...publishingActions,

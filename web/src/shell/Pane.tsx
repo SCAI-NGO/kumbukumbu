@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { mayChange, refusalSentence, useFileMarks, useLevel, useNoteText, useVaults } from "../api/notes";
+import { mayChange, refusalSentence, useFileMarks, useIsArticle, useLevel, useNoteText, useVaults } from "../api/notes";
 import { handoffable, handoffState, openHandoff } from "../handoff/store";
 import { titleOf, vaultOf, type NoteAt } from "../api/paths";
 import { NO_SUCH_NOTE } from "../discreet/errorText";
@@ -26,18 +26,21 @@ import { useVoiceReady } from "../voice/api";
  * the list read again is in), unless the list isn't in offline (a reload) and the copy keeps the vault. `changes`:
  * Rename and Delete are offered. `needsConnection`: offline, in a vault this device doesn't keep; Write and the writing
  * actions are dimmed, and Write mode isn't ended (what is written stays). A read-only mark on the note (ADR 0147) holds
- * it as `held` does, with whose mark it is, until the mark is cleared.
+ * it as `held` does, with whose mark it is, until the mark is cleared. An article its source wrote (mount vaults design
+ * §3.3) is held too (`article`), its text the source's alone; she still renames, moves and deletes it.
  */
 export function useNoteAccess(path: string | null) {
+  const { t } = useTranslation();
   const vaults = useVaults();
   const level = useLevel(path && vaultOf(path));
   const refused = useEditor((s) => s.refused);
   const marked = useFileMarks(path).sentence;
+  const article = useIsArticle(path);
   const refusal = path && refused && refused.path === path && vaults.dataUpdatedAt <= refused.at ? refusalSentence(refused.code, vaultOf(path), titleOf(path)) : null;
-  const held = marked ?? refusal;
+  const held = marked ?? (article ? t("wikipedia.article.notEdited") : null) ?? refusal;
   const kept = useKeptWritable(path && vaultOf(path));
   const listed = !!path && (vaults.data ? vaults.data.some((v) => v.name === vaultOf(path)) : kept !== null);
-  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path) };
+  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path), article };
 }
 
 /** A link's note and where in it, as the links of `MarkdownView` carry them (`data-note-path`, `data-note-at`). */
@@ -91,7 +94,8 @@ export default function Pane({
   const hiding = useDiscreet((s) => s.hiding);
   const focused = useEditor((s) => s.focused === side);
   const preview = useEditor((s) => previewSide(s) === side);
-  const { readOnly, changes, needsConnection } = useNoteAccess(path);
+  // An article's text is the source's: no hand-off is written into it.
+  const { readOnly, changes, needsConnection, article } = useNoteAccess(path);
   const offline = useOffline();
   const renaming = useEditor((s) => s.renaming.includes(path));
   const openNote = useOpenNote();
@@ -175,7 +179,7 @@ export default function Pane({
           runStale={python.stale > 0 ? { going: python.going, run: () => void runOutOfDate(path) } : null}
           readAloud={readAloud}
           zen={writing ? null : enterZen}
-          handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
+          handoff={changes && !preview && !article && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
           variables={python.blocks > 0 ? { open: variables, toggle: () => toggleVariables(path) } : null}
         />
       )}

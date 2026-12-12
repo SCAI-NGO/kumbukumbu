@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useContext, useMemo, useState } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { HttpError } from "../api/client";
+import { errorText } from "../api/error-text";
+import { formatLocale } from "../i18n/i18n";
+import { barButtonClass } from "../note/ChangedElsewhere";
+import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
+import { PaneSide, useOpenNote } from "../shell/openInPane";
+import VaultKindMark from "../vaults/VaultKindMark";
+import { useUpdateArticle, useWriteAbout, type ArticleState } from "./api";
+import { languageNamer } from "./LanguagePicker";
+
+/** Wikipedia away or failing (502) says so in the server's own sentence; everything else as the app says it. */
+const sentence = (error: unknown) => (error instanceof HttpError && error.status === 502 && error.message ? error.message : errorText(error));
+
+const asOf = (at: string) => new Intl.DateTimeFormat(formatLocale(), { day: "numeric", month: "short", year: "numeric" }).format(new Date(at));
+
+const linkClass = "underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-accent";
+
+/**
+ * Above an article, in place of the edit tools (mount vaults design §7.3): its source, the language shown with the
+ * switch to her other languages it has (`language`, for this view only), the date of its revision and the licence;
+ * which languages are newer on Wikipedia or new there, with Update; Write about this and Open on Wikipedia. `state`
+ * is asked once as the article opens; offline the bar shows what it knows, and what needs Wikipedia or a write says it
+ * needs a connection. `hint`: she typed into the article, which isn't edited here.
+ */
+export default function ArticleBar({
+  path,
+  state,
+  language,
+  onLanguage,
+  hint,
+}: {
+  path: string;
+  state: ArticleState | undefined;
+  /** The language shown here, the stored one (`state.shown`) unless another was chosen. */
+  language: string | null;
+  onLanguage(language: string | null): void;
+  hint: boolean;
+}) {
+  const { t } = useTranslation();
+  const offline = useOffline();
+  const name = useMemo(languageNamer, []);
+  const update = useUpdateArticle(path);
+  const writeAbout = useWriteAbout();
+  const openNote = useOpenNote();
+  const side = useContext(PaneSide) ?? "left";
+  const [said, setSaid] = useState<string | null>(null);
+
+  const shown = language ?? state?.shown;
+  const stored = shown ? state?.stored[shown] : undefined;
+  const url = stored?.url ?? state?.url;
+  const fresh = [
+    ...(state?.newer.length ? [t("wikipedia.article.newer", { names: state.newer.map(name).join(", ") })] : []),
+    ...(state?.gained.length ? [t("wikipedia.article.gained", { names: state.gained.map(name).join(", ") })] : []),
+  ];
+
+  const runUpdate = () => {
+    setSaid(null);
+    update.mutate(undefined, {
+      onSuccess: (outcomes) => setSaid(outcomes[0]?.refusal ?? t("wikipedia.article.updated")),
+      onError: (error) => setSaid(sentence(error)),
+    });
+  };
+  const write = () => {
+    setSaid(null);
+    writeAbout.mutate(path, {
+      onSuccess: (created) => openNote(created, { side, mode: "write" }),
+      onError: (error) => setSaid(errorText(error)),
+    });
+  };
+  const writeButton = (
+    <button type="button" onClick={write} disabled={offline || writeAbout.isPending} title={offline ? NEEDS_CONNECTION : undefined} className={`${barButtonClass} disabled:opacity-40`}>
+      {t("wikipedia.article.writeAbout")}
+    </button>
+  );
+
+  return (
+    <section aria-label={t("wikipedia.article.label")} className="flex flex-none flex-col border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted print:hidden">
+      <div className="flex min-h-11 flex-wrap items-center gap-x-1.5">
+        <VaultKindMark mark="wikipedia" size={14} />
+        <span className="font-medium text-kind-source">{t("wikipedia.article.source")}</span>
+        {state && shown && (
+          <>
+            <span aria-hidden>·</span>
+            {state.languages.length > 1 ? (
+              <select
+                aria-label={t("wikipedia.article.language")}
+                value={shown}
+                disabled={offline}
+                title={offline ? NEEDS_CONNECTION : undefined}
+                onChange={(e) => onLanguage(e.target.value === state.shown ? null : e.target.value)}
+                className="min-h-11 rounded-[8px] bg-transparent px-1 text-text-body disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+              >
+                {state.languages.map((code) => (
+                  <option key={code} value={code}>
+                    {name(code)}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-text-body">{name(shown)}</span>
+            )}
+            {stored && (
+              <>
+                <span aria-hidden>·</span>
+                <span>{t("wikipedia.article.asOf", { date: asOf(stored.at) })}</span>
+              </>
+            )}
+          </>
+        )}
+        <span aria-hidden>·</span>
+        <span>{t("wikipedia.article.licence")}</span>
+      </div>
+      {fresh.length > 0 && (
+        <div className="flex min-h-11 flex-wrap items-center gap-x-1">
+          <p className="text-text-body">{fresh.join(" · ")}</p>
+          <button type="button" onClick={runUpdate} disabled={offline || update.isPending} title={offline ? NEEDS_CONNECTION : undefined} className={`${barButtonClass} disabled:opacity-40`}>
+            {t("wikipedia.article.update")}
+          </button>
+        </div>
+      )}
+      {said && (
+        <p role="status" className="py-1 text-text-body">
+          {said}
+        </p>
+      )}
+      {hint && (
+        <p role="status" className="flex flex-wrap items-center gap-x-1 text-text-body">
+          {t("wikipedia.article.notEdited")}
+          {writeButton}
+        </p>
+      )}
+      <div className="flex min-h-11 flex-wrap items-center gap-x-1">
+        {!hint && writeButton}
+        {url && (
+          <a href={url} target="_blank" rel="noopener noreferrer" className={`${barButtonClass} inline-flex items-center`}>
+            {t("wikipedia.article.open")}
+          </a>
+        )}
+      </div>
+      {offline && <p className="pb-2 text-text-body">{t("offline.needsConnection")}</p>}
+    </section>
+  );
+}
+
+/**
+ * Zen mode leaves the bar out (zen mode spec, decision 8); the attribution the licence asks for stays, one quiet line
+ * at the article's end, linking the shown language's article.
+ */
+export function ArticleAttribution({ state, language }: { state: ArticleState | undefined; language: string | null }) {
+  const stored = state?.stored[language ?? state.shown];
+  if (!stored) return null;
+  return (
+    <p className="mt-10 text-[0.8125rem] text-muted">
+      <Trans
+        i18nKey="wikipedia.article.attribution"
+        values={{ title: stored.title }}
+        components={{ site: <a href={stored.url} target="_blank" rel="noopener noreferrer" className={linkClass} /> }}
+      />
+    </p>
+  );
+}

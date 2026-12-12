@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient } from "@tanstack/react-query";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { movedPath, useEditor } from "../state/editor";
@@ -79,21 +79,31 @@ describe("the store after a move", () => {
 });
 
 describe("Rename or move", () => {
-  it("offers a note of a Wikipedia vault no other vault, as an article never leaves her Kumbu²", async () => {
+  it("offers an article no other vault, as an article never leaves her Kumbu², and moves her own note beside it anywhere", async () => {
     api(() => json(500, { error: "" }), {
       "GET /api/vaults": () =>
         json(200, [
           { name: "Work", notes: 3, canWrite: true, pending: false },
-          { name: "Wiki", notes: 1, canWrite: true, pending: false, kind: "wikipedia" },
+          { name: "Wiki", notes: 2, canWrite: true, pending: false, kind: "wikipedia" },
         ]),
-      "GET /api/vaults/Wiki/tree": () => json(200, { damaged: 0, root: { name: "Wiki", path: "/Wiki", folders: [], notes: [note("/Wiki/Ada.md")] } }),
+      "GET /api/vaults/Wiki/tree": () =>
+        json(200, { damaged: 0, root: { name: "Wiki", path: "/Wiki", folders: [], notes: [{ ...note("/Wiki/Ada.md"), source: true }, { ...note("/Wiki/Mine.md"), source: false }] } }),
+      "GET /api/wikipedia/state": () => json(200, { shown: "en", languages: ["en"], newer: [], gained: [], url: "https://en.wikipedia.org/wiki/Ada", stored: {} }),
     });
-    renderApp("/notes/Wiki/Ada.md");
+    const router = renderApp("/notes/Wiki/Ada.md");
     await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
-    const dialog = await screen.findByRole("dialog", { name: "Rename or move Ada" });
+    let dialog = await screen.findByRole("dialog", { name: "Rename or move Ada" });
     await within(dialog).findByRole("option", { name: "Wiki (top level)" });
     expect(within(dialog).queryByLabelText("Vault")).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    await act(() => router.navigate("/notes/Wiki/Mine.md"));
+    await screen.findByRole("heading", { name: "Mine" });
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
+    dialog = await screen.findByRole("dialog", { name: "Rename or move Mine" });
+    expect(await within(dialog).findByLabelText("Vault")).toHaveValue("Wiki");
   });
 
   it("mounts the dialog inside the tap, its name field focused, for iOS to raise the keyboard", async () => {

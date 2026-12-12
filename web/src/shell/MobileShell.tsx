@@ -514,7 +514,7 @@ export default function MobileShell() {
 
   // A note the caller can't change (any more: her role was lowered) is only read (`useNoteAccess`; each pane ends Write
   // mode in it). The top bar's Write is the focused pane's, the split view's start the left one's.
-  const { held, readOnly: readOnlyNote, needsConnection } = useNoteAccess(focusedPath);
+  const { held, readOnly: readOnlyNote, needsConnection, article } = useNoteAccess(focusedPath);
   const leftAccess = useNoteAccess(path);
   const leftRenaming = useEditor((s) => !!path && s.renaming.includes(path));
   // Nothing of a note on its way out with its vault hidden again, a refusal's sentence naming it neither.
@@ -674,7 +674,8 @@ export default function MobileShell() {
         <div className="flex min-w-0 flex-1 flex-col">
           {docked && <TabRow />}
           <div className="pt-2 empty:hidden">
-            <SharedBanner vault={focusedPath && !gone ? vaultOf(focusedPath) : activeVault} refusal={refusal} />
+            {/* An article's own bar says why it isn't edited here, and offers what is. */}
+            <SharedBanner vault={focusedPath && !gone ? vaultOf(focusedPath) : activeVault} refusal={article ? null : refusal} />
           </div>
           {/* One element and a pane by its key, whether split or not: the editor in a pane stays mounted as the split
               starts or ends and as the window crosses 1280 px, with its caret and what it holds unsaved. Below 1280 px

@@ -186,6 +186,39 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task State_gives_each_stored_language_its_title_time_and_address()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+
+        using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
+
+        var stored = (await OkAsync(state))["stored"]!;
+        Assert.Equal("Friedrich Schiller", stored["en"]!["title"]!.GetValue<string>());
+        Assert.Equal("https://en.wikipedia.org/wiki/Friedrich_Schiller", stored["en"]!["url"]!.GetValue<string>());
+        Assert.True(stored["de"]!["at"]!.GetValue<DateTime>() > DateTime.MinValue);
+    }
+
+    [Fact]
+    public async Task The_tree_and_the_note_mark_an_article_as_the_sources_and_her_own_note_not()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+        using var own = await user.SendAsync(HttpMethod.Put, "/api/notes/Wikipedia/Mine.md", new { content = "# Mine\n" });
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+
+        using var tree = await user.GetAsync($"/api/vaults/{Vault}/tree");
+        var notes = (await OkAsync(tree))["root"]!["notes"]!.AsArray();
+        Assert.True(notes.Single(n => n!["name"]!.GetValue<string>() == "Friedrich Schiller.md")!["source"]!.GetValue<bool>());
+        Assert.False(notes.Single(n => n!["name"]!.GetValue<string>() == "Mine.md")!["source"]!.GetValue<bool>());
+
+        using var article = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md");
+        Assert.True((await OkAsync(article))["source"]!.GetValue<bool>());
+        using var mine = await user.GetAsync("/api/notes/Wikipedia/Mine.md");
+        Assert.False((await OkAsync(mine))["source"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task Adding_a_folder_outside_the_vault_is_refused()
     {
         var user = await UserAsync();
