@@ -123,14 +123,6 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
         }
 
         var ai = options.AiActions;
-        var curated = new Ai.AnthropicProvider().Models;
-        foreach (var (level, value) in ai.Levels)
-        {
-            if (AiActionsOptions.Parse(value) is not { } choice || curated.FirstOrDefault(m => m.Id == choice.Model) is not { } model || !model.Efforts.Contains(choice.Effort))
-            {
-                failures.Add($"Kumbu:AiActions:{char.ToUpperInvariant(level[0])}{level[1..]} must be provider/model:effort, a model Kumbu² knows ({string.Join(", ", curated.Select(m => m.Id))}) and low, medium or high");
-            }
-        }
         if (ai.PerUser < 1 || ai.Server < 1) failures.Add("Kumbu:AiActions: PerUser and Server are 1 or more");
 
         var filters = options.Filters;

@@ -86,3 +86,13 @@ target is one of the UI languages, written with the run's start version as base 
   a `new` note's suffix.
 - `PUT /api/ai/settings` takes `forget: ["prompt:/Work/Prompts/Minutes.md"]`: Save does that, so the saved level counts again.
 - Saving, copying and deleting prompts are ordinary note writes and moves to the trash through the note API.
+
+## More AI providers (pull request 3, structure only)
+
+`GET /api/ai` changes shape: `upstreams` (what the server offers: `id`, `name`, `keyUrl`), `connected` (the person's, in their order: `id`, `on`, `last4`, `problem` of `key` or `unavailable`), `models` (every model the switched-on upstreams offer: `id`, `name`, `creator`, `upstream`, `efforts`, `scores`), `pins` (per level `{model, effort}`; a level missing is Auto), `resolved` (per level `{model, name, upstream, upstreamName, effort, pinned, reason}`; `reason` alone when nothing resolves), `adultMode`, then `remembered`, `targets`, `glossary` and `recentPrompts` as before. `keys`, `levels` and `defaults` are gone.
+
+`PUT /api/ai/settings` takes `pins` (replaced whole; a level left out is Auto), `upstreams` (`[{id, on}]`, every connected upstream once, in the new order), `glossary` and `forget`. A pin's model is a canonical id (`maker/model`); one the registry doesn't know is accepted and resolves only while an upstream offers it.
+
+`GET /api/ai/vaults/{vault}` answers `{adult, canMarkAdult, overrides, resolved}`; `PUT` takes `adult` (the owner only; 403 with adult mode off) and/or `overrides` (per level `{auto: true}` or `{pin: {model, effort}}`, replaced whole; a level left out inherits the base configuration). Overrides are the caller's own, kept in their sealed state by vault id.
+
+A run resolves its level the same way; with nothing allowed it answers 409 with the reason. The `start` frame adds `upstream`, the upstream's name.

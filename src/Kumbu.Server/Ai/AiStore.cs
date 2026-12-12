@@ -9,23 +9,26 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Ai;
 
-/// <summary>A level's model (<c>provider/model</c>) and effort.</summary>
-public sealed record LevelChoice(string Model, string Effort);
-
 /// <summary>
-/// A person's AI actions state (AI actions spec §11.3): their provider keys by provider id, the levels they chose (none
-/// for the defaults), the level last used per action, their Translate targets (most recent first) and their personal
-/// glossary.
+/// A person's AI actions state (AI actions spec §11.3, more AI providers spec §3): their provider keys by upstream id, the
+/// level pins of their base configuration (none for Auto), the level last used per action, their Translate targets (most
+/// recent first) and their personal glossary.
 /// </summary>
 public sealed record AiState(
     Dictionary<string, string> Keys,
-    Dictionary<string, LevelChoice> Levels,
+    Dictionary<string, LevelPin> Levels,
     Dictionary<string, string> Remembered,
     List<string> Targets,
     List<GlossaryTerm> Glossary)
 {
     /// <summary>The saved custom prompts run last, most recent first, by path (<c>/Work/Prompts/Minutes.md</c>).</summary>
     public List<string> RecentPrompts { get; init; } = [];
+
+    /// <summary>The person's upstreams in their order, each switched on or off; a connected upstream missing here comes last, on.</summary>
+    public List<AiUpstreamSetting> Upstreams { get; init; } = [];
+
+    /// <summary>Their personal override of the levels per vault id; a level missing is Inherit.</summary>
+    public Dictionary<string, Dictionary<string, LevelOverride>> VaultLevels { get; init; } = [];
 
     public static AiState Empty() => new([], [], [], [], []);
 }

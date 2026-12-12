@@ -98,6 +98,10 @@ public sealed class UnlockedVault
     /// the meta is written.</summary>
     public bool NotForAi { get; set; }
 
+    /// <summary>Its owner marked it adult (ADR 0186), for everyone who reaches it: AI actions keep restricted makers out and
+    /// add the adult preamble. Set under <see cref="Gate"/>, after the meta is written.</summary>
+    public bool Adult { get; set; }
+
     /// <summary>
     /// When each path last changed by a commit through this object (or, for a request still holding an older one, by
     /// that commit: <see cref="EncryptedNoteStore"/> records it here too). Set under <see cref="Gate"/>, after the
@@ -1016,7 +1020,8 @@ internal sealed record MovePayload(
 /// the copy was made; the copy counts only while it is her key's id now. Semantic: the properties searched by meaning
 /// (ADR 0054), once the owner changed the list; missing for <see cref="Kumbu.Core.Search.PropertyTexts.Defaults"/>.
 /// ReadOnly and ReadOnlyBy: the read-only marks (ADR 0147), the owner's and the members' own by membership id; missing for
-/// none. NotForAi: true once the owner marked the vault Not for AI (ADR 0144); missing otherwise. Name, in every stored
+/// none. NotForAi: true once the owner marked the vault Not for AI (ADR 0144); missing otherwise. Adult: true once the owner
+/// marked the vault adult (ADR 0186); missing otherwise. Name, in every stored
 /// path, never changes after creation.</remarks>
 internal sealed record VaultMeta(
     string Name,
@@ -1027,7 +1032,8 @@ internal sealed record VaultMeta(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? Semantic = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnly = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ReadOnlyBy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Adult = null)
 {
     [JsonIgnore]
     public string Shown => DisplayName ?? Name;

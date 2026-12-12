@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Kumbu.Core.Ai;
 using Kumbu.Core.Board;
@@ -10,61 +12,84 @@ using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Ai;
 
-public sealed record AiModelView(string Id, string Name, IReadOnlyList<string> Efforts);
+public sealed record AiUpstreamView(string Id, string Name, string KeyUrl);
 
-public sealed record AiProviderView(string Id, string Name, string KeyUrl, IReadOnlyList<AiModelView> Models);
+/// <summary>A connected upstream in the person's order: switched on or not, its key's last four characters, and why its
+/// models couldn't be listed, if they couldn't (<c>key</c> or <c>unavailable</c>).</summary>
+public sealed record AiConnectedView(string Id, bool On, string Last4, string? Problem);
 
-public sealed record AiKeyView(string Provider, string Last4);
+/// <summary>A model the person can use, from the first upstream in their order that offers it.</summary>
+public sealed record AiModelView(string Id, string Name, string Creator, string Upstream, IReadOnlyList<string> Efforts, IReadOnlyDictionary<string, int> Scores);
 
-/// <summary>What the web app needs of AI actions (the API note of the AI actions plan): the providers with their curated
-/// models, the person's keys by their last four characters, the levels in force and their defaults, the level last used
-/// per action, the Translate targets, the personal glossary.</summary>
+/// <summary>What a level resolves to: the model, its upstream and effort, whether pinned; or why there is none.</summary>
+public sealed record AiResolvedView(string? Model, string? Name, string? Upstream, string? UpstreamName, string? Effort, bool Pinned, string? Reason);
+
+/// <summary>What the web app needs of AI actions (the API note of the AI actions plan): the upstreams this server offers,
+/// the person's connected ones in their order, the models they can use, their pins and what each level resolves to, the
+/// level last used per action, the Translate targets, the personal glossary, the prompts run last.</summary>
 public sealed record AiView(
-    IReadOnlyList<AiProviderView> Providers, IReadOnlyList<AiKeyView> Keys, IReadOnlyDictionary<string, LevelChoice> Levels,
-    IReadOnlyDictionary<string, LevelChoice> Defaults, IReadOnlyDictionary<string, string> Remembered, IReadOnlyList<string> Targets,
-    IReadOnlyList<AiGlossaryRow> Glossary, IReadOnlyList<string> RecentPrompts);
+    IReadOnlyList<AiUpstreamView> Upstreams, IReadOnlyList<AiConnectedView> Connected, IReadOnlyList<AiModelView> Models,
+    IReadOnlyDictionary<string, LevelPin> Pins, IReadOnlyDictionary<string, AiResolvedView> Resolved, bool AdultMode,
+    IReadOnlyDictionary<string, string> Remembered, IReadOnlyList<string> Targets, IReadOnlyList<AiGlossaryRow> Glossary,
+    IReadOnlyList<string> RecentPrompts);
+
+/// <summary>A vault's AI setup for the caller: whether it is adult and whether they may change it (its owner), their personal
+/// overrides, and what each level resolves to there.</summary>
+public sealed record AiVaultView(bool Adult, bool CanMarkAdult, IReadOnlyDictionary<string, LevelOverride> Overrides, IReadOnlyDictionary<string, AiResolvedView> Resolved);
+
+/// <summary><c>adult</c>: the owner's mark; <c>overrides</c>: the caller's own, per level, replaced whole (a level left out
+/// inherits).</summary>
+public sealed record SetAiVaultRequest(bool? Adult = null, Dictionary<string, LevelOverride>? Overrides = null);
 
 /// <summary>A custom prompt as the bee menu and the prompt sheet list it: where it is, its name, text, mode and level, and
 /// why it can't run, if it can't.</summary>
 public sealed record AiPromptView(string Path, string Name, string Text, string Mode, string Level, string Version, string? Problem);
 
-/// <summary>A custom prompt to run: a saved one by its <c>path</c>, or an unsaved one by its <c>text</c>, <c>mode</c> and
-/// <c>level</c>, run once as it stands.</summary>
+/// <summary>A custom prompt to run: a saved one by its <c>path</c>, or an unsaved one by its <c>text</c> and <c>mode</c>,
+/// run once as it stands.</summary>
 public sealed record AiPromptRef(string? Path = null, string? Text = null, string? Mode = null);
 
 public sealed record AiGlossaryRow(string Term, string Note);
 
 public sealed record SetAiKeyRequest(string Key);
 
-/// <summary><c>forget</c>: actions whose remembered level goes, so they start from their default again (a prompt saved
-/// with a new level).</summary>
-public sealed record SetAiSettingsRequest(Dictionary<string, LevelChoice>? Levels = null, List<AiGlossaryRow>? Glossary = null, List<string>? Forget = null);
+public sealed record AiUpstreamSetting(string Id, bool On);
+
+/// <summary>Each part optional and replaced whole: <c>pins</c> per level (a level left out is Auto), <c>upstreams</c> the
+/// connected ones in their new order with their switches, <c>glossary</c>; <c>forget</c>: actions whose remembered level
+/// goes (a prompt saved with a new level).</summary>
+public sealed record SetAiSettingsRequest(
+    Dictionary<string, LevelPin>? Pins = null, List<AiUpstreamSetting>? Upstreams = null, List<AiGlossaryRow>? Glossary = null, List<string>? Forget = null);
 
 public sealed record AiRunRequest(string Vault, string Path, string Version, string Action, string Level, string? Target = null, AiPromptRef? Prompt = null);
 
 /// <summary>
-/// AI actions (AI actions spec, ADR 0178): a person runs an action on a note, the server sends the note's body to the
-/// provider with the person's own key and streams the answer back as NDJSON. Session only: an agent has its own model.
-/// Every endpoint answers 404 while the server doesn't offer AI actions. Note content, prompts and keys are never logged.
+/// AI actions (AI actions spec, more AI providers spec, ADRs 0178 and 0183 to 0186): a person runs an action on a note, the
+/// server resolves the level to a model of one of their upstreams, sends the note's body there with their own key and
+/// streams the answer back as NDJSON. Session only: an agent has its own model. Every endpoint answers 404 while the server
+/// doesn't offer AI actions. Note content, prompts and keys are never logged.
 /// </summary>
 public static class AiApi
 {
     public const string NotOfferedSentence = "This server doesn't offer AI actions.";
-    public const string NoKeySentence = "Add your Claude key in Settings › External › LLM first.";
     public const string MalformedSentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string RefusedSentence = "The provider refused this key.";
     public const string ChangedSentence = "The note changed meanwhile.";
     public const string NotForAiSentence = "This note is Not for AI.";
+    public const string AdultOffSentence = "This server has adult mode off, so adult vaults have no AI actions.";
 
     public const int MaxBody = 400_000;
     public const int MaxTargets = 8;
     public const int MaxGlossary = 300;
 
-    private static readonly string[] LevelNames = ["quick", "balanced", "thorough"];
+    private static readonly TimeSpan ModelsKept = TimeSpan.FromDays(1);
+
+    internal static readonly string[] LevelNames = ["quick", "balanced", "thorough"];
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -75,6 +100,8 @@ public static class AiApi
         ai.MapPut("/keys/{provider}", SetKeyAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 429, 502);
         ai.MapDelete("/keys/{provider}", RemoveKeyAsync).Errors(401, 403, 404);
         ai.MapPut("/settings", SetSettingsAsync).Errors(400, 401, 403, 404);
+        ai.MapGet("/vaults/{vault}", VaultAsync).Errors(401, 403, 404);
+        ai.MapPut("/vaults/{vault}", SetVaultAsync).Errors(400, 401, 403, 404);
         ai.MapGet("/prompts", PromptsAsync).Errors(401, 403, 404);
         ai.MapPost("/run", RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 413, 429);
     }
@@ -86,40 +113,139 @@ public static class AiApi
         return await next(context);
     }
 
-    private static async Task<Ok<AiView>> InfoAsync(RequestCaller caller, AiStore store, IEnumerable<ILlmProvider> providers, IOptions<KumbuOptions> options, CancellationToken ct) =>
-        TypedResults.Ok(View(await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct), providers.ToList(), options.Value.AiActions));
+    /// <summary>The person's upstreams in their order, with the ones whose key is saved but who have no place yet last.</summary>
+    private static List<AiUpstreamSetting> Order(AiState state, IReadOnlyList<ILlmProvider> providers) =>
+    [
+        .. state.Upstreams.Where(u => state.Keys.ContainsKey(u.Id) && providers.Any(p => p.Id == u.Id)),
+        .. state.Keys.Keys.Where(k => providers.Any(p => p.Id == k) && state.Upstreams.All(u => u.Id != k)).Select(k => new AiUpstreamSetting(k, true)),
+    ];
 
-    private static AiView View(AiState state, IReadOnlyList<ILlmProvider> providers, AiActionsOptions options)
+    /// <summary>
+    /// Every model of the person's switched-on upstreams, in their order, matched to the registry; an upstream whose models
+    /// can't be listed adds none and says why. Lists are kept a day per upstream and key (by a hash, never the key).
+    /// </summary>
+    internal static async Task<(List<Offer> Offers, Dictionary<string, string> Problems)> OffersAsync(
+        AiState state, IReadOnlyList<ILlmProvider> providers, ModelRegistry registry, IMemoryCache cache, CancellationToken ct)
     {
-        var defaults = Defaults(options);
-        return new AiView(
-            [.. providers.Select(p => new AiProviderView(p.Id, p.Name, p.KeyUrl, [.. p.Models.Select(m => new AiModelView(m.Id, m.Name, m.Efforts))]))],
-            [.. state.Keys.Where(k => providers.Any(p => p.Id == k.Key)).Select(k => new AiKeyView(k.Key, k.Value[^4..]))],
-            LevelNames.ToDictionary(l => l, l => Choice(state, providers, defaults, l).Choice),
-            defaults,
-            state.Remembered,
-            state.Targets,
-            [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
-            state.RecentPrompts);
-    }
-
-    private static Dictionary<string, LevelChoice> Defaults(AiActionsOptions options) =>
-        options.Levels.ToDictionary(l => l.Key, l => AiActionsOptions.Parse(l.Value)!);
-
-    /// <summary>The level's choice in force: the person's, while its model is still a curated one, else the default.</summary>
-    private static (LevelChoice Choice, ILlmProvider Provider, LlmModel Model) Choice(
-        AiState state, IReadOnlyList<ILlmProvider> providers, IReadOnlyDictionary<string, LevelChoice> defaults, string level)
-    {
-        foreach (var choice in new[] { state.Levels.GetValueOrDefault(level), defaults[level] })
+        var offers = new List<Offer>();
+        var problems = new Dictionary<string, string>();
+        foreach (var u in Order(state, providers).Where(u => u.On))
         {
-            if (choice is null) continue;
-            foreach (var p in providers)
+            var provider = providers.First(p => p.Id == u.Id);
+            var key = state.Keys[u.Id];
+            var name = $"ai-models:{u.Id}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))}";
+            if (!cache.TryGetValue(name, out IReadOnlyList<string>? names) || names is null)
             {
-                if (p.Models.FirstOrDefault(m => m.Id == choice.Model) is { } m && m.Efforts.Contains(choice.Effort)) return (choice, p, m);
+                try
+                {
+                    names = await provider.ListModelsAsync(key, ct);
+                    cache.Set(name, names, ModelsKept);
+                }
+                catch (LlmUnavailableException e)
+                {
+                    problems[u.Id] = e.Refused ? LlmErrors.Key : LlmErrors.Unavailable;
+                    continue;
+                }
+            }
+
+            foreach (var n in names)
+            {
+                var model = registry.Match(u.Id, n);
+                if (model.Kind == "chat") offers.Add(new Offer(u.Id, provider.Name, model, n));
             }
         }
 
-        throw new InvalidOperationException($"No provider offers the default model of the level {level}");
+        return (offers, problems);
+    }
+
+    private static AiResolvedView ViewOf(Resolved r) => r.Offer is { } o
+        ? new AiResolvedView(o.Model.Id, o.Model.Name, o.Upstream, o.UpstreamName, r.Effort, r.Pinned, null)
+        : new AiResolvedView(null, null, null, null, null, false, r.Reason);
+
+    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, bool adult, string? vaultId) =>
+        LevelNames.ToDictionary(l => l, l => ViewOf(LevelResolver.Resolve(
+            offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l))));
+
+    private static async Task<Ok<AiView>> InfoAsync(
+        RequestCaller caller, AiStore store, IEnumerable<ILlmProvider> providers, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
+        CancellationToken ct)
+    {
+        var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
+        var all = providers.ToList();
+        var (offers, problems) = await OffersAsync(state, all, registry, cache, ct);
+        return TypedResults.Ok(new AiView(
+            [.. all.Select(p => new AiUpstreamView(p.Id, p.Name, p.KeyUrl))],
+            [.. Order(state, all).Select(u => new AiConnectedView(u.Id, u.On, state.Keys[u.Id][^4..], problems.GetValueOrDefault(u.Id)))],
+            [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
+            state.Levels.ToDictionary(),
+            ResolveAll(offers, registry, state, adult: false, vaultId: null),
+            options.Value.AiActions.AdultMode,
+            state.Remembered,
+            state.Targets,
+            [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
+            state.RecentPrompts));
+    }
+
+    private static async Task<VaultAccess> AccessAsync(string vault, EncryptedNoteStore notes, CancellationToken ct) =>
+        (await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) ?? throw ApiErrors.NotFound($"There is no vault '{vault}'.");
+
+    private static async Task<Ok<AiVaultView>> VaultAsync(
+        string vault, RequestCaller caller, EncryptedNoteStore notes, AiStore store, IEnumerable<ILlmProvider> providers, ModelRegistry registry,
+        IMemoryCache cache, CancellationToken ct)
+    {
+        var access = await AccessAsync(vault, notes, ct);
+        var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
+        var (offers, _) = await OffersAsync(state, providers.ToList(), registry, cache, ct);
+        return TypedResults.Ok(new AiVaultView(
+            access.Vault.Adult, access.IsOwner && access.Membership is null,
+            state.VaultLevels.GetValueOrDefault(access.Id) ?? [],
+            ResolveAll(offers, registry, state, access.Vault.Adult, access.Id)));
+    }
+
+    /// <summary>The owner's adult mark (ADR 0186), for everyone; the caller's own overrides, for them alone.</summary>
+    private static async Task<NoContent> SetVaultAsync(
+        string vault, SetAiVaultRequest body, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, ModelRegistry registry,
+        IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        var access = await AccessAsync(vault, notes, ct);
+        if (body.Overrides is { } overrides)
+        {
+            foreach (var (level, o) in overrides)
+            {
+                if (!LevelNames.Contains(level)) throw ApiErrors.BadRequest("A level is quick, balanced or thorough.");
+                if (o is null || (o.Auto == (o.Pin is not null))) throw ApiErrors.BadRequest("An override is Auto or a pinned model.");
+                if (o.Pin is { } pin) CheckPin(pin, registry);
+            }
+        }
+
+        if (body.Adult is { } adult)
+        {
+            if (!access.IsOwner || access.Membership is not null) throw new ApiException(StatusCodes.Status403Forbidden, "Only the vault's owner marks it adult.");
+            if (adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
+            await catalog.SetAdultAsync(access.Vault, adult, ct);
+        }
+
+        if (body.Overrides is { } given)
+        {
+            await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
+            {
+                if (given.Count == 0) s.VaultLevels.Remove(access.Id);
+                else s.VaultLevels[access.Id] = new Dictionary<string, LevelOverride>(given);
+            }, ct);
+        }
+
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>A pin names a model the registry knows, or one an upstream offers that it doesn't (score 0, pinnable), and an
+    /// effort the model takes.</summary>
+    private static void CheckPin(LevelPin pin, ModelRegistry registry)
+    {
+        if (pin.Model is not { Length: >= 3 and <= 200 } || !pin.Model.Contains('/')) throw ApiErrors.BadRequest("A pinned model is a model's id.");
+        if (registry.Find(pin.Model) is { } known && pin.Effort is { } e && !known.Efforts.Contains(e))
+        {
+            throw ApiErrors.BadRequest($"{known.Name} takes the efforts {string.Join(", ", known.Efforts)}.");
+        }
     }
 
     private static async Task<NoContent> SetKeyAsync(
@@ -135,28 +261,32 @@ public static class AiApi
             case KeyCheck.Unavailable: throw new ApiException(StatusCodes.Status502BadGateway, $"{p.Name} can't be reached; try again in a moment.");
         }
 
-        await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s => s.Keys[p.Id] = key, ct);
+        await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
+        {
+            s.Keys[p.Id] = key;
+            if (s.Upstreams.All(u => u.Id != p.Id)) s.Upstreams.Add(new AiUpstreamSetting(p.Id, true));
+        }, ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> RemoveKeyAsync(string provider, RequestCaller caller, AiStore store, CancellationToken ct)
     {
-        await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s => s.Keys.Remove(provider), ct);
+        await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
+        {
+            s.Keys.Remove(provider);
+            s.Upstreams.RemoveAll(u => u.Id == provider);
+        }, ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> SetSettingsAsync(
-        SetAiSettingsRequest body, RequestCaller caller, AiStore store, IEnumerable<ILlmProvider> providers, CancellationToken ct)
+        SetAiSettingsRequest body, RequestCaller caller, AiStore store, ModelRegistry registry, CancellationToken ct)
     {
-        var all = providers.SelectMany(p => p.Models).ToList();
-        if (body.Levels is { } levels)
+        foreach (var (level, pin) in body.Pins ?? [])
         {
-            foreach (var (level, choice) in levels)
-            {
-                if (!LevelNames.Contains(level)) throw ApiErrors.BadRequest("A level is quick, balanced or thorough.");
-                if (choice is null || all.FirstOrDefault(m => m.Id == choice.Model) is not { } model) throw ApiErrors.BadRequest($"{choice?.Model} is no model Kumbu² offers.");
-                if (!model.Efforts.Contains(choice.Effort)) throw ApiErrors.BadRequest($"{model.Name} takes the efforts {string.Join(", ", model.Efforts)}.");
-            }
+            if (!LevelNames.Contains(level)) throw ApiErrors.BadRequest("A level is quick, balanced or thorough.");
+            if (pin is null) throw ApiErrors.BadRequest("Leave a level out to set it to Auto.");
+            CheckPin(pin, registry);
         }
 
         if (body.Glossary is { } glossary)
@@ -170,7 +300,18 @@ public static class AiApi
 
         await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
         {
-            if (body.Levels is { } l) { s.Levels.Clear(); foreach (var (k, v) in l) s.Levels[k] = v; }
+            if (body.Pins is { } pins) { s.Levels.Clear(); foreach (var (k, v) in pins) s.Levels[k] = v; }
+            if (body.Upstreams is { } order)
+            {
+                if (order.Select(u => u.Id).Order().SequenceEqual(s.Keys.Keys.Order()) is false)
+                {
+                    throw ApiErrors.BadRequest("upstreams lists every connected provider once, in the new order.");
+                }
+
+                s.Upstreams.Clear();
+                s.Upstreams.AddRange(order);
+            }
+
             if (body.Glossary is { } g) { s.Glossary.Clear(); s.Glossary.AddRange(g.Select(t => new GlossaryTerm(t.Term.Trim(), t.Note?.Trim() ?? ""))); }
             foreach (var action in body.Forget ?? []) s.Remembered.Remove(action);
         }, ct);
@@ -184,7 +325,7 @@ public static class AiApi
     /// </summary>
     private static async Task RunAsync(
         AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiRuns runs,
-        IEnumerable<ILlmProvider> providers, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        IEnumerable<ILlmProvider> providers, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, ct) : null;
         var action = custom is not null
@@ -207,15 +348,25 @@ public static class AiApi
         var body0 = ActionPrompts.Split(note.Content).Body;
         if (body0.Length > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, "This note is too long for an AI action.");
 
+        var access = await AccessAsync(path.Segments[0], notes, ct);
+        var adult = access.Vault.Adult;
+        if (adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
+
         var userId = caller.User!.Id;
         var all = providers.ToList();
         var state = await store.ReadAsync(userId, caller.UserKey!, ct);
-        var (choice, provider, model) = Choice(state, all, Defaults(options.Value.AiActions), body.Level);
-        if (!state.Keys.TryGetValue(provider.Id, out var key)) throw new ApiException(StatusCodes.Status409Conflict, NoKeySentence);
+        var (offers, _) = await OffersAsync(state, all, registry, cache, ct);
+        var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level));
+        if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
+        var provider = all.First(p => p.Id == offer.Upstream);
+        var key = state.Keys[offer.Upstream];
+        var model = offer.Model;
 
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
         var merged = Glossary.Merge(glossary, state.Glossary, Glossary.MaxTerms);
-        var system = custom is not null ? ActionPrompts.Custom(action.Prompt, merged) : ActionPrompts.System(action, target, merged, translations);
+        var system = Preambles.Wrap(
+            custom is not null ? ActionPrompts.Custom(action.Prompt, merged) : ActionPrompts.System(action, target, merged, translations),
+            model.Quirks, adult);
 
         using var slot = runs.Enter(userId, options.Value.AiActions)
             ?? throw new ApiException(StatusCodes.Status429TooManyRequests, "Too many AI actions running at once; wait for one to finish.");
@@ -239,21 +390,25 @@ public static class AiApi
         http.Response.StatusCode = StatusCodes.Status200OK;
         http.Response.ContentType = "application/x-ndjson";
         http.Response.Headers.CacheControl = "no-store";
-        await WriteAsync(http, new { t = "start", level = body.Level, model = model.Name, effort = choice.Effort, mode = action.Mode.ToString().ToLowerInvariant(), name = custom?.Name }, ct);
+        await WriteAsync(http, new { t = "start", level = body.Level, model = model.Name, upstream = offer.UpstreamName, effort = resolved.Effort, mode = action.Mode.ToString().ToLowerInvariant(), name = custom?.Name }, ct);
 
         var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var watch = Stopwatch.StartNew();
         LlmEvent? last = null;
-        var call = new LlmCall(model.ProviderModel, choice.Effort, system, ActionPrompts.User(body0), action.MaxTokens);
+        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0), action.MaxTokens);
+        var strip = model.Quirks?.StripThink == true ? new ThinkStripper() : null;
         try
         {
             await foreach (var e in provider.StreamAsync(call, key, ct))
             {
                 if (e.Type is "done" or "error") last = e;
+                if (strip is not null && e.Type is "done" or "error" && strip.Flush() is { Length: > 0 } rest) await WriteAsync(http, new { t = "text", d = rest }, ct);
+                var text = e.Type == "text" && strip is not null ? strip.Push(e.Text!) : e.Text;
+                if (e.Type == "text" && text is not { Length: > 0 }) continue;
                 object frame = e.Type switch
                 {
                     "thinking" => new { t = "thinking" },
-                    "text" => new { t = "text", d = e.Text },
+                    "text" => new { t = "text", d = text },
                     "done" => new { t = "done", stop = e.Stop, @in = e.In, @out = e.Out },
                     _ => new { t = "error", kind = e.Error },
                 };
@@ -264,7 +419,7 @@ public static class AiApi
         {
             log.LogInformation(
                 "AI action {Action} by user {UserId}: {Provider} {Model} {Effort}, {In} in, {Out} out, {Ms} ms, {Outcome}",
-                custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, choice.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,
+                custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, resolved.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,
                 last?.Error ?? last?.Stop ?? "cancelled");
         }
     }

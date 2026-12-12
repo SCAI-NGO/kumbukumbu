@@ -1389,6 +1389,9 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     internal Task SetNotForAiAsync(UnlockedVault vault, bool notForAi, CancellationToken ct) =>
         ChangeEmbeddingsAsync(vault, meta => (meta.NotForAi == true) == notForAi ? null : meta with { NotForAi = notForAi ? true : null }, ct);
 
+    internal Task SetAdultAsync(UnlockedVault vault, bool adult, CancellationToken ct) =>
+        ChangeEmbeddingsAsync(vault, meta => (meta.Adult == true) == adult ? null : meta with { Adult = adult ? true : null }, ct);
+
     /// <summary>The caller's read-only mark on the vault (ADR 0147), sealed in the meta as the provider is: the owner's
     /// (<paramref name="membership"/> null) or a member's own, by her membership id.</summary>
     internal Task SetReadOnlyAsync(UnlockedVault vault, string? membership, bool readOnly, CancellationToken ct) =>
@@ -1485,6 +1488,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             vault.DisplayName = meta.DisplayName;
             vault.Semantic = changed.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults;
             vault.NotForAi = changed.NotForAi == true;
+            vault.Adult = changed.Adult == true;
             vault.Protection = Payload.Protection(changed.ReadOnly, changed.ReadOnlyBy);
         }
         finally
@@ -1814,9 +1818,9 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             // In its two-key period: named, so that it isn't reported missing or created again, and nothing else.
             // Never in the working set, never with a current key id, never announced to the search index.
             // Under its display name too: beside a new vault of the stored name, the stored one would name two vaults.
-            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true };
+            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
 
-            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true };
+            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
             // A dead copy (of a key the owner replaced or removed meanwhile) goes now; should another writer come
             // between, the next unlock tries again. It counts for nothing either way.
             if (meta.EmbeddingsKey is not null && keyId is null)
