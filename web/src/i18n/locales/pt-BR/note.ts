@@ -315,6 +315,7 @@ export default {
     expires: "o link funciona até {{when}}",
     expired: "o link expirou {{when}} e não mostra nada até você alterá-lo",
     password: "pede uma senha",
+    details: "Link e ações",
     settings: "Configurações do link",
     current: "O link funciona até {{when}}.",
     currentNever: "O link funciona até você cancelar a publicação.",

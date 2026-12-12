@@ -307,6 +307,7 @@ export default {
     expires: "kiungo kinafanya kazi hadi {{when}}",
     expired: "muda wa kiungo uliisha {{when}} na hakionyeshi chochote hadi ukibadilishe",
     password: "kinaomba nenosiri",
+    details: "Kiungo na vitendo",
     settings: "Mipangilio ya kiungo",
     current: "Kiungo kinafanya kazi hadi {{when}}.",
     currentNever: "Kiungo kinafanya kazi hadi utakapoacha kukichapisha.",

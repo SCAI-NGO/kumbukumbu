@@ -307,6 +307,7 @@ export default {
     expires: "連結有效至 {{when}}",
     expired: "連結已於 {{when}} 過期，在你變更設定前不會顯示任何內容",
     password: "需要密碼",
+    details: "連結與操作",
     settings: "連結設定",
     current: "連結有效至 {{when}}。",
     currentNever: "連結會持續有效，直到你取消發布。",

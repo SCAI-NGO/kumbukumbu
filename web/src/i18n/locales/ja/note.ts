@@ -307,6 +307,7 @@ export default {
     expires: "リンクは {{when}} まで有効",
     expired: "リンクは {{when}} に期限切れになり、変更するまで何も表示しません",
     password: "パスワードが必要",
+    details: "リンクと操作",
     settings: "リンクの設定",
     current: "リンクは {{when}} まで有効です。",
     currentNever: "リンクは公開を取り消すまで有効です。",
