@@ -87,6 +87,8 @@ target is one of the UI languages, written with the run's start version as base 
 - `PUT /api/ai/settings` takes `forget: ["prompt:/Work/Prompts/Minutes.md"]`: Save does that, so the saved level counts again.
 - Saving, copying and deleting prompts are ordinary note writes and moves to the trash through the note API.
 
+`GET /api/ai/glossary?vault=` lists the notes the vault's glossary and fixed translations come from, for the studio's Glossary tab: `[{path, kind, count, problem}]`, `kind` `glossary` or `translations`, `count` the terms or rows it gave, `problem` why it gave none. 404 for a vault the session doesn't open.
+
 ## More AI providers (pull request 3, structure only)
 
 `GET /api/ai` changes shape: `upstreams` (what the server offers: `id`, `name`, `keyUrl`), `connected` (the person's, in their order: `id`, `on`, `last4`, `problem` of `key` or `unavailable`), `models` (every model the switched-on upstreams offer: `id`, `name`, `creator`, `upstream`, `efforts`, `scores`), `pins` (per level `{model, effort}`; a level missing is Auto), `resolved` (per level `{model, name, upstream, upstreamName, effort, pinned, reason}`; `reason` alone when nothing resolves), `adultMode`, then `remembered`, `targets`, `glossary` and `recentPrompts` as before. `keys`, `levels` and `defaults` are gone.

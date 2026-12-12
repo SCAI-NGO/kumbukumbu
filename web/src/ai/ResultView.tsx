@@ -16,7 +16,7 @@ import { useOpenNote } from "../shell/openInPane";
 import { levels } from "./api";
 import { Bee } from "./Bee";
 import { accepted, bodyOf, newNoteName, newNoteText } from "./compose";
-import { closeRun, openPicker, stopRun, useAiRun, useStartRun, type AiRun } from "./run";
+import { closeRun, openPicker, stopRun, useAiRun, useRun, type AiRun } from "./run";
 import { wordDiff } from "./wordDiff";
 
 const noop = () => {};
@@ -72,7 +72,11 @@ type View = "rendered" | "source" | "changes";
 function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const start = useStartRun();
+  const start = useRun();
+  const again = (level: (typeof levels)[number]) =>
+    start(run.path, { action: run.action, level, target: run.target, prompt: run.prompt && { ref: run.prompt, name: run.name ?? "", mode: run.mode } });
+  // A new note's suffix: the translation's target, or the prompt's name.
+  const suffix = run.target ?? run.name;
   const save = useSaveNote(run.path);
   const openNote = useOpenNote();
   const { copy, status: copied } = useCopied();
@@ -110,13 +114,13 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
     setProblem(null);
     setAccepting(true);
     try {
+      if (run.mode === "show") return;
       if (run.mode === "new") {
-        const target = run.target ?? "";
         for (let n = 1; ; n++) {
-          const path = newNoteName(run.path, target, n);
+          const path = newNoteName(run.path, suffix ?? "", n);
           try {
             // Without a version the write only creates: a 409 is a note of that name.
-            await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content: newNoteText(target, run.text) } }));
+            await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content: newNoteText(run.target, run.text) } }));
           } catch (e) {
             if (e instanceof HttpError && e.status === 409 && n < 99) continue;
             throw e;
@@ -144,7 +148,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
       className={`flex min-h-0 flex-col gap-3 bg-surface p-3 ${desktop ? "w-[min(30rem,45%)] flex-none border-l border-line" : "flex-1"}`}
     >
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate font-bold text-text">{t(`ai.titles.${run.action}`, { target: run.target ?? "" })}</h2>
+        <h2 className="min-w-0 flex-1 truncate font-bold text-text">{run.action === "prompt" ? run.name : t(`ai.titles.${run.action}`, { target: run.target ?? "" })}</h2>
         <button
           type="button"
           aria-label={t("ai.result.close")}
@@ -158,7 +162,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
       <div role="group" aria-label={t("ai.result.runAgain")} className="flex flex-wrap items-center gap-1.5">
         <span className="text-sm text-muted">{t("ai.result.runAgain")}:</span>
         {levels.map((level) => (
-          <button key={level} type="button" aria-pressed={level === run.level} onClick={() => start(run.path, run.action, level, run.target)} className={chipClass(level === run.level)}>
+          <button key={level} type="button" aria-pressed={level === run.level} onClick={() => again(level)} className={chipClass(level === run.level)}>
             {t(`ai.levels.${level}`)}
           </button>
         ))}
@@ -203,13 +207,15 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
             </p>
           ))}
       </div>
-      {run.mode === "new" && run.target && <p className="text-sm text-text-body">{t("ai.result.newNote", { name: titleOf(newNoteName(run.path, run.target, 1)) })}</p>}
+      {run.mode === "new" && suffix && <p className="text-sm text-text-body">{t("ai.result.newNote", { name: titleOf(newNoteName(run.path, suffix, 1)) })}</p>}
       {(problem ?? run.error) && <FormError>{problem ?? run.error}</FormError>}
       {copied}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={!acceptable} onClick={() => void accept()} className={accentButtonClass}>
-          {t(`ai.result.accept.${run.mode}`)}
-        </button>
+        {run.mode !== "show" && (
+          <button type="button" disabled={!acceptable} onClick={() => void accept()} className={accentButtonClass}>
+            {t(`ai.result.accept.${run.mode}`)}
+          </button>
+        )}
         <button type="button" onClick={closeRun} className={secondaryButtonClass}>
           {t("ai.result.discard")}
         </button>

@@ -58,6 +58,10 @@ public sealed record AiPromptRef(string? Path = null, string? Text = null, strin
 
 public sealed record AiGlossaryRow(string Term, string Note);
 
+/// <summary>A note a vault's glossary (<c>kind</c> <c>glossary</c>) or fixed translations (<c>translations</c>) come from:
+/// the terms or rows it gave, and why it gave none, if it didn't.</summary>
+public sealed record AiGlossarySourceView(string Path, string Kind, int Count, string? Problem);
+
 public sealed record SetAiKeyRequest(string Key);
 
 public sealed record AiUpstreamSetting(string Id, bool On);
@@ -105,6 +109,7 @@ public static class AiApi
         ai.MapGet("/vaults/{vault}", VaultAsync).Errors(401, 403, 404);
         ai.MapPut("/vaults/{vault}", SetVaultAsync).Errors(400, 401, 403, 404);
         ai.MapGet("/prompts", PromptsAsync).Errors(401, 403, 404);
+        ai.MapGet("/glossary", GlossarySourcesAsync).Errors(400, 401, 403, 404);
         ai.MapPost("/run", RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 413, 429);
     }
 
@@ -444,6 +449,16 @@ public static class AiApi
 
     public const string PromptsFolder = "Prompts";
 
+    /// <summary>The notes a vault's glossary and fixed translations come from, with how many terms or rows each gave and why
+    /// one gave none (the studio's Glossary tab, spec §7).</summary>
+    private static async Task<Ok<List<AiGlossarySourceView>>> GlossarySourcesAsync(string? vault, EncryptedNoteStore notes, CancellationToken ct)
+    {
+        if ((await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) is not { } access) throw ApiErrors.NotFound($"There is no vault '{vault}'.");
+        var sources = new List<AiGlossarySourceView>();
+        await GlossaryAsync(notes, access.Name, translations: true, ct, sources);
+        return TypedResults.Ok(sources.OrderBy(x => x.Path, StringComparer.Ordinal).ToList());
+    }
+
     /// <summary>
     /// The prompt a run names (spec §8): a saved one only from <c>Prompts/</c> of the caller's own vaults (no trust check for
     /// others' prompts in 1.1.0), or an unsaved one as the editor holds it. Its key is the action id its level is remembered
@@ -479,7 +494,7 @@ public static class AiApi
     /// adds nothing.
     /// </summary>
     internal static async Task<(IReadOnlyList<GlossaryTerm> Terms, TranslationTable? Translations)> GlossaryAsync(
-        INoteReader notes, string vault, bool translations, CancellationToken ct)
+        INoteReader notes, string vault, bool translations, CancellationToken ct, List<AiGlossarySourceView>? sources = null)
     {
         var root = VaultPath.Root.Child(vault);
         var terms = new List<GlossaryTerm>();
@@ -494,12 +509,16 @@ public static class AiApi
             var flags = marked ? Frontmatter.Read(n.Content).Values : null;
             if ((atRoot && name.Equals("Glossary.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "glossary"))
             {
-                terms.AddRange(Glossary.ParseTerms(n.Content, out _));
+                var parsed = Glossary.ParseTerms(n.Content, out var problem);
+                terms.AddRange(parsed);
+                sources?.Add(new AiGlossarySourceView(n.Path.Value, "glossary", parsed.Count, problem));
             }
 
             if (translations && ((atRoot && name.Equals("Translations.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "translations")))
             {
-                table = table.Concat(Glossary.ParseTranslations(n.Content, out _));
+                var parsed = Glossary.ParseTranslations(n.Content, out var problem);
+                table = table.Concat(parsed);
+                sources?.Add(new AiGlossarySourceView(n.Path.Value, "translations", parsed.Rows.Count, problem));
             }
         }
 
