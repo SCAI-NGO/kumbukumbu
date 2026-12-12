@@ -186,9 +186,13 @@ Records are public. A security decision says what we do and why, never which con
 | [0173](0173-double-colon-is-kept-for-function-namespaces.md) | `::` is kept for function namespaces | Accepted |
 | [0174](0174-a-vaults-kind-shows-as-a-symbol-on-the-right-with-a-colour-beside-it.md) | A vault's kind shows as a symbol on the right, with a colour beside it | Accepted |
 | [0178](0178-ai-actions-call-the-provider-from-the-server-with-the-persons-own-key.md) | AI actions call the provider from the server, with the person's own key | Proposed |
-| [0179](0179-ai-action-levels-are-a-model-and-an-effort-remembered-per-action.md) | AI action levels are a model and an effort, remembered per action | Proposed |
+| [0179](0179-ai-action-levels-are-a-model-and-an-effort-remembered-per-action.md) | AI action levels are a model and an effort, remembered per action | Proposed; superseded in part by [0185](0185-a-level-is-auto-by-score-or-pinned.md) |
 | [0180](0180-glossaries-and-fixed-translations-are-tables-in-the-vault.md) | Glossaries and fixed translations are tables in the vault | Proposed |
 | [0181](0181-custom-prompts-are-notes-in-prompts-without-parameters.md) | Custom prompts are notes in `Prompts/`, without parameters | Proposed |
 | [0182](0182-one-ai-entry-point-the-bee-menu.md) | One AI entry point: the bee menu | Proposed |
+| [0183](0183-upstreams-are-an-ordered-list-that-resolves-models-offered-more-than-once.md) | Upstreams are an ordered list that resolves models offered more than once | Proposed |
+| [0184](0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) | A shipped model registry with maker-qualified ids, scores and quirks as data | Proposed |
+| [0185](0185-a-level-is-auto-by-score-or-pinned.md) | A level is Auto by score, or pinned | Proposed |
+| [0186](0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) | Adult vaults keep restricted makers out and hold a hard line on minors | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

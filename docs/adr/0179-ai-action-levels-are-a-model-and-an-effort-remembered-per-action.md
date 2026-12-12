@@ -1,7 +1,7 @@
 # 0179. AI action levels are a model and an effort, remembered per action
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Proposed; superseded in part by [0185](0185-a-level-is-auto-by-score-or-pinned.md)
 - **Decided by:** Chris, with Claude
 - **Spec:** [AI actions, block 1](../superpowers/specs/2026-12-12-ai-actions-design.md)
 
