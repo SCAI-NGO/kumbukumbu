@@ -56,10 +56,12 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         }
     }
 
-    private WebApplicationFactory<Program> Api(bool enabled = true, bool adultMode = true)
+    private WebApplicationFactory<Program> Api(bool enabled = true, bool adultMode = true, string? anthropicMode = null)
     {
         var api = app.PublicApi.WithWebHostBuilder(b =>
         {
+            if (anthropicMode is not null) b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Mode", anthropicMode);
+            if (anthropicMode == "Shared") b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Key", Key);
             b.UseSetting("Kumbu:AiActions:Enabled", enabled ? "true" : "false");
             b.UseSetting("Kumbu:AiActions:AdultMode", adultMode ? "true" : "false");
             b.ConfigureServices(services => services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(_provider));
@@ -247,6 +249,30 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         Assert.Equal(HttpStatusCode.Forbidden, marked.StatusCode);
         Assert.False(info["adultMode"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_shared_upstream_serves_everyone_on_the_operators_key_and_an_upstream_off_is_not_offered()
+    {
+        var shared = await RestClient.NewAsync(Api(anthropicMode: "Shared"));
+        var version = await WriteAsync(shared, "Note.md", "Text.");
+
+        var info = await RestClient.JsonAsync(await shared.GetAsync("/api/ai"));
+        using var run = await RunAsync(shared, "Note.md", version);
+        var frames = await FramesAsync(run);
+
+        Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
+        var connected = Assert.Single(info["connected"]!.AsArray())!;
+        Assert.Null(connected["last4"]);
+        Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+        Assert.DoesNotContain(Key, info.ToJsonString());
+
+        var off = await RestClient.NewAsync(Api(anthropicMode: "Off"));
+        using var saved = await SaveKeyAsync(off, Key);
+        var offInfo = await RestClient.JsonAsync(await off.GetAsync("/api/ai"));
+
+        Assert.Equal(HttpStatusCode.NotFound, saved.StatusCode);
+        Assert.Empty(offInfo["upstreams"]!.AsArray());
     }
 
     [Fact]

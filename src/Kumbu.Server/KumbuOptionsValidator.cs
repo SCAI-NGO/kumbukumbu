@@ -124,6 +124,15 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
         var ai = options.AiActions;
         if (ai.PerUser < 1 || ai.Server < 1) failures.Add("Kumbu:AiActions: PerUser and Server are 1 or more");
+        foreach (var (id, upstream) in ai.Upstreams)
+        {
+            var setting = $"Kumbu:AiActions:Upstreams:{id}";
+            var hasKey = !string.IsNullOrEmpty(upstream.Key) || !string.IsNullOrEmpty(upstream.KeyFile);
+            if (!string.IsNullOrEmpty(upstream.Key) && !string.IsNullOrEmpty(upstream.KeyFile)) failures.Add($"{setting}: set only one of Key and KeyFile");
+            else if (upstream.Mode == AiUpstreamMode.Shared && !hasKey) failures.Add($"{setting}: Shared needs the operator's AI key (Key or KeyFile)");
+            else if (upstream.Mode != AiUpstreamMode.Shared && hasKey) failures.Add($"{setting}: a key is used only with Mode Shared");
+            else if (!string.IsNullOrEmpty(upstream.KeyFile) && FileProblem(upstream.ReadKey) is { } problem) failures.Add($"{setting}:KeyFile {upstream.KeyFile} {problem}");
+        }
 
         var filters = options.Filters;
         if (filters.Seconds < 1 || filters.MemoryMb < 1 || filters.Server < 1) failures.Add(FiltersLimitMessage);

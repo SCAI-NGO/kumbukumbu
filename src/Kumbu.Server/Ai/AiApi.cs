@@ -17,11 +17,13 @@ using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Ai;
 
-public sealed record AiUpstreamView(string Id, string Name, string KeyUrl);
+/// <summary>An upstream this server offers; <c>shared</c>: the operator's key serves everyone (ADR 0187).</summary>
+public sealed record AiUpstreamView(string Id, string Name, string KeyUrl, bool Shared);
 
-/// <summary>A connected upstream in the person's order: switched on or not, its key's last four characters, and why its
-/// models couldn't be listed, if they couldn't (<c>key</c> or <c>unavailable</c>).</summary>
-public sealed record AiConnectedView(string Id, bool On, string Last4, string? Problem);
+/// <summary>A connected upstream in the person's order: switched on or not, their own key's last four characters (null
+/// where only the operator's shared key serves it), and why its models couldn't be listed, if they couldn't (<c>key</c>
+/// or <c>unavailable</c>).</summary>
+public sealed record AiConnectedView(string Id, bool On, string? Last4, string? Problem);
 
 /// <summary>A model the person can use, from the first upstream in their order that offers it.</summary>
 public sealed record AiModelView(string Id, string Name, string Creator, string Upstream, IReadOnlyList<string> Efforts, IReadOnlyDictionary<string, int> Scores);
@@ -113,26 +115,19 @@ public static class AiApi
         return await next(context);
     }
 
-    /// <summary>The person's upstreams in their order, with the ones whose key is saved but who have no place yet last.</summary>
-    private static List<AiUpstreamSetting> Order(AiState state, IReadOnlyList<ILlmProvider> providers) =>
-    [
-        .. state.Upstreams.Where(u => state.Keys.ContainsKey(u.Id) && providers.Any(p => p.Id == u.Id)),
-        .. state.Keys.Keys.Where(k => providers.Any(p => p.Id == k) && state.Upstreams.All(u => u.Id != k)).Select(k => new AiUpstreamSetting(k, true)),
-    ];
-
     /// <summary>
     /// Every model of the person's switched-on upstreams, in their order, matched to the registry; an upstream whose models
     /// can't be listed adds none and says why. Lists are kept a day per upstream and key (by a hash, never the key).
     /// </summary>
     internal static async Task<(List<Offer> Offers, Dictionary<string, string> Problems)> OffersAsync(
-        AiState state, IReadOnlyList<ILlmProvider> providers, ModelRegistry registry, IMemoryCache cache, CancellationToken ct)
+        AiState state, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, CancellationToken ct)
     {
         var offers = new List<Offer>();
         var problems = new Dictionary<string, string>();
-        foreach (var u in Order(state, providers).Where(u => u.On))
+        foreach (var u in upstreams.Order(state).Where(u => u.On))
         {
-            var provider = providers.First(p => p.Id == u.Id);
-            var key = state.Keys[u.Id];
+            var provider = upstreams.Find(u.Id)!;
+            var key = upstreams.KeyFor(state, u.Id)!;
             var name = $"ai-models:{u.Id}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))}";
             if (!cache.TryGetValue(name, out IReadOnlyList<string>? names) || names is null)
             {
@@ -167,15 +162,14 @@ public static class AiApi
             offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l))));
 
     private static async Task<Ok<AiView>> InfoAsync(
-        RequestCaller caller, AiStore store, IEnumerable<ILlmProvider> providers, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
+        RequestCaller caller, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
         CancellationToken ct)
     {
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
-        var all = providers.ToList();
-        var (offers, problems) = await OffersAsync(state, all, registry, cache, ct);
+        var (offers, problems) = await OffersAsync(state, upstreams, registry, cache, ct);
         return TypedResults.Ok(new AiView(
-            [.. all.Select(p => new AiUpstreamView(p.Id, p.Name, p.KeyUrl))],
-            [.. Order(state, all).Select(u => new AiConnectedView(u.Id, u.On, state.Keys[u.Id][^4..], problems.GetValueOrDefault(u.Id)))],
+            [.. upstreams.Offered.Select(p => new AiUpstreamView(p.Id, p.Name, p.KeyUrl, upstreams.Shared(p.Id)))],
+            [.. upstreams.Order(state).Select(u => new AiConnectedView(u.Id, u.On, state.Keys.GetValueOrDefault(u.Id)?[^4..], problems.GetValueOrDefault(u.Id)))],
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
             ResolveAll(offers, registry, state, adult: false, vaultId: null),
@@ -190,12 +184,12 @@ public static class AiApi
         (await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) ?? throw ApiErrors.NotFound($"There is no vault '{vault}'.");
 
     private static async Task<Ok<AiVaultView>> VaultAsync(
-        string vault, RequestCaller caller, EncryptedNoteStore notes, AiStore store, IEnumerable<ILlmProvider> providers, ModelRegistry registry,
+        string vault, RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiUpstreams upstreams, ModelRegistry registry,
         IMemoryCache cache, CancellationToken ct)
     {
         var access = await AccessAsync(vault, notes, ct);
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
-        var (offers, _) = await OffersAsync(state, providers.ToList(), registry, cache, ct);
+        var (offers, _) = await OffersAsync(state, upstreams, registry, cache, ct);
         return TypedResults.Ok(new AiVaultView(
             access.Vault.Adult, access.IsOwner && access.Membership is null,
             state.VaultLevels.GetValueOrDefault(access.Id) ?? [],
@@ -249,10 +243,10 @@ public static class AiApi
     }
 
     private static async Task<NoContent> SetKeyAsync(
-        string provider, SetAiKeyRequest body, RequestCaller caller, AiStore store, IEnumerable<ILlmProvider> providers, AccountLimits limits,
+        string provider, SetAiKeyRequest body, RequestCaller caller, AiStore store, AiUpstreams upstreams, AccountLimits limits,
         CancellationToken ct)
     {
-        var p = providers.FirstOrDefault(x => x.Id == provider) ?? throw ApiErrors.NotFound($"This server offers no provider '{provider}'.");
+        var p = upstreams.Find(provider) ?? throw ApiErrors.NotFound($"This server offers no provider '{provider}'.");
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(c => c is > ' ' and <= '~')) throw ApiErrors.BadRequest(MalformedSentence);
         if (limits.AiKeyCheck(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
         switch (await p.CheckKeyAsync(key, ct))
@@ -269,18 +263,18 @@ public static class AiApi
         return TypedResults.NoContent();
     }
 
-    private static async Task<NoContent> RemoveKeyAsync(string provider, RequestCaller caller, AiStore store, CancellationToken ct)
+    private static async Task<NoContent> RemoveKeyAsync(string provider, RequestCaller caller, AiStore store, AiUpstreams upstreams, CancellationToken ct)
     {
         await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
         {
             s.Keys.Remove(provider);
-            s.Upstreams.RemoveAll(u => u.Id == provider);
+            if (!upstreams.Shared(provider)) s.Upstreams.RemoveAll(u => u.Id == provider);
         }, ct);
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> SetSettingsAsync(
-        SetAiSettingsRequest body, RequestCaller caller, AiStore store, ModelRegistry registry, CancellationToken ct)
+        SetAiSettingsRequest body, RequestCaller caller, AiStore store, AiUpstreams upstreams, ModelRegistry registry, CancellationToken ct)
     {
         foreach (var (level, pin) in body.Pins ?? [])
         {
@@ -303,7 +297,7 @@ public static class AiApi
             if (body.Pins is { } pins) { s.Levels.Clear(); foreach (var (k, v) in pins) s.Levels[k] = v; }
             if (body.Upstreams is { } order)
             {
-                if (order.Select(u => u.Id).Order().SequenceEqual(s.Keys.Keys.Order()) is false)
+                if (order.Select(u => u.Id).Order().SequenceEqual(upstreams.Order(s).Select(u => u.Id).Order()) is false)
                 {
                     throw ApiErrors.BadRequest("upstreams lists every connected provider once, in the new order.");
                 }
@@ -325,7 +319,7 @@ public static class AiApi
     /// </summary>
     private static async Task RunAsync(
         AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiRuns runs,
-        IEnumerable<ILlmProvider> providers, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, ct) : null;
         var action = custom is not null
@@ -353,13 +347,12 @@ public static class AiApi
         if (adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
 
         var userId = caller.User!.Id;
-        var all = providers.ToList();
         var state = await store.ReadAsync(userId, caller.UserKey!, ct);
-        var (offers, _) = await OffersAsync(state, all, registry, cache, ct);
+        var (offers, _) = await OffersAsync(state, upstreams, registry, cache, ct);
         var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level));
         if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
-        var provider = all.First(p => p.Id == offer.Upstream);
-        var key = state.Keys[offer.Upstream];
+        var provider = upstreams.Find(offer.Upstream)!;
+        var key = upstreams.KeyFor(state, offer.Upstream)!;
         var model = offer.Model;
 
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);

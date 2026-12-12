@@ -102,6 +102,38 @@ public sealed class AiActionsOptions
     public int PerUser { get; set; } = 2;
 
     public int Server { get; set; } = 20;
+
+    /// <summary>Each upstream's mode for AI actions, by its id (<c>Kumbu:AiActions:Upstreams:&lt;id&gt;:…</c>); one not
+    /// named is <see cref="AiUpstreamMode.Own"/>. Apart from the embeddings: sharing a provider for search by meaning
+    /// shares nothing of it here (ADR 0187).</summary>
+    public Dictionary<string, AiUpstreamOptions> Upstreams { get; set; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>How an upstream serves AI actions (ADR 0187).</summary>
+public enum AiUpstreamMode
+{
+    /// <summary>Not offered, not even with a person's own key.</summary>
+    Off,
+
+    /// <summary>Each person adds their own key.</summary>
+    Own,
+
+    /// <summary>The operator's AI key serves everyone; a person's own key, if they add one, is used instead.</summary>
+    Shared,
+}
+
+public sealed class AiUpstreamOptions
+{
+    public AiUpstreamMode Mode { get; set; } = AiUpstreamMode.Own;
+
+    /// <summary>The operator's key for AI actions on this upstream, only with <see cref="AiUpstreamMode.Shared"/>. Never
+    /// taken from the embeddings' settings. Sent to the upstream only, never logged or returned.</summary>
+    public string? Key { get; set; }
+
+    /// <summary>In place of <see cref="Key"/>: a file holding it, e.g. a Docker secret under <c>/run/secrets/</c>.</summary>
+    public string? KeyFile { get; set; }
+
+    public string? ReadKey() => !string.IsNullOrEmpty(Key) ? Key : EmbeddingProviderOptions.ReadKey(string.IsNullOrEmpty(KeyFile) ? null : KeyFile);
 }
 
 /// <summary>Dictation and read-aloud through ElevenLabs (voice spec, ADR 0099). Off by default.</summary>

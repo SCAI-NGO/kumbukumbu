@@ -96,3 +96,5 @@ target is one of the UI languages, written with the run's start version as base 
 `GET /api/ai/vaults/{vault}` answers `{adult, canMarkAdult, overrides, resolved}`; `PUT` takes `adult` (the owner only; 403 with adult mode off) and/or `overrides` (per level `{auto: true}` or `{pin: {model, effort}}`, replaced whole; a level left out inherits the base configuration). Overrides are the caller's own, kept in their sealed state by vault id.
 
 A run resolves its level the same way; with nothing allowed it answers 409 with the reason. The `start` frame adds `upstream`, the upstream's name.
+
+Upstream modes (ADR 0187): `upstreams[]` adds `shared` (the operator's key serves everyone); an upstream `Off` is not listed and `PUT /api/ai/keys/{id}` answers 404 for it. `connected[].last4` is null where only the shared key serves the person. `PUT /api/ai/settings`'s `upstreams` lists every connected upstream, shared ones included. Removing one's own key from a shared upstream keeps its place and switch.
