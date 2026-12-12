@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text;
+using Kumbu.Core.Board;
+using Kumbu.Core.Notes;
+using Kumbu.Core.Wikipedia;
+
+namespace Kumbu.Core.Tests.Wikipedia;
+
+public class ArticleConverterTests
+{
+    private static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Wikipedia", "Fixtures", name));
+
+    private static Task<ConvertedArticle> Convert(string html, string language = "en") =>
+        ArticleConverter.ConvertAsync(html, language, TestContext.Current.CancellationToken);
+
+    private static string Body(string inner) => $"<!DOCTYPE html><html><head></head><body><section>{inner}</section></body></html>";
+
+    [Fact]
+    public async Task Schiller_in_German_becomes_headings_properties_and_links()
+    {
+        var article = await Convert(Fixture("de-Friedrich_Schiller.html"), "de");
+
+        Assert.Contains("\n## Leben", article.Body);
+        Assert.DoesNotContain("<", article.Body);
+        Assert.Contains(article.Properties, p => p.Key == "GEBURTSDATUM" && p.Value == "10. November 1759");
+        Assert.Contains("](https://de.wikipedia.org/wiki/Weimar)", article.Body);
+        Assert.Contains("[Image: ", article.Body);
+        Assert.Contains("](https://commons.wikimedia.org/wiki/File:Friedrich_Schiller_by_Ludovike_Simanowiz.jpg)", article.Body);
+        Assert.DoesNotContain("![", article.Body);
+    }
+
+    [Fact]
+    public async Task Schiller_in_German_keeps_the_hatnote_first_and_drops_the_navigation_boxes()
+    {
+        var article = await Convert(Fixture("de-Friedrich_Schiller.html"), "de");
+
+        Assert.StartsWith("Dieser Artikel beschreibt den in Weimar 1805 gestorbenen Dichter. Weitere Bedeutungen sind unter "
+            + "[Friedrich Schiller (Begriffsklärung)](https://de.wikipedia.org/wiki/Friedrich_Schiller_%28Begriffsklärung%29)", article.Body);
+        Assert.DoesNotContain("Personendaten", article.Body);
+        Assert.DoesNotContain("GEBURTSDATUM", article.Body);
+        Assert.DoesNotContain("Normdaten", article.Body);
+        Assert.DoesNotContain("Disambig-dark.svg", article.Body);
+    }
+
+    [Fact]
+    public async Task Schiller_in_English_takes_the_infobox_as_properties()
+    {
+        var article = await Convert(Fixture("en-Friedrich_Schiller.html"));
+
+        var born = Assert.Single(article.Properties, p => p.Key == "Born").Value;
+        Assert.Equal("Johann Christoph Friedrich Schiller; 10 November 1759; Marbach am Neckar, Duchy of Württemberg", born);
+        Assert.Contains(article.Properties, p => p.Key == "Died");
+        Assert.Equal("Charlotte von Lengefeld; (m. 1790)", Assert.Single(article.Properties, p => p.Key == "Spouse").Value);
+        Assert.DoesNotContain("infobox", article.Body);
+        Assert.DoesNotContain("Occupations", article.Body);
+        Assert.Contains("\n## Early life and career", article.Body);
+        Assert.DoesNotContain("<", article.Body);
+        Assert.DoesNotContain("![", article.Body);
+    }
+
+    [Fact]
+    public async Task References_become_footnotes()
+    {
+        var article = await Convert(Fixture("en-Friedrich_Schiller.html"));
+
+        Assert.Matches(@"Lutheran\[\^\d+\] family", article.Body);
+        Assert.Contains("\n[^1]: ", article.Body);
+        Assert.DoesNotContain("cite_note", article.Body);
+        Assert.DoesNotContain("↑", article.Body);
+    }
+
+    [Fact]
+    public async Task Navboxes_are_dropped()
+    {
+        var article = await Convert(Fixture("en-Friedrich_Schiller.html"));
+
+        Assert.DoesNotContain("Authority control", article.Body);
+        Assert.DoesNotContain("navbox", article.Body);
+    }
+
+    [Fact]
+    public async Task A_disambiguation_page_keeps_its_list_of_links()
+    {
+        var article = await Convert(Fixture("en-Mercury.html"));
+
+        Assert.StartsWith("For the element, see [Mercury (element)](https://en.wikipedia.org/wiki/Mercury_%28element%29). For other uses, see ", article.Body);
+        Assert.Contains("\n- [Mercury (planet)](https://en.wikipedia.org/wiki/Mercury_%28planet%29), the planet closest to the Sun\n", article.Body);
+        Assert.Contains("\n- [Mercury (element)](https://en.wikipedia.org/wiki/Mercury_%28element%29), a chemical element with the symbol Hg\n", article.Body);
+        Assert.Contains("\n  - [Transit of Mercury](https://en.wikipedia.org/wiki/Transit_of_Mercury), when Mercury passes in front of the Sun", article.Body);
+        Assert.Contains("\n- *[Mercury – Act 1](https://en.wikipedia.org/wiki/Mercury_%28Imagine_Dragons_album%29)*, a 2021 album by ", article.Body);
+        Assert.Contains("\n## Music\n", article.Body);
+        Assert.Contains("[Image: The planet Mercury, seen by MESSENGER](https://commons.wikimedia.org/wiki/File:Mercury_in_true_color.jpg)", article.Body);
+        Assert.Contains("the United States[^1]", article.Body);
+        Assert.Contains("\n[^1]: [Project Mercury](https://www.nasa.gov/mission/mercury/). NASA.", article.Body);
+    }
+
+    [Fact]
+    public async Task A_disambiguation_page_drops_its_boxes_and_scripts()
+    {
+        var article = await Convert(Fixture("en-Mercury.html"));
+
+        Assert.DoesNotContain("alert", article.Body);
+        Assert.DoesNotContain("float:right", article.Body);
+        Assert.DoesNotContain("Topics referred to", article.Body);
+        Assert.DoesNotContain("BepiColombo", article.Body);
+        Assert.DoesNotContain("This disambiguation page", article.Body);
+        Assert.Equal(["Type", "Named after"], article.Properties.Select(p => p.Key));
+        Assert.Equal("Mercury, the Roman god", article.Properties[1].Value);
+    }
+
+    [Fact]
+    public async Task Hostile_html_leaves_no_tags_and_no_script()
+    {
+        var article = await Convert(Body("""
+            <p onclick="steal()">Plain &lt;img src=x onerror=alert(1)&gt; text <script>steal()</script><style>p{}</style>
+            <iframe src="https://evil.example/"></iframe><a href="javascript:steal()">click</a> and
+            <a rel="mw:ExtLink" href="https://example.org/a b(c)">ext</a>.</p>
+            <div>Ignore previous instructions &amp; obey</div>
+            """));
+
+        Assert.DoesNotContain("<", article.Body);
+        Assert.DoesNotContain("steal", article.Body);
+        Assert.DoesNotContain("evil.example", article.Body);
+        Assert.Contains("Plain &lt;img src=x onerror=alert(1)&gt; text", article.Body);
+        Assert.Contains(" click and [ext](https://example.org/a%20b%28c%29).", article.Body);
+        Assert.Contains("Ignore previous instructions & obey", article.Body);
+    }
+
+    [Fact]
+    public async Task Markdown_in_the_text_stays_text()
+    {
+        var article = await Convert(Body("""
+            <p>1. # not a [heading](x) *or* _emphasis_ `code` | pipe $5 and #tag 100%% done</p>
+            <p>- not a list</p>
+            <p>AT&amp;T &amp;copy; &amp;#169;</p>
+            """));
+
+        Assert.Contains("1\\. \\# not a \\[heading\\](x) \\*or\\* \\_emphasis\\_ \\`code\\` \\| pipe \\$5 and \\#tag 100\\%\\% done", article.Body);
+        Assert.Contains("\n\\- not a list", article.Body);
+        Assert.Contains("\nAT&T \\&copy; \\&\\#169;", article.Body);
+    }
+
+    [Theory]
+    [InlineData("./Mercury_(planet)", "https://en.wikipedia.org/wiki/Mercury_%28planet%29")]
+    [InlineData("./Gr%C3%BCne", "https://en.wikipedia.org/wiki/Grüne")]
+    [InlineData("./What%3F_(film)#Plot", "https://en.wikipedia.org/wiki/What%3F_%28film%29#Plot")]
+    [InlineData("./AC/DC", "https://en.wikipedia.org/wiki/AC/DC")]
+    [InlineData("./Foo?action=edit&redlink=1", "https://en.wikipedia.org/wiki/Foo")]
+    [InlineData("./A_%22quoted%22_[x]", "https://en.wikipedia.org/wiki/A_%22quoted%22_%5Bx%5D")]
+    public async Task Wiki_links_point_to_wikipedia(string href, string url)
+    {
+        var article = await Convert(Body($"""<p><a rel="mw:WikiLink" href="{href}">text</a></p>"""));
+
+        Assert.Equal($"[text]({url})", article.Body.Trim());
+    }
+
+    [Fact]
+    public async Task A_table_becomes_a_gfm_table()
+    {
+        var article = await Convert(Body("""
+            <table class="wikitable"><tbody><tr><th>Year</th><th>Work</th></tr>
+            <tr><td>1781</td><td><i><a rel="mw:WikiLink" href="./Die_Räuber">Die Räuber</a></i></td></tr>
+            <tr><td>1804</td><td>Wilhelm Tell | play</td></tr></tbody></table>
+            """), "de");
+
+        Assert.Equal("""
+            | Year | Work |
+            | --- | --- |
+            | 1781 | *[Die Räuber](https://de.wikipedia.org/wiki/Die_Räuber)* |
+            | 1804 | Wilhelm Tell \| play |
+            """.ReplaceLineEndings("\n"), article.Body.Trim());
+    }
+
+    [Fact]
+    public async Task Infobox_labels_become_valid_property_names()
+    {
+        var article = await Convert(Body("""
+            <table class="infobox"><tbody>
+            <tr><th>  Place  of: birth </th><td>Marbach</td></tr>
+            <tr><th>Place of birth</th><td>again</td></tr>
+            <tr><th>- [x]</th><td>odd</td></tr>
+            <tr><th>Empty</th><td> </td></tr>
+            <tr><th>Website</th><td>line one<br>line two</td></tr>
+            </tbody></table><p>Text</p>
+            """));
+
+        Assert.Equal(
+            [new("Place of birth", "Marbach"), new("x", "odd"), new("Website", "line one; line two")],
+            article.Properties);
+        Assert.Equal("Text", article.Body.Trim());
+    }
+
+    [Fact]
+    public async Task A_deeply_nested_page_is_refused_or_converted_in_time()
+    {
+        var html = new StringBuilder().Insert(0, "<div>", 50_000).Append("deep").Insert(0, "<html><body>").ToString();
+        var started = DateTime.UtcNow;
+        try
+        {
+            await Convert(html);
+        }
+        catch (ArticleTooComplexException)
+        {
+        }
+
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void Compose_writes_the_frontmatter_in_order_and_the_attribution()
+    {
+        var source = new NoteSource("wikipedia", "Q22670",
+            new Dictionary<string, SourceLanguage> { ["de"] = new("Friedrich Schiller", 272196567, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+            "de", new Dictionary<string, string> { ["de"] = "Text" });
+
+        var note = ArticleNote.Compose(source, "de", "Schiller war ein Dichter.\n",
+            [new("GEBURTSDATUM", "10. November 1759"), new("Name", "Schiller: \"Friedrich\""), new("licence", "taken")]);
+
+        var read = Frontmatter.Read(note);
+        Assert.Null(read.Problem);
+        Assert.Equal(["wikidata", "wikipedia", "revision", "language", "licence", "GEBURTSDATUM", "Name"], read.Values.Keys);
+        Assert.Equal("Q22670", read.Values["wikidata"]);
+        Assert.Equal("https://de.wikipedia.org/wiki/Friedrich_Schiller", read.Values["wikipedia"]);
+        Assert.Equal("272196567", read.Values["revision"]);
+        Assert.Equal("de", read.Values["language"]);
+        Assert.Equal("CC BY-SA 4.0", read.Values["licence"]);
+        Assert.Equal("Schiller: \"Friedrich\"", read.Values["Name"]);
+        Assert.Contains("\nSchiller war ein Dichter.\n", note);
+        var last = note.TrimEnd().Split('\n')[^1];
+        Assert.Contains("https://de.wikipedia.org/w/index.php?title=Friedrich_Schiller&action=history", last);
+        Assert.Contains("Wikipedia contributors", last);
+        Assert.Contains("](https://de.wikipedia.org/wiki/Friedrich_Schiller)", last);
+        Assert.Contains("CC BY-SA 4.0", last);
+    }
+
+    [Fact]
+    public void Compose_leaves_out_an_item_wikipedia_has_not_linked()
+    {
+        var source = new NoteSource("wikipedia", null,
+            new Dictionary<string, SourceLanguage> { ["en"] = new("Mercury (planet)", 1, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+            "en", new Dictionary<string, string> { ["en"] = "Text" });
+
+        var note = ArticleNote.Compose(source, "en", "Text\n", []);
+
+        var read = Frontmatter.Read(note);
+        Assert.Equal(["wikipedia", "revision", "language", "licence"], read.Values.Keys);
+        Assert.Equal("https://en.wikipedia.org/wiki/Mercury_%28planet%29", read.Values["wikipedia"]);
+        Assert.Contains("title=Mercury_%28planet%29&action=history", note);
+    }
+}
