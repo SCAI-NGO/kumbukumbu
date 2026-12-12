@@ -73,6 +73,20 @@ public sealed class ModelChoiceTests
     }
 
     [Fact]
+    public void An_adult_vault_takes_no_model_the_registry_doesnt_know_even_pinned()
+    {
+        // A restricted maker's newer model, listed by its upstream before the registry knows it, has no known maker.
+        var newer = ModelRegistry.Shipped.Match("anthropic", "claude-newer-9");
+        var pin = new LevelPin(newer.Id, null);
+
+        var adult = LevelResolver.Resolve(Offers(("anthropic", newer)), Registry, adult: true, "quick", pin, null);
+        var plain = LevelResolver.Resolve(Offers(("anthropic", newer)), Registry, adult: false, "quick", pin, null);
+
+        Assert.Equal((null, LevelResolver.NoModel), (adult.Offer, adult.Reason));
+        Assert.Equal(newer.Id, plain.Offer!.Model.Id);
+    }
+
+    [Fact]
     public void The_system_text_is_the_model_preamble_then_the_adult_one_then_the_prompt_then_the_language_guard()
     {
         var text = Preambles.Wrap("PROMPT", new ModelQuirks(Preamble: "OWN", LanguageGuard: true), adult: true);
