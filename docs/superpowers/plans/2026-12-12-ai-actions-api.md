@@ -1,0 +1,75 @@
+# AI actions, block 1: the API between server and web app
+
+Session only; every endpoint answers 404 while the server doesn't offer AI actions (`Kumbu:AiActions:Enabled`). Errors
+are the server's usual problem shape (`ApiErrors`) with a plain sentence.
+
+## `GET /api/ai`
+
+```json
+{
+  "providers": [
+    { "id": "anthropic", "name": "Anthropic · Claude", "keyUrl": "https://platform.claude.com/settings/keys",
+      "models": [ { "id": "anthropic/claude-haiku-5-5", "name": "Claude Haiku 5.5", "efforts": ["low", "medium", "high"] } ] }
+  ],
+  "keys": [ { "provider": "anthropic", "last4": "x7Qa" } ],
+  "levels":   { "quick": { "model": "anthropic/claude-haiku-5-5", "effort": "low" }, "balanced": { … }, "thorough": { … } },
+  "defaults": { "quick": { … }, "balanced": { … }, "thorough": { … } },
+  "remembered": { "proofread": "quick", "translate": "thorough" },
+  "targets": ["Wiener Dialekt", "English"],
+  "glossary": [ { "term": "Kumbu²", "note": "note-taking app" } ]
+}
+```
+
+- `levels` is what applies (the person's choice, or the default); `defaults` what Reset goes back to.
+- `remembered` holds only actions run at least once; the default levels are Proofread quick, Fair copy, Summary and
+  Translate balanced.
+- `targets`: the person's Translate targets, most recent first, at most 8.
+
+## `PUT /api/ai/keys/{provider}` · `DELETE /api/ai/keys/{provider}`
+
+Body `{ "key": "sk-ant-…" }`: 8 to 512 printable ASCII characters without spaces. The server checks the key with the
+provider before saving: 204 saved; 400 malformed or refused by the provider (the sentence says which); 404 unknown
+provider; 502 provider unavailable. DELETE: 204.
+
+## `PUT /api/ai/settings`
+
+Body `{ "levels"?: {quick, balanced, thorough}, "glossary"?: [ {term, note} ] }`, each part optional and replaced
+whole. A model must be one of the curated ids, an effort one the model takes; at most 300 glossary rows, a term 1 to
+100 characters, a note at most 200. 204, or 400.
+
+## `POST /api/ai/run`
+
+Body:
+
+```json
+{ "vault": "Work", "path": "Meetings/Lindenhof.md", "version": "…", "action": "proofread",
+  "level": "quick", "target": null }
+```
+
+- `action`: `proofread`, `fair-copy`, `summary`, `translate` (needs `target`, 1 to 100 characters).
+- `level`: `quick`, `balanced` or `thorough`; it becomes the remembered level of the action. A `translate` target is
+  recorded as the most recent.
+- `version`: the note's version as the web app read it (the `version` of `GET /api/notes/…`). The server reads the note
+  at that version and sends only its **body** (frontmatter stripped).
+
+Refused before streaming: 400 (bad body), 403 (Not for AI), 404 (no such
+note), 409 (`version` is no longer the note's: "The note changed meanwhile"; or no key: "Add your Claude key in
+Settings › External › LLM first."), 413 (body over 400,000 characters), 429 (2 running for this person, or 20 on the
+server).
+
+Then `200 application/x-ndjson`, one JSON object a line:
+
+| Frame | Meaning |
+|---|---|
+| `{"t":"start","level":"quick","model":"Claude Haiku 5.5","effort":"low","mode":"replace"}` | first, always |
+| `{"t":"thinking"}` | the model is thinking (sent once, when thinking starts) |
+| `{"t":"text","d":"…"}` | text to append |
+| `{"t":"done","stop":"end_turn","in":1234,"out":567}` | finished; `stop` is `end_turn`, `max_tokens` (cut short) or `refusal` |
+| `{"t":"error","kind":"key"}` | ended by an error: `key` (refused key), `rate` (rate limit), `too-long`, `unavailable` |
+
+Closing the response (abort) cancels the run on the server.
+
+Modes: `replace` (Proofread, Fair copy), `insert` (Summary), `new` (Translate). The web app composes Accept itself:
+`replace` = the note's own frontmatter + the result; `insert` = frontmatter + result + `\n\n---\n\n` + body; `new` = a
+note `<name> (<target>)` beside the original, numbered if taken, with `lang: <code>` in its frontmatter where the
+target is one of the UI languages, written with the run's start version as base for the first two.

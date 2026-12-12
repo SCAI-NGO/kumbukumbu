@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Runtime.CompilerServices;
+using Anthropic;
+using Anthropic.Exceptions;
+using Anthropic.Models.Messages;
+
+namespace Kumbu.Server.Ai;
+
+/// <summary>A model a provider offers, as Kumbu² curates it (AI actions spec §11.2): <paramref name="Id"/> is
+/// <c>provider/model</c>, <paramref name="Efforts"/> the efforts it takes.</summary>
+public sealed record LlmModel(string Id, string Name, IReadOnlyList<string> Efforts)
+{
+    /// <summary>The provider's own id of the model, the part after the slash.</summary>
+    public string ProviderModel => Id[(Id.IndexOf('/') + 1)..];
+}
+
+/// <summary>One call: the model's provider id, an effort it takes, the system text, the user text and the output limit.</summary>
+public sealed record LlmCall(string Model, string Effort, string System, string User, int MaxTokens);
+
+/// <summary>What a call streams: <c>thinking</c>, <c>text</c> (with <see cref="Text"/>), <c>done</c> (with the stop reason
+/// and token counts) or <c>error</c> (with a kind of <see cref="LlmErrors"/>).</summary>
+public sealed record LlmEvent(string Type, string? Text = null, string? Stop = null, long In = 0, long Out = 0, string? Error = null)
+{
+    public static readonly LlmEvent Thinking = new("thinking");
+
+    public static LlmEvent Delta(string text) => new("text", text);
+
+    public static LlmEvent Done(string stop, long input, long output) => new("done", Stop: stop, In: input, Out: output);
+
+    public static LlmEvent Failed(string kind) => new("error", Error: kind);
+}
+
+/// <summary>The kinds of error a provider reports, one list for every provider.</summary>
+public static class LlmErrors
+{
+    public const string Key = "key";
+    public const string Rate = "rate";
+    public const string TooLong = "too-long";
+    public const string Unavailable = "unavailable";
+}
+
+/// <summary>What a key check says: good, refused by the provider, or the provider couldn't be reached.</summary>
+public enum KeyCheck { Good, Refused, Unavailable }
+
+/// <summary>
+/// A language model provider (AI actions spec §11): its curated models and one fixed host, named in the code (ADR 0178),
+/// so that no person or agent can point the server anywhere else. The actions, the settings and the result view know only
+/// this.
+/// </summary>
+public interface ILlmProvider
+{
+    string Id { get; }
+
+    string Name { get; }
+
+    /// <summary>Where a person gets a key.</summary>
+    string KeyUrl { get; }
+
+    IReadOnlyList<LlmModel> Models { get; }
+
+    Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct);
+
+    IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, CancellationToken ct);
+}
+
+/// <summary>
+/// Anthropic's Claude through the official SDK and the Messages API, streaming. Thinking stays adaptive (Claude Opus 5.5
+/// and Sonnet 5.5 refuse it off); effort goes as <c>output_config.effort</c>. No refusal fallback (spec §10.1): a refusal
+/// ends as one, with the text so far.
+/// </summary>
+public sealed class AnthropicProvider : ILlmProvider
+{
+    public string Id => "anthropic";
+
+    public string Name => "Anthropic · Claude";
+
+    public string KeyUrl => "https://platform.claude.com/settings/keys";
+
+    private static readonly string[] Efforts = ["low", "medium", "high"];
+
+    public IReadOnlyList<LlmModel> Models { get; } =
+    [
+        new("anthropic/claude-haiku-5-5", "Claude Haiku 5.5", Efforts),
+        new("anthropic/claude-sonnet-5-5", "Claude Sonnet 5.5", Efforts),
+        new("anthropic/claude-opus-5-5", "Claude Opus 5.5", Efforts),
+    ];
+
+    // One connection pool for every person's calls; the key goes with each client, never into the shared one.
+    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+    private static AnthropicClient Client(string key) => new() { ApiKey = key, HttpClient = Http, MaxRetries = 1 };
+
+    public async Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct)
+    {
+        try
+        {
+            await Client(key).Models.List(cancellationToken: ct);
+            return KeyCheck.Good;
+        }
+        catch (AnthropicUnauthorizedException)
+        {
+            return KeyCheck.Refused;
+        }
+        catch (AnthropicForbiddenException)
+        {
+            return KeyCheck.Refused;
+        }
+        catch (Exception e) when (e is AnthropicException or HttpRequestException)
+        {
+            return KeyCheck.Unavailable;
+        }
+    }
+
+    public async IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, [EnumeratorCancellation] CancellationToken ct)
+    {
+        var parameters = new MessageCreateParams
+        {
+            Model = call.Model,
+            MaxTokens = call.MaxTokens,
+            System = call.System,
+            OutputConfig = new OutputConfig { Effort = call.Effort switch { "low" => Effort.Low, "high" => Effort.High, _ => Effort.Medium } },
+            Messages = [new UserMessageParam { Content = call.User }],
+        };
+
+        var events = Client(key).Messages.CreateStreaming(parameters, ct).GetAsyncEnumerator(ct);
+        string? stop = null;
+        long input = 0, output = 0;
+        var thinking = false;
+        try
+        {
+            while (true)
+            {
+                LlmEvent? next = null;
+                string? failure = null;
+                try
+                {
+                    if (!await events.MoveNextAsync()) break;
+                    var e = events.Current;
+                    if (e.TryPickStart(out var start))
+                    {
+                        input = start.Message.Usage.InputTokens;
+                    }
+                    else if (e.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickThinking(out _) && !thinking)
+                    {
+                        thinking = true;
+                        next = LlmEvent.Thinking;
+                    }
+                    else if (e.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text))
+                    {
+                        next = LlmEvent.Delta(text.Text);
+                    }
+                    else if (e.TryPickDelta(out var messageDelta))
+                    {
+                        stop = messageDelta.Delta.StopReason?.Raw() ?? stop;
+                        output = messageDelta.Usage.OutputTokens;
+                    }
+                }
+                catch (AnthropicUnauthorizedException) { failure = LlmErrors.Key; }
+                catch (AnthropicForbiddenException) { failure = LlmErrors.Key; }
+                catch (AnthropicRateLimitException) { failure = LlmErrors.Rate; }
+                catch (AnthropicBadRequestException e) when (e.Message.Contains("too long", StringComparison.OrdinalIgnoreCase)
+                    || e.Message.Contains("context", StringComparison.OrdinalIgnoreCase)) { failure = LlmErrors.TooLong; }
+                catch (Exception e) when (e is AnthropicException or HttpRequestException) { failure = LlmErrors.Unavailable; }
+
+                if (failure is not null)
+                {
+                    yield return LlmEvent.Failed(failure);
+                    yield break;
+                }
+
+                if (next is not null) yield return next;
+            }
+        }
+        finally
+        {
+            await events.DisposeAsync();
+        }
+
+        yield return LlmEvent.Done(stop ?? "end_turn", input, output);
+    }
+}

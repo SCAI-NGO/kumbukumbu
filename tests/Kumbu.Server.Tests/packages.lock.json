@@ -67,6 +67,14 @@
         "resolved": "1.11.1",
         "contentHash": "BskcFc5NYE33WUoUQyL3xOimeaWRlkV7pSdEfgVal20l9qoS/L1dwDBxug9nGVzWk7FF68HPtHWD6XgjrK1x3w=="
       },
+      "Anthropic": {
+        "type": "Transitive",
+        "resolved": "13.20.0",
+        "contentHash": "Fb8J30eNlfLmGkoWeSm4qHLJcUwfHQqcr6NjZmZ88p6GgsKuTT83Q359g2Kf4xOGECqTVfgixoHEOPSvgvXMbQ==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.5.1"
+        }
+      },
       "BouncyCastle.Cryptography": {
         "type": "Transitive",
         "resolved": "2.7.0",
@@ -637,6 +645,7 @@
       "kumbu.server": {
         "type": "Project",
         "dependencies": {
+          "Anthropic": "[13.20.0, )",
           "Konscious.Security.Cryptography.Argon2": "[1.3.1, )",
           "Kumbu.Core": "[1.0.0, )",
           "Microsoft.AspNetCore.OpenApi": "[11.0.1, )",

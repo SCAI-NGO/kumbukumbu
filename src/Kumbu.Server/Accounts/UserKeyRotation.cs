@@ -95,6 +95,9 @@ public sealed record PreparedRotation(
     /// <summary>Their own ElevenLabs key (voice spec), sealed again under the new user key.</summary>
     public ListReseal VoiceKey { get; init; } = new(null, null);
 
+    /// <summary>Their AI actions state (AI actions spec §11.3), sealed again under the new user key.</summary>
+    public ListReseal AiState { get; init; } = new(null, null);
+
     /// <summary>The secret of their second factor (ADR 0135), sealed again under the new user key.</summary>
     public ListReseal TwoFactorSecret { get; init; } = new(null, null);
 
@@ -196,6 +199,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             EmbeddingsKey = await PrepareEmbeddingsKeyAsync(userId, oldUserKey, newUserKey, ct),
             FetchKey = await PrepareFetchKeyAsync(userId, oldUserKey, newUserKey, ct),
             VoiceKey = await PrepareVoiceKeyAsync(userId, oldUserKey, newUserKey, ct),
+            AiState = await PrepareAiStateAsync(userId, oldUserKey, newUserKey, ct),
             TwoFactorSecret = await PrepareTwoFactorSecretAsync(userId, oldUserKey, newUserKey, ct),
             NotForAiList = await PrepareNotForAiListAsync(userId, oldUserKey, newUserKey, ct),
         };
@@ -242,6 +246,20 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         }
 
         return new ListReseal(old, Voice.VoiceKeys.Seal(userId, newUserKey, key));
+    }
+
+    /// <summary>Their AI actions state sealed again under the new key; one that doesn't open with the old key is left as it is.</summary>
+    private async Task<ListReseal> PrepareAiStateAsync(string userId, byte[] oldUserKey, byte[] newUserKey, CancellationToken ct)
+    {
+        var old = await Users.Find(u => u.Id == userId).Project(u => u.AiState).FirstOrDefaultAsync(ct);
+        if (old is null) return new ListReseal(null, null);
+        if (Ai.AiStore.Open(userId, oldUserKey, old, out var failure) is not { } state)
+        {
+            log.LogWarning("The AI actions state of user {UserId} does not open: {Reason}; it is left as it is", userId, failure);
+            return new ListReseal(old, old);
+        }
+
+        return new ListReseal(old, Ai.AiStore.Seal(userId, newUserKey, state));
     }
 
     /// <summary>Her Not for AI marks sealed again under the new key; a list that doesn't open with the old key is left as it is.</summary>
@@ -432,6 +450,18 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             Require(await Users.UpdateOneAsync(session, voiceUnchanged, Builders<UserDocument>.Update.Set(u => u.VoiceKey, resealedVoice), cancellationToken: ct));
         }
         else if (!await Users.Find(session, voiceUnchanged).AnyAsync(ct))
+        {
+            throw new RotationConflictException();
+        }
+
+        // Their AI actions state likewise.
+        var ai = rotation.AiState;
+        var aiUnchanged = users.Eq(u => u.Id, userId) & (ai.Old is { } oldAi ? users.Eq(u => u.AiState, oldAi) : users.Exists(u => u.AiState, false));
+        if (ai.New is { } resealedAi)
+        {
+            Require(await Users.UpdateOneAsync(session, aiUnchanged, Builders<UserDocument>.Update.Set(u => u.AiState, resealedAi), cancellationToken: ct));
+        }
+        else if (!await Users.Find(session, aiUnchanged).AnyAsync(ct))
         {
             throw new RotationConflictException();
         }

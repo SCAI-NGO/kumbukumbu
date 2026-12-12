@@ -122,6 +122,17 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
             else if (FileProblem(voice.ReadKey) is { } problem) failures.Add($"Kumbu:Voice:ElevenLabsKeyFile {voice.ElevenLabsKeyFile} {problem}");
         }
 
+        var ai = options.AiActions;
+        var curated = new Ai.AnthropicProvider().Models;
+        foreach (var (level, value) in ai.Levels)
+        {
+            if (AiActionsOptions.Parse(value) is not { } choice || curated.FirstOrDefault(m => m.Id == choice.Model) is not { } model || !model.Efforts.Contains(choice.Effort))
+            {
+                failures.Add($"Kumbu:AiActions:{char.ToUpperInvariant(level[0])}{level[1..]} must be provider/model:effort, a model Kumbu² knows ({string.Join(", ", curated.Select(m => m.Id))}) and low, medium or high");
+            }
+        }
+        if (ai.PerUser < 1 || ai.Server < 1) failures.Add("Kumbu:AiActions: PerUser and Server are 1 or more");
+
         var filters = options.Filters;
         if (filters.Seconds < 1 || filters.MemoryMb < 1 || filters.Server < 1) failures.Add(FiltersLimitMessage);
         if (filters.Enabled && (!Path.IsPathRooted(filters.Deno) || !Path.IsPathRooted(filters.Pyodide))) failures.Add(FiltersPathMessage);

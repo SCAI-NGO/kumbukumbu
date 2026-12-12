@@ -18,6 +18,9 @@ import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
 import VariablesPanel, { toggleVariables, useVariablesOpen } from "../python/VariablesPanel";
 import { PaneSide, useOpenNote } from "./openInPane";
 import { useVoiceReady } from "../voice/api";
+import { useAi } from "../ai/api";
+import BeeMenu from "../ai/BeeMenu";
+import { ResultFrame } from "../ai/ResultView";
 
 /**
  * Whether the note at `path` may be written here: `readOnly` once the vault list says it can't be changed, or while a
@@ -152,6 +155,10 @@ export default function Pane({
   const variables = useVariablesOpen(path);
   // Read from the note's frontmatter, so the button asks the server nothing until it is pressed.
   const handoff = handoffState(useNoteText(path));
+  const mayHandOff = changes && !preview && handoffable(path);
+  // Where the server offers AI actions the robot becomes the bee, Hand to agent in its menu (AI actions spec §2).
+  const ai = useAi().data;
+  const handOff = { state: handoff, open: () => openHandoff(path) };
   const dim = split && !focused;
   const content = gone ? (
     // Empty while the hide goes on; reached again later (a bookmark, say), said as a discreet note's 404 is.
@@ -175,7 +182,8 @@ export default function Pane({
           runStale={python.stale > 0 ? { going: python.going, run: () => void runOutOfDate(path) } : null}
           readAloud={readAloud}
           zen={writing ? null : enterZen}
-          handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
+          handoff={mayHandOff ? handOff : null}
+          bee={mayHandOff && ai ? <BeeMenu path={path} info={ai} handoff={handOff} needsConnection={needsConnection} /> : null}
           variables={python.blocks > 0 ? { open: variables, toggle: () => toggleVariables(path) } : null}
         />
       )}
@@ -190,7 +198,9 @@ export default function Pane({
         data-zen={zen ? "" : undefined}
         className={zen ? "fixed inset-0 z-40 flex flex-col bg-bg pb-[calc(3.5rem+max(1rem,env(safe-area-inset-bottom)))] outline-none sm:pb-0" : "contents"}
       >
-        <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split && !zen} zen={zen} readAloud={reading ? { onEnd: endReading } : null} />
+        <ResultFrame path={path} zen={zen}>
+          <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split && !zen} zen={zen} readAloud={reading ? { onEnd: endReading } : null} />
+        </ResultFrame>
         {zen && <ZenBar zen={zenBox} readAloud={readAloud} onOutline={() => useEditor.getState().setNoteTool("outline")} onLeave={leaveZen} />}
       </div>
     </>

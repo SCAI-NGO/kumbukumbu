@@ -446,6 +446,9 @@ public sealed class AccountLimits : IDisposable
     /// ElevenLabs account; a person starts a few a minute at most, a stolen session no more.</summary>
     public const int VoiceTokensPerUser = 6;
 
+    /// <summary>AI provider keys checked with their provider per user a minute.</summary>
+    public const int AiKeyChecksPerUser = 6;
+
     /// <summary>Blocks read aloud, a minute per user: a block is a paragraph or so, read in several seconds.</summary>
     public const int VoiceBlocksPerUser = 60;
 
@@ -490,6 +493,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _gitHubFetchByUser = Limiter(GitHubFetchesPerUser);
     private readonly PartitionedRateLimiter<string> _embeddingsKeyCheckByUser = Limiter(EmbeddingsKeyChecksPerUser);
     private readonly PartitionedRateLimiter<string> _voiceTokenByUser = Limiter(VoiceTokensPerUser);
+    private readonly PartitionedRateLimiter<string> _aiKeyCheckByUser = Limiter(AiKeyChecksPerUser);
     private readonly PartitionedRateLimiter<string> _voiceBlockByUser = Limiter(VoiceBlocksPerUser);
     private readonly PartitionedRateLimiter<string> _voiceCharactersByUser = Limiter(VoiceCharactersPerUser);
     private readonly PartitionedRateLimiter<string> _accessRequestByAddress = Limiter(AccessRequestsPerAddress, TimeSpan.FromHours(1));
@@ -590,6 +594,9 @@ public sealed class AccountLimits : IDisposable
 
     /// <summary>A voice token or a check of an ElevenLabs key, counted per user across their sessions.</summary>
     public TimeSpan? VoiceToken(string userId) => Take(_voiceTokenByUser, userId);
+
+    /// <summary>An AI provider key checked with its provider, counted per user.</summary>
+    public TimeSpan? AiKeyCheck(string userId) => Take(_aiKeyCheckByUser, userId);
 
     /// <summary>A block read aloud, counted per user across their sessions.</summary>
     public TimeSpan? VoiceBlock(string userId) => Take(_voiceBlockByUser, userId);
@@ -716,6 +723,7 @@ public sealed class AccountLimits : IDisposable
         _gitHubFetchByUser.Dispose();
         _embeddingsKeyCheckByUser.Dispose();
         _voiceTokenByUser.Dispose();
+        _aiKeyCheckByUser.Dispose();
         _voiceBlockByUser.Dispose();
         _readerReadByAddress.Dispose();
         _readerReadByNetwork.Dispose();
