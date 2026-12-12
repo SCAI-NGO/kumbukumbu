@@ -13,8 +13,9 @@ refuse moves too, so they don't fit.
 
 ## Decision
 
-In a mount vault the store refuses every content change, new note and upload unless the source writes it (under a writer
-reference of its own, `source`/`wikipedia`), on every route. Folders, moves, renames, removing to the trash, restoring
+In a mount vault the store refuses creating an article and every change to an article's content unless the source
+writes it (under a writer reference of its own, `source`/`wikipedia`), on every route. Her own notes and attachments
+live beside the articles and are hers as in any vault, so a note about an article links to it within one vault. Folders, moves, renames, removing to the trash, restoring
 from it and archiving are the person's and her agents'. What the source keeps about a note (its item, languages,
 revisions) lies sealed in the payload, not in the frontmatter. Read-only marks still bind the source.
 
@@ -22,6 +23,9 @@ revisions) lies sealed in the payload, not in the frontmatter. Read-only marks s
 
 - The text's read-only is real only if the store enforces it; a check in the web app would be cosmetic.
 - The order is the person's: the content comes from the source, its place from her.
+- Her notes in the same vault (Chris, 2026-12-12): links resolve within one vault only, so this is what gives her notes
+  real links, backlinks and graph edges to the articles they react to. Links across vaults lost for now: a project of
+  its own.
 - The payload, not the frontmatter, as ADR 0147 reasoned: a write can't take it away.
 
 ## Consequences

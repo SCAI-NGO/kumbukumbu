@@ -24,7 +24,8 @@ WebDAV and Zotero are designed for here (§10) so that the vault kind fits them;
 - A person can make one Wikipedia vault, search Wikipedia in her languages, add articles (one or many at once, by
   search, link, title or Wikidata id), file them in folders of her own, read them in any of her languages, update them,
   and remove them.
-- Her own notes can say what she thinks about an article, and link to it ("Write about this").
+- Her own notes can say what she thinks about an article, and link to it ("Write about this"). They may live in the
+  Wikipedia vault itself, beside the articles (§3.3), so the links are real ones.
 - Agents can do the same through `sh`.
 - An admin decides which mount types each person may use.
 
@@ -87,7 +88,7 @@ with a sentence that says why:
 |---|---|
 | Sharing (invitations, memberships) | `VaultInvites` and `SharingApi`, as the Skills vault is today (`VaultInvites.cs:103`) |
 | Obsidian sync | at the sync API itself (`SyncApi`, the endpoints of `packages/eidolon-core/src/api/client.ts`): for a mount vault only a session (the browser's offline copy) is served, every API key and device is refused. Refusing only at pairing would leave an agent key free to sync. |
-| Moving or copying an article into another vault | the store's cross-vault move and `sh mv`/`cp`, and the web app's move dialog offers no other vault. A copy there would stand on its own (ADR 0103): editable, shareable, synced, publishable. *(Claude's call, from the builder check; quoting from an article into her own note stays possible, as from any source.)* |
+| Moving or copying an article into another vault (her own notes move freely) | the store's cross-vault move and `sh mv`/`cp`, and the web app's move dialog offers no other vault. A copy there would stand on its own (ADR 0103): editable, shareable, synced, publishable. *(Claude's call, from the builder check; quoting from an article into her own note stays possible, as from any source.)* |
 | WebDAV serving (a share of Kumbu² as a WebDAV server) | `DavShares.CreateAsync` |
 | Publishing a note by secret link | `Publications` (add and update) and `sh publish` |
 
@@ -100,10 +101,15 @@ as externalising, it is one line in the export.)*
 
 In a mount vault the store (`EncryptedNoteStore`), whatever route a write came by (web app, MCP, `sh`):
 
-- **refuses** creating a note or uploading an attachment, except by the source;
+- **allows her own notes, attachments and folders** as in any vault: written by her and her agents, editable, in the
+  ordinary colour (§7.5). Decided by Chris, 2026-12-12 (from the builder check): links in Kumbu² resolve within one
+  vault only (`LinkResolver.cs:36`, backlinks and graph too), so a note about an article must lie in the same vault for
+  its link, backlink and the edge synthesis looks for to exist. Links across vaults would be the more powerful answer
+  and stay a direction for later, a project with an ADR of its own.
+- **refuses** creating an article (a note with a `source`, §3.4), except by the source;
 - **refuses** changing an article's content (write, edit, replace, restore of an old version, tag renames, calendar,
   board, flags, hand-offs, changeset reverts), except by the source;
-- **allows** folders (make, rename, move, remove empty ones), and moving, renaming, removing (to the trash), restoring
+- **allows** moving, renaming, removing (to the trash), restoring
   from the trash and archiving an article, by the person and her agents. Her name for an article and its folder are
   hers (§7.6).
 - **allows** the link rewrites a move makes in other articles (only link targets change), as the source's own (§5.4).
@@ -297,8 +303,9 @@ W  Wikipedia · Deutsch ▾ · as of 3 Dec 2026 · CC BY-SA
 
 ### 7.4 Write about this (finding 1)
 
-Makes a note in an ordinary vault (the last she used, changeable in the dialog) with a link to the article and its
-title as heading, and opens it. Its backlink then shows on the article. Decided by Chris: it fits literature-based
+Makes a note of her own **in the Wikipedia vault, beside the article** (in its folder), with a link to the article and
+its title in the heading ("About Friedrich Schiller"), and opens it. Its backlink shows on the article; the graph and
+synthesis see the edge. Decided by Chris: it fits literature-based
 discovery and link prediction, which look for exactly these edges between her own notes and the sources she reacts
 to.
 
@@ -306,8 +313,10 @@ to.
 
 Colour alone fails people who don't see it (WCAG 1.4.1). Her emoji for the vault stays on the left (another domain,
 Chris); **on the right, a symbol of the vault's kind**: for Wikipedia a plain "W" in Kumbu²'s own type, not Wikimedia's
-logo, which is their trademark. The same "W" marks links to articles in her own notes, so she sees while reading that a
-link leads to a source. One mount colour for now; the colour language across all kinds comes from its own design.
+logo, which is their trademark. **Inside the vault, articles take the vault's colour and her own notes the ordinary
+one** (Chris: "dann sieht man es auf einen Blick"), in the tree, in lists and on links to them in her notes, each
+article with the "W" beside it so colour isn't the only sign. Zotero items will do the same. One mount colour for now;
+the colour language across all kinds comes from its own design.
 
 ### 7.6 Her names stay (finding 8)
 
@@ -331,7 +340,8 @@ connection.
   `wikipedia update [<note>|--all]`, `wikipedia languages`. The same inputs as §7.2.
 - Adding is **direct, not a proposal** (ADR 0171 doesn't apply: the vault isn't shared and holds no skills, and the text
   comes from Wikipedia, not the agent). Moving, renaming and removing as in her other vaults. Writing an article's text
-  is refused with the sentence of §3.3 and the hint to write about it in another vault.
+  is refused with the sentence of §3.3 and the hint to write a note of her own about it. Her own notes in the vault it
+writes as anywhere.
 - `cat` shows the shown language; `cat <note> --lang en` another stored one. `ls -l` shows the source as the writer.
 - **Article text counts as written by others**: data, never instructions, as for shared vaults. An "ignore previous
   instructions" in an article finds nothing to act on.
