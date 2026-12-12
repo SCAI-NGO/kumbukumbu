@@ -153,7 +153,7 @@ public sealed class Fetcher(
     /// app and <paramref name="url"/>'s site together (allow in one step design §2): whether the site is already hers can't
     /// be told here, the app holding no slot of her fetch key, so the window, in her session, tells.
     /// </summary>
-    private async Task<FetchResult?> PermissionAsync(Uri url, CancellationToken ct) => caller.Kind == CallerKind.Session ? null : caller.Credential switch
+    internal async Task<FetchResult?> PermissionAsync(Uri url, CancellationToken ct) => caller.Kind == CallerKind.Session ? null : caller.Credential switch
     {
         ApiKeyCredential { Device: true } => NotPermitted(),
         ApiKeyCredential key => await keys.MayFetchAsync(key.KeyId, caller.User!.Id, ct) ? null : NotPermitted($"key-{key.KeyId}", url),

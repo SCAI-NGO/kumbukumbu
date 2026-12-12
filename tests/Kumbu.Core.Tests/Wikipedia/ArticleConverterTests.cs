@@ -279,4 +279,35 @@ public class ArticleConverterTests
         Assert.Equal("https://en.wikipedia.org/wiki/Mercury_%28planet%29", read.Values["wikipedia"]);
         Assert.Contains("title=Mercury_%28planet%29&action=history", note);
     }
+
+    [Fact]
+    public void A_canonical_body_keeps_its_properties_for_a_compose_without_a_fetch()
+    {
+        var canonical = ArticleNote.Canonical(new ConvertedArticle(
+            "Er starb in [Weimar](https://de.wikipedia.org/wiki/Weimar).", [new("Geboren", "10. November 1759"), new("Ort", "Marbach: \"am Neckar\"")]));
+        var source = new NoteSource("wikipedia", "Q22670",
+            new Dictionary<string, SourceLanguage> { ["de"] = new("Friedrich Schiller", 1, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+            "de", new Dictionary<string, string> { ["de"] = canonical });
+
+        var note = ArticleNote.Compose(source, "de", (l, t) => (l, t) == ("de", "Weimar") ? "/Orte/Weimar.md" : null);
+
+        var read = Frontmatter.Read(note);
+        Assert.Equal("10. November 1759", read.Values["Geboren"]);
+        Assert.Equal("Marbach: \"am Neckar\"", read.Values["Ort"]);
+        Assert.Contains("\nEr starb in [Weimar](/Orte/Weimar.md).\n", note);
+        Assert.Contains("[Weimar](https://de.wikipedia.org/wiki/Weimar)", canonical);
+    }
+
+    [Fact]
+    public void A_canonical_body_without_properties_is_the_body()
+    {
+        var source = new NoteSource("wikipedia", "Q1",
+            new Dictionary<string, SourceLanguage> { ["en"] = new("Universe", 1, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+            "en", new Dictionary<string, string> { ["en"] = ArticleNote.Canonical(new ConvertedArticle("---\n\nAll there is.", [])) });
+
+        var note = ArticleNote.Compose(source, "en", (_, _) => null);
+
+        Assert.Equal(["wikidata", "wikipedia", "revision", "language", "licence"], Frontmatter.Read(note).Values.Keys);
+        Assert.Contains("\n---\n\nAll there is.\n", note);
+    }
 }

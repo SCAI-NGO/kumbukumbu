@@ -34,6 +34,11 @@ public sealed class UserDocument
     [BsonElement("mounts"), BsonIgnoreIfNull]
     public Dictionary<string, bool>? Mounts { get; set; }
 
+    /// <summary>Her Wikipedia languages in her order (mount vaults design §4.2), plain, as her time zone is: they name no
+    /// vault. Null until she chooses (<see cref="Wikipedia.WikipediaLanguagesSetting"/>).</summary>
+    [BsonElement("wikipediaLanguages"), BsonIgnoreIfNull]
+    public string[]? WikipediaLanguages { get; set; }
+
     /// <summary>The username as typed at sign-up.</summary>
     [BsonElement("display")]
     public string Display { get; set; } = "";

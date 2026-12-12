@@ -2,6 +2,8 @@
 using System.Globalization;
 using Kumbu.Core.Board;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Sections;
+using Kumbu.Core.Sh;
 
 namespace Kumbu.Core.Wikipedia;
 
@@ -10,6 +12,24 @@ namespace Kumbu.Core.Wikipedia;
 public static class ArticleNote
 {
     private static readonly HashSet<string> Own = new(["wikidata", "wikipedia", "revision", "language", "licence"], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A language's canonical Markdown, as <see cref="NoteSource.Bodies"/> keeps it: the infobox's properties as
+    /// frontmatter, then the body with Wikipedia's links. The properties are kept with the body, so that relinking and
+    /// showing another language need no fetch.</summary>
+    public static string Canonical(ConvertedArticle article) =>
+        Frontmatter.Set("", [.. article.Properties.Select(p => (p.Key, (string?)FrontmatterWrites.Scalar(p.Value)))]) + "\n" + article.Body;
+
+    /// <summary>The note's text in <paramref name="language"/> from its canonical Markdown (<see cref="Canonical"/>), with
+    /// every link to an article <paramref name="pathFor"/> knows pointed at its note (<see cref="Relinker.Apply"/>).</summary>
+    public static string Compose(NoteSource source, string language, Func<string, string, string?> pathFor)
+    {
+        var canonical = source.Bodies[language];
+        var lines = Lines.Split(canonical);
+        var end = Outline.FrontmatterEnd(lines);
+        if (end == 0) return Compose(source, language, Relinker.Apply(canonical, pathFor), []);
+        var properties = Frontmatter.Read(canonical).Values.Select(v => new KeyValuePair<string, string>(v.Key, v.Value as string ?? "")).Where(p => p.Value.Length > 0).ToList();
+        return Compose(source, language, Relinker.Apply(Lines.Join(lines.Skip(end)), pathFor), properties);
+    }
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the
     /// source's keys, then the infobox's properties (one that would take a source key's place or an earlier one's, in any

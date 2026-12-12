@@ -60,7 +60,7 @@ public static partial class ArticleConverter
     }
 
     /// <summary>The address of an article, as the converter writes every link to one.</summary>
-    internal static string ArticleUrl(string language, string title) => $"https://{language}.wikipedia.org/wiki/{Title(title)}";
+    public static string ArticleUrl(string language, string title) => $"https://{language}.wikipedia.org/wiki/{Title(title)}";
 
     /// <summary>A title (or a fragment) for a URL in Markdown: spaces as underscores, and percent-encoded where Markdown
     /// or a URL would misread it, as <see cref="MarkdownLink.Encode(IEnumerable{string})"/> does for paths. A slash stays
