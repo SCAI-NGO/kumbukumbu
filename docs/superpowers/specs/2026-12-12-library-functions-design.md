@@ -1,6 +1,6 @@
 # Library functions: Python for table formulas
 
-- **Date:** 2026-12-12. **Status:** proposed for 1.1.0; the scope decided with the maintainer on 2026-12-12, the UX review's findings (§11) open for discussion with him.
+- **Date:** 2026-12-12. **Status:** decided for 1.1.0 with the maintainer on 2026-12-12: the scope, D1 and the UX review's findings (§11).
 - **Decisions:** ADR [0172](../../adr/0172-table-formulas-call-pure-python-functions-from-the-vaults-own-library.md), ADR [0173](../../adr/0173-double-colon-is-kept-for-function-namespaces.md).
 - **Builds on:** [Table formulas](2026-11-30-table-formulas-design.md) (ADR 0058, 0077), [Python in notes](2026-11-30-python-preview-design.md) (ADR 0059), [Python read mode](2026-12-06-python-read-mode-design.md), [Python session tools](2026-12-07-python-session-tools-design.md) (ADR 0108).
 
@@ -201,18 +201,18 @@ Agents don't run Library functions (D9): they write Library notes, use the funct
 
 ## 11. UX review
 
-Reviewed against the table formulas' and Python's existing surfaces, before this spec, on 2026-12-12. Findings with the recommendation; **each open for discussion with the maintainer.**
+Reviewed against the table formulas' and Python's existing surfaces, before this spec, on 2026-12-12. Findings with their resolution, each discussed with the maintainer on 2026-12-12 and accepted as recommended.
 
 - **U1 Writing a function must not need a tool outside Kumbu².** With `.py` files it would (the web app can't edit one). Decided by the maintainer, 2026-12-12: Library notes with Python blocks (D1).
-- **U2 A function must be tried before a table depends on it.** Recommendation: the blocks run as a notebook in their note, tests under `if __name__ == "__main__":` (§4.3); the starter shows the shape (§9.1).
-- **U3 A cell computed by Python must not look identical to a plain value while it is pending or failed.** Recommendation: the written value, muted, with `…` and a title (§8); not an empty cell or a spinner, which would hide the last good value and jump the layout.
-- **U4 The first use loads 30 MB once (Pyodide, then cached).** Recommendation: "Loading Python…" in place of the `…` title the first time; no confirmation, since it happens once per device and nothing runs that reads data.
-- **U5 Where does a function come from?** A formula `=gross(Net)` doesn't say. Recommendation: the editor's hint names the note (§9.3); the Library note lists what it gives (§9.2).
-- **U6 A name clash must be visible where it bites.** Recommendation: in the cells that call it and on the Library note (§4.5); a built-in wins silently in the formula (D10) but never silently on the Library note.
-- **U7 Empty Library folder.** Recommendation: the explanation and **New Library note** (§9.1), as the Prompts folder's empty state does.
-- **U8 A shared vault's member writes a Library that runs on my device when I open a note.** Recommendation: no warning, as a table's formulas get none: the function can read nothing and connect nowhere (D3, D4). The Library note's history (`blame`) shows who wrote what.
+- **U2 A function must be tried before a table depends on it.** Accepted: the blocks run as a notebook in their note, tests under `if __name__ == "__main__":` (§4.3); the starter shows the shape (§9.1).
+- **U3 A cell computed by Python must not look identical to a plain value while it is pending or failed.** Accepted: the written value, muted, with `…` and a title (§8); not an empty cell or a spinner, which would hide the last good value and jump the layout.
+- **U4 The first use loads 30 MB once (Pyodide, then cached).** Accepted: "Loading Python…" in place of the `…` title the first time; no confirmation, since it happens once per device and nothing runs that reads data.
+- **U5 Where does a function come from?** A formula `=gross(Net)` doesn't say. Accepted: the editor's hint names the note (§9.3); the Library note lists what it gives (§9.2).
+- **U6 A name clash must be visible where it bites.** Accepted: in the cells that call it and on the Library note (§4.5); a built-in wins silently in the formula (D10) but never silently on the Library note.
+- **U7 Empty Library folder.** Accepted: the explanation and **New Library note** (§9.1), as the Prompts folder's empty state does.
+- **U8 A shared vault's member writes a Library that runs on my device when I open a note.** Accepted: no warning, as a table's formulas get none: the function can read nothing and connect nowhere (D3, D4). The Library note's history (`blame`) shows who wrote what.
 - **U9 Mobile.** The strip (§9.2) wraps; the editor's traceback scrolls inside the hint area, at most 40 % of the screen high, as the variables panel does.
-- **U10 Completion of Library names in the table editor's formula cell.** Useful, but the editor has no completion yet at all. Recommendation: not in this version (§13).
+- **U10 Completion of Library names in the table editor's formula cell.** Useful, but the editor has no completion yet at all. Accepted: not in this version (§13).
 
 ## 12. Work streams
 

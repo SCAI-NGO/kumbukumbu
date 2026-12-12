@@ -1,7 +1,7 @@
 # 0173. `::` is kept for function namespaces
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** the maintainer
 - **Spec:** [Library functions](../superpowers/specs/2026-12-12-library-functions-design.md)
 

@@ -1,7 +1,7 @@
 # 0172. Table formulas call pure Python functions from the vault's own Library
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** the maintainer (scope: the vault's own Library, sharing by copying, pure functions), on Claude's proposal (notes as modules, running on render)
 - **Spec:** [Library functions](../superpowers/specs/2026-12-12-library-functions-design.md)
 
