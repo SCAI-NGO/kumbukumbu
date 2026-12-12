@@ -32,6 +32,13 @@ public static partial class ArticleConverter
     /// <summary>The nesting an article may have; Wikipedia's deepest (tables in navboxes) stay well under 50.</summary>
     internal const int MaxDepth = 256;
 
+    /// <summary>A table's columns and cells, its short rows padded to its widest: a row padded is output that its HTML
+    /// didn't pay for, so one wide row under many short ones would multiply the article. Wikipedia's widest tables have
+    /// a few dozen columns, its longest a few thousand cells.</summary>
+    internal const int MaxColumns = 64;
+
+    internal const int MaxCells = 50_000;
+
     internal const string Licence = "CC BY-SA 4.0";
 
     public static async Task<ConvertedArticle> ConvertAsync(string html, string language, CancellationToken ct)
@@ -409,9 +416,16 @@ public static partial class ArticleConverter
         private string? Table(IHtmlTableElement table, int depth)
         {
             var rows = new List<List<string>>();
+            var width = 1;
             foreach (var row in table.Rows)
             {
                 ct.ThrowIfCancellationRequested();
+                width = Math.Max(width, row.Cells.Length);
+                if (width > MaxColumns || (long)width * (rows.Count + 1) > MaxCells)
+                {
+                    throw new ArticleTooComplexException($"The article has a table wider than {MaxColumns} columns or larger than {MaxCells:N0} cells.");
+                }
+
                 rows.Add(row.Cells.Select(cell =>
                 {
                     var blocks = new List<string>();
@@ -424,7 +438,6 @@ public static partial class ArticleConverter
             var first = table.Rows[0];
             var hasHeader = first.ParentElement is IHtmlTableSectionElement { LocalName: "thead" } || first.Cells.All(c => c.LocalName == "th");
             var header = hasHeader ? rows[0] : [];
-            var width = Math.Max(1, rows.Max(r => r.Count));
 
             string Row(IReadOnlyList<string> cells) => "| " + string.Join(" | ", Enumerable.Range(0, width).Select(i => i < cells.Count ? cells[i] : "")) + " |";
             return string.Join('\n', [Row(header), "| " + string.Join(" | ", Enumerable.Repeat("---", width)) + " |", .. (hasHeader ? rows.Skip(1) : rows).Select(Row)]);
@@ -499,13 +512,29 @@ public static partial class ArticleConverter
             var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
             var order = new List<string>();
 
+            var texts = new Dictionary<string, string>(StringComparer.Ordinal);
+
+            // A note's text, its own marks still unresolved; empty for a note that says nothing, whose mark goes too.
+            string Text(string id)
+            {
+                if (texts.TryGetValue(id, out var known)) return known;
+                ct.ThrowIfCancellationRequested();
+                var note = notes[id];
+                var text = Descendants(note, 0).FirstOrDefault(e => e.ClassList.Contains("mw-reference-text")) ?? note;
+                var inner = new StringBuilder();
+                foreach (var child in text.ChildNodes) Inline(child, 1, inner);
+                var said = Reference().Replace(inner.ToString(), "").Trim().Length > 0;
+                return texts[id] = said ? inner.ToString() : "";
+            }
+
             string Number(string text) => Reference().Replace(text, m =>
             {
-                if (!notes.ContainsKey(m.Groups[1].Value)) return "";
-                if (!numbers.TryGetValue(m.Groups[1].Value, out var n))
+                var id = m.Groups[1].Value;
+                if (!notes.ContainsKey(id) || Text(id).Length == 0) return "";
+                if (!numbers.TryGetValue(id, out var n))
                 {
-                    numbers[m.Groups[1].Value] = n = numbers.Count + 1;
-                    order.Add(m.Groups[1].Value);
+                    numbers[id] = n = numbers.Count + 1;
+                    order.Add(id);
                 }
 
                 return $"[^{n}]";
@@ -515,13 +544,7 @@ public static partial class ArticleConverter
             var definitions = new List<string>();
             for (var i = 0; i < order.Count; i++)
             {
-                ct.ThrowIfCancellationRequested();
-                var note = notes[order[i]];
-                var text = Descendants(note, 0).FirstOrDefault(e => e.ClassList.Contains("mw-reference-text")) ?? note;
-                var inner = new StringBuilder();
-                foreach (var child in text.ChildNodes) Inline(child, 1, inner);
-                var definition = Spaces().Replace(Number(inner.ToString()), " ").Trim();
-                if (definition.Length > 0) definitions.Add($"[^{i + 1}]: {definition}");
+                definitions.Add($"[^{i + 1}]: {Spaces().Replace(Number(texts[order[i]]), " ").Trim()}");
             }
 
             return definitions.Count == 0 ? body : $"{body}\n\n{string.Join('\n', definitions)}";

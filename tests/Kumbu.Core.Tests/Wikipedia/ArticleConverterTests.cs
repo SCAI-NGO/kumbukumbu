@@ -191,19 +191,39 @@ public class ArticleConverterTests
     }
 
     [Fact]
-    public async Task A_deeply_nested_page_is_refused_or_converted_in_time()
+    public async Task A_deeply_nested_page_is_refused()
     {
         var html = new StringBuilder().Insert(0, "<div>", 50_000).Append("deep").Insert(0, "<html><body>").ToString();
-        var started = DateTime.UtcNow;
-        try
-        {
-            await Convert(html);
-        }
-        catch (ArticleTooComplexException)
-        {
-        }
 
-        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+        await Assert.ThrowsAsync<ArticleTooComplexException>(() => Convert(html));
+    }
+
+    [Fact]
+    public async Task A_table_with_one_very_wide_row_is_refused()
+    {
+        var html = Body("<table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3)) + "<tr>" + string.Concat(Enumerable.Repeat("<td>b</td>", 1_000)) + "</tr></table>");
+
+        await Assert.ThrowsAsync<ArticleTooComplexException>(() => Convert(html));
+    }
+
+    [Fact]
+    public async Task A_long_table_padded_to_a_wide_row_is_refused()
+    {
+        var html = Body("<table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3_000)) + "<tr>" + string.Concat(Enumerable.Repeat("<td>b</td>", 60)) + "</tr></table>");
+
+        await Assert.ThrowsAsync<ArticleTooComplexException>(() => Convert(html));
+    }
+
+    [Fact]
+    public async Task A_reference_with_an_empty_note_leaves_no_mark()
+    {
+        var article = await Convert(Body("""
+            <p>A<sup typeof="mw:Extension/ref"><a href="./X#cite_note-1">[1]</a></sup> b<sup typeof="mw:Extension/ref"><a href="./X#cite_note-2">[2]</a></sup>.</p>
+            <div typeof="mw:Extension/references"><ol><li id="cite_note-1"><span class="mw-reference-text"> </span></li>
+            <li id="cite_note-2"><span class="mw-reference-text">Two</span></li></ol></div>
+            """));
+
+        Assert.Equal("A b[^1].\n\n[^1]: Two", article.Body);
     }
 
     [Fact]
@@ -231,6 +251,18 @@ public class ArticleConverterTests
         Assert.Contains("Wikipedia contributors", last);
         Assert.Contains("](https://de.wikipedia.org/wiki/Friedrich_Schiller)", last);
         Assert.Contains("CC BY-SA 4.0", last);
+    }
+
+    [Fact]
+    public void Compose_leaves_out_properties_that_differ_from_a_source_key_only_in_case()
+    {
+        var source = new NoteSource("wikipedia", "Q1",
+            new Dictionary<string, SourceLanguage> { ["en"] = new("Universe", 1, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+            "en", new Dictionary<string, string> { ["en"] = "Text" });
+
+        var note = ArticleNote.Compose(source, "en", "Text\n", [new("Language", "English"), new("Licence", "other"), new("Name", "a"), new("NAME", "b")]);
+
+        Assert.Equal(["wikidata", "wikipedia", "revision", "language", "licence", "Name"], Frontmatter.Read(note).Values.Keys);
     }
 
     [Fact]
