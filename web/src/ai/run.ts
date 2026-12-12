@@ -24,8 +24,9 @@ export interface AiRun {
   prompt: PromptRef | null;
   name: string | null;
   mode: AiMode;
-  /** The model's name and effort, once the server has said them. */
+  /** The model's name, its upstream's and the effort, once the server has said them. */
   model: string | null;
+  upstream: string | null;
   effort: string | null;
   phase: RunPhase;
   text: string;
@@ -86,6 +87,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"])
       name: prompt?.name ?? null,
       mode: prompt?.mode ?? modeOf(action as AiAction),
       model: null,
+      upstream: null,
       effort: null,
       phase: "thinking",
       text: "",
@@ -96,15 +98,20 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"])
       base,
     },
   });
+  // The upstream the run went through, as its start frame named it; a neutral word where it named none.
+  const upstream = () => {
+    const run = useAiRun.getState().run;
+    return { upstream: (run?.id === id ? run.upstream : null) ?? i18n.t("ai.result.provider") };
+  };
   const end = (change: Partial<AiRun>) => update(id, (run) => (run.phase === "stopped" ? {} : { endedAt: Date.now(), ...change }));
   try {
     const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}) };
     for await (const frame of runAction(body, controller.signal)) {
-      if (frame.t === "start") update(id, (run) => ({ model: frame.model, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && "path" in run.prompt && frame.name ? frame.name : run.name }));
+      if (frame.t === "start") update(id, (run) => ({ model: frame.model, upstream: frame.upstream, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && "path" in run.prompt && frame.name ? frame.name : run.name }));
       else if (frame.t === "text") update(id, (run) => ({ phase: run.phase === "stopped" ? run.phase : "writing", text: run.text + frame.d }));
       else if (frame.t === "done")
-        return end(frame.stop === "refusal" ? { phase: "failed", stop: frame.stop, error: i18n.t("ai.result.refusal") } : { phase: "done", stop: frame.stop });
-      else if (frame.t === "error") return end({ phase: "failed", error: i18n.t(`ai.result.errors.${frame.kind}`) });
+        return end(frame.stop === "refusal" ? { phase: "failed", stop: frame.stop, error: i18n.t("ai.result.refusal", upstream()) } : { phase: "done", stop: frame.stop });
+      else if (frame.t === "error") return end({ phase: "failed", error: i18n.t(`ai.result.errors.${frame.kind}`, upstream()) });
     }
     // Ended without saying so: the connection went.
     end({ phase: "failed", error: i18n.t("ai.result.brokeOff") });

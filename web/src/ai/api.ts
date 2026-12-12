@@ -24,38 +24,85 @@ export const modeOf = (action: AiAction): AiMode => (action === "summary" ? "ins
 /** The level an action runs with until it is run with another (spec §4). */
 const defaultLevels: Record<AiAction, AiLevel> = { proofread: "quick", "fair-copy": "balanced", summary: "balanced", translate: "balanced" };
 
-export interface AiModel {
-  /** `provider/model`, as a level stores it. */
-  id: string;
-  name: string;
-  efforts: string[];
-}
-export interface AiProvider {
+/** An upstream this server offers; `shared`: the operator's key serves everyone (more AI providers spec §2.4). */
+export interface AiUpstream {
   id: string;
   name: string;
   keyUrl: string;
-  models: AiModel[];
+  shared: boolean;
 }
-export interface LevelChoice {
+/** Why an upstream's models couldn't be listed: its key was refused, or it couldn't be reached. */
+export type AiProblem = "key" | "unavailable";
+/**
+ * A connected upstream, in the person's order (§2.2): switched on or not, their own key's last four characters (null
+ * where only the server's shared key serves it), and why its models couldn't be listed.
+ */
+export interface AiConnected {
+  id: string;
+  on: boolean;
+  last4: string | null;
+  problem: AiProblem | null;
+}
+/** A model the person can use, from the first upstream in their order that offers it. */
+export interface AiModel {
+  /** The canonical id, maker included (`anthropic/claude-sonnet-5-5`), as a pin stores it. */
+  id: string;
+  name: string;
+  creator: string;
+  upstream: string;
+  /** The efforts it takes; none: it takes none. */
+  efforts: string[];
+  scores: Partial<Record<AiLevel, number>>;
+}
+/** A level pinned to a model and an effort (null for a model that takes none). */
+export interface LevelPin {
   model: string;
-  effort: string;
+  effort: string | null;
 }
-export type Levels = Record<AiLevel, LevelChoice>;
+/** A level left out is Auto (§4). */
+export type Pins = Partial<Record<AiLevel, LevelPin>>;
+/** What a level resolves to: the model, its upstream and effort, whether pinned; or, with no model, why there is none. */
+export interface Resolved {
+  model: string | null;
+  name: string | null;
+  upstream: string | null;
+  upstreamName: string | null;
+  effort: string | null;
+  pinned: boolean;
+  reason: string | null;
+}
+/** A vault's personal override of a level (§5): `{auto: true}`, or `{pin}`; a level without one inherits. */
+export interface LevelOverride {
+  auto?: boolean;
+  pin?: LevelPin | null;
+}
+export type Overrides = Partial<Record<AiLevel, LevelOverride>>;
 export interface GlossaryRow {
   term: string;
   note: string;
 }
 export interface AiInfo {
-  providers: AiProvider[];
-  keys: { provider: string; last4: string }[];
-  levels: Levels;
-  defaults: Levels;
+  upstreams: AiUpstream[];
+  connected: AiConnected[];
+  models: AiModel[];
+  pins: Pins;
+  /** Outside any vault: the base configuration, no vault's override or adult filter. */
+  resolved: Record<AiLevel, Resolved>;
+  /** The server's adult mode (§6.1): off, adult vaults have no AI actions. */
+  adultMode: boolean;
   /** By action, a saved prompt's under `prompt:<path>`. */
   remembered: Partial<Record<string, AiLevel>>;
   targets: string[];
   glossary: GlossaryRow[];
   /** The paths of the saved prompts run last, most recent first. */
   recentPrompts?: string[];
+}
+/** A vault's AI setup for the person: its adult mark and whether they may set it, their overrides, what each level resolves to there. */
+export interface AiVault {
+  adult: boolean;
+  canMarkAdult: boolean;
+  overrides: Overrides;
+  resolved: Record<AiLevel, Resolved>;
 }
 /** A saved prompt (spec §6.1): a note in `Prompts/` of one of the person's own vaults. */
 export interface AiPrompt {
@@ -87,7 +134,10 @@ export interface RunBody {
   prompt?: PromptRef;
 }
 export interface AiSettingsBody {
-  levels?: Levels;
+  /** Replaced whole; a level left out is Auto. */
+  pins?: Pins;
+  /** Every connected upstream once, in the new order, with its switch. */
+  upstreams?: { id: string; on: boolean }[];
   glossary?: GlossaryRow[];
   /** Remembered levels to drop: a saved prompt's, so its saved level counts again. */
   forget?: string[];
@@ -95,7 +145,7 @@ export interface AiSettingsBody {
 
 /** One line of a run's answer. */
 export type Frame =
-  | { t: "start"; level: AiLevel; model: string; effort: string; mode: AiMode; name?: string }
+  | { t: "start"; level: AiLevel; model: string; upstream: string | null; effort: string | null; mode: AiMode; name?: string }
   | { t: "thinking" }
   | { t: "text"; d: string }
   | { t: "done"; stop: AiStop; in: number; out: number }
@@ -107,6 +157,7 @@ type Refused = Answer<{ error: string }>;
 type NoParameters = { query?: never; header?: never; path?: never; cookie?: never };
 type VaultQuery = { query: { vault: string }; header?: never; path?: never; cookie?: never };
 type ProviderParameter = { query?: never; header?: never; path: { provider: string }; cookie?: never };
+type VaultParameter = { query?: never; header?: never; path: { vault: string }; cookie?: never };
 type Responses<Ok> = { 200: Ok; 204: NoContent; default: Refused };
 type Operation<P, Body, Ok> = { parameters: P; requestBody: { content: { "application/json": Body } }; responses: Responses<Ok> };
 type Bodiless<P, Ok> = { parameters: P; requestBody?: never; responses: Responses<Ok> };
@@ -119,6 +170,11 @@ interface AiPaths {
     delete: Bodiless<ProviderParameter, NoContent>;
   };
   "/api/ai/settings": { parameters: NoParameters; put: Operation<NoParameters, AiSettingsBody, NoContent> };
+  "/api/ai/vaults/{vault}": {
+    parameters: VaultParameter;
+    get: Bodiless<VaultParameter, Answer<AiVault>>;
+    put: Operation<VaultParameter, { adult?: boolean; overrides?: Overrides }, NoContent>;
+  };
   "/api/ai/prompts": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<AiPrompt[]>> };
   "/api/ai/glossary": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<GlossarySource[]>> };
   "/api/ai/run": { parameters: NoParameters; post: Operation<NoParameters, RunBody, Answer<unknown>> };
@@ -128,7 +184,7 @@ interface AiPaths {
 const aiApi = api as unknown as Client<AiPaths>;
 
 /**
- * AI actions as this server offers them, with the person's keys and settings; null while it doesn't (404), and then
+ * AI actions as this server offers them, with the person's upstreams and settings; null while it doesn't (404), and then
  * the robot stays and no LLM tab shows. Kept for the session: the person's own changes set it.
  */
 export const useAi = () =>
@@ -149,8 +205,11 @@ export const useAi = () =>
 /** The level `action` runs with: the one last used, else its default. */
 export const levelOf = (info: AiInfo, action: AiAction): AiLevel => info.remembered[action] ?? defaultLevels[action];
 
-/** The model a level runs with, by its display name, if the server still lists it. */
-export const modelOf = (info: AiInfo, id: string): AiModel | undefined => info.providers.flatMap((p) => p.models).find((m) => m.id === id);
+/** Whether any connected upstream is switched on: without one, the actions lead to Settings › External › LLM. */
+export const connectedOn = (info: AiInfo) => info.connected.some((c) => c.on);
+
+/** An upstream's display name, by its id. */
+export const upstreamName = (info: AiInfo, id: string) => info.upstreams.find((u) => u.id === id)?.name ?? id;
 
 /** The key a saved prompt's level is remembered under. */
 export const promptKey = (path: string) => `prompt:${path}`;
@@ -209,19 +268,49 @@ export function useRemoveAiKey() {
   });
 }
 
-/** Saves the levels or the personal glossary, each replaced whole, or forgets remembered levels. */
+/**
+ * Saves the pins, the upstreams' order and switches, or the personal glossary, each replaced whole, or forgets
+ * remembered levels. What a level resolves to is the server's to say: the view is asked again, a vault's too.
+ */
 export function useSaveAiSettings() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: AiSettingsBody) => call(aiApi.PUT("/api/ai/settings", { body })),
-    onSuccess: (_, { forget, ...body }) => {
+    onSuccess: (_, { forget, pins, upstreams, glossary }) => {
       queryClient.setQueryData<AiInfo | null>(["ai"], (info) => {
         if (!info) return info;
         const remembered = { ...info.remembered };
         for (const key of forget ?? []) delete remembered[key];
-        return { ...info, ...body, remembered };
+        const connected = upstreams ? upstreams.flatMap((u) => info.connected.filter((c) => c.id === u.id).map((c) => ({ ...c, on: u.on }))) : info.connected;
+        return { ...info, pins: pins ?? info.pins, connected, glossary: glossary ?? info.glossary, remembered };
       });
       return queryClient.invalidateQueries({ queryKey: ["ai"] });
+    },
+  });
+}
+
+/**
+ * `vault`'s AI setup for the person (§5, §6): its adult mark, their overrides and what each level resolves to there;
+ * asked only while the server offers AI actions (`enabled`). Kept for the session: changes to it, or to the base
+ * configuration (which invalidates every `["ai", …]` query), ask again.
+ */
+export const useAiVault = (vault: string, enabled = true) =>
+  useQuery({
+    queryKey: ["ai", "vault", vault],
+    queryFn: () => call(aiApi.GET("/api/ai/vaults/{vault}", { params: { path: { vault } } })),
+    staleTime: Infinity,
+    retry: false,
+    enabled,
+  });
+
+/** Marks `vault` adult or not (its owner only), or saves the person's overrides there, replaced whole. */
+export function useSaveAiVault(vault: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { adult?: boolean; overrides?: Overrides }) => call(aiApi.PUT("/api/ai/vaults/{vault}", { params: { path: { vault } }, body })),
+    onSuccess: (_, body) => {
+      queryClient.setQueryData<AiVault>(["ai", "vault", vault], (view) => view && { ...view, ...body });
+      return queryClient.invalidateQueries({ queryKey: ["ai", "vault", vault] });
     },
   });
 }
@@ -244,8 +333,17 @@ function frameOf(line: string): Frame | null {
   const text = (v: unknown) => typeof v === "string";
   switch (f.t) {
     case "start":
-      return text(f.level) && levelSet.has(f.level as string) && text(f.model) && text(f.effort) && text(f.mode) && modeSet.has(f.mode as string)
-        ? { t: "start", level: f.level as AiLevel, model: f.model as string, effort: f.effort as string, mode: f.mode as AiMode, ...(text(f.name) ? { name: f.name as string } : {}) }
+      // A model that takes no effort has none; a server before upstreams named none.
+      return text(f.level) && levelSet.has(f.level as string) && text(f.model) && text(f.mode) && modeSet.has(f.mode as string)
+        ? {
+            t: "start",
+            level: f.level as AiLevel,
+            model: f.model as string,
+            upstream: text(f.upstream) ? (f.upstream as string) : null,
+            effort: text(f.effort) ? (f.effort as string) : null,
+            mode: f.mode as AiMode,
+            ...(text(f.name) ? { name: f.name as string } : {}),
+          }
         : null;
     case "thinking":
       return { t: "thinking" };

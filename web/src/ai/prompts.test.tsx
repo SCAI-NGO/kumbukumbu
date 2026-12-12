@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { VaultView } from "../api/notes";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
+import { aiInfo as baseInfo, aiVault } from "../test/ai";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { homeVault, promptNote } from "./prompts";
 import { closeRun, useAiRun } from "./run";
@@ -18,24 +19,8 @@ afterEach(() => {
   useEditor.getState().reset();
 });
 
-const model = (id: string, name: string) => ({ id: `anthropic/${id}`, name, efforts: ["low", "medium", "high"] });
-const levels = {
-  quick: { model: "anthropic/claude-haiku-5-5", effort: "low" },
-  balanced: { model: "anthropic/claude-sonnet-5-5", effort: "medium" },
-  thorough: { model: "anthropic/claude-opus-5-5", effort: "high" },
-};
 const aiInfo = {
-  providers: [
-    {
-      id: "anthropic",
-      name: "Anthropic · Claude",
-      keyUrl: "https://platform.claude.com/settings/keys",
-      models: [model("claude-haiku-5-5", "Claude Haiku 5.5"), model("claude-sonnet-5-5", "Claude Sonnet 5.5"), model("claude-opus-5-5", "Claude Opus 5.5")],
-    },
-  ],
-  keys: [{ provider: "anthropic", last4: "x7Qa" }],
-  levels,
-  defaults: levels,
+  ...baseInfo,
   remembered: { "prompt:/Work/Prompts/Minutes.md": "thorough" },
   targets: ["Deutsch"],
   glossary: [{ term: "Kumbu²", note: "note-taking app" }],
@@ -97,6 +82,7 @@ function server({ run = (): Response => stream(), put = (): Response | null => n
     "GET /api/changes": () => json(200, []),
     "GET /api/member-notices": () => json(200, []),
     "GET /api/ai": () => json(200, aiInfo),
+    "GET /api/ai/vaults/Work": () => json(200, aiVault),
     "GET /api/ai/prompts": () => json(200, prompts),
     "PUT /api/ai/settings": async (r) => {
       settings.push(await r.json());
@@ -150,7 +136,7 @@ describe("the bee menu's prompts (AI actions spec §2)", () => {
     const menu = await openBee();
     expect(await menu.findByRole("menuitem", { name: /^Minutes/ })).toHaveTextContent("Thorough");
     const items = menu.getAllByRole("menuitem").map((i) => i.textContent);
-    expect(items.filter((i) => /^(Minutes|Broken|Tidy|Haiku|Gone)/.test(i!))).toEqual(["MinutesThorough", "BrokenBalanced", "TidyBalanced"]);
+    expect(items.filter((i) => /^(Minutes|Broken|Tidy|Haiku|Gone)/.test(i!))).toEqual(["MinutesThorough · Claude Opus 5.5", "BrokenBalanced · Claude Sonnet 5.5", "TidyBalanced · Claude Sonnet 5.5"]);
     expect(menu.getByRole("menuitem", { name: /^Broken/ })).toBeDisabled();
     expect(menu.getByRole("menuitem", { name: /^Broken/ })).toHaveAttribute("title", "Unknown mode 'sideways': replace, insert, new or show.");
     expect(menu.getByText("Preview")).toBeInTheDocument();
@@ -189,10 +175,10 @@ describe("the Custom prompt sheet (spec §6.3)", () => {
     const sheet = await openSheet();
     const rows = within(sheet.getByRole("list", { name: "Saved prompts" })).getAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "MinutesShow only · WorkThoroughRun",
+      "MinutesShow only · WorkThorough · Claude Opus 5.5Run",
       "BrokenUnknown mode 'sideways': replace, insert, new or show.Run",
-      "TidyReplace the note · WorkBalancedRun",
-      "HaikuNew note · WorkBalancedRun",
+      "TidyReplace the note · WorkBalanced · Claude Sonnet 5.5Run",
+      "HaikuNew note · WorkBalanced · Claude Sonnet 5.5Run",
     ]);
     expect(sheet.getByRole("button", { name: "Run Broken" })).toBeDisabled();
     await userEvent.click(sheet.getByRole("button", { name: /^Broken/ }));
@@ -311,7 +297,7 @@ describe("the AI actions studio (spec §7)", () => {
     const studio = within(await screen.findByRole("dialog", { name: "AI actions" }));
     await userEvent.click(studio.getByRole("radio", { name: "Translate…" }));
     await userEvent.click(studio.getByRole("radio", { name: /^Thorough/ }));
-    expect(studio.getByRole("radio", { name: /^Thorough/ })).toHaveTextContent("Claude Opus 5.5 · high");
+    expect(studio.getByRole("radio", { name: /^Thorough/ })).toHaveTextContent("Claude Opus 5.5 via Anthropic · high");
     await userEvent.clear(studio.getByLabelText("To"));
     await userEvent.type(studio.getByLabelText("To"), "Wiener Dialekt");
     await userEvent.click(studio.getByRole("button", { name: "Run" }));
@@ -338,7 +324,9 @@ describe("the AI actions studio (spec §7)", () => {
     await userEvent.click((await openBee()).getByRole("menuitem", { name: "AI actions…" }));
     const studio = within(await screen.findByRole("dialog", { name: "AI actions" }));
     await userEvent.click(studio.getByRole("tab", { name: "Levels" }));
-    expect(studio.getByRole("combobox", { name: "Model for Quick" })).toHaveValue("anthropic/claude-haiku-5-5");
+    expect(studio.getByRole("combobox", { name: "Model for Quick" })).toHaveValue("auto");
+    expect(studio.getByText("Runs with Claude Haiku 5.5 via Anthropic · low")).toBeInTheDocument();
+    expect(studio.getByRole("button", { name: "Levels in Work…" })).toBeInTheDocument();
     await userEvent.click(studio.getByRole("tab", { name: "Glossary" }));
     const sources = within(studio.getByRole("region", { name: "Where the glossary of Work comes from" }));
     const rows = await sources.findAllByRole("listitem");

@@ -11,8 +11,9 @@ import { inVault, vaultOf } from "../api/paths";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { Sheet } from "../components/Sheet";
 import { showToast } from "../components/Toast";
-import { levels, modes, promptKey, promptLevelOf, useAi, usePrompts, useSaveAiSettings, type AiInfo, type AiLevel, type AiMode, type AiPrompt } from "./api";
+import { connectedOn, levels, modes, promptKey, promptLevelOf, useAi, usePrompts, useSaveAiSettings, type AiInfo, type AiLevel, type AiMode, type AiPrompt } from "./api";
 import { LevelChip, PreviewBadge, useBlocked } from "./BeeMenu";
+import { useResolvedFor } from "./Levels";
 import { freeName, homeVault, nameTaken, PROMPTS, promptName, promptNote, promptPath } from "./prompts";
 import { closePrompts, useAiRun, useRun } from "./run";
 
@@ -90,7 +91,10 @@ function PromptEditor({ path, info, prompts, load }: { path: string; info: AiInf
   const [problem, setProblem] = useState<string | null>(null);
   useEffect(() => setProblem(null), [draft.selected]);
 
-  const keyed = info.keys.length > 0;
+  const keyed = connectedOn(info);
+  const { resolved } = useResolvedFor(path);
+  /** Why a run at `level` can't start here, if nothing resolves to it (more AI providers spec §4). */
+  const unresolved = (level: AiLevel) => (resolved && !resolved[level].name ? (resolved[level].reason ?? "") : null);
   const saved = prompts.find((p) => p.path === draft.selected) ?? null;
   const vault = saved ? vaultOf(saved.path) : homeVault(vaults, vaultOf(path), info.recentPrompts ?? []);
   const name = promptName(draft.name);
@@ -231,12 +235,12 @@ function PromptEditor({ path, info, prompts, load }: { path: string; info: AiInf
                 <span className="w-full truncate text-text">{prompt.name}</span>
                 <span className="text-[0.8125rem] text-muted">{prompt.problem ?? `${t(`ai.prompts.modes.${prompt.mode}`)} · ${vaultOf(prompt.path)}`}</span>
               </button>
-              {!prompt.problem && <LevelChip level={promptLevelOf(info, prompt)} />}
+              {!prompt.problem && <LevelChip level={promptLevelOf(info, prompt)} resolved={resolved?.[promptLevelOf(info, prompt)]} />}
               <button
                 type="button"
                 aria-label={t("ai.prompts.runNamed", { name: prompt.name })}
-                disabled={!keyed || blocked !== null || prompt.problem !== null}
-                title={blocked ?? prompt.problem ?? undefined}
+                disabled={!keyed || blocked !== null || prompt.problem !== null || unresolved(promptLevelOf(info, prompt)) !== null}
+                title={blocked ?? prompt.problem ?? unresolved(promptLevelOf(info, prompt)) ?? undefined}
                 onClick={() => runSaved(prompt)}
                 className={rowButtonClass}
               >
@@ -301,8 +305,8 @@ function PromptEditor({ path, info, prompts, load }: { path: string; info: AiInf
         {problem && <FormError>{problem}</FormError>}
         <button
           type="submit"
-          disabled={!keyed || blocked !== null || !draft.text.trim() || (unchanged && saved?.problem != null)}
-          title={blocked ?? undefined}
+          disabled={!keyed || blocked !== null || unresolved(draft.level) !== null || !draft.text.trim() || (unchanged && saved?.problem != null)}
+          title={blocked ?? unresolved(draft.level) ?? undefined}
           className={primaryButtonClass}
         >
           {t("ai.prompts.run")}

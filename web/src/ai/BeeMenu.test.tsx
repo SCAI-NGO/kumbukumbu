@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
+import { aiInfo as baseInfo, aiVault, autoResolved, noModel } from "../test/ai";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { closeRun, useAiRun } from "./run";
 
@@ -15,28 +16,7 @@ afterEach(() => {
   useEditor.getState().reset();
 });
 
-const model = (id: string, name: string) => ({ id: `anthropic/${id}`, name, efforts: ["low", "medium", "high"] });
-const levels = {
-  quick: { model: "anthropic/claude-haiku-5-5", effort: "low" },
-  balanced: { model: "anthropic/claude-sonnet-5-5", effort: "medium" },
-  thorough: { model: "anthropic/claude-opus-5-5", effort: "high" },
-};
-const aiInfo = {
-  providers: [
-    {
-      id: "anthropic",
-      name: "Anthropic · Claude",
-      keyUrl: "https://platform.claude.com/settings/keys",
-      models: [model("claude-haiku-5-5", "Claude Haiku 5.5"), model("claude-sonnet-5-5", "Claude Sonnet 5.5"), model("claude-opus-5-5", "Claude Opus 5.5")],
-    },
-  ],
-  keys: [{ provider: "anthropic", last4: "x7Qa" }],
-  levels,
-  defaults: levels,
-  remembered: { translate: "thorough" },
-  targets: ["Deutsch", "Wiener Dialekt"],
-  glossary: [],
-};
+const aiInfo = { ...baseInfo, remembered: { translate: "thorough" }, targets: ["Deutsch", "Wiener Dialekt"] };
 
 const body = "# inbox\n\nwe met teh team.\n";
 const content = `---\ntags: [work]\n---\n${body}`;
@@ -48,7 +28,7 @@ const stream = (...frames: object[]) => new Response(frames.map((f) => JSON.stri
  * The server: `/Work/inbox.md` (frontmatter and a body) in the caller's own vault, Not for AI where `notForAi` says
  * so; AI actions as `ai` says (null: not offered). `runs` records what a run was asked, `puts` what was written.
  */
-function server({ ai = aiInfo as object | null, notForAi = false, run = (): Response => stream(), put = (): Response | null => null } = {}) {
+function server({ ai = aiInfo as object | null, vault = aiVault as object, notForAi = false, run = (): Response => stream(), put = (): Response | null => null } = {}) {
   const runs: unknown[] = [];
   const puts: { path: string; body: { content: string; version?: string } }[] = [];
   fakeApi({
@@ -64,6 +44,7 @@ function server({ ai = aiInfo as object | null, notForAi = false, run = (): Resp
     "GET /api/changes": () => json(200, []),
     "GET /api/member-notices": () => json(200, []),
     "GET /api/ai": () => (ai ? json(200, ai) : json(404, { error: "This server doesn't offer AI actions." })),
+    "GET /api/ai/vaults/Work": () => json(200, vault),
     "POST /api/ai/run": async (r) => {
       runs.push(await r.json());
       return run();
@@ -121,11 +102,33 @@ describe("the bee menu (AI actions spec §2)", () => {
     expect(menu.getByRole("menuitem", { name: "Hand to agent…" })).toBeEnabled();
   });
 
+  it("chips each action with the model its level resolves to in this vault, and greys out one whose level has none", async () => {
+    const vault = { ...aiVault, resolved: { ...autoResolved, quick: noModel() } };
+    server({ vault });
+    renderApp("/notes/Work/inbox.md");
+    const menu = within(await openBee());
+    await waitFor(() => expect(menu.getByRole("menuitem", { name: /^Proofread/ })).toBeDisabled());
+    expect(menu.getByRole("menuitem", { name: /^Proofread/ })).toHaveAttribute("title", "No allowed model for this level in this vault.");
+    expect(menu.getByRole("menuitem", { name: /^Fair copy/ })).toBeEnabled();
+    expect(menu.getByRole("menuitem", { name: /^Fair copy/ })).toHaveTextContent("Balanced · Claude Sonnet 5.5");
+    expect(menu.getByRole("menuitem", { name: /^Translate…/ })).toHaveTextContent("Thorough · Claude Opus 5.5");
+  });
+
+  it("greys every action out in an adult vault while the server's adult mode is off, with its sentence", async () => {
+    server({ ai: { ...aiInfo, adultMode: false }, vault: { ...aiVault, adult: true } });
+    renderApp("/notes/Work/inbox.md");
+    const menu = within(await openBee());
+    const sentence = "This server has adult mode off, so adult vaults have no AI actions.";
+    await waitFor(() => expect(menu.getByRole("menuitem", { name: /^Proofread/ })).toHaveAttribute("title", sentence));
+    for (const name of [/^Proofread/, /^Fair copy/, /^Summary/, /^Translate…/, /^Custom prompt…/, /^AI actions…/]) expect(menu.getByRole("menuitem", { name })).toBeDisabled();
+    expect(menu.getByRole("menuitem", { name: "Hand to agent…" })).toBeEnabled();
+  });
+
   it("leads to Settings › External › LLM without a key", async () => {
-    const { runs } = server({ ai: { ...aiInfo, keys: [] } });
+    const { runs } = server({ ai: { ...aiInfo, connected: [] } });
     const router = renderApp("/notes/Work/inbox.md");
     const menu = within(await openBee());
-    expect(menu.getByText("Add your Claude key in Settings › External › LLM to use these.")).toBeInTheDocument();
+    expect(menu.getByText("Connect an AI provider in Settings › External › LLM to use these.")).toBeInTheDocument();
     await userEvent.click(menu.getByRole("menuitem", { name: "Proofread" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/external/llm"));
     expect(runs).toEqual([]);
@@ -133,14 +136,14 @@ describe("the bee menu (AI actions spec §2)", () => {
 });
 
 describe("a run and its Accept (spec §8)", () => {
-  const start = { t: "start", level: "quick", model: "Claude Haiku 5.5", effort: "low", mode: "replace" };
+  const start = { t: "start", level: "quick", model: "Claude Haiku 5.5", upstream: "Anthropic", effort: "low", mode: "replace" };
 
   it("streams a proofread and replaces the body on top of the version it ran on", async () => {
     const { runs, puts } = server({ run: () => stream(start, { t: "thinking" }, { t: "text", d: "# inbox\n\nWe met " }, { t: "text", d: "the team." }, { t: "done", stop: "end_turn", in: 9, out: 5 }) });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
     const view = within(await result());
-    expect(await view.findByRole("status")).toHaveTextContent(/^Done in \d+\.\d s · Quick · Claude Haiku 5\.5 · low$/);
+    expect(await view.findByRole("status")).toHaveTextContent(/^Done in \d+\.\d s · Quick · Claude Haiku 5\.5 via Anthropic · low$/);
     expect(runs).toEqual([{ vault: "Work", path: "inbox.md", version: "v1", action: "proofread", level: "quick", target: null }]);
     await userEvent.click(view.getByRole("button", { name: "Changes" }));
     expect(view.getByText("teh", { selector: "del" })).toBeInTheDocument();
@@ -148,6 +151,18 @@ describe("a run and its Accept (spec §8)", () => {
     await userEvent.click(view.getByRole("button", { name: "Accept (replace note)" }));
     await waitFor(() => expect(puts).toEqual([{ path: "/Work/inbox.md", body: { content: "---\ntags: [work]\n---\n# inbox\n\nWe met the team.\n", version: "v1" } }]));
     await waitFor(() => expect(screen.queryByRole("region", { name: "AI result" })).not.toBeInTheDocument());
+  });
+
+  it("offers Run again only at the levels that resolve to a model in this vault", async () => {
+    server({ vault: { ...aiVault, resolved: { ...autoResolved, thorough: noModel() } }, run: () => stream(start, { t: "done", stop: "end_turn", in: 1, out: 1 }) });
+    renderApp("/notes/Work/inbox.md");
+    const menu = within(await openBee());
+    await waitFor(() => expect(menu.getByRole("menuitem", { name: /^Translate…/ })).toBeDisabled());
+    await userEvent.click(menu.getByRole("menuitem", { name: /^Proofread/ }));
+    const again = within(within(await result()).getByRole("group", { name: "Run again" }));
+    expect(again.getByRole("button", { name: "Balanced" })).toBeEnabled();
+    expect(again.getByRole("button", { name: "Thorough" })).toBeDisabled();
+    expect(again.getByRole("button", { name: "Thorough" })).toHaveAttribute("title", "No allowed model for this level in this vault.");
   });
 
   it("refuses Accept on a note changed meanwhile, and offers Run again", async () => {
@@ -193,7 +208,7 @@ describe("a run and its Accept (spec §8)", () => {
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
     const view = within(await result());
-    expect(await view.findByRole("alert")).toHaveTextContent("Claude declined this note.");
+    expect(await view.findByRole("alert")).toHaveTextContent("Anthropic declined this note.");
     expect(view.getByRole("button", { name: "Accept (replace note)" })).toBeDisabled();
     expect(view.getByRole("button", { name: "Copy" })).toBeEnabled();
   });
@@ -209,6 +224,13 @@ describe("a run and its Accept (spec §8)", () => {
     server({ run: () => stream(start, { t: "error", kind: "key" }) });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
-    expect(await within(await result()).findByRole("alert")).toHaveTextContent("Claude refused your key.");
+    expect(await within(await result()).findByRole("alert")).toHaveTextContent("Anthropic refused your key.");
+  });
+
+  it("says an error before the start frame with a neutral word for the provider", async () => {
+    server({ run: () => stream({ t: "error", kind: "unavailable" }) });
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    expect(await within(await result()).findByRole("alert")).toHaveTextContent("The AI provider is unavailable right now. Try again later.");
   });
 });

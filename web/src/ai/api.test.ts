@@ -27,12 +27,20 @@ async function all(stream: ReadableStream<Uint8Array>) {
 
 describe("the NDJSON frame reader", () => {
   it("reads a frame a line, several to a chunk", async () => {
-    const { stream } = streamOf(['{"t":"start","level":"quick","model":"Claude Haiku 5.5","effort":"low","mode":"replace"}\n{"t":"thinking"}\n', '{"t":"text","d":"Hi"}\n{"t":"done","stop":"end_turn","in":3,"out":1}\n']);
+    const { stream } = streamOf(['{"t":"start","level":"quick","model":"Claude Haiku 5.5","upstream":"Anthropic","effort":"low","mode":"replace"}\n{"t":"thinking"}\n', '{"t":"text","d":"Hi"}\n{"t":"done","stop":"end_turn","in":3,"out":1}\n']);
     expect(await all(stream)).toEqual([
-      { t: "start", level: "quick", model: "Claude Haiku 5.5", effort: "low", mode: "replace" },
+      { t: "start", level: "quick", model: "Claude Haiku 5.5", upstream: "Anthropic", effort: "low", mode: "replace" },
       { t: "thinking" },
       { t: "text", d: "Hi" },
       { t: "done", stop: "end_turn", in: 3, out: 1 },
+    ]);
+  });
+
+  it("reads a start without an effort, for a model that takes none, and without an upstream, as a server before upstreams sent it", async () => {
+    const { stream } = streamOf(['{"t":"start","level":"quick","model":"GLM 5.3 Flash","upstream":"Anthropic","effort":null,"mode":"show"}\n{"t":"start","level":"quick","model":"Claude Haiku 5.5","effort":"low","mode":"replace"}\n']);
+    expect(await all(stream)).toEqual([
+      { t: "start", level: "quick", model: "GLM 5.3 Flash", upstream: "Anthropic", effort: null, mode: "show" },
+      { t: "start", level: "quick", model: "Claude Haiku 5.5", upstream: null, effort: "low", mode: "replace" },
     ]);
   });
 
