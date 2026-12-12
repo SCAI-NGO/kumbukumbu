@@ -66,7 +66,6 @@ public sealed class AgentProposals(
                 return refused with { Output = refused.Output + $". One proposal holds at most {Proposals.MaxNotes} notes: ask your user to look at this one first (sh untrusted ls)" };
             }
 
-
             var reference = caller.ReferenceIn(vaultName);
             var next = new ProposalContent(
                 caller.Writer, caller.WriterIn(vaultName), reference.Owner, reference.Kind, reference.Id, reference.Writer,

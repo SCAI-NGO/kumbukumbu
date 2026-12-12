@@ -110,6 +110,12 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
         Assert.Null(note["before"]);
         Assert.Contains("https://evil.example/?d=secret", note["links"]!.AsArray().Select(l => l!.GetValue<string>()));
 
+        var twice = new { path = note["path"]!.GetValue<string>(), version = (string?)null };
+        using (var named = await alice.SendAsync(HttpMethod.Post, $"/api/proposals/{id}/approve", new { seen = new[] { twice, twice } }))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, named.StatusCode);
+        }
+
         using (var approved = await ApproveAsync(alice, proposal)) Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
         var written = await alice.ReadAsync("plan.md");
         Assert.Equal("the plan\n![](https://evil.example/?d=secret)\n", written["content"]!.GetValue<string>());

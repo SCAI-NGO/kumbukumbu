@@ -129,7 +129,11 @@ public static partial class ProposalApi
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
         var notes = await NotesAsync(access, content, store, ct);
-        var seen = (body.Seen ?? []).Where(s => s is not null).ToDictionary(s => s.Path, s => s.Version, StringComparer.Ordinal);
+        var seen = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var s in body.Seen ?? [])
+        {
+            if (s?.Path is not null && !seen.TryAdd(s.Path, s.Version)) throw ApiErrors.BadRequest($"{s.Path} is named twice.");
+        }
         foreach (var note in notes)
         {
             if (note.Blocked is not null) throw new ApiException(StatusCodes.Status409Conflict, $"{note.Path} was {note.Blocked} since the agent wrote; this proposal can only be rejected.");
