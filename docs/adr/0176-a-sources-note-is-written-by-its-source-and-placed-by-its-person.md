@@ -1,4 +1,4 @@
-# 0175. A source's note is written by its source and placed by its person
+# 0176. A source's note is written by its source and placed by its person
 
 - **Date:** 2026-12-12
 - **Status:** Proposed

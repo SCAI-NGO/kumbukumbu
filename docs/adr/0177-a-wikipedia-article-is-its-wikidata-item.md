@@ -1,4 +1,4 @@
-# 0176. A Wikipedia article is its Wikidata item
+# 0177. A Wikipedia article is its Wikidata item
 
 - **Date:** 2026-12-12
 - **Status:** Proposed

@@ -2,9 +2,9 @@
 
 - **Date:** 2026-12-12
 - **Decided by:** Chris (brainstorm and UX review, 2026-12-12)
-- **ADRs:** [0174](../../adr/0174-a-mount-vault-is-a-copy-that-never-leaves-its-owners-kumbu.md),
-  [0175](../../adr/0175-a-sources-note-is-written-by-its-source-and-placed-by-its-person.md),
-  [0176](../../adr/0176-a-wikipedia-article-is-its-wikidata-item.md)
+- **ADRs:** [0175](../../adr/0175-a-mount-vault-is-a-copy-that-never-leaves-its-owners-kumbu.md),
+  [0176](../../adr/0176-a-sources-note-is-written-by-its-source-and-placed-by-its-person.md),
+  [0177](../../adr/0177-a-wikipedia-article-is-its-wikidata-item.md)
 
 ## 1. What and why
 
@@ -36,8 +36,8 @@ WebDAV and Zotero are designed for here (§10) so that the vault kind fits them;
 - Language-independent properties from Wikidata (P569 for a birth date): "classically iterative", we learn from use
   what we want (Chris).
 - Background updates: an article changes only when someone asks (§6).
-- The colour language and grouping of the vault list: a design of its own (thread "Design vault color language and
-  grouping"). This spec reserves only the right-hand symbol and one mount colour (§7.5).
+- The colour language and grouping of the vault list: a design of its own ([vault kinds](2026-12-12-vault-kinds-colour-and-grouping-design.md),
+  ADR 0174), which this spec follows (§7.5).
 - `img <url>` for agents (§10.3).
 
 ### Anti-goals
@@ -60,18 +60,20 @@ WebDAV and Zotero are designed for here (§10) so that the vault kind fits them;
 | 3. Agents only | `curl` with an import filter; the vault kind only marks read-only. | Rejected: no search, button or update, which is what Chris described. |
 
 The 2026-12-08 decision "mount offline: shown as offline and not clickable; Kumbu² shows no stale copy" is superseded
-for mount vaults by approach A (ADR 0174).
+for mount vaults by approach A (ADR 0175).
 
 ## 3. The vault kind
 
-### 3.1 Kind and type
+### 3.1 The kind
 
-A mount vault is a vault with `kind: "mount"` (`VaultDocument.Kind`, beside today's `skills`) and a **mount type**,
-`mountType: "wikipedia"`, both in the clear on the vault document, as `kind` already is: the server must know them
-before the vault opens (refusing a share, listing mirrors). They say nothing of the content.
+A mount vault is a vault whose `kind` (`VaultDocument.Kind`, beside today's `skills`) names its mount type:
+`wikipedia` now, `zotero` and `webdav` with theirs, as the vault kinds' design already expects of `VaultView.kind`
+([vault kinds](2026-12-12-vault-kinds-colour-and-grouping-design.md) §4, ADR 0174). "Mount" is the family of these kinds
+(`VaultKinds.IsMount`), not a field of its own. The kind is in the clear on the vault document, as it already is: the
+server must know it before the vault opens (refusing a share, listing mirrors). It says nothing of the content.
 
 The kind model stays open for the deferred Root vaults of the Library functions idea: a Root vault would be another
-`kind`, and nothing here assumes there are only two.
+`kind`.
 
 **A person has at most one Wikipedia vault** (Chris: "Wikipedia-Vault kann man eh nur 1× haben"). Folders organise it.
 Creating a second is refused with a sentence that names the one she has. (WebDAV will allow one vault per server; the
@@ -317,8 +319,8 @@ Colour alone fails people who don't see it (WCAG 1.4.1). Her emoji for the vault
 Chris); **on the right, a symbol of the vault's kind**: for Wikipedia a plain "W" in Kumbu²'s own type, not Wikimedia's
 logo, which is their trademark. **Inside the vault, articles take the vault's colour and her own notes the ordinary
 one** (Chris: "dann sieht man es auf einen Blick"), in the tree, in lists and on links to them in her notes, each
-article with the "W" beside it so colour isn't the only sign. Zotero items will do the same. One mount colour for now;
-the colour language across all kinds comes from its own design.
+article with the "W" beside it so colour isn't the only sign. Zotero items will do the same. The colour (the sources' green, `--kind-source`)
+and the symbol (a W in a rounded square) are the vault kinds' design's (ADR 0174, its findings 5 and 11).
 
 ### 7.6 Her names stay (finding 8)
 

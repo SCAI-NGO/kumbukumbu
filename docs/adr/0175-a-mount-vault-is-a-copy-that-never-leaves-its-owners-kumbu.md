@@ -1,4 +1,4 @@
-# 0174. A mount vault is a copy that never leaves its owner's Kumbu²
+# 0175. A mount vault is a copy that never leaves its owner's Kumbu²
 
 - **Date:** 2026-12-12
 - **Status:** Proposed
@@ -13,7 +13,7 @@ his own in such a vault, a selective sync like the Nextcloud desktop client's, a
 
 ## Decision
 
-A mount vault is a vault of kind `mount` with a mount type (`wikipedia`), holding **copies**: the source writes real
+A mount vault is a vault whose kind names its mount type (`wikipedia`; later `zotero`, `webdav`), holding **copies**: the source writes real
 notes into the owner's encrypted vault. It is **user only**: it is never shared, never synced to Obsidian, never served
 over WebDAV, and none of its notes is published; the server refuses each. The browser's offline copy is allowed, and
 agents reach it as her other vaults. This supersedes the pass-through of the 2026-12-08 idea for mount vaults.
