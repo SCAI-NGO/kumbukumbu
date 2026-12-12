@@ -150,10 +150,18 @@ public sealed class WikipediaArticles(
         return outcomes;
     }
 
-    public async Task<ArticleState> CheckAsync(string path, CancellationToken ct)
+    /// <summary>The article's languages and address, and with <paramref name="ask"/> what Wikipedia has newer; without it
+    /// (her type is switched off) from the stored article alone, nothing asked and nothing newer known.</summary>
+    public async Task<ArticleState> CheckAsync(string path, CancellationToken ct, bool ask = true)
     {
         var vault = await RequireVaultAsync(ct);
         if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { Type: VaultKinds.Wikipedia } source } note) throw NotArticle(path);
+
+        if (!ask)
+        {
+            return new ArticleState(
+                source.Shown, InHerOrder(source.Languages.Keys, await LanguagesAsync(ct)), [], [], ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title));
+        }
 
         // By its text's version too: an update, a relink or a reshow asks afresh.
         var key = $"wikipedia-check:{caller.User?.Id}:{vault.Id}:{vault.ToVault(at).Value}:{note.Version}";

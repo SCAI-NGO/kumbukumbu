@@ -686,7 +686,7 @@ public static class AccountApi
                 bool? wikipedia = u.Mounts is not null && u.Mounts.TryGetValue(VaultKinds.Wikipedia, out var allowed) ? allowed : null;
                 return new AdminUserView(
                     u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastActiveAt, u.Vaults, u.BytesStored, u.SharedVaults,
-                    StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor, wikipedia ?? options.Value.Mounts.Wikipedia, wikipedia);
+                    StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor, Wikipedia.MountPolicy.Effective(VaultKinds.Wikipedia, u.Mounts, options.Value), wikipedia);
             })
             .ToArray());
 

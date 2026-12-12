@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using Kumbu.Server.Accounts;
-using Kumbu.Server.Tests.Api;
 
 namespace Kumbu.Server.Tests.Api;
 

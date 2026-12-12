@@ -13,7 +13,10 @@ public sealed class MountPolicy(IMongoDatabase db, IOptions<KumbuOptions> option
     public async Task<bool> AllowedAsync(string userId, string kind, CancellationToken ct)
     {
         var user = await db.GetCollection<UserDocument>("users").Find(u => u.Id == userId).Project(u => u.Mounts).FirstOrDefaultAsync(ct);
-        if (user is not null && user.TryGetValue(kind, out var allowed)) return allowed;
-        return kind == VaultKinds.Wikipedia && options.Value.Mounts.Wikipedia;
+        return Effective(kind, user, options.Value);
     }
+
+    /// <summary>Her override of the kind if she has one, else the server's setting.</summary>
+    public static bool Effective(string kind, IReadOnlyDictionary<string, bool>? overrides, KumbuOptions options) =>
+        overrides is not null && overrides.TryGetValue(kind, out var allowed) ? allowed : kind == VaultKinds.Wikipedia && options.Mounts.Wikipedia;
 }

@@ -129,8 +129,8 @@ public static class WikipediaApi
     private static async Task<Ok<ArticleState>> StateAsync(string? path, RequestCaller caller, MountPolicy mounts, WikipediaArticles articles, CancellationToken ct)
     {
         var given = Required(path, "path", MaxPath);
-        await RequireAllowedAsync(caller, mounts, ct);
-        return TypedResults.Ok(await articles.CheckAsync(given, ct));
+        // A vault she has when the type is taken away stays readable: its state answers from the stored article, asking nothing.
+        return TypedResults.Ok(await articles.CheckAsync(given, ct, ask: await mounts.AllowedAsync(caller.User!.Id, VaultKinds.Wikipedia, ct)));
     }
 
     private static async Task<Ok<ArticleTextView>> TextAsync(string? path, string? lang, WikipediaArticles articles, CancellationToken ct)

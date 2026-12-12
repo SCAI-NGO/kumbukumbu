@@ -1,14 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Text.Json.Nodes;
-using Kumbu.Core.Curl;
-using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
-using Kumbu.Server.Auth;
-using Kumbu.Server.Curl;
 using Kumbu.Server.Tests.Api;
-using Kumbu.Server.Vaults;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
@@ -259,6 +253,7 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         var user = await UserAsync();
         await AddSchillerAsync(user);
         await SetOverrideAsync(user.User.Id, false);
+        var requests = World.Requests.Count;
 
         using var search = await user.GetAsync("/api/wikipedia/search?q=Schiller");
         using var meanings = await user.GetAsync("/api/wikipedia/meanings?lang=en&title=Mercury");
@@ -267,8 +262,15 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
         using var text = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=en");
 
-        Assert.All([search, meanings, add, update, state], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        Assert.All([search, meanings, add, update], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
         Assert.Equal(HttpStatusCode.OK, text.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, state.StatusCode);
+        var view = await RestClient.JsonAsync(state);
+        Assert.Equal(["de", "en"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.Empty(view["newer"]!.AsArray());
+        Assert.Empty(view["gained"]!.AsArray());
+        Assert.Equal("https://de.wikipedia.org/wiki/Friedrich_Schiller", view["url"]!.GetValue<string>());
+        Assert.Empty(World.Requests.Skip(requests));
     }
 
     [Fact]
