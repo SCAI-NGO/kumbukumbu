@@ -43,11 +43,17 @@ off into this design).
    Because: what is hers and used like her own comes first; what others own comes last.
 10. **The current vault shows its symbol in the switcher's title, and a thin line in its kind's colour below it;** her
     own vaults show no line. On a phone the sheet's group headings stay in sight while the list scrolls.
+11. **Inside a source vault, the source's articles carry the kind's colour in the tree; her own notes there keep the
+    normal colour.** Decided by Chris in the mount vaults' design: her own, editable notes may live in the Wikipedia
+    vault beside the articles (later Zotero's items too). Because: what came from the source and what she wrote are
+    told apart at a glance. As everywhere (finding 8), the colour isn't alone: an article's row also shows the
+    source's letter (W, Z) on its right (Claude's proposal, to confirm).
 
 ## 3. Where it shows
 
 Wherever a vault is named to choose or find it, as the emoji is (vault icons design, finding 3): the switcher's title
-and its list, Your vaults, the palette's vault rows and the vault's page. After an offline start the list stays one
+and its list, Your vaults, the palette's vault rows and the vault's page. In a source vault's tree, its articles too
+(finding 11). After an offline start the list stays one
 list ("On this device"), as now; each vault keeps its symbol.
 
 ## 4. What the client knows
