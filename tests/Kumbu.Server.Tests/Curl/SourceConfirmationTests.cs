@@ -72,6 +72,8 @@ public sealed class SourceConfirmationTests(KumbuAppFactory app) : IAsyncDisposa
             bob.User, bob.UserKey, DateTime.UtcNow, "agent", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct, mayFetch: true,
             fetchKey: await fetchKeys.EnsureAsync(bob.User.Id, bob.UserKey, Ct));
         await fetchKeys.SettleAsync(bob.User.Id, bob.UserKey, Ct);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Sharing.Share.TrustAgentsAsync(api.Services, bob.User.Id, vaultId);
         return (ann, bob, key);
     }
 

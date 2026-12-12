@@ -160,6 +160,8 @@ public sealed partial class PublishShellTests(KumbuAppFactory app)
         var bob = await RestClient.NewAsync(Api, vault: "Gartenarbeit");
         await alice.ShareWithAsync(bob, "alices-work", MemberRole.Write);
         var aliceKey = await alice.KeyAsync("Claude", KeyRight.Write, mayPublish: true);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Sharing.Share.TrustAgentsAsync(Api.Services, alice.User.Id, await alice.VaultIdAsync());
         Assert.False((await alice.ShAsync($"publish add {Questions}", aliceKey)).IsError);
         var (bobKey, _) = await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [await alice.VaultIdAsync()] = KeyRight.Write }, Ct);
