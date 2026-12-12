@@ -121,6 +121,10 @@ export interface GlossarySource {
   kind: "glossary" | "translations";
   count: number;
   problem: string | null;
+  /** The translation columns; none for a glossary. */
+  targets: string[];
+  /** Each the term, then its note (a glossary) or one entry per target, null where empty. */
+  rows: (string | null)[][];
 }
 /** The prompt a run names: a saved one by its path, or one as the editor holds it, run once unsaved. */
 export type PromptRef = { path: string } | { text: string; mode: AiMode };

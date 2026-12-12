@@ -148,6 +148,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(["/" + user.Vault + "/Empty.md", "/" + user.Vault + "/Glossary.md", "/" + user.Vault + "/Names.md"], sources.AsArray().Select(x => x!["path"]!.GetValue<string>()));
         Assert.NotNull(sources[0]!["problem"]);
         Assert.Equal(1, sources[1]!["count"]!.GetValue<int>());
+        Assert.Equal(["Kumbu²", "note-taking app"], sources[1]!["rows"]![0]!.AsArray().Select(c => c!.GetValue<string>()));
     }
 
     [Fact]

@@ -72,9 +72,9 @@ function server({ run = (): Response => stream(), put = (): Response | null => n
     "GET /api/ai/glossary": (r) =>
       new URL(r.url).searchParams.get("vault") === "Work"
         ? json(200, [
-            { path: "/Work/Glossary.md", kind: "glossary", count: 12, problem: null },
-            { path: "/Work/People/Names.md", kind: "glossary", count: 0, problem: "No table or list of terms found." },
-            { path: "/Work/Translations.md", kind: "translations", count: 3, problem: null },
+            { path: "/Work/Glossary.md", kind: "glossary", count: 1, problem: null, targets: [], rows: [["Tidesson", "the studio"]] },
+            { path: "/Work/People/Names.md", kind: "glossary", count: 0, problem: "No table or list of terms found.", targets: [], rows: [] },
+            { path: "/Work/Translations.md", kind: "translations", count: 1, problem: null, targets: ["English", "Deutsch"], rows: [["Zeitwarp", "Timewarp", null]] },
           ])
         : json(404, { error: "No such vault." }),
     "GET /api/links/*": () => json(200, []),
@@ -331,10 +331,11 @@ describe("the AI actions studio (spec §7)", () => {
     const sources = within(studio.getByRole("region", { name: "Where the glossary of Work comes from" }));
     const rows = await sources.findAllByRole("listitem");
     expect(rows.map((r) => r.textContent)).toEqual([
-      "Glossary.mdGlossary terms: 12Open",
+      "Glossary.mdGlossary terms: 1OpenTermWhat it isTidessonthe studio",
       "People/Names.mdNo table or list of terms found.Open",
-      "Translations.mdFixed translations: 3Open",
+      "Translations.mdFixed translations: 1OpenTermEnglishDeutschZeitwarpTimewarp",
     ]);
+    expect(within(rows[2]).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Term", "English", "Deutsch"]);
     await userEvent.click(sources.getByRole("button", { name: "Open People/Names.md" }));
     expect(screen.queryByRole("dialog", { name: "AI actions" })).not.toBeInTheDocument();
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/People/Names.md"));

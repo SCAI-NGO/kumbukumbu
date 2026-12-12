@@ -59,8 +59,11 @@ public sealed record AiPromptRef(string? Path = null, string? Text = null, strin
 public sealed record AiGlossaryRow(string Term, string Note);
 
 /// <summary>A note a vault's glossary (<c>kind</c> <c>glossary</c>) or fixed translations (<c>translations</c>) come from:
-/// the terms or rows it gave, and why it gave none, if it didn't.</summary>
-public sealed record AiGlossarySourceView(string Path, string Kind, int Count, string? Problem);
+/// how many terms or rows it gave, and why it gave none, if it didn't; then what it gave, for the studio's tables:
+/// <c>targets</c> the translation columns (none for a glossary), <c>rows</c> each the term and then the note or one
+/// entry per target (null where empty).</summary>
+public sealed record AiGlossarySourceView(
+    string Path, string Kind, int Count, string? Problem, IReadOnlyList<string> Targets, IReadOnlyList<IReadOnlyList<string?>> Rows);
 
 public sealed record SetAiKeyRequest(string Key);
 
@@ -511,14 +514,14 @@ public static class AiApi
             {
                 var parsed = Glossary.ParseTerms(n.Content, out var problem);
                 terms.AddRange(parsed);
-                sources?.Add(new AiGlossarySourceView(n.Path.Value, "glossary", parsed.Count, problem));
+                sources?.Add(new AiGlossarySourceView(n.Path.Value, "glossary", parsed.Count, problem, [], [.. parsed.Select(g => (IReadOnlyList<string?>)[g.Term, g.Note])]));
             }
 
             if (translations && ((atRoot && name.Equals("Translations.md", StringComparison.OrdinalIgnoreCase)) || Flag(flags, "translations")))
             {
                 var parsed = Glossary.ParseTranslations(n.Content, out var problem);
                 table = table.Concat(parsed);
-                sources?.Add(new AiGlossarySourceView(n.Path.Value, "translations", parsed.Rows.Count, problem));
+                sources?.Add(new AiGlossarySourceView(n.Path.Value, "translations", parsed.Rows.Count, problem, parsed.Targets, [.. parsed.Rows.Select(r => (IReadOnlyList<string?>)[r.Term, .. r.Entries])]));
             }
         }
 

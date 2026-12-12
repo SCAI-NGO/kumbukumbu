@@ -206,18 +206,26 @@ function GlossaryTab({ path, info }: { path: string; info: AiInfo }) {
         {sources.data && sources.data.length > 0 && (
           <ul className="flex flex-col gap-1">
             {sources.data.map((source) => (
-              <li key={source.path} className="flex items-center gap-2 rounded-[10px] border border-line px-3 py-1">
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-text">{inVault(source.path)}</span>
-                  {source.problem ? (
-                    <span className="text-[0.8125rem] text-danger">{source.problem}</span>
-                  ) : (
-                    <span className="text-[0.8125rem] text-muted">{t(`ai.studio.glossary.${source.kind}`, { count: source.count })}</span>
-                  )}
+              <li key={source.path} className="flex flex-col gap-1 rounded-[10px] border border-line px-3 py-1">
+                <span className="flex items-center gap-2">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-text">{inVault(source.path)}</span>
+                    {source.problem ? (
+                      <span className="text-[0.8125rem] text-danger">{source.problem}</span>
+                    ) : (
+                      <span className="text-[0.8125rem] text-muted">{t(`ai.studio.glossary.${source.kind}`, { count: source.count })}</span>
+                    )}
+                  </span>
+                  <button type="button" aria-label={t("ai.studio.glossary.openNamed", { name: inVault(source.path) })} onClick={() => open(source.path)} className={secondaryButtonClass}>
+                    {t("ai.studio.glossary.open")}
+                  </button>
                 </span>
-                <button type="button" aria-label={t("ai.studio.glossary.openNamed", { name: inVault(source.path) })} onClick={() => open(source.path)} className={secondaryButtonClass}>
-                  {t("ai.studio.glossary.open")}
-                </button>
+                {source.rows.length > 0 && (
+                  <TermTable
+                    headers={[t("ai.settings.term"), ...(source.kind === "glossary" ? [t("ai.settings.note")] : source.targets)]}
+                    rows={source.rows.map((row) => row.map((cell) => cell ?? ""))}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -240,28 +248,39 @@ function GlossaryTab({ path, info }: { path: string; info: AiInfo }) {
         {info.glossary.length === 0 ? (
           <p className="text-sm text-muted">{t("ai.studio.glossary.none")}</p>
         ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th scope="col" className={`${labelClass} font-normal`}>
-                  {t("ai.settings.term")}
-                </th>
-                <th scope="col" className={`${labelClass} font-normal`}>
-                  {t("ai.settings.note")}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {info.glossary.map((row) => (
-                <tr key={row.term} className="border-t border-line">
-                  <td className="py-1 pr-2 text-text">{row.term}</td>
-                  <td className="py-1 text-text-body">{row.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <TermTable headers={[t("ai.settings.term"), t("ai.settings.note")]} rows={info.glossary.map((row) => [row.term, row.note])} />
         )}
       </section>
     </>
+  );
+}
+
+/** A glossary or fixed translations as a table: the term first, then its note or one entry per target. */
+function TermTable({ headers, rows }: { headers: string[]; rows: string[][] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr>
+            {headers.map((header, i) => (
+              <th key={i} scope="col" className={`${labelClass} pr-2 font-normal`}>
+                {header}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, r) => (
+            <tr key={r} className="border-t border-line">
+              {row.map((cell, c) => (
+                <td key={c} className={`py-1 pr-2 ${c === 0 ? "text-text" : "text-text-body"}`}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
