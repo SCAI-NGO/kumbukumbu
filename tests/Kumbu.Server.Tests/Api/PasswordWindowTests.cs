@@ -296,6 +296,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/ai/"] = "reading: the AI offer and only the own keys' last four characters, never a key (AI actions spec §10.2)",
         ["DELETE /api/ai/keys/{provider}"] = "removing the own key reduces what goes out",
         ["PUT /api/ai/settings"] = "levels, glossary and remembered choices of the caller's own: it grants nothing",
+        ["GET /api/ai/vaults/{vault}"] = Reading,
+        ["PUT /api/ai/vaults/{vault}"] = "the caller's own level overrides, and the owner's adult mark, which only narrows which models a vault's actions may use: it grants nothing (ADR 0186)",
         ["POST /api/ai/run"] = "a note the session already reads, sent to an upstream on the caller's own key, the answer a proposal she accepts as her own edit: it grants nothing (AI actions spec §10.1)",
         ["GET /api/proposals"] = Reading,
         ["GET /api/proposals/count"] = Reading,
