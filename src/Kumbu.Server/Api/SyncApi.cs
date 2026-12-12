@@ -90,6 +90,8 @@ public static class SyncApi
         foreach (var access in await caller.OpenVaultsAsync(ct))
         {
             var label = subject.Kind == SubjectKind.Session && access.Membership is { } m ? (await memberships.NamesAsync(access.Vault, m.Id, ct)).FirstOrDefault()?.Label ?? "" : "";
+            // A key is Obsidian's or an agent's, and a mount vault stays in her Kumbu²; only a session syncs it (the browser's offline copy).
+            if (subject.Kind == SubjectKind.Key && VaultKinds.IsMount(access.Vault.Kind)) continue;
             vaults.Add(new TicketVault(access.Id, access.Name, access.Membership?.Id, access.Level) { Label = label });
         }
 
@@ -128,12 +130,19 @@ public static class SyncApi
     internal static async ValueTask<object?> VaultIdFilter(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         var http = context.HttpContext;
-        if (http.Request.Headers[VaultIdHeader] is [{ } id] && http.Features.Get<RequestCaller>() is { } caller)
+        if (http.Features.Get<RequestCaller>() is { } caller)
         {
             var name = http.Request.RouteValues["vault"] is string vault
                 ? ApiPaths.Parse(vault, null, note: false).Segments[0]
                 : context.Arguments.OfType<MoveRequest>().FirstOrDefault() is { } move && VaultPath.TryParse(move.From, out var from) && !from.IsRoot ? from.Segments[0] : null;
-            if (name is not null && (await caller.OpenVaultsAsync(http.RequestAborted)).FirstOrDefault(v => v.Name == name) is { } named && named.Id != id)
+            var named = name is null ? null : (await caller.OpenVaultsAsync(http.RequestAborted)).FirstOrDefault(v => v.Name == name);
+            // Every key is refused a mount vault, so that one left free couldn't sync it either; a session is served (the browser's offline copy).
+            if (named is not null && caller.Kind == CallerKind.ApiKey && VaultKinds.IsMount(named.Vault.Kind))
+            {
+                throw new ApiException(StatusCodes.Status403Forbidden, Refusals.MountStays(named.Vault.Kind), code: Refusals.MountVault);
+            }
+
+            if (http.Request.Headers[VaultIdHeader] is [{ } id] && named is not null && named.Id != id)
             {
                 throw new ApiException(StatusCodes.Status409Conflict, $"'{name}' is the name of another vault now; read the vault list again.", code: "vault-changed");
             }

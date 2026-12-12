@@ -30,6 +30,14 @@ public static class Refusals
     /// <summary>The note is a source's (ADR 0176): its text comes from the source and only the source writes it.</summary>
     public const string SourceText = "source-text";
 
+    /// <summary>A mount vault never leaves its owner's Kumbu²: not shared, synced to Obsidian, served over WebDAV or
+    /// published, and its articles not moved or copied out (mount vaults design §3.2).</summary>
+    public const string MountVault = "mount-vault";
+
+    /// <summary>The sentence of a <see cref="MountVault"/> refusal, for the mount kind (or source type) <paramref name="kind"/>.</summary>
+    public static string MountStays(string? kind) =>
+        $"A {(kind == "wikipedia" ? "Wikipedia" : "mount")} vault stays in your Kumbu²: it isn't shared, synced to Obsidian, served over WebDAV or published.";
+
     /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
     /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>
     public const string HiddenSentence =

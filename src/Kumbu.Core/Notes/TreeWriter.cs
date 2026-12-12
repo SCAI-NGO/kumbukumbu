@@ -144,6 +144,12 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
                 return Fail(ShellErrorKind.Invalid, $"{command}: skills go to another vault on the Skills screen (Copy to… or Move to…), not with {command}");
             }
 
+            // An article stays in the vault of its source: a copy elsewhere would be editable, shareable, synced and publishable (mount vaults design §3.2).
+            if (notes.FirstOrDefault(n => n.From.Source is not null) is { From: { } article })
+            {
+                return TreeChange.Failed(Refusals.Of(command, Refusals.MountVault, $"{article.Path.Value}: {Refusals.MountStays(article.Source!.Type)}") with { Kind = ShellErrorKind.Refused });
+            }
+
             plan = await PlanAcrossAsync(notes, files, bring, ct);
             if (plan.Changed is { } changed) return Changed(changed, command);
             contents = plan.Contents;
