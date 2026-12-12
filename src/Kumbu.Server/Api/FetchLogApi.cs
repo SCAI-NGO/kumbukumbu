@@ -26,8 +26,8 @@ public sealed record FetchLogView(int Days, IReadOnlyList<FetchSummaryView> Summ
 /// <summary>
 /// A vault's fetch log for its window in the web app (named sources and curl design §6.3, §7), as <c>curl log</c> gives
 /// it: the owner and maintainers see every entry, a member her own. And a person's own fetches, of every vault and none,
-/// for her session only ("Fetches of my apps", audit 0.8.0, D3): the one view of the fetches without a vault. Both stay
-/// while curl is off: the Wikipedia articles' fetches (ADR 0060) are logged too.
+/// for her session only ("Fetches of my apps", audit 0.8.0, D3): the one view of the fetches without a vault. Without
+/// curl on the server neither is there (404).
 /// </summary>
 public static class FetchLogApi
 {
@@ -36,11 +36,9 @@ public static class FetchLogApi
 
     public static void MapFetchLogApi(this IEndpointRouteBuilder app)
     {
-        // Not behind FetchSitesApi.Switched: the log is what was fetched, and what an agent's Wikipedia fetches wrote (ADR 0060)
-        // stays visible where curl was switched off after a key got "May fetch from the web".
-        var api = app.MapGroup("/api/vaults/{vault}").AddEndpointFilter(ApiErrors.Filter);
+        var api = app.MapGroup("/api/vaults/{vault}").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(FetchSitesApi.Switched);
         api.MapGet("fetches", ListAsync).Errors(400, 401, 404);
-        app.MapGroup("/api/account").AddEndpointFilter(ApiErrors.Filter).WithMetadata(SessionOnlyMetadata.Instance)
+        app.MapGroup("/api/account").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(FetchSitesApi.Switched).WithMetadata(SessionOnlyMetadata.Instance)
             .MapGet("/fetches", MineAsync).Errors(400, 401, 403, 404);
     }
 

@@ -541,8 +541,7 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, period.StatusCode);
         using var none = await ann.GetAsync("/api/vaults/Nowhere/fetches");
         Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
-        // Still there with curl off: the Wikipedia articles' fetches, which agents make without it, are logged too.
         using var off = await ann.On(Api(curl: false)).GetAsync("/api/vaults/Arbeit/fetches");
-        Assert.Equal(HttpStatusCode.OK, off.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, off.StatusCode);
     }
 }

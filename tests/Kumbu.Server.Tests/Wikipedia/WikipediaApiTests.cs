@@ -386,22 +386,4 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Contains("read-only", view["note"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal(["en"], (await OkAsync(await user.GetAsync("/api/account/wikipedia")))["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
     }
-
-    // ----- The fetch log
-
-    [Fact]
-    public async Task The_fetch_log_shows_what_agents_fetched_from_wikipedia_while_curl_is_off()
-    {
-        var user = await UserAsync();
-        var caller = RequestCaller.ForSession(user.User, user.UserKey, DateTime.UtcNow, true, Api.Services.GetRequiredService<VaultCatalog>());
-        await Api.Services.GetRequiredService<FetchLog>().RecordAsync(
-            caller, new FetchRequest(new Uri("https://en.wikipedia.org/w/api.php"), null, VaultPath.Root.Child(Vault)),
-            FetchResult.Answer(200, "OK", new byte[10], "application/json", "application/json"), null, TimeSpan.FromMilliseconds(5), Ct);
-
-        using var vaultLog = await user.GetAsync($"/api/vaults/{Vault}/fetches?days=1");
-        using var mine = await user.GetAsync("/api/account/fetches?days=1");
-
-        Assert.Equal("en.wikipedia.org", (await OkAsync(vaultLog))["entries"]!.AsArray().Single()!["host"]!.GetValue<string>());
-        Assert.Single((await OkAsync(mine))["entries"]!.AsArray());
-    }
 }
