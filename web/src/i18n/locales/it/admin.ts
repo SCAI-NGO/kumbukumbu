@@ -24,8 +24,6 @@ export default {
     copy: "Copia link",
     qr: "Codice QR per il link di invito",
     mail: "Scrivi un’e-mail a {{to}}",
-    mailSubject: "Il tuo invito a Kumbu²",
-    mailBody: "Ciao {{name}},\n\necco il tuo invito a Kumbu². Il link funziona una volta, entro 7 giorni:\n\n{{link}}\n",
     copyFailed: "La copia non è riuscita. Seleziona il link e copialo a mano.",
   },
   accessRequests: {
