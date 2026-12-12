@@ -201,6 +201,11 @@ public sealed class UserDocument
     [BsonElement("voiceKey"), BsonIgnoreIfNull]
     public byte[]? VoiceKey { get; set; }
 
+    /// <summary>Their AI actions state, provider keys among it (AI actions spec §11.3), sealed under a key derived from the
+    /// user key (<see cref="Ai.AiStore"/>); null until they save something.</summary>
+    [BsonElement("aiState"), BsonIgnoreIfNull]
+    public byte[]? AiState { get; set; }
+
     /// <summary>Their second factor (<see cref="Accounts.TwoFactor"/>, ADR 0135); null while it is off.</summary>
     [BsonElement("twoFactor"), BsonIgnoreIfNull]
     public TwoFactorDocument? TwoFactor { get; set; }

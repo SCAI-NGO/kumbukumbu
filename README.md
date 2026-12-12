@@ -697,6 +697,14 @@ Off unless you set `KUMBU_VOICE=true` (ADR 0099). With it on, people can dictate
 
 **Voices.** Each person picks a voice in Settings, External, Voice, listening first to a sentence in their language (each voice's sample is made once a day per language and kept, so listening again costs nothing); `KUMBU_VOICE_DEFAULT_VOICE` sets the default, else it is the account's first premade voice. Voices whose name or description marks them as children's or teenagers' voices are never listed and never read with: this rule is always on, in every Second Circuit product, and the picker says how many voices it hid.
 
+### AI actions
+
+Off unless you set `KUMBU_AI_ACTIONS=true` (ADRs 0178 to 0182). With it on, the note bar's robot becomes a bumblebee: from a note, a person runs **Proofread**, **Fair copy**, **Summary** or **Translate…**, the answer streams into a result view beside the note, and nothing changes until they accept it (an ordinary edit, in the note's history). Each person adds their own provider key in Settings › External › LLM (in 1.1.0 Anthropic's Claude only); it is checked once, kept encrypted and never shown again, and the person who runs an action pays for it.
+
+**Levels.** Each action runs at a level, Quick, Balanced or Thorough, each a model and an effort; people change them in the same tab, and Kumbu² remembers the level last used per action. The defaults are `KUMBU_AI_ACTIONS_QUICK` (`anthropic/claude-haiku-5-5:low`), `KUMBU_AI_ACTIONS_BALANCED` (`anthropic/claude-sonnet-5-5:medium`) and `KUMBU_AI_ACTIONS_THOROUGH` (`anthropic/claude-opus-5-5:high`); only models Kumbu² knows are accepted, anything else stops the server at start.
+
+**Where data goes.** The server reads the note, strips its frontmatter and sends the body to the provider (`api.anthropic.com`, fixed in the code), with the vault's glossary (`Glossary.md` at its root and notes with `glossary: true`; for Translate also `Translations.md` and notes with `translations: true`) and the person's personal glossary. Nothing else of the vault goes out. Notes in a Not for AI vault, or marked Not for AI themselves, are refused. At most 2 actions run at once per person and 20 on the server. Note content, prompts and keys are never logged.
+
 ### Privacy requests
 
 When someone asks for their data to be deleted (GDPR Art. 17, say), the request reaches your privacy contact, and an admin carries it out in Settings → Admin → Users. This is not legal advice: your data protection officer decides what your process is.

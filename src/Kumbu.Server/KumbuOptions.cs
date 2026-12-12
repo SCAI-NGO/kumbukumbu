@@ -82,7 +82,34 @@ public sealed class KumbuOptions
 
     public VoiceOptions Voice { get; set; } = new();
 
+    public AiActionsOptions AiActions { get; set; } = new();
+
     public AccessRequestOptions AccessRequests { get; set; } = new();
+}
+
+/// <summary>AI actions (AI actions spec §10.3, ADR 0178). Off by default.</summary>
+public sealed class AiActionsOptions
+{
+    /// <summary><c>KUMBU_AI_ACTIONS</c>: off, no AI actions and no LLM settings exist.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary>The default of each level, <c>provider/model:effort</c>, a curated model and an effort it takes.</summary>
+    public string Quick { get; set; } = "anthropic/claude-haiku-5-5:low";
+
+    public string Balanced { get; set; } = "anthropic/claude-sonnet-5-5:medium";
+
+    public string Thorough { get; set; } = "anthropic/claude-opus-5-5:high";
+
+    /// <summary>Running actions at once, per person and on the server.</summary>
+    public int PerUser { get; set; } = 2;
+
+    public int Server { get; set; } = 20;
+
+    public IReadOnlyDictionary<string, string> Levels => new Dictionary<string, string> { ["quick"] = Quick, ["balanced"] = Balanced, ["thorough"] = Thorough };
+
+    /// <summary><c>provider/model:effort</c> as a choice, or null for anything else.</summary>
+    public static Ai.LevelChoice? Parse(string value) =>
+        value.LastIndexOf(':') is var i and > 0 ? new Ai.LevelChoice(value[..i], value[(i + 1)..]) : null;
 }
 
 /// <summary>Dictation and read-aloud through ElevenLabs (voice spec, ADR 0099). Off by default.</summary>
