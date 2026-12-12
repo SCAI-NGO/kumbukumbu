@@ -125,7 +125,7 @@ export function TitleBlock({ item }: { item: DataItem }) {
       )}
       {item.detail && <div className="break-words text-[0.8125rem] text-text-body">{item.detail}</div>}
       {(item.meta || item.link) && (
-        <p className="truncate text-[0.8125rem] text-muted">
+        <p className="break-words text-[0.8125rem] text-muted">
           {item.meta}
           {item.meta && item.link && " · "}
           {item.link && (
