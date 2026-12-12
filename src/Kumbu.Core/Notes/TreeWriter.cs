@@ -110,6 +110,13 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             if (NoteNames.Problem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{command}: {to.Value}: {problem}");
         }
 
+        // An article is the source's text: a copy of it, even in its vault, would be a plain note of hers, free to leave
+        // the vault and be edited, shared or published (mount vaults design §3.2). A move keeps it the source's.
+        if (command == Cp && notes.FirstOrDefault(n => n.From.Source is not null) is { From: { } copied })
+        {
+            return TreeChange.Failed(Refusals.Of(command, Refusals.MountVault, $"{copied.Path.Value}: {Refusals.ArticleCopy(copied.Source!.Type)}") with { Kind = ShellErrorKind.Refused });
+        }
+
         var skillsVault = await store.SkillsVaultAsync(ct);
         foreach (var (from, to) in files)
         {
@@ -147,7 +154,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             // An article stays in the vault of its source: a copy elsewhere would be editable, shareable, synced and publishable (mount vaults design §3.2).
             if (notes.FirstOrDefault(n => n.From.Source is not null) is { From: { } article })
             {
-                return TreeChange.Failed(Refusals.Of(command, Refusals.MountVault, $"{article.Path.Value}: {Refusals.MountStays(article.Source!.Type)}") with { Kind = ShellErrorKind.Refused });
+                return TreeChange.Failed(Refusals.Of(command, Refusals.MountVault, $"{article.Path.Value}: {Refusals.ArticleStays(article.Source!.Type)}") with { Kind = ShellErrorKind.Refused });
             }
 
             plan = await PlanAcrossAsync(notes, files, bring, ct);
