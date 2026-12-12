@@ -342,10 +342,10 @@ to know of it. Anthropic in 1.1.0:
 
 ### 11.3 Storage
 
-On the user document: `LlmKeys`, a list of `{provider, sealed key, last4, added}` (each sealed with its provider in the
-context), and `AiSettings`: the levels, the remembered level per action, the Translate targets, the personal glossary,
-sealed under the user key like the other personal lists. *Why sealed:* the glossary and the targets say what the
-person works on.
+On the user document one sealed field, `aiState`: the provider keys by provider id, the levels chosen, the level last
+used per action, the Translate targets and the personal glossary, sealed under a key derived from the user key like the
+other personal lists and sealed again on key rotation. *Why one:* one seal, one place in the key rotation, one
+conditional write; the glossary and the targets say what the person works on, so they are sealed as the keys are.
 
 ### 11.4 Later providers (not in this block)
 
