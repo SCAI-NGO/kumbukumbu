@@ -33,6 +33,7 @@ export default {
     open: "Fungua kwenye Wikipedia",
     notEdited: "Makala za Wikipedia hazihaririwi hapa.",
     attribution: "Kutoka Wikipedia, “{{title}}”, CC BY-SA 4.0 · <site>asili</site>",
+    tooMany: "Tayari kuna madokezo 99 kuhusu {{name}}; badilisha jina la moja kisha ujaribu tena.",
   },
   languages: {
     title: "Lugha za Wikipedia",

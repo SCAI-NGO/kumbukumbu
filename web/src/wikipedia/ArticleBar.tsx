@@ -28,27 +28,34 @@ const linkClass = "underline underline-offset-[3px] focus-visible:outline-2 focu
 export default function ArticleBar({
   path,
   state,
-  language,
+  chosen,
+  shown: showing,
   onLanguage,
+  textError,
   hint,
 }: {
   path: string;
   state: ArticleState | undefined;
-  /** The language shown here, the stored one (`state.shown`) unless another was chosen. */
-  language: string | null;
+  /** The language she chose for this view; null for the stored one (`state.shown`). */
+  chosen: string | null;
+  /** The language whose text is on screen: the stored one until the chosen one's text is in. */
+  shown: string | null;
   onLanguage(language: string | null): void;
+  /** Why the chosen language's text didn't come. */
+  textError: string | null;
   hint: boolean;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const offline = useOffline();
-  const name = useMemo(languageNamer, []);
+  // Named in the app's language, and again when that changes.
+  const name = useMemo(languageNamer, [i18n.resolvedLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
   const update = useUpdateArticle(path);
   const writeAbout = useWriteAbout();
   const openNote = useOpenNote();
   const side = useContext(PaneSide) ?? "left";
   const [said, setSaid] = useState<string | null>(null);
 
-  const shown = language ?? state?.shown;
+  const shown = showing ?? state?.shown;
   const stored = shown ? state?.stored[shown] : undefined;
   const url = stored?.url ?? state?.url;
   const fresh = [
@@ -87,7 +94,7 @@ export default function ArticleBar({
             {state.languages.length > 1 ? (
               <select
                 aria-label={t("wikipedia.article.language")}
-                value={shown}
+                value={chosen ?? state.shown}
                 disabled={offline}
                 title={offline ? NEEDS_CONNECTION : undefined}
                 onChange={(e) => onLanguage(e.target.value === state.shown ? null : e.target.value)}
@@ -120,6 +127,11 @@ export default function ArticleBar({
             {t("wikipedia.article.update")}
           </button>
         </div>
+      )}
+      {textError && (
+        <p role="alert" className="py-1 text-text-body">
+          {textError}
+        </p>
       )}
       {said && (
         <p role="status" className="py-1 text-text-body">

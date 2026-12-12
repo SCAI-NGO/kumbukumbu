@@ -76,7 +76,7 @@ export const sidebarId = "file-tree";
 
 export type Row =
   | { kind: "folder"; folder: TreeFolder; depth: number; count: number; open: boolean }
-  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null; source?: boolean };
+  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null; source?: boolean | null };
 
 /** What a tree entry holds, as the server says (`kind`); an entry without one is a note. */
 

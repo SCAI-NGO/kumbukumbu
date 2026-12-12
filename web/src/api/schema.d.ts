@@ -19959,8 +19959,7 @@ export interface components {
             readOnlyOwner?: null | boolean;
             notForAiMine?: null | boolean;
             notForAiOwner?: null | boolean;
-            /** @default false */
-            source: boolean;
+            source?: null | boolean;
         };
         TreeView: {
             root: components["schemas"]["TreeFolder"];

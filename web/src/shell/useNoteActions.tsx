@@ -280,8 +280,9 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
           ? needing([
               // Not while it is being named from its heading: a name given by hand must not lose that race. No copy of
               // an archived note: it would be archived too.
-              // Offline, the copy can make, change and trash notes, nothing else (offline mode design §3, §4.9).
-              ...(renaming || inVault(path).startsWith("_archive/") ? [] : [entry("note.duplicate", () => void duplicate(path), { needsConnection: true })]),
+              // Offline, the copy can make, change and trash notes, nothing else (offline mode design §3, §4.9). No copy
+              // of an article: one without its source would be hers to take to any vault (mount vaults design §3.2).
+              ...(renaming || inVault(path).startsWith("_archive/") || article ? [] : [entry("note.duplicate", () => void duplicate(path), { needsConnection: true })]),
               ...(renaming ? [] : guarded([entry("file.rename", () => shell.onMove({ kind: "note", path }), { in: "note", needsConnection: true })])),
               ...(preview || marks.sentence || article
                 ? []

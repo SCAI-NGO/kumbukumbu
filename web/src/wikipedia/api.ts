@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, call, HttpError } from "../api/client";
 import { folderOf, inVault, titleOf, vaultOf } from "../api/paths";
 import type { components } from "../api/schema";
+import { i18n } from "../i18n/i18n";
+import { MAX_NAME } from "../note/nameFromHeading";
 import { markdownLinkText } from "../shell/copyItems";
 
 /** One item found (or a page without one), in her languages first; `already`: the path of her article of it. */
@@ -90,12 +92,23 @@ export function useUpdateArticle(path: string) {
   });
 }
 
-/** `About <title>.md`, then `About <title> (2).md` and on while the name is taken. */
-export const aboutPath = (article: string, n: number) => `${folderOf(article)}/About ${titleOf(article)}${n > 1 ? ` (${n})` : ""}.md`;
+const ABOUT = "About ";
+
+/**
+ * Where the `n`th note about the article goes, beside it: `About Schiller.md`, then `About Schiller 2.md`, as copies
+ * are numbered (`copyName`). The title is cut before the number so the name stays within what the server allows.
+ */
+export function aboutPath(article: string, n: number): string {
+  const suffix = n > 1 ? ` ${n}` : "";
+  const room = Math.max(MAX_NAME - ABOUT.length - suffix.length, 1);
+  const cut = [...titleOf(article)].slice(0, room).join("").replace(/[. ]+$/, "");
+  return `${folderOf(article)}/${ABOUT}${cut}${suffix}.md`;
+}
 
 /**
  * Write about this (§7.4): her own note beside the article, its heading linking it, as any new note is written (a PUT
- * without a version only creates: a 409 is a note of that name, and the next number is tried). Answers its path.
+ * without a version only creates: a 409 is a note of that name, and the next number is tried, up to 99, as Duplicate
+ * does). Answers its path.
  */
 export function useWriteAbout() {
   const queryClient = useQueryClient();
@@ -107,7 +120,8 @@ export function useWriteAbout() {
         try {
           return (await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content } }))).path;
         } catch (e) {
-          if (!(e instanceof HttpError && e.status === 409) || n === 99) throw e;
+          if (!(e instanceof HttpError && e.status === 409)) throw e;
+          if (n === 99) throw new HttpError(409, i18n.t("wikipedia.article.tooMany", { name: titleOf(article) }));
         }
       }
     },

@@ -30,6 +30,7 @@ export default {
     open: "Open on Wikipedia",
     notEdited: "Wikipedia articles aren't edited here.",
     attribution: "From Wikipedia, “{{title}}”, CC BY-SA 4.0 · <site>original</site>",
+    tooMany: "There are already 99 notes about {{name}}; rename one and try again.",
   },
   languages: {
     title: "Wikipedia languages",

@@ -33,6 +33,7 @@ export default {
     open: "Auf Wikipedia öffnen",
     notEdited: "Wikipedia-Artikel werden hier nicht bearbeitet.",
     attribution: "Aus Wikipedia, „{{title}}“, CC BY-SA 4.0 · <site>Original</site>",
+    tooMany: "Es gibt schon 99 Notizen über {{name}}; benenne eine um und versuche es noch einmal.",
   },
   languages: {
     title: "Wikipedia-Sprachen",

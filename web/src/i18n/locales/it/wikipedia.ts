@@ -34,6 +34,7 @@ export default {
     open: "Apri su Wikipedia",
     notEdited: "Le voci di Wikipedia non si modificano qui.",
     attribution: "Da Wikipedia, «{{title}}», CC BY-SA 4.0 · <site>originale</site>",
+    tooMany: "Ci sono già 99 note su {{name}}; rinominane una e riprova.",
   },
   languages: {
     title: "Lingue di Wikipedia",

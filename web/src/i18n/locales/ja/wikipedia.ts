@@ -33,6 +33,7 @@ export default {
     open: "ウィキペディアで開く",
     notEdited: "ウィキペディアの記事はここでは編集できません。",
     attribution: "出典：ウィキペディア「{{title}}」、CC BY-SA 4.0 · <site>原文</site>",
+    tooMany: "{{name}} についてのノートはすでに 99 件あります。1 件の名前を変えてからもう一度試してください。",
   },
   languages: {
     title: "Wikipedia の言語",

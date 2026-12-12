@@ -158,17 +158,15 @@ public sealed class WikipediaArticles(
     }
 
     /// <summary>The article's languages and address, and with <paramref name="ask"/> what Wikipedia has newer; without it
-    /// (her type is switched off) from the stored article alone, nothing asked and nothing newer known.</summary>
+    /// (her type is switched off) from the stored article alone, nothing asked and nothing newer known. Wikipedia busy or
+    /// away answers from the stored article too, not kept for the hour: the bar's language, date, address and the
+    /// attribution the licence asks for never hang on Wikipedia being reachable.</summary>
     public async Task<ArticleState> CheckAsync(string path, CancellationToken ct, bool ask = true)
     {
         var vault = await RequireVaultAsync(ct);
         if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { Type: VaultKinds.Wikipedia } source } note) throw NotArticle(path);
 
-        if (!ask)
-        {
-            return new ArticleState(
-                source.Shown, InHerOrder(source.Languages.Keys, await LanguagesAsync(ct)), [], [], ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title), Stored(source));
-        }
+        if (!ask) return await StoredOnlyAsync(source, ct);
 
         // By its text's version too: an update, a relink or a reshow asks afresh.
         var key = $"wikipedia-check:{caller.User?.Id}:{vault.Id}:{vault.ToVault(at).Value}:{note.Version}";
@@ -178,21 +176,33 @@ public sealed class WikipediaArticles(
         var langs = await LanguagesAsync(ct);
         await PermitAsync(source.Shown, vault, ct);
         var newer = new List<string>();
-        foreach (var (language, stored) in source.Languages)
+        IEnumerable<string> gained;
+        try
         {
-            var revisions = await RevisionsAsync(language, stored.Title, at, ct);
-            if (revisions.TryGetValue(stored.Title, out var latest) && latest.Revision > stored.Revision) newer.Add(language);
+            foreach (var (language, stored) in source.Languages)
+            {
+                var revisions = await RevisionsAsync(language, stored.Title, at, ct);
+                if (revisions.TryGetValue(stored.Title, out var latest) && latest.Revision > stored.Revision) newer.Add(language);
+            }
+
+            gained = source.Item is { } item
+                ? (await SitelinksAsync(item, langs, at, ct)).Keys.Where(l => !source.Languages.ContainsKey(l))
+                : [];
+        }
+        catch (Exception e) when (e is WikipediaBusyException or WikipediaUnavailableException)
+        {
+            return await StoredOnlyAsync(source, ct);
         }
 
-        var gained = source.Item is { } item
-            ? (await SitelinksAsync(item, langs, at, ct)).Keys.Where(l => !source.Languages.ContainsKey(l))
-            : [];
         var state = new ArticleState(
             source.Shown, InHerOrder(source.Languages.Keys, langs), InHerOrder(newer, langs), InHerOrder(gained, langs),
             ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title), Stored(source));
         cache.Set(key, (state, now), CheckFor);
         return state;
     }
+
+    private async Task<ArticleState> StoredOnlyAsync(NoteSource source, CancellationToken ct) =>
+        new(source.Shown, InHerOrder(source.Languages.Keys, await LanguagesAsync(ct)), [], [], ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title), Stored(source));
 
     private static Dictionary<string, StoredLanguage> Stored(NoteSource source) =>
         source.Languages.ToDictionary(l => l.Key, l => new StoredLanguage(l.Value.Title, l.Value.At, ArticleConverter.ArticleUrl(l.Key, l.Value.Title)), StringComparer.Ordinal);

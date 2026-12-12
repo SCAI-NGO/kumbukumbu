@@ -37,10 +37,12 @@ export function useNoteAccess(path: string | null) {
   const marked = useFileMarks(path).sentence;
   const article = useIsArticle(path);
   const refusal = path && refused && refused.path === path && vaults.dataUpdatedAt <= refused.at ? refusalSentence(refused.code, vaultOf(path), titleOf(path)) : null;
+  // `banner`: what holds it but the article's own sentence, which its bar says (`SharedBanner` shows the rest).
+  const banner = marked ?? refusal;
   const held = marked ?? (article ? t("wikipedia.article.notEdited") : null) ?? refusal;
   const kept = useKeptWritable(path && vaultOf(path));
   const listed = !!path && (vaults.data ? vaults.data.some((v) => v.name === vaultOf(path)) : kept !== null);
-  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path), article };
+  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path), article, banner };
 }
 
 /** A link's note and where in it, as the links of `MarkdownView` carry them (`data-note-path`, `data-note-at`). */

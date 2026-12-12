@@ -106,6 +106,27 @@ describe("Rename or move", () => {
     expect(await within(dialog).findByLabelText("Vault")).toHaveValue("Wiki");
   });
 
+  it("keeps an article in its vault by its read while the tree is still coming in", async () => {
+    api(() => json(500, { error: "" }), {
+      "GET /api/vaults": () =>
+        json(200, [
+          { name: "Work", notes: 3, canWrite: true, pending: false },
+          { name: "Wiki", notes: 1, canWrite: true, pending: false, kind: "wikipedia" },
+        ]),
+      "GET /api/vaults/Wiki/tree": () => new Promise<Response>(() => {}),
+      "GET /api/notes/*": () => json(200, { path: "/Wiki/Ada.md", content: "Text.", version: "v1", lastWriter: "ada", lastWriteAt: "2026-10-25T09:00:00Z", source: true }),
+      "GET /api/wikipedia/state": () => json(200, { shown: "en", languages: ["en"], newer: [], gained: [], url: "https://en.wikipedia.org/wiki/Ada", stored: {} }),
+    });
+    renderApp("/notes/Wiki/Ada.md");
+    await screen.findByRole("region", { name: "Wikipedia article" });
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename or move Ada" });
+    await new Promise((r) => setTimeout(r, 50));
+
+    expect(within(dialog).queryByLabelText("Vault")).not.toBeInTheDocument();
+  });
+
   it("mounts the dialog inside the tap, its name field focused, for iOS to raise the keyboard", async () => {
     api(() => json(500, { error: "" }));
     renderApp("/notes/Work/inbox.md");

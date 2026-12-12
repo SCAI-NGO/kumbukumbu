@@ -33,6 +33,7 @@ export default {
     open: "위키백과에서 열기",
     notEdited: "위키백과 문서는 여기서 편집하지 않습니다.",
     attribution: "출처: 위키백과, “{{title}}”, CC BY-SA 4.0 · <site>원문</site>",
+    tooMany: "{{name}}에 대한 노트가 이미 99개 있습니다. 하나의 이름을 바꾼 뒤 다시 시도하세요.",
   },
   languages: {
     title: "위키백과 언어",

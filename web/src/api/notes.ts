@@ -23,9 +23,8 @@ import { mediaTypeOf } from "eidolon-core/links/formats";
 
 type Gen = components["schemas"];
 // The tree's flag and folder times, by hand until the generated schema has them.
-/** A note or attachment of the tree; a note carries its flag. `source`: an article its source wrote (ADR 0176); the
- * offline copy's tree doesn't know it. */
-export type TreeNote = Omit<Gen["TreeNote"], "source"> & { flag?: FlagName | null; createdAt?: string | null; source?: boolean };
+/** A note or attachment of the tree; a note carries its flag. */
+export type TreeNote = Gen["TreeNote"] & { flag?: FlagName | null; createdAt?: string | null };
 /** A folder of the tree; `writtenAt` is the newest write anywhere below it, `createdAt` the oldest creation. */
 export type TreeFolder = Omit<Gen["TreeFolder"], "folders" | "notes"> & { writtenAt?: string | null; createdAt?: string | null; folders: TreeFolder[]; notes: TreeNote[] };
 export type TreeView = Omit<Gen["TreeView"], "root"> & { root: TreeFolder };
@@ -222,11 +221,13 @@ export const isPrivate = (vault: VaultView) => vault.owner == null && !vault.sha
  * The caller's level in the vault named `vault`, from the vault list. Offline before the list was read (a reload), a
  * vault kept here takes what the copy knows: `write` where it may write, else `read`; never more, so the board's
  * structure and the owner's actions wait for the list. A list read without the vault (removed, or discreet and hidden)
- * gives nothing more.
+ * gives nothing more. Offline, a copy that may not write the vault (a read-only member's, a mount vault's, mount vaults
+ * design §7.7) holds it at `read` whatever the list read before said: what is done to it waits for a connection.
  */
 export function useLevel(vault: string | null): Level {
   const vaults = useVaults();
   const kept = useKeptWritable(vault);
+  if (kept === false) return "read";
   if (vaults.data === undefined && kept !== null) return kept ? "write" : "read";
   return levelOf(vaults.data?.find((v) => v.name === vault));
 }

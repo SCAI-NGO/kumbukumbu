@@ -154,7 +154,7 @@ public sealed record TreeFolder(
 /// note's entry without <c>writtenAt</c> and <c>flag</c>. <c>readOnlyMine</c> and <c>readOnlyOwner</c>: the file's own
 /// read-only marks (ADR 0147), the caller's and, for a member, its owner's; <c>notForAiMine</c> and <c>notForAiOwner</c> its
 /// Not for AI marks alike (ADR 0148); absent when not set, and in a checkpoint's tree. <c>source</c>: a note its source
-/// wrote, a mount vault's article (ADR 0176), which the web app marks and doesn't offer to edit; false in a checkpoint's tree.</summary>
+/// wrote, a mount vault's article (ADR 0176), which the web app marks and doesn't offer to edit; absent otherwise, and in a checkpoint's tree.</summary>
 public sealed record TreeNote(
     string Name,
     string Path,
@@ -169,7 +169,7 @@ public sealed record TreeNote(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnlyOwner = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiMine = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiOwner = null,
-    bool Source = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Source = null)
 {
     /// <summary>The entry with the file's own read-only (ADR 0147) and Not for AI (ADR 0148) marks as the caller sees
     /// them, each only when set.</summary>
@@ -763,7 +763,7 @@ public static class NoteApi
         Func<VaultPath, (ReadOnlySeen ReadOnly, ReadOnlySeen NotForAi)> marks, Func<VaultPath, bool> sourced) =>
         TreeOf(dir, notes.Select(n => (n.Path, new TreeNote(
                 n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path),
-                Source: sourced(n.Path)).Marked(marks(n.Path).ReadOnly, marks(n.Path).NotForAi)))
+                Source: sourced(n.Path) ? true : null).Marked(marks(n.Path).ReadOnly, marks(n.Path).NotForAi)))
             .Concat(attachments.Select(a => (a.Path, TreeFile(a).Marked(a.ReadOnly, a.NotForAi) with { CreatedAt = createdAt(a.Path) }))), writtenAt, createdAt);
 
     /// <summary>When an attachment came into being: its oldest version kept (the history keeps the last ones only).</summary>

@@ -2,13 +2,17 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { applyLanguage, i18n } from "../i18n/i18n";
 import { useOfflineMode } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
+import { aboutPath } from "./api";
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await applyLanguage("system");
+  await i18n.changeLanguage("en");
   vi.unstubAllGlobals();
   useOfflineMode.setState({ offline: false });
   useSession.getState().reset();
@@ -38,7 +42,13 @@ const state = {
 const pathOf = (r: Request, prefix: string) => decodeURIComponent(new URL(r.url).pathname.slice(prefix.length));
 
 /** Her Wikipedia vault with the article and a note of her own beside it; `taken`: names already there for a new note. */
-function server({ taken = [] as string[], newer = state.newer, gained = state.gained } = {}) {
+function server({
+  taken = [] as string[],
+  newer = state.newer,
+  gained = state.gained,
+  text,
+  marks = {},
+}: { taken?: string[]; newer?: string[]; gained?: string[]; text?: (lang: string) => Response | Promise<Response>; marks?: Record<string, boolean> } = {}) {
   const puts: { path: string; content: string }[] = [];
   const updates: unknown[] = [];
   const asked = { state: 0, note: 0, text: [] as string[] };
@@ -53,7 +63,7 @@ function server({ taken = [] as string[], newer = state.newer, gained = state.ga
       if (path === ARTICLE) asked.note++;
       const written = puts.find((p) => p.path === path);
       const content = path === ARTICLE ? german : (written?.content ?? "# Mine\n");
-      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: path === ARTICLE });
+      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: path === ARTICLE, ...(path === ARTICLE ? marks : {}) });
     },
     "PUT /api/notes/*": async (r) => {
       const path = pathOf(r, "/api/notes");
@@ -74,7 +84,7 @@ function server({ taken = [] as string[], newer = state.newer, gained = state.ga
     "GET /api/wikipedia/text": (r) => {
       const lang = new URL(r.url).searchParams.get("lang")!;
       asked.text.push(lang);
-      return json(200, { markdown: lang === "en" ? english : german });
+      return text ? text(lang) : json(200, { markdown: lang === "en" ? english : german });
     },
     "POST /api/wikipedia/update": async (r) => {
       updates.push(await r.json());
@@ -161,15 +171,15 @@ describe("reading a Wikipedia article", () => {
   });
 
   it("writes a note about it beside the article, the next free name, and opens it in Write mode", async () => {
-    const { puts } = server({ taken: ["/Wiki/People/About Friedrich Schiller.md"] });
+    const { puts } = server({ taken: ["/Wiki/People/About Friedrich Schiller.md", "/Wiki/People/About Friedrich Schiller 2.md"] });
     const router = renderApp(`/notes${ARTICLE}`);
     const region = await bar();
 
     await userEvent.click(within(region).getByRole("button", { name: "Write about this" }));
 
     await waitFor(() => expect(puts).toHaveLength(1));
-    expect(puts[0]).toEqual({ path: "/Wiki/People/About Friedrich Schiller (2).md", content: "# About [Friedrich Schiller](/People/Friedrich%20Schiller.md)\n" });
-    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Wiki/People/About%20Friedrich%20Schiller%20(2).md"));
+    expect(puts[0]).toEqual({ path: "/Wiki/People/About Friedrich Schiller 3.md", content: "# About [Friedrich Schiller](/People/Friedrich%20Schiller.md)\n" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Wiki/People/About%20Friedrich%20Schiller%203.md"));
     await waitFor(() => expect(useEditor.getState().mode).toBe("write"));
   });
 
@@ -225,5 +235,76 @@ describe("reading a Wikipedia article", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeEnabled());
     expect(screen.queryByRole("region", { name: "Wikipedia article" })).toBeNull();
     expect(asked.state).toBe(0);
+  });
+
+  it("keeps saying the stored language while the chosen one's text comes in", async () => {
+    let answer: (r: Response) => void = () => {};
+    server({ text: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller war ein Dichter.");
+
+    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "en");
+
+    expect(screen.getByText("Schiller war ein Dichter.")).toBeInTheDocument();
+    expect(region).toHaveTextContent("as of 3 Dec 2026");
+    expect(within(region).getByRole("link", { name: "Open on Wikipedia" })).toHaveAttribute("href", "https://de.wikipedia.org/wiki/Friedrich_Schiller");
+    act(() => answer(json(200, { markdown: english })));
+    expect(await screen.findByText("Schiller was a poet.")).toBeInTheDocument();
+    expect(region).toHaveTextContent("as of 1 Dec 2026");
+  });
+
+  it("says why another language's text didn't come, and keeps the stored one", async () => {
+    server({ text: () => json(404, { error: "/Wiki/People/Friedrich Schiller.md has no text in en." }) });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller war ein Dichter.");
+
+    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "en");
+
+    expect(await within(region).findByRole("alert")).toHaveTextContent("has no text in en.");
+    expect(within(region).getByRole("combobox", { name: "Language shown" })).toHaveValue("de");
+    expect(screen.getByText("Schiller war ein Dichter.")).toBeInTheDocument();
+  });
+
+  it("names the languages in the app's language, and again when it changes", async () => {
+    server();
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    expect(within(region).getByRole("option", { name: "English" })).toBeInTheDocument();
+
+    await act(() => applyLanguage("de"));
+
+    expect(await within(region).findByRole("option", { name: "Englisch" })).toBeInTheDocument();
+  });
+
+  it("offers no Duplicate of an article: a copy without its source could leave the vault", async () => {
+    server();
+    renderApp(`/notes${ARTICLE}`);
+    await bar();
+
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await screen.findByRole("menuitem", { name: "Rename or move…" });
+
+    expect(screen.queryByRole("menuitem", { name: "Duplicate" })).toBeNull();
+  });
+
+  it("still says what else holds an article, such as her read-only mark, where its bar doesn't", async () => {
+    server({ marks: { readOnlyMine: true } });
+    renderApp(`/notes${ARTICLE}`);
+    await bar();
+
+    expect(await screen.findByText("Read-only, by you")).toBeInTheDocument();
+    expect(screen.queryByText("Wikipedia articles aren't edited here.")).toBeNull();
+  });
+});
+
+describe("the name of a note about an article", () => {
+  it("is About and the article's name, then numbered as copies are, cut to fit", () => {
+    expect(aboutPath(ARTICLE, 1)).toBe("/Wiki/People/About Friedrich Schiller.md");
+    expect(aboutPath(ARTICLE, 2)).toBe("/Wiki/People/About Friedrich Schiller 2.md");
+    const long = aboutPath(`/Wiki/${"x".repeat(120)}.md`, 12);
+    expect(long.slice("/Wiki/".length, -".md".length)).toHaveLength(100);
+    expect(long.endsWith("x 12.md")).toBe(true);
   });
 });

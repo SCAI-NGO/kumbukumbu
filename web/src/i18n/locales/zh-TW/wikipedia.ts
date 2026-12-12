@@ -33,6 +33,7 @@ export default {
     open: "在維基百科開啟",
     notEdited: "維基百科條目不在此編輯。",
     attribution: "出自維基百科〈{{title}}〉，CC BY-SA 4.0 · <site>原文</site>",
+    tooMany: "關於 {{name}} 的筆記已有 99 則；請重新命名其中一則後再試。",
   },
   languages: {
     title: "維基百科語言",

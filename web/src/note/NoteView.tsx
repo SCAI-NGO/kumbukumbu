@@ -269,7 +269,21 @@ export default function NoteView({
   const offline = useOffline();
   const articleState = useArticleState(path, isArticle && !offline).data;
   const [language, setLanguage] = useState<string | null>(null);
-  const alternate = useArticleText(path, isArticle ? language : null, note.data?.version).data?.markdown;
+  const alternateText = useArticleText(path, isArticle ? language : null, note.data?.version);
+  const alternate = alternateText.data?.markdown;
+  // Until its text is in, the stored language is what is shown, and the bar says so.
+  const shownLanguage = alternate === undefined ? null : language;
+  // A text that didn't come says why, and the stored one stays.
+  const [textError, setTextError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!alternateText.error) return;
+    setTextError(errorText(alternateText.error));
+    setLanguage(null);
+  }, [alternateText.error]);
+  const chooseLanguage = useCallback((chosen: string | null) => {
+    setTextError(null);
+    setLanguage(chosen);
+  }, []);
   // Typing into an article says in one line that it isn't edited here.
   const [typed, setTyped] = useState(false);
   const content = live?.text ?? alternate ?? note.data?.content ?? "";
@@ -942,7 +956,7 @@ export default function NoteView({
       {note.data && card && !zen && <BoardLine column={card.column} since={card.since} />}
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
       {vault && !zen && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
-      {isArticle && !zen && <ArticleBar path={path} state={articleState} language={language} onLanguage={setLanguage} hint={typed} />}
+      {isArticle && !zen && <ArticleBar path={path} state={articleState} chosen={language} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
       {!zen && (
         <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
           {bannerHasIt && failedText}
@@ -1066,7 +1080,7 @@ export default function NoteView({
             </NoteQuery>
             </RenderBoundary>
             {!zen && <WordCountLine body={parts.body} frontmatter={parts.frontmatter} />}
-            {zen && isArticle && <ArticleAttribution state={articleState} language={language} />}
+            {zen && isArticle && <ArticleAttribution state={articleState} language={shownLanguage} />}
           </article>
         )}
         {note.data && !panel && !zen && (

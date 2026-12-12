@@ -199,6 +199,35 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.True(stored["de"]!["at"]!.GetValue<DateTime>() > DateTime.MinValue);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task State_answers_from_the_stored_article_while_wikipedia_is_away_or_busy_and_asks_again_after(bool busy)
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+        if (busy) World.Busy = _ => 20;
+        else World.Down = _ => true;
+
+        using var away = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
+
+        var view = await OkAsync(away);
+        Assert.Equal("de", view["shown"]!.GetValue<string>());
+        Assert.Equal(["de", "en"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.Empty(view["newer"]!.AsArray());
+        Assert.Empty(view["gained"]!.AsArray());
+        Assert.Equal("https://de.wikipedia.org/wiki/Friedrich_Schiller", view["url"]!.GetValue<string>());
+        Assert.Equal("Friedrich Schiller", view["stored"]!["de"]!["title"]!.GetValue<string>());
+
+        // Not kept for the hour: back, Wikipedia is asked again.
+        World.Busy = _ => null;
+        World.Down = _ => false;
+        var asked = World.Requests.Count;
+        using var back = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
+        Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+        Assert.True(World.Requests.Count > asked);
+    }
+
     [Fact]
     public async Task The_tree_and_the_note_mark_an_article_as_the_sources_and_her_own_note_not()
     {
@@ -210,7 +239,7 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         using var tree = await user.GetAsync($"/api/vaults/{Vault}/tree");
         var notes = (await OkAsync(tree))["root"]!["notes"]!.AsArray();
         Assert.True(notes.Single(n => n!["name"]!.GetValue<string>() == "Friedrich Schiller.md")!["source"]!.GetValue<bool>());
-        Assert.False(notes.Single(n => n!["name"]!.GetValue<string>() == "Mine.md")!["source"]!.GetValue<bool>());
+        Assert.Null(notes.Single(n => n!["name"]!.GetValue<string>() == "Mine.md")!["source"]);
 
         using var article = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md");
         Assert.True((await OkAsync(article))["source"]!.GetValue<bool>());
