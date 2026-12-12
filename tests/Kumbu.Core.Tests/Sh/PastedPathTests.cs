@@ -99,6 +99,31 @@ public class PastedPathTests
         Assert.Equal("cat: /Work/missing: No such file or directory", result.Output);
     }
 
+    /// <summary>Each path that names nothing is tried with the words after it, and each try asks the store what lies below
+    /// it: without a bound, one long failing line made the store walk the vault thousands of times.</summary>
+    [Fact]
+    public async Task A_long_failing_line_asks_the_store_a_bounded_number_of_times()
+    {
+        var store = new InMemoryNoteStore(Notes);
+        var line = "cat " + string.Join(' ', Enumerable.Repeat("/Work/nope " + string.Join(' ', Enumerable.Repeat("w", 31)), 40));
+
+        var result = await Run(line, store);
+
+        Assert.True(result.IsError);
+        Assert.InRange(store.Listings, 1, 100);
+    }
+
+    [Fact]
+    public async Task A_path_of_many_words_is_still_put_together()
+    {
+        var name = string.Join(' ', Enumerable.Range(1, 30).Select(i => $"w{i}"));
+        var store = new InMemoryNoteStore([.. Notes, ($"/Work/{name}.md", "long\n")]);
+
+        var result = await Run($"cat /Work/{name}.md", store);
+
+        Assert.Equal($"cat: a path with spaces needs quotes: cat \"/Work/{name}.md\"", result.Output);
+    }
+
     [Theory]
     [InlineData("/Work/plan")]
     [InlineData("/Work/plan.md:3")]
