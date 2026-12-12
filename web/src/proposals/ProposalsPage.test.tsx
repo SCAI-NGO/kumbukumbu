@@ -23,7 +23,7 @@ const note = (extra: Partial<ProposalNote> = {}): ProposalNote => ({
   ...extra,
 });
 
-const proposal = (notes: ProposalNote[]): Proposal => ({ id: "p1", agent: "Claude", vault: "Team", createdAt: at(-DAY), expiresAt: at(6 * DAY + 3_600_000), notes });
+const proposal = (notes: ProposalNote[]): Proposal => ({ id: "p1", agent: "Claude", vault: "Team", createdAt: at(-DAY), expiresAt: at(6 * DAY + 3_600_000), revision: 3, notes });
 
 function api(handlers: Parameters<typeof fakeApi>[0]) {
   return fakeApi({
@@ -129,7 +129,7 @@ describe("Me › Agent changes (ADR 0171)", () => {
     await userEvent.click(screen.getByRole("button", { name: "Approve…" }));
     await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     await screen.findByText(/No agent changes wait for you\./);
-    expect(body).toEqual({ seen: [{ path: "/Team/Plan.md", version: "v7" }, { path: "/Team/New.md", version: null }] });
+    expect(body).toEqual({ revision: 3, seen: [{ path: "/Team/Plan.md", version: "v7" }, { path: "/Team/New.md", version: null }] });
   });
 
   it("shows why an approval was refused and asks for the proposal again", async () => {

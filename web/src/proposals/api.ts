@@ -31,8 +31,8 @@ export function useProposal(id: string) {
 }
 
 /**
- * Approves a proposal as the person saw it: each note's path and version exactly as the review got them, so that a note
- * changed since is refused (409) and nothing is applied that she didn't see.
+ * Approves a proposal as the person saw it: its revision (the agent's text) and each note's path and version exactly as
+ * the review got them, so that anything changed since is refused (409) and nothing is applied that she didn't see.
  */
 export function useApprove(proposal: Proposal) {
   const queryClient = useQueryClient();
@@ -41,7 +41,7 @@ export function useApprove(proposal: Proposal) {
       call(
         api.POST("/api/proposals/{id}/approve", {
           params: { path: { id: proposal.id } },
-          body: { seen: proposal.notes.map((n) => ({ path: n.path, version: n.version })) },
+          body: { revision: proposal.revision, seen: proposal.notes.map((n) => ({ path: n.path, version: n.version })) },
         }),
       ),
     onSettled: (_, error) => settled(queryClient, proposal.id, error),

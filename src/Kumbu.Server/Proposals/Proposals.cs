@@ -222,8 +222,9 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
         await EnsureReadyAsync(ct);
         var f = Builders<ProposalDocument>.Filter;
         await ExpireDueAsync(f.Eq(d => d.Credential, credential), ct);
-        var docs = await Docs.Find(f.Eq(d => d.Credential, credential)).SortByDescending(d => d.UpdatedAt).Limit(200).ToListAsync(ct);
-        return [.. docs.OrderBy(d => d.State == ProposalStates.Open ? 0 : 1)];
+        var open = await Docs.Find(f.Eq(d => d.Credential, credential) & f.Eq(d => d.State, ProposalStates.Open)).SortByDescending(d => d.UpdatedAt).ToListAsync(ct);
+        var decided = await Docs.Find(f.Eq(d => d.Credential, credential) & f.Ne(d => d.State, ProposalStates.Open)).SortByDescending(d => d.UpdatedAt).Limit(200).ToListAsync(ct);
+        return [.. open, .. decided];
     }
 
     /// <summary>Moves an open proposal to <paramref name="state"/> and deletes its content; false if it wasn't open (or

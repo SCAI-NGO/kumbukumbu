@@ -25,12 +25,14 @@ public sealed record ProposalCountView(int Count);
 /// </summary>
 public sealed record ProposalNoteView(string Path, bool New, string? Before, string After, string? Version, bool Stale, string? Blocked, IReadOnlyList<string> Links, string? Message);
 
-public sealed record ProposalView(string Id, string Agent, string Vault, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, IReadOnlyList<ProposalNoteView> Notes);
+/// <summary>A proposal for review; <c>revision</c> changes with every write the agent adds, and the approval sends it back.</summary>
+public sealed record ProposalView(string Id, string Agent, string Vault, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, long Revision, IReadOnlyList<ProposalNoteView> Notes);
 
 /// <summary>The version of each note the person saw (null: none, a new note); an approval applies only what was seen.</summary>
 public sealed record SeenNote(string Path, string? Version);
 
-public sealed record ApproveRequest(IReadOnlyList<SeenNote> Seen);
+/// <summary>What the person saw: the proposal's revision (the agent's text) and each note's version (the vault's).</summary>
+public sealed record ApproveRequest(long Revision, IReadOnlyList<SeenNote> Seen);
 
 public sealed record AgentTrustView(bool Shared, bool Owner, bool Trustable, bool Trusted, bool FellBack, int Others);
 
@@ -59,6 +61,8 @@ public static partial class ProposalApi
     }
 
     private const string NoSuchProposal = "There is no such proposal waiting.";
+
+    private const string Changed = "The agent changed this proposal since you opened it; look at it again.";
 
     /// <summary>The session's own open proposals, each with the session's access to its vault; those of a vault it
     /// doesn't open now (a hidden discreet vault, one she left) are left out.</summary>
@@ -116,7 +120,7 @@ public static partial class ProposalApi
     private static async Task<Ok<ProposalView>> ReadAsync(string id, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, CancellationToken ct)
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
-        return TypedResults.Ok(new ProposalView(doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), await NotesAsync(access, content, store, ct)));
+        return TypedResults.Ok(new ProposalView(doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), doc.Revision, await NotesAsync(access, content, store, ct)));
     }
 
     /// <summary>
@@ -128,6 +132,7 @@ public static partial class ProposalApi
         string id, ApproveRequest body, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, TimeProvider time, CancellationToken ct)
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
+        if (doc.Revision != body.Revision) throw new ApiException(StatusCodes.Status409Conflict, Changed);
         var notes = await NotesAsync(access, content, store, ct);
         var seen = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var s in body.Seen ?? [])
@@ -146,24 +151,42 @@ public static partial class ProposalApi
         if (!caller.CanWrite(access.Name)) throw new ApiException(StatusCodes.Status403Forbidden, caller.ReadOnlySentence(access.Name) + ".", code: caller.ReadOnlyCode(access.Name) ?? Refusals.ReadOnly);
 
         // Taken first, so that two approvals at once can't both apply; the notes not reached are put back below.
-        if (!await proposals.DecideAsync(doc.Id, ProposalStates.Approved, ct, user: caller.User!.Id, revision: doc.Revision)) throw ApiErrors.NotFound(NoSuchProposal);
-        var writer = new NoteWriter(store, time, new AppliedCaller(caller, content));
-        for (var i = 0; i < notes.Count; i++)
+        if (!await proposals.DecideAsync(doc.Id, ProposalStates.Approved, ct, user: caller.User!.Id, revision: doc.Revision))
         {
-            var note = content.Notes[i];
-            var result = await writer.WriteAsync(notes[i].Path, note.Content, notes[i].Version, ct, note.Message);
-            if (result.IsError)
+            // The agent added a write meanwhile (still open), or it was decided or expired (gone).
+            throw await proposals.OpenOfUserAsync(caller.User!.Id, id, ct) is null ? ApiErrors.NotFound(NoSuchProposal) : new ApiException(StatusCodes.Status409Conflict, Changed);
+        }
+
+        var writer = new NoteWriter(store, time, new AppliedCaller(caller, content));
+        var applied = 0;
+        try
+        {
+            for (; applied < notes.Count; applied++)
             {
-                // A write in between: what is left waits again, for another look.
-                var rest = content with { Notes = [.. content.Notes.Skip(i)] };
-                var reopened = await proposals.ReopenAsync(doc, access.Vault, rest, ct);
-                throw new ApiException(StatusCodes.Status409Conflict, i == 0 && reopened
-                    ? $"{notes[i].Path} changed just now; look at it again."
-                    : $"{i} of {notes.Count} notes were applied; {notes[i].Path} changed just now, and the rest waits for another look.");
+                var note = content.Notes[applied];
+                if ((await writer.WriteAsync(notes[applied].Path, note.Content, notes[applied].Version, ct, note.Message)).IsError) break;
             }
+        }
+        catch
+        {
+            await ReopenRestAsync();
+            throw;
+        }
+
+        if (applied < notes.Count)
+        {
+            // A write in between: what is left waits again, for another look.
+            var reopened = await ReopenRestAsync();
+            var waits = reopened ? "the rest waits for another look" : "the proposal expired meanwhile, and the rest is gone";
+            throw new ApiException(StatusCodes.Status409Conflict, applied == 0 && reopened
+                ? $"{notes[0].Path} changed just now; look at it again."
+                : $"{applied} of {notes.Count} notes were applied; {notes[applied].Path} changed just now, and {waits}.");
         }
 
         return TypedResults.NoContent();
+
+        // Not with the request's token: what wasn't applied isn't lost with a cancelled request.
+        Task<bool> ReopenRestAsync() => proposals.ReopenAsync(doc, access.Vault, content with { Notes = [.. content.Notes.Skip(applied)] }, CancellationToken.None);
     }
 
     private static async Task<NoContent> RejectAsync(string id, RequestCaller caller, Proposals proposals, CancellationToken ct)
@@ -212,9 +235,14 @@ public static partial class ProposalApi
     /// any visible text (idea note, must-have 3), so each is listed for the person.</summary>
     internal static IReadOnlyList<string> LinksOut(string after, string before)
     {
-        var had = LinkPattern().Matches(before).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
-        return [.. LinkPattern().Matches(after).Select(m => m.Value).Where(l => !had.Contains(l)).Distinct(StringComparer.Ordinal)];
+        var had = Links(before).ToHashSet(StringComparer.Ordinal);
+        return [.. Links(after).Where(l => !had.Contains(l)).Distinct(StringComparer.Ordinal)];
     }
+
+    /// <summary>As a browser reads them: HTML entities decoded (twice, for one inside an attribute of Markdown's HTML) and
+    /// backslashes taken for slashes, as a browser does in an http(s) URL.</summary>
+    private static IEnumerable<string> Links(string text) =>
+        LinkPattern().Matches(System.Net.WebUtility.HtmlDecode(System.Net.WebUtility.HtmlDecode(text)).Replace('\\', '/')).Select(m => m.Value);
 
     [GeneratedRegex("""(?:[a-zA-Z][a-zA-Z0-9+.\-]*:)?//[^\s<>"'`()\[\]]+""")]
     private static partial Regex LinkPattern();

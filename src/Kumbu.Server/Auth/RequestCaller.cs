@@ -155,18 +155,17 @@ public sealed class RequestCaller : ICaller
     public bool IsAgent => Kind == CallerKind.Connection || (Kind == CallerKind.ApiKey && Credential is ApiKeyCredential { Device: false });
 
     /// <summary>
-    /// <see cref="ICaller.Refuse"/>, with Rule 2 of ADR 0171 first: an agent never changes a skill without a person's
+    /// <see cref="ICaller.Refuse"/>, then Rule 2 of ADR 0171: an agent never changes a skill without a person's
     /// approval, in any vault, its own included. The vault Skills opens for an agent with <see cref="Refusals.NeedsApproval"/>
     /// already; here the <c>_skills</c> folder of any other vault, as the source and as the target of a move alike.
     /// </summary>
     public ShellResult? Refuse(string command, VaultPath path)
     {
-        if (IsAgent && SkillPaths.LocationOf(path, skillsVault: null) is not null)
-        {
-            return Refusals.Of(command, Refusals.NeedsApproval, VaultAccess.NeedsApprovalSentence($"{path.Segments[0]}/{SkillPaths.LocationFolder}"));
-        }
-
-        return ICaller.RefuseByLevel(this, command, path);
+        // A read-only or protected place answers as such first: an agent isn't told to ask for what the person closed.
+        if (ICaller.RefuseByLevel(this, command, path) is { } refused) return refused;
+        return IsAgent && SkillPaths.LocationOf(path, skillsVault: null) is not null
+            ? Refusals.Of(command, Refusals.NeedsApproval, VaultAccess.NeedsApprovalSentence($"{path.Segments[0]}/{SkillPaths.LocationFolder}"))
+            : null;
     }
 
     /// <summary>From the caller's access record of the vault on this request (collab design §7.4).</summary>

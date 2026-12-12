@@ -78,6 +78,10 @@ public sealed class AgentProposals(
             catch (ProposalConflictException) when (attempt < 2)
             {
             }
+            catch (ProposalConflictException)
+            {
+                return ShellResult.Error($"{tool}: your proposal changed while this ran; run it again") with { Kind = ShellErrorKind.Conflict };
+            }
         }
     }
 

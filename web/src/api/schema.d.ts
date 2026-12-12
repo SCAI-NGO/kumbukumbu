@@ -17369,6 +17369,8 @@ export interface components {
             others: number | string;
         };
         ApproveRequest: {
+            /** Format: int64 */
+            revision: number | string;
             seen: components["schemas"]["SeenNote"][];
         };
         ProposalCountView: {
@@ -17407,6 +17409,8 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             expiresAt: string;
+            /** Format: int64 */
+            revision: number | string;
             notes: components["schemas"]["ProposalNoteView"][];
         };
         SeenNote: {
