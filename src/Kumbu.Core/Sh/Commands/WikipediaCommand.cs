@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Core.Notes;
 using Kumbu.Core.Wikipedia;
 
 namespace Kumbu.Core.Sh.Commands;
@@ -12,12 +13,12 @@ public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
 {
     public string Name => "wikipedia";
 
-    public string Usage => "wikipedia search <words> | add <link|title|Q-id>... [--to <folder>] | update [<note>|--all] | languages";
+    public string Usage => "wikipedia search <words> | add <link|title|Q-id>... [--to <folder>] | update <note>|--all | languages";
 
     public string Summary => "search Wikipedia, add articles to the person's Wikipedia vault and update them";
 
     public string Help => """
-        wikipedia search <words> | add <link|title|Q-id>... [--to <folder>] | update [<note>|--all] | languages
+        wikipedia search <words> | add <link|title|Q-id>... [--to <folder>] | update <note>|--all | languages
         wikipedia search <words>   search Wikipedia in the person's languages: one line per item,
                                    with its id, title, the languages it has among hers (DE · EN),
                                    Wikipedia's short description, and where it already is
@@ -25,8 +26,8 @@ public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
                                    add articles to her Wikipedia vault, one note per Wikidata item,
                                    in each of her languages the item has; --to names a folder in that
                                    vault (default: its top). An item already there is not added again
-        wikipedia update [<note>|--all]
-                                   fetch the article's newer revisions, or every article's (default)
+        wikipedia update <note>|--all
+                                   fetch the article's newer revisions, or with --all every article's
         wikipedia languages        her languages, in her order; she sets them in the web app
         Articles are read-only: their text comes from Wikipedia. To add to one, write a note of your
         own beside it. cat <note> shows the article in its shown language, cat <note> --lang en in
@@ -79,11 +80,12 @@ public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
                     if (inputs.Count == 0) return Invalid($"{command}: give a link, a title or a Q-id ({command} Q22670)");
                     return Outcomes(await wikipedia.AddAsync(inputs, folder, ct), o => $"{o.Input}: added as {o.Path}");
                 case "update":
-                    if (rest.Count > 1) return Invalid($"{command}: give one note, or --all{CommandArgs.QuoteHint}");
+                    // Every article only when asked for by name: each is a request to Wikipedia.
+                    if (rest.Count != 1) return Invalid($"{command}: give one note, or --all for every article{CommandArgs.QuoteHint}");
                     string? path = null;
-                    if (rest is [var one] && one != "--all")
+                    if (rest[0] != "--all")
                     {
-                        if (!CommandArgs.TryParsePath(command, one, out var note, out var pathError)) return pathError! with { Kind = ShellErrorKind.Invalid };
+                        if (!CommandArgs.TryParsePath(command, rest[0], out var note, out var pathError)) return pathError! with { Kind = ShellErrorKind.Invalid };
                         path = note.Value;
                     }
 
@@ -110,8 +112,8 @@ public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
         return ShellResult.Ok(string.Join('\n', rows.Select(r =>
         {
             var languages = string.Join(" · ", r.Languages.Select(l => l.Language.ToUpperInvariant()));
-            var line = $"{r.Item ?? "-"}  {r.Languages[0].Title}  {languages}";
-            if (r.Languages.Select(l => l.Description).FirstOrDefault(d => d is { Length: > 0 }) is { } description) line += $"  {description}";
+            var line = $"{r.Item ?? "-"}  {Shown(r.Languages[0].Title)}  {languages}";
+            if (r.Languages.Select(l => l.Description).FirstOrDefault(d => d is { Length: > 0 }) is { } description) line += $"  {Shown(description)}";
             if (r.Disambiguation) line += "  (disambiguation page)";
             if (r.Already is { } already) line += $"  (already in {already})";
             return line;
@@ -124,6 +126,10 @@ public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
         var output = string.Join('\n', outcomes.Select(o => o.Refusal is { } refusal ? $"{o.Input}: {refusal}" : done(o)));
         return outcomes.All(o => o.Refusal is not null) ? ShellResult.Error(output) with { Kind = ShellErrorKind.Conflict } : ShellResult.Ok(output);
     }
+
+    /// <summary>Wikipedia's text on one line of its own: no line break, control or format character of its can make a
+    /// line of the output that looks like ours.</summary>
+    private static string Shown(string text) => NoteWriter.OneSpace(string.Concat(text.Where(c => !char.IsControl(c) || char.IsWhiteSpace(c))));
 
     private static ShellResult Invalid(string message) => ShellResult.Error(message) with { Kind = ShellErrorKind.Invalid };
 }

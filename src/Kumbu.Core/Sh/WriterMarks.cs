@@ -18,16 +18,24 @@ public sealed class WriterMarks(INoteStore notes, IWriterLabels labels)
     /// <summary>Of <paramref name="paths"/>, those whose current version another user wrote, in their order.</summary>
     public async Task<IReadOnlyList<VaultPath>> ByOthersAsync(IEnumerable<VaultPath> paths, CancellationToken ct)
     {
-        var shared = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var kinds = new Dictionary<string, VaultInfo?>(StringComparer.Ordinal);
         var marked = new List<VaultPath>();
         foreach (var path in paths)
         {
             if (path.Vault is not { } vault) continue;
-            // A mount vault's articles are written by its source, another than her too (mount vaults design §8).
-            if (!shared.TryGetValue(vault, out var isShared)) shared[vault] = isShared = await notes.VaultInfoAsync(vault, ct) is { Shared: true } or { Mount: true };
-            if (!isShared) continue;
+            if (!kinds.TryGetValue(vault, out var info)) kinds[vault] = info = await notes.VaultInfoAsync(vault, ct);
+            if (info is not ({ Shared: true } or { Mount: true })) continue;
             // A note, or a text file in a skill (an attachment): both carry the writer's reference.
-            var found = await notes.GetAsync(path, ct) is { } note ? (true, note.Ref)
+            var note = await notes.GetAsync(path, ct);
+            // A mount vault's article is its source's text whoever wrote it last: a restore or a move by her keeps it
+            // Wikipedia's (mount vaults design §8).
+            if (info.Mount && note?.Source is not null)
+            {
+                marked.Add(path);
+                continue;
+            }
+
+            var found = note is not null ? (true, note.Ref)
                 : await StoreAttachments.GetAsync(notes, path, ct) is { } file ? (true, file.Ref) : (false, null);
             if (found.Item1 && !await labels.IsOwnAsync(vault, found.Item2, ct)) marked.Add(path);
         }

@@ -348,12 +348,16 @@ public class SemsearchTests
 
         var lines = output.Split('\n');
         Assert.Equal($"[/Wikipedia/People/Schiller.md: {WriterMarks.Mark}]", lines[0]);
-        Assert.Equal($"1. /Wikipedia/People/Schiller.md#Life (English)  lines {english.StartLine + 1}-{english.EndLine}  score 0.90", lines[1]);
+        Assert.Equal($"1. /Wikipedia/People/Schiller.md (English)  lines {english.StartLine + 1}-{english.EndLine}  score 0.90", lines[1]);
         var first = output[output.IndexOf("1. ", StringComparison.Ordinal)..output.IndexOf("\n2. ", StringComparison.Ordinal)];
         Assert.Contains("   Schiller was a playwright who wrote ballads", first);
         Assert.DoesNotContain("Dichter", first);
         var second = output[(output.IndexOf("\n2. ", StringComparison.Ordinal) + 1)..];
         Assert.StartsWith("2. /Wikipedia/People/Schiller.md  lines", second);
         Assert.Contains("Schiller war ein Dichter", second);
+
+        // The lines are those of the article as cat --lang prints it.
+        var read = Lines.Split((await ShellOf(store, index).RunAsync("cat /Wikipedia/People/Schiller.md --lang en", Ct)).Output.Split('\n', 2)[1]);
+        Assert.Contains(read.Skip(english.StartLine).Take(english.EndLine - english.StartLine), l => l.Contains("Schiller was a playwright", StringComparison.Ordinal));
     }
 }

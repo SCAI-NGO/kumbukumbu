@@ -52,7 +52,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
           best, and pdf path 7 reads the page; a PDF as the path ranks its own pages.
           Pages without a text layer (scans), images and other files are not searched.
           A Wikipedia article is found by meaning in each of its stored languages: a hit in another than the
-          one it is shown in names that language, path#Section (English), and cat path --lang en reads it.
+          one it is shown in names that language, path (English) with its lines, which cat path --lang en
+          reads; its text keeps Wikipedia's own links, where cat --lang points them at the vault's articles.
           The query is the words before the path; quoting it is optional.
           -C         also print the text around each hit, its lines marked with ┊; context, not part of the match
           -l         one line per hit: path, lines and score
@@ -264,7 +265,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         var c = hit.Chunk;
         return hit.Page is { } page
             ? $"{i + 1}. {c.Path.Value} p{page}{score}"
-            : $"{i + 1}. {c.Path.Value}{c.Address}{(c.Lang is { } lang ? $" ({WikipediaLanguages.Name(lang)})" : "")}  lines {c.StartLine + 1}-{c.EndLine}{score}";
+            // A hit in an article's other language names the language, not a section: cat reads that language whole (--lang).
+            : $"{i + 1}. {c.Path.Value}{(c.Lang is { } lang ? $" ({WikipediaLanguages.Name(lang)})" : c.Address)}  lines {c.StartLine + 1}-{c.EndLine}{score}";
     }
 
     /// <summary>A Wikipedia article's text in another stored language than the shown one, as the index chunked it; read

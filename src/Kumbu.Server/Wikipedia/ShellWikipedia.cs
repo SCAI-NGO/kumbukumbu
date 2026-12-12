@@ -4,13 +4,14 @@ using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
+using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Wikipedia;
 
 /// <summary><c>sh wikipedia</c> for the request's caller (mount vaults design §8), over <see cref="WikipediaArticles"/>,
-/// which checks her vault, "May fetch from the web" and writes the fetch log; here the admin's switch for her and the
-/// limits of the REST API, and its refusals as the shell's.</summary>
-internal sealed class ShellWikipedia(WikipediaArticles articles, MountPolicy mounts, RequestCaller caller) : IWikipedia
+/// which checks her vault, "May fetch from the web" and writes the fetch log; here the admin's switch for her, the
+/// server's curl switch for agents, the limits of the REST API, and its refusals as the shell's.</summary>
+internal sealed class ShellWikipedia(WikipediaArticles articles, MountPolicy mounts, RequestCaller caller, IOptions<KumbuOptions> options) : IWikipedia
 {
     public Task<IReadOnlyList<WikiRow>> SearchAsync(string query, CancellationToken ct)
     {
@@ -30,9 +31,14 @@ internal sealed class ShellWikipedia(WikipediaArticles articles, MountPolicy mou
 
     public Task<IReadOnlyList<string>> LanguagesAsync(CancellationToken ct) => articles.LanguagesAsync(ct);
 
-    /// <summary>A call that may ask Wikipedia: only with her Wikipedia vaults allowed, as the REST API's.</summary>
+    public const string FetchingOff = "Your admin has switched off fetching from the web, so agents can't fetch from Wikipedia here.";
+
+    /// <summary>A call that may ask Wikipedia: only with her Wikipedia vaults allowed, as the REST API's; for an agent,
+    /// only while the server fetches from the web at all (ADR 0060): a "May fetch" granted while curl was on doesn't
+    /// outlast the switch. Her own session isn't an agent and asks regardless.</summary>
     private async Task<T> AskAsync<T>(Func<Task<T>> call, CancellationToken ct)
     {
+        if (caller.Kind != CallerKind.Session && !options.Value.Curl.Enabled) throw new WikipediaRefusal(FetchingOff, ShellErrorKind.Refused);
         if (caller.User is not { } user || !await mounts.AllowedAsync(user.Id, VaultKinds.Wikipedia, ct))
         {
             throw new WikipediaRefusal("the person's admin doesn't allow Wikipedia vaults for them.", ShellErrorKind.Refused);

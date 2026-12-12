@@ -655,12 +655,62 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
 
     // ----- sh wikipedia (mount vaults design §8)
 
-    private Task<ShellResult> ShAsync(Env env, string line)
+    /// <summary>The line through the shell's command and adapter, on a server with curl on (or, with <paramref name="curl"/>
+    /// false, switched off).</summary>
+    private Task<ShellResult> ShAsync(Env env, string line, bool curl = true)
     {
         Assert.True(Pipeline.TryParse(line, out var stages, out _));
-        return new WikipediaCommand(new ShellWikipedia(env.Articles, app.PublicApi.Services.GetRequiredService<MountPolicy>(), env.Caller))
+        var options = Options.Create(new KumbuOptions { Curl = new CurlOptions { Enabled = curl } });
+        return new WikipediaCommand(new ShellWikipedia(env.Articles, app.PublicApi.Services.GetRequiredService<MountPolicy>(), env.Caller, options))
             .RunAsync([.. stages[0].Skip(1)], null, Ct);
     }
+
+    [Fact]
+    public async Task With_curl_switched_off_an_agent_doesnt_fetch_and_her_session_still_does()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        var agent = await AgentAsync(her, mayFetch: true);
+
+        var refused = await ShAsync(agent, "wikipedia add Weimar", curl: false);
+
+        Assert.True(refused.IsError);
+        Assert.Equal(ShellErrorKind.Refused, refused.Kind);
+        Assert.Equal($"wikipedia add: {ShellWikipedia.FetchingOff}", refused.Output);
+        Assert.Empty(her.World.Requests);
+
+        var own = await ShAsync(her, "wikipedia add Weimar", curl: false);
+
+        Assert.Equal("Weimar: added as /Wikipedia/Weimar.md", own.Output);
+    }
+
+    [Fact]
+    public async Task An_article_stays_marked_as_another_writers_after_she_restores_moves_or_archives_it()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        Assert.Single(await her.Articles.AddAsync(["Weimar"], null, Ct));
+        var labels = ActivatorUtilities.CreateInstance<WriterLabels>(app.PublicApi.Services, her.Caller);
+        var shell = new Shell(her.Store, new NoteWriter(her.Store, her.Time, her.Caller), new NoteMover(her.Store, her.Time, her.Caller), labels: labels);
+        async Task<string> RunAsync(string line)
+        {
+            var result = await shell.RunAsync(line, Ct);
+            Assert.False(result.IsError, result.Output);
+            return result.Output;
+        }
+
+        await RunAsync("rm /Wikipedia/Weimar.md");
+        await RunAsync("restore /Wikipedia/Weimar.md");
+        var restored = await NoteAsync(her, "/Wikipedia/Weimar.md");
+        Assert.NotNull(restored.Source);
+        Assert.StartsWith($"[/Wikipedia/Weimar.md: {WriterMarks.Mark}]\n", await RunAsync("cat /Wikipedia/Weimar.md"));
+
+        await RunAsync("mv /Wikipedia/Weimar.md /Wikipedia/Places/Weimar.md");
+        Assert.StartsWith($"[/Wikipedia/Places/Weimar.md: {WriterMarks.Mark}]\n", await RunAsync("cat /Wikipedia/Places/Weimar.md"));
+
+        await RunAsync("archive /Wikipedia/Places/Weimar.md");
+        var archived = (await her.Store.ListNotesUnderAsync(P("/Wikipedia"), Ct)).Single(p => p.Value.Contains("_archive", StringComparison.Ordinal));
+        Assert.StartsWith($"[{archived.Value}: {WriterMarks.Mark}]\n", await RunAsync($"cat \"{archived.Value}\""));
+    }
+
 
     [Fact]
     public async Task An_agent_without_may_fetch_gets_fetchers_sentence_from_sh()

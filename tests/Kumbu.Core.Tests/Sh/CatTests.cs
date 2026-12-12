@@ -307,4 +307,17 @@ public class CatTests
         Assert.StartsWith($"[/Wikipedia/People/Schiller.md: {WriterMarks.Mark}]\n", other.Output);
         Assert.Equal("My own thoughts on Schiller.\n", own.Output);
     }
+
+    [Fact]
+    public async Task An_article_she_wrote_last_by_a_restore_or_a_move_is_still_marked()
+    {
+        var store = WikipediaVault.Store();
+        var path = Kumbu.Core.Paths.VaultPath.TryParse("/Wikipedia/People/Schiller.md", out var p) ? p : throw new InvalidOperationException();
+        var article = (await store.GetAsync(path, CancellationToken.None))!;
+        store.Put(article with { Ref = WriterRef.ForOwner(WriterRef.Session, null), LastWriter = "alice" });
+
+        var result = await TestShell.Of(store).RunAsync("cat /Wikipedia/People/Schiller.md", CancellationToken.None);
+
+        Assert.StartsWith($"[/Wikipedia/People/Schiller.md: {WriterMarks.Mark}]\n", result.Output);
+    }
 }
