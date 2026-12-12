@@ -1,7 +1,7 @@
 # 0171. Agent writes into shared vaults and skills wait for a person's approval
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris (2026-12-09, the rules, trusted shares and the approval UX); the details marked in the spec were decided overnight, for his review
 - **Spec:** [Agent write proposals for shared vaults](../superpowers/specs/2026-12-12-agent-write-proposals-design.md)
 
