@@ -3,7 +3,7 @@ import type { Messages } from "../../types";
 import type en from "../en/me";
 
 export default {
-  window: { title: "나", whatsOn: "일정", tasks: "할 일", published: "게시됨", callouts: "콜아웃", accessHistory: "접근 기록", activity: "활동" },
+  window: { title: "나", whatsOn: "일정", tasks: "할 일", published: "게시됨", callouts: "콜아웃", proposals: "에이전트 변경", accessHistory: "접근 기록", activity: "활동" },
   access: {
     noLongerShared: "더 이상 공유되지 않음",
     vaults: "보관함",

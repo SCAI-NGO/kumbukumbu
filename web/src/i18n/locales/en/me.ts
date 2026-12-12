@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
-  window: { title: "Me", whatsOn: "What's on", tasks: "Tasks", published: "Published", callouts: "Callouts", accessHistory: "Access history", activity: "Activity" },
+  window: { title: "Me", whatsOn: "What's on", tasks: "Tasks", published: "Published", callouts: "Callouts", proposals: "Agent changes", accessHistory: "Access history", activity: "Activity" },
   access: {
     noLongerShared: "No longer shared with you",
     vaults: "Vaults",

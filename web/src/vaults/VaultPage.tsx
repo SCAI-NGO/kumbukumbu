@@ -24,6 +24,7 @@ import { useOfflineCopy } from "../offline/copy";
 import { chooseOffline } from "../offline/engines";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { keepVault } from "../offline/onDevice";
+import AgentTrust from "../proposals/AgentTrust";
 import PropertiesOverview from "../queries/edit/PropertiesOverview";
 import { isOver as connectionIsOver } from "../routes/Connections";
 import { isOver } from "../routes/dates";
@@ -253,6 +254,7 @@ function AgentsTab({ vault: view }: { vault: VaultView }) {
   return (
     <>
       <NotForAiSwitch vault={view} />
+      <AgentTrust vault={vault} />
       {error && <FormError>{errorText(error)}</FormError>}
       <ListView
         title={t("vaults.page.tabs.agents")}

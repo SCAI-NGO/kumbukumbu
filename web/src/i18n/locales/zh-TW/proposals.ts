@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/proposals";
+
+export default {
+  needsConnection: "代理程式的變更需要連線。連線恢復後就會回來。",
+  loading: "載入中…",
+  list: {
+    title: "代理程式的變更",
+    things: "變更",
+    empty: "沒有等待你的代理程式變更。當代理程式寫入共享筆記庫或技能時，它的變更會在這裡等到你核准。",
+    expires_one: "{{count}} 天後到期",
+    expires_other: "{{count}} 天後到期",
+    expiresToday: "今天到期",
+  },
+  review: {
+    back: "代理程式的變更",
+    title: "{{agent}} 想在 {{vault}} 中變更的內容",
+    gone: "這項變更已不再等待：它已被核准、拒絕、撤回或已到期。",
+    newNote: "新筆記",
+    before: "變更前",
+    after: "變更後",
+    nothingBefore: "這裡還沒有筆記。",
+    removedNow: "筆記已不在這裡。",
+    message: "代理程式的附註：{{message}}",
+    links: "代理程式文字中連到 Kumbu² 以外的連結",
+    linksHint: "開啟筆記時可能會連到這些位址，就連沒有可見文字的圖片位址也一樣。",
+    stale: "這則筆記在代理程式讀取後已變更。「變更前」顯示筆記目前的樣子；核准後會以代理程式的文字取代它。",
+    removed: "代理程式寫入後，這則筆記已被移除。這項提議只能拒絕。",
+    created: "代理程式寫入後，這個路徑已建立了筆記。這項提議只能拒絕。",
+    trustHint: "不想在這裡逐一核准每項變更？請在這個筆記庫的<tab>代理程式分頁</tab>信任其成員。",
+    reject: "拒絕",
+    approve: "核准…",
+    confirm_one: "要將 {{count}} 項變更套用到 {{vault}} 嗎？歷史記錄中會顯示為 {{agent}} 所寫。",
+    confirm_other: "要將 {{count}} 項變更套用到 {{vault}} 嗎？歷史記錄中會顯示為 {{agent}} 所寫。",
+    apply: "套用",
+    cancel: "返回",
+  },
+  waiting_one: "有 {{count}} 項代理程式的變更等待你核准",
+  waiting_other: "有 {{count}} 項代理程式的變更等待你核准",
+  trust: {
+    label: "讓我的代理程式不經詢問就在這裡寫入",
+    trusted_one: "你信任目前在這裡的其他 {{count}} 個人。有新成員加入時，你的代理程式會再次詢問。",
+    trusted_other: "你信任目前在這裡的其他 {{count}} 個人。有新成員加入時，你的代理程式會再次詢問。",
+    untrusted: "關閉：你的代理程式在這裡的變更，會在「代理程式的變更」中等待你核准。",
+    fellBack: "你信任這個筆記庫之後有人加入了。在你確認之前，你的代理程式會再次詢問。",
+    notTrustable: "擁有者要求這裡的每項代理程式變更都須核准。",
+    notTrustableOwn: "你要求這裡的每項代理程式變更都須核准。",
+    skills: "無論是否信任，對技能的變更一律會詢問。",
+    trustable: "成員可以讓自己的代理程式信任這個筆記庫",
+    trustableHint: "關閉：無論是誰的代理程式，這裡的每項變更都須等待核准。",
+  },
+} satisfies Messages<typeof en>;

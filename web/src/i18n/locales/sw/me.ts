@@ -3,7 +3,7 @@ import type { Messages } from "../../types";
 import type en from "../en/me";
 
 export default {
-  window: { title: "Mimi", whatsOn: "Yanayokuja", tasks: "Kazi", published: "Yaliyochapishwa", callouts: "Callouts", accessHistory: "Historia ya ufikiaji", activity: "Shughuli" },
+  window: { title: "Mimi", whatsOn: "Yanayokuja", tasks: "Kazi", published: "Yaliyochapishwa", callouts: "Callouts", proposals: "Mabadiliko ya mawakala", accessHistory: "Historia ya ufikiaji", activity: "Shughuli" },
   access: {
     noLongerShared: "Halishirikiwi nawe tena",
     vaults: "Maghala",

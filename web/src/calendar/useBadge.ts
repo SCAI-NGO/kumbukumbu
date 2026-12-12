@@ -4,6 +4,7 @@ import { useEffect, useMemo } from "react";
 import { useSession } from "../state/session";
 import { vaultsQuery } from "../api/notes";
 import { badgeQuery } from "./api";
+import { proposalCountQuery } from "../proposals/api";
 import { watchesQuery, type WatchesView } from "../watch/api";
 
 /** A count of What's on and whether anything in it is overdue: all of it, or one vault's share. */
@@ -43,6 +44,14 @@ function withWatched(entries: Counted, watched: WatchesView | undefined): Counte
   return { count: entries.count + watched.count, overdue: entries.overdue, vaults: [...vaults.values()] };
 }
 
+/**
+ * The agent changes waiting for her approval count in all (ADR 0171), never overdue. Their count names no vault, so they
+ * are in no vault's share: the icon counts them too.
+ */
+function withProposals(entries: Counted, proposals: number | undefined): Counted {
+  return proposals ? { ...entries, count: entries.count + proposals } : entries;
+}
+
 /** The names of the discreet vaults in the list, one per line: a value an effect can depend on. */
 const discreetNames = (vaults: { name: string; discreet?: boolean }[]) =>
   vaults
@@ -58,12 +67,13 @@ const discreetNames = (vaults: { name: string; discreet?: boolean }[]) =>
  * is in, which says which vaults are discreet, the icon is left as it is; so it is while the list is being asked again:
  * showing the discreet vaults asks for both at once, and a count that comes first would otherwise be taken apart with the
  * list from before, which left them out. The changes of watched notes and folders count in (ADR 0139), each in its vault's
- * share; they are never overdue.
+ * share; they are never overdue. So do the agent changes that wait for her approval, in all only.
  */
 export function useBadge(): BadgeCount {
   const { data: entries } = useQuery({ ...badgeQuery, staleTime: 30_000, refetchOnWindowFocus: "always" });
   const { data: watched } = useQuery({ ...watchesQuery, staleTime: 30_000, refetchOnWindowFocus: "always" });
-  const data = useMemo(() => entries && withWatched(entries, watched), [entries, watched]);
+  const { data: proposals } = useQuery({ ...proposalCountQuery, staleTime: 30_000, refetchOnWindowFocus: "always" });
+  const data = useMemo(() => entries && withProposals(withWatched(entries, watched), proposals), [entries, watched, proposals]);
   const { data: discreet, isFetching: listing } = useQuery({ ...vaultsQuery, select: discreetNames });
   const icon = useMemo(() => {
     if (!data || discreet === undefined || listing) return undefined;
