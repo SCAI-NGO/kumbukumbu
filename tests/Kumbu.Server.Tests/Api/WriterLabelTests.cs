@@ -269,6 +269,29 @@ public sealed class WriterLabelTests(KumbuAppFactory app)
         catalog.Forget(vault, new InvalidOperationException("rewritten by a test"));
     }
 
+    /// <summary>A mount vault's source writes as itself (ADR 0176): "Wikipedia", of kind source, whatever label it carries.</summary>
+    [Fact]
+    public async Task Source_writer_renders_Wikipedia()
+    {
+        var user = await NewAsync(Api);
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia", kind = "wikipedia" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        }
+
+        var store = new EncryptedNoteStore(Api.Services.GetRequiredService<VaultCatalog>(), new UserCredential(user.User.Id, user.UserKey));
+        var path = VaultPath.TryParse("/Wikipedia/Schiller.md", out var p) ? p : throw new InvalidOperationException();
+        var source = new NoteSource("wikipedia", "Q22670", new Dictionary<string, SourceLanguage>(), "de", new Dictionary<string, string>());
+        Assert.True(await store.TryCreateAsync(new StoredNote(path, "Schiller\n", 1, "the source", DateTime.UtcNow, [], Ref: WriterRef.ForSource("wikipedia"), Source: source), Ct));
+
+        using var history = await user.GetAsync("/api/history/Wikipedia/Schiller.md");
+        var entry = (await JsonAsync(history)).AsArray().Single()!;
+        Assert.Equal(("Wikipedia", "source"), (entry["writer"]!.GetValue<string>(), entry["writerKind"]!.GetValue<string>()));
+        using var note = await user.GetAsync("/api/notes/Wikipedia/Schiller.md");
+        var read = await JsonAsync(note);
+        Assert.Equal(("Wikipedia", "source"), (read["lastWriter"]!.GetValue<string>(), read["lastWriterKind"]!.GetValue<string>()));
+    }
+
     [Fact]
     public async Task A_post_0_3_0_entry_without_reference_shows_as_unknown()
     {

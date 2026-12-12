@@ -27,6 +27,9 @@ public static class Refusals
     /// <summary>The vault, note or attachment is marked read-only, by the caller or its owner (ADR 0147).</summary>
     public const string Protected = "protected";
 
+    /// <summary>The note is a source's (ADR 0176): its text comes from the source and only the source writes it.</summary>
+    public const string SourceText = "source-text";
+
     /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
     /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>
     public const string HiddenSentence =

@@ -292,10 +292,11 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             // A note hidden from an agent (ADR 0148) is rewritten too: its links must keep leading where they did.
             if (await store.GetForUpkeepAsync(path, ct) is not { } current) return Changed(command, path);
             if (Apply(current.Content, list) is not { } content) return Changed(command, path);
-            if (current.ReadOnly.Any || current.Hidden)
+            if (current.ReadOnly.Any || current.Hidden || current.Source is not null)
             {
-                // Read-only and Not for AI guard against intended changes, not the system's upkeep (ADR 0147, 0148): the
-                // rewrite passes, as a version of its own that says what it was.
+                // Read-only and Not for AI guard against intended changes, not the system's upkeep (ADR 0147, 0148), and
+                // only link targets change in a source's note (ADR 0176): the rewrite passes, as a version of its own that
+                // says what it was.
                 batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, null, message: LinkRewrite)));
                 batch.LinkRewrites.Add(path);
             }

@@ -14,9 +14,9 @@ namespace Kumbu.Server.Api;
 /// How a writer is shown to the caller (collab design §8.2): one renderer for every place that emits a writer, the
 /// REST views and the shell. The kinds (spec §5a), for the session's views: <c>self</c> (the viewer), <c>device</c>
 /// (a key paired from Obsidian), <c>agent</c> (another API key, or a connection), <c>server</c> (<c>dev</c>,
-/// <c>seed</c>), <c>user</c> (another person), or null for a name the user has no key or connection of. Key and
-/// connection names are sealed under the user key, so every other caller gets no kind. An entry of 0.3.0 or later
-/// without a reference shows as unknown, never as the owner.
+/// <c>seed</c>), <c>source</c> (a mount vault's source, ADR 0176), <c>user</c> (another person), or null for a name the
+/// user has no key or connection of. Key and connection names are sealed under the user key, so every other caller gets
+/// no kind. An entry of 0.3.0 or later without a reference shows as unknown, never as the owner.
 /// <para>
 /// Per vault, since who wrote is the vault's matter. On her own vault the owner sees her own writers as before, a
 /// member as "Bob · Claude" (the membership's label and writers, sealed under the vault key; "Bob (left) · Claude"
@@ -32,6 +32,9 @@ public sealed class WriterLabels(RequestCaller caller, ApiKeys keys, Connections
     public const string Device = "device";
     public const string Agent = "agent";
     public const string Server = "server";
+
+    /// <summary>A mount vault's source (ADR 0176), shown by its own name: "Wikipedia".</summary>
+    public const string Source = "source";
 
     /// <summary>Another person's kind: a member's for the owner, the owner's or another member's for a member.</summary>
     public const string User = "user";
@@ -55,6 +58,8 @@ public sealed class WriterLabels(RequestCaller caller, ApiKeys keys, Connections
     public async ValueTask<(string Display, string? Kind)> RenderAsync(string vault, string label, WriterRef? reference, CancellationToken ct)
     {
         if (reference is null || reference.IsUnknown) return (PlainWriterLabels.UnknownWriter, null);
+        // The source's name, not the label it wrote with: its type alone says who it is.
+        if (reference is { Owner: true, Kind: WriterRef.SourceKind }) return (reference.Id == VaultKinds.Wikipedia ? "Wikipedia" : label, Kinded(Source));
         var access = (caller.Credential as IRightsCredential)?.Access(vault);
         if (access?.Membership is { } membership) return await ForMemberAsync(access, membership, label, reference, ct);
         if (reference.Owner) return (label, await KindAsync(label, ct));
