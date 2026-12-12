@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
+using System.Collections.Concurrent;
 using Kumbu.Core.Curl;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
@@ -34,6 +35,8 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
     public const string NoVault = "no-wikipedia-vault";
     public const string NotHere = "not-in-wikipedia-vault";
     public const string NotArticle = "not-an-article";
+    public const string ReadOnly = "read-only";
+    public const string Changed = "changed-meanwhile";
 
     public string Code { get; } = code;
 }
@@ -67,6 +70,11 @@ public sealed class WikipediaArticles(
     private const int MaxSourceBytes = 8 * 1024 * 1024;
 
     private bool IsAgent => caller.Kind != CallerKind.Session;
+
+    /// <summary>One writer of a vault's articles at a time in this server, so that two adds of one item (a double click,
+    /// an agent and the web app) make one note: each re-reads the articles, checks and commits under it. The fetches
+    /// run outside it.</summary>
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> Writing = new(StringComparer.Ordinal);
 
     public async Task<IReadOnlyList<SearchRow>> SearchAsync(string query, CancellationToken ct)
     {
@@ -109,10 +117,18 @@ public sealed class WikipediaArticles(
             throw new WikipediaRefusedException(WikipediaRefusedException.NotHere, $"Articles are added to your Wikipedia vault, /{vault.Name}; {folder} isn't in it.");
         }
 
+        if (await notes.GetForUpkeepAsync(at, ct) is not null)
+        {
+            throw new WikipediaRefusedException(WikipediaRefusedException.NotHere, $"{at.Value} is a note, not a folder; articles are added to a folder.");
+        }
+
+        RequireWritable(vault);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(langs[0], vault, ct);
         var articles = await ArticlesAsync(vault, ct);
         var outcomes = await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, langs, articles, ct));
+
+        // A conflict left is someone's move meanwhile; the next pass catches up, and the adds stand.
         if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, null, ct);
         return outcomes;
     }
@@ -120,13 +136,16 @@ public sealed class WikipediaArticles(
     public async Task<IReadOnlyList<AddOutcome>> UpdateAsync(string? path, CancellationToken ct)
     {
         var vault = await RequireVaultAsync(ct);
+        VaultPath? at = null;
+        if (path is not null && (!VaultPath.TryParse(path, out at) || at.Vault != vault.Name)) throw NotArticle(path);
+        RequireWritable(vault);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(langs[0], vault, ct);
         var articles = await ArticlesAsync(vault, ct);
-        var chosen = path is null
+        var chosen = at is null
             ? [.. articles.OrderBy(a => a.Path.Value, StringComparer.Ordinal)]
-            : articles.Where(a => a.Path.Value == path).ToList() is { Count: 1 } one ? one : throw NotArticle(path);
-        var outcomes = await EachAsync(chosen, a => a.Path.Value, article => UpdateOneAsync(article, langs, articles, ct));
+            : articles.Where(a => a.Path == at).ToList() is { Count: 1 } one ? one : throw NotArticle(path!);
+        var outcomes = await EachAsync(chosen, a => a.Path.Value, article => UpdateOneAsync(article, vault, langs, ct));
         if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, null, ct);
         return outcomes;
     }
@@ -134,7 +153,7 @@ public sealed class WikipediaArticles(
     public async Task<ArticleState> CheckAsync(string path, CancellationToken ct)
     {
         var vault = await RequireVaultAsync(ct);
-        if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { } source } note) throw NotArticle(path);
+        if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { Type: VaultKinds.Wikipedia } source } note) throw NotArticle(path);
 
         // By its text's version too: an update, a relink or a reshow asks afresh.
         var key = $"wikipedia-check:{caller.User?.Id}:{vault.Id}:{vault.ToVault(at).Value}:{note.Version}";
@@ -163,7 +182,11 @@ public sealed class WikipediaArticles(
     public async Task ReshowAsync(CancellationToken ct)
     {
         if (await VaultAsync(ct) is not { } vault) return;
-        await RelinkAsync(vault, await LanguagesAsync(ct), ct);
+        RequireWritable(vault);
+        if (!await RelinkAsync(vault, await LanguagesAsync(ct), ct))
+        {
+            throw new WikipediaRefusedException(WikipediaRefusedException.Changed, "Your articles changed while they were shown in your languages anew; try again.");
+        }
     }
 
     /// <summary>One outcome for each of <paramref name="items"/>, in order: a failure of one is its outcome alone, and once
@@ -189,7 +212,7 @@ public sealed class WikipediaArticles(
                 busy = e;
                 outcomes.Add(new AddOutcome(name(items[i]), null, Wait(e)));
             }
-            catch (Exception e) when (e is WikipediaUnavailableException or ArticleTooComplexException)
+            catch (Exception e) when (e is WikipediaUnavailableException or ArticleTooComplexException or VaultReadOnlyException)
             {
                 outcomes.Add(new AddOutcome(name(items[i]), null, e.Message));
             }
@@ -216,18 +239,31 @@ public sealed class WikipediaArticles(
         var fetched = await FetchAsync(target.Titles, path, ct);
         var source = new NoteSource(
             VaultKinds.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), shown, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
-        var content = ArticleNote.Compose(source, shown, PathsOf(articles));
-        if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
-        var now = time.GetUtcNow().UtcDateTime;
-        var note = new StoredNote(path, content, 1, Writer, now, [], Ref: Source, CreatedAt: now, Source: source);
-        if ((await notes.TryCommitAsync(new NoteBatch { Creates = { note } }, Writer, Source, now, ct)).Count > 0)
+        // Checked again under the vault's lock: another add of the item, or of the name, may have come in meanwhile.
+        return await LockedAsync(vault, async () =>
         {
-            return new AddOutcome(input, null, $"{path.Value} was taken meanwhile; nothing was added.");
-        }
+            var current = await ArticlesAsync(vault, ct);
+            if (Existing(current, target.Item, target.Titles) is { } there)
+            {
+                if (!articles.Contains(there)) articles.Add(there);
+                return new AddOutcome(input, there.Path.Value, $"Already in {there.Path.Value}.");
+            }
 
-        articles.Add((await notes.GetAsync(path, ct))!);
-        return new AddOutcome(input, path.Value, null);
+            if (await FreePathAsync(folder, title, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
+            var content = ArticleNote.Compose(source, shown, PathsOf(current));
+            if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
+
+            var now = time.GetUtcNow().UtcDateTime;
+            var note = new StoredNote(free, content, 1, Writer, now, [], Ref: Source, CreatedAt: now, Source: source);
+            if ((await notes.TryCommitAsync(new NoteBatch { Creates = { note } }, Writer, Source, now, ct)).Count > 0)
+            {
+                return new AddOutcome(input, null, $"{free.Value} was taken meanwhile; nothing was added.");
+            }
+
+            articles.Add((await notes.GetAsync(free, ct))!);
+            return new AddOutcome(input, free.Value, null);
+        }, ct);
     }
 
     private sealed record Resolved(Target? Target, string? Refusal = null, StoredNote? Existing = null);
@@ -297,7 +333,7 @@ public sealed class WikipediaArticles(
         foreach (var name in names.Distinct(StringComparer.Ordinal))
         {
             var path = folder.Child(ArticleText.FileName(name) + ".md");
-            if (NoteNames.Problem(path) is null && await notes.GetAsync(path, ct) is null && (await notes.ListNotesUnderAsync(path, ct)).Count == 0) return path;
+            if (NoteNames.Problem(path) is null && await notes.GetForUpkeepAsync(path, ct) is null && (await notes.ListNotesUnderAsync(path, ct)).Count == 0) return path;
         }
 
         return null;
@@ -309,9 +345,12 @@ public sealed class WikipediaArticles(
             ? $"{source.Languages[source.Shown].Title} is longer than a note may be ({NoteWriter.MaxBytes} bytes, 1 MiB); nothing was {done}."
             : null;
 
-    private async Task<AddOutcome> UpdateOneAsync(StoredNote article, IReadOnlyList<string> langs, List<StoredNote> articles, CancellationToken ct)
+    private async Task<AddOutcome> UpdateOneAsync(StoredNote article, VaultAccess vault, IReadOnlyList<string> langs, CancellationToken ct)
     {
         var path = article.Path;
+
+        // Her read-only mark binds the source too (ADR 0147): nothing is asked for an article that can't be written.
+        if (article.ReadOnly.Any) return new AddOutcome(path.Value, null, $"{path.Value} is read-only; it wasn't updated.");
         var source = article.Source!;
         var shownTitle = source.Languages[source.Shown].Title;
 
@@ -345,29 +384,49 @@ public sealed class WikipediaArticles(
             Pick(langs, codes, source.Shown), codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
         if (fetched.Count == 0 && item == source.Item && updated.Shown == source.Shown && codes.Count == source.Languages.Count) return new AddOutcome(path.Value, path.Value, null);
 
-        var content = ArticleNote.Compose(updated, updated.Shown, PathsOf(articles));
-        if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
-        var now = time.GetUtcNow().UtcDateTime;
-        var next = NoteWriter.Next(article, content, Writer, Source, now) with { Source = updated };
-        if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (article, next) } }, Writer, Source, now, ct)).Count > 0)
+        return await LockedAsync(vault, async () =>
         {
-            return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
-        }
+            // Its state now, which another writer may have moved on meanwhile: the update applies to that.
+            if (await notes.GetAsync(path, ct) is not { Source.Type: VaultKinds.Wikipedia } now)
+            {
+                return new AddOutcome(path.Value, null, $"{path.Value} was moved or removed meanwhile; nothing was updated.");
+            }
 
-        articles[articles.IndexOf(article)] = (await notes.GetAsync(path, ct))!;
-        return new AddOutcome(path.Value, path.Value, null);
+            var content = ArticleNote.Compose(updated, updated.Shown, PathsOf(await ArticlesAsync(vault, ct)));
+            if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
+            var at = time.GetUtcNow().UtcDateTime;
+            var next = NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated };
+            if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (now, next) } }, Writer, Source, at, ct)).Count > 0)
+            {
+                return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
+            }
+
+            return new AddOutcome(path.Value, path.Value, null);
+        }, ct);
     }
 
     /// <summary>Every article's content composed afresh from its canonical text, its links pointing at the articles now in
     /// the vault, and (with <paramref name="langs"/>) shown in her first language it has; only what changed is written, in
-    /// one batch, by the source. Her own notes are never touched.</summary>
-    private async Task RelinkAsync(VaultAccess vault, IReadOnlyList<string>? langs, CancellationToken ct)
+    /// one batch, by the source. Her own notes are never touched, nor an article she marked read-only. A batch that meets
+    /// another writer's change is built afresh once; false if it still can't be written.</summary>
+    private Task<bool> RelinkAsync(VaultAccess vault, IReadOnlyList<string>? langs, CancellationToken ct) => LockedAsync(vault, async () =>
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var batch = await RelinkBatchAsync(vault, langs, ct);
+            if (batch.Replaces.Count == 0 || (await notes.TryCommitAsync(batch, Writer, Source, time.GetUtcNow().UtcDateTime, ct)).Count == 0) return true;
+        }
+
+        return false;
+    }, ct);
+
+    private async Task<NoteBatch> RelinkBatchAsync(VaultAccess vault, IReadOnlyList<string>? langs, CancellationToken ct)
     {
         var articles = await ArticlesAsync(vault, ct);
         var pathFor = PathsOf(articles);
         var now = time.GetUtcNow().UtcDateTime;
         var batch = new NoteBatch();
-        foreach (var article in articles)
+        foreach (var article in articles.Where(a => !a.ReadOnly.Any))
         {
             var source = article.Source!;
             var shown = langs is null ? source.Shown : Pick(langs, source.Languages.Keys, source.Shown);
@@ -376,8 +435,21 @@ public sealed class WikipediaArticles(
             batch.Replaces.Add((article, NoteWriter.Next(article, content, Writer, Source, now) with { Source = source with { Shown = shown } }));
         }
 
-        // A conflict means someone moved or removed an article meanwhile; the next pass, after their change, catches up.
-        if (batch.Replaces.Count > 0) await notes.TryCommitAsync(batch, Writer, Source, now, ct);
+        return batch;
+    }
+
+    private static async Task<T> LockedAsync<T>(VaultAccess vault, Func<Task<T>> write, CancellationToken ct)
+    {
+        var gate = Writing.GetOrAdd(vault.Id, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct);
+        try
+        {
+            return await write();
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     /// <summary>Each article's path from the vault's root, by every language and title it has.</summary>
@@ -432,6 +504,16 @@ public sealed class WikipediaArticles(
 
     private async Task<VaultAccess> RequireVaultAsync(CancellationToken ct) =>
         await VaultAsync(ct) ?? throw new WikipediaRefusedException(WikipediaRefusedException.NoVault, "You have no Wikipedia vault yet; make one first.");
+
+    /// <summary>A vault she (or its state) made read-only refuses before anything is asked: an agent's requests and log
+    /// entries aren't spent on what can't be written.</summary>
+    private void RequireWritable(VaultAccess vault)
+    {
+        var access = vault.Protected(!IsAgent);
+        if (access.Writable) return;
+        throw new WikipediaRefusedException(
+            WikipediaRefusedException.ReadOnly, $"Nothing was changed: {VaultAccess.ReadOnlySentence(access.ReadOnlyCode ?? "", access.Name, access.ProtectedBy)}.");
+    }
 
     private static VaultPath? Root(VaultAccess? vault) => vault is null ? null : VaultPath.Root.Child(vault.Name);
 
@@ -506,10 +588,13 @@ public sealed class WikipediaArticles(
     {
         if (!IsAgent) return await call();
         var started = time.GetTimestamp();
-        var result = FetchResult.Answer(200, "OK", ReadOnlyMemory<byte>.Empty);
+        // Whatever ends it other than below is logged as a failure, never as an answer.
+        var result = FetchResult.Refused(FetchRefusals.Unreachable, "");
         try
         {
-            return await call();
+            var answer = await call();
+            result = FetchResult.Answer(200, "OK", ReadOnlyMemory<byte>.Empty);
+            return answer;
         }
         catch (WikipediaBusyException)
         {

@@ -140,6 +140,12 @@ Markdown lies in `alternates`, sealed with it. *(Claude's call, for the builder 
 than hidden sibling notes, since a sibling would show in search, `ls` and the graph as a note of its own.)* History
 versions keep the shown text, as for any note; alternates are current only.
 
+**As built: `bodies` in place of `alternates`.** The record keeps every stored language's canonical Markdown, the
+shown one included, in `bodies`, with Wikipedia's links; the content is `bodies[shown]` relinked (§5.4), computed afresh
+each time. Each body starts with a frontmatter block of that language's infobox properties. Why: a reshow in another
+language (§4.2) and a relink after an add or move recompose the note from the stored text alone, without a fetch, and
+the properties are part of what a language's note shows.
+
 **A checkpoint keeps the text, not the source's record.** Restoring a checkpoint that holds an article deleted since
 brings it back as her own plain note, without a `source`. *(Decided in the build of the store rule, 2026-12-12.)* A
 create by anyone but the source carrying a `source` would break the rule that only the source writes an article; she

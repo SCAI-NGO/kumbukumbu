@@ -475,4 +475,97 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
             accessor.HttpContext = null;
         }
     }
+
+    private static async Task MarkReadOnlyAsync(Env env, string path)
+    {
+        using var marked = await env.User.SendAsync(HttpMethod.Put, "/api/protection", new { path, readOnly = true });
+        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_read_only_article_is_refused_alone_in_update_all()
+    {
+        var world = new FakeWikipediaWorld();
+        world.Add("de", "Alpha", "Q1", Html("Alpha alt."));
+        world.Add("de", "Beta", "Q2", Html("Beta alt."));
+        world.Add("de", "Gamma", "Q3", Html("Gamma alt."));
+        var env = await NewAsync(["de"], world);
+        Assert.All(await env.Articles.AddAsync(["Alpha", "Beta", "Gamma"], "/Wikipedia", Ct), o => Assert.Null(o.Refusal));
+        await MarkReadOnlyAsync(env, "/Wikipedia/Beta.md");
+        foreach (var title in new[] { "Alpha", "Beta", "Gamma" })
+        {
+            world["de", title].Revision = 2000;
+            world["de", title].Html = Html($"{title} neu.");
+        }
+
+        var asked = world.Requests.Count;
+        var outcomes = await env.Articles.UpdateAsync(null, Ct);
+
+        Assert.Equal(new AddOutcome("/Wikipedia/Beta.md", null, "/Wikipedia/Beta.md is read-only; it wasn't updated."), outcomes[1]);
+        Assert.Null(outcomes[0].Refusal);
+        Assert.Null(outcomes[2].Refusal);
+        Assert.Contains("Alpha neu.", (await NoteAsync(env, "/Wikipedia/Alpha.md")).Content, StringComparison.Ordinal);
+        Assert.Contains("Beta alt.", (await NoteAsync(env, "/Wikipedia/Beta.md")).Content, StringComparison.Ordinal);
+        Assert.Contains("Gamma neu.", (await NoteAsync(env, "/Wikipedia/Gamma.md")).Content, StringComparison.Ordinal);
+        Assert.DoesNotContain(world.Requests.Skip(asked), r => r.ToString().Contains("Beta", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Adding_an_article_a_read_only_article_links_to_succeeds_and_leaves_that_one_as_it_is()
+    {
+        var env = await NewAsync(["de"], Schiller());
+        Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
+        await MarkReadOnlyAsync(env, "/Wikipedia/Friedrich Schiller.md");
+        var before = (await NoteAsync(env, "/Wikipedia/Friedrich Schiller.md")).Content;
+
+        Assert.Equal(new AddOutcome("Weimar", "/Wikipedia/Weimar.md", null), Assert.Single(await env.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)));
+
+        Assert.Equal(before, (await NoteAsync(env, "/Wikipedia/Friedrich Schiller.md")).Content);
+        Assert.Equal(new AddOutcome("Schiller (Band)", "/Wikipedia/Schiller.md", null), Assert.Single(await env.Articles.AddAsync(["Schiller (Band)"], "/Wikipedia", Ct)));
+        Assert.Contains(await env.Articles.UpdateAsync(null, Ct), o => o.Refusal is null);
+        await Setting.SetAsync(env.User.User.Id, ["en", "de"], Ct);
+        await env.Articles.ReshowAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Two_adds_of_one_item_at_once_make_one_note()
+    {
+        var env = await NewAsync(["de", "en"], Schiller());
+        var other = Make(env.User, env.Caller, env.World, env.Time, env.Cache);
+
+        var both = await Task.WhenAll(
+            env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia/A", Ct), other.Articles.AddAsync(["https://en.wikipedia.org/wiki/Friedrich_Schiller"], "/Wikipedia/B", Ct));
+
+        var outcomes = both.Select(Assert.Single).ToList();
+        var path = Assert.Single(await env.Store.ListNotesUnderAsync(P("/Wikipedia"), Ct)).Value;
+        Assert.Single(outcomes, o => o.Refusal is null && o.Path == path);
+        Assert.Single(outcomes, o => o.Refusal == $"Already in {path}." && o.Path == path);
+    }
+
+    [Fact]
+    public async Task A_read_only_vault_is_refused_before_any_request()
+    {
+        var env = await NewAsync(["de"], Schiller());
+        await MarkReadOnlyAsync(env, "/Wikipedia");
+
+        var refused = await Assert.ThrowsAsync<WikipediaRefusedException>(() => env.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
+        await Assert.ThrowsAsync<WikipediaRefusedException>(() => env.Articles.UpdateAsync(null, Ct));
+
+        Assert.Equal(WikipediaRefusedException.ReadOnly, refused.Code);
+        Assert.Equal("Nothing was changed: vault Wikipedia is read-only (by you).", refused.Message);
+        Assert.Empty(env.World.Requests);
+    }
+
+    [Fact]
+    public async Task Paths_that_are_no_folder_or_no_article_are_refused()
+    {
+        var env = await NewAsync(["de"], Schiller());
+        await WriteOwnAsync(env, "/Wikipedia/Notiz.md", "Meine Notiz.\n");
+
+        Assert.Equal(WikipediaRefusedException.NotHere, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => env.Articles.AddAsync(["Weimar"], "/Wikipedia/Notiz.md", Ct))).Code);
+        Assert.Equal(WikipediaRefusedException.NotArticle, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => env.Articles.CheckAsync("/Wikipedia/Notiz.md", Ct))).Code);
+        Assert.Equal(WikipediaRefusedException.NotArticle, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => env.Articles.UpdateAsync("/Wikipedia/Notiz.md", Ct))).Code);
+        Assert.Equal(WikipediaRefusedException.NotArticle, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => env.Articles.UpdateAsync("Wikipedia/Weimar.md", Ct))).Code);
+        Assert.Empty(env.World.Requests);
+    }
 }
