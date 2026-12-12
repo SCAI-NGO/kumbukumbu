@@ -23,6 +23,8 @@ The notes directly in a vault's `Library/` folder are Python modules, made of th
 
 ## Consequences
 
+- Postponed by the maintainer on 2026-12-12: not built in 1.1.0, for 2.0.0 or later.
+
 - Blocks still run only on a click (ADR 0059 stands); Library functions are the one kind of Python that runs on its own, and only without the bridge.
 - The engine stays synchronous: a missing result is *unavailable* for a pass, the calls go as one batch, and the pass runs again (at most 16 passes).
 - Agents don't run Library functions; they read the values a person's device wrote.

@@ -20,5 +20,7 @@ In the Bases expression language of both engines (eidolon-core's parser and the 
 
 ## Consequences
 
+- Postponed by the maintainer on 2026-12-12: not built in 1.1.0, for 2.0.0 or later.
+
 - When namespaces come, `Namespace::fn` gains its meaning in a new record without breaking anything.
 - Two parsers change for a token nothing uses yet; small, and held together by the conformance suite.

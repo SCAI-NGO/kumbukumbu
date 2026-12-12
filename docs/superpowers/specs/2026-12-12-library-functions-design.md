@@ -1,6 +1,6 @@
 # Library functions: Python for table formulas
 
-- **Date:** 2026-12-12. **Status:** decided for 1.1.0 with the maintainer on 2026-12-12: the scope, D1 and the UX review's findings (§11).
+- **Date:** 2026-12-12. **Status:** designed with the maintainer on 2026-12-12 (the scope, D1 and the UX review's findings, §11), then postponed by him the same day: not in 1.1.0, for 2.0.0 or later.
 - **Decisions:** ADR [0172](../../adr/0172-table-formulas-call-pure-python-functions-from-the-vaults-own-library.md), ADR [0173](../../adr/0173-double-colon-is-kept-for-function-namespaces.md).
 - **Builds on:** [Table formulas](2026-11-30-table-formulas-design.md) (ADR 0058, 0077), [Python in notes](2026-11-30-python-preview-design.md) (ADR 0059), [Python read mode](2026-12-06-python-read-mode-design.md), [Python session tools](2026-12-07-python-session-tools-design.md) (ADR 0108).
 
@@ -270,6 +270,8 @@ Four streams, each in its own files, built in parallel against the interfaces be
 WS1, WS2 and WS4 start together. WS3 starts with fakes on the same day and is wired to the real port when WS1 and WS2 are merged. The security audit before the release covers §7 (the Worker without the bridge, the call protocol, D4).
 
 ## 13. If the time runs short
+
+*Written for a 1.1.0 build; kept for whichever release takes it up.*
 
 In this order, each leaves a working feature:
 
