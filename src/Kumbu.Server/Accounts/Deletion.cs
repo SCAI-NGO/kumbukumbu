@@ -318,6 +318,8 @@ public sealed class Deletion(
                     await Curl.FetchLog.RedactInAsync(db, s, userId, token);
                     await Kumbu.Server.Notes.HistoryCursors.DeleteOfUserInAsync(db, s, userId, token);
                     await Watches.DeleteOfUserInAsync(db, s, userId, token);
+                    await Proposals.Proposals.DeleteOfUserInAsync(db, s, userId, token);
+                    await VaultCatalog.DeleteAgentTrustOfUserInAsync(db, s, userId, token);
                 },
                 ct,
                 // Before the vaults' slots go: the members' notices copy their aliases from them.

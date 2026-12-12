@@ -43,6 +43,8 @@ public sealed class OwnerInactiveTests(KumbuAppFactory app)
         var vaultId = await alice.VaultIdAsync();
         var key = (await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct)).Key;
+        // Trusted, so Bob's agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Share.TrustAgentsAsync(Api.Services, bob.User.Id, vaultId);
         // Bob's key and session work on it before.
         Assert.False((await bob.ShAsync("ls /garten", key)).IsError);
         await SetActiveAsync(alice, false);

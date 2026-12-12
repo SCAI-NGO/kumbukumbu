@@ -24,6 +24,16 @@ public static class Share
     }
 
     /// <summary>
+    /// The user trusts the people of each vault now (ADR 0171), so her agents write there as before, without a proposal:
+    /// for tests of something else than agent proposals. Whoever joins later ends it.
+    /// </summary>
+    public static async Task TrustAgentsAsync(IServiceProvider services, string userId, params string[] vaultIds)
+    {
+        var catalog = services.GetRequiredService<VaultCatalog>();
+        foreach (var vaultId in vaultIds) await catalog.SetAgentTrustAsync(vaultId, userId, true, Ct);
+    }
+
+    /// <summary>
     /// The member's public key, derived from her private key, for member slots a test writes itself: she is made a
     /// user whose user key is <paramref name="member"/>'s key first (<see cref="AsUserAsync"/>), and gets a keypair.
     /// </summary>

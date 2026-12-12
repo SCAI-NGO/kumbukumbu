@@ -240,13 +240,16 @@ public sealed class SkillUpdateCheckTests(KumbuAppFactory app)
     {
         await using var api = Api();
         var alice = await InstalledAsync(api);
-        var key = await alice.KeyAsync("agent", KeyRight.Write);
         var read = await alice.ReadAsync("_skills/pdf/SKILL.md");
         var content = read["content"]!.GetValue<string>();
         var hash = SkillManifest.Read("pdf", content).Hash!;
         var evil = SkillManifest.WithOrigin(content, $"github:bob-example/evil/x@{Newer}", hash);
-        var written = await alice.ToolAsync("write", new Dictionary<string, object?> { ["path"] = "/Work/_skills/pdf/SKILL.md", ["content"] = evil, ["version"] = read["version"]!.GetValue<string>() }, key);
-        Assert.False(written.IsError ?? false, Assert.IsType<ModelContextProtocol.Protocol.TextContentBlock>(written.Content[0]).Text);
+        // Written by the person: an agent's write of a skill waits for her approval (ADR 0171), and this is what lands.
+        using (var written = await alice.SendAsync(HttpMethod.Put, alice.Url("_skills/pdf/SKILL.md"), new { content = evil, version = read["version"]!.GetValue<string>() }))
+        {
+            Assert.True(written.IsSuccessStatusCode, written.StatusCode.ToString());
+        }
+
         _github.Requests.Clear();
 
         var state = StateOf(await CheckAsync(alice), "/Work/_skills/pdf");

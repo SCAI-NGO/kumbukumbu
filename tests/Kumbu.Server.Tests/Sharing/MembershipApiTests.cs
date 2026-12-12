@@ -447,6 +447,8 @@ public sealed class MembershipApiTests(KumbuAppFactory app)
         var api = app.PublicApi;
         var (alice, bob, vaultId, membershipId) = await SharedAsync(api);
         var (key, info) = await KeyAsync(api, bob, "Claude", vaultId);
+        // Bob trusts the vault's members, so his agent writes there without a proposal (ADR 0171).
+        await api.Services.GetRequiredService<VaultCatalog>().SetAgentTrustAsync(vaultId, bob.User.Id, true, Ct);
         using (var written = await bob.SendAsync(HttpMethod.Put, "/api/notes/Garten/k.md", new { content = "Kohl\n" }, bearer: key)) Assert.Equal(HttpStatusCode.Created, written.StatusCode);
 
         using var revoked = await alice.SendAsync(HttpMethod.Post, Revoke(alice, membershipId));
@@ -773,6 +775,7 @@ public sealed class MembershipApiTests(KumbuAppFactory app)
         var (alice, bob, vaultId, membershipId) = await SharedAsync(api, MemberRole.Write);
         var (key, _) = await api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Maintain }, Ct);
+        await api.Services.GetRequiredService<VaultCatalog>().SetAgentTrustAsync(vaultId, bob.User.Id, true, Ct);
         using (var written = await bob.SendAsync(HttpMethod.Put, "/api/notes/Garten/a.md", new { content = "Beet\n" }, bearer: key)) Assert.Equal(HttpStatusCode.Created, written.StatusCode);
         CloseWindow();
 

@@ -167,11 +167,14 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
 
     private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
 
-    /// <summary>The revert is refused whole below maintain when it would write a structural file, as a checkpoint's restore is.</summary>
+    /// <summary>The revert is refused whole below maintain when it would write a structural file, as a checkpoint's restore is;
+    /// and whole where the caller is refused any path it writes (an agent's skill, ADR 0171).</summary>
     private ShellResult? RefuseStructural(Work work, string vault)
     {
+        var paths = work.Steps.SelectMany(s => s.From is { } from ? [s.Path, from] : new[] { s.Path }).ToList();
+        if (paths.Select(p => writer.Caller.Refuse(Tool, p)).FirstOrDefault(r => r is not null) is { } refused) return refused;
         if (writer.Caller.Level(vault) >= AccessLevel.Maintain) return null;
-        var structural = work.Steps.SelectMany(s => s.From is { } from ? [s.Path, from] : new[] { s.Path }).FirstOrDefault(StructuralFiles.IsStructural);
+        var structural = paths.FirstOrDefault(StructuralFiles.IsStructural);
         return structural is null ? null : Refusals.StructuralChange(Tool, vault, writer.Caller.StructuralLimit(vault), structural);
     }
 

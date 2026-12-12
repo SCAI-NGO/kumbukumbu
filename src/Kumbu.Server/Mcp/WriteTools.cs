@@ -4,6 +4,7 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Search;
 using Kumbu.Core.Sh;
 using Kumbu.Server.Metrics;
+using Kumbu.Server.Proposals;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -16,17 +17,24 @@ public static class WriteTools
     [McpServerTool(Name = "write", ReadOnly = false, Destructive = true, Idempotent = false, OpenWorld = false), Description(Manual.WriteDescription)]
     public static async Task<CallToolResult> Write(
         NoteWriter writer,
+        AgentProposals proposals,
         DeepLinks links,
         [Description("Absolute path of the note, SVG, data file (.csv, .json, …) or skill text file, e.g. /Work/projects/plan.md")] string path,
         [Description("The full content (Markdown for a note, UTF-8 text for a file)")] string content,
         [Description("Version token from cat or the last write/edit; leave out to create a new note")] string? version = null,
         [Description("Optional: one line on why, kept with this version in the note's history; a file's history keeps none (at most 200 characters)")] string? message = null,
         CancellationToken ct = default) =>
-        await ToolResult.RunAsync(KumbuMetrics.Tool.Write, () => writer.WriteAsync(path, content, version, ct, message), links);
+        await ToolResult.RunAsync(KumbuMetrics.Tool.Write, async () =>
+        {
+            // Into a shared vault or a skill an agent's write becomes a proposal its person approves (ADR 0171).
+            var result = await writer.WriteAsync(path, content, version, ct, message);
+            return await proposals.ProposeAsync("write", path, result, w => w.WriteAsync(path, content, version, ct, message), ct);
+        }, links);
 
     [McpServerTool(Name = "edit", ReadOnly = false, Destructive = false, Idempotent = false, OpenWorld = false), Description(Manual.EditDescription)]
     public static async Task<CallToolResult> Edit(
         NoteWriter writer,
+        AgentProposals proposals,
         DeepLinks links,
         [Description("Absolute path of the note, e.g. /Work/projects/plan.md, or of one section: /Work/projects/plan.md#Goals; or of a data file (.csv, …) to append to")] string path,
         [Description("Version token from cat or the last write/edit")] string version,
@@ -37,7 +45,12 @@ public static class WriteTools
         [Description("Optional: one line on why, kept with this version in the note's history (at most 200 characters)")] string? message = null,
         [Description("Several replacements on the same version, applied in order, all or none: a list of {old_text, new_text}; each old_text must occur exactly once (in the section, if the path has one) when its turn comes. Instead of old_text and new_text")] TextEdit[]? edits = null,
         CancellationToken ct = default) =>
-        await ToolResult.RunAsync(KumbuMetrics.Tool.Edit, () => EditAsync(writer, path, version, new_text, old_text, replace_section, replace_all, message, edits, ct), links);
+        await ToolResult.RunAsync(KumbuMetrics.Tool.Edit, async () =>
+        {
+            var result = await EditAsync(writer, path, version, new_text, old_text, replace_section, replace_all, message, edits, ct);
+            return await proposals.ProposeAsync(
+                "edit", path, result, w => EditAsync(w, path, version, new_text, old_text, replace_section, replace_all, message, edits, ct), ct);
+        }, links);
 
     private static Task<ShellResult> EditAsync(
         NoteWriter writer, string path, string version, string? new_text, string? old_text, bool replace_section, bool replace_all, string? message, TextEdit[]? edits,

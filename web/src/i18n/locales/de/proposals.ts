@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/proposals";
+
+export default {
+  needsConnection: "Agenten-Änderungen brauchen eine Verbindung. Sie sind wieder da, wenn du es bist.",
+  loading: "Wird geladen…",
+  list: {
+    title: "Agenten-Änderungen",
+    things: "Änderungen",
+    empty: "Keine Agenten-Änderung wartet auf dich. Schreibt ein Agent in einen geteilten Vault oder einen Skill, warten seine Änderungen hier, bis du sie freigibst.",
+    expires_one: "läuft in {{count}} Tag ab",
+    expires_other: "läuft in {{count}} Tagen ab",
+    expiresToday: "läuft heute ab",
+  },
+  review: {
+    back: "Agenten-Änderungen",
+    title: "Was {{agent}} in {{vault}} ändern möchte",
+    gone: "Diese Änderung wartet nicht mehr: Sie wurde freigegeben, abgelehnt, zurückgezogen oder ist abgelaufen.",
+    newNote: "neue Notiz",
+    before: "Vorher",
+    after: "Nachher",
+    nothingBefore: "Hier gibt es noch keine Notiz.",
+    removedNow: "Die Notiz ist nicht mehr da.",
+    message: "Notiz des Agenten: {{message}}",
+    links: "Links aus Kumbu² hinaus im Text des Agenten",
+    linksHint: "Beim Öffnen der Notiz können diese Adressen aufgerufen werden, auch die eines Bildes ohne sichtbaren Text.",
+    stale: "Diese Notiz hat sich geändert, seit der Agent sie gelesen hat. Vorher zeigt die Notiz, wie sie jetzt ist; die Freigabe ersetzt sie durch den Text des Agenten.",
+    removed: "Diese Notiz wurde entfernt, nachdem der Agent geschrieben hat. Dieser Vorschlag kann nur abgelehnt werden.",
+    created: "Unter diesem Pfad ist eine Notiz entstanden, nachdem der Agent geschrieben hat. Dieser Vorschlag kann nur abgelehnt werden.",
+    trustHint: "Du willst nicht jede Änderung hier freigeben? Vertraue den Mitgliedern dieses Vaults auf seinem <tab>Agenten-Tab</tab>.",
+    reject: "Ablehnen",
+    approve: "Freigeben…",
+    confirm_one: "{{count}} Änderung auf {{vault}} anwenden? Sie erscheint im Verlauf als von {{agent}} geschrieben.",
+    confirm_other: "{{count}} Änderungen auf {{vault}} anwenden? Sie erscheinen im Verlauf als von {{agent}} geschrieben.",
+    apply: "Anwenden",
+    cancel: "Zurück",
+  },
+  waiting_one: "{{count}} Agenten-Änderung wartet auf deine Freigabe",
+  waiting_other: "{{count}} Agenten-Änderungen warten auf deine Freigabe",
+  trust: {
+    label: "Meine Agenten dürfen hier schreiben, ohne zu fragen",
+    trusted_one: "Du vertraust der anderen Person, die jetzt hier ist. Kommt jemand Neues dazu, fragen deine Agenten wieder.",
+    trusted_other: "Du vertraust den {{count}} anderen Personen, die jetzt hier sind. Kommt jemand Neues dazu, fragen deine Agenten wieder.",
+    untrusted: "Aus: Die Änderungen deiner Agenten hier warten unter Agenten-Änderungen auf deine Freigabe.",
+    fellBack: "Seit du diesem Vault vertraust, ist jemand dazugekommen. Deine Agenten fragen wieder, bis du es bestätigst.",
+    notTrustable: "Der Eigentümer lässt hier jede Agenten-Änderung freigeben.",
+    notTrustableOwn: "Du lässt hier jede Agenten-Änderung freigeben.",
+    skills: "Änderungen an Skills fragen immer, ob vertraut oder nicht.",
+    trustable: "Mitglieder dürfen diesem Vault mit ihren Agenten vertrauen",
+    trustableHint: "Aus: Jede Agenten-Änderung hier wartet auf Freigabe, egal wessen Agent sie macht.",
+  },
+} satisfies Messages<typeof en>;

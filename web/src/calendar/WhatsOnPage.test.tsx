@@ -358,3 +358,19 @@ describe("What's on", () => {
     });
   });
 });
+
+describe("What's on › agent changes (ADR 0171)", () => {
+  it("says at its top how many agent changes wait, linking to Agent changes", async () => {
+    api(whatsOn([dentist]), { "GET /api/proposals/count": () => json(200, { count: 3 }) });
+    renderApp("/me/whats-on");
+    const link = await within(await page()).findByRole("link", { name: "3 agent changes wait for your approval" });
+    expect(link).toHaveAttribute("href", "/me/proposals");
+  });
+
+  it("says nothing while none wait", async () => {
+    api(whatsOn([dentist]), { "GET /api/proposals/count": () => json(200, { count: 0 }) });
+    renderApp("/me/whats-on");
+    await within(await page()).findByRole("link", { name: "Zahnarzt" });
+    expect(screen.queryByText(/wait for your approval/)).not.toBeInTheDocument();
+  });
+});

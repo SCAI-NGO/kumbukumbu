@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/proposals";
+
+export default {
+  needsConnection: "에이전트 변경에는 연결이 필요합니다. 연결되면 다시 나타납니다.",
+  loading: "불러오는 중…",
+  list: {
+    title: "에이전트 변경",
+    things: "변경",
+    empty: "기다리는 에이전트 변경이 없습니다. 에이전트가 공유 보관함이나 스킬에 쓰면, 그 변경은 승인할 때까지 여기서 기다립니다.",
+    expires_one: "{{count}}일 후 만료",
+    expires_other: "{{count}}일 후 만료",
+    expiresToday: "오늘 만료",
+  },
+  review: {
+    back: "에이전트 변경",
+    title: "{{agent}}이(가) {{vault}}에서 바꾸려는 내용",
+    gone: "이 변경은 더 이상 기다리지 않습니다. 승인, 거부, 철회되었거나 만료되었습니다.",
+    newNote: "새 노트",
+    before: "변경 전",
+    after: "변경 후",
+    nothingBefore: "여기에는 아직 노트가 없습니다.",
+    removedNow: "노트가 더 이상 없습니다.",
+    message: "에이전트의 메모: {{message}}",
+    links: "에이전트 텍스트 속 Kumbu² 밖으로 나가는 링크",
+    linksHint: "노트를 열면 이 주소들에 연결될 수 있습니다. 보이는 글자가 없는 이미지 주소도 마찬가지입니다.",
+    stale: "에이전트가 읽은 뒤 이 노트가 바뀌었습니다. 변경 전은 지금의 노트를 보여 주며, 승인하면 에이전트의 텍스트로 바뀝니다.",
+    removed: "에이전트가 쓴 뒤 이 노트가 삭제되었습니다. 이 제안은 거부만 할 수 있습니다.",
+    created: "에이전트가 쓴 뒤 이 경로에 노트가 만들어졌습니다. 이 제안은 거부만 할 수 있습니다.",
+    trustHint: "여기서 변경마다 승인하고 싶지 않나요? 이 보관함의 <tab>에이전트 탭</tab>에서 멤버를 신뢰하세요.",
+    reject: "거부",
+    approve: "승인…",
+    confirm_one: "{{vault}}에 변경 {{count}}건을 적용할까요? 기록에는 {{agent}}이(가) 쓴 것으로 표시됩니다.",
+    confirm_other: "{{vault}}에 변경 {{count}}건을 적용할까요? 기록에는 {{agent}}이(가) 쓴 것으로 표시됩니다.",
+    apply: "적용",
+    cancel: "돌아가기",
+  },
+  waiting_one: "에이전트 변경 {{count}}건이 승인을 기다립니다",
+  waiting_other: "에이전트 변경 {{count}}건이 승인을 기다립니다",
+  trust: {
+    label: "내 에이전트가 묻지 않고 여기에 쓰도록 허용",
+    trusted_one: "지금 여기 있는 다른 {{count}}명을 신뢰합니다. 새로운 사람이 참여하면 에이전트가 다시 묻습니다.",
+    trusted_other: "지금 여기 있는 다른 {{count}}명을 신뢰합니다. 새로운 사람이 참여하면 에이전트가 다시 묻습니다.",
+    untrusted: "꺼짐: 여기서 내 에이전트의 변경은 에이전트 변경에서 승인을 기다립니다.",
+    fellBack: "이 보관함을 신뢰한 뒤 누군가 참여했습니다. 확인할 때까지 에이전트가 다시 묻습니다.",
+    notTrustable: "소유자가 여기서 에이전트의 모든 변경을 승인받도록 했습니다.",
+    notTrustableOwn: "여기서 에이전트의 모든 변경을 승인받도록 했습니다.",
+    skills: "스킬 변경은 신뢰 여부와 관계없이 항상 묻습니다.",
+    trustable: "멤버가 자기 에이전트에 대해 이 보관함을 신뢰할 수 있음",
+    trustableHint: "꺼짐: 누구의 에이전트든 여기서의 모든 변경은 승인을 기다립니다.",
+  },
+} satisfies Messages<typeof en>;

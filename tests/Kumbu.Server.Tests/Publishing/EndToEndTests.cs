@@ -125,6 +125,9 @@ public sealed partial class EndToEndTests : IAsyncDisposable
         var (bobKey, _) = await _api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [await alice.VaultIdAsync()] = KeyRight.Write }, Ct);
         var claude = await alice.KeyAsync("Claude", KeyRight.Write);
+        // Both trust Work's people, so their agents act there as before (ADR 0171): this test is about publishing.
+        await Sharing.Share.TrustAgentsAsync(_api.Services, alice.User.Id, await alice.VaultIdAsync());
+        await Sharing.Share.TrustAgentsAsync(_api.Services, bob.User.Id, await alice.VaultIdAsync());
 
         // 1. Alice publishes with her password.
         JsonNode published;

@@ -1,6 +1,6 @@
 {
   "allowed": ["ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "callouts", "board", "calendar", "tasks", "query", "head", "tail", "wc", "sort", "csv", "html", "xml", "handoff", "agent-task", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help"],
-  "refused": ["pdfimages", "curl", "filter", "restore", "mv", "cp", "archive", "mkdir", "rm", "mkcp", "rmcp"],
+  "refused": ["pdfimages", "curl", "filter", "restore", "mv", "cp", "archive", "mkdir", "rm", "mkcp", "rmcp", "untrusted"],
   "lines": [
     { "line": "", "stages": [] },
     { "line": "   ", "stages": [] },

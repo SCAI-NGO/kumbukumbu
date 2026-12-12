@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Concurrent;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
+using Kumbu.Core.Sh;
+using Kumbu.Core.Skills;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.OAuth;
 using Kumbu.Server.Vaults;
@@ -146,6 +149,24 @@ public sealed class RequestCaller : ICaller
     /// <summary>Whether a member's role, not the credential's sealed right, is what she acts at (<c>min(role, sealed)</c>).</summary>
     private bool RoleHoldsBack(string vault) =>
         (Credential as IRightsCredential)?.Access(vault) is { Membership: { } membership } access && VaultCatalog.LevelOf(membership) <= access.Level;
+
+    /// <summary>An agent: an agent's API key or a connection (ADR 0171). Its writes into shared vaults and skills wait
+    /// for a person's approval; a session, a device, a WebDAV share and the dev token are not agents.</summary>
+    public bool IsAgent => Kind == CallerKind.Connection || (Kind == CallerKind.ApiKey && Credential is ApiKeyCredential { Device: false });
+
+    /// <summary>
+    /// <see cref="ICaller.Refuse"/>, then Rule 2 of ADR 0171: an agent never changes a skill without a person's
+    /// approval, in any vault, its own included. The vault Skills opens for an agent with <see cref="Refusals.NeedsApproval"/>
+    /// already; here the <c>_skills</c> folder of any other vault, as the source and as the target of a move alike.
+    /// </summary>
+    public ShellResult? Refuse(string command, VaultPath path)
+    {
+        // A read-only or protected place answers as such first: an agent isn't told to ask for what the person closed.
+        if (ICaller.RefuseByLevel(this, command, path) is { } refused) return refused;
+        return IsAgent && SkillPaths.LocationOf(path, skillsVault: null) is not null
+            ? Refusals.Of(command, Refusals.NeedsApproval, VaultAccess.NeedsApprovalSentence($"{path.Segments[0]}/{SkillPaths.LocationFolder}"))
+            : null;
+    }
 
     /// <summary>From the caller's access record of the vault on this request (collab design §7.4).</summary>
     public string? ReadOnlyCode(string vault) => (Credential as IRightsCredential)?.Access(vault)?.ReadOnlyCode;

@@ -64,6 +64,8 @@ public sealed class FetchLogTests(KumbuAppFactory app) : IAsyncDisposable
         var (key, _) = await user.Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             user.User, user.UserKey, DateTime.UtcNow, name, vaultIds.ToDictionary(v => v, _ => KeyRight.Write), Ct, mayFetch: mayFetch,
             fetchKey: await user.Api.Services.GetRequiredService<Kumbu.Server.Curl.FetchKeys>().EnsureAsync(user.User.Id, user.UserKey, Ct));
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Sharing.Share.TrustAgentsAsync(user.Api.Services, user.User.Id, vaultIds);
         return key;
     }
 

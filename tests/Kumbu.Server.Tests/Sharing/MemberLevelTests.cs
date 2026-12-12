@@ -34,6 +34,8 @@ public sealed class MemberLevelTests(KumbuAppFactory app)
     {
         var (key, _) = await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             bob.User, bob.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vaultId] = right }, Ct);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Share.TrustAgentsAsync(Api.Services, bob.User.Id, vaultId);
         return key;
     }
 

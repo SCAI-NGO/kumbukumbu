@@ -61,18 +61,16 @@ public sealed class SkillLinkWithdrawalTests(KumbuAppFactory app)
     private async Task WriteRecordAsync(VaultAccess access, Func<PublishingRecord, PublishingRecord> change) => await Store.ChangeAsync(access, change, Ct);
 
     [Fact]
-    public async Task An_agents_rm_of_SKILL_md_withdraws_the_link()
+    public async Task An_agent_cant_rm_SKILL_md_and_the_link_stays()
     {
         var (alice, code) = await SharedAsync();
         var (key, _) = await app.PublicApi.Services.GetRequiredService<ApiKeys>().CreateAsync(alice.User, alice.UserKey, DateTime.UtcNow, "Claude",
             new Dictionary<string, KeyRight> { [await SkillsIdAsync(alice)] = KeyRight.Write }, Ct);
+        // An agent changes no skill without the person's approval (ADR 0171), removing one included.
         var (isError, text) = await alice.ShAsync("rm /Skills/x/SKILL.md", key);
-        Assert.False(isError, text);
-        Assert.False(await OpensAsync(code));
-        var (access, store) = await SkillsAccessAsync(alice);
-        Assert.Empty(await Publications.SkillStatesAsync(access, store, Ct));
-        var log = (await Store.ReadAsync(null, access.Vault, Ct)).Record.Log[^1];
-        Assert.Equal((PublishingKinds.Withdrawn, WithdrawalReasons.Removed, "/Skills/x"), (log.Kind, log.Reason, log.Note));
+        Assert.True(isError, text);
+        Assert.Contains("approval", text, StringComparison.Ordinal);
+        Assert.True(await OpensAsync(code));
     }
 
     [Fact]

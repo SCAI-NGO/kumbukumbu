@@ -47,14 +47,18 @@ public interface ICaller
     /// <summary>The refusal for a write by <paramref name="command"/> to <paramref name="path"/>, or null if allowed.
     /// Asked once per entry point, before the store is touched: first whether the caller may write at all, then
     /// whether it may change the vault's structure (<see cref="StructuralFiles"/>).</summary>
-    ShellResult? Refuse(string command, VaultPath path)
+    ShellResult? Refuse(string command, VaultPath path) => RefuseByLevel(this, command, path);
+
+    /// <summary>What <see cref="Refuse"/> answers by the caller's level, read-only marks and the structural files alone: for
+    /// a caller that adds a rule of its own before them.</summary>
+    static ShellResult? RefuseByLevel(ICaller caller, string command, VaultPath path)
     {
         if (path.Vault is not { } vault) return null;
-        if (!CanWrite(vault)) return Refusals.Of(command, ReadOnlyCode(vault) ?? Refusals.ReadOnly, ReadOnlySentence(vault));
-        if (Level(vault) >= AccessLevel.Maintain) return null;
+        if (!caller.CanWrite(vault)) return Refusals.Of(command, caller.ReadOnlyCode(vault) ?? Refusals.ReadOnly, caller.ReadOnlySentence(vault));
+        if (caller.Level(vault) >= AccessLevel.Maintain) return null;
         if (StructuralFiles.StructuralCommands.Contains(command) || StructuralFiles.IsStructural(path))
         {
-            return Refusals.StructuralChange(command, vault, StructuralLimit(vault), path);
+            return Refusals.StructuralChange(command, vault, caller.StructuralLimit(vault), path);
         }
 
         return null;

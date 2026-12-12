@@ -3,7 +3,7 @@ import type { Messages } from "../../types";
 import type en from "../en/me";
 
 export default {
-  window: { title: "Аз", whatsOn: "Предстоящо", tasks: "Задачи", published: "Публикувани", callouts: "Акценти", accessHistory: "История на достъпа", activity: "Активност" },
+  window: { title: "Аз", whatsOn: "Предстоящо", tasks: "Задачи", published: "Публикувани", callouts: "Акценти", proposals: "Промени от агенти", accessHistory: "История на достъпа", activity: "Активност" },
   access: {
     noLongerShared: "Вече не се споделя с Вас",
     vaults: "Хранилища",

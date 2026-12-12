@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import type { Messages } from "../../types";
+import type en from "../en/proposals";
+
+export default {
+  needsConnection: "Mabadiliko ya mawakala yanahitaji muunganisho. Yatarudi utakaporudi.",
+  loading: "Inapakia…",
+  list: {
+    title: "Mabadiliko ya mawakala",
+    things: "mabadiliko",
+    empty: "Hakuna mabadiliko ya wakala yanayokusubiri. Wakala akiandika kwenye ghala linaloshirikiwa au kwenye ujuzi, mabadiliko yake yanasubiri hapa hadi uyaidhinishe.",
+    expires_one: "inaisha baada ya siku {{count}}",
+    expires_other: "inaisha baada ya siku {{count}}",
+    expiresToday: "inaisha leo",
+  },
+  review: {
+    back: "Mabadiliko ya mawakala",
+    title: "Kile {{agent}} anataka kubadilisha katika {{vault}}",
+    gone: "Badiliko hili halisubiri tena: limeidhinishwa, limekataliwa, limeondolewa au muda wake umeisha.",
+    newNote: "dokezo jipya",
+    before: "Kabla",
+    after: "Baada",
+    nothingBefore: "Bado hakuna dokezo hapa.",
+    removedNow: "Dokezo halipo tena.",
+    message: "Ujumbe wa wakala: {{message}}",
+    links: "Viungo vya nje ya Kumbu² katika maandishi ya wakala",
+    linksHint: "Kufungua dokezo kunaweza kuwasiliana na anwani hizi, hata ile ya picha isiyo na maandishi yanayoonekana.",
+    stale: "Dokezo hili limebadilika tangu wakala alipolisoma. Kabla inaonyesha dokezo lilivyo sasa; kuidhinisha kunalibadilisha na maandishi ya wakala.",
+    removed: "Dokezo hili liliondolewa baada ya wakala kuandika. Pendekezo hili linaweza kukataliwa tu.",
+    created: "Dokezo liliundwa kwenye njia hii baada ya wakala kuandika. Pendekezo hili linaweza kukataliwa tu.",
+    trustHint: "Hutaki kuidhinisha kila badiliko hapa? Waamini wanachama wa ghala hili kwenye <tab>kichupo chake cha Mawakala</tab>.",
+    reject: "Kataa",
+    approve: "Idhinisha…",
+    confirm_one: "Tumia badiliko {{count}} kwenye {{vault}}? Litaonekana kwenye historia kama limeandikwa na {{agent}}.",
+    confirm_other: "Tumia mabadiliko {{count}} kwenye {{vault}}? Yataonekana kwenye historia kama yameandikwa na {{agent}}.",
+    apply: "Tumia",
+    cancel: "Rudi",
+  },
+  waiting_one: "Badiliko {{count}} la wakala linasubiri idhini yako",
+  waiting_other: "Mabadiliko {{count}} ya mawakala yanasubiri idhini yako",
+  trust: {
+    label: "Waruhusu mawakala wangu waandike hapa bila kuuliza",
+    trusted_one: "Unamwamini mtu mwingine aliye hapa sasa. Mtu mpya akijiunga, mawakala wako wanauliza tena.",
+    trusted_other: "Unawaamini watu wengine {{count}} walio hapa sasa. Mtu mpya akijiunga, mawakala wako wanauliza tena.",
+    untrusted: "Imezimwa: mabadiliko ya mawakala wako hapa yanasubiri idhini yako katika Mabadiliko ya mawakala.",
+    fellBack: "Mtu amejiunga tangu ulipoliamini ghala hili. Mawakala wako wanauliza tena hadi uthibitishe.",
+    notTrustable: "Mmiliki anataka kila badiliko la wakala hapa liidhinishwe.",
+    notTrustableOwn: "Unataka kila badiliko la wakala hapa liidhinishwe.",
+    skills: "Mabadiliko ya ujuzi huuliza kila mara, kwa kuaminiwa au la.",
+    trustable: "Wanachama wanaweza kuliamini ghala hili kwa mawakala wao",
+    trustableHint: "Imezimwa: kila badiliko la wakala hapa linasubiri idhini, wakala awe wa nani.",
+  },
+} satisfies Messages<typeof en>;

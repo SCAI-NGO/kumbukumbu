@@ -148,8 +148,8 @@ public sealed class EncryptedNoteStore(
         if (!(await VaultsAsync(ct)).TryGetValue(vault, out var access)) return null;
         if (_infos.TryGetValue(vault, out var known)) return known;
         var info = access.Membership is { } membership
-            ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi)
-            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi);
+            ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval)
+            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval);
         return _infos[vault] = info;
     }
 
@@ -186,7 +186,7 @@ public sealed class EncryptedNoteStore(
         return _rights[vault] = new VaultRights(
             owner, await group.NameAsync(catalog, ct), isOwner, OwnerWrites: isOwner ? access.Writable : !seen.Owner && inactive is null,
             groupLevel, role, Key: access.Level < role && inactive is null ? access.Level : null, inactive,
-            new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person);
+            new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval);
     }
 
     public async Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct) =>
@@ -2083,6 +2083,22 @@ public sealed class EncryptedNoteStore(
     /// <summary>The caller is a person, whom a refusal tells "by you" (<see cref="VaultAccess.By"/>): her session, or her
     /// own device.</summary>
     private bool Person => credential is UserCredential or ApiKeyCredential { Device: true };
+
+    /// <summary>
+    /// An agent's proposal of a write of the note at <paramref name="path"/> is refused as the write itself would be by the
+    /// marks (ADR 0171): a note read-only for the caller (ADR 0147), or one hidden from it (ADR 0148). A proposal never
+    /// reaches the store's own check, so it asks here first.
+    /// </summary>
+    public async Task RequireProposableAsync(VaultPath path, CancellationToken ct)
+    {
+        if (await VaultAsync(path, ct) is not { } a) return;
+        var stored = a.ToVault(path);
+        if (!Person && HiddenIn(a, stored)) throw HiddenThere();
+        if (a.Vault.Notes.TryGetValue(stored, out var entry) && entry.Note.Protection?.SeenBy(MarkedAs(a)) is { Any: true } seen)
+        {
+            throw Protected(a, [(stored, seen)]);
+        }
+    }
 
     /// <summary>
     /// The read-only marks (ADR 0147), the store's last check of every write: a batch that replaces, moves or removes a

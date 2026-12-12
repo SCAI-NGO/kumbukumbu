@@ -271,12 +271,12 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
 
     /// <summary>
     /// The same refusal for what the plan does outside its scope: a note moved back out of the board's place, a link
-    /// rewritten in a <c>Board.md</c> elsewhere. Every path the plan writes, moves or rewrites is asked.
+    /// rewritten in a <c>Board.md</c> elsewhere. Every path the plan writes, moves or rewrites is asked, and refused whole
+    /// where the caller is refused any of them (an agent's skill, ADR 0171).
     /// </summary>
     private ShellResult? RefusePlan(RestoreWork work, VaultPath scope)
     {
         var vault = scope.Segments[0];
-        if (writer.Caller.Level(vault) >= AccessLevel.Maintain) return null;
         var files = work.Attachments;
         IEnumerable<VaultPath> touched =
         [
@@ -285,6 +285,11 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             .. files.Changed.Keys, .. files.Back.Keys, .. files.Trash.Select(a => a.Path),
             .. files.Moved.Keys, .. files.Moved.Values.Select(m => m.Now.Path),
         ];
+        if (touched.Select(p => writer.Caller.Refuse("restore", p)).FirstOrDefault(r => r is not null) is { } refused)
+        {
+            return refused.Code == Refusals.Structural ? StructuralRefusal(vault) : refused;
+        }
+        if (writer.Caller.Level(vault) >= AccessLevel.Maintain) return null;
         return touched.Any(StructuralFiles.IsStructural) ? StructuralRefusal(vault) : null;
     }
 

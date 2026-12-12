@@ -1,0 +1,276 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
+using Kumbu.Core.Notes;
+using Kumbu.Server.Vaults;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Driver;
+
+namespace Kumbu.Server.Proposals;
+
+/// <summary>The states of a proposal (ADR 0171): open until a person approves or rejects it, the agent withdraws it, or it expires.</summary>
+public static class ProposalStates
+{
+    public const string Open = "open";
+    public const string Approved = "approved";
+    public const string Rejected = "rejected";
+    public const string Withdrawn = "withdrawn";
+    public const string Expired = "expired";
+}
+
+/// <summary>
+/// An agent's proposal (collection <c>proposals</c>, ADR 0171). In the clear only what MongoDB and the lists need: whose it
+/// is (the user and the credential), the vault's id, its state, how many notes, the times. Its content (the agent's name,
+/// its writer in the vault, and the notes with their paths) is sealed under the vault key while it is open, and deleted
+/// once it isn't. Gone at <see cref="DeleteAt"/> (a TTL index).
+/// </summary>
+[BsonIgnoreExtraElements]
+public sealed class ProposalDocument
+{
+    [BsonId]
+    public ObjectId Id { get; set; }
+
+    [BsonElement("user")]
+    public string User { get; set; } = "";
+
+    /// <summary><c>key:{id}</c> or <c>connection:{id}</c>: the agent's own proposals are those of its credential.</summary>
+    [BsonElement("credential")]
+    public string Credential { get; set; } = "";
+
+    [BsonElement("vault")]
+    public string Vault { get; set; } = "";
+
+    [BsonElement("state")]
+    public string State { get; set; } = ProposalStates.Open;
+
+    [BsonElement("notes")]
+    public int Notes { get; set; }
+
+    [BsonElement("createdAt")]
+    public DateTime CreatedAt { get; set; }
+
+    [BsonElement("updatedAt")]
+    public DateTime UpdatedAt { get; set; }
+
+    [BsonElement("expiresAt")]
+    public DateTime ExpiresAt { get; set; }
+
+    [BsonElement("deleteAt")]
+    public DateTime DeleteAt { get; set; }
+
+    /// <summary>Raised on every write, for compare-and-swap.</summary>
+    [BsonElement("rev")]
+    public long Revision { get; set; }
+
+    [BsonElement("blob"), BsonIgnoreIfNull]
+    public byte[]? Blob { get; set; }
+}
+
+/// <summary>One note of a proposal as it is sealed: its path as the vault stores it (never a member's alias).</summary>
+public sealed record SealedProposalNote(string Path, string? BaseVersion, string? BaseContent, string Content, string? Message);
+
+/// <summary>
+/// What a proposal seals: the agent's name, as its person knows it; the writer label and reference its writes carry in
+/// the vault (as the agent's caller had them), which an approval writes under; and its notes.
+/// </summary>
+public sealed record ProposalContent(string Agent, string WriterLabel, bool RefOwner, string RefKind, string? RefId, string? RefWriter, IReadOnlyList<SealedProposalNote> Notes)
+{
+    public WriterRef Reference => RefOwner ? WriterRef.ForOwner(RefKind, RefId) : WriterRef.ForMember(RefWriter!, RefKind);
+}
+
+/// <summary>A proposal changed by someone else between reading and writing it: the call is tried again.</summary>
+public sealed class ProposalConflictException() : Exception("The proposal changed meanwhile.");
+
+/// <summary>The agents' proposals (ADR 0171): kept sealed, listed only for their person and their agent, deleted when decided or expired.</summary>
+public sealed class Proposals(IMongoDatabase db, TimeProvider time)
+{
+    public const string CollectionName = "proposals";
+
+    /// <summary>The HKDF purpose of the key a proposal is sealed under, derived from the vault key.</summary>
+    public const string Purpose = "kumbu/v1/proposals";
+
+    /// <summary>A proposal is deleted this long after it was made, unless decided before.</summary>
+    public static readonly TimeSpan Lifetime = TimeSpan.FromDays(7);
+
+    /// <summary>How long a decided proposal's state stays, without its content, for the agent to see.</summary>
+    public static readonly TimeSpan DecidedKept = TimeSpan.FromDays(7);
+
+    /// <summary>The most notes one proposal holds: a person reviews each, and a sealed document stays well below MongoDB's 16 MB.</summary>
+    public const int MaxNotes = 50;
+
+    /// <summary>The most open proposals one credential has at once: an agent that runs away fills nobody's database.</summary>
+    public const int MaxOpen = 20;
+
+    /// <summary>An open proposal TTL-deleted this long after it expired, should nothing have read it meanwhile.</summary>
+    private static readonly TimeSpan Backstop = TimeSpan.FromDays(1);
+
+    private bool _ready;
+
+    internal IMongoCollection<ProposalDocument> Docs => db.GetCollection<ProposalDocument>(CollectionName);
+
+    private DateTime Now => time.GetUtcNow().UtcDateTime;
+
+    private static string Aad(ProposalDocument doc) => $"proposal:{doc.Vault}:{doc.Id}";
+
+    internal async Task EnsureReadyAsync(CancellationToken ct)
+    {
+        if (_ready) return;
+        var keys = Builders<ProposalDocument>.IndexKeys;
+        await Docs.Indexes.CreateManyAsync(
+            [
+                new CreateIndexModel<ProposalDocument>(keys.Ascending(d => d.User).Ascending(d => d.State)),
+                new CreateIndexModel<ProposalDocument>(keys.Ascending(d => d.Credential).Ascending(d => d.Vault).Ascending(d => d.State)),
+                new CreateIndexModel<ProposalDocument>(keys.Ascending(d => d.DeleteAt), new CreateIndexOptions { ExpireAfter = TimeSpan.Zero }),
+            ],
+            ct);
+        _ready = true;
+    }
+
+    public static ProposalContent Open(UnlockedVault vault, ProposalDocument doc) =>
+        JsonSerializer.Deserialize<ProposalContent>(vault.OpenProposal(doc.Blob ?? throw new InvalidOperationException("A decided proposal has no content"), Aad(doc)))!;
+
+    /// <summary>Open proposals past their time become expired: their content goes now.</summary>
+    private async Task ExpireDueAsync(FilterDefinition<ProposalDocument> scope, CancellationToken ct)
+    {
+        var f = Builders<ProposalDocument>.Filter;
+        var now = Now;
+        await Docs.UpdateManyAsync(
+            scope & f.Eq(d => d.State, ProposalStates.Open) & f.Lte(d => d.ExpiresAt, now),
+            Builders<ProposalDocument>.Update.Set(d => d.State, ProposalStates.Expired).Unset(d => d.Blob).Set(d => d.DeleteAt, now + DecidedKept).Inc(d => d.Revision, 1),
+            cancellationToken: ct);
+    }
+
+    /// <summary>The open proposal a write of this credential into this vault joins now: one added to within the agent
+    /// changeset's idle time (<see cref="Changeset.Idle"/>); null if a new one starts.</summary>
+    internal async Task<ProposalDocument?> JoinableAsync(string credential, string vaultId, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        await ExpireDueAsync(f.Eq(d => d.Credential, credential), ct);
+        return await Docs.Find(
+                f.Eq(d => d.Credential, credential) & f.Eq(d => d.Vault, vaultId) & f.Eq(d => d.State, ProposalStates.Open)
+                & f.Gte(d => d.UpdatedAt, Now - Changeset.Idle))
+            .SortByDescending(d => d.UpdatedAt).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>How many open proposals <paramref name="credential"/> has.</summary>
+    internal async Task<long> OpenCountAsync(string credential, CancellationToken ct) =>
+        await Docs.CountDocumentsAsync(d => d.Credential == credential && d.State == ProposalStates.Open, cancellationToken: ct);
+
+    /// <summary>Stores <paramref name="content"/> as a new proposal (<paramref name="current"/> null), or in place of the
+    /// content of <paramref name="current"/> if it is still as read. Returns the stored document.</summary>
+    internal async Task<ProposalDocument> SaveAsync(
+        ProposalDocument? current, string user, string credential, UnlockedVault vault, ProposalContent content, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var now = Now;
+        var doc = current ?? new ProposalDocument
+        {
+            Id = ObjectId.GenerateNewId(),
+            User = user,
+            Credential = credential,
+            Vault = vault.Id,
+            CreatedAt = now,
+            ExpiresAt = now + Lifetime,
+            DeleteAt = now + Lifetime + Backstop,
+        };
+        var blob = vault.SealProposal(JsonSerializer.SerializeToUtf8Bytes(content), Aad(doc));
+        if (current is null)
+        {
+            doc.UpdatedAt = now;
+            doc.Notes = content.Notes.Count;
+            doc.Blob = blob;
+            await Docs.InsertOneAsync(doc, cancellationToken: ct);
+            return doc;
+        }
+
+        var f = Builders<ProposalDocument>.Filter;
+        var result = await Docs.UpdateOneAsync(
+            f.Eq(d => d.Id, doc.Id) & f.Eq(d => d.Revision, doc.Revision) & f.Eq(d => d.State, ProposalStates.Open),
+            Builders<ProposalDocument>.Update.Set(d => d.Blob, blob).Set(d => d.Notes, content.Notes.Count).Set(d => d.UpdatedAt, now).Inc(d => d.Revision, 1),
+            cancellationToken: ct);
+        if (result.MatchedCount != 1) throw new ProposalConflictException();
+        doc.Blob = blob;
+        doc.Notes = content.Notes.Count;
+        doc.UpdatedAt = now;
+        doc.Revision++;
+        return doc;
+    }
+
+    /// <summary>The open proposals of <paramref name="user"/>, newest first.</summary>
+    internal async Task<IReadOnlyList<ProposalDocument>> OpenOfUserAsync(string user, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        await ExpireDueAsync(f.Eq(d => d.User, user), ct);
+        return await Docs.Find(f.Eq(d => d.User, user) & f.Eq(d => d.State, ProposalStates.Open)).SortByDescending(d => d.UpdatedAt).ToListAsync(ct);
+    }
+
+    /// <summary>One open proposal of <paramref name="user"/>; null for one of someone else, as for one that doesn't exist.</summary>
+    internal async Task<ProposalDocument?> OpenOfUserAsync(string user, string id, CancellationToken ct)
+    {
+        if (!ObjectId.TryParse(id, out var oid)) return null;
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        await ExpireDueAsync(f.Eq(d => d.Id, oid), ct);
+        return await Docs.Find(f.Eq(d => d.Id, oid) & f.Eq(d => d.User, user) & f.Eq(d => d.State, ProposalStates.Open)).FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>The proposals of <paramref name="credential"/>: open ones first, then the decided ones still kept, newest first.</summary>
+    internal async Task<IReadOnlyList<ProposalDocument>> OfCredentialAsync(string credential, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        await ExpireDueAsync(f.Eq(d => d.Credential, credential), ct);
+        var open = await Docs.Find(f.Eq(d => d.Credential, credential) & f.Eq(d => d.State, ProposalStates.Open)).SortByDescending(d => d.UpdatedAt).ToListAsync(ct);
+        var decided = await Docs.Find(f.Eq(d => d.Credential, credential) & f.Ne(d => d.State, ProposalStates.Open)).SortByDescending(d => d.UpdatedAt).Limit(200).ToListAsync(ct);
+        return [.. open, .. decided];
+    }
+
+    /// <summary>Moves an open proposal to <paramref name="state"/> and deletes its content; false if it wasn't open (or
+    /// not as read, given <paramref name="revision"/>). Only the given user's, or the given credential's.</summary>
+    internal async Task<bool> DecideAsync(ObjectId id, string state, CancellationToken ct, string? user = null, string? credential = null, long? revision = null)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        var filter = f.Eq(d => d.Id, id) & f.Eq(d => d.State, ProposalStates.Open);
+        if (user is not null) filter &= f.Eq(d => d.User, user);
+        if (credential is not null) filter &= f.Eq(d => d.Credential, credential);
+        if (user is null && credential is null) throw new ArgumentException("A decision is the person's or the agent's");
+        if (revision is { } rev) filter &= f.Eq(d => d.Revision, rev);
+        var now = Now;
+        var result = await Docs.UpdateOneAsync(
+            filter,
+            Builders<ProposalDocument>.Update.Set(d => d.State, state).Unset(d => d.Blob).Set(d => d.DeleteAt, now + DecidedKept).Set(d => d.UpdatedAt, now).Inc(d => d.Revision, 1),
+            cancellationToken: ct);
+        return result.MatchedCount == 1;
+    }
+
+    /// <summary>Opens a proposal an approval took again, with the notes it didn't reach: a write in between stopped it.
+    /// False if it was already gone (expired meanwhile).</summary>
+    internal async Task<bool> ReopenAsync(ProposalDocument doc, UnlockedVault vault, ProposalContent rest, CancellationToken ct)
+    {
+        var f = Builders<ProposalDocument>.Filter;
+        var result = await Docs.UpdateOneAsync(
+            f.Eq(d => d.Id, doc.Id) & f.Eq(d => d.State, ProposalStates.Approved),
+            Builders<ProposalDocument>.Update.Set(d => d.State, ProposalStates.Open)
+                .Set(d => d.Blob, vault.SealProposal(JsonSerializer.SerializeToUtf8Bytes(rest), Aad(doc)))
+                .Set(d => d.Notes, rest.Notes.Count).Set(d => d.DeleteAt, doc.ExpiresAt + Backstop).Inc(d => d.Revision, 1),
+            cancellationToken: ct);
+        return result.MatchedCount == 1;
+    }
+
+    /// <summary>For a re-keying's finish, in its transaction: every proposal of the vault goes. Its content is sealed under
+    /// the old key, and the agents' slots on the vault are revoked by the re-key anyway (ADR 0171).</summary>
+    internal static Task DropForVaultAsync(IMongoDatabase db, IClientSessionHandle s, string vaultId, CancellationToken ct) =>
+        db.GetCollection<ProposalDocument>(CollectionName).DeleteManyAsync(s, Builders<ProposalDocument>.Filter.Eq(d => d.Vault, vaultId), cancellationToken: ct);
+
+    /// <summary>For a vault's deletion, in its transaction: its proposals go with it.</summary>
+    internal static Task DeleteOfVaultsInAsync(IMongoDatabase db, IClientSessionHandle s, IReadOnlyCollection<string> vaultIds, CancellationToken ct) =>
+        db.GetCollection<ProposalDocument>(CollectionName).DeleteManyAsync(s, Builders<ProposalDocument>.Filter.In(d => d.Vault, vaultIds), cancellationToken: ct);
+
+    /// <summary>For an account's deletion, in its transaction: every proposal waiting for the person, or kept after her
+    /// decision, goes; nothing is left that names her (ADR 0171).</summary>
+    internal static Task DeleteOfUserInAsync(IMongoDatabase db, IClientSessionHandle s, string userId, CancellationToken ct) =>
+        db.GetCollection<ProposalDocument>(CollectionName).DeleteManyAsync(s, Builders<ProposalDocument>.Filter.Eq(d => d.User, userId), cancellationToken: ct);
+}

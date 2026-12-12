@@ -31,6 +31,7 @@ public sealed class UnlockedVault
     private readonly IReadOnlyDictionary<string, byte[]> _membershipKeys;
     private readonly byte[] _fetchLogKey;
     private readonly byte[] _activityKey;
+    private readonly byte[] _proposalKey;
     private long _lastUsed;
 
     /// <summary>Taken by a graph's build; internal for the tests.</summary>
@@ -71,6 +72,7 @@ public sealed class UnlockedVault
         _membershipKeys = membershipKeys;
         _fetchLogKey = VaultCrypto.Derive(vaultKey, Curl.FetchLog.Purpose, salt);
         _activityKey = VaultCrypto.Derive(vaultKey, WriteActivity.Purpose, salt);
+        _proposalKey = VaultCrypto.Derive(vaultKey, Proposals.Proposals.Purpose, salt);
         Horizon = now;
         Touch(now);
     }
@@ -356,6 +358,11 @@ public sealed class UnlockedVault
     internal byte[] SealActivity(byte[] plain, string aad) => VaultCrypto.Seal(_activityKey, plain, aad);
 
     internal byte[] OpenActivity(byte[] sealedBlob, string aad) => VaultCrypto.Open(_activityKey, sealedBlob, aad);
+
+    /// <summary>Seals an agent's proposal under the vault key (ADR 0171), bound by <paramref name="aad"/> to its id and vault.</summary>
+    internal byte[] SealProposal(byte[] plain, string aad) => VaultCrypto.Seal(_proposalKey, plain, aad);
+
+    internal byte[] OpenProposal(byte[] sealedBlob, string aad) => VaultCrypto.Open(_proposalKey, sealedBlob, aad);
 
     /// <summary>The revision is part of the context, so a blob only opens next to the revision it was written with.</summary>
     public byte[] SealNote(ObjectId docId, StoredNote note) => Seal($"note:{Id}:{docId}:{note.Revision}", Payload.From(note));

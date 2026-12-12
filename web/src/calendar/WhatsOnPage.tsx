@@ -27,6 +27,7 @@ import { useDays } from "./preferences";
 import TaskCheckbox from "./TaskCheckbox";
 import WhatsOnTasks from "../tasks/WhatsOnTasks";
 import WatchedSection from "../watch/WatchedSection";
+import ProposalsWaiting from "../proposals/ProposalsWaiting";
 
 /**
  * `/me/whats-on`, a tab of the Me window: what is on over every vault the session shows (spec §7.6), as an agenda
@@ -122,6 +123,7 @@ function WhatsOn({ view }: { view: WhatsOnView }) {
   // character a line (#495).
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-4">
+      <ProposalsWaiting />
       {(problem ?? closing.problem) && <FormError>{problem ?? closing.problem}</FormError>}
       <ListView
         title={t("calendar.whatsOn.title")}

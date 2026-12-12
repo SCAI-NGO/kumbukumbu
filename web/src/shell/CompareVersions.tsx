@@ -102,8 +102,8 @@ function CompareNoteVersions({ path, version, before, trashed, beforeLost, initi
       {error && <FormError>{errorText(error)}</FormError>}
       {unchanged && <p className="text-sm text-text-body">{t("shell.compare.textSame")}</p>}
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Column label={labels[0]} message={leftMissing} lines={leftOnly ?? diff?.filter((l) => l.kind !== "added")} />
-        <Column label={labels[1]} message={rightMissing} lines={diff?.filter((l) => l.kind !== "removed")} />
+        <DiffColumn label={labels[0]} message={leftMissing} lines={leftOnly ?? diff?.filter((l) => l.kind !== "added")} />
+        <DiffColumn label={labels[1]} message={rightMissing} lines={diff?.filter((l) => l.kind !== "removed")} />
       </div>
     </>
   );
@@ -115,7 +115,8 @@ const lineClass = {
   added: "bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] text-text before:content-['+_'] before:text-accent-text",
 };
 
-function Column({ label, message, lines }: { label: string; message: string | null; lines: DiffLine[] | undefined }) {
+/** One side of a line diff under its label, or why there is none to show. */
+export function DiffColumn({ label, message, lines }: { label: string; message: string | null; lines: DiffLine[] | undefined }) {
   const { t } = useTranslation();
   return (
     <section className="flex min-w-0 flex-col gap-1">

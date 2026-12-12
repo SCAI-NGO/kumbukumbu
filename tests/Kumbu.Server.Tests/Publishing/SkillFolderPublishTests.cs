@@ -88,9 +88,11 @@ public sealed class SkillFolderPublishTests(KumbuAppFactory app)
         var store = app.PublicApi.Services.GetRequiredService<PublicationStore>();
         Assert.NotNull(await store.OpenCopyAsync(code, Ct));
 
-        var key = await alice.KeyAsync("Claude", KeyRight.Write, mayPublish: true);
-        var moved = await alice.ShAsync("mv /Work/plan.md /Work/_skills/x/plan.md", key);
-        Assert.False(moved.IsError, moved.Text);
+        // Moved by the person: an agent's move into a skill is refused (ADR 0171, Rule 2).
+        using (var moved = await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Work/plan.md", to = "/Work/_skills/x/plan.md" }))
+        {
+            Assert.True(moved.IsSuccessStatusCode, await moved.Content.ReadAsStringAsync(Ct));
+        }
 
         Assert.Null(await store.OpenCopyAsync(code, Ct));
         var vault = (await app.PublicApi.Services.GetRequiredService<VaultCatalog>().OpenForUserAsync(alice.User.Id, alice.UserKey, Ct)).Single(v => v.Name == "Work").Vault;

@@ -272,6 +272,8 @@ public sealed class QuotaApiTests(KumbuAppFactory app) : IAsyncDisposable
         var access = (await user.Api.Services.GetRequiredService<VaultCatalog>().OpenForUserAsync(user.User.Id, user.UserKey, Ct)).Single(v => v.Name == vault);
         var (key, _) = await user.Api.Services.GetRequiredService<ApiKeys>().CreateAsync(
             user.User, user.UserKey, DateTime.UtcNow, "Claude " + vault, new Dictionary<string, KeyRight> { [access.Id] = right }, Ct);
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about something else.
+        await Sharing.Share.TrustAgentsAsync(user.Api.Services, user.User.Id, access.Id);
         return key;
     }
 

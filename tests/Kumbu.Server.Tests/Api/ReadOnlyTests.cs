@@ -239,6 +239,8 @@ public sealed class ReadOnlyTests(KumbuAppFactory app)
         var vaultId = await owner.VaultIdAsync();
         var memberKey = (await app.PublicApi.Services.GetRequiredService<ApiKeys>().CreateAsync(
             member.User, member.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct)).Key;
+        // Trusted, so the agent writes into the shared vault as before (ADR 0171): this test is about the marks.
+        await Sharing.Share.TrustAgentsAsync(app.PublicApi.Services, member.User.Id, vaultId);
 
         var marked = await MarkAsync(member, "/Team/plan.md", true);
         Assert.True(marked["readOnlyMine"]!.GetValue<bool>());

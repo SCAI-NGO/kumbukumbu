@@ -21,6 +21,8 @@ public sealed class Ls(INoteReader notes) : ICommand
           with you shows its owner and what you may do in it: garten/ (shared by "Alice", read).
           A vault, note or attachment marked read-only says so, (read-only) with -l for a file: leave
           it as it is, its mark is the person's.
+          A vault where your changes wait for your user's approval says so: garten/ (shared by
+          "Alice", write; changes wait for approval); see 'help untrusted'.
           A vault its owner marked Not for AI says so: diary/ (not for AI). Leave it alone unless
           the user asks for it.
           A note's path lists just that path. An attachment is listed with its kind, an image's
@@ -131,7 +133,11 @@ public sealed class Ls(INoteReader notes) : ICommand
         if (rights.Key is { } key) yield return $"key: {LevelText(key)}";
         if (rights.Inactive == Refusals.OwnerInactive) yield return "owner deactivated";
         if (rights.Inactive == Refusals.Closing) yield return "closing";
+        if (rights.NeedsApproval) yield return ApprovalWords;
     }
+
+    /// <summary>A vault an agent's changes wait in for its person's approval (ADR 0171).</summary>
+    private const string ApprovalWords = "changes wait for approval";
 
     private static DateTime? Newest(DateTime? a, DateTime? b) => a is { } x && (b is not { } y || x > y) ? a : b;
 
@@ -182,6 +188,7 @@ public sealed class Ls(INoteReader notes) : ICommand
                 var marks = new List<string>();
                 if (info is { Owner: { } owner }) marks.Add($"shared by {owner}, {LevelText(info.Level)}");
                 if (info is { ReadOnly: true }) marks.Add("read-only");
+                if (info is { NeedsApproval: true }) marks.Add(ApprovalWords);
                 if (info is { NotForAi: true }) marks.Add("not for AI");
                 lines.Add(marks.Count == 0 ? vault + "/" : $"{vault}/ ({string.Join("; ", marks)})");
             }
