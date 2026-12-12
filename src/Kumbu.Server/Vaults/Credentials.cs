@@ -148,7 +148,8 @@ public sealed class ApiKeyCredential(string keyId, string apiKey, bool device = 
     {
         if (_opened is not null) return _opened;
         var opened = (await catalog.OpenForApiKeyAsync(keyId, apiKey, ct)).Select(a => a.Protected(person: device));
-        return _opened = device ? [.. opened.Select(a => a with { MayPublish = false })] : [.. opened];
+        // An agent's key writes into shared vaults and skills only through a person's approval (ADR 0171); a device is a person's.
+        return _opened = device ? [.. opened.Select(a => a with { MayPublish = false })] : await catalog.GuardForAgentAsync([.. opened], ct);
     }
 
     // As for a session: the other vaults belong to someone else or weren't given to this key.
@@ -174,8 +175,9 @@ public sealed class ConnectionCredential(string connectionId, string tokenId, st
 
     internal string Secret => token;
 
+    // An agent's connection writes into shared vaults and skills only through a person's approval (ADR 0171).
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct) =>
-        _opened ??= [.. (await catalog.OpenForConnectionAsync(connectionId, tokenId, token, ct)).Select(a => a.Protected(person: false))];
+        _opened ??= await catalog.GuardForAgentAsync([.. (await catalog.OpenForConnectionAsync(connectionId, tokenId, token, ct)).Select(a => a.Protected(person: false))], ct);
 
     public Task<int> CountLockedAsync(VaultCatalog catalog, CancellationToken ct) => Task.FromResult(0);
 

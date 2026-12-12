@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.RegularExpressions;
+using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
+using Kumbu.Core.Sh;
+using Kumbu.Server.Api;
+using Kumbu.Server.Auth;
+using Kumbu.Server.Vaults;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Kumbu.Server.Proposals;
+
+/// <summary>A proposal in the list: the agent, the vault (as the person sees it), the notes it touches, its times.</summary>
+public sealed record ProposalSummaryView(string Id, string Agent, string Vault, IReadOnlyList<string> Paths, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+
+public sealed record ProposalsView(IReadOnlyList<ProposalSummaryView> Proposals);
+
+public sealed record ProposalCountView(int Count);
+
+/// <summary>
+/// One note of a proposal for review: its path; <c>before</c>, the note as it is now (null for a new note); <c>after</c>,
+/// what the agent wants; <c>version</c>, the current note's, which the approval sends back; <c>stale</c>, the note changed
+/// since the agent read it; <c>blocked</c>, why it can't be applied (removed, or created meanwhile), or null; <c>links</c>,
+/// every link out of Kumbu² in the agent's text that the note doesn't have now.
+/// </summary>
+public sealed record ProposalNoteView(string Path, bool New, string? Before, string After, string? Version, bool Stale, string? Blocked, IReadOnlyList<string> Links, string? Message);
+
+public sealed record ProposalView(string Id, string Agent, string Vault, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, IReadOnlyList<ProposalNoteView> Notes);
+
+/// <summary>The version of each note the person saw (null: none, a new note); an approval applies only what was seen.</summary>
+public sealed record SeenNote(string Path, string? Version);
+
+public sealed record ApproveRequest(IReadOnlyList<SeenNote> Seen);
+
+public sealed record AgentTrustView(bool Shared, bool Owner, bool Trustable, bool Trusted, bool FellBack, int Others);
+
+public sealed record AgentTrustRequest(bool Trusted);
+
+public sealed record AgentTrustableRequest(bool Trustable);
+
+/// <summary>
+/// A person's side of agent proposals and trusted shares (ADR 0171): only her web session, never a key, a connection,
+/// a device or a WebDAV share (must-have 1: no credential an agent holds may approve). A proposal of someone else
+/// answers as one that doesn't exist.
+/// </summary>
+public static partial class ProposalApi
+{
+    public static void MapProposalApi(this IEndpointRouteBuilder app)
+    {
+        var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).WithMetadata(SessionOnlyMetadata.Instance);
+        api.MapGet("/proposals", ListAsync).Errors(401, 403);
+        api.MapGet("/proposals/count", CountAsync).WithMetadata(BackgroundMetadata.Instance).Errors(401, 403);
+        api.MapGet("/proposals/{id}", ReadAsync).Errors(401, 403, 404);
+        api.MapPost("/proposals/{id}/approve", ApproveAsync).Errors(400, 401, 403, 404, 409);
+        api.MapPost("/proposals/{id}/reject", RejectAsync).Errors(401, 403, 404);
+        api.MapGet("/vaults/{vault}/agent-trust", TrustAsync).Errors(401, 403, 404);
+        api.MapPut("/vaults/{vault}/agent-trust", SetTrustAsync).Errors(400, 401, 403, 404);
+        api.MapPut("/vaults/{vault}/agent-trust/trustable", SetTrustableAsync).Errors(400, 401, 403, 404);
+    }
+
+    private const string NoSuchProposal = "There is no such proposal waiting.";
+
+    /// <summary>The session's own open proposals, each with the session's access to its vault; those of a vault it
+    /// doesn't open now (a hidden discreet vault, one she left) are left out.</summary>
+    private static async Task<List<(ProposalDocument Doc, VaultAccess Access)>> OpenAsync(RequestCaller caller, Proposals proposals, CancellationToken ct)
+    {
+        var opened = await caller.OpenVaultsAsync(ct);
+        var docs = await proposals.OpenOfUserAsync(caller.User!.Id, ct);
+        return [.. docs.Select(d => (d, opened.FirstOrDefault(a => a.Id == d.Vault))).Where(x => x.Item2 is not null).Select(x => (x.d, x.Item2!))];
+    }
+
+    private static async Task<Ok<ProposalsView>> ListAsync(RequestCaller caller, Proposals proposals, CancellationToken ct)
+    {
+        var views = new List<ProposalSummaryView>();
+        foreach (var (doc, access) in await OpenAsync(caller, proposals, ct))
+        {
+            var content = Proposals.Open(access.Vault, doc);
+            views.Add(new ProposalSummaryView(
+                doc.Id.ToString(), content.Agent, access.Name, [.. content.Notes.Select(n => access.ToCaller(AgentProposals.ParsePath(n.Path)).Value)],
+                Utc(doc.CreatedAt), Utc(doc.ExpiresAt)));
+        }
+
+        return TypedResults.Ok(new ProposalsView(views));
+    }
+
+    private static async Task<Ok<ProposalCountView>> CountAsync(RequestCaller caller, Proposals proposals, CancellationToken ct) =>
+        TypedResults.Ok(new ProposalCountView((await OpenAsync(caller, proposals, ct)).Count));
+
+    private static async Task<(ProposalDocument Doc, VaultAccess Access, ProposalContent Content)> FindAsync(
+        string id, RequestCaller caller, Proposals proposals, CancellationToken ct)
+    {
+        var doc = await proposals.OpenOfUserAsync(caller.User!.Id, id, ct) ?? throw ApiErrors.NotFound(NoSuchProposal);
+        var access = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Id == doc.Vault) ?? throw ApiErrors.NotFound(NoSuchProposal);
+        return (doc, access, Proposals.Open(access.Vault, doc));
+    }
+
+    private static async Task<IReadOnlyList<ProposalNoteView>> NotesAsync(VaultAccess access, ProposalContent content, EncryptedNoteStore store, CancellationToken ct)
+    {
+        var views = new List<ProposalNoteView>();
+        foreach (var note in content.Notes)
+        {
+            var path = access.ToCaller(AgentProposals.ParsePath(note.Path));
+            var current = await store.GetAsync(path, ct);
+            var blocked = note.BaseVersion is not null && current is null ? "removed"
+                : note.BaseVersion is null && current is not null ? "created"
+                : null;
+            var stale = current is not null && note.BaseVersion is not null && current.Version != note.BaseVersion;
+            views.Add(new ProposalNoteView(
+                path.Value, note.BaseVersion is null, current?.Content, note.Content, current?.Version, stale, blocked,
+                LinksOut(note.Content, current?.Content ?? ""), note.Message));
+        }
+
+        return views;
+    }
+
+    private static async Task<Ok<ProposalView>> ReadAsync(string id, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, CancellationToken ct)
+    {
+        var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
+        return TypedResults.Ok(new ProposalView(doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), await NotesAsync(access, content, store, ct)));
+    }
+
+    /// <summary>
+    /// Applies the proposal's notes, in order, each as the agent's ordinary write (its writer label and reference in the
+    /// vault), and only as the person saw them: a note that changed since answers 409, and nothing is applied. The person
+    /// needs write access herself; the agent's never exceeded hers.
+    /// </summary>
+    private static async Task<NoContent> ApproveAsync(
+        string id, ApproveRequest body, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, TimeProvider time, CancellationToken ct)
+    {
+        var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
+        var notes = await NotesAsync(access, content, store, ct);
+        var seen = (body.Seen ?? []).Where(s => s is not null).ToDictionary(s => s.Path, s => s.Version, StringComparer.Ordinal);
+        foreach (var note in notes)
+        {
+            if (note.Blocked is not null) throw new ApiException(StatusCodes.Status409Conflict, $"{note.Path} was {note.Blocked} since the agent wrote; this proposal can only be rejected.");
+            if (!seen.TryGetValue(note.Path, out var version) || version != note.Version)
+            {
+                throw new ApiException(StatusCodes.Status409Conflict, $"{note.Path} changed since you opened this proposal; look at it again.");
+            }
+        }
+
+        if (!caller.CanWrite(access.Name)) throw new ApiException(StatusCodes.Status403Forbidden, caller.ReadOnlySentence(access.Name) + ".", code: caller.ReadOnlyCode(access.Name) ?? Refusals.ReadOnly);
+
+        // Taken first, so that two approvals at once can't both apply; the notes not reached are put back below.
+        if (!await proposals.DecideAsync(doc.Id, ProposalStates.Approved, ct, user: caller.User!.Id, revision: doc.Revision)) throw ApiErrors.NotFound(NoSuchProposal);
+        var writer = new NoteWriter(store, time, new AppliedCaller(caller, content));
+        for (var i = 0; i < notes.Count; i++)
+        {
+            var note = content.Notes[i];
+            var result = await writer.WriteAsync(notes[i].Path, note.Content, notes[i].Version, ct, note.Message);
+            if (result.IsError)
+            {
+                // A write in between: what is left waits again, for another look.
+                var rest = content with { Notes = [.. content.Notes.Skip(i)] };
+                var reopened = await proposals.ReopenAsync(doc, access.Vault, rest, ct);
+                throw new ApiException(StatusCodes.Status409Conflict, i == 0 && reopened
+                    ? $"{notes[i].Path} changed just now; look at it again."
+                    : $"{i} of {notes.Count} notes were applied; {notes[i].Path} changed just now, and the rest waits for another look.");
+            }
+        }
+
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> RejectAsync(string id, RequestCaller caller, Proposals proposals, CancellationToken ct)
+    {
+        var doc = await proposals.OpenOfUserAsync(caller.User!.Id, id, ct) ?? throw ApiErrors.NotFound(NoSuchProposal);
+        if (!await proposals.DecideAsync(doc.Id, ProposalStates.Rejected, ct, user: caller.User!.Id)) throw ApiErrors.NotFound(NoSuchProposal);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<VaultAccess> VaultAsync(string vault, RequestCaller caller, CancellationToken ct) =>
+        (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Name == vault) ?? throw ApiErrors.NotFound($"You have no vault named {vault}.");
+
+    private static bool IsOwner(VaultAccess access) => access.IsOwner && access.Membership is null;
+
+    private static async Task<Ok<AgentTrustView>> TrustAsync(string vault, RequestCaller caller, VaultCatalog catalog, CancellationToken ct)
+    {
+        var access = await VaultAsync(vault, caller, ct);
+        var state = await catalog.AgentTrustStateAsync(access.Id, caller.User!.Id, ct);
+        return TypedResults.Ok(new AgentTrustView(state.Shared, IsOwner(access), state.Trustable, state.Trusted, state.FellBack, state.Others));
+    }
+
+    private static async Task<Ok<AgentTrustView>> SetTrustAsync(string vault, AgentTrustRequest body, RequestCaller caller, VaultCatalog catalog, CancellationToken ct)
+    {
+        var access = await VaultAsync(vault, caller, ct);
+        if (body.Trusted && (await catalog.AgentTrustStateAsync(access.Id, caller.User!.Id, ct)) is { Trustable: false })
+        {
+            throw new ApiException(StatusCodes.Status403Forbidden, $"The owner of {vault} has every agent write there approved; trust can't be given in it.");
+        }
+
+        await catalog.SetAgentTrustAsync(access.Id, caller.User!.Id, body.Trusted, ct);
+        return await TrustAsync(vault, caller, catalog, ct);
+    }
+
+    private static async Task<Ok<AgentTrustView>> SetTrustableAsync(string vault, AgentTrustableRequest body, RequestCaller caller, VaultCatalog catalog, CancellationToken ct)
+    {
+        var access = await VaultAsync(vault, caller, ct);
+        if (!IsOwner(access)) throw new ApiException(StatusCodes.Status403Forbidden, $"Only the owner of {vault} decides whether its members may trust it.");
+        await catalog.SetAgentTrustableAsync(access.Id, body.Trustable, ct);
+        return await TrustAsync(vault, caller, catalog, ct);
+    }
+
+    private static DateTimeOffset Utc(DateTime at) => new(DateTime.SpecifyKind(at, DateTimeKind.Utc));
+
+    /// <summary>Every link out of Kumbu² in <paramref name="after"/> that <paramref name="before"/> doesn't have: absolute
+    /// and protocol-relative URLs, also inside an image or an HTML attribute. Data can leave through an image URL without
+    /// any visible text (idea note, must-have 3), so each is listed for the person.</summary>
+    internal static IReadOnlyList<string> LinksOut(string after, string before)
+    {
+        var had = LinkPattern().Matches(before).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+        return [.. LinkPattern().Matches(after).Select(m => m.Value).Where(l => !had.Contains(l)).Distinct(StringComparer.Ordinal)];
+    }
+
+    [GeneratedRegex("""(?:[a-zA-Z][a-zA-Z0-9+.\-]*:)?//[^\s<>"'`()\[\]]+""")]
+    private static partial Regex LinkPattern();
+}
+
+/// <summary>
+/// The caller an approved proposal is applied as (ADR 0171): the person's session for every right (her level, the
+/// vault's marks), the agent for whose write it is (its writer label and reference in the vault), so the history shows
+/// the agent's write exactly as a trusted one.
+/// </summary>
+internal sealed class AppliedCaller(ICaller person, ProposalContent agent) : ICaller
+{
+    public string Writer => agent.Agent;
+
+    public WriterRef Reference => agent.Reference;
+
+    public string WriterIn(string vault) => agent.WriterLabel;
+
+    public WriterRef ReferenceIn(string vault) => agent.Reference;
+
+    public TimeSpan ChangesetIdle => Changeset.Idle;
+
+    public AccessLevel? Level(string vault) => person.Level(vault);
+
+    public bool CanWrite(string vault) => person.CanWrite(vault);
+
+    public string? ReadOnlyCode(string vault) => person.ReadOnlyCode(vault);
+
+    public string ReadOnlySentence(string vault) => person.ReadOnlySentence(vault);
+
+    public string StructuralLimit(string vault) => person.StructuralLimit(vault);
+
+    public ShellResult? Refuse(string command, VaultPath path) => person.Refuse(command, path);
+}

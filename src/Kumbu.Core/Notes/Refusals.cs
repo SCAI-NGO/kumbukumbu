@@ -17,6 +17,10 @@ public static class Refusals
     /// <summary>The owner is deleting the account; the vault only reads until it goes.</summary>
     public const string Closing = "closing";
 
+    /// <summary>An agent's change to a shared vault or a skill, which waits for a person's approval (ADR 0171): a note's
+    /// <c>write</c> or <c>edit</c> becomes a proposal, every other change is refused with this code.</summary>
+    public const string NeedsApproval = "needs-approval";
+
     /// <summary>The owner's account is deactivated.</summary>
     public const string OwnerInactive = "owner-inactive";
 

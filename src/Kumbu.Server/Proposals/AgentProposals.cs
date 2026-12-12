@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
+using Kumbu.Core.Proposals;
+using Kumbu.Core.Sections;
+using Kumbu.Core.Sh;
+using Kumbu.Server.Auth;
+using Kumbu.Server.OAuth;
+using Kumbu.Server.Vaults;
+using Microsoft.Extensions.Options;
+
+namespace Kumbu.Server.Proposals;
+
+/// <summary>
+/// An agent's <c>write</c> or <c>edit</c> of a note in a place that needs a person's approval (ADR 0171): run again
+/// against the agent's open proposal there instead of the vault, with every check of a normal write, and answered with
+/// what waits and where the person approves it.
+/// </summary>
+public sealed class AgentProposals(
+    RequestCaller caller, EncryptedNoteStore store, Proposals proposals, TimeProvider time, IHttpContextAccessor http, IOptions<KumbuOptions> options)
+{
+    /// <summary>The credential an agent's proposals belong to: its key or its connection.</summary>
+    internal static string? CredentialOf(RequestCaller caller) => caller.Credential switch
+    {
+        ApiKeyCredential { Device: false } key => $"key:{key.KeyId}",
+        ConnectionCredential connection => $"connection:{connection.ConnectionId}",
+        _ => null,
+    };
+
+    /// <summary>The link to a proposal in the web app; it authorises nothing (ADR 0171, must-have 1).</summary>
+    internal string Link(string id) =>
+        (http.HttpContext is { } context ? OAuthUrls.Origin(context, options.Value.PublicUrl) : options.Value.PublicUrl?.TrimEnd('/') ?? "") + $"/me/proposals/{id}";
+
+    /// <summary>
+    /// <paramref name="refused"/>, the answer of <paramref name="write"/> run as usual, if it isn't a refusal for want of
+    /// approval; else <paramref name="write"/> run against the proposal. Only a note's write becomes a proposal.
+    /// </summary>
+    public async Task<ShellResult> ProposeAsync(string tool, string pathText, ShellResult refused, Func<NoteWriter, Task<ShellResult>> write, CancellationToken ct)
+    {
+        if (refused.Code != Refusals.NeedsApproval || !caller.IsAgent || CredentialOf(caller) is not { } credential) return refused;
+        if (!VaultPath.TryParse(SectionAddress.Split(pathText).Path, out var path) || path.Vault is not { } vaultName) return refused;
+        if (!path.IsNote)
+        {
+            return refused with { Output = refused.Output + $". A file's change can't be proposed yet, only a note's ({tool} of a .md note)" };
+        }
+
+        if ((caller.Credential as IRightsCredential)?.Access(vaultName) is not { } access) return refused;
+        var person = VaultCatalog.PersonOf(access) ?? caller.User?.Id;
+        if (person is null) return refused;
+
+        // Two writes of one agent at once: the later one finds the proposal changed and runs again on it.
+        for (var attempt = 0; ; attempt++)
+        {
+            var doc = await proposals.JoinableAsync(credential, access.Id, ct);
+            var content = doc is null ? null : Proposals.Open(access.Vault, doc);
+            var overlay = new ProposalStore(store, content?.Notes.Select(n => Note(access, n)) ?? []);
+            var result = await write(new NoteWriter(overlay, time, new ProposingCaller(caller)));
+            if (result.IsError || !overlay.Changed) return result;
+
+            var reference = caller.ReferenceIn(vaultName);
+            var next = new ProposalContent(
+                caller.Writer, caller.WriterIn(vaultName), reference.Owner, reference.Kind, reference.Id, reference.Writer,
+                [.. overlay.Notes.Select(n => new SealedProposalNote(access.ToVault(n.Path).Value, n.BaseVersion, n.BaseContent, n.Content, n.Message))]);
+            try
+            {
+                var saved = await proposals.SaveAsync(doc, person, credential, access.Vault, next, ct);
+                return Answer(result, saved, vaultName, path);
+            }
+            catch (ProposalConflictException) when (attempt < 2)
+            {
+            }
+        }
+    }
+
+    private static ProposedNote Note(VaultAccess access, SealedProposalNote note) =>
+        new(access.ToCaller(ParsePath(note.Path)), note.BaseVersion, note.BaseContent, note.Content, note.Message);
+
+    /// <summary>A path a proposal sealed; it was a valid path when sealed, so one that doesn't parse is damage.</summary>
+    internal static VaultPath ParsePath(string sealedPath) =>
+        VaultPath.TryParse(sealedPath, out var path) ? path : throw new InvalidOperationException("A proposal's sealed path doesn't parse");
+
+    private ShellResult Answer(ShellResult written, ProposalDocument doc, string vault, VaultPath path)
+    {
+        var version = written.Version?.Token;
+        var notes = doc.Notes == 1 ? "1 note" : $"{doc.Notes} notes";
+        var lines = new List<string>
+        {
+            $"proposed: {written.Output}",
+            $"Nothing is written yet: {vault} is shared or holds skills, so this change waits for your user's approval in Kumbu² (proposal {doc.Id}, {notes}).",
+            $"Tell your user; they approve or reject it here: {Link(doc.Id.ToString())}",
+        };
+        if (version is not null)
+        {
+            lines.Add($"Your next write or edit of {path.Value} continues from version {version}; cat still shows the note as it is now.");
+        }
+
+        lines.Add("sh untrusted ls shows where your proposals stand.");
+        return ShellResult.Ok(string.Join('\n', lines));
+    }
+}

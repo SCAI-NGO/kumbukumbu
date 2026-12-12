@@ -190,6 +190,7 @@ builder.Services.AddSingleton<Pairings>();
 builder.Services.AddSingleton<UploadTickets>();
 builder.Services.AddSingleton<SyncHub>();
 builder.Services.AddSingleton<Notices>();
+builder.Services.AddSingleton<Kumbu.Server.Proposals.Proposals>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SyncHub>());
 
 // The REST API's JSON: a required field that is missing or null is a bad request, not a null in a handler. And a
@@ -234,6 +235,8 @@ builder.Services.AddScoped<TreeWriter>();
 builder.Services.AddScoped<Replacer>();
 builder.Services.AddScoped<TagRenamer>();
 builder.Services.AddScoped<DeepLinks>();
+builder.Services.AddScoped<Kumbu.Server.Proposals.AgentProposals>();
+builder.Services.AddScoped<Kumbu.Core.Proposals.IAgentProposals, Kumbu.Server.Proposals.ShellProposals>();
 builder.Services.AddScoped<BoardService>();
 builder.Services.AddScoped(sp => new ChangesetReverter(
     sp.GetRequiredService<INoteStore>(), sp.GetRequiredService<NoteWriter>(), sp.GetRequiredService<Plans>(), sp.GetRequiredService<IWriterLabels>()));
@@ -441,6 +444,7 @@ app.MapFetchSitesApi();
 app.MapFetchLogApi();
 app.MapFavouritesApi();
 app.MapWatchApi();
+Kumbu.Server.Proposals.ProposalApi.MapProposalApi(app);
 app.MapVaultIconsApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();

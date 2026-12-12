@@ -26,6 +26,7 @@ public static class Manual
           board <vault>                   the vault's board: instructions, then each column's cards
           calendar <vault>                the vault's notes with a time, this week (--month, --from/--to); calendar notifications: what's on; calendar set|move|close|reopen|unset <note> changes one (help calendar)
           handoff ls|done                 the notes the user handed to you with a task, and marking one done (help handoff)
+          untrusted ls|rm                 your changes to shared vaults and skills that wait for your user's approval (help untrusted)
           agent-task create|get|done      a task key such as FARA-SAKA for a note: create gives one (tell the user), get finds the note by it (help agent-task)
           query ls|inspect|execute|check  named queries over the notes' typed properties, Obsidian Bases in a note with parameters; query properties [path]: which properties notes have (help query)
           curl <source|url> [-o <path>]   fetch from the web into a file of the vault, the data never passing through you; curl ls, inspect, log (help curl)
@@ -98,6 +99,8 @@ public static class Manual
         history (an SVG's, a data file's, a skill file's) keeps none. Shown by history. A write that changes nothing makes no version and so keeps
         no message.
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.
+        In a vault others read, and in a skill, your change isn't applied but proposed: your user approves it in
+        Kumbu² (the answer says so, with the link; tell them). sh untrusted ls shows where your proposals stand.
         """;
 
     public const string EditDescription = """
@@ -124,6 +127,8 @@ public static class Manual
         message: optionally one line on why you changed it, kept with the version and shown by history. An edit
         that changes nothing makes no version and so keeps no message.
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.
+        In a vault others read, and in a skill, your change isn't applied but proposed: your user approves it in
+        Kumbu² (the answer says so, with the link; tell them). sh untrusted ls shows where your proposals stand.
         """;
 
     public const string BoardDescription = """
@@ -189,6 +194,8 @@ public static class Manual
         message: optionally one line on why, kept with each changed version and shown by history (given on the
         apply step). A note that does not change gets no version and so no message.
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.
+        In a vault others read, and in a skill, replace is refused: change each note with edit there, which your
+        user then approves in Kumbu².
         """;
 }
 

@@ -676,6 +676,8 @@ public sealed partial class VaultCatalog
         await Curl.FetchLog.ResealInAsync(db, s, id, start.OldKey, start.NewKey, started, ct);
         // The activity chart's counts are one small document: sealed again here, not in the passes.
         await WriteActivity.ResealInAsync(db, s, id, start.OldKey, start.NewKey, ct);
+        // Agents' proposals are sealed under the old key and their slots revoked: they go (ADR 0171).
+        await Proposals.Proposals.DropForVaultAsync(db, s, id, ct);
         // The members are told, and so are their keys and apps that lost the vault (collab design §8.3, §8.4); for the
         // owner it ends the offer of a re-encryption after a member left (§6.4). Only of a vault ever shared.
         if (members.Count > 0 || doc.RekeyEnded is { Count: > 0 }

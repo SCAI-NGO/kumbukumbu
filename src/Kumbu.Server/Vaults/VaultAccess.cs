@@ -72,8 +72,16 @@ public sealed record VaultAccess(UnlockedVault Vault, string Name, AccessLevel L
         Refusals.OwnerInactive => $"vault {vault} is read-only while its owner's account is deactivated",
         Refusals.Closing => $"vault {vault} is read-only: its owner deleted their account, and it is closing",
         Refusals.Protected => $"vault {vault} is read-only ({by ?? "by its owner"})",
+        Refusals.NeedsApproval => NeedsApprovalSentence(vault),
         _ => $"vault {vault} is read-only",
     };
+
+    /// <summary>Why an agent's change waits for a person (ADR 0171), and what it can do instead: a note's write and edit
+    /// become a proposal; anything else its person makes, or lets through by trusting the vault's members.</summary>
+    public static string NeedsApprovalSentence(string where) =>
+        $"{where} is shared or holds skills, so an agent's change there waits for a person's approval. A note's write or edit "
+        + "becomes a proposal your user approves in Kumbu²; other changes (moving, removing, files, board, calendar) your user makes "
+        + "in Kumbu², or, in a shared vault, lets you make by trusting its members on the vault's Agents tab";
 
     /// <summary>The caller's own vault marked as the skills vault (<see cref="VaultKinds.Skills"/>).</summary>
     public bool IsSkillsVault => IsOwner && Membership is null && Vault.Kind == VaultKinds.Skills;
