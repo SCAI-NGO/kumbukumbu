@@ -25,6 +25,17 @@ describe("ListView", () => {
     expect(screen.getByRole("searchbox", { name: "Search API keys" })).toBeInTheDocument();
   });
 
+  it("puts a row's badge and status pill under its text, and keeps its control at the row's end", () => {
+    const control = <button type="button">Role</button>;
+    render(
+      <ListView title="Apps" things="apps" items={[item("Claude", { meta: "Created 1 Oct 2026", badge: <span>claude.ai</span>, status: { label: "Reconnect needed", tone: "warn" }, control })]} empty="" />,
+    );
+    const text = screen.getByText("Created 1 Oct 2026").parentElement!;
+    expect(text).toContainElement(screen.getByText("claude.ai"));
+    expect(text).toContainElement(screen.getByText("Reconnect needed"));
+    expect(text).not.toContainElement(screen.getByRole("button", { name: "Role" }));
+  });
+
   it("shows a row's detail under its title, and gives the row the anchor a link lands on", () => {
     render(<ListView title="Keys" things="keys" items={[item("Laptop", { detail: "Work: Write", meta: "Created 1 Oct 2026", anchor: "key-k1" })]} empty="" />);
     const row = screen.getByRole("listitem", { name: "Laptop" });
