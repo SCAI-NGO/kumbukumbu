@@ -185,5 +185,10 @@ Records are public. A security decision says what we do and why, never which con
 | [0172](0172-table-formulas-call-pure-python-functions-from-the-vaults-own-library.md) | Table formulas call pure Python functions from the vault's own Library | Accepted |
 | [0173](0173-double-colon-is-kept-for-function-namespaces.md) | `::` is kept for function namespaces | Accepted |
 | [0174](0174-a-vaults-kind-shows-as-a-symbol-on-the-right-with-a-colour-beside-it.md) | A vault's kind shows as a symbol on the right, with a colour beside it | Accepted |
+| [0178](0178-ai-actions-call-the-provider-from-the-server-with-the-persons-own-key.md) | AI actions call the provider from the server, with the person's own key | Proposed |
+| [0179](0179-ai-action-levels-are-a-model-and-an-effort-remembered-per-action.md) | AI action levels are a model and an effort, remembered per action | Proposed |
+| [0180](0180-glossaries-and-fixed-translations-are-tables-in-the-vault.md) | Glossaries and fixed translations are tables in the vault | Proposed |
+| [0181](0181-custom-prompts-are-notes-in-prompts-without-parameters.md) | Custom prompts are notes in `Prompts/`, without parameters | Proposed |
+| [0182](0182-one-ai-entry-point-the-bee-menu.md) | One AI entry point: the bee menu | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
