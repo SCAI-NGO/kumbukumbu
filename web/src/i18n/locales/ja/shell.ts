@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}} をエクスポートしますか？",
   },
   treeDrawer: {
+    sections: {
+      views: "カレンダーとタスク",
+      files: "ファイル",
+      account: "自分と設定",
+    },
     trashAsks: "ゴミ箱に移動…",
     showFolder: "フォルダー {{name}} を表示",
     hideFolder: "フォルダー {{name}} を隠す",

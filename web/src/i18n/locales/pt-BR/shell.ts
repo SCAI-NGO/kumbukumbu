@@ -78,6 +78,11 @@ export default {
     exportTitle: "Exportar {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Calendário e tarefas",
+      files: "Arquivos",
+      account: "Eu e configurações",
+    },
     trashAsks: "Mover para a lixeira…",
     showFolder: "Mostrar a pasta {{name}}",
     hideFolder: "Ocultar a pasta {{name}}",

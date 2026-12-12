@@ -75,6 +75,11 @@ export default {
     exportTitle: "Export {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Calendar & tasks",
+      files: "Files",
+      account: "Me & settings",
+    },
     trashAsks: "Move to trash…",
     showFolder: "Show the folder {{name}}",
     hideFolder: "Hide the folder {{name}}",

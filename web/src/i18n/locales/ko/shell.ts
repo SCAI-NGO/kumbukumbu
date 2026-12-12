@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}}을(를) 내보낼까요?",
   },
   treeDrawer: {
+    sections: {
+      views: "캘린더와 할 일",
+      files: "파일",
+      account: "내 정보와 설정",
+    },
     trashAsks: "휴지통으로 이동…",
     showFolder: "{{name}} 폴더 펼치기",
     hideFolder: "{{name}} 폴더 접기",

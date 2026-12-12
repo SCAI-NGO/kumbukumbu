@@ -78,6 +78,11 @@ export default {
     exportTitle: "Експортувати {{vault}}?",
   },
   treeDrawer: {
+    sections: {
+      views: "Календар і завдання",
+      files: "Файли",
+      account: "Я і налаштування",
+    },
     trashAsks: "Перемістити в кошик…",
     showFolder: "Показати папку {{name}}",
     hideFolder: "Сховати папку {{name}}",

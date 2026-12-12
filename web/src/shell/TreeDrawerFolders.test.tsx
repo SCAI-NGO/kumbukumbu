@@ -54,6 +54,9 @@ const specialRow = (n: number) => within(drawer()).getByRole("button", { name: `
 const folderRow = (name: string) => within(drawer()).getByRole("button", { name: new RegExp(`^${name}\\d+\\s*items?$`) });
 const requests = (fetch: ReturnType<typeof fakeApi>, method: string) => fetch.mock.calls.map(([r]) => r as Request).filter((r) => r.method === method);
 
+/** One of the drawer's sections, which take turns: Files is the one open at first. */
+const openSection = (name: string) => userEvent.click(within(drawer()).getByRole("button", { name: new RegExp(`^${name}`) }));
+
 async function openDrawer() {
   renderApp("/notes/Work/inbox.md");
   await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
@@ -463,12 +466,14 @@ describe("the vault's views above the tree", () => {
   it("Calendar and Board come first, before the folders, each with its icon on the left", async () => {
     viewsApi();
     await openDrawer();
+    const files = within(drawer()).getByRole("button", { name: "Files" });
+    await openSection("Calendar & tasks");
     const [calendar, board] = entries();
     expect(calendar).toHaveTextContent("Calendar");
     expect(board).toHaveTextContent("Board");
     expect(calendar.querySelector("svg")).toHaveClass("lucide-calendar-days");
     expect(board.querySelector("svg")).toHaveClass("lucide-square-kanban");
-    expect(calendar.compareDocumentPosition(folderRow("A")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(calendar.compareDocumentPosition(files) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(calendar).toHaveAttribute("data-tree-row");
   });
 
@@ -480,15 +485,17 @@ describe("the vault's views above the tree", () => {
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("Drafts");
+    await openSection("Calendar & tasks");
     await userEvent.click(entry(name));
     await waitFor(() => expect(router.state.location.pathname).toBe(to));
     expect(useEditor.getState().overlay).toBe("none");
     // Still the shell: its top bar names the view under the vault.
     expect(screen.getByRole("button", { name: "Show the file tree" })).toHaveTextContent(`Work${name}`);
     await userEvent.click(screen.getByRole("button", { name: "Open file tree" }));
-    expect(await within(drawer()).findByRole("button", { name })).toHaveAttribute("aria-current", "page");
     // The note last open isn't marked while the view is shown.
-    expect(within(drawer()).queryByRole("button", { name: "inbox" })).not.toHaveAttribute("aria-current");
+    expect(await within(drawer()).findByRole("button", { name: "inbox" })).not.toHaveAttribute("aria-current");
+    await openSection("Calendar & tasks");
+    expect(entry(name)).toHaveAttribute("aria-current", "page");
   });
 
   it("a link to the calendar opens it in the shell, in its vault's tree, even with a note open before", async () => {
@@ -496,6 +503,7 @@ describe("the vault's views above the tree", () => {
     useEditor.setState({ recentPaths: ["/Work/inbox.md"], activeVault: null });
     const router = renderApp("/calendar/Work");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
+    await openSection("Calendar & tasks");
     expect(await within(drawer()).findByRole("button", { name: "Calendar" })).toHaveAttribute("aria-current", "page");
     expect(router.state.location.pathname).toBe("/calendar/Work");
     expect(useEditor.getState().activeVault).toBe("Work");
@@ -506,6 +514,7 @@ describe("the vault's views above the tree", () => {
     const router = renderApp("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await within(drawer()).findByText("Drafts");
+    await openSection("Calendar & tasks");
     expect(within(drawer()).queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
     await userEvent.click(entry("Create board"));
     await waitFor(() => expect(router.state.location.pathname).toBe("/board/Work"));
@@ -515,6 +524,7 @@ describe("the vault's views above the tree", () => {
   it("without a board, offers nothing to someone below maintain", async () => {
     viewsApi(false, "write");
     await openDrawer();
+    await openSection("Calendar & tasks");
     expect(entry("Calendar")).toBeInTheDocument();
     expect(entries().map((b) => b.textContent)).toEqual(["Calendar"]);
   });
@@ -659,6 +669,7 @@ describe("the vault's views above the tree", () => {
   it("offline, they stay, dimmed, with the reason as their title", async () => {
     viewsApi();
     await openDrawer();
+    await openSection("Calendar & tasks");
     act(() => useOfflineMode.setState({ offline: true }));
     for (const name of ["Calendar", "Board"]) {
       expect(entry(name)).toBeDisabled();
@@ -847,6 +858,7 @@ describe("leaving the vault from its menu", () => {
   it("offline, the account's links that need a connection stay, dimmed, with the reason as their title", async () => {
     api({ "GET /api/session": () => json(200, { user: { ...user, role: "admin" }, previousSignInAt: null, publishEnabled: true }) });
     await openDrawer();
+    await openSection("Me & settings");
     const account = within(drawer()).getByRole("navigation", { name: "Account" });
     await within(account).findByRole("link", { name: "Console" });
     act(() => useOfflineMode.setState({ offline: true }));
@@ -866,6 +878,9 @@ describe("leaving the vault from its menu", () => {
       "GET /api/admin/access-requests": () => json(200, { requests: [lea, { ...lea, id: "r2" }], full: false, dropped: 0 }),
     });
     await openDrawer();
+    // Counted on the section's header while it is closed, too.
+    await waitFor(() => expect(within(drawer()).getByRole("button", { name: /^Me & settings.*2 open access requests$/ })).toBeInTheDocument());
+    await openSection("Me & settings");
     const account = within(drawer()).getByRole("navigation", { name: "Account" });
     const settings = await within(account).findByRole("link", { name: /^Settings …\s*2 open access requests$/ });
     expect(settings).toHaveAttribute("href", "/settings/admin/access-requests");
