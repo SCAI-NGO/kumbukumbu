@@ -11,7 +11,8 @@ import { WriteActivity } from "../activity/ActivityPage";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useSetVaultIcon, useVaultIcon } from "../api/vaultIcons";
-import { isNotForAi, ownerLabel, useEmbeddingProviders, useVaults, type VaultView } from "../api/notes";
+import { isNotForAi, ownerLabel, useEmbeddingProviders, useVaults, vaultMark, type VaultView } from "../api/notes";
+import VaultKindMark from "./VaultKindMark";
 import { agentAccess } from "../api/paths";
 import { storageText } from "../api/storage";
 import { dangerButtonClass, dangerGhostButtonClass, FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -125,7 +126,10 @@ export default function VaultPage() {
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-4 gap-y-2">
           <IconButton vault={vault.name} />
           <div className="min-w-0 flex-1">
-            <h2 className="text-[1.375rem] font-bold break-words text-text">{vault.name}</h2>
+            <h2 className="flex items-center gap-2 text-[1.375rem] font-bold break-words text-text">
+              <span className="min-w-0">{vault.name}</span>
+              <VaultKindMark mark={vaultMark(vault)} size={18} />
+            </h2>
             <p className="text-[0.875rem] text-muted">{summaryOf(vault, bytesOf(vault))}</p>
           </div>
           <button type="button" onClick={() => openVault(vault.name)} className={actionClass}>

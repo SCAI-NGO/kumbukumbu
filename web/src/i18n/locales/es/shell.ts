@@ -191,6 +191,12 @@ export default {
     onDevice: "En este dispositivo",
     yours: "Tus bóvedas",
     sharedWithMe: "Compartidas conmigo",
+    sources: "Fuentes",
+    kind: {
+      sharedByMe: "Compartida por ti",
+      sharedWithMe: "Compartida contigo",
+      wikipedia: "De Wikipedia",
+    },
     yourName: "Tu nombre para esta bóveda…",
     newVault: "Nueva bóveda",
     allVaults: "Todas las bóvedas",

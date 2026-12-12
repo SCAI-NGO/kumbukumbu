@@ -191,6 +191,12 @@ export default {
     onDevice: "Neste dispositivo",
     yours: "Seus cofres",
     sharedWithMe: "Compartilhados comigo",
+    sources: "Fontes",
+    kind: {
+      sharedByMe: "Compartilhado por você",
+      sharedWithMe: "Compartilhado com você",
+      wikipedia: "Da Wikipédia",
+    },
     yourName: "Seu nome para este cofre…",
     newVault: "Novo cofre",
     allVaults: "Todos os cofres",

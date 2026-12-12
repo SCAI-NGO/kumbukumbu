@@ -11,6 +11,7 @@ import { useCurlEnabled } from "../routes/MayFetch";
 import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/paths";
 import { usePublishEnabled } from "../api/publications";
 import { useVaultIcons } from "../api/vaultIcons";
+import VaultKindMark from "../vaults/VaultKindMark";
 import { notesOf } from "../tabs/model";
 import { useTabs } from "../tabs/store";
 import { useMarketplaces } from "../api/skills";
@@ -379,12 +380,19 @@ export default function Palette({
     return (
       <li {...common} aria-label={row.place ? `${row.name}, ${row.place}` : row.name} aria-disabled={row.disabled} className={`${box} ${row.disabled ? "opacity-40" : ""}`}>
         <span className={`flex min-w-0 flex-1 ${desktop ? "items-baseline gap-3" : "flex-col py-1"}`}>
-          {row.emoji ? (
+          {row.emoji || row.mark ? (
             <span className="flex min-w-0 items-baseline gap-2">
-              <span aria-hidden data-vault-icon className="flex-none leading-none">
-                {row.emoji}
-              </span>
+              {row.emoji && (
+                <span aria-hidden data-vault-icon className="flex-none leading-none">
+                  {row.emoji}
+                </span>
+              )}
               <span className="min-w-0 truncate text-[0.9375rem] text-text">{row.name}</span>
+              {row.mark && (
+                <span className="flex-none self-center">
+                  <VaultKindMark mark={row.mark} size={14} />
+                </span>
+              )}
             </span>
           ) : (
             <span className={`min-w-0 truncate text-[0.9375rem] ${row.danger ? "text-danger" : "text-text"}`}>{row.name}</span>

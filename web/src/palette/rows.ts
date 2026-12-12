@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { favouriteKey, type Favourite, type FavouriteInput } from "../api/favourites";
-import { fileKindOfEntry, type TreeFolder, type TreeView, type VaultView } from "../api/notes";
+import { fileKindOfEntry, vaultMark, type TreeFolder, type TreeView, type VaultMark, type VaultView } from "../api/notes";
 import { crumbOf, historyUrl, inVault, noteUrl, titleOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
 import { treeHas } from "../shell/lastNote";
@@ -19,6 +19,8 @@ export type Row = {
   place: string;
   /** A vault's icon, hers, before its name (vault icons design §2.3). */
   emoji?: string;
+  /** A vault's kind, after its name (vault kinds design, ADR 0174). */
+  mark?: VaultMark;
   favourite?: FavouriteInput;
   /** The level the row opens (spec §9.2): Enter, Tab or a click goes there, and the row ends in ›. */
   drill?: Level;
@@ -121,11 +123,13 @@ export function writeRows(title: string): Row[] {
 }
 
 export function vaultRows(vaults: VaultView[], icons: Record<string, string> = {}): Row[] {
-  return vaults.flatMap(({ name }) => {
+  return vaults.flatMap((vault) => {
+    const { name } = vault;
+    const mark = vaultMark(vault);
     const row = (favourite: FavouriteInput, label: string, to: string, where = name): Row => ({ key: favouriteKey(favourite), group: "Vaults", name: label, place: where, favourite, run: { to } });
     const at = encodeURIComponent(name);
     return [
-      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, i18n.t("palette.place.vault")), drill: { kind: "vault", vault: name }, ...(icons[name] ? { emoji: icons[name] } : {}) },
+      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, i18n.t("palette.place.vault")), drill: { kind: "vault", vault: name }, ...(icons[name] ? { emoji: icons[name] } : {}), ...(mark ? { mark } : {}) },
       row({ kind: "board", vault: name }, i18n.t("palette.command.board"), `/board/${at}`),
       row({ kind: "calendar", vault: name }, i18n.t("palette.command.calendar"), `/calendar/${at}`),
       row({ kind: "gallery", vault: name }, i18n.t("palette.command.gallery"), `/gallery/${at}`),

@@ -6,7 +6,8 @@ import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useFavourites } from "../api/favourites";
 import { useVaultIcons } from "../api/vaultIcons";
-import { ownerLabel, useEmbeddingProviders, useVaults, type VaultView } from "../api/notes";
+import { ownerLabel, useEmbeddingProviders, useVaults, vaultMark, type VaultView } from "../api/notes";
+import VaultKindMark from "./VaultKindMark";
 import { storageText, useAccountStorage } from "../api/storage";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
@@ -75,13 +76,14 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   const offline = useOffline();
   const listed = vaults.data ?? [];
   const deviceOf = useOnDevice(listed);
-  // Her favourites first, in the order she added them; then her own, then those shared with her, each kind in the
-  // server's order.
+  // Her favourites first, in the order she added them; then her own, her web sources, and those shared with her, each
+  // kind in the server's order (vault kinds design, finding 9).
   const favourites = useFavourites();
   const icons = useVaultIcons();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? listed.filter((v) => v.name === f.vault) : []));
   const rest = listed.filter((v) => !starred.includes(v));
-  const ordered = [...starred, ...rest.filter((v) => v.owner == null), ...rest.filter((v) => v.owner != null)];
+  const source = (v: VaultView) => v.owner == null && v.kind === "wikipedia";
+  const ordered = [...starred, ...rest.filter((v) => v.owner == null && !source(v)), ...rest.filter(source), ...rest.filter((v) => v.owner != null)];
   const largest = Math.max(1, ...ordered.map((v) => bytesOf(v) ?? 0));
 
   const rows: Row[] = ordered.map((v) => {
@@ -103,6 +105,7 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
       key: "vault",
       label: t("vaults.list.vault"),
       render: (r) => {
+        const mark = vaultMark(r.vault);
         const meta = r.vault.pending ? t("vaults.list.rekeying") : r.vault.owner != null ? t("vaults.list.from", { owner: ownerLabel(r.vault) }) : null;
         return (
           <span className="flex min-w-0 flex-col">
@@ -119,6 +122,8 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
                 </span>
               )}
               <span className="truncate text-text">{r.title}</span>
+              <VaultKindMark mark={mark} />
+              {mark && <span className="sr-only">{t(`shell.vaultSwitcher.kind.${mark}`)}</span>}
               {r.title === active && <span className="flex-none rounded-full bg-raised px-2 py-0.5 text-[0.75rem] text-text-body">{t("vaults.list.openNow")}</span>}
             </span>
             {meta && <span className="truncate text-[0.8125rem] text-muted">{meta}</span>}

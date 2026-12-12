@@ -182,6 +182,12 @@ export default {
     onDevice: "На това устройство",
     yours: "Вашите хранилища",
     sharedWithMe: "Споделени с мен",
+    sources: "Източници",
+    kind: {
+      sharedByMe: "Споделен от вас",
+      sharedWithMe: "Споделен с вас",
+      wikipedia: "От Уикипедия",
+    },
     yourName: "Вашето име за това хранилище…",
     newVault: "Ново хранилище",
     allVaults: "Всички хранилища",

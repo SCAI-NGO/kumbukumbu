@@ -179,6 +179,12 @@ export default {
     onDevice: "On this device",
     yours: "Your vaults",
     sharedWithMe: "Shared with me",
+    sources: "Sources",
+    kind: {
+      sharedByMe: "Shared by you",
+      sharedWithMe: "Shared with you",
+      wikipedia: "From Wikipedia",
+    },
     yourName: "Your name for this vault…",
     newVault: "New vault",
     allVaults: "All vaults",
