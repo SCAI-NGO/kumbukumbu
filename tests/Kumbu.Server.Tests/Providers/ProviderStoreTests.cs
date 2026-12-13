@@ -67,8 +67,11 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
         Assert.Equal("1234", stored.KeyLast4);
         Assert.NotNull(stored.KeyId);
         Assert.Equal("sk-ant-secret-1234", store.OpenKey(stored, null));
-        var raw = (await db.GetCollection<BsonDocument>("providers").Find(new BsonDocument("_id", id)).SingleAsync(Ct)).ToJson();
-        Assert.DoesNotContain("secret", raw);
+        await store.SetKeyAsync(id, "llm", "row-secret-5678", Ct);
+        var raw = await db.GetCollection<BsonDocument>("providers").Find(new BsonDocument("_id", id)).SingleAsync(Ct);
+        AssertSealed(raw["key"].AsBsonBinaryData.Bytes, "sk-ant-secret-1234");
+        AssertSealed(raw["rows"]["llm"]["key"].AsBsonBinaryData.Bytes, "row-secret-5678");
+        Assert.Equal("5678", raw["rows"]["llm"]["keyLast4"].AsString);
     }
 
     [Fact]
@@ -87,6 +90,32 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
 
         await store.SetKeyAsync(id, "llm", null, Ct);
         Assert.Equal("connection-key-0001", store.OpenKey(Of(await store.ReadAsync(Ct), "mistral"), "llm"));
+    }
+
+    private static void AssertSealed(byte[] stored, string secret)
+    {
+        var clear = System.Text.Encoding.UTF8.GetBytes(secret);
+        Assert.NotEmpty(stored);
+        Assert.NotEqual(clear, stored);
+        Assert.False(stored.AsSpan().IndexOf(clear) >= 0, "the key is stored in clear");
+    }
+
+    [Fact]
+    public async Task An_unopenable_row_key_does_not_fall_back_to_the_connection_key()
+    {
+        var db = fixture.NewDatabase();
+        var first = Store(db, NewKey(1));
+        var id = Of(await first.ReadAsync(Ct), "mistral").Id;
+        await first.SetKeyAsync(id, null, "connection-key-0001", Ct);
+        await first.SetKeyAsync(id, "llm", "row-key-0002", Ct);
+        // The connection key is re-sealed under the new key; the row key stays under the old one.
+        var second = Store(db, NewKey(2));
+        await second.SetKeyAsync(id, null, "connection-key-0001", Ct);
+
+        var c = Of(await second.ReadAsync(Ct), "mistral");
+
+        Assert.Equal("connection-key-0001", second.OpenKey(c, null));
+        Assert.Null(second.OpenKey(c, "llm"));
     }
 
     [Fact]

@@ -107,9 +107,6 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     internal const string ConnectionKind = "connection";
     internal const string CapabilityKind = "capability";
 
-    /// <summary>Inserted before the starting state: its unique <c>_id</c> lets only one of several servers seed.</summary>
-    private const string SeededMarker = "seeded";
-
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
 
     private bool _ready;
@@ -135,23 +132,23 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         return new ProvidersView(sealing.Present, connections, caps.ToDictionary(c => c.Id["cap:".Length..]));
     }
 
+    /// <summary>
+    /// The starting state, when there is no connection. The ids are fixed, so servers seeding at once insert the same
+    /// documents and the duplicates are ignored: one set, and no marker a crash could leave behind without the set.
+    /// </summary>
     private async Task SeedAsync(CancellationToken ct)
     {
-        var marker = db.GetCollection<BsonDocument>(CollectionName);
-        if (await marker.CountDocumentsAsync(new BsonDocument("_id", SeededMarker), cancellationToken: ct) > 0) return;
+        if (await Connections.CountDocumentsAsync(c => c.Kind == ConnectionKind, cancellationToken: ct) > 0) return;
+        var order = 0;
+        var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
+            .Select(t => { var c = New(t, t.Name, null, order++); c.Id = "c_seed_" + t.Id; return c; });
         try
         {
-            await marker.InsertOneAsync(new BsonDocument { { "_id", SeededMarker }, { "kind", "marker" } }, cancellationToken: ct);
+            await Connections.InsertManyAsync(seeds, new InsertManyOptions { IsOrdered = false }, ct);
         }
-        catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
+        catch (MongoBulkWriteException e) when (e.WriteErrors.All(w => w.Category == ServerErrorCategory.DuplicateKey))
         {
-            return;
         }
-
-        var order = 0;
-        await Connections.InsertManyAsync(
-            ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint).Select(t => New(t, t.Name, null, order++)),
-            cancellationToken: ct);
     }
 
     private static ConnectionDocument New(ProviderType type, string label, string? endpoint, int order) => new()
@@ -177,7 +174,6 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         await ReadAsync(ct);
         var last = await Connections.Find(c => c.Kind == ConnectionKind).SortByDescending(c => c.Order).FirstOrDefaultAsync(ct);
         var doc = New(t, label, endpoint, (last?.Order ?? -1) + 1);
-        if (!t.Capabilities.Contains(Capabilities.Llm)) doc.Rows.Clear();
         await Connections.InsertOneAsync(doc, cancellationToken: ct);
         return doc;
     }
