@@ -1,0 +1,347 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Immutable;
+using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
+using Kumbu.Server.Accounts;
+using Kumbu.Server.Auth;
+using Kumbu.Server.Drives;
+using Kumbu.Server.Search;
+using Kumbu.Server.Vaults;
+using Kumbu.Server.Wikipedia;
+using Microsoft.AspNetCore.Http.HttpResults;
+
+namespace Kumbu.Server.Api;
+
+/// <summary>A drive's server as typed: its WebDAV <c>address</c> (https), the <c>username</c> and an app <c>password</c>.</summary>
+public sealed record ConnectDriveRequest(string? Address, string? Username, string? Password);
+
+/// <summary>A probed server: the <c>connection</c> the picker browses through and the drive is added with (its session's,
+/// for 15 minutes), the <c>server</c>'s address as Kumbu² uses it, and the <c>name</c> a drive defaults to, its host.</summary>
+public sealed record DriveConnectionView(string Connection, string Server, string Name);
+
+/// <summary>A folder or file on a drive's server: <c>path</c> relative to the drive's address; a file's <c>size</c>; a
+/// folder's <c>folderSize</c> where the server tells it without a walk (null: the picker shows "–"); <c>hasChildren</c>:
+/// a folder that may hold something (false only where the server says it holds 0 bytes); <c>picked</c>: in or below a
+/// folder the drive picked (never for a connection, where nothing is picked yet).</summary>
+public sealed record DriveEntryView(string Name, string Path, bool Folder, long? Size, long? FolderSize, bool HasChildren, bool Picked);
+
+/// <summary>A folder's files and the ones Kumbu² would index (§4.2), counted to at most <see cref="DrivesApi.MaxCount"/>
+/// files; <c>capped</c>: the count stopped there ("10,000+").</summary>
+public sealed record DriveCountView(int Files, int Indexable, bool Capped);
+
+/// <summary>A drive from a <c>connection</c>: its <c>name</c> (the vault's; left out, the server's host) and the folders it
+/// <c>picks</c>, 1 to <see cref="DrivesApi.MaxPicks"/>.</summary>
+public sealed record CreateDriveRequest(string? Connection, string? Name, IReadOnlyList<string?>? Picks);
+
+public sealed record DrivePicksRequest(IReadOnlyList<string?>? Picks);
+
+public sealed record DrivePasswordRequest(string? Password);
+
+/// <summary>A drive's settings as its owner sees them: the password only by its last four characters (<c>passwordEnd</c>,
+/// none for a password shorter than eight), the files <c>indexed</c>, what the drive takes of her storage
+/// (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
+/// <c>out-of-space</c> (indexing stopped at her limit).</summary>
+public sealed record DriveView(string Address, string Username, string? PasswordEnd, IReadOnlyList<string> Picks, int Indexed, long IndexBytes, string Status);
+
+/// <summary>What the index of a drive file takes, about: the prototype's figure, for the picker's estimate against the
+/// owner's storage limit (§4.4).</summary>
+public static class DriveEstimate
+{
+    public const long BytesPerFile = 30_000;
+}
+
+/// <summary>
+/// The web app's way to add, change and look at drives (the WebDAV drives design §3, §4.4): connect to a server (a probe),
+/// browse and count its folders for the picker, add the drive, change its folders or its password, read its settings.
+/// Removing one is the vault's deletion (§8). Sessions only, as <see cref="WikipediaApi"/>: a drive is a view through her
+/// credentials, which no key or connection handles. Where the admin doesn't allow her drives, connecting, picking and
+/// adding are refused (403); a drive she has stays readable and its password can be replaced.
+/// </summary>
+public static class DrivesApi
+{
+    public const int MaxCount = 10_000, MaxWalk = 1_000, MaxPicks = 100, MaxPath = 1024, MaxAddress = 2048, MaxUsername = 256, MaxPassword = 1024;
+
+    public static void MapDrivesApi(this IEndpointRouteBuilder app)
+    {
+        var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(DriveRefusals).WithMetadata(SessionOnlyMetadata.Instance);
+        api.MapPost("/drives/connect", ConnectAsync).Errors(400, 401, 403, 502);
+        api.MapGet("/drives/browse", BrowseAsync).Errors(400, 401, 403, 404, 502);
+        api.MapGet("/drives/count", CountAsync).Errors(400, 401, 403, 404, 502);
+        api.MapPost("/drives", CreateAsync).Errors(400, 401, 403, 404, 409, 413, 502);
+        api.MapGet("/drives/{vault}", SettingsAsync).Errors(401, 403, 404);
+        api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 413, 502);
+        api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 502);
+    }
+
+    /// <summary>What a person can change about a refusal (the password, the address, the admin's networks, the server's
+    /// certificate) is hers to fix: 400 with its code. A server that can't be reached stays 502 (<see cref="ApiErrors.Filter"/>).
+    /// Never 401, which the web app takes for her session's end.</summary>
+    private static async ValueTask<object?> DriveRefusals(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (DriveException e) when (e.Code is DriveException.Unauthorised or DriveException.NotWebDav or DriveException.Redirect
+            or DriveException.PrivateAddress or DriveException.Certificate)
+        {
+            throw new ApiException(StatusCodes.Status400BadRequest, e.Message, code: e.Code);
+        }
+    }
+
+    private static async Task RequireAllowedAsync(RequestCaller caller, MountPolicy mounts, CancellationToken ct)
+    {
+        if (!await mounts.AllowedAsync(caller.User!.Id, VaultKinds.WebDav, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow drives.");
+    }
+
+    private static string Required(string? value, string name, int max)
+    {
+        if (string.IsNullOrEmpty(value)) throw ApiErrors.BadRequest($"Give '{name}'.");
+        if (value.Length > max) throw ApiErrors.BadRequest($"'{name}' is at most {max} characters.");
+        return value;
+    }
+
+    /// <summary>A folder on the server as the client takes it: from <c>/</c>, no name <c>.</c>, <c>..</c> or with a
+    /// backslash or control character, without empty names or a trailing slash.</summary>
+    private static string Folder(string? given, string name)
+    {
+        var refused = ApiErrors.BadRequest($"'{name}' is a folder on the server, starting with /.");
+        if (string.IsNullOrEmpty(given) || given.Length > MaxPath || !given.StartsWith('/')) throw refused;
+        var names = given.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (names.Any(n => n is "." or ".." || n.Contains('\\') || n.Any(char.IsControl))) throw refused;
+        return "/" + string.Join('/', names);
+    }
+
+    /// <summary>1 to <see cref="MaxPicks"/> folders, in order, each once; one inside another picked folder is taken with it.</summary>
+    private static List<string> Picks(IReadOnlyList<string?>? given)
+    {
+        if (given is not { Count: > 0 }) throw ApiErrors.BadRequest("Pick at least one folder.");
+        if (given.Count > MaxPicks) throw ApiErrors.BadRequest($"Pick at most {MaxPicks} folders.");
+        var picks = given.Select(g => Folder(g, "picks")).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        return [.. picks.Where(p => !picks.Any(o => o != p && Under(p, o)))];
+    }
+
+    /// <summary>Whether <paramref name="path"/> is <paramref name="folder"/> or below it.</summary>
+    private static bool Under(string path, string folder) =>
+        folder == "/" || path == folder || path.StartsWith(folder + "/", StringComparison.Ordinal);
+
+    private static string Session(HttpContext http) =>
+        http.Request.Cookies.TryGetValue(CallerMiddleware.SessionCookie, out var secret) && Sessions.SubjectOf(secret) is { } subject
+            ? subject
+            : throw new ApiException(StatusCodes.Status401Unauthorized, "Sign in again.");
+
+    private static PendingConnections.Pending Connection(string? id, HttpContext http, PendingConnections pending) =>
+        pending.Get(Session(http), id) ?? throw ApiErrors.NotFound("This connection has ended. Connect to the server again.");
+
+    /// <summary>Her own drive by her name for it; 404 for any other vault.</summary>
+    private static async Task<UnlockedVault> DriveAsync(string? name, RequestCaller caller, CancellationToken ct) =>
+        (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Name == name && a.IsOwner && a.Vault.Kind == VaultKinds.WebDav)?.Vault
+            ?? throw ApiErrors.NotFound($"You have no drive named '{name}'.");
+
+    /// <summary>The server to browse or count: a pending connection's, or her drive's, with the folders it picked.</summary>
+    private static async Task<(Uri Address, DriveCredentials Credentials, IReadOnlyList<string> Picks)> TargetAsync(
+        string? connection, string? vault, HttpContext http, RequestCaller caller, PendingConnections pending, DriveStore drives, CancellationToken ct)
+    {
+        if ((connection is null) == (vault is null)) throw ApiErrors.BadRequest("Give 'connection' or 'vault'.");
+        if (connection is not null)
+        {
+            var c = Connection(connection, http, pending);
+            return (c.Address, c.Credentials, []);
+        }
+
+        var s = await drives.SettingsAsync(await DriveAsync(vault, caller, ct), ct);
+        return (s.Address, new DriveCredentials(s.Username, s.Password), s.Picks);
+    }
+
+    private static async Task<Ok<DriveConnectionView>> ConnectAsync(
+        ConnectDriveRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, WebDavClient client, CancellationToken ct)
+    {
+        await RequireAllowedAsync(caller, mounts, ct);
+        if (!DriveAddress.TryParse(Required(body.Address, "address", MaxAddress), out var address, out var error)) throw ApiErrors.BadRequest(error!);
+        var username = Required(body.Username, "username", MaxUsername);
+        if (username.Contains(':')) throw ApiErrors.BadRequest("A username can't contain a colon (:).");
+        var credentials = new DriveCredentials(username, Required(body.Password, "password", MaxPassword));
+        await client.ProbeAsync(address, credentials, ct);
+        return TypedResults.Ok(new DriveConnectionView(pending.Add(Session(http), address, credentials), address.AbsoluteUri, address.Host));
+    }
+
+    private static async Task<Ok<IReadOnlyList<DriveEntryView>>> BrowseAsync(
+        string? connection, string? vault, string? folder, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, DriveStore drives,
+        WebDavClient client, CancellationToken ct)
+    {
+        var path = Folder(folder ?? "/", "folder");
+        await RequireAllowedAsync(caller, mounts, ct);
+        var (address, credentials, picks) = await TargetAsync(connection, vault, http, caller, pending, drives, ct);
+        var entries = await client.ListAsync(address, credentials, path, ct);
+        return TypedResults.Ok<IReadOnlyList<DriveEntryView>>([.. entries
+            .OrderBy(e => !e.IsFolder).ThenBy(e => NameOf(e.Path), StringComparer.OrdinalIgnoreCase)
+            .Select(e => new DriveEntryView(NameOf(e.Path), e.Path, e.IsFolder, e.Size, e.FolderSize, e.IsFolder && e.FolderSize != 0, picks.Any(p => Under(e.Path, p))))]);
+    }
+
+    private static string NameOf(string path) => path[(path.LastIndexOf('/') + 1)..];
+
+    private static async Task<Ok<DriveCountView>> CountAsync(
+        string? connection, string? vault, string? folder, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, DriveStore drives,
+        WebDavClient client, CancellationToken ct)
+    {
+        var path = Folder(folder, "folder");
+        await RequireAllowedAsync(caller, mounts, ct);
+        var (address, credentials, _) = await TargetAsync(connection, vault, http, caller, pending, drives, ct);
+        return TypedResults.Ok(await WalkAsync(client, address, credentials, path, ct));
+    }
+
+    /// <summary>The folder's files, by a walk of Depth-1 requests (never <c>Depth: infinity</c>, §5), stopping at
+    /// <see cref="MaxCount"/> files or <see cref="MaxWalk"/> folders.</summary>
+    private static async Task<DriveCountView> WalkAsync(WebDavClient client, Uri address, DriveCredentials credentials, string folder, CancellationToken ct)
+    {
+        var (files, indexable, walked) = (0, 0, 0);
+        var folders = new Queue<string>([folder]);
+        while (folders.TryDequeue(out var next))
+        {
+            if (walked++ == MaxWalk) return new DriveCountView(files, indexable, Capped: true);
+            foreach (var entry in await client.ListAsync(address, credentials, next, ct))
+            {
+                if (entry.IsFolder)
+                {
+                    folders.Enqueue(entry.Path);
+                    continue;
+                }
+
+                if (files == MaxCount) return new DriveCountView(files, indexable, Capped: true);
+                files++;
+                if (DriveFile.IsIndexable(entry.Path)) indexable++;
+            }
+        }
+
+        return new DriveCountView(files, indexable, Capped: false);
+    }
+
+    /// <summary>The index the folders would take by the estimate, refused (413) where it doesn't fit her limit beside what
+    /// she has; her figure is counted now, as a drive is added rarely and must not pass the limit by a stale count.</summary>
+    private static async Task RequireSpaceAsync(
+        WebDavClient client, Uri address, DriveCredentials credentials, IEnumerable<string> folders, StorageQuota quota, string userId, CancellationToken ct)
+    {
+        var estimate = 0L;
+        foreach (var folder in folders) estimate += (await WalkAsync(client, address, credentials, folder, ct)).Indexable * DriveEstimate.BytesPerFile;
+        if (estimate == 0 || await quota.LimitAsync(userId, ct) is not { } limit) return;
+        if ((await quota.FigureAsync(userId, ct)).Used + estimate > limit)
+        {
+            throw new ApiException(StatusCodes.Status413PayloadTooLarge, QuotaExceededException.Sentence, code: Refusals.Quota);
+        }
+    }
+
+    private static async Task<Created<VaultView>> CreateAsync(
+        CreateDriveRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, VaultCatalog catalog, DriveStore drives,
+        WebDavClient client, StorageQuota quota, CancellationToken ct)
+    {
+        await RequireAllowedAsync(caller, mounts, ct);
+        var picks = Picks(body.Picks);
+        var connection = Connection(body.Connection, http, pending);
+        var name = VaultNames.Check(body.Name ?? connection.Address.Host);
+
+        // One drive per address (§3.2). Read, then create: two adds at once could both pass, and the cost is a second drive.
+        foreach (var access in (await caller.OpenVaultsAsync(ct)).Where(a => a.IsOwner && a.Vault.Kind == VaultKinds.WebDav))
+        {
+            if ((await drives.SettingsAsync(access.Vault, ct)).Address == connection.Address)
+            {
+                throw new ApiException(StatusCodes.Status409Conflict, $"You have a drive on this address already: {access.Name}.");
+            }
+        }
+
+        await RequireSpaceAsync(client, connection.Address, connection.Credentials, picks, quota, caller.User!.Id, ct);
+
+        UnlockedVault created;
+        try
+        {
+            created = await catalog.CreateForUserAsync(name, caller.User!.Id, caller.UserKey!, ct, caller.CredentialReadAt, kind: VaultKinds.WebDav);
+        }
+        catch (VaultNameTakenException)
+        {
+            if (await HiddenNames.ClashesWithHiddenAsync(caller, name, ct)) throw HiddenNames.Refusal();
+            throw;
+        }
+
+        try
+        {
+            await drives.SaveSettingsAsync(created, new DriveSettings(connection.Address, connection.Credentials.Username, connection.Credentials.Password, picks, null, DriveStatus.Ok), ct);
+        }
+        catch
+        {
+            // A drive without its settings couldn't connect: it goes again.
+            await catalog.DeleteVaultsAsync([created.Id], (_, _) => Task.CompletedTask, CancellationToken.None);
+            throw;
+        }
+
+        pending.Remove(body.Connection!);
+        return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree",
+            new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: false, Members: 0, Kind: VaultKinds.WebDav));
+    }
+
+    private static async Task<Ok<DriveView>> SettingsAsync(string vault, RequestCaller caller, DriveStore drives, Admin admin, CancellationToken ct)
+    {
+        var v = await DriveAsync(vault, caller, ct);
+        return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, ct));
+    }
+
+    /// <summary>
+    /// The drive's folders anew (§3.3): folders added must fit her storage by the estimate and are indexed from the next
+    /// check, which lists the drive from scratch; what the folders taken away had in the index (listing, link targets,
+    /// embeddings) goes at once.
+    /// </summary>
+    private static async Task<Ok<DriveView>> SetPicksAsync(
+        string vault, DrivePicksRequest body, RequestCaller caller, MountPolicy mounts, DriveStore drives, WebDavClient client, StorageQuota quota, SearchIndex index,
+        Admin admin, CancellationToken ct)
+    {
+        var picks = Picks(body.Picks);
+        await RequireAllowedAsync(caller, mounts, ct);
+        var v = await DriveAsync(vault, caller, ct);
+        var settings = await drives.SettingsAsync(v, ct);
+        var added = picks.Where(p => !settings.Picks.Any(o => Under(p, o))).ToList();
+        await RequireSpaceAsync(client, settings.Address, new DriveCredentials(settings.Username, settings.Password), added, quota, caller.User!.Id, ct);
+
+        var changed = settings with { Picks = picks, SyncToken = added.Count > 0 ? null : settings.SyncToken };
+        await drives.SaveSettingsAsync(v, changed, ct);
+        await DropUnpickedAsync(v, picks, drives, index, ct);
+        return TypedResults.Ok(await ViewAsync(v, changed, admin, ct));
+    }
+
+    private static async Task DropUnpickedAsync(UnlockedVault v, IReadOnlyList<string> picks, DriveStore drives, SearchIndex index, CancellationToken ct)
+    {
+        // A vault path below the drive's name is the server's path below its address.
+        static string OnServer(VaultPath p) => p.Value.Length == p.Vault!.Length + 1 ? "/" : p.Value[(p.Vault.Length + 1)..];
+        bool Kept(VaultPath p) => picks.Any(pick => Under(OnServer(p), pick));
+
+        var listing = v.Drive!.Listing;
+        var files = listing.Files.Where(f => picks.Any(pick => Under(f.Value.Path, pick))).ToImmutableDictionary();
+        // The folders that lead to a pick stay with those below one.
+        var folders = listing.Folders.Where(f => picks.Any(pick => Under(OnServer(f), pick) || Under(pick, OnServer(f)))).ToImmutableHashSet();
+        if (files.Count != listing.Files.Count || folders.Count != listing.Folders.Count) await drives.SaveListingAsync(v, new DriveListing(files, folders), ct);
+        foreach (var p in v.Drive!.Links.Keys.Where(p => !Kept(p)).ToList()) await drives.SaveLinksAsync(v, p, null, ct);
+        await index.ForgetAsync(v, [.. v.Embeddings.Keys.Where(p => !Kept(p))], ct);
+    }
+
+    /// <summary>A new password, used only once the server took it (a probe); a drive the server refused before is fine again.</summary>
+    private static async Task<Ok<DriveView>> SetPasswordAsync(
+        string vault, DrivePasswordRequest body, RequestCaller caller, DriveStore drives, WebDavClient client, Admin admin, CancellationToken ct)
+    {
+        var password = Required(body.Password, "password", MaxPassword);
+        var v = await DriveAsync(vault, caller, ct);
+        var settings = await drives.SettingsAsync(v, ct);
+        await client.ProbeAsync(settings.Address, new DriveCredentials(settings.Username, password), ct);
+        var changed = settings with { Password = password, Status = settings.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : settings.Status };
+        await drives.SaveSettingsAsync(v, changed, ct);
+        return TypedResults.Ok(await ViewAsync(v, changed, admin, ct));
+    }
+
+    private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, CancellationToken ct)
+    {
+        var bytes = await admin.BytesByVaultAsync([v.Id], ct);
+        return new DriveView(s.Address.AbsoluteUri, s.Username, s.Password.Length >= 8 ? s.Password[^4..] : null, s.Picks, v.Embeddings.Count, bytes.GetValueOrDefault(v.Id),
+            s.Status switch
+            {
+                DriveStatus.Unauthorised => "unauthorised",
+                DriveStatus.OutOfSpace => "out-of-space",
+                _ => "ok",
+            });
+    }
+}

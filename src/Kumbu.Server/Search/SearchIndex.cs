@@ -373,6 +373,26 @@ public sealed class SearchIndex : BackgroundService
         }
     }
 
+    /// <summary>Drops the embeddings of <paramref name="paths"/> at once: a drive's folders unpicked (the WebDAV drives
+    /// design §3.3), whose files the vault never held as notes.</summary>
+    public async Task ForgetAsync(UnlockedVault vault, IReadOnlyCollection<VaultPath> paths, CancellationToken ct)
+    {
+        if (paths.Count == 0) return;
+        await vault.IndexGate.WaitAsync(ct);
+        try
+        {
+            var gone = paths.Where(vault.Embeddings.ContainsKey).ToList();
+            if (gone.Count == 0) return;
+            var f = Builders<SealedDocument>.Filter;
+            await _catalog.Embeddings.DeleteManyAsync(f.Eq(d => d.Vault, vault.Id) & f.In(d => d.PathId, gone.Select(vault.PathId)), ct);
+            vault.Embeddings = vault.Embeddings.RemoveRange(gone);
+        }
+        finally
+        {
+            vault.IndexGate.Release();
+        }
+    }
+
     private async Task RemoveAsync(UnlockedVault vault, VaultPath path, FilterDefinition<SealedDocument> filter, CancellationToken ct)
     {
         if (vault.Embeddings.ContainsKey(path)) await _catalog.Embeddings.DeleteOneAsync(filter, ct);

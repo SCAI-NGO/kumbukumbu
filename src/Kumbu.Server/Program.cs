@@ -173,6 +173,7 @@ builder.Services.AddWikipediaClient();
 builder.Services.AddWebDavClient();
 builder.Services.AddSingleton<DriveStore>();
 builder.Services.AddSingleton<DriveReader>();
+builder.Services.AddSingleton<PendingConnections>();
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 // The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
 builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();
@@ -451,6 +452,7 @@ app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
 app.MapWikipediaApi();
+app.MapDrivesApi();
 app.MapTwoFactorApi();
 app.MapAccessRequestApi();
 app.MapLegalApi();
