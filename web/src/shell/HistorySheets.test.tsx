@@ -445,6 +445,45 @@ describe("checkpoints", () => {
     expect(dialog).not.toHaveTextContent(".vaultkeep");
   });
 
+  it("names the articles a restore leaves as they are, and why", async () => {
+    api({
+      "GET /api/vaults/Work/checkpoints": () => json(200, { limit: 10, checkpoints: [checkpoint] }),
+      "POST /api/vaults/Work/checkpoints/before-cleanup/preview": () =>
+        json(200, {
+          scope: "/Work/",
+          changes: [{ kind: "changed", path: "/Work/inbox.md", from: null, added: 1, removed: 2 }],
+          rewrittenLinks: 0,
+          rewrittenIn: [],
+          broken: [],
+          plan: "p1an",
+          skipped: ["/Work/Schiller.md", "/Work/Goethe.md"],
+        }),
+    });
+    await openVaultMenu("Checkpoints");
+    await userEvent.click(await within(sheet("Checkpoints")).findByRole("button", { name: "Restore before-cleanup" }));
+
+    const dialog = sheet("Restore before-cleanup?");
+    expect(await within(dialog).findByText("These articles stay as they are: Wikipedia changed them since the checkpoint.")).toBeInTheDocument();
+    const skipped = within(dialog).getByRole("list", { name: "Left as they are" });
+    expect(within(skipped).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["/Work/Schiller.md", "/Work/Goethe.md"]);
+    expect(within(dialog).getByRole("button", { name: "Restore 1 note" })).toBeInTheDocument();
+  });
+
+  it("with only articles changed since, says they stay and offers nothing to restore", async () => {
+    api({
+      "GET /api/vaults/Work/checkpoints": () => json(200, { limit: 10, checkpoints: [checkpoint] }),
+      "POST /api/vaults/Work/checkpoints/before-cleanup/preview": () =>
+        json(200, { scope: "/Work/", changes: [], rewrittenLinks: 0, rewrittenIn: [], broken: [], plan: null, skipped: ["/Work/Schiller.md"] }),
+    });
+    await openVaultMenu("Checkpoints");
+    await userEvent.click(await within(sheet("Checkpoints")).findByRole("button", { name: "Restore before-cleanup" }));
+
+    const dialog = sheet("Restore before-cleanup?");
+    expect(await within(dialog).findByText("This article stays as it is: Wikipedia changed it since the checkpoint.")).toBeInTheDocument();
+    expect(within(dialog).queryByText(/already matches this checkpoint/)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Restore \d/ })).not.toBeInTheDocument();
+  });
+
   it("says when there is nothing to restore", async () => {
     api({
       "GET /api/vaults/Work/checkpoints": () => json(200, { limit: 10, checkpoints: [checkpoint] }),
