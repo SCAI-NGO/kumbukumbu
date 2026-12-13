@@ -253,11 +253,13 @@ public static class HistoryApi
             result.Output);
     }
 
-    /// <summary>Restores what went to the trash with a folder; what stays (a note made at its path since, say) is named.</summary>
+    /// <summary>Restores what went to the trash with a folder; what stays (a note made at its path since, say, or an
+    /// article the vault holds again, external notes design §6.1) is named.</summary>
     private static async Task RestoreMembersAsync(TrashedFolder folder, NoteWriter writer, CancellationToken ct)
     {
         var attachments = writer.ForAttachments()!;
         var stayed = new List<string>();
+        var held = new List<string>();
         foreach (var file in folder.Files.OrderBy(f => !FolderMarker.Is(f.Attachment.Path)).ThenBy(f => f.Attachment.Path.Segments.Count))
         {
             if ((await Gone(() => attachments.RestoreAsync(file.Attachment.Path.Value, file.Attachment.Version, ct))).IsError) stayed.Add(file.Attachment.Path.Value);
@@ -265,13 +267,14 @@ public static class HistoryApi
 
         foreach (var note in folder.Notes)
         {
-            if ((await Gone(() => writer.RestoreAsync(note.Note.Path, note.Note.Version, ct))).IsError) stayed.Add(note.Note.Path.Value);
+            var result = await Gone(() => writer.RestoreAsync(note.Note.Path, note.Note.Version, ct));
+            if (result.IsError) (result.Code == Refusals.SourceCopied ? held : stayed).Add(note.Note.Path.Value);
         }
 
-        if (stayed.Count > 0)
-        {
-            throw new ApiException(StatusCodes.Status409Conflict, $"The folder is back, but these stay in the trash, as something is at their place now: {string.Join(", ", stayed)}.");
-        }
+        List<string> why = [];
+        if (stayed.Count > 0) why.Add($"these stay in the trash, as something is at their place now: {string.Join(", ", stayed)}");
+        if (held.Count > 0) why.Add($"these articles stay in the trash, as the vault holds them already (a vault holds each article once): {string.Join(", ", held)}");
+        if (why.Count > 0) throw new ApiException(StatusCodes.Status409Conflict, $"The folder is back, but {string.Join("; ", why)}.");
     }
 
     private static async Task<Results<Ok<NoteView>, Ok<FileStateView>, Conflict<ConflictView>, Conflict<FileConflictView>>> RestoreAttachmentAsync(

@@ -816,6 +816,27 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Contains(await store.ListTrashAsync(P("/A"), Ct), t => t.Note.Path == article.Path);
     }
 
+    /// <summary>A folder restore leaves an article the vault holds again in the trash, and says why in its own words,
+    /// apart from what stays because something is at its place now.</summary>
+    [Fact]
+    public async Task Folder_restore_names_an_article_the_vault_holds_again_apart()
+    {
+        var (user, store) = await NewAsync();
+        await ComposedAsync(store, "/A/Leute/Schiller.md", Schiller());
+        Assert.True(await store.TryCreateAsync(Note("/A/Leute/mine.md", "Meins\n", Session), Ct));
+        using (var trashed = await user.SendAsync(HttpMethod.Post, "/api/folders/trash", new { path = "/A/Leute/" })) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        await ComposedAsync(store, "/A/Friedrich Schiller.md", Schiller());
+
+        using var restored = await user.SendAsync(HttpMethod.Post, "/api/restore/A/Leute/.vaultkeep", new { });
+
+        Assert.Equal(HttpStatusCode.Conflict, restored.StatusCode);
+        Assert.Equal(
+            "The folder is back, but these articles stay in the trash, as the vault holds them already (a vault holds each article once): /A/Leute/Schiller.md.",
+            await RestClient.ErrorAsync(restored));
+        Assert.Equal("Meins\n", (await store.GetAsync(P("/A/Leute/mine.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(P("/A/Leute/Schiller.md"), Ct));
+    }
+
     [Fact]
     public async Task Relink_after_trash_runs_for_that_vault()
     {
