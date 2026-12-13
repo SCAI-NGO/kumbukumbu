@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Api;
 using Kumbu.Server.Providers;
 using Kumbu.Server.Voice;
 using Microsoft.AspNetCore.Hosting;
@@ -161,6 +163,62 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.NotFound, r.StatusCode));
         Assert.Empty(_elevenLabs.Requests);
         foreach (var r in responses) r.Dispose();
+    }
+
+    private static string Policy(HttpResponseMessage response) => Assert.Single(response.Headers.GetValues("Content-Security-Policy"));
+
+    private static async Task<string> PrivacyAsync(WebApplicationFactory<Program> api)
+    {
+        using var response = await api.CreateClient().GetAsync("/api/legal?lang=en", Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<Kumbu.Server.Legal.LegalView>(Ct))!.Privacy;
+    }
+
+    [Fact]
+    public async Task The_policy_gains_the_host_once_the_page_offers_voice_and_loses_it_when_switched_off()
+    {
+        var api = Api(("Kumbu:Voice:ElevenLabsKey", OperatorKey), ("Kumbu:Voice:Byok", "true"));
+        var client = api.CreateClient();
+        var store = await StoreAsync(api);
+
+        using var before = await client.GetAsync("/api/legal", Ct);
+        await AllowOwnAsync(api, Capabilities.Read);
+        using var on = await client.GetAsync("/api/legal", Ct);
+        await store.ChangeAsync(Seed, c => c.Rows[Capabilities.Read].Own = false, Ct);
+        using var off = await client.GetAsync("/api/legal", Ct);
+
+        Assert.Equal(Security.ContentSecurityPolicy, Policy(before));
+        Assert.Equal(Security.WithVoice(Security.ContentSecurityPolicy, "api.elevenlabs.io"), Policy(on));
+        Assert.Equal(Security.ContentSecurityPolicy, Policy(off));
+    }
+
+    [Fact]
+    public async Task The_privacy_statement_follows_the_page_region_and_retention()
+    {
+        var api = Api(("Kumbu:Legal:Enabled", "true"));
+        await AllowOwnAsync(api, Capabilities.Read);
+        await RegionAsync(api, "eu");
+        var store = await StoreAsync(api);
+
+        var eu = await PrivacyAsync(api);
+        await store.SetCapabilityAsync(Capabilities.Read, c => c.ZeroRetention = true, Ct);
+        var zero = await PrivacyAsync(api);
+
+        Assert.Contains("Dictation and reading aloud", eu, StringComparison.Ordinal);
+        Assert.Contains("in the EU.", eu, StringComparison.Ordinal);
+        Assert.DoesNotContain("zero retention mode", eu, StringComparison.Ordinal);
+        Assert.Contains("zero retention mode", zero, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Without_voice_anywhere_the_privacy_statement_is_todays()
+    {
+        var api = Api(("Kumbu:Legal:Enabled", "true"), ("Kumbu:Voice:ElevenLabsKey", OperatorKey), ("Kumbu:Voice:Byok", "true"));
+
+        var privacy = await PrivacyAsync(api);
+
+        Assert.DoesNotContain("ElevenLabs", privacy, StringComparison.Ordinal);
+        Assert.Contains("the browser may connect to this server only", privacy, StringComparison.Ordinal);
     }
 
     [Fact]
