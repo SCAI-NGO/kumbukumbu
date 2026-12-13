@@ -147,7 +147,8 @@ public sealed record CreatedDavShareView(string Password, DavShareView Share);
 /// <c>webdavOverride</c> likewise for WebDAV drives (the WebDAV drives design, §9).</summary>
 public sealed record AdminUserView(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastActiveAt, int Vaults, long BytesStored, int SharedVaults,
-    string Quota, long? LimitBytes, bool TwoFactor = false, bool Wikipedia = true, bool? WikipediaOverride = null, bool WebDav = false, bool? WebDavOverride = null);
+    string Quota, long? LimitBytes, bool TwoFactor = false, bool Wikipedia = true, bool? WikipediaOverride = null, [property: System.Text.Json.Serialization.JsonPropertyName("webdav")] bool WebDav = false,
+    [property: System.Text.Json.Serialization.JsonPropertyName("webdavOverride")] bool? WebDavOverride = null);
 
 /// <summary>Any of them; the role is <c>user</c> or <c>admin</c>. Making someone an admin needs <c>password</c>, the
 /// acting admin's own, or <c>code</c>, a current one of the admin's second factor. <c>quota</c>: <c>"default"</c>, <c>"unlimited"</c> or a number of bytes, 0 or more (0: no write

@@ -98,6 +98,7 @@ public sealed class DriveKindTests(KumbuAppFactory app)
 
         using var unknown = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/users/{user.User.Id}", new { mounts = new Dictionary<string, bool?> { ["webdav"] = true, ["zotero"] = true } });
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Null((await ViewAsync())["webdavOverride"]);
     }
 
     [Fact]
