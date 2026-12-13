@@ -5,20 +5,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
 using ModelContextProtocol.Client;
-using Testcontainers.MongoDb;
 
 namespace Kumbu.Server.Tests;
 
 /// <summary>
-/// The real server in memory: Program.cs wiring, a MongoDB container (or the server in <c>KUMBU_TEST_MONGO</c>), and the repo's samples/ seeded.
+/// The real server in memory: Program.cs wiring, a database on the MongoDB the apps share (or on the server in
+/// <c>KUMBU_TEST_MONGO</c>), and the repo's samples/ seeded.
 /// </summary>
 public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     public const string Token = "test-token-0123456789abcdef";
 
-    private readonly MongoDbContainer? _mongo = TestImages.ExternalMongo is null ? TestImages.MongoContainer() : null;
-
-    private string MongoConnectionString => TestImages.ExternalMongo ?? _mongo!.GetConnectionString();
+    private string MongoConnectionString { get; set; } = "";
 
     public static string SamplesPath { get; } = Path.Combine(FindRepoRoot(), "samples");
 
@@ -50,13 +48,14 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
 
     public async ValueTask InitializeAsync()
     {
-        if (_mongo is not null)
+        if (TestImages.ExternalMongo is { } external)
         {
-            await _mongo.StartAsync();
+            MongoConnectionString = external;
+            await TestImages.EnsureReplicaSetAsync(external, TestContext.Current.CancellationToken);
         }
         else
         {
-            await TestImages.EnsureReplicaSetAsync(MongoConnectionString, TestContext.Current.CancellationToken);
+            MongoConnectionString = await TestImages.SharedMongoAsync();
         }
     }
 
@@ -64,10 +63,6 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
     {
         await base.DisposeAsync();
         await TestDatabases.DropAsync(Database);
-        if (_mongo is not null)
-        {
-            await _mongo.DisposeAsync();
-        }
 
         if (Directory.Exists(ModelPath)) Directory.Delete(ModelPath, recursive: true);
     }

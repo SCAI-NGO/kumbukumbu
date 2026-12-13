@@ -26,6 +26,21 @@ internal static class TestImages
         .WithCreateParameterModifier(p => p.HostConfig!.Ulimits = [new Ulimit { Name = "nofile", Soft = 64000, Hard = 64000 }])
         .Build();
 
+    private static readonly Lazy<Task<string>> Shared = new(async () =>
+    {
+        var container = MongoContainer();
+        await container.StartAsync();
+        return container.GetConnectionString();
+    });
+
+    /// <summary>
+    /// The one MongoDB container of the test process's apps (<see cref="KumbuAppFactory"/>), each on a database of its
+    /// own, started by the first and left running to the end (Testcontainers' reaper removes it). The process's metrics
+    /// read every live app's database at each scrape (<c>KumbuMetrics.ReadOnScrape</c>): a container stopped with its
+    /// app would have every later scrape wait for its timeout, once for each host that used it.
+    /// </summary>
+    public static Task<string> SharedMongoAsync() => Shared.Value;
+
     /// <summary>
     /// A MongoDB the tests share instead of starting a container (<c>KUMBU_TEST_MONGO</c>), for machines where
     /// Docker cannot run it. Databases are per test and random, and dropped after each test (<see cref="TestDatabases"/>): left behind, their files would
