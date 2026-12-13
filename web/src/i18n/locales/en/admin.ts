@@ -21,8 +21,6 @@ export default {
     copy: "Copy link",
     qr: "QR code for the invitation link",
     mail: "Write an e-mail to {{to}}",
-    mailSubject: "Your invitation to Kumbu²",
-    mailBody: "Hello {{name}},\n\nhere is your invitation to Kumbu². The link works once, within 7 days:\n\n{{link}}\n",
     copyFailed: "Copying didn't work. Select the link and copy it by hand.",
   },
   accessRequests: {

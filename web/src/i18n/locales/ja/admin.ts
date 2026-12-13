@@ -24,8 +24,6 @@ export default {
     copy: "リンクをコピー",
     qr: "招待リンクの QR コード",
     mail: "{{to}} にメールを書く",
-    mailSubject: "Kumbu² への招待",
-    mailBody: "{{name}} 様\n\nKumbu² への招待をお送りします。リンクは 7 日以内に 1 回だけ使えます。\n\n{{link}}\n",
     copyFailed: "コピーできませんでした。リンクを選択して手動でコピーしてください。",
   },
   accessRequests: {

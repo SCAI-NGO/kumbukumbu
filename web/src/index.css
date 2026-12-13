@@ -734,7 +734,38 @@ html {
   }
 }
 
+/* The bee beside a running AI action (AI actions spec §8.2): wings flapping, the bee bobbing, faster while it writes. */
+[data-flying] .k-bee-wing {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: k-flap 0.26s ease-in-out infinite alternate;
+}
+[data-flying] .k-bee-body {
+  animation: k-bob 1.6s ease-in-out infinite;
+}
+[data-flying="fast"] .k-bee-wing {
+  animation-duration: 0.12s;
+}
+[data-flying="fast"] .k-bee-body {
+  animation-duration: 0.8s;
+}
+@keyframes k-flap {
+  to {
+    transform: scaleY(0.55);
+  }
+}
+@keyframes k-bob {
+  50% {
+    transform: translateY(-1.2px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  /* A bee at rest: still, not a flicker of a flap. */
+  [data-flying] .k-bee-wing,
+  [data-flying] .k-bee-body {
+    animation: none;
+  }
   /* No shake: an outline for as long as the attribute stays. */
   [data-nudge] {
     animation: none;

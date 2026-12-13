@@ -24,8 +24,6 @@ export default {
     copy: "Copiar link",
     qr: "QR code do link do convite",
     mail: "Escrever um e-mail para {{to}}",
-    mailSubject: "Seu convite para o Kumbu²",
-    mailBody: "Olá, {{name}}!\n\nAqui está seu convite para o Kumbu². O link funciona uma única vez, dentro de 7 dias:\n\n{{link}}\n",
     copyFailed: "Não foi possível copiar. Selecione o link e copie manualmente.",
   },
   accessRequests: {

@@ -4,7 +4,7 @@ import { useOpenHome } from "./homeNote";
 import { useCloseWindow, useInWindow } from "../windows/context";
 
 /** A tab of a vault's page (UX package spec §11.4). */
-export type VaultTab = "overview" | "sharing" | "agents" | "properties" | "search" | "on-this-device" | "danger";
+export type VaultTab = "overview" | "sharing" | "agents" | "ai" | "properties" | "search" | "on-this-device" | "danger";
 
 /** The address of a vault's page in Settings › Vaults, at one of its tabs. */
 export const vaultPageUrl = (vault: string, tab?: VaultTab) => `/settings/vaults/${encodeURIComponent(vault)}${tab ? `/${tab}` : ""}`;

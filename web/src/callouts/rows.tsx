@@ -113,7 +113,7 @@ export function calloutItems(callouts: readonly CalloutItem[], { href, open, ask
         group: t(NEEDS_YOU),
         // Kumbu² never resolves a conflict itself: the row goes when the copy does.
         primaryAction: { label: t("callouts.rows.openBoth"), now: true, onSelect: () => open(c, conflict.original) },
-        badge: <AskButton onAsk={() => ask(c)} />,
+        control: <AskButton onAsk={() => ask(c)} />,
       };
     if (c.type === "inferred") {
       const hypothesis = c.heading ?? c.title;

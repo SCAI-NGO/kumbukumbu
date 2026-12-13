@@ -2,6 +2,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router-dom";
+import { useAi } from "../../ai/api";
 import { useByok } from "../../api/notes";
 import NeedsConnection from "../../offline/NeedsConnection";
 import TabbedWindow from "../../windows/TabbedWindow";
@@ -34,14 +35,16 @@ const entries = (t: TFunction): NavEntry[] => [
 ];
 
 /**
- * The settings. External holds the services outside this server: semantic search with a key of one's own, voice, and
- * fetching from the web; where the server offers none of them, the entry goes. Admin is for admins only.
+ * The settings. External holds the services outside this server: semantic search with a key of one's own, voice,
+ * fetching from the web, and a language model for AI actions; where the server offers none of them, the entry goes.
+ * Admin is for admins only.
  */
 export default function SettingsWindow() {
   const { t } = useTranslation();
   const byok = useByok().data?.offered === true;
   const voice = useVoice().data != null;
   const fetching = useCurlEnabled();
+  const ai = useAi().data != null;
   const admin = useIsAdmin() === true;
   // Only where she may have Wikipedia vaults: the one answer the New vault dialog asks as well. A vault she already has
   // when the type is taken away stays readable, but there is nothing left to set.
@@ -49,7 +52,7 @@ export default function SettingsWindow() {
   // The imprint and the privacy statement, last, where the server shows them (ADR 0092).
   const legal = useLegal() != null;
   const { pathname } = useLocation();
-  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || fetching) && (e.match !== "/settings/wikipedia" || wikipedia) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
+  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || ai || fetching) && (e.match !== "/settings/wikipedia" || wikipedia) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
   return (
     <TabbedWindow title={t("common.settings")} entries={shown}>
       {/* Offline, This device is the one page that works (offline mode design §3a). */}

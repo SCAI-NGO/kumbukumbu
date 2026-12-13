@@ -288,14 +288,14 @@ export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void
     );
 
   const items: DataItem[] = [
-    { id: "owner", icon: { avatar: me ?? "?" }, title: t("shell.access.you", { name: me ?? t("shell.access.youName") }), meta: t("shell.access.created"), badge: <span className="flex-none px-2 text-[0.875rem] text-muted">{t("shell.member.level.owner")}</span> },
+    { id: "owner", icon: { avatar: me ?? "?" }, title: t("shell.access.you", { name: me ?? t("shell.access.youName") }), meta: t("shell.access.created"), control: <span className="flex-none px-2 text-[0.875rem] text-muted">{t("shell.member.level.owner")}</span> },
     ...members.map(
       (m): DataItem => ({
         id: m.id,
         icon: { avatar: m.label },
         title: m.label,
         meta: [m.acceptedAt ? t("shell.access.memberSince", { day: day(m.acceptedAt) }) : t("shell.access.member"), connected(m)].filter(Boolean).join(" · "),
-        badge: <RoleSelect vault={vault} member={m} />,
+        control: <RoleSelect vault={vault} member={m} />,
         removal: {
           label: t("shell.access.remove", { name: m.label }),
           question: t("shell.access.removeQuestion", { name: m.label, vault }),
@@ -311,7 +311,7 @@ export function SharePanel({ vault, onLeave }: { vault: string; onLeave?(): void
         title: t("shell.access.linkTitle", { name: m.label }),
         meta: [roleLabel(m.role), t("shell.access.notOpened"), expiry(m.expiresAt)].filter(Boolean).join(" · "),
         group: t("shell.access.pending"),
-        badge: (
+        control: (
           <button
             type="button"
             aria-label={t("shell.access.withdrawFor", { name: m.label })}

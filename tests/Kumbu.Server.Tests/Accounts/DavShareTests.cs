@@ -478,7 +478,9 @@ public sealed class DavShareTests(KumbuAppFactory app)
 
         using var sweep = new ExpiredKeySweep(keys, SharesAt(time), time, NullLogger<ExpiredKeySweep>.Instance);
         await sweep.StartAsync(Ct);
-        for (var i = 0; i < 200 && await SlotsAsync(month.Id) > 0; i++) await Task.Delay(25, Ct);
+        // The sweep's last write for a share is unsetting its name id, after its slots go: wait on that, as stopping
+        // the sweep cancels a retirement still under way.
+        for (var i = 0; i < 200 && (await ShareDocAsync(month.Id)).Contains("nameId"); i++) await Task.Delay(25, Ct);
         await sweep.StopAsync(Ct);
 
         Assert.Equal(0, await SlotsAsync(month.Id));

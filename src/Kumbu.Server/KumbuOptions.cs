@@ -84,7 +84,58 @@ public sealed class KumbuOptions
 
     public VoiceOptions Voice { get; set; } = new();
 
+    public AiActionsOptions AiActions { get; set; } = new();
+
     public AccessRequestOptions AccessRequests { get; set; } = new();
+}
+
+/// <summary>AI actions (AI actions spec §10.3, ADR 0178). Off by default.</summary>
+public sealed class AiActionsOptions
+{
+    /// <summary><c>KUMBU_AI_ACTIONS</c>: off, no AI actions and no LLM settings exist.</summary>
+    public bool Enabled { get; set; }
+
+    /// <summary><c>KUMBU_ADULT_MODE</c>: owners may mark a vault adult, and actions on an adult vault run only on models
+    /// whose makers allow adult content (more AI providers spec §6, ADR 0186). On by default; off, adult vaults run no
+    /// actions.</summary>
+    public bool AdultMode { get; set; } = true;
+
+    /// <summary>Running actions at once, per person and on the server.</summary>
+    public int PerUser { get; set; } = 2;
+
+    public int Server { get; set; } = 20;
+
+    /// <summary>Each upstream's mode for AI actions, by its id (<c>Kumbu:AiActions:Upstreams:&lt;id&gt;:…</c>); one not
+    /// named is <see cref="AiUpstreamMode.Own"/>. Apart from the embeddings: sharing a provider for search by meaning
+    /// shares nothing of it here (ADR 0187).</summary>
+    public Dictionary<string, AiUpstreamOptions> Upstreams { get; set; } = new(StringComparer.Ordinal);
+}
+
+/// <summary>How an upstream serves AI actions (ADR 0187).</summary>
+public enum AiUpstreamMode
+{
+    /// <summary>Not offered, not even with a person's own key.</summary>
+    Off,
+
+    /// <summary>Each person adds their own key.</summary>
+    Own,
+
+    /// <summary>The operator's AI key serves everyone; a person's own key, if they add one, is used instead.</summary>
+    Shared,
+}
+
+public sealed class AiUpstreamOptions
+{
+    public AiUpstreamMode Mode { get; set; } = AiUpstreamMode.Own;
+
+    /// <summary>The operator's key for AI actions on this upstream, only with <see cref="AiUpstreamMode.Shared"/>. Never
+    /// taken from the embeddings' settings. Sent to the upstream only, never logged or returned.</summary>
+    public string? Key { get; set; }
+
+    /// <summary>In place of <see cref="Key"/>: a file holding it, e.g. a Docker secret under <c>/run/secrets/</c>.</summary>
+    public string? KeyFile { get; set; }
+
+    public string? ReadKey() => !string.IsNullOrEmpty(Key) ? Key : EmbeddingProviderOptions.ReadKey(string.IsNullOrEmpty(KeyFile) ? null : KeyFile);
 }
 
 /// <summary>Dictation and read-aloud through ElevenLabs (voice spec, ADR 0099). Off by default.</summary>

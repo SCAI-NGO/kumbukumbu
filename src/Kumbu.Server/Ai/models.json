@@ -1,0 +1,38 @@
+{
+  "restrictedInAdult": ["anthropic", "openai"],
+  "models": [
+    {
+      "id": "anthropic/claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "creator": "anthropic",
+      "kind": "chat",
+      "aliases": { "anthropic": "claude-haiku-5-5" },
+      "scores": { "quick": 8, "balanced": 5, "thorough": 3 },
+      "efforts": ["low", "medium", "high"],
+      "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
+      "openWeights": false
+    },
+    {
+      "id": "anthropic/claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "creator": "anthropic",
+      "kind": "chat",
+      "aliases": { "anthropic": "claude-sonnet-5-5" },
+      "scores": { "quick": 7, "balanced": 8, "thorough": 7 },
+      "efforts": ["low", "medium", "high"],
+      "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
+      "openWeights": false
+    },
+    {
+      "id": "anthropic/claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "creator": "anthropic",
+      "kind": "chat",
+      "aliases": { "anthropic": "claude-opus-5-5" },
+      "scores": { "quick": 6, "balanced": 7, "thorough": 9 },
+      "efforts": ["low", "medium", "high"],
+      "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
+      "openWeights": false
+    }
+  ]
+}
