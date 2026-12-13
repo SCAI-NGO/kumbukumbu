@@ -203,7 +203,7 @@ public sealed class EncryptedNoteStore(
         return _rights[vault] = new VaultRights(
             owner, await group.NameAsync(catalog, ct), isOwner, OwnerWrites: isOwner ? access.Writable : !seen.Owner && inactive is null,
             groupLevel, role, Key: access.Level < role && inactive is null ? access.Level : null, inactive,
-            new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval);
+            new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult);
     }
 
     public async Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct) =>

@@ -125,7 +125,7 @@ public sealed class Ls(INoteReader notes) : ICommand
     }
 
     /// <summary>What a vault's line says before its marks: who shares it with the caller and her role, the key's right
-    /// where it cuts that role, and why the vault is read-only while its owner is gone.</summary>
+    /// where it cuts that role, and why the vault is read-only while its owner is gone, and whether its owner marked it adult.</summary>
     private static IEnumerable<string> VaultWords(VaultRights? rights)
     {
         if (rights is null) yield break;
@@ -134,6 +134,7 @@ public sealed class Ls(INoteReader notes) : ICommand
         if (rights.Inactive == Refusals.OwnerInactive) yield return "owner deactivated";
         if (rights.Inactive == Refusals.Closing) yield return "closing";
         if (rights.NeedsApproval) yield return ApprovalWords;
+        if (rights.Adult) yield return "adult";
     }
 
     /// <summary>A vault an agent's changes wait in for its person's approval (ADR 0171).</summary>

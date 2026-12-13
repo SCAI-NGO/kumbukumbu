@@ -269,6 +269,16 @@ public class LsTests
     }
 
     [Fact]
+    public async Task The_long_listing_of_the_vaults_says_which_one_is_adult()
+    {
+        var store = GartenForBob(BobInGarten with { Adult = true });
+
+        Assert.StartsWith(
+            "drwxrwx--- \"Alice\"  \"Alice\"  40 B  2026-10-01 12:00 UTC  Garten/  (shared by \"Alice\", write; adult)\n",
+            (await RunOn(store, "-l", "/")).Output);
+    }
+
+    [Fact]
     public async Task The_owners_read_key_reads_its_own_rights_in_the_owner_triplet_and_the_members_highest_level_in_the_group()
     {
         var store = SharedVaults.SharedGarten(asMember: false);
