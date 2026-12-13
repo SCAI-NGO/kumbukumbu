@@ -25,7 +25,7 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// <paramref name="Level"/>, her effective level there; <paramref name="Shared"/>, whether others reach it too (her own
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
 /// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144);
-/// <paramref name="Mount"/>, whether it is a mount vault, whose articles an outside source wrote (ADR 0176).
+/// <paramref name="Mount"/>, whether it is a mount vault, an outside source brought in whole; none yet (WebDAV's, later).
 /// </summary>
 public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Mount = false);
 

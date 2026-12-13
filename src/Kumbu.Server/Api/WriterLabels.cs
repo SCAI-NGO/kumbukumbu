@@ -14,7 +14,7 @@ namespace Kumbu.Server.Api;
 /// How a writer is shown to the caller (collab design §8.2): one renderer for every place that emits a writer, the
 /// REST views and the shell. The kinds (spec §5a), for the session's views: <c>self</c> (the viewer), <c>device</c>
 /// (a key paired from Obsidian), <c>agent</c> (another API key, or a connection), <c>server</c> (<c>dev</c>,
-/// <c>seed</c>), <c>source</c> (a mount vault's source, ADR 0176), <c>user</c> (another person), or null for a name the
+/// <c>seed</c>), <c>source</c> (an external note's source, ADR 0176), <c>user</c> (another person), or null for a name the
 /// user has no key or connection of. Key and connection names are sealed under the user key, so every other caller gets
 /// no kind. An entry of 0.3.0 or later without a reference shows as unknown, never as the owner.
 /// <para>

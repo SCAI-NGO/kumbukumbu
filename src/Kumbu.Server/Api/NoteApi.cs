@@ -154,7 +154,7 @@ public sealed record TreeFolder(
 /// note's entry without <c>writtenAt</c> and <c>flag</c>. <c>readOnlyMine</c> and <c>readOnlyOwner</c>: the file's own
 /// read-only marks (ADR 0147), the caller's and, for a member, its owner's; <c>notForAiMine</c> and <c>notForAiOwner</c> its
 /// Not for AI marks alike (ADR 0148); absent when not set, and in a checkpoint's tree. <c>source</c>: a note its source
-/// wrote, a mount vault's article (ADR 0176), which the web app marks and doesn't offer to edit; absent otherwise, and in a checkpoint's tree.</summary>
+/// wrote, an external note (ADR 0176, 0188), which the web app marks and doesn't offer to edit; absent otherwise, and in a checkpoint's tree.</summary>
 public sealed record TreeNote(
     string Name,
     string Path,

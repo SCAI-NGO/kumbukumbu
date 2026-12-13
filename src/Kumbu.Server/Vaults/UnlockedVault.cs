@@ -936,8 +936,8 @@ internal sealed record HistoryPayload(
 /// <remarks>Changeset is missing in notes written before step 6b; such a state joins no changeset. Restored is
 /// missing unless set (<see cref="StoredNote.Restored"/>), so a note that wasn't restored is sealed as before; so is Copied
 /// (<see cref="StoredNote.Copied"/>), and so are the read-only marks, ro and roBy (ADR 0147), and the Not for AI marks,
-/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>), and src, what a mount vault's source keeps
-/// about its note (ADR 0176; <see cref="SourcePayload"/>).</remarks>
+/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>), and src, what a source keeps about its
+/// external note (ADR 0176; <see cref="SourcePayload"/>).</remarks>
 internal sealed record NotePayload(
     string Path, string Content, string LastWriter, DateTime LastWriteAt, List<HistoryPayload> History, string? SeedContent,
     ChangesetPayload? Changeset = null,

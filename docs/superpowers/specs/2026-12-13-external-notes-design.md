@@ -42,6 +42,7 @@ Nothing of the pilot was released (it is on `development/1.1.0`, not in 1.1.0-pr
 - Links across vaults (relink stays within a vault, §5.3).
 - Obsidian seeing articles (§6).
 - Everything the pilot left out stays out: images stored, Wikidata properties, background updates (mount vaults §1).
+- Images: revised by docs/superpowers/specs/2026-12-13-external-note-images-design.md (ADR 0200).
 
 ### Anti-goals
 
