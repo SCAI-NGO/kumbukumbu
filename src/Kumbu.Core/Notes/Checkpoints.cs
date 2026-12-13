@@ -320,16 +320,17 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         }
 
         var label = Writers.Marked(by, "restore");
+        // An article that has left the vault, its path empty or a note of hers now: the checkpoint keeps its text, not its
+        // source (external notes design §8).
+        if (existing?.Source is null && view.Checkpoint.Sources.TryGetValue(path, out var source))
+        {
+            var from = NoteSources.Name(source);
+            return ShellResult.Error(
+                $"restore: {path.Value} was a {from} article in checkpoint '{name}', and only {from} writes its text: restore it from the trash or add it again");
+        }
+
         if (existing is null)
         {
-            // An article that has left the vault: the checkpoint keeps its text, not its source (external notes design §8).
-            if (view.Checkpoint.Sources.TryGetValue(path, out var source))
-            {
-                var from = NoteSources.Name(source);
-                return ShellResult.Error(
-                    $"restore: {path.Value} was a {from} article in checkpoint '{name}', and only {from} writes its text: restore it from the trash or add it again");
-            }
-
             if (await store.IsDamagedAsync(path, ct)) return ShellResult.Error(Damage.Message("restore", path));
             // Before the store, which would refuse it as a clash: the sentence says what is in the way.
             if (await writer.RoomAsync("restore", path, ct) is { } taken) return taken;
@@ -451,7 +452,9 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             if (now.TryGetValue(path, out var existing))
             {
                 if (existing.Content == content) continue;
-                if (existing.Source is null) changed[path] = (existing, content);
+                // A note of hers where an article stood: the article has left, and its text isn't hers to write.
+                if (existing.Source is null && checkpoint.Sources.TryGetValue(path, out var left)) gone.Add((path, left));
+                else if (existing.Source is null) changed[path] = (existing, content);
                 else if (SourceChanged(existing, checkpoint.CreatedAt)) skipped.Add(existing);
                 else relinking.Add(existing);
             }
