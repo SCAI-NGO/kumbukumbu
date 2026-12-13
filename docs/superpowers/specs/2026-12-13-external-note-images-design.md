@@ -122,6 +122,7 @@ the other uses it.
   there while it holds the note's files and goes with the last of them, so a moved or trashed article leaves no empty
   `.wikipedia/{note name}/` behind. Copying a picture out of its source folder (`cp`) makes a file of her own, without
   the attribution line, which she then owes wherever she uses it.
+- **Checkpoints**: an article that has left the vault since a checkpoint stays out of that checkpoint's restore, with its pictures (the external notes rule).
 - **Search**: they carry no text, so nothing changes; their captions are in the note.
 - **History**: each version of the article names the pictures it embeds; a picture removed by an update stays in the
   history as any attachment does.
@@ -152,7 +153,7 @@ the other uses it.
 - **The web app**: the embeds render as every vault image does (fetched with the session, shown through a `blob:` URL,
   the lightbox on a click), so the app's image policy is unchanged. The attribution line is ordinary Markdown below.
   Typing into the picture's line says what typing into the article says (external notes §5.2).
-- **Offline**: the pictures follow their note into the offline copy, as attachments of notes do.
+- **Offline, a known limit**: offline, the article shows its pictures' alt text until a later version, because the offline copy's sync engine ignores dot folders and is shared with the Obsidian plugin, so changing it here means changing the plugin's copy too.
 - **Publishing** an article (external notes §3) publishes its pictures with it, each with its attribution line: they
   are freely licensed, and the line is what their licence asks for.
 - **Obsidian and WebDAV** don't see them, as they don't see the note (ADR 0190).
