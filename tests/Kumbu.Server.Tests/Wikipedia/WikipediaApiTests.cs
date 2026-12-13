@@ -361,6 +361,29 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Links_to_an_article_turn_to_wikipedia_when_it_goes_to_the_trash_and_back_when_it_is_restored()
+    {
+        var user = await UserAsync();
+        using var added = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller", "Weimar" }, folder = "/Wikipedia" });
+        Assert.All((await OkAsync(added)).AsArray(), o => Assert.Null(o!["refusal"]));
+        async Task<string> SchillerAsync()
+        {
+            using var read = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md");
+            return (await OkAsync(read))["content"]!.GetValue<string>();
+        }
+
+        Assert.Contains("[Weimar](/Weimar.md)", await SchillerAsync(), StringComparison.Ordinal);
+
+        using var trashed = await user.SendAsync(HttpMethod.Delete, "/api/notes/Wikipedia/Weimar.md");
+        Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        Assert.Contains("[Weimar](https://de.wikipedia.org/wiki/Weimar)", await SchillerAsync(), StringComparison.Ordinal);
+
+        using var restored = await user.SendAsync(HttpMethod.Post, "/api/restore/Wikipedia/Weimar.md", new { });
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.Contains("[Weimar](/Weimar.md)", await SchillerAsync(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Only_a_session_reaches_these_routes()
     {
         var user = await UserAsync();

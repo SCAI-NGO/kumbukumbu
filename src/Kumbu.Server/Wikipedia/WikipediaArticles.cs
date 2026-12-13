@@ -449,6 +449,13 @@ public sealed class WikipediaArticles(
         }, ct);
     }
 
+    /// <summary>The articles of her Wikipedia vault relinked, after one of them went to the trash or came back
+    /// (<see cref="EncryptedNoteStore.RelinkArticles"/>). Nothing is asked of Wikipedia.</summary>
+    public async Task RelinkAsync(CancellationToken ct)
+    {
+        if (await VaultAsync(ct) is { } vault) await RelinkAsync(vault, null, ct);
+    }
+
     /// <summary>Every article's content composed afresh from its canonical text, its links pointing at the articles now in
     /// the vault, and (with <paramref name="langs"/>) shown in her first language it has; only what changed is written, in
     /// one batch, by the source. Her own notes are never touched, nor an article she marked read-only. A batch that meets

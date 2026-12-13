@@ -157,6 +157,16 @@ public sealed class EncryptedNoteStore(
     /// under her user key; null reads as none. Set for the request's store (Program.cs).</summary>
     internal Func<CancellationToken, Task<IReadOnlySet<string>>>? MineNotForAi { get; init; }
 
+    /// <summary>The source's relink of her articles, after an article went to the trash or came back from it by anyone but
+    /// the source (mount vaults design §5.4): the links to it turn to Wikipedia's and back. Set for the request's store
+    /// (Program.cs); called after the commit, which stands.</summary>
+    internal Func<CancellationToken, Task>? RelinkArticles { get; init; }
+
+    private Task RelinkIfArticlesAsync(UnlockedVault vault, WriterRef? by, IEnumerable<StoredNote?> trashedOrRestored, CancellationToken ct) =>
+        RelinkArticles is { } relink && VaultKinds.IsMount(vault.Kind) && !IsSource(by) && trashedOrRestored.Any(n => n?.Source is not null)
+            ? relink(ct)
+            : Task.CompletedTask;
+
     private readonly Dictionary<string, VaultRights> _rights = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -493,6 +503,7 @@ public sealed class EncryptedNoteStore(
         }, ct, adding: batch.AddsData ? Incoming(batch) : null, counted: Counted(batch, byRef));
 
         if (written) await DeleteAiLinksAsync(withdrawn);
+        if (written) await RelinkIfArticlesAsync(vault, byRef, batch.Trashes.Concat(batch.Restores.Select(r => r.Trashed.Note)), ct);
 
         // After the commit, which stands: a PDF whose job isn't queued now is queued at the vault's next unlock.
         if (written && pdf is not null)
@@ -1055,6 +1066,7 @@ public sealed class EncryptedNoteStore(
             return trashed;
         }, ct, counted: Counted(deletedByRef, current.Path));
         if (written) await DeleteAiLinksAsync(withdrawn);
+        if (written) await RelinkIfArticlesAsync(vault, deletedByRef, [current], ct);
         return written;
     }
 
@@ -1662,6 +1674,7 @@ public sealed class EncryptedNoteStore(
                 marked();
             };
         }, ct, adding, Counted(reference, path));
+        if (written) await RelinkIfArticlesAsync(vault, reference, [restored], ct);
         return written ? Shown(access, restored!) : null;
     }
 
