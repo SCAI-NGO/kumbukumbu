@@ -31,7 +31,8 @@ public sealed record SectionHit(Chunk Chunk, double? Score)
     /// <summary>With <see cref="Page"/>: the part of the page's best-ranking chunk (<see cref="PageChunk.Part"/>).</summary>
     public int? PagePart { get; init; }
 
-    /// <summary>A section of a drive's file (the WebDAV drives design §6.3), ranked by its stored embedding and read live.</summary>
+    /// <summary>A section of a drive's file, or a page of a drive's PDF (the WebDAV drives design §6.3), ranked by its stored
+    /// embedding and read live.</summary>
     public bool Drive { get; init; }
 
     /// <summary>With <see cref="Drive"/>: the file couldn't be read live, so <see cref="Chunk"/> holds its path and start
@@ -126,6 +127,18 @@ public static class SectionSearch
                 ? new SectionHit(r.Chunk, r.Score) { Page = page.Page, PagePart = page.Part }
                 : new SectionHit(r.Chunk, r.Score) { Drive = driveChunks.Contains(r.Chunk) }).ToList();
         if (driveChunks.Count > 0) listed = await ReadLiveAsync(listed, drives!, bound, ct);
+        // A drive's PDF pages are marked too; the command reads their text live.
+        if (drives is not null && pageChunks.Count > 0)
+        {
+            var isDrive = new Dictionary<string, bool>(StringComparer.Ordinal);
+            for (var i = 0; i < listed.Count; i++)
+            {
+                if (listed[i].Page is null || listed[i].Chunk.Path.Vault is not { } vault) continue;
+                if (!isDrive.TryGetValue(vault, out var drive)) isDrive[vault] = drive = await drives.VaultInfoAsync(vault, ct) is { Drive: true };
+                if (drive) listed[i] = listed[i] with { Drive = true };
+            }
+        }
+
         return new SectionSearchResult(listed, semantic, fellBack);
     }
 
@@ -322,30 +335,19 @@ public static class SectionSearch
     }
 
     /// <summary>
-    /// The hits with the drive files' sections read live: each file listed once, its section found again by start line
-    /// and part as indexing split it (or the section that now holds that line). A file that can't be read, or no longer
+    /// The hits with the drive files' sections read live (<see cref="LiveReads"/>): each file listed once, its section found
+    /// again by start line and part as indexing split it (or the section that now holds that line). A file that can't be read, or no longer
     /// holds the line, keeps its hit with <see cref="SectionHit.ExcerptUnavailable"/>.
     /// </summary>
     private static async Task<List<SectionHit>> ReadLiveAsync(List<SectionHit> listed, INoteReader drives, ChunkBound bound, CancellationToken ct)
     {
-        var files = new Dictionary<VaultPath, List<Chunk>?>();
-        foreach (var path in listed.Where(h => h.Drive).Select(h => h.Chunk.Path).Distinct())
-        {
-            try
-            {
-                files[path] = await drives.ReadAsync(path, ct) is { } text ? Chunker.Split(new Note(path, text), bound) : null;
-            }
-            catch (LiveReadException)
-            {
-                files[path] = null;
-            }
-        }
-
+        var (texts, _) = await LiveReads.ReadAsync(drives, listed.Where(h => h.Drive).Select(h => h.Chunk.Path), ct);
+        var files = texts.ToDictionary(t => t.Key, t => t.Value is { } text ? Chunker.Split(new Note(t.Key, text), bound) : null);
         return [.. listed.Select(h =>
         {
             if (!h.Drive) return h;
             var (line, part) = (h.Chunk.StartLine, h.Chunk.Part);
-            var chunk = files[h.Chunk.Path] is { } split
+            var chunk = files.GetValueOrDefault(h.Chunk.Path) is { } split
                 ? split.FirstOrDefault(c => c.StartLine == line && c.Part == part) ?? split.FirstOrDefault(c => c.StartLine <= line && line < c.EndLine)
                 : null;
             return chunk is null ? h with { ExcerptUnavailable = true } : h with { Chunk = chunk };

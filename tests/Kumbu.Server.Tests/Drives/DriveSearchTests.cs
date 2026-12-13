@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
+using Kumbu.Server.Attachments;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Search;
@@ -21,24 +22,29 @@ public sealed class DriveSearchTests(KumbuAppFactory app)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     /// <summary>The indexer tests' world, with /Notes/other.md linking to plan.md by its alias, indexed.</summary>
-    private async Task<DriveIndexerTests.World> IndexedAsync()
+    private async Task<DriveIndexerTests.World> IndexedAsync(params string[] more)
     {
         var w = await DriveIndexerTests.NewWorldAsync(app);
         w.Server.Put("/Notes/other.md", "# Other\nAs [[Planning]] says.\n");
+        foreach (var name in more) w.Server.Put($"/Notes/{name}.md", $"# {name}\nThe {w.Marker} {name}, see [[deep]].\n");
         await w.Indexer.CheckAsync(w.Drive, Ct);
         w.Server.Requests.Clear();
         return w;
     }
 
     /// <summary>A shell as the world's user, its search by meaning and its drive reads the server's.</summary>
-    private static (EncryptedNoteStore Store, Shell Shell) ShellOf(DriveIndexerTests.World w)
+    private static (EncryptedNoteStore Store, Shell Shell) ShellOf(DriveIndexerTests.World w, bool pages = false)
     {
         var caller = RequestCaller.ForSession(w.User.User, w.User.UserKey, DateTime.UtcNow, true, w.Catalog);
         var store = new EncryptedNoteStore(w.Catalog, caller.Credential, w.Host.Services.GetRequiredService<SearchIndex>())
         {
             DriveReader = w.Host.Services.GetRequiredService<DriveReader>(),
         };
-        return (store, new Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller), search: store));
+        var s = w.Host.Services;
+        var pixels = pages
+            ? new AttachmentPixels(store, w.Catalog, w.Sidecar, s.GetRequiredService<PdfAnalyses>(), s.GetRequiredService<PdfAnalysisRunner>(), s.GetRequiredService<ExtractionGate>(), caller)
+            : null;
+        return (store, new Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller), search: store, pixels: pixels));
     }
 
     private static int Gets(DriveIndexerTests.World w) => w.Server.Requests.Count(r => r.Method == "GET");
@@ -157,6 +163,61 @@ public sealed class DriveSearchTests(KumbuAppFactory app)
 
         Assert.False(toDeep.IsError, toDeep.Output);
         Assert.Equal("Cloud can't be reached right now: the lines are listed without their text.\n/Cloud/Notes/plan.md:6", toDeep.Output);
+    }
+
+    [Fact]
+    public async Task An_unreachable_drive_is_tried_once_per_call()
+    {
+        var w = await IndexedAsync("a", "b", "c", "d");
+        var (_, shell) = ShellOf(w);
+        w.Wire.Down = true;
+
+        // Six files hold the marker: one read fails, the other hits are given up without one.
+        var found = await shell.RunAsync($"semsearch -n 6 {w.Marker}", Ct);
+        Assert.False(found.IsError, found.Output);
+        Assert.Equal(6, found.Output.Split('\n').Count(l => l == "   (excerpt unavailable: the drive can't be reached)"));
+        Assert.Equal(1, w.Wire.Refused);
+
+        using (var page = await w.User.GetAsync($"/api/search?q={w.Marker}&n=6"))
+        {
+            Assert.All((await RestClient.JsonAsync(page))["results"]!.AsArray(), r => Assert.True(r!["excerptUnavailable"]!.GetValue<bool>()));
+        }
+
+        Assert.Equal(2, w.Wire.Refused);
+
+        // Five files link to deep.md: the target's own read fails, then one read for the lines.
+        var backlinks = await shell.RunAsync("backlinks /Cloud/Notes/Sub/deep.md", Ct);
+        Assert.False(backlinks.IsError, backlinks.Output);
+        Assert.Equal(5, backlinks.Output.Split('\n').Count(l => l.StartsWith("/Cloud/Notes/", StringComparison.Ordinal)));
+        Assert.Equal(4, w.Wire.Refused);
+
+        // The route answers from the listing and the index too, each line marked.
+        using var rest = await w.User.GetAsync("/api/backlinks/Cloud/Notes/Sub/deep.md");
+        var lines = (await RestClient.JsonAsync(rest)).AsArray();
+        Assert.Equal(5, lines.Count);
+        Assert.All(lines, l => Assert.True(l!["textUnavailable"]!.GetValue<bool>()));
+        Assert.Equal(6, w.Wire.Refused);
+    }
+
+    [Fact]
+    public async Task A_drive_pdf_page_is_read_live_or_unavailable()
+    {
+        var w = await IndexedAsync();
+        var (_, shell) = ShellOf(w, pages: true);
+
+        var found = await shell.RunAsync($"semsearch -n 1 {w.Marker} report page", Ct);
+
+        Assert.False(found.IsError, found.Output);
+        var lines = found.Output.Split('\n').SkipWhile(l => l.StartsWith('[')).ToList();
+        Assert.Matches(@"^1\. /Cloud/Notes/report\.pdf p[12]  score [0-9.]+  \(drive, read live\)$", lines[0]);
+        Assert.Matches($@"^   The {w.Marker} report, page [12]\.$", lines[1]);
+        Assert.Equal(1, w.Gets("/Notes/report.pdf"));
+
+        w.Wire.Down = true;
+        var down = await shell.RunAsync($"semsearch -n 2 {w.Marker} report page", Ct);
+        Assert.False(down.IsError, down.Output);
+        Assert.Equal(2, down.Output.Split('\n').Count(l => l == "   (excerpt unavailable: the drive can't be reached)"));
+        Assert.Equal(1, w.Wire.Refused);
     }
 
     private static VaultPath Path(string s) => VaultPath.TryParse(s, out var p) ? p : throw new ArgumentException(s);

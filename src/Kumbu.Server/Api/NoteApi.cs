@@ -228,8 +228,9 @@ public sealed record MovedView(string Message, string? Path, string? Version);
 /// leads to; null for a file the vault doesn't keep, e.g. a .docx) or <c>not_found</c>.</summary>
 public sealed record LinkView(int Line, string Raw, string Target, string Kind, string? Path, IReadOnlyList<string> Candidates);
 
-/// <summary>A line linking to the note, 1-based; <c>ambiguous</c>: its link matches several notes, this one among them.</summary>
-public sealed record BacklinkView(string Path, int Line, string Text, bool Ambiguous);
+/// <summary>A line linking to the note, 1-based; <c>ambiguous</c>: its link matches several notes, this one among them;
+/// <c>textUnavailable</c>: a drive's file its server couldn't give, so <c>text</c> is empty (the WebDAV drives design §6.2).</summary>
+public sealed record BacklinkView(string Path, int Line, string Text, bool Ambiguous, bool TextUnavailable = false);
 
 /// <summary>A line of another note naming the note without linking to it, 1-based; <c>marks</c>: where in <c>text</c>
 /// the title stands (UTF-16 offsets).</summary>
@@ -1072,10 +1073,21 @@ public static class NoteApi
     private static async Task<Ok<BacklinkView[]>> BacklinksAsync(string vault, string? path, INoteStore store, CancellationToken ct)
     {
         var notePath = ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment);
-        var exists = notePath.IsAttachment ? await StoreAttachments.GetAsync(store, notePath, ct) is not null : await store.GetAsync(notePath, ct) is not null;
+        bool exists;
+        try
+        {
+            exists = notePath.IsAttachment ? await StoreAttachments.GetAsync(store, notePath, ct) is not null : await store.GetAsync(notePath, ct) is not null;
+        }
+        catch (LiveReadException)
+        {
+            // A drive's file whose server can't be reached: listed, its backlinks come from the index all the same.
+            exists = (await store.ListNoteStampsAsync(notePath, ct)).Any(s => s.Path == notePath);
+            if (!exists) throw;
+        }
+
         if (!exists) throw await MissingAsync(store, notePath, ct);
         return TypedResults.Ok((await NoteLinks.ToAsync(store, notePath, ct))
-            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text ?? "", b.Ambiguous))
+            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text ?? "", b.Ambiguous, TextUnavailable: b.Text is null))
             .ToArray());
     }
 

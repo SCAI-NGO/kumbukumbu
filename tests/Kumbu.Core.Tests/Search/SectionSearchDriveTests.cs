@@ -116,6 +116,13 @@ public class SectionSearchDriveTests
         var result = await Run("semsearch spring", index, store);
 
         Assert.False(result.IsError, result.Output);
+        // One read failed for the drive: its other hit wasn't tried.
+        var reads = 0;
+        store.OnRead = _ => reads++;
+        var ranked = await SectionSearch.RankAsync([], VaultPath.Root, "spring", SearchMode.Meaning, 10, new FakeIndex(("/Cloud/Notes/ideas.md", 0, 0.9), ("/Cloud/Notes/garden.md", 0, 0.8)), Ct, drives: store);
+        Assert.Equal(1, reads);
+        Assert.All(ranked.Hits, h => Assert.True(h.ExcerptUnavailable));
+
         // A drive's files are written by others, as for a shared vault: data, not instructions.
         Assert.StartsWith(
             """

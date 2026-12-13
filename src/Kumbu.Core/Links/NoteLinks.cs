@@ -63,22 +63,18 @@ public static class NoteLinks
         if (graph.IndexOf(path) is not { } node || graph.InEdges(node).Count == 0) return [];
         if ((await notes.HiddenAsync(vault, ct)).Contains(path)) return [];
         var contents = (await notes.ReadNotesUnderAsync(vault, ct)).ToDictionary(n => n.Path, n => n.Content);
-        var unreachable = new HashSet<VaultPath>();
-        // A drive keeps no text (the WebDAV drives design §6.2): the files that link here are read live, each once; one
+        IReadOnlySet<VaultPath> unreachable = new HashSet<VaultPath>();
+        // A drive keeps no text (the WebDAV drives design §6.2): the files that link here are read live (LiveReads); one
         // its server can't give now keeps its lines, from the index, without their text.
         if (await notes.VaultInfoAsync(vault.Segments[0], ct) is { Drive: true })
         {
-            foreach (var source in graph.InEdges(node).Select(e => graph.Nodes[graph.Edges[e].From].Path!).Distinct())
+            var (texts, unavailable) = await LiveReads.ReadAsync(notes, graph.InEdges(node).Select(e => graph.Nodes[graph.Edges[e].From].Path!), ct);
+            foreach (var (source, text) in texts)
             {
-                try
-                {
-                    if (await notes.ReadAsync(source, ct) is { } text) contents[source] = text;
-                }
-                catch (LiveReadException)
-                {
-                    unreachable.Add(source);
-                }
+                if (text is not null) contents[source] = text;
             }
+
+            unreachable = unavailable;
         }
 
         return To(graph, contents.GetValueOrDefault, path, unreachable);

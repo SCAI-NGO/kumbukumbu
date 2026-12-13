@@ -35,6 +35,11 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     {
         public bool Down { get; set; }
 
+        private int _refused;
+
+        /// <summary>The requests refused while <see cref="Down"/>.</summary>
+        public int Refused => Volatile.Read(ref _refused);
+
         /// <summary>Set: every GET signals <see cref="Reached"/> and waits for this.</summary>
         public TaskCompletionSource? Gate { get; set; }
 
@@ -42,7 +47,12 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            if (Down) throw new HttpRequestException("Connection refused");
+            if (Down)
+            {
+                Interlocked.Increment(ref _refused);
+                throw new HttpRequestException("Connection refused");
+            }
+
             if (request.Method == HttpMethod.Get && Gate is { } gate)
             {
                 Reached.TrySetResult();

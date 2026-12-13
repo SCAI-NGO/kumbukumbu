@@ -96,8 +96,33 @@ public sealed class AttachmentPixels(
         }
     }
 
-    public async Task<IReadOnlyList<string>?> PageTextAsync(VaultPath path, AttachmentState state, int first, int last, CancellationToken ct) =>
-        await VaultAsync(path, state, ct) is var (vault, blobId) ? await analyses.TextAsync(vault, blobId, first, last, ct) : null;
+    public async Task<IReadOnlyList<string>?> PageTextAsync(VaultPath path, AttachmentState state, int first, int last, CancellationToken ct)
+    {
+        if (state.BlobId.StartsWith(EncryptedNoteStore.DriveBlobPrefix, StringComparison.Ordinal)) return await DrivePageTextAsync(path, state, first, last, ct);
+        return await VaultAsync(path, state, ct) is var (vault, blobId) ? await analyses.TextAsync(vault, blobId, first, last, ct) : null;
+    }
+
+    /// <summary>
+    /// The pages of a drive's PDF, read live and analysed for this call alone, nothing of it stored (the WebDAV drives design
+    /// §4.2, §6.2); null for pages it doesn't have. A drive that can't be reached throws its <see cref="Drives.DriveException"/>.
+    /// </summary>
+    private async Task<IReadOnlyList<string>?> DrivePageTextAsync(VaultPath path, AttachmentState state, int first, int last, CancellationToken ct)
+    {
+        if (!analyses.CanAnalyse) throw new PixelsUnavailableException("PDF analysis is unavailable on this server", PixelsProblem.Unavailable);
+        await using var pdf = await store.OpenBlobAsync(path.Segments[0], state.BlobId, ct);
+        if (pdf is null) return null;
+        IReadOnlyList<string> pages;
+        try
+        {
+            pages = await analyses.AnalyseTransientAsync(pdf, ct);
+        }
+        catch (SidecarException)
+        {
+            throw new PixelsUnavailableException("PDF analysis is unavailable right now; try again later", PixelsProblem.Unavailable);
+        }
+
+        return last <= pages.Count ? [.. pages.Skip(first - 1).Take(last - first + 1)] : null;
+    }
 
     public async Task<IReadOnlyList<PageTextBoxes>> TextBoxesAsync(VaultPath path, AttachmentState state, IReadOnlyList<int> pages, CancellationToken ct)
     {
