@@ -127,6 +127,9 @@ describe("reading a Wikipedia article", () => {
     const region = await bar();
 
     expect(region).toHaveTextContent("Wikipedia");
+    // The bar says what it is already: its W isn't said a second time.
+    expect(within(region).queryByRole("img", { name: "Wikipedia article" })).toBeNull();
+    expect(region.querySelector('[data-source="wikipedia"]')).toHaveAttribute("aria-hidden", "true");
     expect(within(region).getByRole("combobox", { name: "Language shown" })).toHaveValue("de");
     expect(within(region).getByRole("option", { name: "German · main" })).toBeInTheDocument();
     expect(region).toHaveTextContent("as of 3 Dec 2026");

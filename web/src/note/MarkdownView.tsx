@@ -432,8 +432,10 @@ function noteAt(raw: string): NoteAt | undefined {
   return heading ? { heading } : undefined;
 }
 
-/** A link to another note, with its preview on hover or a long press (W4). */
-/** A link to a note; one to an external note (`external`, its source type) carries the source's mark after its text. */
+/**
+ * A link to another note, with its preview on hover or a long press (W4); one to an external note (`external`, its
+ * source type) carries the source's mark after its text.
+ */
 function NoteLink({ path, preview, external, children, ...props }: LinkProps & { path: string; preview: boolean; external?: string | null }) {
   const { linkProps, card } = useHoverPreview(path);
   return (

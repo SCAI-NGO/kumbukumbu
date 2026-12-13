@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { components } from "../api/schema";
 import { fakeApi, json } from "../test/app";
 import { resetFolds } from "./sectionFolds";
 import SidePanel from "./SidePanel";
@@ -18,7 +19,7 @@ afterEach(() => {
 const PLAN = "/Work/projects/plan.md";
 const text = ["# Plan", "", "Why we do it.", "## Goals", "", "- one", "## Risks", "", "None yet."].join("\n");
 
-const roadmap: { path: string; line: number; text: string; ambiguous: boolean; external?: string }[] = [{ path: "/Work/projects/roadmap.md", line: 3, text: "See [[plan]]", ambiguous: false }];
+const roadmap: components["schemas"]["BacklinkView"][] = [{ path: "/Work/projects/roadmap.md", line: 3, text: "See [[plan]]", ambiguous: false }];
 
 function show(props: Partial<Parameters<typeof SidePanel>[0]> = {}, backlinks = roadmap) {
   fakeApi({ "GET /api/backlinks/*": () => json(200, backlinks) });

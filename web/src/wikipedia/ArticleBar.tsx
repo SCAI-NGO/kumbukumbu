@@ -97,7 +97,7 @@ export default function ArticleBar({
   return (
     <section aria-label={t("wikipedia.article.label")} className="flex flex-none flex-col border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted print:hidden">
       <div className="flex min-h-11 flex-wrap items-center gap-x-1.5">
-        <SourceMark type="wikipedia" />
+        <SourceMark type="wikipedia" hidden />
         <span className="font-medium text-kind-source">{t("wikipedia.article.source")}</span>
         {state && shown && (
           <>

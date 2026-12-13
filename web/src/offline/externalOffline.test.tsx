@@ -87,7 +87,7 @@ it("keeps from the server's tree which notes are articles, and offline an articl
   expect(screen.getByText("Deutscher Dichter.")).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "Wikipedia article" })).toBeInTheDocument();
   // The editor stays read-only: the text is its source's.
-  await waitFor(() => expect(screen.queryByRole("button", { name: "Write" })?.hasAttribute("disabled") ?? true).toBe(true));
+  await waitFor(() => expect(screen.getByRole("button", { name: "Write" })).toBeDisabled());
   expect(fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname).filter((p) => p.startsWith("/api/wikipedia"))).toEqual([]);
 });
 
