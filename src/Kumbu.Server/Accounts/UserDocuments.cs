@@ -31,11 +31,6 @@ public sealed class UserDocument
     [BsonElement("username")]
     public string Username { get; set; } = "";
 
-    /// <summary>The admin's say for this person on which mount vaults she may make, by kind (<see cref="Vaults.VaultKinds"/>);
-    /// a kind absent follows the server's setting (<see cref="Wikipedia.MountPolicy"/>).</summary>
-    [BsonElement("mounts"), BsonIgnoreIfNull]
-    public Dictionary<string, bool>? Mounts { get; set; }
-
     /// <summary>Her Wikipedia languages in her order (mount vaults design §4.2), plain, as her time zone is: they name no
     /// vault. Null until she chooses (<see cref="Wikipedia.WikipediaLanguagesSetting"/>).</summary>
     [BsonElement("wikipediaLanguages"), BsonIgnoreIfNull]

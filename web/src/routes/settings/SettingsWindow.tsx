@@ -46,9 +46,9 @@ export default function SettingsWindow() {
   const fetching = useCurlEnabled();
   const ai = useAi().data != null;
   const admin = useIsAdmin() === true;
-  // Only where she may have Wikipedia vaults: the one answer the New vault dialog asks as well. A vault she already has
-  // when the type is taken away stays readable, but there is nothing left to set.
-  const wikipedia = useWikipediaAccount().data?.allowed === true;
+  // Only where the server offers Wikipedia (external notes design §5.4): switched off, her articles stay readable, but
+  // there is nothing left to set.
+  const wikipedia = useWikipediaAccount().data?.offered === true;
   // The imprint and the privacy statement, last, where the server shows them (ADR 0092).
   const legal = useLegal() != null;
   const { pathname } = useLocation();

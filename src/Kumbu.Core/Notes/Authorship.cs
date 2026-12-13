@@ -63,6 +63,20 @@ public sealed record Authorship(string Hash, DateTime? Earlier, bool Dropped, IR
         return record;
     }
 
+    /// <summary>
+    /// The record as blame shows it: an external note's lines are all its source's (external notes design §3), as only the
+    /// source writes its text; a rename's link rewrite in it and a copy of it are the source's own, not the words of
+    /// whoever moved or copied it. Every other note's is <see cref="Of"/>.
+    /// </summary>
+    public static Authorship Shown(StoredNote note)
+    {
+        var record = Of(note);
+        if (note.Source is not { } source) return record;
+        var by = WriterRef.ForSource(source.Type);
+        var label = NoteSources.Name(source.Type);
+        return record with { Writes = [.. record.Writes.Select(w => w with { Label = label, Ref = by })] };
+    }
+
     /// <summary>Whether the record describes <paramref name="content"/>: its hash, and runs that cover exactly its lines
     /// and name only writes it holds. Anything else, sealed by a bug or another version, would credit the wrong writer.</summary>
     private bool Fits(string content) =>

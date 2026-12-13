@@ -183,7 +183,6 @@ export default {
   },
   users: {
     setLimit: "Задаване на ограничение на мястото…",
-    setWikipedia: "Хранилища на Уикипедия…",
     makeAdminItem: "Правене на администратор…",
     makeUser: "Правене на потребител",
     deactivateItem: "Деактивиране…",
@@ -225,7 +224,6 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} мин",
     figureMinutesFree: "{{used}} мин",
   },
-  wikipedia: { title: "Хранилища на Уикипедия на {{name}}", legend: "Хранилища на Уикипедия", default: "Както сървърът", allowed: "Разрешени", denied: "Не са разрешени" },
   limit: {
     title: "Ограничение на мястото за {{name}}",
     legend: "Ограничение на мястото",

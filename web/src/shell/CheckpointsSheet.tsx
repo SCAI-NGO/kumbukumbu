@@ -235,6 +235,8 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
   const rewritten = Number(data?.rewrittenLinks ?? 0);
   // Said as notes while only notes change, else as files (notes, images and PDFs alike).
   const noun = changes.every((c) => c.fileKind === "note" || !c.fileKind) ? "note" : "file";
+  // The articles it leaves as they are, as only their source writes their text (external notes design §8).
+  const skipped = data?.skipped ?? [];
 
   return (
     <>
@@ -243,7 +245,7 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
       </p>
       {preview.isPending && <p className="text-sm text-muted">{t("shell.checkpoints.working")}</p>}
       {preview.isError && <FormError>{errorText(preview.error)}</FormError>}
-      {data && changes.length === 0 && <p className="text-text-body">{t("shell.checkpoints.matches", { scope: data.scope })}</p>}
+      {data && changes.length === 0 && skipped.length === 0 && <p className="text-text-body">{t("shell.checkpoints.matches", { scope: data.scope })}</p>}
       {data && changes.length > 0 && (
         <>
           <div role="note" className="flex flex-col gap-2 rounded-[12px] border border-accent bg-surface-2 p-3 text-text-body">
@@ -279,6 +281,16 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
           </div>
           {restore.isError && <FormError>{errorText(restore.error)}</FormError>}
         </>
+      )}
+      {skipped.length > 0 && (
+        <div className="text-sm text-text-body">
+          <p>{t("shell.checkpoints.skipped", { count: skipped.length })}</p>
+          <ul aria-label={t("shell.checkpoints.skippedList")} className="mt-1 flex flex-col gap-0.5 font-mono text-[0.75rem]">
+            {skipped.map((path) => (
+              <li key={path}>{path}</li>
+            ))}
+          </ul>
+        </div>
       )}
       <div className="flex gap-2.5">
         <button type="button" onClick={onBack} className={`${secondaryButtonClass} flex-1`}>

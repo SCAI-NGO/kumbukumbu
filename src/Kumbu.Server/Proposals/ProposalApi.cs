@@ -6,6 +6,7 @@ using Kumbu.Core.Sh;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
+using Kumbu.Server.Wikipedia;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Kumbu.Server.Proposals;
@@ -20,10 +21,19 @@ public sealed record ProposalCountView(int Count);
 /// <summary>
 /// One note of a proposal for review: its path; <c>before</c>, the note as it is now (null for a new note); <c>after</c>,
 /// what the agent wants; <c>version</c>, the current note's, which the approval sends back; <c>stale</c>, the note changed
-/// since the agent read it; <c>blocked</c>, why it can't be applied (removed, or created meanwhile), or null; <c>links</c>,
-/// every link out of Kumbu² in the agent's text that the note doesn't have now.
+/// since the agent read it; <c>blocked</c>, why it can't be applied (removed, or created meanwhile; for an external note
+/// also updated meanwhile, or its item added to the vault meanwhile: <c>already</c>), or null; <c>links</c>, every link out
+/// of Kumbu² in the agent's text that the note doesn't have now (none for an external note: its links are its source's);
+/// <c>source</c>, for an external note the agent added or updated, what it is (external notes design §7): its text comes
+/// from the source, so there is nothing to compare.
 /// </summary>
-public sealed record ProposalNoteView(string Path, bool New, string? Before, string After, string? Version, bool Stale, string? Blocked, IReadOnlyList<string> Links, string? Message);
+public sealed record ProposalNoteView(
+    string Path, bool New, string? Before, string After, string? Version, bool Stale, string? Blocked, IReadOnlyList<string> Links, string? Message,
+    ProposalSourceView? Source = null);
+
+/// <summary>An external note in a proposal: its source's type, its title in its main language, its languages (the main
+/// one first) and the folder it goes to.</summary>
+public sealed record ProposalSourceView(string Type, string Title, IReadOnlyList<string> Languages, string Folder);
 
 /// <summary>A proposal for review; <c>revision</c> changes with every write the agent adds, and the approval sends it back.</summary>
 public sealed record ProposalView(string Id, string Agent, string Vault, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, long Revision, IReadOnlyList<ProposalNoteView> Notes);
@@ -98,42 +108,55 @@ public static partial class ProposalApi
         return (doc, access, Proposals.Open(access.Vault, doc));
     }
 
-    private static async Task<IReadOnlyList<ProposalNoteView>> NotesAsync(VaultAccess access, ProposalContent content, EncryptedNoteStore store, CancellationToken ct)
+    private static async Task<IReadOnlyList<ProposalNoteView>> NotesAsync(
+        VaultAccess access, ProposalContent content, EncryptedNoteStore store, WikipediaArticles articles, CancellationToken ct)
     {
         var views = new List<ProposalNoteView>();
+        Func<NoteSource, bool>? holds = null;
         foreach (var note in content.Notes)
         {
             var path = access.ToCaller(AgentProposals.ParsePath(note.Path));
             var current = await store.GetAsync(path, ct);
+            var stale = current is not null && note.BaseVersion is not null && current.Version != note.BaseVersion;
             var blocked = note.BaseVersion is not null && current is null ? "removed"
                 : note.BaseVersion is null && current is not null ? "created"
+                // An external note's update was fetched for the version it was based on, and only goes onto that one.
+                : note.Source is not null && stale ? "updated"
+                : note.Source is { } source && note.BaseVersion is null && (holds ??= await articles.HoldsAsync(access, ct))(source) ? "already"
                 : null;
-            var stale = current is not null && note.BaseVersion is not null && current.Version != note.BaseVersion;
             views.Add(new ProposalNoteView(
                 path.Value, note.BaseVersion is null, current?.Content, note.Content, current?.Version, stale, blocked,
-                LinksOut(note.Content, current?.Content ?? ""), note.Message));
+                // An article's links are Wikipedia's, not the agent's: none is a link out it wrote.
+                note.Source is null ? LinksOut(note.Content, current?.Content ?? "") : [], note.Message, note.Source is { } s ? SourceView(s, path) : null));
         }
 
         return views;
     }
 
-    private static async Task<Ok<ProposalView>> ReadAsync(string id, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, CancellationToken ct)
+    private static ProposalSourceView SourceView(NoteSource source, VaultPath path) =>
+        new(source.Type, source.Languages[source.Main].Title, [.. source.Languages.Keys.OrderBy(l => l == source.Main ? 0 : 1)], "/" + string.Join('/', path.Segments.SkipLast(1)));
+
+    private static async Task<Ok<ProposalView>> ReadAsync(
+        string id, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, CancellationToken ct)
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
-        return TypedResults.Ok(new ProposalView(doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), doc.Revision, await NotesAsync(access, content, store, ct)));
+        return TypedResults.Ok(new ProposalView(
+            doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), doc.Revision, await NotesAsync(access, content, store, articles, ct)));
     }
 
     /// <summary>
     /// Applies the proposal's notes, in order, each as the agent's ordinary write (its writer label and reference in the
     /// vault), and only as the person saw them: a note that changed since answers 409, and nothing is applied. The person
-    /// needs write access herself; the agent's never exceeded hers.
+    /// needs write access herself; the agent's never exceeded hers. An external note is written by its source, the
+    /// history naming the agent as having asked (<see cref="WikipediaArticles.ApplyProposedAsync"/>).
     /// </summary>
     private static async Task<NoContent> ApproveAsync(
-        string id, ApproveRequest body, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, TimeProvider time, CancellationToken ct)
+        string id, ApproveRequest body, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, TimeProvider time,
+        CancellationToken ct)
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
         if (doc.Revision != body.Revision) throw new ApiException(StatusCodes.Status409Conflict, Changed);
-        var notes = await NotesAsync(access, content, store, ct);
+        var notes = await NotesAsync(access, content, store, articles, ct);
         var seen = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var s in body.Seen ?? [])
         {
@@ -141,6 +164,7 @@ public static partial class ProposalApi
         }
         foreach (var note in notes)
         {
+            if (note.Blocked is "already") throw new ApiException(StatusCodes.Status409Conflict, $"The vault got the article of {note.Path} meanwhile; this proposal can only be rejected.");
             if (note.Blocked is not null) throw new ApiException(StatusCodes.Status409Conflict, $"{note.Path} was {note.Blocked} since the agent wrote; this proposal can only be rejected.");
             if (!seen.TryGetValue(note.Path, out var version) || version != note.Version)
             {
@@ -158,13 +182,18 @@ public static partial class ProposalApi
         }
 
         var writer = new NoteWriter(store, time, new AppliedCaller(caller, content));
+        // As a member's agent is named in her vault's history: not by its name.
+        var askedBy = content.WriterLabel is { Length: > 0 } label ? label : "a member";
         var applied = 0;
         try
         {
             for (; applied < notes.Count; applied++)
             {
                 var note = content.Notes[applied];
-                if ((await writer.WriteAsync(notes[applied].Path, note.Content, notes[applied].Version, ct, note.Message)).IsError) break;
+                var written = note.Source is not null
+                    ? await articles.ApplyProposedAsync(access, note, askedBy, ct)
+                    : !(await writer.WriteAsync(notes[applied].Path, note.Content, notes[applied].Version, ct, note.Message)).IsError;
+                if (!written) break;
             }
         }
         catch
@@ -244,7 +273,9 @@ public static partial class ProposalApi
     private static IEnumerable<string> Links(string text) =>
         LinkPattern().Matches(System.Net.WebUtility.HtmlDecode(System.Net.WebUtility.HtmlDecode(text)).Replace('\\', '/')).Select(m => m.Value);
 
-    [GeneratedRegex("""(?:[a-zA-Z][a-zA-Z0-9+.\-]*:)?//[^\s<>"'`()\[\]]+""")]
+    // Without backtracking: the optional scheme is tried at every letter, which takes a backtracking engine quadratic
+    // time over one long word, a note of a megabyte of letters many seconds.
+    [GeneratedRegex("""(?:[a-zA-Z][a-zA-Z0-9+.\-]*:)?//[^\s<>"'`()\[\]]+""", RegexOptions.NonBacktracking)]
     private static partial Regex LinkPattern();
 }
 

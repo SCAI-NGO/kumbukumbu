@@ -39,7 +39,7 @@ public sealed class Shell
         IAttachmentPixels? pixels = null, IWriterLabels? labels = null, Publishing.IPublisher? publisher = null, string version = "0.0.0-dev",
         IStorageFigures? figures = null, Skills.ISkillUpdates? updates = null, ICallerZone? zone = null, Search.IHeavyCalls? heavy = null,
         Curl.IFetcher? fetcher = null, Curl.IFetchLog? fetchLog = null, Filters.IFilterRunner? filters = null, IHistoryCursors? cursors = null,
-        Proposals.IAgentProposals? proposals = null, Wikipedia.IWikipedia? wikipedia = null, IAiProviders? aiProviders = null)
+        Proposals.IAgentProposals? proposals = null, External.IExternalSources? external = null, IAiProviders? aiProviders = null)
     {
         _observer = observer;
         _notes = notes;
@@ -62,7 +62,7 @@ public sealed class Shell
             new HandoffCommand(notes, labels ?? PlainWriterLabels.Instance, new Handoffs.HandoffService(notes, writer, _now, _zone)),
             new AgentTaskCommand(notes, labels ?? PlainWriterLabels.Instance, new AgentTasks.AgentTaskService(notes, writer, _now, _zone)),
             new History(notes, () => writer.Now, labels, writer.Caller, cursors), new Blame(notes, labels), new DiffCommand(notes, _checkpoints, labels, marks), new Restore(writer, _checkpoints, files),
-            new CurlCommand(notes, _now, mover.Time, files, fetcher, fetchLog, marks, filters), new WikipediaCommand(wikipedia), new FilterCommand(notes, mover.Time, files, filters, marks),
+            new CurlCommand(notes, _now, mover.Time, files, fetcher, fetchLog, marks, filters), new ExternalCommand(external), new FilterCommand(notes, mover.Time, files, filters, marks),
             new Mv(mover, notes, trees), new Cp(notes, trees), new ArchiveCommand(notes, mover, mover.Time), .. files is null ? Array.Empty<ICommand>() : [new Mkdir(files)], new Rm(writer, files), new Trash(notes, labels),
             new Df(notes, figures ?? NoStorageFigures.Instance), new Du(notes),
             new Mkcp(_checkpoints), new Lscp(_checkpoints), new Rmcp(_checkpoints),

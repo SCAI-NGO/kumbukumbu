@@ -228,6 +228,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/wikipedia/text"] = Wikipedia,
         ["POST /api/wikipedia/articles"] = Wikipedia,
         ["POST /api/wikipedia/update"] = Wikipedia,
+        ["POST /api/wikipedia/main"] = Wikipedia,
         ["GET /api/account/wikipedia"] = Wikipedia,
         ["PUT /api/account/wikipedia"] = Wikipedia,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",

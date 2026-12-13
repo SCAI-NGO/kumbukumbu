@@ -24,10 +24,9 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// caller, its owner's display name as the caller is shown it (sanitised and quoted), null for her own;
 /// <paramref name="Level"/>, her effective level there; <paramref name="Shared"/>, whether others reach it too (her own
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
-/// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144);
-/// <paramref name="Mount"/>, whether it is a mount vault, whose articles an outside source wrote (ADR 0176).
+/// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144).
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Mount = false);
+public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false);
 
 /// <summary>
 /// What <c>ls -l</c> shows of the caller's rights to a vault (ADR 0166). <paramref name="Owner"/>, <paramref name="Group"/>:
@@ -93,7 +92,8 @@ public interface INoteReader
     Task<IReadOnlySet<VaultPath>> HiddenAsync(VaultPath vault, CancellationToken ct) => Task.FromResult<IReadOnlySet<VaultPath>>(new HashSet<VaultPath>());
 
     /// <summary>Whether a file hidden from the reader (<see cref="HiddenAsync"/>) is at <paramref name="path"/> or below it:
-    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out.</summary>
+    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out. The
+    /// server's store throws its refusal instead where only external notes a client doesn't show are there (ADR 0190).</summary>
     async Task<bool> HidesAnyAsync(VaultPath path, CancellationToken ct)
     {
         if (path.Segments.Count < 2) return false;

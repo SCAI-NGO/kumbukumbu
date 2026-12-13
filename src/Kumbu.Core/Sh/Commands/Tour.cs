@@ -75,9 +75,9 @@ public sealed class Tour : ICommand
         with its parameters, as a note. An import filter, a Python script in the vault or built in,
         thins data on the way in (`curl … --filter deadband`) or in a file already there (`filter
         run`): spikes, plateaus dropped, downsampling. → help csv, help query, help curl, help filter
-        The person's Wikipedia vault holds articles as read-only notes, their text data from
-        Wikipedia: `wikipedia search`, `add` and `update` them, with "May fetch from the web".
-        → help wikipedia
+        External notes, Wikipedia articles for now, are read-only notes in any vault, their text
+        data from the source: `external search`, `add` and `update` them.
+        → help external
         What the server provides for AI (embeddings, reading aloud, dictation, AI actions) and what
         is left of the person's budget: `ai providers`; tell them rather than guess. → help ai
         A ```python block computes over these in the user's browser (pandas, matplotlib); you

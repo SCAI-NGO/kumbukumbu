@@ -183,7 +183,6 @@ export default {
   },
   users: {
     setLimit: "Weka kikomo cha nafasi…",
-    setWikipedia: "Hifadhi za Wikipedia…",
     makeAdminItem: "Fanya msimamizi…",
     makeUser: "Fanya mtumiaji",
     deactivateItem: "Zima…",
@@ -225,7 +224,6 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} dak",
     figureMinutesFree: "dak {{used}}",
   },
-  wikipedia: { title: "Hifadhi za Wikipedia za {{name}}", legend: "Hifadhi za Wikipedia", default: "Kama seva", allowed: "Zinaruhusiwa", denied: "Haziruhusiwi" },
   limit: {
     title: "Kikomo cha nafasi cha {{name}}",
     legend: "Kikomo cha nafasi",

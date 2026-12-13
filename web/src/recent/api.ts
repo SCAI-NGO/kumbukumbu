@@ -8,7 +8,8 @@ import type { FlagFilter } from "../shell/treeFilter";
 
 /**
  * A note or attachment as it is now: `title` (a note's name without `.md`, an attachment's whole name), `folder` where
- * it lies with its vault (`Work/Pump`), `writer` and `writerKind` its last writer as Activity shows them.
+ * it lies with its vault (`Work/Pump`), `writer` and `writerKind` its last writer as Activity shows them, `external` a
+ * note's source type (`wikipedia`), absent or null for her own.
  */
 export type RecentItem = {
   path: string;
@@ -20,6 +21,7 @@ export type RecentItem = {
   writer: string;
   writerKind: string | null;
   writtenAt: string;
+  external?: string | null;
 };
 /** The newest first; `more` when there are further ones; `vaults` every vault the session shows, whatever is skipped. */
 export type RecentView = { items: RecentItem[]; more: boolean; vaults: string[] };

@@ -24,7 +24,7 @@ describe("articles in the tree (mount vaults design §7.5)", () => {
   it("marks an article in the sources' colour with a W, and her own note beside it as any other", async () => {
     fakeApi({
       "GET /api/session": () => json(200, { user, previousSignInAt: null }),
-      "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: true, level: "owner", kind: "wikipedia" }]),
+      "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: true, level: "owner" }]),
       "GET /api/embeddings": () => json(200, []),
       "GET /api/vaults/Wiki/tree": () => json(200, { damaged: 0, root: { name: "Wiki", path: "/Wiki", folders: [], notes: [entry("/Wiki/Mine.md", false), entry("/Wiki/Weimar.md", true)] } }),
       "GET /api/notes/*": () => json(200, { path: "/Wiki/Mine.md", content: "# Mine\n", version: "v1", lastWriter: "ada", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: false }),
@@ -40,11 +40,10 @@ describe("articles in the tree (mount vaults design §7.5)", () => {
     // Colour alone fails those who don't see it (WCAG 1.4.1): the W and the words say it too.
     const article = await within(drawer).findByRole("button", { name: /^Weimar\s*Wikipedia article$/ });
     expect(article).toHaveClass("text-kind-source");
-    expect(article.querySelector("[data-vault-kind=wikipedia]")).toHaveTextContent("W");
+    expect(within(article).getByRole("img", { name: "Wikipedia article" })).toHaveTextContent("W");
 
     const mine = within(drawer).getByRole("button", { name: /^Mine/ });
     expect(mine).not.toHaveClass("text-kind-source");
-    expect(mine.querySelector("[data-vault-kind]")).toBeNull();
-    expect(mine).not.toHaveTextContent("Wikipedia article");
+    expect(within(mine).queryByRole("img")).toBeNull();
   });
 });

@@ -3,12 +3,14 @@ import { useContext, useMemo, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
+import { atLeast, useLevel } from "../api/notes";
+import { vaultOf } from "../api/paths";
+import SourceMark from "../external/SourceMark";
 import { formatLocale } from "../i18n/i18n";
 import { barButtonClass } from "../note/ChangedElsewhere";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
-import VaultKindMark from "../vaults/VaultKindMark";
-import { useUpdateArticle, useWriteAbout, type ArticleState } from "./api";
+import { useSetMain, useUpdateArticle, useWikipediaAccount, useWriteAbout, type ArticleState } from "./api";
 import { languageNamer } from "./LanguagePicker";
 
 /** Wikipedia away or failing (502) says so in the server's own sentence; everything else as the app says it. */
@@ -21,7 +23,9 @@ const linkClass = "underline underline-offset-[3px] focus-visible:outline-2 focu
 /**
  * Above an article, in place of the edit tools (mount vaults design §7.3): its source, the language shown with the
  * switch to her other languages it has (`language`, for this view only), the date of its revision and the licence;
- * which languages are newer on Wikipedia or new there, with Update; Write about this and Open on Wikipedia. `state`
+ * which languages are newer on Wikipedia or new there, with Update for whoever may write while the server offers
+ * Wikipedia; Write about this and Open on Wikipedia, always. Viewing a language other than the main one says that only
+ * her view changes, with the button to make it the main one for a maintainer (external notes design §4, §5.2). `state`
  * is asked once as the article opens; offline the bar shows what it knows, and what needs Wikipedia or a write says it
  * needs a connection. `hint`: she typed into the article, which isn't edited here.
  */
@@ -36,11 +40,11 @@ export default function ArticleBar({
 }: {
   path: string;
   state: ArticleState | undefined;
-  /** The language she chose for this view; null for the stored one (`state.shown`). */
+  /** The language she reads in: her first stored one (`state.view`) until she chooses another; null until `state` is in. */
   chosen: string | null;
-  /** The language whose text is on screen: the stored one until the chosen one's text is in. */
+  /** The language whose text is on screen when it isn't the main one: null for the main one, as until the chosen one's text is in. */
   shown: string | null;
-  onLanguage(language: string | null): void;
+  onLanguage(language: string): void;
   /** Why the chosen language's text didn't come. */
   textError: string | null;
   hint: boolean;
@@ -50,12 +54,15 @@ export default function ArticleBar({
   // Named in the app's language, and again when that changes.
   const name = useMemo(languageNamer, [i18n.resolvedLanguage]); // eslint-disable-line react-hooks/exhaustive-deps
   const update = useUpdateArticle(path);
+  const setMain = useSetMain(path);
+  // Update writes and fetches: with write, and while the server offers Wikipedia (`KUMBU_WIKIPEDIA`).
+  const mayUpdate = atLeast(useLevel(vaultOf(path)), "write") && useWikipediaAccount().data?.offered === true;
   const writeAbout = useWriteAbout();
   const openNote = useOpenNote();
   const side = useContext(PaneSide) ?? "left";
   const [said, setSaid] = useState<string | null>(null);
 
-  const shown = showing ?? state?.shown;
+  const shown = showing ?? state?.main;
   const stored = shown ? state?.stored[shown] : undefined;
   const url = stored?.url ?? state?.url;
   const fresh = [
@@ -69,6 +76,10 @@ export default function ArticleBar({
       onSuccess: (outcomes) => setSaid(outcomes[0]?.refusal ?? t("wikipedia.article.updated")),
       onError: (error) => setSaid(sentence(error)),
     });
+  };
+  const makeMain = (language: string) => {
+    setSaid(null);
+    setMain.mutate(language, { onError: (error) => setSaid(errorText(error)) });
   };
   const write = () => {
     setSaid(null);
@@ -86,7 +97,7 @@ export default function ArticleBar({
   return (
     <section aria-label={t("wikipedia.article.label")} className="flex flex-none flex-col border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted print:hidden">
       <div className="flex min-h-11 flex-wrap items-center gap-x-1.5">
-        <VaultKindMark mark="wikipedia" size={14} />
+        <SourceMark type="wikipedia" hidden />
         <span className="font-medium text-kind-source">{t("wikipedia.article.source")}</span>
         {state && shown && (
           <>
@@ -94,15 +105,15 @@ export default function ArticleBar({
             {state.languages.length > 1 ? (
               <select
                 aria-label={t("wikipedia.article.language")}
-                value={chosen ?? state.shown}
+                value={chosen ?? state.main}
                 disabled={offline}
                 title={offline ? NEEDS_CONNECTION : undefined}
-                onChange={(e) => onLanguage(e.target.value === state.shown ? null : e.target.value)}
+                onChange={(e) => onLanguage(e.target.value)}
                 className="min-h-11 rounded-[8px] bg-transparent px-1 text-text-body disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
               >
                 {state.languages.map((code) => (
                   <option key={code} value={code}>
-                    {name(code)}
+                    {code === state.main ? t("wikipedia.article.main", { name: name(code) }) : name(code)}
                   </option>
                 ))}
               </select>
@@ -120,12 +131,26 @@ export default function ArticleBar({
         <span aria-hidden>·</span>
         <span>{t("wikipedia.article.licence")}</span>
       </div>
+      {state && shown && shown !== state.main && (
+        <div className="flex min-h-11 flex-wrap items-center gap-x-1">
+          <p className="text-text-body">{t("wikipedia.article.onlyView", { name: name(state.main) })}</p>
+          {state.mayMain ? (
+            <button type="button" onClick={() => makeMain(shown)} disabled={offline || setMain.isPending} title={offline ? NEEDS_CONNECTION : undefined} className={`${barButtonClass} disabled:opacity-40`}>
+              {t("wikipedia.article.makeMain", { name: name(shown) })}
+            </button>
+          ) : (
+            <p>{t("wikipedia.article.maintainersOnly")}</p>
+          )}
+        </div>
+      )}
       {fresh.length > 0 && (
         <div className="flex min-h-11 flex-wrap items-center gap-x-1">
           <p className="text-text-body">{fresh.join(" · ")}</p>
-          <button type="button" onClick={runUpdate} disabled={offline || update.isPending} title={offline ? NEEDS_CONNECTION : undefined} className={`${barButtonClass} disabled:opacity-40`}>
-            {t("wikipedia.article.update")}
-          </button>
+          {mayUpdate && (
+            <button type="button" onClick={runUpdate} disabled={offline || update.isPending} title={offline ? NEEDS_CONNECTION : undefined} className={`${barButtonClass} disabled:opacity-40`}>
+              {t("wikipedia.article.update")}
+            </button>
+          )}
         </div>
       )}
       {textError && (
@@ -149,6 +174,7 @@ export default function ArticleBar({
         {url && (
           <a href={url} target="_blank" rel="noopener noreferrer" className={`${barButtonClass} inline-flex items-center`}>
             {t("wikipedia.article.open")}
+            <span aria-hidden> ↗</span>
           </a>
         )}
       </div>
@@ -162,7 +188,7 @@ export default function ArticleBar({
  * at the article's end, linking the shown language's article.
  */
 export function ArticleAttribution({ state, language }: { state: ArticleState | undefined; language: string | null }) {
-  const stored = state?.stored[language ?? state.shown];
+  const stored = state?.stored[language ?? state.main];
   if (!stored) return null;
   return (
     <p className="mt-10 text-[0.8125rem] text-muted">

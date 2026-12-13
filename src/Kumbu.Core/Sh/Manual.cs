@@ -31,7 +31,7 @@ public static class Manual
           query ls|inspect|execute|check  named queries over the notes' typed properties, Obsidian Bases in a note with parameters; query properties [path]: which properties notes have (help query)
           curl <source|url> [-o <path>]   fetch from the web into a file of the vault, the data never passing through you; curl ls, inspect, log (help curl)
           filter ls|inspect|run           import filters, Python scripts that thin data (spikes, plateaus, downsampling): on a file, or as curl --filter (help filter)
-          wikipedia search|add|update     the person's Wikipedia vault: search Wikipedia, add articles as read-only notes, update them (help wikipedia)
+          external search|add|update      notes from sources outside, Wikipedia for now: search, add to a folder as read-only notes, update them (help external)
           head [-n N] [path]              first lines (default 10)
           tail [-n N|+N] [path]           last lines (default 10), or from line N on
           wc [-l|-w|-m|-c] [path]         count lines, words, characters, bytes
