@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-13
 - **Status:** decided by the maintainer on 2026-12-13, being built for 1.1.0
-- **ADR:** [0188](../../adr/0188-a-setting-about-the-person-lives-on-the-account.md)
+- **ADR:** [0191](../../adr/0191-a-setting-about-the-person-lives-on-the-account.md)
 
 ## 1. Problem
 
@@ -28,7 +28,7 @@ A setting lives on the **account** when it is about the person (their language, 
 | To CSV's delimiter | `kumbu.csvDelimiter` | `;`, `,`, tab |
 | Refresh Read mode automatically | `kumbu.autoRefresh` | on or off |
 
-The Wikipedia languages are on the account already; vault colour and grouping, when they come, belong there as well. Everything else in the inventory stays where it is.
+The Wikipedia languages are on the account already. A vault's colour and group follow from its kind (PR 666), so there is no choice of the person's to move. Everything else in the inventory stays where it is.
 
 ## 4. Server
 

@@ -1,6 +1,6 @@
 # Settings that follow the person — plan
 
-Spec: [2026-12-13-account-settings-design.md](../specs/2026-12-13-account-settings-design.md), ADR 0188.
+Spec: [2026-12-13-account-settings-design.md](../specs/2026-12-13-account-settings-design.md), ADR 0191.
 
 ## Task 1 — Server: `AccountSettings` and its API
 
