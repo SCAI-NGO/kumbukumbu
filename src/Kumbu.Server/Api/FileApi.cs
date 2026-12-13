@@ -52,7 +52,7 @@ public static class FileApi
     public static void MapFileApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter);
-        api.MapGet("/files/{vault}/{**path}", ReadAsync).AddEndpointFilter(SyncApi.VaultIdFilter).ProducesFile().Errors(400, 401, 404, 409, 503);
+        api.MapGet("/files/{vault}/{**path}", ReadAsync).AddEndpointFilter(SyncApi.VaultIdFilter).ProducesFile().Errors(400, 401, 404, 409, 502, 503);
         api.MapPut("/files/{vault}/{**path}", WriteAsync).AddEndpointFilter(SyncApi.VaultIdFilter).TakesFileBody().Errors(400, 401, 403, 404, 413, 503, 507);
         api.MapDelete("/files/{vault}/{**path}", DeleteAsync).AddEndpointFilter(SyncApi.VaultIdFilter).Errors(400, 401, 403, 404, 409, 503);
     }
@@ -125,8 +125,9 @@ public static class FileApi
     {
         var bytes = await OpenAsync(files, path, state, ct);
         response.Headers.ContentDisposition = Disposition(path.Name, download is "1" or "true" || OnlyAsDownload(path, state.MediaType, skillsVault));
-        // A large file's stream doesn't know its length; the record does. No ranges, as for every file here.
-        response.ContentLength = state.Size;
+        // A large file's stream doesn't know its length; the record does. No ranges, as for every file here. A drive's
+        // file is as long as its server says now, which may differ from the listing's size.
+        response.ContentLength = bytes is Drives.DriveContent drive ? drive.File.Length : state.Size;
         return TypedResults.Stream(bytes, state.MediaType, entityTag: new Microsoft.Net.Http.Headers.EntityTagHeaderValue($"\"{state.Version}\""));
     }
 

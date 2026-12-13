@@ -171,6 +171,8 @@ builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
 builder.Services.AddWikipediaClient();
 builder.Services.AddWebDavClient();
+builder.Services.AddSingleton<DriveStore>();
+builder.Services.AddSingleton<DriveReader>();
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 // The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
 builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();
@@ -242,6 +244,7 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
 {
     MineNotForAi = ct => NoteApi.MineNotForAiAsync(sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<NotForAiVaults>(), ct),
     RelinkArticles = ct => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(ct),
+    DriveReader = sp.GetRequiredService<DriveReader>(),
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());

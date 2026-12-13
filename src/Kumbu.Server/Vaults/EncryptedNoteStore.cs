@@ -71,8 +71,11 @@ public sealed class EncryptedNoteStore(
     public async Task<string?> ReadVersionAsync(VaultPath path, string version, CancellationToken ct) =>
         await GetAsync(path, ct) is { } note ? Versions.Find(note, version) : null;
 
-    public async Task<IReadOnlyList<VaultPath>> ListNotesUnderAsync(VaultPath dir, CancellationToken ct) =>
-        [.. (await NotesUnderAsync(dir, ct)).Select(n => n.Path)];
+    public async Task<IReadOnlyList<VaultPath>> ListNotesUnderAsync(VaultPath dir, CancellationToken ct)
+    {
+        if (await DriveAsync(dir, ct) is { } drive) return [.. DriveFilesUnder(drive, dir).Where(f => f.Path.IsNote).Select(f => f.Path)];
+        return [.. (await NotesUnderAsync(dir, ct)).Select(n => n.Path)];
+    }
 
     public async Task<IReadOnlyList<Note>> ReadNotesUnderAsync(VaultPath dir, CancellationToken ct) =>
         [.. (await NotesUnderAsync(dir, ct)).Select(n => new Note(n.Path, n.Content))];
@@ -80,6 +83,13 @@ public sealed class EncryptedNoteStore(
     /// <summary>From the working set, so no more than the listing costs.</summary>
     public async Task<IReadOnlyList<NoteStamp>> ListNoteStampsAsync(VaultPath dir, CancellationToken ct)
     {
+        if (await DriveAsync(dir, ct) is { } drive)
+        {
+            var listed = DriveFilesUnder(drive, dir);
+            if (!dir.IsRoot && drive.Vault.Drive!.Listing.Files.TryGetValue(drive.ToVault(dir), out var itself)) listed = listed.Prepend((dir, itself));
+            return [.. listed.Where(f => f.Path.IsNote).Select(f => new NoteStamp(f.Path, f.File.Size, f.File.Modified?.UtcDateTime, DriveReadOnly))];
+        }
+
         var below = await NotesUnderAsync(dir, ct);
         var own = dir.IsRoot ? null : await GetAsync(dir, ct);
         return [.. (own is null ? below : below.Prepend(own)).Select(n => new NoteStamp(n.Path, Encoding.UTF8.GetByteCount(n.Content), n.LastWriteAt, n.ReadOnly, n.NotForAi))];
@@ -211,6 +221,7 @@ public sealed class EncryptedNoteStore(
     public async Task<StoredNote?> GetAsync(VaultPath path, CancellationToken ct)
     {
         if (await VaultAsync(path, ct) is not { } a) return null;
+        if (a.Vault.Drive is not null) return await DriveNoteAsync(a, path, ct);
         var (vault, stored) = (a.Vault, a.ToVault(path));
         if (!vault.Notes.ContainsKey(stored)) await RefreshDamagedAsync(vault, stored, ct);
         return vault.Notes.TryGetValue(stored, out var n) && !Hides(a, n.Note.Protection) ? Shown(a, n.Note) : null;
@@ -246,6 +257,7 @@ public sealed class EncryptedNoteStore(
     public async Task<bool> TryCreateAsync(StoredNote note, CancellationToken ct)
     {
         if (await VaultAsync(note.Path, ct) is not { } a) return false;
+        RequireNoDrive(a);
         var vault = a.Vault;
         note = Stored(a, note);
         note = note with { Authorship = Authorship.After(null, note), Protection = null, Source = SourceAfter(vault, note.Ref, null, note) };
@@ -314,6 +326,7 @@ public sealed class EncryptedNoteStore(
         var asked = batch.Paths.ToList();
         if (asked.Select(p => p.Vault).Distinct().Count() != 1) throw new ArgumentException("A batch changes notes of one vault", nameof(batch));
         if (await VaultAsync(asked[0], ct) is not { } access) return asked;
+        RequireNoDrive(access);
         var vault = access.Vault;
         batch = Stored(access, batch);
         var paths = batch.Paths.ToList();
@@ -685,6 +698,11 @@ public sealed class EncryptedNoteStore(
     public async Task<StoredAttachment?> GetAttachmentAsync(VaultPath path, CancellationToken ct)
     {
         if (await VaultAsync(path, ct) is not { } access) return null;
+        if (access.Vault.Drive is { } drive)
+        {
+            return path.IsAttachment && drive.Listing.Files.TryGetValue(access.ToVault(path), out var file) ? DriveAttachment(access, path, file) : null;
+        }
+
         var (vault, stored) = (access.Vault, access.ToVault(path));
         if (!vault.Attachments.ContainsKey(stored)) await RefreshDamagedAsync(vault, stored, ct);
         return vault.Attachments.TryGetValue(stored, out var a) && !Hides(access, a.Attachment.Protection) ? Shown(access, a.Attachment) : null;
@@ -692,6 +710,7 @@ public sealed class EncryptedNoteStore(
 
     public async Task<IReadOnlyList<StoredAttachment>> ListAttachmentsUnderAsync(VaultPath folder, CancellationToken ct)
     {
+        if (await DriveAsync(folder, ct) is { } drive) return [.. DriveFilesUnder(drive, folder).Where(f => f.Path.IsAttachment).Select(f => DriveAttachment(drive, f.Path, f.File))];
         IEnumerable<VaultAccess> vaults = folder.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(folder, ct) is { } v ? [v] : [];
         var prefix = folder.IsRoot ? "/" : folder.Value + "/";
         return [.. vaults.SelectMany(v => v.Vault.Attachments.Values.Where(a => !Hides(v, a.Attachment.Protection)).Select(a => Shown(v, a.Attachment)))
@@ -716,6 +735,14 @@ public sealed class EncryptedNoteStore(
     /// </summary>
     public async Task<Stream?> OpenBlobAsync(string vault, string blobId, CancellationToken ct)
     {
+        if (blobId.StartsWith(DriveBlobPrefix, StringComparison.Ordinal))
+        {
+            if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: { Drive: { } drive } d } || DriveReader is not { } reader) return null;
+            var file = drive.Listing.Files.Keys.FirstOrDefault(p => DriveBlobId(d, p) == blobId)
+                ?? throw new Drives.DriveException(Drives.DriveException.Gone, "This file or folder is no longer on the server.");
+            return new Drives.DriveContent(await reader.OpenAsync(d, file, ct));
+        }
+
         if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v } || !TryParseBlobId(blobId, out var id)) return null;
         return await catalog.OpenBlobAsync(v, id, ct);
     }
@@ -732,7 +759,8 @@ public sealed class EncryptedNoteStore(
     public async Task<string> PutBlobAsync(string vault, ReadOnlyMemory<byte> bytes, CancellationToken ct)
     {
         if (bytes.Length > AttachmentFormat.MaxBytes) throw new ArgumentException("An attachment holds at most 15 MB.", nameof(bytes));
-        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v }) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v } a) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        RequireNoDrive(a);
         var id = v.BlobId(bytes.Span);
         var filter = Builders<BlobDocument>.Filter.Eq(d => d.Vault, v.Id) & Builders<BlobDocument>.Filter.Eq(d => d.BlobId, id);
 
@@ -798,7 +826,8 @@ public sealed class EncryptedNoteStore(
     public async Task<string> PutBlobAsync(string vault, ReadOnlyMemory<byte> head, Stream rest, long? declaredLength, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(declaredLength ?? 0, nameof(declaredLength));
-        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v }) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v } a) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        RequireNoDrive(a);
         var bound = catalog.MaxFileBytes;
         if (declaredLength > bound) throw new FileTooLargeException(bound);
         catalog.CheckWritable(v, _byId.GetValueOrDefault(v.Id));
@@ -1054,6 +1083,7 @@ public sealed class EncryptedNoteStore(
     public async Task<bool> TryTrashAsync(StoredNote current, string deletedBy, WriterRef deletedByRef, DateTime deletedAt, CancellationToken ct)
     {
         if (await VaultAsync(current.Path, ct) is not { } a) return false;
+        RequireNoDrive(a);
         var vault = a.Vault;
         current = Stored(a, current);
         RequireUnprotected(a, new NoteBatch { Trashes = { current } });
@@ -1485,6 +1515,7 @@ public sealed class EncryptedNoteStore(
     {
         WriterRef.RequireStorable(checkpoint.Ref);
         if (await VaultAsync(checkpoint.Path, ct) is not { } access) return false;
+        RequireNoDrive(access);
         var vault = access.Vault;
         checkpoint = Stored(access, checkpoint);
         notes = [.. notes.Select(n => n with { Path = access.ToVault(n.Path) })];
@@ -1550,7 +1581,8 @@ public sealed class EncryptedNoteStore(
     /// attachments that nothing else references any more go with the next <see cref="BlobSweep"/>.</summary>
     public async Task<bool> TryRemoveCheckpointAsync(string vaultName, string name, CancellationToken ct)
     {
-        if (await VaultAsync(VaultPath.Root.Child(vaultName), ct) is not { Vault: var vault }) return false;
+        if (await VaultAsync(VaultPath.Root.Child(vaultName), ct) is not { Vault: var vault } a) return false;
+        RequireNoDrive(a);
         return await WriteAsync(vault, [], async session =>
         {
             if (vault.Checkpoints.FirstOrDefault(c => c.Checkpoint.Name == name) is not { } stored) return null;
@@ -1641,6 +1673,7 @@ public sealed class EncryptedNoteStore(
     public async Task<StoredNote?> TryRestoreFromTrashAsync(VaultPath path, string? version, string writer, WriterRef reference, DateTime at, Changeset changeset, CancellationToken ct)
     {
         if (await VaultAsync(path, ct) is not { } access) return null;
+        RequireNoDrive(access);
         var vault = access.Vault;
         path = access.ToVault(path);
         StoredNote? restored = null;
@@ -2208,6 +2241,66 @@ public sealed class EncryptedNoteStore(
             ? $"{paths[0]} is a {name} article: its text comes from {name} and isn't changed here. Write a note of your own about it beside it."
             : $"{string.Join(", ", paths)} are {name} articles: their text comes from {name} and isn't changed here. Write notes of your own about them beside them.");
     }
+
+    /// <summary>Reads a drive's files live (the WebDAV drives design §6.1); set for the request's store (Program.cs).
+    /// Without it, a drive's files are listed but don't open.</summary>
+    internal Drives.DriveReader? DriveReader { get; init; }
+
+    /// <summary>The start of a drive file's blob id: its bytes are read live, never stored (§4.3).</summary>
+    internal const string DriveBlobPrefix = "drive:";
+
+    /// <summary>Every file of a drive is read-only for everyone (§6.1), as its vault is.</summary>
+    private static readonly ReadOnlySeen DriveReadOnly = new(Mine: false, Owner: false, Vault: true);
+
+    /// <summary>Who a drive file is by: its drive, as a source's, so that its text counts as written by others (§6.2).</summary>
+    private static readonly WriterRef DriveWriter = WriterRef.ForSource(VaultKinds.WebDav);
+
+    /// <summary>
+    /// A drive is read-only in this preview (§6.2): every write to it is refused here, whatever route it came by. Its
+    /// vault holds no notes or attachments of its own, so only the refusal names it; the reads answer from its listing.
+    /// </summary>
+    private static void RequireNoDrive(VaultAccess a)
+    {
+        if (a.Vault.Kind == VaultKinds.WebDav) throw new VaultReadOnlyException(Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(a.Name));
+    }
+
+    /// <summary>The drive <paramref name="dir"/> is in, if it is in one; null for the root, whose listings of every vault
+    /// leave drives out (§6.4): what lists them all reads each one next.</summary>
+    private async Task<VaultAccess?> DriveAsync(VaultPath dir, CancellationToken ct) =>
+        !dir.IsRoot && await VaultAsync(dir, ct) is { Vault.Drive: not null } a ? a : null;
+
+    /// <summary>The listed files below <paramref name="dir"/>, in the caller's names.</summary>
+    private static IEnumerable<(VaultPath Path, Drives.DriveFile File)> DriveFilesUnder(VaultAccess a, VaultPath dir)
+    {
+        var prefix = a.ToVault(dir).Value + "/";
+        return a.Vault.Drive!.Listing.Files.Where(f => f.Key.Value.StartsWith(prefix, StringComparison.Ordinal)).Select(f => (a.ToCaller(f.Key), f.Value));
+    }
+
+    /// <summary>A listed Markdown or text file of a drive, read live; null if it isn't listed (outside the picked folders)
+    /// or the server no longer has it.</summary>
+    private async Task<StoredNote?> DriveNoteAsync(VaultAccess a, VaultPath path, CancellationToken ct)
+    {
+        var stored = a.ToVault(path);
+        if (DriveReader is not { } reader || !(path.IsNote || AttachmentFormat.IsDataName(path.Name)) || !a.Vault.Drive!.Listing.Files.TryGetValue(stored, out var file)) return null;
+        if (await reader.ReadTextAsync(a.Vault, stored, ct) is not { } read) return null;
+        return new StoredNote(path, read.Content, 1, a.Name, file.Modified?.UtcDateTime ?? catalog.Now, [], Ref: DriveWriter) { ReadOnly = DriveReadOnly };
+    }
+
+    /// <summary>A listed file of a drive as an attachment, from the listing alone: its media type by its name (text for
+    /// the data types, bytes for any other name), its version by the server's ETag.</summary>
+    private StoredAttachment DriveAttachment(VaultAccess a, VaultPath path, Drives.DriveFile file)
+    {
+        var format = AttachmentFormat.ForPath(path, null);
+        var type = format is null || format == AttachmentFormat.File
+            ? AttachmentFormat.IsDataName(path.Name) ? AttachmentFormat.TextMediaType : AttachmentFormat.OctetStream
+            : format.MediaType;
+        var version = VersionToken.Of($"{file.ETag}|{file.Size}|{file.Modified:O}");
+        var state = new AttachmentState(type, file.Size, null, null, version, DriveBlobId(a.Vault, a.ToVault(path)));
+        return new StoredAttachment(path, state, 1, a.Name, file.Modified?.UtcDateTime ?? catalog.Now, [], null, DriveWriter) { ReadOnly = DriveReadOnly };
+    }
+
+    /// <summary>A drive file's blob id: <see cref="DriveBlobPrefix"/> and its path id, which names no path.</summary>
+    private static string DriveBlobId(UnlockedVault v, VaultPath stored) => DriveBlobPrefix + System.Buffers.Text.Base64Url.EncodeToString(v.PathId(stored));
 
     /// <summary>A source's name in a sentence, by its type.</summary>
     private static string SourceName(string type) => type == VaultKinds.Wikipedia ? "Wikipedia" : type;
