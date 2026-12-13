@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Immutable;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Kumbu.Core.Paths;
+using Kumbu.Server.Vaults;
+using MongoDB.Bson;
+using MongoDB.Driver;
+
+namespace Kumbu.Server.Drives;
+
+/// <summary>
+/// What Kumbu² keeps of a drive (the WebDAV drives design §4.1, ADR 0201), each under a key of its own from the vault key:
+/// its settings (<c>drives</c>, one document, the password inside), its listing (<c>drive_listings</c>, in parts of at
+/// most <see cref="PartBytes"/> of JSON, as <see cref="Attachments.PdfAnalyses"/> keeps a PDF's text) and the link targets
+/// of its indexed Markdown files (<c>drive_links</c>, one document per file under its path id). No name, address or
+/// credential is in the clear; all three go with the vault's deletion and re-keying (<see cref="VaultCatalog.ContentCollections"/>,
+/// <see cref="VaultCatalog"/>'s re-keying passes) and count towards its owner's storage (§4.4). Writes go under the
+/// vault's gate, and the drive in the working set (<see cref="UnlockedVault.Drive"/>) follows each.
+/// </summary>
+public sealed class DriveStore(VaultCatalog catalog)
+{
+    internal const string SettingsPurpose = "kumbu/v1/drive-settings";
+    internal const string ListingPurpose = "kumbu/v1/drive-listing";
+    internal const string LinksPurpose = "kumbu/v1/drive-links";
+
+    /// <summary>JSON per part of the listing, at most (but for one file whose entry is larger, which a path never is):
+    /// a listing of 100,000 files stays far from MongoDB's 16 MB a document.</summary>
+    internal const int PartBytes = 1024 * 1024;
+
+    /// <summary>Parts inserted at once: a few, so no write carries tens of MB.</summary>
+    private const int BatchBytes = 4 * 1024 * 1024;
+
+    private static FilterDefinitionBuilder<SealedDocument> F => Builders<SealedDocument>.Filter;
+
+    public Task SaveSettingsAsync(UnlockedVault v, DriveSettings s, CancellationToken ct) => UnderGateAsync(v, async drive =>
+    {
+        var payload = new DriveSettingsPayload(s.Address.ToString(), s.Username, s.Password, [.. s.Picks], s.SyncToken, s.Status);
+        var pid = v.DriveSettingsId();
+        var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, pid)).FirstOrDefaultAsync(ct);
+        if (doc is null)
+        {
+            var id = ObjectId.GenerateNewId();
+            await catalog.Drives.InsertOneAsync(new SealedDocument { Id = id, Vault = v.Id, PathId = pid, Revision = 1, Blob = v.SealDriveSettings(id, 1, payload) }, cancellationToken: ct);
+        }
+        else
+        {
+            var next = doc.Revision + 1;
+            var updated = await catalog.Drives.UpdateOneAsync(
+                F.Eq(d => d.Id, doc.Id) & F.Eq(d => d.Revision, doc.Revision),
+                Builders<SealedDocument>.Update.Set(d => d.Revision, next).Set(d => d.Blob, v.SealDriveSettings(doc.Id, next, payload)),
+                cancellationToken: ct);
+            if (updated.MatchedCount == 0) throw VaultBusyException.Being();
+        }
+
+        v.Drive = drive with { Status = s.Status };
+    }, ct);
+
+    /// <summary>The settings; <see cref="InvalidDataException"/> if the drive has none, or they don't open.</summary>
+    public async Task<DriveSettings> SettingsAsync(UnlockedVault v, CancellationToken ct)
+    {
+        var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.DriveSettingsId())).FirstOrDefaultAsync(ct)
+            ?? throw new InvalidDataException($"Drive {v.Id} has no settings");
+        var p = v.OpenDriveSettings(doc);
+        return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status);
+    }
+
+    /// <summary>
+    /// Replaces the listing: the new one goes in as the next generation, in parts, and only then the older ones go, so
+    /// that a crash in between leaves the older one whole (<see cref="LoadAsync"/> reads the newest whole generation).
+    /// </summary>
+    public Task SaveListingAsync(UnlockedVault v, DriveListing l, CancellationToken ct) => UnderGateAsync(v, async drive =>
+    {
+        var latest = await catalog.DriveListings.Find(F.Eq(d => d.Vault, v.Id)).SortByDescending(d => d.Revision).Project(d => d.Revision).FirstOrDefaultAsync(ct);
+        var generation = latest + 1;
+        var parts = Parts(l);
+        var (batch, bytes) = (new List<SealedDocument>(), 0L);
+        foreach (var part in parts)
+        {
+            var pid = v.DriveListingId(generation, part.Part);
+            var doc = new SealedDocument { Id = ObjectId.GenerateNewId(), Vault = v.Id, PathId = pid, Revision = generation, Blob = v.SealDriveListing(pid, part) };
+            if (batch.Count > 0 && bytes + doc.Blob.Length > BatchBytes)
+            {
+                await catalog.DriveListings.InsertManyAsync(batch, cancellationToken: ct);
+                (batch, bytes) = ([], 0);
+            }
+
+            batch.Add(doc);
+            bytes += doc.Blob.Length;
+        }
+
+        if (batch.Count > 0) await catalog.DriveListings.InsertManyAsync(batch, cancellationToken: ct);
+        await catalog.DriveListings.DeleteManyAsync(F.Eq(d => d.Vault, v.Id) & F.Ne(d => d.Revision, generation), ct);
+        v.Drive = drive with { Listing = l };
+    }, ct);
+
+    /// <summary>Keeps <paramref name="links"/> for the file at <paramref name="p"/>; null removes them.</summary>
+    public Task SaveLinksAsync(UnlockedVault v, VaultPath p, DriveLinks? links, CancellationToken ct) => UnderGateAsync(v, async drive =>
+    {
+        var mine = F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.PathId(p));
+        if (links is null)
+        {
+            await catalog.DriveLinks.DeleteOneAsync(mine, ct);
+            v.Drive = drive with { Links = drive.Links.Remove(p) };
+            return;
+        }
+
+        await catalog.DriveLinks.UpdateOneAsync(
+            mine,
+            Builders<SealedDocument>.Update.Set(d => d.Blob, v.SealDriveLinks(p, new DriveLinksPayload(p.Value, [.. links.Targets], [.. links.Aliases]))).SetOnInsert(d => d.Revision, 0),
+            new UpdateOptions { IsUpsert = true },
+            ct);
+        v.Drive = drive with { Links = drive.Links.SetItem(p, links) };
+    }, ct);
+
+    /// <summary>
+    /// The drive's working set, for the vault's load: its status, the newest generation of the listing whose parts are
+    /// all there and open, and the link targets that open. What doesn't open counts as missing: the next check lists the
+    /// drive again, the indexer finds the links again.
+    /// </summary>
+    internal static async Task<DriveState> LoadAsync(VaultCatalog catalog, UnlockedVault v, CancellationToken ct)
+    {
+        var status = DriveStatus.Ok;
+        if (await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.DriveSettingsId())).FirstOrDefaultAsync(ct) is { } settings)
+        {
+            status = Open(() => v.OpenDriveSettings(settings))?.Status ?? DriveStatus.Ok;
+        }
+
+        var listing = DriveListing.Empty;
+        var docs = await catalog.DriveListings.Find(F.Eq(d => d.Vault, v.Id)).ToListAsync(ct);
+        foreach (var generation in docs.GroupBy(d => d.Revision).OrderByDescending(g => g.Key))
+        {
+            var parts = generation.Select(d => Open(() => v.OpenDriveListing(d))).ToList();
+            if (parts.Any(p => p is null) || parts.Count != parts[0]!.Parts || parts.Select(p => p!.Part).Distinct().Count() != parts.Count) continue;
+            listing = new DriveListing(
+                parts.SelectMany(p => p!.Files).ToImmutableDictionary(f => Payload.Path(f.V), f => new DriveFile(f.Path, f.Size, f.Modified, f.ETag, f.Indexable)),
+                [.. parts.SelectMany(p => p!.Folders).Select(Payload.Path)]);
+            break;
+        }
+
+        var links = ImmutableDictionary.CreateBuilder<VaultPath, DriveLinks>();
+        foreach (var doc in await catalog.DriveLinks.Find(F.Eq(d => d.Vault, v.Id)).ToListAsync(ct))
+        {
+            if (Open(() => v.OpenDriveLinks(doc)) is { } l) links[Payload.Path(l.Path)] = new DriveLinks(l.Targets, l.Aliases);
+        }
+
+        return new DriveState(listing, links.ToImmutable(), status);
+    }
+
+    /// <summary>The listing in parts of at most <see cref="PartBytes"/> of JSON, its folders in part 0; never none, so
+    /// that an empty listing is stored too.</summary>
+    private static List<DriveListingPayload> Parts(DriveListing l)
+    {
+        var chunks = new List<List<DriveFilePayload>> { new() };
+        var bytes = l.Folders.Sum(f => (long)f.Value.Length * 3 + 4);
+        foreach (var (path, file) in l.Files)
+        {
+            var entry = new DriveFilePayload(path.Value, file.Path, file.Size, file.Modified, file.ETag, file.Indexable);
+            var size = JsonSerializer.SerializeToUtf8Bytes(entry).Length + 1;
+            if (chunks[^1].Count > 0 && bytes + size > PartBytes)
+            {
+                chunks.Add([]);
+                bytes = 0;
+            }
+
+            chunks[^1].Add(entry);
+            bytes += size;
+        }
+
+        return [.. chunks.Select((files, i) => new DriveListingPayload(i, chunks.Count, files, i == 0 ? [.. l.Folders.Select(f => f.Value)] : []))];
+    }
+
+    private static T? Open<T>(Func<T> open) where T : class
+    {
+        try
+        {
+            return open();
+        }
+        catch (Exception e) when (e is CryptographicException or JsonException or InvalidDataException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="work"/> on the drive as it is in the working set, under the vault's gate and only while the
+    /// vault may be written (<see cref="VaultCatalog.CheckWritable"/>): nothing is sealed under a key a re-keying
+    /// replaced, nor written for a vault deleted.
+    /// </summary>
+    private async Task UnderGateAsync(UnlockedVault v, Func<DriveState, Task> work, CancellationToken ct)
+    {
+        catalog.CheckWritable(v);
+        if (v.Drive is null) throw new InvalidOperationException($"Vault {v.Id} is no drive");
+        await v.Gate.WaitAsync(ct);
+        try
+        {
+            catalog.CheckWritable(v);
+            await work(v.Drive);
+        }
+        finally
+        {
+            v.Gate.Release();
+        }
+    }
+}

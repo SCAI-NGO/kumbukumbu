@@ -32,6 +32,9 @@ public sealed class UnlockedVault
     private readonly byte[] _fetchLogKey;
     private readonly byte[] _activityKey;
     private readonly byte[] _proposalKey;
+    private readonly byte[] _driveSettingsKey;
+    private readonly byte[] _driveListingKey;
+    private readonly byte[] _driveLinksKey;
     private long _lastUsed;
 
     /// <summary>Taken by a graph's build; internal for the tests.</summary>
@@ -73,6 +76,9 @@ public sealed class UnlockedVault
         _fetchLogKey = VaultCrypto.Derive(vaultKey, Curl.FetchLog.Purpose, salt);
         _activityKey = VaultCrypto.Derive(vaultKey, WriteActivity.Purpose, salt);
         _proposalKey = VaultCrypto.Derive(vaultKey, Proposals.Proposals.Purpose, salt);
+        _driveSettingsKey = VaultCrypto.Derive(vaultKey, Drives.DriveStore.SettingsPurpose, salt);
+        _driveListingKey = VaultCrypto.Derive(vaultKey, Drives.DriveStore.ListingPurpose, salt);
+        _driveLinksKey = VaultCrypto.Derive(vaultKey, Drives.DriveStore.LinksPurpose, salt);
         Horizon = now;
         Touch(now);
     }
@@ -89,6 +95,10 @@ public sealed class UnlockedVault
 
     /// <summary>What the vault is marked as (<see cref="VaultKinds"/>), null for an ordinary vault.</summary>
     public string? Kind { get; init; }
+
+    /// <summary>A drive's listing, link targets and status (<see cref="Drives.DriveStore"/>), loaded with the vault; null
+    /// for every kind but <see cref="VaultKinds.WebDav"/>. Set under <see cref="Gate"/>, after the write.</summary>
+    public Drives.DriveState? Drive { get; set; }
 
     /// <summary>Its read-only marks (ADR 0147), from its meta; null for none. Set under <see cref="Gate"/>, after the meta is
     /// written.</summary>
@@ -329,7 +339,8 @@ public sealed class UnlockedVault
     public long ApproxBytes =>
         Notes.Values.Sum(n => Size(n.Note)) + Trash.Sum(t => Size(t.Trashed.Note)) + Embeddings.Values.Sum(e => 4L * e.Chunks.Sum(c => c.Vector.Length))
         + Attachments.Values.Sum(a => Size(a.Attachment)) + AttachmentTrash.Sum(t => Size(t.Trashed.Attachment))
-        + Extracts.Values.Sum(e => Size(e.Extract)) + (_graph?.Graph is { } graph ? Size(graph) : 0) + RebasedBytes;
+        + Extracts.Values.Sum(e => Size(e.Extract)) + (_graph?.Graph is { } graph ? Size(graph) : 0) + RebasedBytes
+        + (Drive is { } drive ? drive.Listing.Files.Sum(f => 2L * (f.Key.Value.Length + f.Value.Path.Length) + 64) + drive.Links.Values.Sum(l => 2L * l.Targets.Sum(t => t.Target.Length + 4)) : 0);
 
     public void Touch(DateTime now) => Interlocked.Exchange(ref _lastUsed, now.Ticks);
 
@@ -520,6 +531,52 @@ public sealed class UnlockedVault
 
     private string PdfAnalysisContext(byte[] blobId, int part) => $"pdfa:{Id}:{Convert.ToBase64String(blobId)}:{part}";
 
+    /// <summary>The pid of a drive's one settings document, for the unique index.</summary>
+    internal byte[] DriveSettingsId() => VaultCrypto.Mac(_pathKey, "drive-settings:");
+
+    /// <summary>The pid of part <paramref name="part"/> of the listing stored as <paramref name="generation"/> (its <c>rev</c>).</summary>
+    internal byte[] DriveListingId(long generation, int part) => VaultCrypto.Mac(_pathKey, $"drive-listing:{generation}:{part}");
+
+    /// <summary>Bound to the vault, the document and its revision, as the publishing record is.</summary>
+    private string DriveSettingsContext(ObjectId docId, long revision) => $"drive-settings:{Id}:{docId}:{revision}";
+
+    private string DriveListingContext(byte[] pid) => $"drive-listing:{Id}:{Convert.ToBase64String(pid)}";
+
+    private string DriveLinksContext(byte[] pid) => $"drive-links:{Id}:{Convert.ToBase64String(pid)}";
+
+    internal byte[] SealDriveSettings(ObjectId docId, long revision, Drives.DriveSettingsPayload payload) =>
+        VaultCrypto.Seal(_driveSettingsKey, JsonSerializer.SerializeToUtf8Bytes(payload), DriveSettingsContext(docId, revision));
+
+    internal Drives.DriveSettingsPayload OpenDriveSettings(SealedDocument doc)
+    {
+        if (!CryptographicOperations.FixedTimeEquals(DriveSettingsId(), doc.PathId)) throw new InvalidDataException($"Drive settings {doc.Id} do not have the vault's pid");
+        return Parse<Drives.DriveSettingsPayload>(VaultCrypto.Open(_driveSettingsKey, doc.Blob, DriveSettingsContext(doc.Id, doc.Revision)));
+    }
+
+    /// <summary>A part of the listing under its pid, which binds it to its generation and number.</summary>
+    internal byte[] SealDriveListing(byte[] pid, Drives.DriveListingPayload payload) =>
+        VaultCrypto.Seal(_driveListingKey, JsonSerializer.SerializeToUtf8Bytes(payload), DriveListingContext(pid));
+
+    /// <summary>Opens a part of the listing and checks its pid against its generation and the number it holds.</summary>
+    internal Drives.DriveListingPayload OpenDriveListing(SealedDocument doc)
+    {
+        var p = Parse<Drives.DriveListingPayload>(VaultCrypto.Open(_driveListingKey, doc.Blob, DriveListingContext(doc.PathId)));
+        if (!CryptographicOperations.FixedTimeEquals(DriveListingId(doc.Revision, p.Part), doc.PathId)) throw new InvalidDataException($"Pid of listing part {doc.Id} does not match its sealed part");
+        return p;
+    }
+
+    /// <summary>A file's link targets, under its path id, as a note's extract is.</summary>
+    internal byte[] SealDriveLinks(VaultPath path, Drives.DriveLinksPayload payload) =>
+        VaultCrypto.Seal(_driveLinksKey, JsonSerializer.SerializeToUtf8Bytes(payload), DriveLinksContext(PathId(path)));
+
+    /// <summary>Opens a file's link targets and checks its path against the document's path id.</summary>
+    internal Drives.DriveLinksPayload OpenDriveLinks(SealedDocument doc)
+    {
+        var p = Parse<Drives.DriveLinksPayload>(VaultCrypto.Open(_driveLinksKey, doc.Blob, DriveLinksContext(doc.PathId)));
+        if (!CryptographicOperations.FixedTimeEquals(PathId(Payload.Path(p.Path)), doc.PathId)) throw new InvalidDataException($"Path id of drive links {doc.Id} does not match its sealed path");
+        return p;
+    }
+
     /// <summary>The embeddings of a note, under the note's path id; the context binds them to that path.</summary>
     public byte[] SealEmbeddings(VaultPath path, NoteEmbeddings embeddings) =>
         Seal($"embeddings:{Id}:{Convert.ToBase64String(PathId(path))}", new EmbeddingsPayload(
@@ -683,12 +740,15 @@ public sealed class UnlockedVault
             "blobs" => BlobContext(doc.PathId),
             "pdf_analyses" => PdfAnalysisContext(doc.PathId, (int)doc.Revision),
             "publishing" => PublishingContext(doc.Id, doc.Revision),
+            "drives" => DriveSettingsContext(doc.Id, doc.Revision),
+            "drive_listings" => DriveListingContext(doc.PathId),
+            "drive_links" => DriveLinksContext(doc.PathId),
             _ => throw new ArgumentException($"No sealed documents in {collection}", nameof(collection)),
         };
         byte[] plain;
         try
         {
-            plain = VaultCrypto.Open(_contentKey, doc.Blob, context);
+            plain = VaultCrypto.Open(KeyOf(collection), doc.Blob, context);
         }
         catch (System.Security.Cryptography.CryptographicException)
         {
@@ -780,6 +840,24 @@ public sealed class UnlockedVault
                     Parse<PublishingRecord>(plain);
                     return new Resealed(to.PublishingId(), PublishingId(), SealPlain(context), null, []);
 
+                case "drives":
+                    Parse<Drives.DriveSettingsPayload>(plain);
+                    return new Resealed(to.DriveSettingsId(), DriveSettingsId(), SealPlain(context), null, []);
+
+                case "drive_listings":
+                {
+                    var part = Parse<Drives.DriveListingPayload>(plain).Part;
+                    var pid = to.DriveListingId(doc.Revision, part);
+                    return new Resealed(pid, DriveListingId(doc.Revision, part), SealPlain(DriveListingContext(pid)), null, []);
+                }
+
+                case "drive_links":
+                {
+                    var path = Payload.Path(Parse<Drives.DriveLinksPayload>(plain).Path);
+                    var pid = to.PathId(path);
+                    return new Resealed(pid, PathId(path), SealPlain(DriveLinksContext(pid)), null, []);
+                }
+
                 default:
                 {
                     var content = Parse<TextPayload>(plain).Content;
@@ -797,8 +875,17 @@ public sealed class UnlockedVault
         Resealed Same(VaultPath path) => new(to.PathId(path), PathId(path), SealPlain(context), null, []);
 
         // Without seal (only the pids are wanted), the blob stays empty.
-        byte[] SealPlain(string newContext) => seal ? VaultCrypto.Seal(to._contentKey, plain, newContext) : [];
+        byte[] SealPlain(string newContext) => seal ? VaultCrypto.Seal(to.KeyOf(collection), plain, newContext) : [];
     }
+
+    /// <summary>The key a collection's documents are sealed under: a drive's under keys of their own (<see cref="Drives.DriveStore"/>), the rest under the content key.</summary>
+    private byte[] KeyOf(string collection) => collection switch
+    {
+        "drives" => _driveSettingsKey,
+        "drive_listings" => _driveListingKey,
+        "drive_links" => _driveLinksKey,
+        _ => _contentKey,
+    };
 
     /// <summary>
     /// The ids keyed by content that a re-keying run has learnt, base64 of the id under the old key → the id under the

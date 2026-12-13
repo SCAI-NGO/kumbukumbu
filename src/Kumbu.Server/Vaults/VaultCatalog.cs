@@ -236,6 +236,15 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
 
     private IMongoCollection<SealedDocument> PdfJobsByVault { get; } = db.GetCollection<SealedDocument>("pdf_jobs");
 
+    /// <summary>A drive's settings, one per vault under <see cref="UnlockedVault.DriveSettingsId"/> (<see cref="Drives.DriveStore"/>).</summary>
+    internal IMongoCollection<SealedDocument> Drives { get; } = db.GetCollection<SealedDocument>("drives");
+
+    /// <summary>A drive's listing, in parts of one generation (<c>rev</c>) at a time, loaded with the vault.</summary>
+    internal IMongoCollection<SealedDocument> DriveListings { get; } = db.GetCollection<SealedDocument>("drive_listings");
+
+    /// <summary>A drive's link targets, one document per indexed Markdown file under its path id, loaded with the vault.</summary>
+    internal IMongoCollection<SealedDocument> DriveLinks { get; } = db.GetCollection<SealedDocument>("drive_links");
+
     internal DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>The write counts of the activity chart, which every committed write adds to (<see cref="Vaults.WriteActivity"/>).</summary>
@@ -478,7 +487,10 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             throw;
         }
 
-        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { Owner = userId, EmbeddingProvider = DefaultEmbeddingProvider, Kind = kind };
+        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id))
+        {
+            Owner = userId, EmbeddingProvider = DefaultEmbeddingProvider, Kind = kind, Drive = kind == VaultKinds.WebDav ? global::Kumbu.Server.Drives.DriveState.Empty : null,
+        };
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -851,12 +863,13 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
 
     /// <summary>The collections that hold a vault's documents (under their <c>vault</c> field), for storage figures.</summary>
     internal IEnumerable<IMongoCollection<SealedDocument>> ContentCollections =>
-        [Notes, Trash, Moves, Embeddings, Links, Checkpoints, CheckpointTexts, Attachments, AttachmentTrash, BlobsByVault, BlobChunksByVault, PdfPartsByVault, PdfJobsByVault, Publishing, PublicationsByVault, PublicationFilesByVault];
+        [Notes, Trash, Moves, Embeddings, Links, Checkpoints, CheckpointTexts, Attachments, AttachmentTrash, BlobsByVault, BlobChunksByVault, PdfPartsByVault, PdfJobsByVault, Publishing, PublicationsByVault, PublicationFilesByVault, Drives, DriveListings, DriveLinks];
 
     /// <summary>
     /// Deletes vaults for good: the vault documents, every slot on them (the owner's, API keys', WebDAV shares',
     /// the dev token's, recovery) and every document they hold (notes with their history, trash, moves, embeddings, checkpoints and
-    /// their texts, attachments with their trash, blobs and the analyses and jobs of PDFs, the publishing record and
+    /// their texts, attachments with their trash, blobs and the analyses and jobs of PDFs, a drive's settings, listing and
+    /// link targets, the publishing record and
     /// the published copies with their files and AI links), in one transaction together with <paramref name="alsoDelete"/>, which may throw to abort it all;
     /// the chunks of large files right after it.
     /// <para>
@@ -1876,6 +1889,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
                 .Select(d => (d.Id, Trashed: TryOpen(vault, () => vault.OpenAttachmentTrash(d), d)))
                 .Where(t => t.Trashed is not null)
                 .Select(t => (t.Id, t.Trashed!))];
+            if (doc.Kind == VaultKinds.WebDav) vault.Drive = await global::Kumbu.Server.Drives.DriveStore.LoadAsync(this, vault, ct);
 
             RecordKey(vault);
             // Outside its period (under _loading, as every start's and finish's change of state, and with no start in
@@ -2265,6 +2279,13 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         await Publishing.Indexes.CreateOneAsync(
             new CreateIndexModel<SealedDocument>(sealedKeys.Ascending(d => d.Vault).Ascending(d => d.PathId), new CreateIndexOptions { Unique = true }),
             cancellationToken: ct);
+        foreach (var drive in new[] { Drives, DriveListings, DriveLinks })
+        {
+            await drive.Indexes.CreateOneAsync(
+                new CreateIndexModel<SealedDocument>(sealedKeys.Ascending(d => d.Vault).Ascending(d => d.PathId), new CreateIndexOptions { Unique = true }),
+                cancellationToken: ct);
+        }
+
         await Publications.Indexes.CreateManyAsync(
             [
                 new CreateIndexModel<PublicationDocument>(Builders<PublicationDocument>.IndexKeys.Ascending(d => d.Lookup), new CreateIndexOptions { Unique = true }),

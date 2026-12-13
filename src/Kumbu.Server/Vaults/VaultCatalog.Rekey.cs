@@ -43,7 +43,7 @@ public sealed partial class VaultCatalog
     /// <summary>The order of the passes: checkpoint texts and blobs first, since checkpoints, attachment records and the
     /// analyses of PDFs hold their ids, which the new key changes (<see cref="UnlockedVault.RekeyIds"/>).</summary>
     private static readonly string[] RekeyOrder =
-        ["checkpoint_texts", "blobs", "pdf_analyses", "notes", "attachments", "trash", "attachment_trash", "moves", "embeddings", "links", "checkpoints", "publishing"];
+        ["checkpoint_texts", "blobs", "pdf_analyses", "notes", "attachments", "trash", "attachment_trash", "moves", "embeddings", "links", "checkpoints", "publishing", "drives", "drive_listings", "drive_links"];
 
     /// <summary>At most this many documents are read at once in a pass, and at most <see cref="BatchBytes"/> sealed
     /// bytes (a larger document is read alone); each read is cut into batches by the same limits.</summary>
@@ -746,6 +746,9 @@ public sealed partial class VaultCatalog
         "attachments" => Attachments,
         "attachment_trash" => AttachmentTrash,
         "publishing" => Publishing,
+        "drives" => Drives,
+        "drive_listings" => DriveListings,
+        "drive_links" => DriveLinks,
         _ => throw new ArgumentException($"No sealed documents in {name}", nameof(name)),
     };
 
