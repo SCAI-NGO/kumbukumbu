@@ -81,7 +81,8 @@ public sealed record RestoreChangeView(string Kind, string Path, string? From, i
 /// What restoring the checkpoint would do. <c>rewrittenLinks</c>: links in <c>rewrittenIn</c> (outside what it
 /// covers) that follow notes moved back; <c>broken</c>: links outside that would lead nowhere afterwards.
 /// <c>plan</c> applies exactly this, for an hour; null when there is nothing to restore. <c>skipped</c>: the articles it
-/// leaves as they are, as their source changed them since (external notes design §8).
+/// leaves as they are, as only their source writes their text: changed by it since, or gone from the vault (external
+/// notes design §8).
 /// </summary>
 public sealed record RestorePreviewView(
     string Scope, IReadOnlyList<RestoreChangeView> Changes, int RewrittenLinks, IReadOnlyList<string> RewrittenIn, IReadOnlyList<string> Broken, string? Plan,

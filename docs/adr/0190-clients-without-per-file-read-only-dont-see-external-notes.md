@@ -30,3 +30,5 @@ a client uploads to the path of an external note is refused without a conflict c
 - In Obsidian, links to external notes show unresolved, and its graph and backlinks lack them; over WebDAV the folders
   look as if the articles weren't there.
 - No plugin change is needed; the leaving out and the refusals are the server's.
+- A checkpoint seals which of its notes were external notes, so that what it holds of an article that has left the
+  vault since stays out of such a client's reach too, and a restore doesn't bring it back as an ordinary note.

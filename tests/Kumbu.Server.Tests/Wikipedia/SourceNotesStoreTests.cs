@@ -386,13 +386,57 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
         Assert.Contains(
-            "left 2 articles as they are, as Wikipedia changed them since: /A/Goethe.md, /A/People/Schiller.md",
+            "left 2 articles as they are, as only Wikipedia writes their text: /A/Goethe.md, /A/People/Schiller.md",
             (await RestClient.JsonAsync(restored))["message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/A/People/Schiller.md"), Ct))!.Content);
         Assert.Null(await store.GetAsync(P("/A/Schiller.md"), Ct));
         Assert.Equal("Johann Wolfgang Goethe\n", (await store.GetAsync(P("/A/Goethe.md"), Ct))!.Content);
         Assert.Equal("Erst\n", (await store.GetAsync(P("/A/Notiz.md"), Ct))!.Content);
         Assert.Null(await store.GetAsync(P("/A/Neu.md"), Ct));
+    }
+
+    /// <summary>A checkpoint holds an article that has gone to the trash since. It keeps no source, so the restore would
+    /// bring it back as a note of hers: it leaves the article in the trash and names it, the preview as the restore, and
+    /// restores the rest; a restore of the article alone is refused.</summary>
+    [Fact]
+    public async Task Checkpoint_restore_leaves_an_article_trashed_since_in_the_trash()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store);
+        Assert.True(await store.TryCreateAsync(Note("/A/Notiz.md", "Erst\n", Session), Ct));
+        using (var made = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints", new { name = "before" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        }
+
+        using (var removed = await user.SendAsync(HttpMethod.Delete, "/api/notes/A/Schiller.md")) Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        var notiz = (await store.GetAsync(P("/A/Notiz.md"), Ct))!;
+        Assert.True(await store.TryReplaceAsync(notiz, NoteWriter.Next(notiz, "Dann\n", "alice", Session, At), Ct));
+
+        var caller = RequestCaller.ForSession(user.User, user.UserKey, DateTime.UtcNow, true, app.PublicApi.Services.GetRequiredService<VaultCatalog>());
+        var session = new EncryptedNoteStore(app.PublicApi.Services.GetRequiredService<VaultCatalog>(), caller.Credential);
+        await caller.OpenVaultsAsync(Ct);
+        var shell = new Kumbu.Core.Sh.Shell(session, new NoteWriter(session, TimeProvider.System, caller), new NoteMover(session, TimeProvider.System, caller));
+        var single = await shell.RunAsync("restore --checkpoint before /A/Schiller.md", Ct);
+        Assert.True(single.IsError);
+        Assert.Equal(
+            "restore: /A/Schiller.md was a Wikipedia article in checkpoint 'before', and only Wikipedia writes its text: restore it from the trash or add it again",
+            single.Output);
+
+        using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/preview", new { });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var previewed = await RestClient.JsonAsync(preview);
+        Assert.Equal(["/A/Schiller.md"], previewed["skipped"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Equal(["/A/Notiz.md"], previewed["changes"]!.AsArray().Select(c => c!["path"]!.GetValue<string>()));
+        using var restored = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/restore", new { plan = previewed["plan"]!.GetValue<string>() });
+
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.Contains(
+            "left 1 article as it is, as only Wikipedia writes its text: /A/Schiller.md",
+            (await RestClient.JsonAsync(restored))["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Null(await store.GetAsync(P("/A/Schiller.md"), Ct));
+        Assert.Contains(await store.ListTrashAsync(P("/A"), Ct), t => t.Note.Path == P("/A/Schiller.md"));
+        Assert.Equal("Erst\n", (await store.GetAsync(P("/A/Notiz.md"), Ct))!.Content);
     }
 
     /// <summary>An article whose text changed since the checkpoint only by a rename's link rewrite isn't Wikipedia's change:
@@ -419,7 +463,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
         var message = (await RestClient.JsonAsync(restored))["message"]!.GetValue<string>();
-        Assert.DoesNotContain("Wikipedia changed", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("as only Wikipedia writes", message, StringComparison.Ordinal);
         Assert.Contains("rewrote 1 link in /A/Schiller.md", message, StringComparison.Ordinal);
         Assert.Equal("Goethe\n", (await store.GetAsync(P("/A/Goethe.md"), Ct))!.Content);
         var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
@@ -449,7 +493,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         using var restored = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/restore", new { plan = previewed["plan"]!.GetValue<string>() });
 
         Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
-        Assert.DoesNotContain("Wikipedia changed", (await RestClient.JsonAsync(restored))["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain("as only Wikipedia writes", (await RestClient.JsonAsync(restored))["message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Null(await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct));
         var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
         Assert.Equal("Mehr unter [[Schiller#Leben]].\n\n## Leben\n", article.Content);

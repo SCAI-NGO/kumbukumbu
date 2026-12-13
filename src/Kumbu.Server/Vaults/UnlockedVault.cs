@@ -593,7 +593,8 @@ public sealed class UnlockedVault
         Seal($"checkpoint:{Id}:{docId}", new CheckpointPayload(
             checkpoint.Name, checkpoint.Path.Value, checkpoint.Folder, checkpoint.CreatedBy, checkpoint.CreatedAt,
             [.. checkpoint.Notes.Select(n => new CheckpointNotePayload(
-                n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path]), Payload.NotForAi(marks.GetValueOrDefault(n.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(n.Path))))],
+                n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path]), Payload.NotForAi(marks.GetValueOrDefault(n.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(n.Path)),
+                checkpoint.Sources.GetValueOrDefault(n.Path)))],
             checkpoint.Attachments.Count == 0
                 ? null
                 : [.. checkpoint.Attachments.Select(a => new CheckpointAttachmentPayload(
@@ -615,6 +616,7 @@ public sealed class UnlockedVault
         {
             Attachments = [.. (p.Attachments ?? []).Select(a => new CheckpointAttachment(Payload.Path(a.Path), a.State.ToState()))],
             Ref = WriterRefPayload.Read(p.V, p.Ref),
+            Sources = p.Notes.Where(n => n.Source is not null).ToDictionary(n => Payload.Path(n.Path), n => n.Source!),
         };
         var marks = p.Notes.Select(n => (n.Path, Mark: Payload.Protection(null, null, n.NotForAi, n.NotForAiBy)))
             .Concat((p.Attachments ?? []).Select(a => (a.Path, Mark: Payload.Protection(null, null, a.NotForAi, a.NotForAiBy))))
@@ -1200,11 +1202,13 @@ internal sealed record AttachmentTrashPayload(
     [property: JsonPropertyName("ref"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WriterRefPayload? Ref = null);
 
 /// <remarks>nfai and nfaiBy: the Not for AI marks when the checkpoint was made (ADR 0153); missing in checkpoints made
-/// before they were sealed, and for none.</remarks>
+/// before they were sealed, and for none. src: an external note's source type (<see cref="Checkpoint.Sources"/>), missing
+/// likewise.</remarks>
 internal sealed record CheckpointNotePayload(
     string Path, string Version, string TextId,
     [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
-    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null);
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null,
+    [property: JsonPropertyName("src"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null);
 
 /// <remarks>The marks as in <see cref="CheckpointNotePayload"/>.</remarks>
 internal sealed record CheckpointAttachmentPayload(

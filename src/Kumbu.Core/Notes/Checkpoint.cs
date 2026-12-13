@@ -34,6 +34,11 @@ public sealed partial record Checkpoint(
     /// <see cref="Notes"/> and <see cref="Attachments"/>: a restore leaves what is at them now alone.</summary>
     public IReadOnlySet<VaultPath> Withheld { get; init; } = new HashSet<VaultPath>();
 
+    /// <summary>The source of each external note it holds, by path: it keeps their text but not their source, so a restore
+    /// leaves one that has left the vault since alone, and a client that doesn't see external notes doesn't see them here
+    /// (ADR 0190). Empty in checkpoints made before it was sealed into them.</summary>
+    public IReadOnlyDictionary<VaultPath, string> Sources { get; init; } = new Dictionary<VaultPath, string>();
+
     /// <summary>The reference sealed beside <see cref="CreatedBy"/>.</summary>
     public WriterRef? Ref { get; init; }
 

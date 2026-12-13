@@ -222,6 +222,11 @@ Taken with Chris on 2026-12-13, before the redesign, and still standing:
 
 1. Undoing a rename that rewrote articles' links replays the move through `NoteMover` instead of refusing.
 2. A checkpoint restore skips articles Wikipedia changed since the checkpoint and reports them, instead of failing whole.
+   *(Claude's call, from the final review:)* it skips and reports an article that has left the vault since too (to the
+   trash, or purged): a checkpoint keeps an article's text but not its source, so bringing it back would make
+   Wikipedia's text a note of hers. A checkpoint seals which of its notes were external notes, for this and so that a
+   client that doesn't see them doesn't see them there either (ADR 0190); one made before that doesn't know, and
+   goes by what is at the path now.
 3. The table rule and 4. the attribution's language: §5.2.
 5. The W on links and lists: §5.2.
 6. History and blame name "Wikipedia": §3.

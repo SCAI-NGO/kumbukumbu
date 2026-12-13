@@ -1490,11 +1490,12 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>
     /// Whether the file a checkpoint holds at <paramref name="stored"/> is hidden from the caller: by its marks when the
-    /// checkpoint was made (ADR 0153), or by those of the file at that path now, which alone hold for a checkpoint made
-    /// before marks were sealed into it.
+    /// checkpoint was made (ADR 0153), or by whether it was an external note then (ADR 0190), or by the file at that path
+    /// now, which alone holds for a checkpoint made before marks and sources were sealed into it.
     /// </summary>
     private bool HiddenThen(VaultAccess a, StoredCheckpoint checkpoint, VaultPath stored) =>
-        MayHide && ((checkpoint.Marks.TryGetValue(stored, out var then) && Hides(a, then)) || HiddenIn(a, stored));
+        MayHide && ((checkpoint.Marks.TryGetValue(stored, out var then) && Hides(a, then))
+            || (HidesExternal && checkpoint.Checkpoint.Sources.ContainsKey(stored)) || HiddenIn(a, stored));
 
     /// <summary>One transaction: the checkpoint's document, and each content it holds that the vault doesn't
     /// store yet (an upsert on the content's keyed hash, so equal texts are stored once). Its attachments name blobs the
@@ -1508,6 +1509,11 @@ public sealed class EncryptedNoteStore(
         checkpoint = Stored(access, checkpoint);
         notes = [.. notes.Select(n => n with { Path = access.ToVault(n.Path) })];
         if (checkpoint.Folder && MayHide) (checkpoint, notes) = WithHidden(access, checkpoint, notes);
+        checkpoint = checkpoint with
+        {
+            Sources = checkpoint.Notes.Select(n => vault.Notes.TryGetValue(n.Path, out var held) ? held.Note : null)
+                .OfType<StoredNote>().Where(n => n.Source is not null).ToDictionary(n => n.Path, n => n.Source!.Type),
+        };
         var textIds = notes.ToDictionary(n => n.Path, n => vault.TextId(n.Content));
         var marks = new Dictionary<VaultPath, Protection>();
         foreach (var path in checkpoint.Notes.Select(n => n.Path).Concat(checkpoint.Attachments.Select(f => f.Path)))
@@ -2366,6 +2372,7 @@ public sealed class EncryptedNoteStore(
         Path = to(c.Path),
         Notes = [.. c.Notes.Select(n => n with { Path = to(n.Path) })],
         Attachments = [.. c.Attachments.Select(f => f with { Path = to(f.Path) })],
+        Sources = c.Sources.ToDictionary(s => to(s.Key), s => s.Value),
     };
 
     /// <summary>A batch in the vault's own paths: every note and attachment in it.</summary>

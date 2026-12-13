@@ -190,6 +190,39 @@ public sealed class ExternalNotesHiddenTests(KumbuAppFactory app) : IAsyncDispos
         Assert.Contains(await store.ListTrashAsync(P(Article), Ct), t => t.Note.Path.Value == Article);
     }
 
+    /// <summary>A checkpoint keeps which of its notes were external notes: one that has left the vault since stays out
+    /// of what an API key reads of the checkpoint, as one still there does.</summary>
+    [Theory]
+    [InlineData("as it was")]
+    [InlineData("removed since")]
+    [InlineData("moved since")]
+    public async Task Api_key_checkpoint_leaves_out_articles(string since)
+    {
+        var user = await NewAsync();
+        var key = await DeviceAsync(user);
+        using (var made = await user.SendAsync(HttpMethod.Post, "/api/vaults/Arbeit/checkpoints", new { name = "before" })) Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        if (since == "removed since")
+        {
+            using var trashed = await user.SendAsync(HttpMethod.Delete, ArticleUrl);
+            Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        }
+        else if (since == "moved since")
+        {
+            using var moved = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = Article, to = "/Arbeit/People/Friedrich Schiller.md" });
+            Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        }
+
+        using (var tree = await user.GetAsync("/api/vaults/Arbeit/checkpoints/before/tree", bearer: key))
+        {
+            var text = await tree.Content.ReadAsStringAsync(Ct);
+            Assert.Contains("mine.md", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Friedrich Schiller", text, StringComparison.Ordinal);
+        }
+
+        using (var read = await user.GetAsync("/api/vaults/Arbeit/checkpoints/before/notes/Friedrich%20Schiller.md", bearer: key)) Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        using (var read = await user.GetAsync("/api/vaults/Arbeit/checkpoints/before/notes/Friedrich%20Schiller.md")) Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
     [Fact]
     public async Task Api_key_folder_rename_holding_an_article_refused()
     {

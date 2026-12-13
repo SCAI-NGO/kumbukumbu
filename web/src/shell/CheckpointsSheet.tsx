@@ -235,7 +235,7 @@ function RestoreStep({ vault, checkpoint, onBack, onDone }: { vault: string; che
   const rewritten = Number(data?.rewrittenLinks ?? 0);
   // Said as notes while only notes change, else as files (notes, images and PDFs alike).
   const noun = changes.every((c) => c.fileKind === "note" || !c.fileKind) ? "note" : "file";
-  // The articles it leaves as they are: their source changed them since (external notes design §8).
+  // The articles it leaves as they are, as only their source writes their text (external notes design §8).
   const skipped = data?.skipped ?? [];
 
   return (

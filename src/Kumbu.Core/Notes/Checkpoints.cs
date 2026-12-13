@@ -322,6 +322,14 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         var label = Writers.Marked(by, "restore");
         if (existing is null)
         {
+            // An article that has left the vault: the checkpoint keeps its text, not its source (external notes design §8).
+            if (view.Checkpoint.Sources.TryGetValue(path, out var source))
+            {
+                var from = NoteSources.Name(source);
+                return ShellResult.Error(
+                    $"restore: {path.Value} was a {from} article in checkpoint '{name}', and only {from} writes its text: restore it from the trash or add it again");
+            }
+
             if (await store.IsDamagedAsync(path, ct)) return ShellResult.Error(Damage.Message("restore", path));
             // Before the store, which would refuse it as a clash: the sentence says what is in the way.
             if (await writer.RoomAsync("restore", path, ct) is { } taken) return taken;
@@ -378,10 +386,11 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
     /// by their checkpoint path; they move back, keeping their history, and the links the move rewrote follow
     /// them back (<see cref="Rewrites"/>, in notes outside the scope and in articles that keep their text; other notes
     /// inside get their content then). <see cref="Attachments"/>: the same for the attachments. <see cref="Broken"/>: links
-    /// outside the scope or in such articles that would lead nowhere afterwards. <see cref="Skipped"/>: articles their
-    /// source changed since the checkpoint, which only it writes (ADR 0176): they stay as and where they are, and the rest
-    /// is restored (external notes design §8). An article changed only by link rewrites keeps its text too, its links
-    /// following the notes moved back.
+    /// outside the scope or in such articles that would lead nowhere afterwards. <see cref="Skipped"/>: articles whose
+    /// text only their source writes (ADR 0176), by path and source: those it changed since the checkpoint stay as and
+    /// where they are, those that have left the vault since stay out, as a checkpoint keeps their text but not their
+    /// source; the rest is restored (external notes design §8). An article changed only by link rewrites keeps its text
+    /// too, its links following the notes moved back.
     /// </summary>
     private sealed record RestoreWork(
         Dictionary<VaultPath, (StoredNote Now, string Then)> Changed,
@@ -391,7 +400,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         AttachmentWork Attachments,
         Dictionary<VaultPath, List<(Links.NoteLink Link, string Replacement)>> Rewrites,
         List<string> Broken,
-        List<StoredNote> Skipped)
+        List<(VaultPath Path, string Source)> Skipped)
     {
         public bool IsEmpty => Changed.Count == 0 && Back.Count == 0 && Moved.Count == 0 && Trash.Count == 0 && Attachments.IsEmpty;
 
@@ -431,6 +440,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         var back = new Dictionary<VaultPath, string>();
         var moved = new Dictionary<VaultPath, (StoredNote Now, string Then)>();
         var skipped = new List<StoredNote>();
+        var gone = new List<(VaultPath Path, string Source)>();
         // Only the source writes an article's text (ADR 0176): one it changed since stays as and where it is; one whose
         // text changed only by link rewrites keeps it too, and only its links follow the notes moved back.
         var relinking = new List<StoredNote>();
@@ -454,6 +464,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
                     relinked.Add(path);
                 }
             }
+            else if (checkpoint.Sources.TryGetValue(path, out var source)) gone.Add((path, source));
             else back[path] = content;
         }
 
@@ -524,7 +535,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             }
         }
 
-        return new RestoreWork(changed, back, moved, trash, files, rewrites, broken, skipped);
+        return new RestoreWork(
+            changed, back, moved, trash, files, rewrites, broken, [.. skipped.Select(n => (n.Path, n.Source!.Type)).Concat(gone).OrderBy(n => n.Path.Value, TextOrder.Default)]);
     }
 
     /// <summary>Whether the source wrote <paramref name="article"/>'s text since <paramref name="since"/>: a version of its
@@ -617,7 +629,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             [.. work.Rewrites.Keys.OrderBy(p => p.Value, StringComparer.Ordinal)],
             [.. work.Broken.Select(b => b[2..])],
             token,
-            [.. work.Skipped.Select(n => (n.Path, n.Source!.Type)).OrderBy(n => n.Path.Value, TextOrder.Default)]);
+            work.Skipped);
         return (preview, current, null);
     }
 
@@ -759,19 +771,19 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             message += $"; rewrote {Count(work.Rewrites.Values.Sum(l => l.Count), "link")} in {string.Join(", ", work.Rewrites.Keys.Select(p => p.Value).Order(StringComparer.Ordinal))}";
         }
 
-        if (Left([.. work.Skipped.Select(n => (n.Path, n.Source!.Type)).OrderBy(n => n.Path.Value, TextOrder.Default)]) is { } left) message += "; " + left;
+        if (Left(work.Skipped) is { } left) message += "; " + left;
 
         plans.Applied(token, message, at);
         return ShellResult.Ok(message);
     }
 
-    /// <summary>What a restore says of the articles it leaves as they are, e.g. "left 1 article as it is, as Wikipedia changed
-    /// it since: /Work/Schiller.md"; null for none.</summary>
+    /// <summary>What a restore says of the articles it leaves as they are, e.g. "left 1 article as it is, as only Wikipedia
+    /// writes its text: /Work/Schiller.md"; null for none.</summary>
     private static string? Left(IReadOnlyList<(VaultPath Path, string Source)> skipped) => skipped.Count switch
     {
         0 => null,
-        1 => $"left 1 article as it is, as {NoteSources.Name(skipped[0].Source)} changed it since: {skipped[0].Path.Value}",
-        _ => $"left {skipped.Count} articles as they are, as {string.Join(" and ", skipped.Select(s => NoteSources.Name(s.Source)).Distinct())} changed them since: "
+        1 => $"left 1 article as it is, as only {NoteSources.Name(skipped[0].Source)} writes its text: {skipped[0].Path.Value}",
+        _ => $"left {skipped.Count} articles as they are, as only {string.Join(" and ", skipped.Select(s => NoteSources.Name(s.Source)).Distinct())} writes their text: "
             + string.Join(", ", skipped.Select(s => s.Path.Value)),
     };
 

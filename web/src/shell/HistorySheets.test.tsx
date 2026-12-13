@@ -463,7 +463,7 @@ describe("checkpoints", () => {
     await userEvent.click(await within(sheet("Checkpoints")).findByRole("button", { name: "Restore before-cleanup" }));
 
     const dialog = sheet("Restore before-cleanup?");
-    expect(await within(dialog).findByText("These articles stay as they are: Wikipedia changed them since the checkpoint.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("These articles stay as they are: only Wikipedia writes their text.")).toBeInTheDocument();
     const skipped = within(dialog).getByRole("list", { name: "Left as they are" });
     expect(within(skipped).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["/Work/Schiller.md", "/Work/Goethe.md"]);
     expect(within(dialog).getByRole("button", { name: "Restore 1 note" })).toBeInTheDocument();
@@ -479,7 +479,7 @@ describe("checkpoints", () => {
     await userEvent.click(await within(sheet("Checkpoints")).findByRole("button", { name: "Restore before-cleanup" }));
 
     const dialog = sheet("Restore before-cleanup?");
-    expect(await within(dialog).findByText("This article stays as it is: Wikipedia changed it since the checkpoint.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("This article stays as it is: only Wikipedia writes its text.")).toBeInTheDocument();
     expect(within(dialog).queryByText(/already matches this checkpoint/)).toBeNull();
     expect(screen.queryByRole("button", { name: /^Restore \d/ })).not.toBeInTheDocument();
   });
