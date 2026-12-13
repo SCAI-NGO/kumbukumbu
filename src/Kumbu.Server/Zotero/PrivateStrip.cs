@@ -3,6 +3,8 @@ using System.Text.Json;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Zotero;
+using Kumbu.Server.Api;
+using Microsoft.AspNetCore.Http;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Vaults;
@@ -19,7 +21,7 @@ namespace Kumbu.Server.Zotero;
 /// asked of Zotero. The history of each changed note goes with them (<see cref="EncryptedNoteStore.ReplaceSourceStatesAsync"/>).
 /// Undoing the share brings nothing back: the next update by their person, in a vault hers alone again, does.
 /// </summary>
-public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller, IMongoDatabase db, TimeProvider time)
+public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller, Proposals.Proposals proposals, TimeProvider time)
 {
     /// <summary>The message of the source's write that strips a note.</summary>
     public const string Message = "Private annotations and notes removed: the vault is shared";
@@ -60,30 +62,62 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
         };
     }
 
-    /// <summary>Strips every Zotero note of <paramref name="vault"/>, in its trash and checkpoints too, and drops their
-    /// history: called before an invitation, a share or a grant is committed, and again after it, so that an update in
-    /// flight that read the vault as hers alone can't put the private parts back meanwhile.</summary>
-    public Task StripVaultAsync(VaultAccess vault, CancellationToken ct) => StripAsync(vault, history: true, ct);
+    /// <summary>How often a strip that lost a race (a note moved, a proposal changed meanwhile) is tried before the grant
+    /// it precedes is refused.</summary>
+    private const int Attempts = 3;
+
+    /// <summary>For tests: called with each note as its strip is worked out, before the write; a test makes a race there.</summary>
+    internal static Action<StoredNote>? Computing { get; set; }
+
+    /// <summary>
+    /// Strips every Zotero note of <paramref name="vault"/>, in its trash and checkpoints too, drops their history, and drops
+    /// the notes of open proposals that carry a Zotero source: called before an invitation, a share or a grant is
+    /// committed, and again after it. Under the Zotero items' write lock of the vault, so an add or update waits, and reads
+    /// whether the vault is shared once it holds the lock. Fails closed: a strip that keeps losing its race throws
+    /// (a 409), and the grant it precedes is not made.
+    /// </summary>
+    public async Task StripVaultAsync(VaultAccess vault, CancellationToken ct)
+    {
+        var done = await ZoteroItems.LockedAsync(vault, async () =>
+        {
+            for (var attempt = 0; attempt < Attempts; attempt++)
+            {
+                if (await notes.ReplaceSourceStatesAsync(VaultPath.Root.Child(vault.Name), NoteSources.Zotero, Stripped, Message, time.GetUtcNow().UtcDateTime, ct) is not null
+                    && await proposals.DropSourceNotesAsync(vault.Vault, NoteSources.Zotero, ct))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }, ct);
+        if (!done) throw new ApiException(StatusCodes.Status409Conflict, FailedSentence(vault.Name));
+    }
+
+    public static string FailedSentence(string vault) =>
+        $"The annotations and notes tagged private in Zotero couldn't be removed from {vault} just now, so nothing was shared; try again.";
 
     /// <summary><see cref="StripVaultAsync"/> for the vaults among <paramref name="vaultIds"/> the caller has open;
     /// <paramref name="membersOnly"/>: only those she is a member of (another person's key or connection given the vault).
-    /// A vault read-only for everyone (its owner deactivated, or closing) is shared already, so stripped already, and
-    /// takes no write.</summary>
+    /// A vault its owner marked read-only is stripped too (the source's strip passes the mark); one read-only for everyone
+    /// for another reason (its owner deactivated, or closing) can't be written, and is shared, so stripped, already.</summary>
     public async Task StripVaultsAsync(IEnumerable<string> vaultIds, bool membersOnly, CancellationToken ct)
     {
         var ids = vaultIds.ToHashSet(StringComparer.Ordinal);
-        foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(v => ids.Contains(v.Id) && v.ReadOnlyCode is null && (!membersOnly || v.Membership is not null)))
+        foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(v => ids.Contains(v.Id) && (v.ReadOnlyCode is null || v.ReadOnlyCode == Refusals.Protected) && (!membersOnly || v.Membership is not null)))
         {
             await StripVaultAsync(vault, ct);
         }
     }
 
-    /// <summary>After a copy, a move or a restore into the vault: if it is shared, what came in with private parts is
-    /// stripped (history and all). Notes already without them are left as they are.</summary>
-    public async Task StripIfSharedAsync(string vaultId, CancellationToken ct)
+    /// <summary>The copy of a Zotero item into a shared vault (<see cref="EncryptedNoteStore.TryCommitAsync"/>): its text
+    /// composed from the origin's <paramref name="source"/> without the private parts, and that source stripped, its PDF
+    /// linked where the copy lies.</summary>
+    internal static (StoredNote Copy, NoteSource Source) CopyStripped(StoredNote copy, NoteSource source)
     {
-        if ((await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Id == vaultId) is not { } vault || !await SharedAsync(db, vaultId, ct)) return;
-        await StripAsync(vault, history: false, ct);
+        var linked = ZoteroPaths.At(Strip(source.Zotero!), copy.Path);
+        var stripped = source with { Zotero = linked };
+        return (copy with { Content = ZoteroNote.Compose(linked, shared: true), Source = stripped }, stripped);
     }
 
     /// <summary>How many Zotero notes of the vault hold private parts now, which sharing it would strip.</summary>
@@ -99,18 +133,16 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
         return count;
     }
 
-    private Task StripAsync(VaultAccess vault, bool history, CancellationToken ct) =>
-        ZoteroItems.LockedAsync(vault, () => notes.ReplaceSourceStatesAsync(
-            VaultPath.Root.Child(vault.Name), NoteSources.Zotero, n => Stripped(n, history), Message, time.GetUtcNow().UtcDateTime, ct), ct);
-
     /// <summary>The note composed for a shared vault from its stripped source, its PDF linked where it is; null when that
-    /// changes nothing and, with <paramref name="history"/>, it has no history to drop either.</summary>
-    private static StoredNote? Stripped(StoredNote note, bool history)
+    /// changes nothing and it has no history to drop either (history from before can hold a private part Zotero no longer
+    /// has).</summary>
+    private static StoredNote? Stripped(StoredNote note)
     {
         if (note.Source?.Zotero is not { } work) return null;
+        Computing?.Invoke(note);
         var linked = ZoteroPaths.At(Strip(work), note.Path);
         var content = ZoteroNote.Compose(linked, shared: true);
-        if (content == note.Content && Same(linked, work) && (!history || note.History.Count == 0)) return null;
+        if (content == note.Content && Same(linked, work) && note.History.Count == 0) return null;
         return note with { Content = content, Source = note.Source with { Zotero = linked } };
     }
 

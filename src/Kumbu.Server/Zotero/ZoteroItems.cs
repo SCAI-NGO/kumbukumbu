@@ -372,6 +372,9 @@ public sealed partial class ZoteroItems(
             }
 
             if (current.Version != note.Version) return Changed(path.Value, null);
+            // Whether the vault is shared is read again under the lock: a share made while Zotero was asked has stripped the
+            // vault by now, or strips it again once this write is done (§6).
+            people = people with { Shared = await PrivateStrip.SharedAsync(db, vault.Id, ct) };
             var shared = people.Shared;
             var linked = ZoteroPaths.At(shared ? PrivateStrip.Strip(work) : work, path);
             if (pdf is null && ZoteroNote.Compose(linked, shared) == current.Content && SameJson(linked, ZoteroPaths.At(stored, path)))
@@ -455,9 +458,9 @@ public sealed partial class ZoteroItems(
     /// <summary>The PDF links of the vault's works pointed at where each note's PDF is now, after a work's note was copied
     /// into it, or went to the trash and came back, by anyone but the source (<see cref="EncryptedNoteStore.RelinkArticles"/>):
     /// a copy keeps its text as it was, its link the PDF's place in the vault it came from. Only the link changes, as a
-    /// link rewrite of the source's own; nothing is composed afresh, so nothing a share took out comes back. In a shared
-    /// vault, what came in with private parts is stripped then (<see cref="PrivateStrip.StripIfSharedAsync"/>). Nothing is
-    /// asked of Zotero; nothing if the caller hasn't the vault open.</summary>
+    /// link rewrite of the source's own; nothing is composed afresh, so nothing a share took out comes back (a copy into a
+    /// shared vault came stripped, <see cref="PrivateStrip.CopyStripped"/>). Nothing is asked of Zotero; nothing if the
+    /// caller hasn't the vault open.</summary>
     public async Task RelinkAsync(string vaultId, CancellationToken ct)
     {
         if ((await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Id == vaultId) is not { } vault) return;
@@ -480,8 +483,6 @@ public sealed partial class ZoteroItems(
 
             return batch.Replaces.Count == 0 || (await notes.TryCommitAsync(batch, Writer, Source, now, ct)).Count == 0;
         }, ct);
-        // A copy, a move or a restore into a shared vault brought its private parts along: they go now (§6).
-        await new PrivateStrip(notes, caller, db, time).StripIfSharedAsync(vaultId, ct);
     }
 
     private static string PdfLink(VaultPath pdf) => $"[PDF]({Kumbu.Core.Links.MarkdownLink.Encode(pdf)})";
@@ -495,7 +496,9 @@ public sealed partial class ZoteroItems(
         string input, VaultAccess vault, VaultPath path, StoredNote? current, ZoteroSource work, People people, Pdf? pdf, string message, DateTime now,
         string line, CancellationToken ct)
     {
-        // In a shared vault the private parts stay out of the sealed source as well as the text (§6).
+        // In a shared vault the private parts stay out of the sealed source as well as the text (§6). Read under the lock, as
+        // every write here is made: a share made since the caller first asked counts.
+        people = people with { Shared = await PrivateStrip.SharedAsync(db, vault.Id, ct) };
         if (people.Shared) work = PrivateStrip.Strip(work);
         while (true)
         {

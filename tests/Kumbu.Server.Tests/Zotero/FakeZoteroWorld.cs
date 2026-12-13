@@ -165,13 +165,17 @@ internal sealed class FakeZoteroWorld : IZotero
 
     private Task<T> Run<T>(string apiKey, string path, Func<T> answer) => Run(apiKey, path, _ => answer());
 
-    private Task<T> Run<T>(string apiKey, string path, Func<string, T> answer)
+    /// <summary>Awaited with each call's path before it is answered: a test holds a call there, as a slow Zotero would.</summary>
+    public Func<string, Task>? Pause { get; set; }
+
+    private async Task<T> Run<T>(string apiKey, string path, Func<string, T> answer)
     {
         Calls.Enqueue(new Call(apiKey, path));
+        if (Pause is { } pause) await pause(path);
         if (Busy is { } wait) throw new ZoteroUnavailableException($"Zotero is busy; try again in {(int)Math.Ceiling(wait.TotalSeconds)} seconds.", wait);
         if (Down || DownFor?.Invoke(path) == true) throw new ZoteroUnavailableException("Zotero answered 503.");
         if (!_accounts.ContainsKey(apiKey)) throw new ZoteroKeyRejectedException();
-        return Task.FromResult(answer(apiKey));
+        return answer(apiKey);
     }
 
     private LibraryData Reach(string apiKey, string library) =>

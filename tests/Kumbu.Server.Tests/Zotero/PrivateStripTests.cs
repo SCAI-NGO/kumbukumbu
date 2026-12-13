@@ -54,13 +54,22 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
 
     private sealed record Person(RestClient Client, EncryptedNoteStore Store, ZoteroItems Items, Shell Shell);
 
-    /// <summary>Her session, as ZoteroItemsTests makes it, the store relinking (and stripping) as the server's does.</summary>
-    private async Task<Person> PersonAsync(RestClient client, string? apiKey = AnnaKey)
+    /// <summary>Her session, as ZoteroItemsTests makes it, the store relinking as the server's does (<paramref name="relink"/>
+    /// false: not at all, a store that never waits on the Zotero items' lock); <paramref name="beforeRelink"/> runs right
+    /// after a commit, before the relink.</summary>
+    private async Task<Person> PersonAsync(RestClient client, string? apiKey = AnnaKey, bool relink = true, Func<Task>? beforeRelink = null)
     {
         if (apiKey is not null) await Keys.SetAsync(client.User.Id, client.UserKey, apiKey, await World.KeyAsync(apiKey, Ct), Ct);
         var caller = RequestCaller.ForSession(client.User, client.UserKey, DateTime.UtcNow, true, Catalog);
         ZoteroItems? relinking = null;
-        var store = new EncryptedNoteStore(Catalog, caller.Credential, null, null, null, null, null) { RelinkArticles = (vault, ct) => relinking!.RelinkAsync(vault, ct) };
+        async Task Relink(string vault, CancellationToken ct)
+        {
+            if (beforeRelink is not null) await beforeRelink();
+            await relinking!.RelinkAsync(vault, ct);
+        }
+
+        var store = new EncryptedNoteStore(Catalog, caller.Credential, null, null, null, null, null) { RelinkArticles = relink ? Relink : null };
+
         var options = Options.Create(new KumbuOptions { Zotero = new ZoteroOptions { Enabled = true } });
         var items = relinking = new ZoteroItems(World, Keys, store, caller, app.Database, options, new FetchLimits(options, Time), Time);
         return new Person(client, store, items, new Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller)));
@@ -165,17 +174,166 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         return (await RestClient.JsonAsync(response))["id"]!.GetValue<string>();
     }
 
+    private IMongoCollection<MembershipDocument> MembershipDocs => app.Database.GetCollection<MembershipDocument>(Memberships.CollectionName);
+
+    /// <summary>While <paramref name="times"/> strips are worked out, the paper moves away and back before each is
+    /// written, by a store of her own that never waits on the Zotero items' lock: the strip loses its race that often.</summary>
+    private async Task<Action<StoredNote>> RaceAsync(RestClient client, int times)
+    {
+        var mover = await PersonAsync(client, apiKey: null, relink: false);
+        await mover.Store.UnlockedVaultsAsync(Ct);
+        var left = times;
+        return note =>
+        {
+            if (!note.Path.Value.EndsWith(Title + ".md", StringComparison.Ordinal) || !Leaks(note.Content) || Interlocked.Decrement(ref left) < 0) return;
+            foreach (var command in new[] { $"mv \"{Paper}\" \"/Papers/Moved.md\"", $"mv \"/Papers/Moved.md\" \"{Paper}\"" })
+            {
+                var moved = mover.Shell.RunAsync(command, Ct).GetAwaiter().GetResult();
+                Assert.False(moved.IsError, moved.Output);
+            }
+        };
+    }
+
     [Fact]
     public async Task Invite_strips_before_invitee_can_read()
     {
         var anna = await AnnaAsync();
+        var vaultId = await anna.Client.VaultIdAsync();
+        long? membersAtStrip = null;
+        PrivateStrip.Computing = note =>
+        {
+            if (Leaks(note.Content)) membersAtStrip ??= MembershipDocs.CountDocuments(m => m.Vault == vaultId);
+        };
 
         // An open invitation counts: nobody has accepted it, and everything private is gone already.
-        await InviteAsync(anna.Client);
+        try
+        {
+            await InviteAsync(anna.Client);
+        }
+        finally
+        {
+            PrivateStrip.Computing = null;
+        }
 
+        // Stripped while the vault was hers alone yet: no invitation existed when the private text was taken out.
+        Assert.Equal(0, membersAtStrip);
         await AssertStrippedAsync(anna);
         var note = (await anna.Store.GetAsync(P(Paper), Ct))!;
         Assert.Equal(PrivateStrip.Message, note.Message);
+    }
+
+    [Fact]
+    public async Task Strip_that_keeps_losing_its_race_refuses_the_invitation()
+    {
+        var anna = await AnnaAsync();
+        var vaultId = await anna.Client.VaultIdAsync();
+        PrivateStrip.Computing = await RaceAsync(anna.Client, int.MaxValue);
+
+        HttpStatusCode status;
+        string body;
+        try
+        {
+            using var response = await anna.Client.SendAsync(HttpMethod.Post, "/api/vaults/Papers/invitations", new { password = RestClient.Password, label = "Ben", role = "write" });
+            status = response.StatusCode;
+            body = await response.Content.ReadAsStringAsync(Ct);
+        }
+        finally
+        {
+            PrivateStrip.Computing = null;
+        }
+
+        // Fails closed: no invitation, and the vault hers alone still, its text as it was.
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains(PrivateStrip.FailedSentence("Papers"), body, StringComparison.Ordinal);
+        Assert.Equal(0, await MembershipDocs.CountDocumentsAsync(m => m.Vault == vaultId, cancellationToken: Ct));
+        Assert.False(await PrivateStrip.SharedAsync(app.Database, vaultId, Ct));
+    }
+
+    [Fact]
+    public async Task Strip_that_lost_its_race_once_is_tried_again()
+    {
+        var anna = await AnnaAsync();
+        PrivateStrip.Computing = await RaceAsync(anna.Client, 1);
+
+        try
+        {
+            await InviteAsync(anna.Client);
+        }
+        finally
+        {
+            PrivateStrip.Computing = null;
+        }
+
+        await AssertStrippedAsync(anna);
+    }
+
+    [Fact]
+    public async Task Read_only_vault_is_stripped_too()
+    {
+        var anna = await AnnaAsync();
+        // Her own mark keeps writers out (ADR 0147); the strip, which only takes text out, passes it.
+        using (var marked = await anna.Client.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Papers", readOnly = true })) Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+
+        await InviteAsync(anna.Client);
+
+        await AssertStrippedAsync(anna);
+    }
+
+    [Fact]
+    public async Task Update_racing_an_invitation_writes_nothing_private()
+    {
+        // A paper with nothing private yet, added while the vault is hers alone; then a private annotation in Zotero.
+        var library = World.Account(AnnaKey, 101, "anna");
+        library.Add("ANNAITM1", Title, doi: "10.48550/arXiv.1706.03762", date: "2017");
+        library.AddAnnotation("ANNAITM1", "ANNAITM1", "ANNAANN1", Public, null, "1");
+        var anna = await PersonAsync(await RestClient.NewAsync(app.PublicApi, "Papers"));
+        Assert.All(await anna.Items.AddAsync(["ANNAITM1"], "/Papers", Ct), o => Assert.Null(o.Refusal));
+        library.AddAnnotation("ANNAITM1", "ANNAITM1", "ANNAANN2", PrivateAnnotation, null, "2", "private");
+        World.Library(AnnaKey, "users/101").Set("ANNAITM1", "abstractNote", "Transformers.");
+
+        // Her update asks Zotero; while it waits for the answer, she invites someone (the strip finds nothing to take out).
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var answer = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        World.Pause = async _ =>
+        {
+            asked.TrySetResult();
+            await answer.Task;
+        };
+        var update = anna.Items.UpdateAsync(Paper, null, Ct);
+        await asked.Task;
+        await InviteAsync(anna.Client);
+        answer.SetResult();
+
+        Assert.Null(Assert.Single(await update).Refusal);
+        var note = (await anna.Store.GetAsync(P(Paper), Ct))!;
+        Assert.Contains("Transformers.", note.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain(await EverywhereAsync(anna), f => Leaks(f.Text));
+    }
+
+    [Fact]
+    public async Task Invite_takes_zotero_notes_out_of_open_proposals()
+    {
+        var anna = await AnnaAsync();
+        var proposals = app.PublicApi.Services.GetRequiredService<Kumbu.Server.Proposals.Proposals>();
+        var vault = (await anna.Store.UnlockedVaultsAsync(Ct)).Single(a => a.Name == "Papers").Vault;
+        var note = (await anna.Store.GetAsync(P(Paper), Ct))!;
+        var zotero = new SealedProposalNote(Paper, note.Version, note.Content, note.Content + "\nMore.\n", null, note.Source);
+        var plain = new SealedProposalNote("/Papers/plan.md", null, null, "A plan.\n", null);
+        ProposalContent Of(params SealedProposalNote[] notes) => new("Agent", "Agent", true, WriterRef.Session, null, null, notes);
+        var only = await proposals.SaveAsync(null, anna.Client.User.Id, "strip-agent", vault, Of(zotero), Ct);
+        var mixed = await proposals.SaveAsync(null, anna.Client.User.Id, "strip-agent", vault, Of(zotero, plain), Ct);
+
+        await InviteAsync(anna.Client);
+
+        await AssertStrippedAsync(anna);
+        // A proposal of the Zotero note alone is withdrawn, its content gone; another keeps what isn't a Zotero note.
+        var withdrawn = await proposals.Docs.Find(d => d.Id == only.Id).SingleAsync(Ct);
+        Assert.Equal(ProposalStates.Withdrawn, withdrawn.State);
+        Assert.Null(withdrawn.Blob);
+        var kept = await proposals.Docs.Find(d => d.Id == mixed.Id).SingleAsync(Ct);
+        Assert.Equal(ProposalStates.Open, kept.State);
+        Assert.Equal(1, kept.Notes);
+        Assert.Equal(["/Papers/plan.md"], Kumbu.Server.Proposals.Proposals.Open(vault, kept).Notes.Select(n => n.Path));
     }
 
     [Fact]
@@ -266,11 +424,16 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         var groupId = (await Catalog.FindForUserAsync(anna.Client.User.Id, anna.Client.UserKey, "Group", Ct))!;
         await app.PublicApi.Services.GetRequiredService<Memberships>().GrantAsync(
             anna.Client.User.Id, anna.Client.UserKey, groupId, ben.User.Id, ben.UserKey, "Group", "Ben", MemberRole.Write, Ct);
-        anna = await PersonAsync(anna.Client);
+        // What the copy holds the moment it is committed, before anything after the commit (the relink) runs.
+        Person? me = null;
+        string? atCommit = null;
+        anna = me = await PersonAsync(anna.Client, beforeRelink: async () => atCommit ??= (await me!.Store.GetAsync(P($"/Group/{Title}.md"), Ct))?.Content);
 
         var cp = await anna.Shell.RunAsync($"cp \"{Paper}\" \"/Group/{Title}.md\"", Ct);
 
         Assert.False(cp.IsError, cp.Output);
+        Assert.NotNull(atCommit);
+        Assert.False(Leaks(atCommit), atCommit);
         var copy = (await anna.Store.GetAsync(P($"/Group/{Title}.md"), Ct))!;
         Assert.Equal(NoteSources.Zotero, copy.Source?.Type);
         Assert.DoesNotContain(PrivateAnnotation, copy.Content, StringComparison.Ordinal);

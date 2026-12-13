@@ -345,6 +345,10 @@ public sealed class EncryptedNoteStore(
             .. batch.Restores.Where(r => r.Trashed.Note.Source is not null).Select(r => r.Restored.Path),
         ]);
         await PutMarkerBlobAsync(access, Placed(batch), ct);
+        // A Zotero item copied into a shared vault comes without its private parts, in this same commit (Zotero items design
+        // §6): asked before the write, and a failure to ask refuses the copy. A share made after the question strips again.
+        var strippedCopies = origins.Count > 0 && batch.Creates.Any(c => origins.ContainsKey(c.Path) && c.Source?.Type == NoteSources.Zotero)
+            && await Zotero.PrivateStrip.SharedAsync(catalog.Database, vault.Id, ct);
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
         var createdNotes = new List<StoredNote>();
@@ -446,11 +450,13 @@ public sealed class EncryptedNoteStore(
                 apply.Add(() => vault.Attachments = vault.Attachments.Remove(current.Path));
             }
 
-            foreach (var given in batch.Creates)
+            foreach (var create in batch.Creates)
             {
                 // A new file starts unmarked, a copy too (ADR 0147), and is an article only if the source wrote it or it is a
                 // copy of one, checked here against the article as stored now (ADR 0176).
+                var given = create;
                 var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
+                if (strippedCopies && copied?.Zotero is not null) (given, copied) = Zotero.PrivateStrip.CopyStripped(given, copied);
                 var note = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(note.Ref);
@@ -1795,11 +1801,12 @@ public sealed class EncryptedNoteStore(
     /// text of such a note becomes its text now (in the trash, if it is there), or leaves the checkpoint once the note is
     /// in neither: a person can't restore an earlier text of an external note anyway. Written by the source with
     /// <paramref name="message"/> in one transaction under the vault's gate; read-only marks don't stop it. Returns how many
-    /// notes and trash entries changed.
+    /// notes and trash entries changed, or null if the vault didn't open or the write lost a race (a note moved meanwhile):
+    /// nothing changed then, and the caller tries again. A vault marked read-only takes it (<c>pastMark</c>).
     /// </summary>
-    internal async Task<int> ReplaceSourceStatesAsync(VaultPath vaultPath, string type, Func<StoredNote, StoredNote?> strip, string message, DateTime at, CancellationToken ct)
+    internal async Task<int?> ReplaceSourceStatesAsync(VaultPath vaultPath, string type, Func<StoredNote, StoredNote?> strip, string message, DateTime at, CancellationToken ct)
     {
-        if (await VaultAsync(vaultPath, ct) is not { } access) return 0;
+        if (await VaultAsync(vaultPath, ct) is not { } access) return null;
         var vault = access.Vault;
         var by = WriterRef.ForSource(type);
         var notes = vault.Notes.Values.Where(e => e.Note.Source?.Type == type)
@@ -1892,8 +1899,8 @@ public sealed class EncryptedNoteStore(
             }
 
             return () => apply.ForEach(a => a());
-        }, ct);
-        return written ? notes.Count + trash.Count : 0;
+        }, ct, pastMark: true);
+        return written ? notes.Count + trash.Count : null;
     }
 
     /// <summary>
@@ -1908,9 +1915,9 @@ public sealed class EncryptedNoteStore(
     /// </summary>
     private async Task<bool> WriteAsync(
         UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, CancellationToken ct, long? adding = null,
-        IReadOnlyCollection<CountedWrite>? counted = null)
+        IReadOnlyCollection<CountedWrite>? counted = null, bool pastMark = false)
     {
-        var written = await WriteUnderGateAsync(vault, paths, work, adding, ct, counted);
+        var written = await WriteUnderGateAsync(vault, paths, work, adding, ct, counted, pastMark);
         if (written && paths.Count > 0 && credential is ApiKeyCredential key && keys is not null) await keys.RecordWriteAsync(key.KeyId);
         return written;
     }
@@ -1957,11 +1964,14 @@ public sealed class EncryptedNoteStore(
     /// way out but the commit.</summary>
     private async Task<bool> WriteUnderGateAsync(
         UnlockedVault vault, IReadOnlyList<VaultPath> paths, Func<IClientSessionHandle, Task<Action?>> work, long? adding, CancellationToken ct,
-        IReadOnlyCollection<CountedWrite>? counted = null)
+        IReadOnlyCollection<CountedWrite>? counted = null, bool pastMark = false)
     {
         // Before waiting too: nothing queues behind a re-keying run. With the caller's own record of the vault: one
-        // read-only for her refuses here, whichever route came (collab design §7.4).
+        // read-only for her refuses here, whichever route came (collab design §7.4). <paramref name="pastMark"/>: the
+        // source's strip of private parts (ReplaceSourceStatesAsync), which removes text, passes a read-only mark of the
+        // vault (ADR 0147), never a deactivated owner or a closing vault.
         var access = _byId.GetValueOrDefault(vault.Id);
+        if (pastMark && access?.ReadOnlyCode == Refusals.Protected) access = access with { ReadOnlyCode = null };
         catalog.CheckWritable(vault, access);
         // What it holds of the quota is given back on every way out but the commit, which counts it.
         var reservation = adding is { } bytes ? RequireSpace(vault, bytes) : null;

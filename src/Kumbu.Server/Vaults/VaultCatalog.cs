@@ -112,6 +112,9 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
 
     internal IMongoCollection<SlotDocument> Slots { get; } = db.GetCollection<SlotDocument>("slots");
 
+    /// <summary>The database, for the questions a write asks of other collections (whether a vault is shared).</summary>
+    internal IMongoDatabase Database => db;
+
     internal IMongoCollection<SealedDocument> Notes { get; } = db.GetCollection<SealedDocument>("notes");
 
     internal IMongoCollection<SealedDocument> Trash { get; } = db.GetCollection<SealedDocument>("trash");
