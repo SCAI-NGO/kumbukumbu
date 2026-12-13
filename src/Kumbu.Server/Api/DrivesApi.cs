@@ -425,9 +425,46 @@ public static class DrivesApi
 
     /// <summary>Removing a drive (the vault's deletion, §8): the app password a sign-in made is revoked, best effort, once
     /// the drive is gone; the removal doesn't fail for it. A password she typed stays as it is.</summary>
-    internal static async Task<bool> RevokeRemovedAsync(DriveSettings removed, NextcloudLogin login) =>
-        removed.SignedInWithNextcloud && NextcloudLogin.InstanceOf(removed.Address) is { } instance
+    internal static async Task<bool> RevokeRemovedAsync(DriveSettings? removed, NextcloudLogin login) =>
+        removed is { SignedInWithNextcloud: true } && NextcloudLogin.InstanceOf(removed.Address) is { } instance
         && await login.RevokeAsync(instance, new DriveCredentials(removed.Username, removed.Password), CancellationToken.None);
+
+    /// <summary>The settings of her own drives signed in with Nextcloud, read before her account goes, as the deletion takes them.</summary>
+    internal static async Task<List<DriveSettings>> SignedInDrivesAsync(RequestCaller caller, DriveStore drives, ILogger log, CancellationToken ct)
+    {
+        var signedIn = new List<DriveSettings>();
+        foreach (var access in (await caller.OpenVaultsAsync(ct)).Where(a => a.IsOwner && a.Vault.Kind == VaultKinds.WebDav))
+        {
+            if (await RemovedSettingsAsync(access.Vault, drives, log, ct) is { SignedInWithNextcloud: true } s) signedIn.Add(s);
+        }
+        return signedIn;
+    }
+
+    /// <summary>Deleting her account revokes what sign-ins made for her drives, as removing a drive does (§8), in the
+    /// background: the deletion is done, and neither waits on her servers nor fails for them.</summary>
+    internal static void RevokeInBackground(IReadOnlyList<DriveSettings> removed, NextcloudLogin login)
+    {
+        if (removed.Count == 0) return;
+        _ = Task.Run(async () =>
+        {
+            foreach (var s in removed) await RevokeRemovedAsync(s, login);
+        });
+    }
+
+    /// <summary>The settings of a drive about to be removed, to revoke what a sign-in made once it is gone; null where they
+    /// can't be read (missing, damaged), which leaves nothing to revoke and never stops the removal.</summary>
+    internal static async Task<DriveSettings?> RemovedSettingsAsync(UnlockedVault drive, DriveStore drives, ILogger log, CancellationToken ct)
+    {
+        try
+        {
+            return await drives.SettingsAsync(drive, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning("The settings of drive {VaultId} couldn't be read before its removal ({Error})", drive.Id, e.GetType().Name);
+            return null;
+        }
+    }
 
     /// <summary>The instance to sign in to, as a drive's address is checked (§3.2).</summary>
     private static Uri Instance(string? given) =>
@@ -481,6 +518,7 @@ public static class DrivesApi
     {
         var session = Session(http);
         var signIn = pending.SignInOf(session, flow) ?? throw SignInEnded();
+        pending.Asked(signIn);
         if (signIn.Done is { } done) return TypedResults.Ok(View(done));
         if (!pending.MayPoll(signIn)) return TypedResults.Ok(new NextcloudPollView("waiting"));
 
@@ -490,7 +528,7 @@ public static class DrivesApi
             NextcloudGrant? grant;
             try
             {
-                grant = await login.PollAsync(signIn.Start, CancellationToken.None);
+                grant = pending.TakeHeld(signIn) ?? await login.PollAsync(signIn.Start, CancellationToken.None);
             }
             catch (DriveException e) when (e.Code is DriveException.ForeignOrigin or DriveException.NotNextcloud)
             {
@@ -550,8 +588,8 @@ public static class DrivesApi
         return new(null, address, access.Name, grant.LoginName);
     }
 
-    /// <summary>Ends the sign-in. A connection it made is revoked; one still waiting is polled once more, so a grant made
-    /// meanwhile is revoked too. A connection that became a drive is the drive's.</summary>
+    /// <summary>Ends the sign-in. A connection it made is revoked, and so is a grant the sweep held for it; one still waiting
+    /// is polled once more, so a grant made meanwhile is revoked too. A connection that became a drive is the drive's.</summary>
     private static async Task<NoContent> CancelSignInAsync(string flow, HttpContext http, PendingConnections pending, NextcloudLogin login)
     {
         var session = Session(http);
@@ -562,6 +600,10 @@ public static class DrivesApi
             {
                 await login.RevokeAsync(instance, taken.Credentials, CancellationToken.None);
             }
+        }
+        else if (pending.TakeHeld(signIn) is { } held)
+        {
+            await login.RevokeAsync(held.Server, held.Credentials, CancellationToken.None);
         }
         else if (signIn.Done is null)
         {

@@ -592,7 +592,7 @@ public static class NoteApi
     /// the app password a sign-in made for it was revoked on its server (WebDAV drives design §8).</summary>
     private static async Task<Results<NoContent, Ok<DriveRemovalView>>> DeleteVaultAsync(
         string vault, DeleteVaultRequest body, HttpContext http, RequestCaller caller, Deletion deletion, Sessions sessions, AccountLimits limits,
-        DriveStore drives, NextcloudLogin login, CancellationToken ct)
+        DriveStore drives, NextcloudLogin login, ILogger<DriveStore> log, CancellationToken ct)
     {
         // The same budget as the other password checks behind a session.
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
@@ -604,12 +604,12 @@ public static class NoteApi
         var hidden = await caller.HiddenIdsAsync(ct);
         // Read before the deletion takes them: a drive's settings hold what to revoke.
         var drive = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault && v.IsOwner && v.Vault.Kind == VaultKinds.WebDav)?.Vault;
-        var settings = drive is null ? null : await drives.SettingsAsync(drive, ct);
+        var settings = drive is null ? null : await DrivesApi.RemovedSettingsAsync(drive, drives, log, ct);
         // A wrong password throws; null is a right one and no such vault (or one the session hides).
         var deleted = await deletion.DeleteVaultAsync(caller.User!, caller.UserKey!, vault, new(body.Password, body.Code), body.Confirm, hidden, ct);
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
         if (deleted is null) throw ApiErrors.NotFound($"You have no vault named '{vault}'.");
-        if (settings is null) return TypedResults.NoContent();
+        if (drive is null) return TypedResults.NoContent();
         return TypedResults.Ok(new DriveRemovalView(await DrivesApi.RevokeRemovedAsync(settings, login)));
     }
 

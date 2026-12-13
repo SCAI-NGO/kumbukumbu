@@ -12,7 +12,9 @@ namespace Kumbu.Server.Drives;
 /// It also holds the sign-ins with Nextcloud in progress (§3.4, ADR 0204): the poll token stays here, bound to the session,
 /// for <see cref="SignInLifetime"/>, at most <see cref="SignInsPerPerson"/> waiting per person. A connection a sign-in made
 /// holds an app password Kumbu² asked for: one that ends without becoming a drive is kept for <see cref="TakeEnded"/>,
-/// which revokes it (<see cref="PendingSweep"/>).
+/// which revokes it (<see cref="PendingSweep"/>). A sign-in the browser hasn't asked about for <see cref="Unattended"/>
+/// is polled by the sweep (<see cref="TakeUnattended"/>), as a grant made after the dialog closed would otherwise be lost
+/// with Nextcloud's once-only answer: the grant is held for the browser's next ask, and revoked when the sign-in ends.
 /// </para>
 /// </summary>
 public sealed class PendingConnections(TimeProvider time)
@@ -25,7 +27,14 @@ public sealed class PendingConnections(TimeProvider time)
     /// <summary>The least time between two polls of one flow at Nextcloud.</summary>
     public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
 
+    /// <summary>How long a sign-in goes without an ask from the browser before the sweep polls it. Not a sign of a closed
+    /// dialog: a browser asks a background tab's timers once a minute at most, so a grant found so is held, not revoked.</summary>
+    public static readonly TimeSpan Unattended = TimeSpan.FromSeconds(30);
+
     public const int PerSession = 5, SignInsPerPerson = 3;
+
+    /// <summary>An app password Kumbu² made that nothing uses any more: to revoke at <see cref="Server"/>.</summary>
+    public sealed record Unused(Uri Server, DriveCredentials Credentials);
 
     public sealed record Pending(string Session, Uri Address, DriveCredentials Credentials, DateTime ExpiresAt, bool SignedInWithNextcloud = false);
 
@@ -47,12 +56,16 @@ public sealed class PendingConnections(TimeProvider time)
 
         internal DateTime? PolledAt { get; set; }
         internal bool Polling { get; set; }
+        internal DateTime AskedAt { get; set; } = expiresAt - SignInLifetime;
+
+        /// <summary>A grant the sweep fetched, for the browser's next ask.</summary>
+        internal NextcloudGrant? Held { get; set; }
     }
 
     private readonly Lock _lock = new();
     private readonly Dictionary<string, Pending> _byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SignIn> _signIns = new(StringComparer.Ordinal);
-    private readonly List<Pending> _ended = [];
+    private readonly List<Unused> _ended = [];
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
 
@@ -102,18 +115,70 @@ public sealed class PendingConnections(TimeProvider time)
         }
     }
 
-    /// <summary>The connections from a sign-in that ended without becoming a drive (expired, or ended by a newer one), for
-    /// their revocation; each is handed out once.</summary>
-    public IReadOnlyList<Pending> TakeEnded()
+    /// <summary>The app passwords of sign-ins that ended without becoming a drive (a connection expired or ended by a newer
+    /// one, a held grant whose sign-in expired), for their revocation; each is handed out once.</summary>
+    public IReadOnlyList<Unused> TakeEnded()
     {
         lock (_lock)
         {
             var now = Now;
             DropExpired(now);
-            foreach (var ended in _signIns.Where(s => s.Value.ExpiresAt <= now).Select(s => s.Key).ToList()) _signIns.Remove(ended);
+            foreach (var (id, ended) in _signIns.Where(s => s.Value.ExpiresAt <= now).ToList())
+            {
+                _signIns.Remove(id);
+                if (ended.Held is { } grant) _ended.Add(new Unused(grant.Server, grant.Credentials));
+            }
             var taken = _ended.ToList();
             _ended.Clear();
             return taken;
+        }
+    }
+
+    /// <summary>The waiting sign-ins the browser hasn't asked about for <see cref="Unattended"/>, each reserved for one poll
+    /// as <see cref="MayPoll"/> reserves it, and followed by <see cref="Hold"/> or <see cref="Polled"/>.</summary>
+    public IReadOnlyList<SignIn> TakeUnattended()
+    {
+        lock (_lock)
+        {
+            var now = Now;
+            var taken = _signIns.Values.Where(s => s.ExpiresAt > now && s.Done is null && s.Held is null && !s.Polling
+                && now - s.AskedAt >= Unattended && !(now - s.PolledAt < PollInterval)).ToList();
+            foreach (var s in taken)
+            {
+                s.Polling = true;
+                s.PolledAt = now;
+            }
+            return taken;
+        }
+    }
+
+    /// <summary>Keeps the grant the sweep fetched for the browser's next ask; false where the sign-in ended meanwhile, and
+    /// the caller revokes it.</summary>
+    public bool Hold(SignIn signIn, NextcloudGrant grant)
+    {
+        lock (_lock)
+        {
+            signIn.Polling = false;
+            if (!_signIns.ContainsValue(signIn)) return false;
+            signIn.Held = grant;
+            return true;
+        }
+    }
+
+    /// <summary>The browser asked about the sign-in.</summary>
+    public void Asked(SignIn signIn)
+    {
+        lock (_lock) signIn.AskedAt = Now;
+    }
+
+    /// <summary>The grant the sweep held for this ask, taken; null where there is none.</summary>
+    public NextcloudGrant? TakeHeld(SignIn signIn)
+    {
+        lock (_lock)
+        {
+            var held = signIn.Held;
+            signIn.Held = null;
+            return held;
         }
     }
 
@@ -124,7 +189,10 @@ public sealed class PendingConnections(TimeProvider time)
 
     private void End(string id)
     {
-        if (_byId.Remove(id, out var pending) && pending.SignedInWithNextcloud) _ended.Add(pending);
+        if (_byId.Remove(id, out var pending) && pending.SignedInWithNextcloud && NextcloudLogin.InstanceOf(pending.Address) is { } instance)
+        {
+            _ended.Add(new Unused(instance, pending.Credentials));
+        }
     }
 
     /// <summary>Whether <paramref name="person"/> (a user id) may start another sign-in.</summary>
@@ -170,7 +238,7 @@ public sealed class PendingConnections(TimeProvider time)
         lock (_lock)
         {
             var now = Now;
-            if (signIn.Done is not null || signIn.Polling || now - signIn.PolledAt < PollInterval) return false;
+            if (signIn.Done is not null || signIn.Polling || (signIn.Held is null && now - signIn.PolledAt < PollInterval)) return false;
             signIn.Polling = true;
             signIn.PolledAt = now;
             return true;
@@ -187,7 +255,8 @@ public sealed class PendingConnections(TimeProvider time)
         }
     }
 
-    /// <summary>Ends <paramref name="session"/>'s sign-in <paramref name="id"/> and hands it to the caller; null where there is none.</summary>
+    /// <summary>Ends <paramref name="session"/>'s sign-in <paramref name="id"/> and hands it to the caller, who revokes a grant
+    /// it holds; null where there is none.</summary>
     public SignIn? EndSignIn(string session, string id)
     {
         lock (_lock)

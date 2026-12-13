@@ -44,12 +44,23 @@ internal sealed class FakeNextcloud : HttpMessageHandler
     /// <summary>The start redirects (Nextcloud behind a moved address).</summary>
     public bool RedirectStart { get; set; }
 
+    /// <summary>The OCS user endpoint answers 404, as a server that isn't Nextcloud does.</summary>
+    public bool NoOcsUser { get; set; }
+
     /// <summary>Revoking answers 503, as an instance that is down.</summary>
     public bool RevocationFails { get; set; }
 
     public List<(string Method, string Url, string? UserAgent, string? Authorization, string? Ocs, string? Body)> Requests { get; } = [];
 
     public List<string> Revoked { get; } = [];
+
+    public int Polls
+    {
+        get
+        {
+            lock (_lock) return Requests.Count(r => r.Url.EndsWith("/login/v2/poll", StringComparison.Ordinal));
+        }
+    }
 
     public List<string> Tokens
     {
@@ -107,7 +118,7 @@ internal sealed class FakeNextcloud : HttpMessageHandler
         {
             ("POST", "/index.php/login/v2") => Start(),
             ("POST", "/login/v2/poll") => Poll(body ?? ""),
-            ("GET", "/ocs/v2.php/cloud/user") when url.Query == "?format=json" => User(request),
+            ("GET", "/ocs/v2.php/cloud/user") when url.Query == "?format=json" && !NoOcsUser => User(request),
             ("DELETE", "/ocs/v2.php/core/apppassword") => Revoke(request),
             _ when url.AbsolutePath.StartsWith(FakeWebDav.Base.AbsolutePath, StringComparison.Ordinal) =>
                 await new HttpMessageInvoker(Dav, disposeHandler: false).SendAsync(request, ct),

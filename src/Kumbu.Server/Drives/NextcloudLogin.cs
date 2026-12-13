@@ -45,7 +45,7 @@ public sealed class NextcloudLogin(WebDavClient client, ILogger<NextcloudLogin> 
     public async Task<LoginStart> StartAsync(Uri instance, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(instance, "index.php/login/v2"));
-        var json = await JsonAsync(request, null, ct);
+        var json = await NextcloudJsonAsync(request, null, ct);
         var poll = Property(json, "poll");
         if (Text(poll, "token") is not { } token || Text(poll, "endpoint") is not { } endpoint || Text(json, "login") is not { } login) throw NotNextcloud();
         var loginUrl = OnOrigin(login, instance) ?? throw ForeignOrigin();
@@ -91,7 +91,7 @@ public sealed class NextcloudLogin(WebDavClient client, ILogger<NextcloudLogin> 
     public async Task<string> UserIdAsync(NextcloudGrant g, CancellationToken ct)
     {
         using var request = Ocs(HttpMethod.Get, new Uri(g.Server, "ocs/v2.php/cloud/user?format=json"));
-        var json = await JsonAsync(request, g.Credentials, ct);
+        var json = await NextcloudJsonAsync(request, g.Credentials, ct);
         var id = Text(Property(Property(json, "ocs"), "data"), "id");
         return id is null || id is "." or ".." || id.Contains('/') || id.Contains('\\') || id.Any(char.IsControl) ? throw NotNextcloud() : id;
     }
@@ -120,6 +120,20 @@ public sealed class NextcloudLogin(WebDavClient client, ILogger<NextcloudLogin> 
         request.Headers.Add("OCS-APIRequest", "true");
         request.Headers.Accept.ParseAdd("application/json");
         return request;
+    }
+
+    /// <summary>A 200's body as JSON where a 404 says the address offers no Nextcloud (a server of another kind, or the
+    /// instance's sub-path left out).</summary>
+    private async Task<JsonElement> NextcloudJsonAsync(HttpRequestMessage request, DriveCredentials? c, CancellationToken ct)
+    {
+        try
+        {
+            return await JsonAsync(request, c, ct);
+        }
+        catch (DriveException e) when (e.Code == DriveException.Gone)
+        {
+            throw NotNextcloud();
+        }
     }
 
     /// <summary>A 200's body as JSON; a 404 stays <see cref="DriveException.Gone"/>, which a poll expects.</summary>
@@ -161,11 +175,12 @@ public sealed class NextcloudLogin(WebDavClient client, ILogger<NextcloudLogin> 
         new(DriveException.ForeignOrigin, "This server's sign-in points somewhere else. Use a username and app password instead.");
 
     private static DriveException NotNextcloud() =>
-        new(DriveException.NotNextcloud, "This address doesn't answer as Nextcloud does. Check it, or use a username and app password instead.");
+        new(DriveException.NotNextcloud, "This address doesn't offer a Nextcloud sign-in. Check the address, or use a username and app password.");
 }
 
-/// <summary>Once a minute, revokes the app passwords of sign-ins that ended without becoming a drive
-/// (<see cref="PendingConnections.TakeEnded"/>), best effort: an unused grant is a credential nobody needs (§3.4).</summary>
+/// <summary>Once a minute, polls the sign-ins the browser stopped asking about (<see cref="PendingConnections.TakeUnattended"/>),
+/// so a grant made after the dialog closed is caught, and revokes the app passwords of sign-ins that ended without becoming
+/// a drive (<see cref="PendingConnections.TakeEnded"/>), best effort: an unused grant is a credential nobody needs (§3.4).</summary>
 public sealed class PendingSweep(PendingConnections pending, NextcloudLogin login, TimeProvider time, ILogger<PendingSweep> log) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
@@ -189,9 +204,26 @@ public sealed class PendingSweep(PendingConnections pending, NextcloudLogin logi
     /// <summary>One round; the loop runs it, tests call it directly.</summary>
     public async Task SweepAsync(CancellationToken ct)
     {
-        foreach (var ended in pending.TakeEnded())
+        foreach (var signIn in pending.TakeUnattended())
         {
-            if (NextcloudLogin.InstanceOf(ended.Address) is { } instance) await login.RevokeAsync(instance, ended.Credentials, ct);
+            NextcloudGrant? grant = null;
+            try
+            {
+                grant = await login.PollAsync(signIn.Start, ct);
+            }
+            catch (DriveException e)
+            {
+                // A refused grant was revoked in the poll; the browser's next ask polls again.
+                log.LogInformation("Polling an unattended Nextcloud sign-in failed ({Code})", e.Code);
+            }
+            finally
+            {
+                if (grant is null) pending.Polled(signIn);
+            }
+
+            if (grant is not null && !pending.Hold(signIn, grant)) await login.RevokeAsync(grant.Server, grant.Credentials, ct);
         }
+
+        foreach (var unused in pending.TakeEnded()) await login.RevokeAsync(unused.Server, unused.Credentials, ct);
     }
 }

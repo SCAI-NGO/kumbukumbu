@@ -132,7 +132,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
     ];
 
     private const string Wikipedia = "public encyclopaedia text read or added in her own vault, and her language choice: nothing account-sensitive";
-    private const string Drive = "her own server's files through her own credentials, brought into a vault of hers: no credential of Kumbu²'s, no right widened, nothing leaves";
+    private const string Drive = "her own server's files through her own credentials, brought into a vault of hers: no credential of Kumbu²'s, no right widened, "
+        + "none of her notes sent out; unlike the guarded fetch sites, agents reach only the files of its listing, at an address fixed when she adds it";
     private const string Reading = "reading: the session reads anyway";
     private const string CleaningUp = "revoking and signing out are never guarded";
     private const string OwnPassword = "asks for the password itself, which opens the window";

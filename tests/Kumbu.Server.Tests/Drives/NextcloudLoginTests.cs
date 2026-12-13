@@ -107,12 +107,14 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     /// <summary>A drive named Cloud from a sign-in, picking /Notes; its app password.</summary>
-    private async Task<string> SignedInDriveAsync(RestClient user, FakeNextcloud server)
+    private async Task<string> SignedInDriveAsync(RestClient user, FakeNextcloud server) => (await SignedInDriveWithIdAsync(user, server)).Password;
+
+    private async Task<(string Password, string Vault)> SignedInDriveWithIdAsync(RestClient user, FakeNextcloud server)
     {
         var (answer, password) = await SignInAsync(user, server);
         using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection = answer["connection"]!.GetValue<string>(), name = "Cloud", picks = new[] { "/Notes" } });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        return password;
+        return (password, (await RestClient.JsonAsync(created))["id"]!.GetValue<string>());
     }
 
     private static Task<HttpResponseMessage> RemoveAsync(RestClient user) =>
@@ -318,6 +320,71 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_grant_made_after_the_dialog_closed_is_revoked()
+    {
+        var (user, server) = await UserAsync();
+        var flow = await FlowAsync(user);
+        using (var waiting = await PollAsync(user, flow))
+            Assert.Equal("waiting", (await OkAsync(waiting))["state"]!.GetValue<string>());
+        // She closes Kumbu²'s dialog, then grants in the Nextcloud tab: nobody asks any more.
+        var password = server.Grant();
+        var sweep = user.Api.Services.GetRequiredService<PendingSweep>();
+
+        _time.Advance(PendingConnections.Unattended);
+        await sweep.SweepAsync(Ct);
+        Assert.Equal(2, server.Polls);
+        Assert.Empty(server.Revoked);
+        _time.Advance(PendingConnections.SignInLifetime);
+        await sweep.SweepAsync(Ct);
+
+        await server.RevokedAsync(password).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal([password], server.Revoked);
+        using var ended = await PollAsync(user, flow);
+        Assert.Equal(HttpStatusCode.NotFound, ended.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_grant_the_sweep_found_waits_for_the_browsers_next_ask()
+    {
+        var (user, server) = await UserAsync();
+        var flow = await FlowAsync(user);
+        var password = server.Grant();
+
+        // A background tab asks rarely: the sweep fetches the grant, which Nextcloud hands out once, and holds it.
+        _time.Advance(PendingConnections.Unattended);
+        await user.Api.Services.GetRequiredService<PendingSweep>().SweepAsync(Ct);
+        Assert.Equal(1, server.Polls);
+        using var signedIn = await user.SendAsync(HttpMethod.Post, $"/api/drives/nextcloud/{flow}/poll");
+
+        var json = await OkAsync(signedIn);
+        Assert.Equal("signed-in", json["state"]!.GetValue<string>());
+        Assert.Equal(1, server.Polls);
+        Assert.Empty(server.Revoked);
+        using var browse = await user.GetAsync($"/api/drives/browse?connection={json["connection"]!.GetValue<string>()}&folder=%2F");
+        Assert.Equal(HttpStatusCode.OK, browse.StatusCode);
+        Assert.NotNull(password);
+    }
+
+    [Fact]
+    public async Task An_address_without_a_nextcloud_sign_in_is_named_so()
+    {
+        const string NotNextcloud = "This address doesn't offer a Nextcloud sign-in. Check the address, or use a username and app password.";
+        var (user, server) = await UserAsync();
+
+        // A sub-path the instance doesn't have: 404 at index.php/login/v2.
+        using (var started = await StartAsync(user, "https://cloud.example.org/nextcloud"))
+            await AssertRefusedAsync(started, "not-nextcloud", NotNextcloud);
+
+        // A 404 at the OCS user call: the grant goes no further and is revoked.
+        server.NoOcsUser = true;
+        var flow = await FlowAsync(user);
+        var password = server.Grant();
+        using var polled = await PollAsync(user, flow);
+        await AssertRefusedAsync(polled, "not-nextcloud", NotNextcloud);
+        Assert.Equal([password], server.Revoked);
+    }
+
+    [Fact]
     public async Task Another_sessions_flow_is_unknown()
     {
         var (user, server) = await UserAsync();
@@ -372,6 +439,35 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.False((await OkAsync(unrevoked))["revoked"]!.GetValue<bool>());
         using var gone = await user.GetAsync("/api/drives/Cloud");
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_drive_whose_settings_cant_be_read_is_removed_all_the_same()
+    {
+        var (user, server) = await UserAsync();
+        var (_, vault) = await SignedInDriveWithIdAsync(user, server);
+        var catalog = user.Api.Services.GetRequiredService<Kumbu.Server.Vaults.VaultCatalog>();
+        await catalog.Drives.DeleteManyAsync(MongoDB.Driver.Builders<Kumbu.Server.Vaults.SealedDocument>.Filter.Eq(d => d.Vault, vault), Ct);
+
+        using var removed = await RemoveAsync(user);
+
+        Assert.False((await OkAsync(removed))["revoked"]!.GetValue<bool>());
+        Assert.Empty(server.Revoked);
+        using var vaults = await user.GetAsync("/api/vaults");
+        Assert.DoesNotContain((await OkAsync(vaults)).AsArray(), v => v!["name"]!.GetValue<string>() == "Cloud");
+    }
+
+    [Fact]
+    public async Task Deleting_the_account_revokes_her_signed_in_drives()
+    {
+        var (user, server) = await UserAsync();
+        var password = await SignedInDriveAsync(user, server);
+
+        using var deleted = await user.SendAsync(HttpMethod.Post, "/api/account/delete", new { confirm = user.Username, password = RestClient.Password });
+
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        await server.RevokedAsync(password).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal([password], server.Revoked);
     }
 
     [Fact]

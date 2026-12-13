@@ -5,6 +5,7 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Skills;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Drives;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Search;
 using Kumbu.Server.Sync;
@@ -535,15 +536,20 @@ public static class AccountApi
         return TypedResults.Ok(new RecoveryKeyView(recoveryKey));
     }
 
-    /// <summary>Everything of the account goes, this session too: the cookie is cleared with it.</summary>
+    /// <summary>Everything of the account goes, this session too: the cookie is cleared with it. The app passwords sign-ins
+    /// made for her drives are revoked on their servers afterwards, best effort (WebDAV drives design §8).</summary>
     private static async Task<NoContent> DeleteAccountAsync(
-        DeleteAccountRequest body, HttpContext http, RequestCaller caller, Deletion deletion, AccountLimits limits, Pairings pairings, CancellationToken ct)
+        DeleteAccountRequest body, HttpContext http, RequestCaller caller, Deletion deletion, AccountLimits limits, Pairings pairings, DriveStore drives,
+        NextcloudLogin login, ILogger<DriveStore> log, CancellationToken ct)
     {
         var user = caller.User!;
         if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
         var shared = SharedVaultChoice(body.SharedVaults);
         var proof = new StepUp(body.Password, body.Code);
+        // Read before the deletion takes them; only her own key opens them, so an admin's deletion of her can't.
+        var signedIn = await DrivesApi.SignedInDrivesAsync(caller, drives, log, ct);
         if (!await deletion.DeleteOwnAccountAsync(user, caller.UserKey!, proof, body.Confirm, ct, shared)) throw new WrongPasswordException(proof.Wrong());
+        DrivesApi.RevokeInBackground(signedIn, login);
         pairings.DropAll(user.Id);
         ClearSessionCookie(http);
         return TypedResults.NoContent();
