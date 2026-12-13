@@ -43,15 +43,23 @@ public sealed class ZoteroProposalsTests(KumbuAppFactory app) : IAsyncDisposable
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private WebApplicationFactory<Program>? _api;
+    private WebApplicationFactory<Program>? _api, _off;
 
     private FakeZoteroWorld World { get; } = new();
 
     private WebApplicationFactory<Program> Api => _api ??= app.PublicApi.WithWebHostBuilder(b => b.ConfigureTestServices(services => services.AddSingleton<IZotero>(World)));
 
+    /// <summary>The same server with Zotero switched off (<c>KUMBU_ZOTERO</c>).</summary>
+    private WebApplicationFactory<Program> Off => _off ??= app.PublicApi.WithWebHostBuilder(b =>
+    {
+        b.UseSetting("Kumbu:Zotero:Enabled", "false");
+        b.ConfigureTestServices(services => services.AddSingleton<IZotero>(World));
+    });
+
     public async ValueTask DisposeAsync()
     {
         if (_api is not null) await _api.DisposeAsync();
+        if (_off is not null) await _off.DisposeAsync();
     }
 
     /// <summary>Alice's vault Team, shared with Bob as a writer; Alice connected to her library (the paper, its PDF, one
@@ -167,6 +175,79 @@ public sealed class ZoteroProposalsTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.All(World.Calls, c => Assert.Equal(AliceKey, c.ApiKey));
         using var listed = await alice.GetAsync("/api/proposals");
         Assert.Empty((await OkAsync(listed))["proposals"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task Approve_without_connection_says_why()
+    {
+        var (alice, key, _) = await SharedAsync();
+        await alice.ShAsync($"external add {Doi} --to /Team", key);
+        using (var removed = await alice.SendAsync(HttpMethod.Delete, "/api/account/zotero")) Assert.True(removed.IsSuccessStatusCode);
+
+        using var approved = await ApproveAsync(alice, await OnlyProposalAsync(alice));
+
+        var error = await RestClient.JsonAsync(approved);
+        Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
+        Assert.Equal(("not-connected", "Connect your Zotero library first: Settings › Zotero."), (error["code"]!.GetValue<string>(), error["error"]!.GetValue<string>()));
+        Assert.Null(await StoredAsync(alice, Note));
+        // It waits again, for when she has connected.
+        Assert.Single(await SealedAsync(alice));
+    }
+
+    [Fact]
+    public async Task Approve_with_zotero_off_says_why()
+    {
+        var (alice, key, _) = await SharedAsync();
+        await alice.ShAsync($"external add {Doi} --to /Team", key);
+        var proposal = await OnlyProposalAsync(alice);
+
+        using var approved = await ApproveAsync(alice.On(Off), proposal);
+
+        var error = await RestClient.JsonAsync(approved);
+        Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
+        Assert.Equal(
+            ("switched-off", "Zotero is switched off on this server; its items stay readable but can't be added or updated."),
+            (error["code"]!.GetValue<string>(), error["error"]!.GetValue<string>()));
+        Assert.Null(await StoredAsync(alice, Note));
+        Assert.Single(await SealedAsync(alice));
+    }
+
+    [Fact]
+    public async Task Agent_join_and_unjoin_in_shared_vault_are_proposals()
+    {
+        var (alice, _, _) = await SharedAsync();
+        using (var added = await alice.SendAsync(HttpMethod.Post, "/api/zotero/items", new { inputs = new[] { Doi }, folder = "/Team" })) Assert.Equal(HttpStatusCode.OK, added.StatusCode);
+        const string bobsKey = "BobKeyBobKeyBobKeyBob002", bobsPrivate = "Bob's own doubt";
+        var library = World.Account(bobsKey, 202, "bob");
+        library.Add("BOBITEM1", Title, doi: Doi, date: "2017");
+        library.AddAnnotation("BOBITEM1", "BOBPDF01", "BOBANN01", "Multi-head attention");
+        library.AddAnnotation("BOBITEM1", "BOBPDF01", "BOBANN02", bobsPrivate, null, "2", "Private");
+        var bob = await RestClient.NewAsync(Api, "Bobs2");
+        await alice.ShareWithAsync(bob, "Team");
+        using (var put = await bob.SendAsync(HttpMethod.Put, "/api/account/zotero", new { key = bobsKey })) Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        using var created = await bob.SendAsync(HttpMethod.Post, "/api/keys", new { name = "Claude", vaults = new Dictionary<string, string> { ["Team"] = "write" } });
+        var key = (await RestClient.JsonAsync(created))["key"]!.GetValue<string>();
+
+        var joined = await bob.ShAsync($"external add {Doi} --to /Team", key);
+
+        Assert.Equal((false, $"{Doi}: {Proposed}"), joined);
+        var join = Assert.Single(await SealedAsync(bob));
+        Assert.Equal(2, join.Source!.Zotero!.Blocks.Count);
+        Assert.DoesNotContain(bobsPrivate, join.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain(bobsPrivate, JsonSerializer.Serialize(join.Source), StringComparison.Ordinal);
+        Assert.DoesNotContain(Private, JsonSerializer.Serialize(join.Source), StringComparison.Ordinal);
+        using (var approved = await ApproveAsync(bob, await OnlyProposalAsync(bob))) Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        Assert.Equal(2, (await StoredAsync(alice, Note))!.Source!.Zotero!.Blocks.Count);
+
+        var unjoined = await bob.ShAsync($"external unjoin \"{Note}\"", key);
+
+        Assert.Equal((false, $"{Note}: {Proposed}"), unjoined);
+        Assert.Equal(2, (await StoredAsync(alice, Note))!.Source!.Zotero!.Blocks.Count);
+        using (var approved = await ApproveAsync(bob, await OnlyProposalAsync(bob))) Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        var kept = Assert.Single((await StoredAsync(alice, Note))!.Source!.Zotero!.Blocks);
+        Assert.Equal("ALICITM1", kept.Key);
+        Assert.Contains("Multi-head attention", join.Content, StringComparison.Ordinal);
+        Assert.DoesNotContain("Multi-head attention", (await StoredAsync(alice, Note))!.Content, StringComparison.Ordinal);
     }
 
     [Fact]

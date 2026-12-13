@@ -148,6 +148,22 @@ public sealed class ZoteroShellTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Agent_update_without_connection_told_to_connect()
+    {
+        AnnasLibrary();
+        var api = Api();
+        var anna = await RestClient.NewAsync(api, "Papers");
+        await ConnectAsync(anna, AnnaKey);
+        using (var add = await anna.SendAsync(HttpMethod.Post, "/api/zotero/items", new { inputs = new[] { "ANNAITM1" }, folder = "/Papers" })) Assert.Equal(HttpStatusCode.OK, add.StatusCode);
+        var key = await AgentKeyAsync(anna, "Papers");
+        using (var removed = await anna.SendAsync(HttpMethod.Delete, "/api/account/zotero")) Assert.True(removed.IsSuccessStatusCode);
+
+        var updated = await anna.ShAsync($"external update \"/Papers/{Title}.md\"", key);
+
+        Assert.Equal((true, "external update: connect Zotero in Settings › Zotero first"), updated);
+    }
+
+    [Fact]
     public async Task Unjoin_removes_own_block_only()
     {
         AnnasLibrary();

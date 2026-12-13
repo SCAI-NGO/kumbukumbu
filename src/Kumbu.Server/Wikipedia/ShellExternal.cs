@@ -125,7 +125,7 @@ internal sealed class ShellExternal(
                 ZoteroRefusedException.RateLimited => ShellErrorKind.Unavailable,
                 _ => ShellErrorKind.Refused,
             };
-            throw new ExternalRefusal(e.Message, kind, kind is ShellErrorKind.Refused or ShellErrorKind.Unavailable ? e.Code : null);
+            throw new ExternalRefusal(Said(e.Code, e.Message), kind, kind is ShellErrorKind.Refused or ShellErrorKind.Unavailable ? e.Code : null);
         }
         catch (ZoteroUnavailableException e)
         {
@@ -146,6 +146,12 @@ internal sealed class ShellExternal(
         return new($"{hit.Library}/{hit.Key}", [new ExternalLanguage("", hit.Title, string.Join(" · ", parts))], false, hit.AlreadyIn, hit.Joins);
     }
 
+    /// <summary>Zotero items' sentence as an agent is told it: without her connection, where to make it (Zotero items
+    /// design §8), not the web app's "Connect your Zotero library first".</summary>
+    private static string Said(string? code, string sentence) => code == ZoteroRefusedException.NotConnected ? NotConnected : sentence;
+
+    private const string NotConnected = "connect Zotero in Settings › Zotero first";
+
     /// <summary>A Zotero outcome, its line saying where: "added as /Work/A.md: PDF stored, your annotations 2".</summary>
     private static ExternalOutcome Outcome(ZoteroOutcome outcome)
     {
@@ -156,7 +162,8 @@ internal sealed class ShellExternal(
             var l when l.StartsWith("joined: ", StringComparison.Ordinal) => $"joined {outcome.Path}: {l["joined: ".Length..]}",
             var l => l,
         };
-        return new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code, outcome.Proposal, Line: line);
+        var refusal = outcome.Refusal is null ? null : Said(outcome.Code, outcome.Refusal);
+        return new(outcome.Input, outcome.Path, refusal, outcome.Unchanged, outcome.Code, outcome.Proposal, Line: line);
     }
 
     public Task<IReadOnlyList<string>> LanguagesAsync(CancellationToken ct) => articles.LanguagesAsync(ct);

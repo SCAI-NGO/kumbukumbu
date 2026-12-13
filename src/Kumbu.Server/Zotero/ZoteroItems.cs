@@ -17,6 +17,7 @@ using Kumbu.Server.Proposals;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
 
@@ -492,12 +493,13 @@ public sealed partial class ZoteroItems(
     /// naming who asked: a new one only while its path is free and the vault hasn't its work yet, a change only onto the
     /// version it was fetched for. Its PDF, which the proposal links but doesn't hold, is fetched now with the approving
     /// person's key, as the agent's was its person's; whether the vault is shared is read again under the lock, and the
-    /// source stripped if so. False if it can't be written so; whoever applies the proposal says so.
+    /// source stripped if so. False if the vault changed so that it can't be written; whoever applies the proposal says
+    /// so. Zotero switched off, her connection gone or Zotero away throw a 409 that says which.
     /// </summary>
     public async Task<bool> ApplyProposedAsync(VaultAccess vault, SealedProposalNote note, CancellationToken ct)
     {
         var proposed = note.Source?.Zotero ?? throw new ArgumentException("Not a Zotero item's proposal", nameof(note));
-        if (!options.Value.Zotero.Enabled) return false;
+        if (!options.Value.Zotero.Enabled) throw NotApplied(ZoteroRefusedException.Off());
         var at = vault.ToCaller(AgentProposals.ParsePath(note.Path));
         var before = note.BaseVersion is null ? null : await notes.GetAsync(at, ct);
         if (note.BaseVersion is not null && before?.Version != note.BaseVersion) return false;
@@ -514,9 +516,17 @@ public sealed partial class ZoteroItems(
             {
                 pdf = await PdfAsync(await ConnectAsync(ct), proposed.HomeItem, ct);
             }
-            catch (Exception e) when (e is ZoteroRefusedException or ZoteroUnavailableException or ZoteroKeyRejectedException)
+            catch (ZoteroRefusedException e)
             {
-                return false;
+                throw NotApplied(e);
+            }
+            catch (ZoteroKeyRejectedException)
+            {
+                throw NotApplied(new ZoteroRefusedException(ZoteroRefusedException.NotConnected, ZoteroRefusedException.NotConnectedSentence));
+            }
+            catch (ZoteroUnavailableException e)
+            {
+                throw new Api.ApiException(StatusCodes.Status409Conflict, e.Message);
             }
         }
 
@@ -545,6 +555,10 @@ public sealed partial class ZoteroItems(
         }, ct);
         return outcome.Refusal is null;
     }
+
+    /// <summary>Why an approval can't write the item now, as a 409 with the refusal's own sentence and code: nothing
+    /// changed, so "changed just now" would mislead; the proposal waits again.</summary>
+    private static Api.ApiException NotApplied(ZoteroRefusedException e) => new(StatusCodes.Status409Conflict, e.Message, code: e.Code);
 
     /// <summary>Whether the vault has, as it is now, the work a proposed Zotero item's source is of: a proposed new one
     /// can't be added there any more.</summary>
