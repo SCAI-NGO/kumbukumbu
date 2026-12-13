@@ -24,11 +24,11 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
     private static ConnectionDocument Of(ProvidersView view, string type) => view.Connections.Single(c => c.Type == type);
 
     [Fact]
-    public async Task First_read_seeds_one_keyless_llm_connection_per_type_with_own_keys_for_anthropic_only()
+    public async Task First_read_seeds_one_keyless_llm_connection_per_type_with_own_keys_allowed()
     {
         var view = await Store(fixture.NewDatabase(), null).ReadAsync(Ct);
 
-        Assert.Equal(["anthropic", "tensorx", "ollama-cloud", "mistral", "openrouter"], view.Connections.Select(c => c.Type));
+        Assert.Equal(["anthropic", "tensorx", "ollama-cloud", "mistral", "nano-gpt", "openrouter"], view.Connections.Select(c => c.Type));
         Assert.All(view.Connections, c =>
         {
             Assert.Equal("instance", c.Scope);
@@ -36,9 +36,9 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
             var row = Assert.Single(c.Rows);
             Assert.Equal("llm", row.Key);
             Assert.Equal("off", row.Value.Serves);
-            Assert.Equal(c.Type == "anthropic", row.Value.Own);
+            Assert.True(row.Value.Own);
         });
-        Assert.Equal([0, 1, 2, 3, 4], view.Connections.Select(c => c.Order));
+        Assert.Equal([0, 1, 2, 3, 4, 5], view.Connections.Select(c => c.Order));
         Assert.Equal("Anthropic", Of(view, "anthropic").Label);
         Assert.DoesNotContain(view.Connections, c => c.Type == "ollama");
         Assert.False(view.Sealing);
@@ -51,7 +51,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
 
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Store(db, null).ReadAsync(Ct)));
 
-        Assert.Equal(5, (await Store(db, null).ReadAsync(Ct)).Connections.Count);
+        Assert.Equal(6, (await Store(db, null).ReadAsync(Ct)).Connections.Count);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
 
         var view = await Store(db, null).ReadAsync(Ct);
 
-        Assert.Equal(5, view.Connections.Count);
+        Assert.Equal(6, view.Connections.Count);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
         Assert.Equal("Lab", Of(view, "ollama").Label);
         Assert.Equal("http://localhost:11434", Of(view, "ollama").Endpoint);
         Assert.Equal("cheap", view.Capabilities["llm"].MaxGroup);
-        Assert.Equal(5, Of(view, "ollama").Order);
+        Assert.Equal(6, Of(view, "ollama").Order);
 
         await store.RemoveAsync(added.Id, Ct);
         Assert.DoesNotContain((await store.ReadAsync(Ct)).Connections, c => c.Type == "ollama");

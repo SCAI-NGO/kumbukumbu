@@ -6,19 +6,19 @@
       "name": "Claude Haiku 5.5",
       "creator": "anthropic",
       "kind": "chat",
-      "aliases": { "anthropic": "claude-haiku-5-5" },
-      "scores": { "quick": 8, "balanced": 5, "thorough": 3 },
+      "aliases": { "anthropic": "claude-haiku-5-5", "nano-gpt": "anthropic/claude-haiku-5.5", "openrouter": "anthropic/claude-haiku-5.5" },
+      "scores": { "quick": 8, "balanced": 6, "thorough": 4 },
       "efforts": ["low", "medium", "high"],
       "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
       "openWeights": false,
-      "priceGroup": "low"
+      "priceGroup": "cheap"
     },
     {
       "id": "anthropic/claude-sonnet-5-5",
       "name": "Claude Sonnet 5.5",
       "creator": "anthropic",
       "kind": "chat",
-      "aliases": { "anthropic": "claude-sonnet-5-5" },
+      "aliases": { "anthropic": "claude-sonnet-5-5", "nano-gpt": "anthropic/claude-sonnet-5.5", "openrouter": "anthropic/claude-sonnet-5.5" },
       "scores": { "quick": 7, "balanced": 8, "thorough": 7 },
       "efforts": ["low", "medium", "high"],
       "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
@@ -30,12 +30,51 @@
       "name": "Claude Opus 5.5",
       "creator": "anthropic",
       "kind": "chat",
-      "aliases": { "anthropic": "claude-opus-5-5" },
+      "aliases": { "anthropic": "claude-opus-5-5", "nano-gpt": "anthropic/claude-opus-5.5", "openrouter": "anthropic/claude-opus-5.5" },
       "scores": { "quick": 6, "balanced": 7, "thorough": 9 },
       "efforts": ["low", "medium", "high"],
       "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
       "openWeights": false,
       "priceGroup": "frontier"
+    },
+    {
+      "id": "z-ai/glm-5-3-flash",
+      "name": "GLM 5.3 Flash",
+      "creator": "z-ai",
+      "kind": "chat",
+      "aliases": { "nano-gpt": "z-ai/glm-5.3-flash", "openrouter": "z-ai/glm-5.3-flash", "tensorx": "z-ai/glm-5.3-flash", "ollama-cloud": "glm-5.3-flash" },
+      "scores": { "quick": 7, "balanced": 7, "thorough": 6 },
+      "efforts": ["low", "medium", "high"],
+      "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
+      "quirks": { "stripThink": true },
+      "openWeights": true,
+      "priceGroup": "almost-free"
+    },
+    {
+      "id": "mistralai/mistral-large-4",
+      "name": "Mistral Large 4",
+      "creator": "mistralai",
+      "kind": "chat",
+      "aliases": { "mistral": "mistral-large-4", "nano-gpt": "mistralai/mistral-large-4", "openrouter": "mistralai/mistral-large-4-0", "ollama-cloud": "mistral-large-4" },
+      "scores": { "quick": 6, "balanced": 6, "thorough": 6 },
+      "efforts": ["low", "medium", "high"],
+      "defaultEffort": { "quick": "low", "balanced": "low", "thorough": "medium" },
+      "quirks": { "stripThink": true },
+      "openWeights": true,
+      "priceGroup": "low"
+    },
+    {
+      "id": "amazon/ergo-1-0",
+      "name": "Ergo 1.0",
+      "creator": "amazon",
+      "kind": "chat",
+      "aliases": { "nano-gpt": "amazon/ergo-1.0", "openrouter": "amazon/ergo-1.0", "ollama-cloud": "ergo" },
+      "scores": { "quick": 4, "balanced": 8, "thorough": 8 },
+      "efforts": [],
+      "defaultEffort": {},
+      "quirks": { "stripThink": true },
+      "openWeights": true,
+      "priceGroup": "medium"
     }
   ]
 }

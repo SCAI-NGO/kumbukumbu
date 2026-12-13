@@ -25,6 +25,7 @@ public static class ProviderTypes
         new("tensorx", "TensorX", "https://docs.tensorx.ai/api-keys", new("https://api.tensorx.ai/v1"), [Capabilities.Embeddings, Capabilities.Llm]),
         new("ollama-cloud", "Ollama Cloud", "https://ollama.com/settings/keys", new("https://ollama.com/v1"), [Capabilities.Llm]),
         new("mistral", "Mistral", "https://console.mistral.ai/api-keys", new("https://api.mistral.ai/v1"), [Capabilities.Embeddings, Capabilities.Llm]),
+        new("nano-gpt", "NanoGPT", "https://nano-gpt.com/api", new("https://api.nano-gpt.com/v1"), [Capabilities.Llm]),
         new("openrouter", "OpenRouter", "https://openrouter.ai/settings/keys", new("https://openrouter.ai/api/v1"), [Capabilities.Llm]),
         new("ollama", "Ollama", "", null, [Capabilities.Embeddings, Capabilities.Llm], Endpoint: true),
     ];
