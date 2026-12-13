@@ -163,6 +163,20 @@ describe("Me › Agent changes (ADR 0171)", () => {
     expect(within(article).queryByRole("list", { name: "Before" })).not.toBeInTheDocument();
   });
 
+  it("shows a proposed Zotero item as from Zotero, without languages", async () => {
+    const source = { type: "zotero", title: "Attention Is All You Need", languages: [], folder: "/Team" };
+    api({
+      "GET /api/proposals/p1": () =>
+        json(200, proposal([note({ path: "/Team/Attention Is All You Need.md", new: true, before: null, version: null, links: [], after: "Transformers.", source })])),
+    });
+    renderApp("/me/proposals/p1");
+    const item = await screen.findByRole("region", { name: "/Team/Attention Is All You Need.md" });
+    expect(within(item).getByText(/An article from Zotero: its text comes from there/)).toBeInTheDocument();
+    const facts = within(item).getByRole("list", { name: "About the article" });
+    expect(within(facts).getByText("Attention Is All You Need")).toBeInTheDocument();
+    expect(within(facts).queryByText("Languages")).not.toBeInTheDocument();
+  });
+
   it("names no links out for a proposed article: they are Wikipedia's, not the agent's", async () => {
     const source = { type: "wikipedia", title: "Friedrich Schiller", languages: ["de"], folder: "/Team" };
     api({

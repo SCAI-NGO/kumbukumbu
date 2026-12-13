@@ -181,7 +181,7 @@ public static partial class ZoteroNote
     }
 
     /// <summary>Zotero's type name in words: <c>journalArticle</c> as "Journal article".</summary>
-    private static string TypeName(string type)
+    public static string TypeName(string type)
     {
         var words = CamelHumps().Replace(type, " $1").ToLowerInvariant();
         return char.ToUpperInvariant(words[0]) + words[1..];

@@ -7,6 +7,7 @@ using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
+using Kumbu.Server.Zotero;
 using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Kumbu.Server.Proposals;
@@ -109,10 +110,10 @@ public static partial class ProposalApi
     }
 
     private static async Task<IReadOnlyList<ProposalNoteView>> NotesAsync(
-        VaultAccess access, ProposalContent content, EncryptedNoteStore store, WikipediaArticles articles, CancellationToken ct)
+        VaultAccess access, ProposalContent content, EncryptedNoteStore store, WikipediaArticles articles, ZoteroItems zotero, CancellationToken ct)
     {
         var views = new List<ProposalNoteView>();
-        Func<NoteSource, bool>? holds = null;
+        Func<NoteSource, bool>? holds = null, holdsWork = null;
         foreach (var note in content.Notes)
         {
             var path = access.ToCaller(AgentProposals.ParsePath(note.Path));
@@ -122,7 +123,8 @@ public static partial class ProposalApi
                 : note.BaseVersion is null && current is not null ? "created"
                 // An external note's update was fetched for the version it was based on, and only goes onto that one.
                 : note.Source is not null && stale ? "updated"
-                : note.Source is { } source && note.BaseVersion is null && (holds ??= await articles.HoldsAsync(access, ct))(source) ? "already"
+                : note.Source is { Type: NoteSources.Zotero } work && note.BaseVersion is null && (holdsWork ??= await zotero.HoldsAsync(access, ct))(work) ? "already"
+                : note.Source is { Type: not NoteSources.Zotero } source && note.BaseVersion is null && (holds ??= await articles.HoldsAsync(access, ct))(source) ? "already"
                 : null;
             views.Add(new ProposalNoteView(
                 path.Value, note.BaseVersion is null, current?.Content, note.Content, current?.Version, stale, blocked,
@@ -133,30 +135,36 @@ public static partial class ProposalApi
         return views;
     }
 
+    /// <summary>An article by its main language's title and its languages; a Zotero item, which has none, by its note's name.</summary>
     private static ProposalSourceView SourceView(NoteSource source, VaultPath path) =>
-        new(source.Type, source.Languages[source.Main].Title, [.. source.Languages.Keys.OrderBy(l => l == source.Main ? 0 : 1)], "/" + string.Join('/', path.Segments.SkipLast(1)));
+        source.Zotero is { } work
+            ? new(source.Type, Kumbu.Core.Zotero.ZoteroNote.Name(work.HomeItem), [], Folder(path))
+            : new(source.Type, source.Languages[source.Main].Title, [.. source.Languages.Keys.OrderBy(l => l == source.Main ? 0 : 1)], Folder(path));
+
+    private static string Folder(VaultPath path) => "/" + string.Join('/', path.Segments.SkipLast(1));
 
     private static async Task<Ok<ProposalView>> ReadAsync(
-        string id, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, CancellationToken ct)
+        string id, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, ZoteroItems zotero, CancellationToken ct)
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
         return TypedResults.Ok(new ProposalView(
-            doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), doc.Revision, await NotesAsync(access, content, store, articles, ct)));
+            doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), doc.Revision, await NotesAsync(access, content, store, articles, zotero, ct)));
     }
 
     /// <summary>
     /// Applies the proposal's notes, in order, each as the agent's ordinary write (its writer label and reference in the
     /// vault), and only as the person saw them: a note that changed since answers 409, and nothing is applied. The person
     /// needs write access herself; the agent's never exceeded hers. An external note is written by its source, the
-    /// history naming the agent as having asked (<see cref="WikipediaArticles.ApplyProposedAsync"/>).
+    /// history naming the agent as having asked (<see cref="WikipediaArticles.ApplyProposedAsync"/>); a Zotero item's PDF is
+    /// fetched then with the person's own key (<see cref="ZoteroItems.ApplyProposedAsync"/>).
     /// </summary>
     private static async Task<NoContent> ApproveAsync(
-        string id, ApproveRequest body, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, TimeProvider time,
-        CancellationToken ct)
+        string id, ApproveRequest body, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, ZoteroItems zotero,
+        TimeProvider time, CancellationToken ct)
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
         if (doc.Revision != body.Revision) throw new ApiException(StatusCodes.Status409Conflict, Changed);
-        var notes = await NotesAsync(access, content, store, articles, ct);
+        var notes = await NotesAsync(access, content, store, articles, zotero, ct);
         var seen = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var s in body.Seen ?? [])
         {
@@ -190,8 +198,8 @@ public static partial class ProposalApi
             for (; applied < notes.Count; applied++)
             {
                 var note = content.Notes[applied];
-                var written = note.Source is not null
-                    ? await articles.ApplyProposedAsync(access, note, askedBy, ct)
+                var written = note.Source is { Type: NoteSources.Zotero } ? await zotero.ApplyProposedAsync(access, note, ct)
+                    : note.Source is not null ? await articles.ApplyProposedAsync(access, note, askedBy, ct)
                     : !(await writer.WriteAsync(notes[applied].Path, note.Content, notes[applied].Version, ct, note.Message)).IsError;
                 if (!written) break;
             }

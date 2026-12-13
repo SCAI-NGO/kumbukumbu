@@ -13,6 +13,7 @@ using Kumbu.Core.Zotero;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
+using Kumbu.Server.Proposals;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
@@ -31,8 +32,10 @@ public sealed record ZoteroHitView(
 
 /// <summary>What became of one input of an add, or one note of an update: the note's path in the caller's view, and a
 /// sentence when nothing was written (<see cref="Code"/> says which refusal it is); <see cref="Line"/>, what was written,
-/// as "updated: metadata, PDF unchanged, your annotations 3 → 4 (2 private left out)".</summary>
-public sealed record ZoteroOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false, string? Code = null, string? Line = null);
+/// as "updated: metadata, PDF unchanged, your annotations 3 → 4 (2 private left out)"; <see cref="Proposal"/>, an agent's
+/// change in a shared vault, waiting for its person's approval in that proposal (ADR 0171), nothing written yet.</summary>
+public sealed record ZoteroOutcome(
+    string Input, string? Path, string? Refusal, bool Unchanged = false, string? Code = null, string? Line = null, string? Proposal = null);
 
 /// <summary>A block of a work's note as the reading bar shows it: its heading, whether it is the caller's, whether its
 /// person has left (nobody updates it), and whether the caller may update it now.</summary>
@@ -77,11 +80,15 @@ public sealed class ZoteroRefusedException(string code, string message) : Except
 /// (<see cref="WriterRef.ForSource"/>), as one batch per note and call, so a failure leaves nothing half written. The
 /// home is the earliest block whose person is still a member, still connected, and whose item her last update found
 /// (§4); it is worked out afresh on every write. Switched off (<c>KUMBU_ZOTERO</c>), every add, update and removal is
-/// refused; what is stored stays readable. An agent's requests count against the agents' limit of external notes.
+/// refused; what is stored stays readable. An agent's requests count against the agents' limit of external notes. Where
+/// an agent's change needs a person's approval (a shared vault she doesn't trust, ADR 0171), an add, join, update or
+/// removal of its block is fetched at once and waits in the agent's proposal, stripped of the private parts and without
+/// the PDF's bytes; approved, the source writes it, the PDF fetched then with her key (<see cref="ApplyProposedAsync"/>).
 /// </summary>
 public sealed partial class ZoteroItems(
     IZotero zotero, ZoteroKeys keys, EncryptedNoteStore notes, RequestCaller caller, IMongoDatabase db, IOptions<KumbuOptions> options,
-    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, TimeProvider time)
+    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, TimeProvider time,
+    Proposals.Proposals? proposals = null)
 {
     private const string Writer = "Zotero";
 
@@ -140,9 +147,8 @@ public sealed partial class ZoteroItems(
         RequireOffered();
         var vault = folder is null ? null : (await FolderAsync(folder, ct)).Vault;
         var connection = await ConnectAsync(ct);
-        var lib = library ?? connection.Own;
-        if (!connection.Reaches(lib)) throw NotALibrary();
-        if (collection is not null && !KeyPattern().IsMatch(collection)) throw new ZoteroRefusedException(ZoteroRefusedException.Invalid, "That isn't a key of a Zotero collection.");
+        var lib = LibraryOf(library, connection);
+        if (collection is not null && !KeyPattern().IsMatch(collection)) collection = await CollectionKeyAsync(connection, lib, collection, ct);
         var hits = await LimitedAsync(() => zotero.SearchAsync(connection.ApiKey, lib, words, collection, annotatedOnly, ct));
         var works = vault is null ? [] : await WorksAsync(vault, ct);
         var shared = vault is not null && (await PeopleAsync(vault, ct)).Shared;
@@ -169,13 +175,42 @@ public sealed partial class ZoteroItems(
         return views;
     }
 
+    /// <summary>The library <paramref name="library"/> names among those her key reaches: her own for null or <c>mine</c>,
+    /// a library as Zotero names it (<c>groups/4711</c>), or a group by its id or its name.</summary>
+    private static string LibraryOf(string? library, Connection connection)
+    {
+        var lib = library?.Trim() switch
+        {
+            null or "mine" => connection.Own,
+            var named when LibraryPattern().IsMatch(named) => named,
+            var id when GroupId().IsMatch(id) => $"groups/{id}",
+            var name => connection.Info.Groups.Where(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase)).Select(g => g.Ref).ToList() is [var only] ? only : "",
+        };
+        return connection.Reaches(lib) ? lib : throw NotALibrary();
+    }
+
+    /// <summary>The key of the library's one collection named <paramref name="name"/>, in any case.</summary>
+    private async Task<string> CollectionKeyAsync(Connection connection, string library, string name, CancellationToken ct)
+    {
+        var named = (await LimitedAsync(() => zotero.CollectionsAsync(connection.ApiKey, library, ct)))
+            .Where(c => string.Equals(c.Name, name.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        return named switch
+        {
+            [var one] => one.Key,
+            [] => throw new ZoteroRefusedException(ZoteroRefusedException.Invalid, $"No collection of that library is named {name}."),
+            _ => throw new ZoteroRefusedException(ZoteroRefusedException.Invalid, $"Several collections of that library are named {name}; give its key."),
+        };
+    }
+
+    /// <summary>Whether the caller has a Zotero connection she can use here: the server's switch on, and her key opens.</summary>
+    public async Task<bool> ConnectedAsync(CancellationToken ct) => options.Value.Zotero.Enabled && await keys.ForCallerAsync(caller, ct) is not null;
+
     /// <summary>The collections of a library her key reaches (her own when null), as Zotero lists them.</summary>
     public async Task<IReadOnlyList<ZoteroCollection>> CollectionsAsync(string? library, CancellationToken ct)
     {
         RequireOffered();
         var connection = await ConnectAsync(ct);
-        var lib = library ?? connection.Own;
-        if (!connection.Reaches(lib)) throw NotALibrary();
+        var lib = LibraryOf(library, connection);
         return await LimitedAsync(() => zotero.CollectionsAsync(connection.ApiKey, lib, ct));
     }
 
@@ -188,7 +223,7 @@ public sealed partial class ZoteroItems(
     {
         RequireOffered();
         var (vault, at) = await FolderAsync(folder, ct);
-        RequireWritable(vault);
+        RequireWritable(vault, proposable: true);
         var connection = await ConnectAsync(ct);
         var people = await PeopleAsync(vault, ct);
         return await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, connection, people, ct));
@@ -226,6 +261,10 @@ public sealed partial class ZoteroItems(
         {
             var current = await WorkAsync(vault, identity, ct);
             if (current is not null && Already(input, current, item) is { } there) return there;
+            // What the agent's proposal holds already counts as there: the same library item isn't proposed twice, and a
+            // new note's name isn't one a proposed note has.
+            var pending = Proposing(vault) ? await AgentProposals.PendingAsync(proposals!, caller, vault, ct) : [];
+            if (AlreadyProposed(vault, pending, identity, item.Library, item.Key) is { } waiting) return Refused(input, waiting, ZoteroRefusedException.AlreadyHere, $"Already proposed as {waiting}.");
             var now = time.GetUtcNow().UtcDateTime;
             var message = $"Added by {AskedBy(vault)}";
 
@@ -233,7 +272,8 @@ public sealed partial class ZoteroItems(
             {
                 if (pdf is null) return Changed(input, null);
                 var name = ZoteroNote.Name(item);
-                if (await FreePathAsync(folder, name, ct) is not { } path) return new ZoteroOutcome(input, null, $"No name is free for {name} in {folder.Value}.");
+                var taken = pending.Select(n => vault.ToCaller(AgentProposals.ParsePath(n.Path))).ToHashSet();
+                if (await FreePathAsync(folder, name, taken, ct) is not { } path) return new ZoteroOutcome(input, null, $"No name is free for {name} in {folder.Value}.");
                 var work = Sourced(new ZoteroSource(identity, 0, [block], item, null, null), item, pdf, collections, path);
                 return await WriteAsync(input, vault, path, null, work, people, pdf, message, now,
                     $"added: {Joined(PdfWords(pdf, null), BlockWords(block, null, people))}", ct);
@@ -284,7 +324,7 @@ public sealed partial class ZoteroItems(
         var under = works.Where(w => w.Path.Value.StartsWith(at.Value + "/", StringComparison.Ordinal)).ToList();
         // A folder without Zotero items asks nothing, of her rights, her connection or Zotero.
         if (path is null && under.Count == 0) return [];
-        RequireWritable(vault);
+        RequireWritable(vault, proposable: true);
         var people = await PeopleAsync(vault, ct);
         Connection connection;
         try
@@ -422,6 +462,98 @@ public sealed partial class ZoteroItems(
         if (outcome.Refusal is not null) throw new ZoteroRefusedException(outcome.Code ?? ZoteroRefusedException.Changed, outcome.Refusal);
     }
 
+    /// <summary>Takes the caller's own blocks out of the note at <paramref name="path"/> (<c>external unjoin</c>), with
+    /// write, as <see cref="RemoveBlockAsync"/> does for one; nothing is asked of Zotero. An agent's waits as a proposal
+    /// where its changes need approval.</summary>
+    public async Task<ZoteroOutcome> UnjoinAsync(string path, CancellationToken ct)
+    {
+        RequireOffered();
+        var (vault, at) = await NoteVaultAsync(path, ct);
+        if (await notes.GetAsync(at, ct) is not { Source.Zotero: { } work } note) throw NotItem(path);
+        RequireWritable(vault, proposable: true);
+        if (note.ReadOnly.Any) throw new ZoteroRefusedException(ZoteroRefusedException.ReadOnly, $"{path} is read-only; its annotations stay.");
+        var people = await PeopleAsync(vault, ct);
+        if (!work.Blocks.Any(b => b.AddedBy == people.Me)) return Refused(path, path, ZoteroRefusedException.NoAccess, $"You have no annotations in {path}.");
+        return await LockedAsync(vault, async () =>
+        {
+            if (await notes.GetAsync(at, ct) is not { Source.Zotero: { } now } current || current.Version != note.Version) return Changed(path, null);
+            var kept = Enumerable.Range(0, now.Blocks.Count).Where(i => now.Blocks[i].AddedBy != people.Me).ToList();
+            var blocks = Settled([.. kept.Select(i => now.Blocks[i])], people);
+            var next = now with { Blocks = blocks, Home = blocks.Count == 0 ? -1 : HomeOf(blocks, people, Math.Max(kept.IndexOf(now.Home), 0)) };
+            return await WriteAsync(path, vault, at, current, next, people, null, $"Annotations removed by {AskedBy(vault)}", time.GetUtcNow().UtcDateTime,
+                "your annotations removed", ct);
+        }, ct);
+    }
+
+    // ----- Proposals
+
+    /// <summary>
+    /// Writes a Zotero item an agent's approved proposal holds (ADR 0171, Zotero items design §8), as the source, its history
+    /// naming who asked: a new one only while its path is free and the vault hasn't its work yet, a change only onto the
+    /// version it was fetched for. Its PDF, which the proposal links but doesn't hold, is fetched now with the approving
+    /// person's key, as the agent's was its person's; whether the vault is shared is read again under the lock, and the
+    /// source stripped if so. False if it can't be written so; whoever applies the proposal says so.
+    /// </summary>
+    public async Task<bool> ApplyProposedAsync(VaultAccess vault, SealedProposalNote note, CancellationToken ct)
+    {
+        var proposed = note.Source?.Zotero ?? throw new ArgumentException("Not a Zotero item's proposal", nameof(note));
+        if (!options.Value.Zotero.Enabled) return false;
+        var at = vault.ToCaller(AgentProposals.ParsePath(note.Path));
+        var before = note.BaseVersion is null ? null : await notes.GetAsync(at, ct);
+        if (note.BaseVersion is not null && before?.Version != note.BaseVersion) return false;
+
+        // Only a PDF the proposal changed is asked for, and only where the note doesn't hold it as Zotero has it now: an
+        // add's, or an update's by the home's person; one the item no longer has goes.
+        Pdf? pdf = null;
+        var homeChanged = before?.Source?.Zotero is not { } stored || !SameJson(stored.HomeItem, proposed.HomeItem);
+        if (proposed.PdfPath is null && before?.Source?.Zotero?.PdfPath is not null) pdf = new Pdf(null, null, proposed.PdfLine);
+        else if (proposed.PdfPath is not null && homeChanged
+                 && !SamePdf(before is null ? null : await notes.GetAttachmentAsync(ZoteroPaths.PdfFor(at), ct), proposed.HomeItem))
+        {
+            try
+            {
+                pdf = await PdfAsync(await ConnectAsync(ct), proposed.HomeItem, ct);
+            }
+            catch (Exception e) when (e is ZoteroRefusedException or ZoteroUnavailableException or ZoteroKeyRejectedException)
+            {
+                return false;
+            }
+        }
+
+        var work = pdf is { Bytes: null } ? Sourced(proposed, proposed.HomeItem, pdf, proposed.Collections, at) : proposed;
+        var outcome = await LockedAsync(vault, async () =>
+        {
+            StoredNote? current = null;
+            if (note.BaseVersion is null)
+            {
+                if (await WorkAsync(vault, proposed.Identity, ct) is not null) return Changed(note.Path, null);
+                if (await notes.GetForUpkeepAsync(at, ct) is not null || (await notes.ListNotesUnderAsync(at, ct)).Count > 0
+                    || await notes.GetAttachmentAsync(ZoteroPaths.PdfFor(at), ct) is not null)
+                {
+                    return Changed(note.Path, null);
+                }
+            }
+            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Zotero: not null } || current.Version != note.BaseVersion || current.ReadOnly.Any)
+            {
+                return Changed(note.Path, null);
+            }
+
+            // Only whether it is shared counts of the people here: it is read again in the write.
+            var people = new People("", new HashSet<string>(), new HashSet<string>(), true);
+            return await WriteAsync(note.Path, vault, at, current, work, people, pdf, note.Message ?? $"{(current is null ? "Added" : "Updated")} by a member",
+                time.GetUtcNow().UtcDateTime, "", ct);
+        }, ct);
+        return outcome.Refusal is null;
+    }
+
+    /// <summary>Whether the vault has, as it is now, the work a proposed Zotero item's source is of: a proposed new one
+    /// can't be added there any more.</summary>
+    internal async Task<Func<NoteSource, bool>> HoldsAsync(VaultAccess vault, CancellationToken ct)
+    {
+        var items = (await WorksAsync(vault, ct, hidden: true)).Select(w => w.Source!.Item).ToHashSet(StringComparer.Ordinal);
+        return source => items.Contains(source.Item);
+    }
+
     // ----- State
 
     /// <summary>The note's state for its reading bar. Rights are read from what her key reaches now; Zotero switched off,
@@ -517,6 +649,16 @@ public sealed partial class ZoteroItems(
             if (WikipediaArticles.Fitted(current, next) is not { } fitted)
             {
                 return new ZoteroOutcome(input, null, $"{ZoteroNote.Name(work.HomeItem)} is more than one note can keep; nothing was {done}.");
+            }
+
+            if (Proposing(vault))
+            {
+                // Sealed as it would be written, in a shared vault stripped already; the PDF is fetched again at the approval.
+                var proposed = new SealedProposalNote(vault.ToVault(path).Value, current?.Version, current?.Content, fitted.Content, message, fitted.Source);
+                var (id, refusal) = await AgentProposals.ProposeSourceAsync(proposals!, caller, vault, proposed, pending =>
+                    // Another add of the agent's took the name meanwhile.
+                    current is null && pending.Any(n => n.Path == proposed.Path && n.Source?.Item != source.Item) ? $"{path.Value} changed meanwhile; nothing was proposed. Try again." : null, ct);
+                return refusal is not null ? new ZoteroOutcome(input, null, refusal) : new ZoteroOutcome(input, path.Value, null, Line: line, Proposal: id);
             }
 
             var batch = new NoteBatch();
@@ -819,13 +961,14 @@ public sealed partial class ZoteroItems(
 
     private async Task<(VaultAccess Vault, VaultPath At)> NoteVaultAsync(string path, CancellationToken ct) => await LocateAsync(path, ct) ?? throw NotItem(path);
 
-    /// <summary>The first free note path in <paramref name="folder"/> for the item's name, then numbered; its PDF's place free too.</summary>
-    private async Task<VaultPath?> FreePathAsync(VaultPath folder, string name, CancellationToken ct)
+    /// <summary>The first free note path in <paramref name="folder"/> for the item's name, then numbered, and none
+    /// <paramref name="taken"/> by a proposed note; its PDF's place free too.</summary>
+    private async Task<VaultPath?> FreePathAsync(VaultPath folder, string name, IReadOnlySet<VaultPath> taken, CancellationToken ct)
     {
         foreach (var candidate in Enumerable.Range(1, MaxNames).Select(n => n == 1 ? name : ArticleNote.FileName($"{name} ({n})")))
         {
             var path = folder.Child(candidate + ".md");
-            if (NoteNames.Problem(path) is null && await notes.GetForUpkeepAsync(path, ct) is null && (await notes.ListNotesUnderAsync(path, ct)).Count == 0
+            if (NoteNames.Problem(path) is null && !taken.Contains(path) && await notes.GetForUpkeepAsync(path, ct) is null && (await notes.ListNotesUnderAsync(path, ct)).Count == 0
                 && await notes.GetAttachmentAsync(ZoteroPaths.PdfFor(path), ct) is null)
             {
                 return path;
@@ -862,12 +1005,25 @@ public sealed partial class ZoteroItems(
         if (!options.Value.Zotero.Enabled) throw ZoteroRefusedException.Off();
     }
 
-    /// <summary>A vault she may not write, or one made read-only, refuses before anything is asked of Zotero.</summary>
-    private void RequireWritable(VaultAccess vault)
+    /// <summary>A vault she may not write, or one made read-only, refuses before anything is asked of Zotero; with
+    /// <paramref name="proposable"/>, an agent's change that would wait for approval passes (<see cref="Proposing"/>),
+    /// bound by the vault's read-only mark still.</summary>
+    private void RequireWritable(VaultAccess vault, bool proposable = false)
     {
-        if (vault.Protected(!IsAgent).Writable) return;
+        if ((proposable && Proposing(vault) ? vault with { ReadOnlyCode = null } : vault).Protected(!IsAgent).Writable) return;
         throw new ZoteroRefusedException(ZoteroRefusedException.ReadOnly, $"Nothing was changed: {Sentence(vault)}.");
     }
+
+    /// <summary>Whether an agent's change in the vault waits for its person's approval (ADR 0171), as a note's write does:
+    /// a shared vault whose people she doesn't trust.</summary>
+    private bool Proposing(VaultAccess vault) => caller.IsAgent && vault.ReadOnlyCode == Refusals.NeedsApproval;
+
+    /// <summary>Where the agent's proposal holds the work already with the library item's block, as the caller sees it.</summary>
+    private static string? AlreadyProposed(VaultAccess vault, IReadOnlyList<SealedProposalNote> pending, string identity, string library, string key) =>
+        pending.FirstOrDefault(n => n.Source is { Type: NoteSources.Zotero, Zotero: { } work } source && source.Item == identity
+                                    && work.Blocks.Any(b => b.Library == library && b.Key == key)) is { } note
+            ? vault.ToCaller(AgentProposals.ParsePath(note.Path)).Value
+            : null;
 
     private string Sentence(VaultAccess vault)
     {
@@ -971,6 +1127,9 @@ public sealed partial class ZoteroItems(
 
     [GeneratedRegex(@"^[1-9][0-9]{0,15}\z")]
     private static partial Regex GroupId();
+
+    [GeneratedRegex(@"^(users|groups)/[1-9][0-9]{0,15}\z")]
+    private static partial Regex LibraryPattern();
 
     [GeneratedRegex(@"^(?<library>(users|groups)/[1-9][0-9]{0,15})/(items/)?(?<key>[A-Z0-9]{8})\z")]
     private static partial Regex LibraryKeyPattern();

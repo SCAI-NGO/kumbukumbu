@@ -19,16 +19,29 @@ namespace Kumbu.Server.Wikipedia;
 internal sealed class ShellExternal(
     WikipediaArticles articles, RequestCaller caller, IOptions<KumbuOptions> options, ZoteroItems? zotero = null, EncryptedNoteStore? notes = null) : IExternalSources
 {
-    /// <summary>Wikipedia while it is switched on. Zotero isn't offered to the command's inputs and words yet: its search
-    /// flags and its own refusals come with it; its notes are updated already.</summary>
-    public IReadOnlyList<string> Offered => options.Value.Wikipedia.Enabled ? [NoteSources.Wikipedia] : [];
+    /// <summary>Wikipedia and Zotero, each while it is switched on.</summary>
+    public IReadOnlyList<string> Offered => [.. new[] { options.Value.Wikipedia.Enabled ? NoteSources.Wikipedia : null, ZoteroOn ? NoteSources.Zotero : null }.OfType<string>()];
 
     private bool ZoteroOn => options.Value.Zotero.Enabled && zotero is not null;
 
-    public Task<IReadOnlyList<ExternalRow>> SearchAsync(string source, string words, string? folder, CancellationToken ct)
+    /// <summary>Zotero with her connection only (her agent's key opens it); Wikipedia always.</summary>
+    public async Task<bool> ReadyAsync(string source, CancellationToken ct) => source != NoteSources.Zotero || (ZoteroOn && await zotero!.ConnectedAsync(ct));
+
+    public Task<IReadOnlyList<ExternalRow>> SearchAsync(string source, string words, string? folder, ExternalFilter? filter, CancellationToken ct)
     {
         if (words.Length > WikipediaApi.MaxQuery) throw Invalid($"the words are at most {WikipediaApi.MaxQuery} characters.");
-        if (source == NoteSources.Zotero) return ZoteroAsync<IReadOnlyList<ExternalRow>>(async z => [.. (await z.SearchAsync(words, null, null, false, folder, ct)).Select(Row)]);
+        if (filter is { } f && (f.Library?.Length > WikipediaApi.MaxInput || f.Collection?.Length > WikipediaApi.MaxInput))
+        {
+            throw Invalid($"a library or a collection is at most {WikipediaApi.MaxInput} characters.");
+        }
+
+        if (source == NoteSources.Zotero)
+        {
+            return ZoteroAsync<IReadOnlyList<ExternalRow>>(async z =>
+                [.. (await z.SearchAsync(words.Length == 0 ? null : words, filter?.Library, filter?.Collection, filter?.Annotated ?? false, folder, ct)).Select(Row)]);
+        }
+
+        if (filter is not null) throw Invalid("--library, --collection and --annotated are Zotero's.");
         return AskAsync<IReadOnlyList<ExternalRow>>(source, async () => [.. (await articles.SearchAsync(words, folder, ct)).Select(Row)]);
     }
 
@@ -72,6 +85,9 @@ internal sealed class ShellExternal(
 
         return outcomes;
     }
+
+    public Task<ExternalOutcome> UnjoinAsync(string note, CancellationToken ct) =>
+        ZoteroAsync(async z => Outcome(await z.UnjoinAsync(note, ct)));
 
     private async Task<string?> SourceOfAsync(string note, CancellationToken ct) =>
         notes is not null && VaultPath.TryParse(note, out var at) && !at.IsRoot && await notes.GetAsync(at, ct) is { Source: { } source } ? source.Type : null;
@@ -117,11 +133,31 @@ internal sealed class ShellExternal(
         }
     }
 
-    /// <summary>A Zotero hit as a row: its library and key as the item, its title, its creators and year as the description.</summary>
-    private static ExternalRow Row(ZoteroHitView hit) =>
-        new($"{hit.Library}/{hit.Key}", [new ExternalLanguage("", hit.Title, string.Join(", ", new[] { hit.Creators, hit.Year }.Where(p => !string.IsNullOrEmpty(p))))], false, hit.AlreadyIn);
+    /// <summary>A Zotero hit as a row: its library and key as the item, as an add takes it; its title; as the description its
+    /// creators and year, its type, whether it has a PDF, its annotations and, in a shared vault, how many of hers stay out.</summary>
+    private static ExternalRow Row(ZoteroHitView hit)
+    {
+        var parts = new List<string>();
+        if (string.Join(", ", new[] { hit.Creators, hit.Year }.Where(p => !string.IsNullOrEmpty(p))) is { Length: > 0 } by) parts.Add(by);
+        if (hit.ItemType.Length > 0) parts.Add(ZoteroNote.TypeName(hit.ItemType));
+        parts.Add(hit.HasPdf ? "PDF" : "no PDF");
+        if (hit.Annotations > 0) parts.Add(hit.Annotations == 1 ? "1 annotation" : $"{hit.Annotations} annotations");
+        if (hit.PrivateCount > 0) parts.Add($"{hit.PrivateCount} tagged private stay out");
+        return new($"{hit.Library}/{hit.Key}", [new ExternalLanguage("", hit.Title, string.Join(" · ", parts))], false, hit.AlreadyIn, hit.Joins);
+    }
 
-    private static ExternalOutcome Outcome(ZoteroOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code);
+    /// <summary>A Zotero outcome, its line saying where: "added as /Work/A.md: PDF stored, your annotations 2".</summary>
+    private static ExternalOutcome Outcome(ZoteroOutcome outcome)
+    {
+        var line = outcome.Line switch
+        {
+            null => null,
+            var l when l.StartsWith("added: ", StringComparison.Ordinal) => $"added as {outcome.Path}: {l["added: ".Length..]}",
+            var l when l.StartsWith("joined: ", StringComparison.Ordinal) => $"joined {outcome.Path}: {l["joined: ".Length..]}",
+            var l => l,
+        };
+        return new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code, outcome.Proposal, Line: line);
+    }
 
     public Task<IReadOnlyList<string>> LanguagesAsync(CancellationToken ct) => articles.LanguagesAsync(ct);
 

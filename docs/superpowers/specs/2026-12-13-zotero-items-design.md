@@ -258,7 +258,11 @@ external unjoin NOTE                      # removes the caller's own block
 ```
 
 - Autodetect as in §7.1; bare words with two sources fail with "can't tell where from: add --source wikipedia or
-  --source zotero".
+  --source zotero". Two sources are two the person can use: without her Zotero connection, words go to Wikipedia.
+  *(Claude's call, from the build: otherwise every agent of a person who never connected Zotero would have to add
+  `--source wikipedia` to each search the day Zotero comes; an error only where the input is really ambiguous.)* The
+  search flags `--library`, `--collection` and `--annotated` are Zotero's, so they tell the source too; an item as a
+  search names it (`users/1/ABCD2345`) is Zotero's input, so a row can be added as it stands.
 - The agent works with **its person's** Zotero connection; without one, "connect Zotero in Settings › Zotero first".
 - `update` refreshes what the person may update (§5) and says what changed: "updated: metadata, PDF unchanged, your
   annotations 3 → 4 (2 private left out)".

@@ -6,7 +6,8 @@ namespace Kumbu.Core.External;
 
 /// <summary>
 /// Which source an input of <c>external add</c> or <c>search</c> is of (external notes design §7): a Wikipedia or
-/// Wikidata link or a Q-id is Wikipedia's; a Zotero link or a DOI (bare or as a doi.org link) is Zotero's. Words, titles
+/// Wikidata link or a Q-id is Wikipedia's; a Zotero link (zotero.org or <c>zotero://select/</c>), an item as a search names
+/// it (<c>users/1/ABCD2345</c>) or a DOI (bare or as a doi.org link) is Zotero's. Words, titles
 /// and every other link tell nothing; nor does a bare Zotero key (<see cref="IsZoteroKey"/>), which only the caller, who
 /// knows the sources offered, can tell from a word in capitals.
 /// </summary>
@@ -22,11 +23,14 @@ public static class ExternalInput
 
     private static readonly Regex Doi = new(@"^10\.\d{4,9}/\S+$", RegexOptions.CultureInvariant);
 
+    /// <summary>A Zotero item as <c>external search</c> names it: its library and key.</summary>
+    private static readonly Regex LibraryKey = new("^(users|groups)/[1-9][0-9]{0,15}/(items/)?[A-Z0-9]{8}$", RegexOptions.CultureInvariant);
+
     public static string? Detect(string input)
     {
         var text = input.Trim();
         if (ItemId.IsMatch(text)) return NoteSources.Wikipedia;
-        if (Doi.IsMatch(text)) return Zotero;
+        if (Doi.IsMatch(text) || LibraryKey.IsMatch(text) || text.StartsWith("zotero://select/", StringComparison.Ordinal)) return Zotero;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http")) return null;
 
         var host = url.IdnHost.ToLowerInvariant();
