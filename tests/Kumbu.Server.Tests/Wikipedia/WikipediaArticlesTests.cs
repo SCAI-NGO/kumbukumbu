@@ -672,6 +672,26 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task An_agents_direct_add_and_update_name_it_in_the_history()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        var agent = await AgentAsync(her);
+
+        Assert.Null(Assert.Single(await agent.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)).Refusal);
+        var added = await NoteAsync(her, "/Wikipedia/Friedrich Schiller.md");
+        Assert.Equal(($"Added by {agent.Caller.Writer}", WriterRef.ForSource("wikipedia")), (added.Message, added.Ref));
+
+        her.World["de", "Friedrich Schiller"].Html = Html("Schiller war ein großer Dichter.", ("Geboren", "Marbach"));
+        her.World["de", "Friedrich Schiller"].Revision = 2000;
+        Assert.Null(Assert.Single(await agent.Articles.UpdateAsync("/Wikipedia/Friedrich Schiller.md", null, Ct)).Refusal);
+        Assert.Equal($"Updated by {agent.Caller.Writer}", (await NoteAsync(her, "/Wikipedia/Friedrich Schiller.md")).Message);
+
+        // Hers, too, as the main language's change names her.
+        Assert.Null(Assert.Single(await her.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)).Refusal);
+        Assert.Equal($"Added by {her.Caller.Writer}", (await NoteAsync(her, "/Wikipedia/Weimar.md")).Message);
+    }
+
+    [Fact]
     public async Task An_agent_adding_where_a_note_is_hidden_from_it_takes_another_name()
     {
         var her = await NewAsync(["de"], Schiller());

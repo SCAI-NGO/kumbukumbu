@@ -202,8 +202,10 @@ external languages
 - `--to` names the folder or vault, as the dialog's target is the folder it was opened from. Without it the command
   fails with "say where: add --to /Vault/Folder", the error telling the agent what to say next.
 - **An agent may do what it may write in that vault**: no "May fetch from the web", no `KUMBU_CURL`, no fetch log
-  entries (the vault's history shows what it added, marked "agent"). This supersedes mount vaults §8's curl rule: the
-  channel-out argument doesn't hold, since an agent that reads her notes can ask Wikipedia itself.
+  entries (the vault's history shows what it added, marked "agent": every add or update by the source names who
+  asked, "Added by …" or "Updated by …", a person's or an agent's alike, and "a member" in a vault shared with them, as
+  the main language's change does). This supersedes mount vaults §8's curl rule: the channel-out argument doesn't
+  hold, since an agent that reads her notes can ask Wikipedia itself.
 - **A limit of its own** per person for agents' requests to Wikipedia (curl's defaults, 120 an hour, 2 at once, apart
   from curl's counters), so that a looping agent can't spend the server's standing with Wikimedia; beyond it the
   outcome says `rate_limited`. The server-wide 429 hold stays as built.

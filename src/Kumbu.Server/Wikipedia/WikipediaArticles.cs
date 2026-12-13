@@ -349,7 +349,7 @@ public sealed class WikipediaArticles(
             var content = ArticleNote.Compose(main, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
             if (TooLong(main, content, "changed") is { } tooLong) throw new WikipediaRefusedException(WikipediaRefusedException.TooLarge, tooLong);
             var now = time.GetUtcNow().UtcDateTime;
-            var message = $"Main language set to {WikipediaLanguages.Name(language)} by {(vault.Membership is null ? caller.Writer : "a member")}";
+            var message = $"Main language set to {WikipediaLanguages.Name(language)} by {AskedBy(vault)}";
             var next = Fitted(article, NoteWriter.Next(article, content, Writer, Source, now, message: message) with { Source = main })
                 ?? throw new WikipediaRefusedException(WikipediaRefusedException.TooLarge, TooLarge(main, "changed"));
             if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (article, next) } }, Writer, Source, now, ct)).Count > 0)
@@ -362,6 +362,10 @@ public sealed class WikipediaArticles(
 
         if (written) await RelinkAsync(vault, ct);
     }
+
+    /// <summary>Who asked for a write of the source, as its history message names them: the caller in her own vault, "a
+    /// member" in a shared one, where nothing names her.</summary>
+    private string AskedBy(VaultAccess vault) => vault.Membership is null ? caller.Writer : "a member";
 
     /// <summary>One outcome for each of <paramref name="items"/>, in order: a failure of one is its outcome alone, and once
     /// Wikipedia answered 429, or an agent reached its limits, the rest aren't asked for but told to wait.</summary>
@@ -440,7 +444,7 @@ public sealed class WikipediaArticles(
             if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
             var now = time.GetUtcNow().UtcDateTime;
-            if (Fitted(null, new StoredNote(free, content, 1, Writer, now, [], Ref: Source, CreatedAt: now, Source: source)) is not { } note)
+            if (Fitted(null, new StoredNote(free, content, 1, Writer, now, [], Ref: Source, Message: $"Added by {AskedBy(vault)}", CreatedAt: now, Source: source)) is not { } note)
             {
                 return new AddOutcome(input, null, TooLarge(source, "added"));
             }
@@ -631,7 +635,7 @@ public sealed class WikipediaArticles(
             var content = ArticleNote.Compose(updated, updated.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
             if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
             var at = time.GetUtcNow().UtcDateTime;
-            if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated }) is not { } next)
+            if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at, message: $"Updated by {AskedBy(vault)}") with { Source = updated }) is not { } next)
             {
                 return new AddOutcome(path.Value, null, TooLarge(updated, "changed"));
             }
