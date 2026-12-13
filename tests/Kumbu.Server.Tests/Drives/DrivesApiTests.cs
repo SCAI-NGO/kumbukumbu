@@ -226,6 +226,8 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(3, notes["files"]!.GetValue<int>());
         Assert.Equal(2, notes["indexable"]!.GetValue<int>());
         Assert.False(notes["capped"]!.GetValue<bool>());
+        // What the walk summed, for a server that tells no folder size (§3.3): plan.md, deep.md and beach.jpg.
+        Assert.Equal(17 + 7 + 20, notes["bytes"]!.GetValue<long>());
     }
 
     [Fact]

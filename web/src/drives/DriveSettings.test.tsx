@@ -32,7 +32,7 @@ const folder = (path: string, hasChildren = true) => ({ name: path.slice(path.la
 
 type Handlers = Parameters<typeof fakeApi>[0];
 
-function setup(drive: object = view(), handlers: Handlers = {}, allowed = true) {
+function setup(drive: object = view(), handlers: Handlers = {}, allowed = true, removing = false) {
   const fetch = fakeApi({
     "GET /api/account/drives": () => json(200, { allowed }),
     "GET /api/drives/Cloud": () => json(200, drive),
@@ -43,7 +43,7 @@ function setup(drive: object = view(), handlers: Handlers = {}, allowed = true) 
     ...handlers,
   });
   const onClose = vi.fn();
-  const router = createMemoryRouter([{ path: "*", element: <DriveSettings vault="Cloud" onClose={onClose} /> }], { initialEntries: ["/notes/Cloud/Documents/Notes/a.md"] });
+  const router = createMemoryRouter([{ path: "*", element: <DriveSettings vault="Cloud" onClose={onClose} removing={removing} /> }], { initialEntries: ["/notes/Cloud/Documents/Notes/a.md"] });
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <RouterProvider router={router} />
@@ -133,6 +133,19 @@ describe("DriveSettings", () => {
     expect(within(d).getByText("Finish signing in in the Nextcloud tab.")).toBeInTheDocument();
     expect(await within(d).findByText("Signed in again.", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(calls("POST /api/drives/Cloud/nextcloud")).toHaveLength(1);
+  });
+
+  it("waits for the drive's settings before it says what becomes of the app password", async () => {
+    let answer = () => {};
+    setup(view(), { "GET /api/drives/Cloud": () => new Promise((resolve) => (answer = () => resolve(json(200, view({ signedInWithNextcloud: true }))))) }, true, true);
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove Cloud?" });
+    await userEvent.type(within(confirm).getByLabelText("Your password"), "secret");
+    expect(within(confirm).queryByText(/you typed/)).not.toBeInTheDocument();
+    expect(within(confirm).queryByText(/signed in with Nextcloud/)).not.toBeInTheDocument();
+    expect(within(confirm).getByRole("button", { name: "Remove Cloud" })).toBeDisabled();
+    answer();
+    expect(await within(confirm).findByText(/Kumbu² revokes the app password it made when you signed in with Nextcloud\./)).toBeInTheDocument();
+    expect(within(confirm).getByRole("button", { name: "Remove Cloud" })).toBeEnabled();
   });
 
   it.each([

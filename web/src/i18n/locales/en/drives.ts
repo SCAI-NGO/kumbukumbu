@@ -54,7 +54,7 @@ export default {
     indexed: "{{files}} files, {{size}} of embeddings and link targets, sealed under your key. No text.",
     indexing: "Indexing: {{done}} of {{total}} files",
     changes: "Changes",
-    checked: "Checked every 15 minutes while you're signed in, and whenever a file is opened.",
+    checked: "Checked every 15 minutes while the drive is unlocked, and whenever a file is opened.",
     unauthorised: "The server refused the password.",
     outOfSpace: "Indexing stopped at your storage limit.",
     changeFolders: "Change folders",

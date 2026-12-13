@@ -54,7 +54,7 @@ export default {
     indexed: "파일 {{files}}개, 임베딩과 링크 대상 {{size}}, 내 키로 봉인됨. 텍스트 없음.",
     indexing: "색인 중: {{total}}개 중 {{done}}개",
     changes: "변경",
-    checked: "로그인해 있는 동안 15분마다, 그리고 파일을 열 때마다 확인합니다.",
+    checked: "드라이브 잠금이 해제되어 있는 동안 15분마다, 그리고 파일을 열 때마다 확인합니다.",
     unauthorised: "서버가 비밀번호를 거부했습니다.",
     outOfSpace: "저장 공간 한도에서 색인이 멈췄습니다.",
     changeFolders: "폴더 변경",

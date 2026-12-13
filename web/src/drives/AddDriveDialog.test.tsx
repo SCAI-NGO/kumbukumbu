@@ -141,6 +141,63 @@ describe("AddDriveDialog", () => {
     expect(new URL(calls("GET /api/drives/browse")[0].url).searchParams.get("connection")).toBe("c7");
   });
 
+  /** Signs in with Nextcloud and reaches the picker, the clock faked, as the success above. */
+  async function signInToPicker() {
+    await userEvent.type(within(dialog()).getByLabelText("Server address"), "https://cloud.example.org");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Sign in with Nextcloud" }));
+    await settle();
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(within(dialog()).getByRole("checkbox", { name: "Notes" })).toBeInTheDocument();
+  }
+
+  const signedIn = {
+    "POST /api/drives/nextcloud": () => json(200, { flow: "f1", loginUrl: "https://cloud.example.org/login/v2/flow/abc" }),
+    "POST /api/drives/nextcloud/f1/poll": () => json(200, { state: "signed-in", connection: "c7", server, name: "cloud.example.org", username: "chris" }),
+    "DELETE /api/drives/nextcloud/f1": () => noContent(),
+  };
+
+  it("cancels a signed-in connection when the picker is cancelled, so the server revokes its app password", async () => {
+    vi.stubGlobal("open", vi.fn(() => null));
+    const { onClose, calls } = setup(signedIn);
+    await signInToPicker();
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    await settle();
+    expect(onClose).toHaveBeenCalled();
+    expect(calls("DELETE /api/drives/nextcloud/f1")).toHaveLength(1);
+    cleanup();
+    await settle();
+    expect(calls("DELETE /api/drives/nextcloud/f1")).toHaveLength(1);
+  });
+
+  it("cancels a signed-in connection when the dialog goes at the picker", async () => {
+    vi.stubGlobal("open", vi.fn(() => null));
+    const { calls } = setup(signedIn);
+    await signInToPicker();
+    cleanup();
+    await settle();
+    expect(calls("DELETE /api/drives/nextcloud/f1")).toHaveLength(1);
+  });
+
+  it("leaves a signed-in connection that became a drive alone", async () => {
+    vi.stubGlobal("open", vi.fn(() => null));
+    const { onAdded, calls } = setup({
+      ...signedIn,
+      "POST /api/drives": () => json(201, { id: "v9", name: "cloud.example.org", notes: 0, kind: "webdav", canWrite: false }),
+      "GET /api/vaults": () => json(200, []),
+    });
+    await signInToPicker();
+    fireEvent.click(within(dialog()).getByRole("checkbox", { name: "Notes" }));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Add drive" }));
+    await settle();
+    await settle();
+    expect(onAdded).toHaveBeenCalledWith("cloud.example.org");
+    cleanup();
+    await settle();
+    expect(calls("DELETE /api/drives/nextcloud/f1")).toHaveLength(0);
+  });
+
   it("A_foreign_origin_refusal_shows_its_sentence", async () => {
     const open = vi.fn(() => null);
     vi.stubGlobal("open", open);

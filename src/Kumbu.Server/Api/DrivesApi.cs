@@ -27,8 +27,9 @@ public sealed record DriveEntryView(string Name, string Path, bool Folder, long?
 
 /// <summary>A folder's files and the ones Kumbu² would index (§4.2), counted to at most <see cref="DrivesApi.MaxCount"/>
 /// files and <see cref="DrivesApi.MaxWalk"/> folders; <c>capped</c>: the count stopped at either, so <c>files</c> is a floor ("10,000+", or
-/// fewer files and "n+" where the folders ran out first).</summary>
-public sealed record DriveCountView(int Files, int Indexable, bool Capped);
+/// fewer files and "n+" where the folders ran out first). <c>bytes</c>: the sizes of the files counted, summed, for a
+/// server that tells no folder size (§3.3: "–" until the walk has summed it); a floor too where <c>capped</c>.</summary>
+public sealed record DriveCountView(int Files, int Indexable, bool Capped, long Bytes);
 
 /// <summary>A drive from a <c>connection</c>: its <c>name</c> (the vault's; left out, the server's host) and the folders it
 /// <c>picks</c>, 1 to <see cref="DrivesApi.MaxPicks"/>.</summary>
@@ -228,6 +229,8 @@ public static class DrivesApi
     private sealed class Walk
     {
         public int Files, Indexable, Folders;
+
+        public long Bytes;
     }
 
     /// <summary>The folder's files into <paramref name="walk"/>, by Depth-1 requests (never <c>Depth: infinity</c>, §5);
@@ -250,6 +253,7 @@ public static class DrivesApi
 
                 if (walk.Files == MaxCount) return true;
                 walk.Files++;
+                walk.Bytes += entry.Size ?? 0;
                 if (DriveFile.IsIndexable(entry.Path)) walk.Indexable++;
             }
         }
@@ -263,7 +267,7 @@ public static class DrivesApi
     {
         var walk = new Walk();
         var capped = await WalkAsync(client, address, credentials, folder, walk, () => false, ct);
-        return new DriveCountView(walk.Files, walk.Indexable, capped);
+        return new DriveCountView(walk.Files, walk.Indexable, capped, walk.Bytes);
     }
 
     /// <summary>Each pick a folder on the server, by one Depth-1 request per distinct parent: a pick that isn't is refused

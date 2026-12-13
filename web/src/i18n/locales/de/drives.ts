@@ -54,7 +54,7 @@ export default {
     indexed: "{{files}} Dateien, {{size}} Embeddings und Linkziele, unter deinem Schlüssel versiegelt. Kein Text.",
     indexing: "Indexiert: {{done}} von {{total}} Dateien",
     changes: "Änderungen",
-    checked: "Alle 15 Minuten geprüft, solange du angemeldet bist, und immer, wenn eine Datei geöffnet wird.",
+    checked: "Alle 15 Minuten geprüft, solange das Laufwerk entsperrt ist, und immer, wenn eine Datei geöffnet wird.",
     unauthorised: "Der Server hat das Passwort abgelehnt.",
     outOfSpace: "Die Indexierung hat an deiner Speichergrenze angehalten.",
     changeFolders: "Ordner ändern",

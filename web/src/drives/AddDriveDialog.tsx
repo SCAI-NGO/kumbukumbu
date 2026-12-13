@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
@@ -8,7 +8,7 @@ import { driveErrorText } from "../api/drives";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import FolderPicker from "./FolderPicker";
-import { SignInWaiting, useNextcloudSignIn } from "./signIn";
+import { cancelFlow, SignInWaiting, useNextcloudSignIn } from "./signIn";
 
 /** A server Kumbu² reached: the connection the picker browses through, its host, and the name the drive defaults to. */
 type Connected = { connection: string; host: string; name: string };
@@ -30,12 +30,29 @@ export default function AddDriveDialog({ onClose, onAdded }: { onClose(): void; 
   const { t } = useTranslation();
   const id = useId();
   const queryClient = useQueryClient();
-  const dialog = useDialog<HTMLDivElement>(onClose);
+  const dialog = useDialog<HTMLDivElement>(() => close());
   const [address, setAddress] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [connected, setConnected] = useState<Connected | null>(null);
-  const signIn = useNextcloudSignIn((poll) => setConnected({ connection: poll.connection!, host: hostOf(poll.server), name: poll.name ?? "" }));
+  // A sign-in's flow, once it signed in, until its connection becomes a drive: closing the dialog before that ends it,
+  // and the server revokes the app password it was granted (§3.4, step 7).
+  const granted = useRef<string | null>(null);
+  const signIn = useNextcloudSignIn((poll, flow) => {
+    granted.current = flow;
+    setConnected({ connection: poll.connection!, host: hostOf(poll.server), name: poll.name ?? "" });
+  });
+  useEffect(
+    () => () => {
+      if (granted.current) cancelFlow(granted.current);
+    },
+    [],
+  );
+  const close = () => {
+    if (granted.current) cancelFlow(granted.current);
+    granted.current = null;
+    onClose();
+  };
   const connect = useMutation({
     mutationFn: () => call(api.POST("/api/drives/connect", { body: { address: address.trim(), username: username.trim(), password } })),
     onSuccess: (c) => {
@@ -56,6 +73,7 @@ export default function AddDriveDialog({ onClose, onAdded }: { onClose(): void; 
   };
   const add = async (picks: string[], name: string) => {
     const vault = await call(api.POST("/api/drives", { body: { connection: connected!.connection, name: name || null, picks } }));
+    granted.current = null;
     await queryClient.invalidateQueries({ queryKey: ["vaults"] });
     onAdded(vault.name);
   };
@@ -70,7 +88,7 @@ export default function AddDriveDialog({ onClose, onAdded }: { onClose(): void; 
         className="flex w-full max-w-3xl flex-col gap-4 rounded-[14px] border border-line bg-surface p-5 sm:p-6"
       >
         {connected ? (
-          <FolderPicker target={{ connection: connected.connection }} host={connected.host} name={connected.name} onFinish={add} onCancel={onClose} />
+          <FolderPicker target={{ connection: connected.connection }} host={connected.host} name={connected.name} onFinish={add} onCancel={close} />
         ) : (
           <form onSubmit={submit} className="flex max-w-xl flex-col gap-4">
             <p className="text-[0.8125rem] text-kind-drive">{t("drives.add.step1")}</p>
@@ -91,7 +109,7 @@ export default function AddDriveDialog({ onClose, onAdded }: { onClose(): void; 
                 <p className="text-sm text-muted">{t("drives.add.hint")}</p>
                 {error != null && <FormError>{driveErrorText(error)}</FormError>}
                 <div className="flex flex-wrap justify-end gap-3">
-                  <button type="button" onClick={onClose} className={secondaryButtonClass}>
+                  <button type="button" onClick={close} className={secondaryButtonClass}>
                     {t("common.cancel")}
                   </button>
                   <button type="submit" disabled={connect.isPending || !address.trim() || !username.trim() || !password} className={secondaryButtonClass}>

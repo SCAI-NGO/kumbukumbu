@@ -54,7 +54,7 @@ export default {
     indexed: "{{files}} file, {{size}} di embedding e destinazioni dei link, sigillati con la tua chiave. Nessun testo.",
     indexing: "Indicizzazione: {{done}} di {{total}} file",
     changes: "Modifiche",
-    checked: "Controllate ogni 15 minuti finché hai effettuato l'accesso, e ogni volta che si apre un file.",
+    checked: "Controllate ogni 15 minuti finché l'unità è sbloccata, e ogni volta che si apre un file.",
     unauthorised: "Il server ha rifiutato la password.",
     outOfSpace: "L'indicizzazione si è fermata al tuo limite di spazio.",
     changeFolders: "Cambia cartelle",

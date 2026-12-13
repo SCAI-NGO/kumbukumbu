@@ -32,7 +32,9 @@ export const useDriveSettings = (vault: string, enabled = true) =>
 
 export const browseDrive = (target: DriveTarget, folder: string) => call(api.GET("/api/drives/browse", { params: { query: { ...target, folder } } }));
 
-export const countDrive = (target: DriveTarget, folder: string) => call(api.GET("/api/drives/count", { params: { query: { ...target, folder } } }));
+/** A folder's walk on the server; `signal` gives it up, and the server stops walking. */
+export const countDrive = (target: DriveTarget, folder: string, signal?: AbortSignal) =>
+  call(api.GET("/api/drives/count", { params: { query: { ...target, folder } }, signal }));
 
 /**
  * The sentence for a drive request that failed. A drive's server out of reach answers 502 with the server's own sentence

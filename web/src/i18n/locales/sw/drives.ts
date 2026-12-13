@@ -54,7 +54,7 @@ export default {
     indexed: "Faili {{files}}, {{size}} za embeddings na malengo ya viungo, zimefungwa chini ya ufunguo wako. Hakuna maandishi.",
     indexing: "Inaorodhesha: {{done}} kati ya faili {{total}}",
     changes: "Mabadiliko",
-    checked: "Hukaguliwa kila dakika 15 ukiwa umeingia, na kila faili inapofunguliwa.",
+    checked: "Hukaguliwa kila dakika 15 wakati hifadhi imefunguliwa, na kila faili inapofunguliwa.",
     unauthorised: "Seva imekataa nenosiri.",
     outOfSpace: "Uorodheshaji umesimama kwenye kikomo cha hifadhi yako.",
     changeFolders: "Badilisha folda",

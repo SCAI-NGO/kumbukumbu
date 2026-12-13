@@ -54,7 +54,7 @@ export default {
     indexed: "{{files}} 個檔案，{{size}} 的嵌入與連結目標，以你的金鑰封存。不含文字。",
     indexing: "正在建立索引：{{done}} / {{total}} 個檔案",
     changes: "變更",
-    checked: "登入期間每 15 分鐘檢查一次，並在每次開啟檔案時檢查。",
+    checked: "磁碟機解鎖期間每 15 分鐘檢查一次，並在每次開啟檔案時檢查。",
     unauthorised: "伺服器拒絕了密碼。",
     outOfSpace: "建立索引已在你的儲存空間上限處停止。",
     changeFolders: "變更資料夾",

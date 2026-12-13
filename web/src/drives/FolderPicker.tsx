@@ -20,10 +20,53 @@ const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 
 const number = (n: number, capped: boolean) => `${n.toLocaleString(formatLocale())}${capped ? "+" : ""}`;
 
-const countKey = (target: DriveTarget, folder: string) => ["drive-count", target, folder];
+/** At most this many walks of her server at once, per picker; the others wait their turn. */
+const walksAtOnce = 2;
 
-/** A folder's walk (design §3.3), asked once per folder and kept: the counts fill in as they arrive. */
-const countQuery = (target: DriveTarget, folder: string) => ({ queryKey: countKey(target, folder), queryFn: () => countDrive(target, folder), staleTime: Infinity });
+type Queue = <T>(signal: AbortSignal, run: () => Promise<T>) => Promise<T>;
+
+/** Runs at most `max` at once, the rest in the order asked; one given up while waiting never runs. */
+function queue(max: number): Queue {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  const next = () => {
+    if (running < max) waiting.shift()?.();
+  };
+  return (signal, run) =>
+    new Promise((resolve, reject) => {
+      const start = () => {
+        running++;
+        run()
+          .then(resolve, reject)
+          .finally(() => {
+            running--;
+            next();
+          });
+      };
+      signal.addEventListener(
+        "abort",
+        () => {
+          const at = waiting.indexOf(start);
+          if (at >= 0) waiting.splice(at, 1);
+          reject(signal.reason);
+        },
+        { once: true },
+      );
+      waiting.push(start);
+      next();
+    });
+}
+
+/**
+ * A folder's walk (design §3.3), asked once per folder shown and kept: the counts fill in as they arrive. Through the
+ * picker's queue, so that opening a folder of hundreds doesn't send hundreds of walks to her server at once; when the
+ * picker closes, the query cache gives the walks up (their signals), waiting or under way.
+ */
+const countQuery = (target: DriveTarget, folder: string, walks: Queue) => ({
+  queryKey: ["drive-count", target, folder],
+  queryFn: ({ signal }: { signal: AbortSignal }) => walks(signal, () => countDrive(target, folder, signal)),
+  staleTime: Infinity,
+});
 
 /**
  * The folder picker (WebDAV drives design §3.3): the server's folders as a tree, nothing ticked at first. A folder is
@@ -56,12 +99,13 @@ export default function FolderPicker({
   const [name, setName] = useState(initialName ?? "");
   const [picks, setPicks] = useState(initialPicks);
   const [expanded, setExpanded] = useState(() => new Set(initialPicks.flatMap(above)));
+  const [walks] = useState(() => queue(walksAtOnce));
   const opened = ["/", ...expanded];
   const listings = useQueries({
     queries: opened.map((folder) => ({ queryKey: ["drive-browse", target, folder], queryFn: () => browseDrive(target, folder), staleTime: Infinity })),
   });
   const folders = new Map(opened.map((folder, i) => [folder, listings[i].data?.filter((e) => e.folder)]));
-  const counts = useQueries({ queries: picks.map((p) => countQuery(target, p)) });
+  const counts = useQueries({ queries: picks.map((p) => countQuery(target, p, walks)) });
   const finish = useMutation({ mutationFn: () => onFinish([...picks].sort(), name.trim()) });
 
   const tick = (path: string): Tick => (picks.some((p) => under(path, p)) ? "true" : picks.some((p) => under(p, path)) ? "mixed" : "false");
@@ -91,7 +135,8 @@ export default function FolderPicker({
     (folders.get(folder) ?? []).flatMap((entry) => [{ entry, depth }, ...(expanded.has(entry.path) ? rows(entry.path, depth + 1) : [])]);
 
   const entryOf = (path: string) => folders.get(parentOf(path))?.find((e) => e.path === path);
-  const sizes = picks.map((p) => entryOf(p)?.folderSize);
+  // The server's size where it tells one, else what the walk summed once it has.
+  const sizes = picks.map((p, i) => entryOf(p)?.folderSize ?? counts[i].data?.bytes);
   const counted = counts.every((c) => c.data) ? counts.map((c) => c.data!) : null;
   const toIndex = counted?.reduce((n, c) => n + Number(c.indexable), 0) ?? 0;
   const summary =
@@ -136,7 +181,7 @@ export default function FolderPicker({
         ) : (
           <ul aria-label={t("drives.picker.tree")}>
             {rows("/", 0).map(({ entry, depth }) => (
-              <FolderRow key={entry.path} target={target} entry={entry} depth={depth} tick={tick(entry.path)} open={expanded.has(entry.path)} onToggle={toggle} onExpand={expand} />
+              <FolderRow key={entry.path} target={target} walks={walks} entry={entry} depth={depth} tick={tick(entry.path)} open={expanded.has(entry.path)} onToggle={toggle} onExpand={expand} />
             ))}
           </ul>
         )}
@@ -165,6 +210,7 @@ const grid = "grid grid-cols-[minmax(0,1fr)_5rem] items-center gap-x-3 sm:grid-c
 
 function FolderRow({
   target,
+  walks,
   entry,
   depth,
   tick,
@@ -173,6 +219,7 @@ function FolderRow({
   onExpand,
 }: {
   target: DriveTarget;
+  walks: Queue;
   entry: DriveEntry;
   depth: number;
   tick: Tick;
@@ -181,10 +228,11 @@ function FolderRow({
   onExpand(path: string): void;
 }) {
   const { t } = useTranslation();
-  const count = useQuery<DriveCount>(countQuery(target, entry.path)).data;
+  const count = useQuery<DriveCount>(countQuery(target, entry.path, walks)).data;
   const files = count && Number(count.files);
   const indexable = count && Number(count.indexable);
-  const size = entry.folderSize == null ? null : Number(entry.folderSize);
+  // Without a size from the server, "–" until the walk has summed one (§3.3).
+  const size = entry.folderSize != null ? Number(entry.folderSize) : count ? Number(count.bytes) : null;
   const pending = "…";
   return (
     <li className={`${grid} border-t border-line px-3 py-1.5 first:border-t-0 ${tick === "true" ? "bg-kind-drive/5" : ""}`}>
@@ -218,7 +266,7 @@ function FolderRow({
         </span>
       </div>
       <span className={`col-start-2 row-start-1 text-right tabular-nums ${size !== null && size > bigFolder ? "text-warning" : "text-muted"}`}>
-        {size === null ? "–" : storageText(size)}
+        {size === null ? "–" : `${storageText(size)}${entry.folderSize == null && count?.capped ? "+" : ""}`}
       </span>
       {/* On a phone one line under the name, each count with its word; from `sm` on, two columns. */}
       <div className="col-start-1 row-start-2 flex gap-3 pb-1 pl-[4.5rem] text-[0.75rem] text-muted tabular-nums sm:contents sm:text-[0.875rem]">

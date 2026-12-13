@@ -8,16 +8,17 @@ import { secondaryButtonClass } from "../components/form";
 type Started = { flow: string; loginUrl: string };
 
 /** Ends a flow on the server, which revokes what it may have been granted; one already over answers 404, which is fine. */
-const cancelFlow = (flow: string) => void call(api.DELETE("/api/drives/nextcloud/{flow}", { params: { path: { flow } } })).catch(() => {});
+export const cancelFlow = (flow: string) => void call(api.DELETE("/api/drives/nextcloud/{flow}", { params: { path: { flow } } })).catch(() => {});
 
 /**
  * A Nextcloud sign-in (WebDAV drives design §3.4): `start` asks the server to start the flow, opens the login page in a
  * new tab (`noopener`: the tab can't reach this page), then asks every 2 seconds until the server has the grant. The
  * browser never sees the poll token or the app password: the server keeps them, and answers with the connection the
  * picker goes on with (or, signing a drive in again, with the drive's name). Cancel, a refusal, or the dialog going
- * away ends the flow on the server.
+ * away ends the flow on the server. Once signed in, the flow is `onSignedIn`'s to end: a connection that never becomes
+ * a drive is ended with `cancelFlow`, which revokes its app password (§3.4, step 7).
  */
-export function useNextcloudSignIn(onSignedIn: (poll: NextcloudPoll) => void) {
+export function useNextcloudSignIn(onSignedIn: (poll: NextcloudPoll, flow: string) => void) {
   const [waiting, setWaiting] = useState<Started | null>(null);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -43,7 +44,7 @@ export function useNextcloudSignIn(onSignedIn: (poll: NextcloudPoll) => void) {
         if (stopped) return;
         if (poll.state === "signed-in") {
           end();
-          signedIn.current(poll);
+          signedIn.current(poll, waiting.flow);
         } else timer = setTimeout(ask, pollEvery);
       } catch (e) {
         if (stopped) return;

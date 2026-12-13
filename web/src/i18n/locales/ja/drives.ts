@@ -54,7 +54,7 @@ export default {
     indexed: "ファイル {{files}} 件、埋め込みとリンク先 {{size}}、あなたの鍵で封印済み。テキストはありません。",
     indexing: "索引化中: {{total}} 件中 {{done}} 件",
     changes: "変更",
-    checked: "サインイン中は 15 分ごと、およびファイルを開くたびに確認します。",
+    checked: "ドライブのロックが解除されている間は 15 分ごと、およびファイルを開くたびに確認します。",
     unauthorised: "サーバーがパスワードを拒否しました。",
     outOfSpace: "ストレージの上限で索引化が止まりました。",
     changeFolders: "フォルダーを変更",

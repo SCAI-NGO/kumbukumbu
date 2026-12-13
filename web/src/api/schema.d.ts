@@ -21133,6 +21133,8 @@ export interface components {
             /** Format: int32 */
             indexable: number | string;
             capped: boolean;
+            /** Format: int64 */
+            bytes: number | string;
         };
         DriveEntryView: {
             name: string;

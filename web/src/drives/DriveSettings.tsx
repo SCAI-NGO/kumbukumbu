@@ -70,7 +70,10 @@ export default function DriveSettings({ vault, onClose, removing = false }: { va
     return (
       <RemoveDrive
         vault={vault}
-        signedIn={drive.data?.signedInWithNextcloud ?? false}
+        // Unknown until the settings are in, so the sentence about the app password waits for them; a drive whose settings
+        // can't be read is still removable, and is told only the neutral sentence.
+        signedIn={drive.data?.signedInWithNextcloud}
+        ready={drive.data !== undefined || drive.isError}
         onCancel={removing ? onClose : () => setView("settings")}
         onRemoved={setRemoved}
       />
@@ -255,7 +258,19 @@ function Settings({
  * password a sign-in made, which the server revokes. Afterwards the sentence of what happened: revoked, or where to
  * revoke it by hand when the server couldn't be reached.
  */
-function RemoveDrive({ vault, signedIn, onCancel, onRemoved }: { vault: string; signedIn: boolean; onCancel(): void; onRemoved(sentence: string): void }) {
+function RemoveDrive({
+  vault,
+  signedIn,
+  ready,
+  onCancel,
+  onRemoved,
+}: {
+  vault: string;
+  signedIn: boolean | undefined;
+  ready: boolean;
+  onCancel(): void;
+  onRemoved(sentence: string): void;
+}) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const leaveGone = useLeaveGoneVault();
@@ -264,7 +279,7 @@ function RemoveDrive({ vault, signedIn, onCancel, onRemoved }: { vault: string; 
     mutationFn: () => call(api.POST("/api/vaults/{vault}/delete", { params: { path: { vault } }, body: { ...stepUp.body, confirm: vault } })),
     onSuccess: async (answer) => {
       const revoked = !!answer && "revoked" in answer && answer.revoked;
-      const sentence = t(revoked ? "drives.remove.revoked" : signedIn ? "drives.remove.notRevoked" : "drives.remove.removed", { vault });
+      const sentence = t(revoked ? "drives.remove.revoked" : signedIn === false ? "drives.remove.removed" : "drives.remove.notRevoked", { vault });
       onRemoved(sentence);
       // As the deletion of any vault: out of the list at once, and nothing of it left in the caches.
       queryClient.setQueryData<VaultView[]>(["vaults"], (list) => list?.filter((v) => v.name !== vault));
@@ -283,7 +298,8 @@ function RemoveDrive({ vault, signedIn, onCancel, onRemoved }: { vault: string; 
       <form onSubmit={submit} className="flex max-w-md flex-col gap-4">
         <h2 className="text-lg font-bold break-words text-text">{t("drives.remove.title", { vault })}</h2>
         <p className="text-text-body">
-          {t("drives.remove.text")} {t(signedIn ? "drives.remove.signedIn" : "drives.remove.typed")}
+          {t("drives.remove.text")}
+          {signedIn !== undefined && <> {t(signedIn ? "drives.remove.signedIn" : "drives.remove.typed")}</>}
         </p>
         <StepUpField stepUp={stepUp} passwordLabel={t("drives.remove.password")} />
         {remove.isError && <FormError>{driveErrorText(remove.error)}</FormError>}
@@ -291,7 +307,7 @@ function RemoveDrive({ vault, signedIn, onCancel, onRemoved }: { vault: string; 
           <button type="button" data-autofocus onClick={onCancel} className={`${secondaryButtonClass} flex-1`}>
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={!stepUp.filled || remove.isPending} className={`${dangerButtonClass} flex-1 break-words`}>
+          <button type="submit" disabled={!ready || !stepUp.filled || remove.isPending} className={`${dangerButtonClass} flex-1 break-words`}>
             {t("drives.remove.submit", { vault })}
           </button>
         </div>

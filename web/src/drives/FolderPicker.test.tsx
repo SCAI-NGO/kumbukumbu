@@ -28,7 +28,7 @@ const listings: Record<string, unknown[]> = {
   "/": [folder("/Documents", 2 * GB), folder("/Photos", 214 * GB), file("/readme.md")],
   "/Documents": [folder("/Documents/Notes", 48 * MB, false), folder("/Documents/Papers", 1.5 * GB, false)],
 };
-const counts: Record<string, { files: number; indexable: number; capped: boolean }> = {
+const counts: Record<string, { files: number; indexable: number; capped: boolean; bytes?: number }> = {
   "/Documents": { files: 1018, indexable: 1018, capped: false },
   "/Documents/Notes": { files: 612, indexable: 612, capped: false },
   "/Documents/Papers": { files: 406, indexable: 406, capped: false },
@@ -108,6 +108,51 @@ describe("FolderPicker", () => {
     expect(
       await screen.findByText("Folders picked: 1, 48 MB on the server. 612 files to index, about 17.5 MB of sealed embeddings, counted against your storage."),
     ).toBeInTheDocument();
+  });
+
+  it("walks at most two folders at once, the others queued, and stops the walks when it closes", async () => {
+    const waiting: { request: Request; answer(): void }[] = [];
+    const names = ["A", "B", "C", "D", "E"];
+    fakeApi({
+      "GET /api/drives/browse": () => json(200, names.map((n) => folder(`/${n}`, MB, false))),
+      "GET /api/drives/count": (request) =>
+        new Promise((resolve) => waiting.push({ request, answer: () => resolve(json(200, { files: 1, indexable: 1, capped: false, bytes: 1 })) })),
+    });
+    const { unmount } = render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <FolderPicker target={{ connection: "c1" }} host="cloud.example.org" name="x" onFinish={async () => {}} onCancel={() => {}} />
+      </QueryClientProvider>,
+    );
+    await box("E");
+    await vi.waitFor(() => expect(waiting).toHaveLength(2));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(waiting).toHaveLength(2);
+    waiting[0].answer();
+    await vi.waitFor(() => expect(waiting).toHaveLength(3));
+    unmount();
+    // The walks under way end; the two still queued are given up, not started. (jsdom's Request doesn't follow the
+    // signal it is given, so the walks under way can't show their abort here.)
+    waiting[1].answer();
+    waiting[2].answer();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(waiting).toHaveLength(3);
+  });
+
+  it("shows the walk's sum where the server tells no folder size", async () => {
+    fakeApi({
+      "GET /api/drives/browse": () => json(200, [folder("/Notes", null, false)]),
+      "GET /api/drives/count": () => json(200, { files: 3, indexable: 3, capped: false, bytes: 3 * MB }),
+    });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <FolderPicker target={{ connection: "c1" }} host="cloud.example.org" name="x" onFinish={async () => {}} onCancel={() => {}} />
+      </QueryClientProvider>,
+    );
+    await box("Notes");
+    expect(within(row("Notes")).getByText("–")).toBeInTheDocument();
+    await vi.waitFor(() => expect(within(row("Notes")).getByText("3 MB")).toBeInTheDocument());
+    await userEvent.click(await box("Notes"));
+    expect(await screen.findByText(/^Folders picked: 1, 3 MB on the server\./)).toBeInTheDocument();
   });
 
   it("starts from the current picks when changing a drive's folders, their way opened", async () => {

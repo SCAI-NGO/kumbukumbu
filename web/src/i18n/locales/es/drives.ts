@@ -54,7 +54,7 @@ export default {
     indexed: "{{files}} archivos, {{size}} de embeddings y destinos de enlaces, sellados con tu clave. Sin texto.",
     indexing: "Indexando: {{done}} de {{total}} archivos",
     changes: "Cambios",
-    checked: "Se comprueban cada 15 minutos mientras tienes la sesión iniciada, y cada vez que se abre un archivo.",
+    checked: "Se comprueban cada 15 minutos mientras la unidad está desbloqueada, y cada vez que se abre un archivo.",
     unauthorised: "El servidor rechazó la contraseña.",
     outOfSpace: "La indexación se detuvo en tu límite de almacenamiento.",
     changeFolders: "Cambiar carpetas",

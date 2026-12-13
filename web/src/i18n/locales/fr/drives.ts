@@ -54,7 +54,7 @@ export default {
     indexed: "{{files}} fichiers, {{size}} d'embeddings et de cibles de liens, scellés sous votre clé. Aucun texte.",
     indexing: "Indexation : {{done}} fichiers sur {{total}}",
     changes: "Modifications",
-    checked: "Vérifiées toutes les 15 minutes tant que vous êtes connecté, et chaque fois qu'un fichier est ouvert.",
+    checked: "Vérifiées toutes les 15 minutes tant que le lecteur est déverrouillé, et chaque fois qu'un fichier est ouvert.",
     unauthorised: "Le serveur a refusé le mot de passe.",
     outOfSpace: "L'indexation s'est arrêtée à votre limite de stockage.",
     changeFolders: "Changer les dossiers",
