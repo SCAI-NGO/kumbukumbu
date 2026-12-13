@@ -61,7 +61,8 @@ function setup({
   meanings = [meaning] as SearchRow[],
   folder = "/Wiki/People",
   elsewhere,
-}: { languages?: string[] | null; rows?: SearchRow[]; search?: Answer; meanings?: SearchRow[]; folder?: string; elsewhere?: string[] } = {}) {
+  account,
+}: { languages?: string[] | null; rows?: SearchRow[]; search?: Answer; meanings?: SearchRow[]; folder?: string; elsewhere?: string[]; account?: Promise<void> } = {}) {
   const searched: string[] = [];
   const posted: unknown[] = [];
   const saved: unknown[] = [];
@@ -72,7 +73,9 @@ function setup({
   let reads = 0;
   fakeApi({
     // `elsewhere`: what another device saved after the first read.
-    "GET /api/account/wikipedia": () => {
+    "GET /api/account/wikipedia": async () => {
+      // `account`: the answer waits for it, as on a slow first read.
+      await account;
       if (reads++ > 0 && elsewhere && stored === null) stored = elsewhere;
       return json(200, { languages: stored, all: ["de", "en", "fr", "tlh"], offered: true });
     },
@@ -123,6 +126,30 @@ describe("AddFrom", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add from Wikipedia" });
     expect(dialog).toHaveTextContent("Into /Philosophy/Thinkers");
     expect(within(dialog).queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+
+  it("moves the focus to the field once the account's answer brings the pane, while it is still on Close", async () => {
+    let answer = () => {};
+    setup({ account: new Promise<void>((resolve) => (answer = resolve)) });
+    const dialog = await screen.findByRole("dialog", { name: "Add from" });
+    expect(within(dialog).getByRole("button", { name: "Close" })).toHaveFocus();
+
+    act(() => answer());
+
+    expect(await field()).toHaveFocus();
+  });
+
+  it("leaves the focus where she moved it while the account's answer was coming", async () => {
+    let answer = () => {};
+    setup({ account: new Promise<void>((resolve) => (answer = resolve)) });
+    const dialog = await screen.findByRole("dialog", { name: "Add from" });
+    within(dialog).getByRole("heading").setAttribute("tabindex", "-1");
+    act(() => within(dialog).getByRole("heading").focus());
+
+    act(() => answer());
+
+    await field();
+    expect(within(dialog).getByRole("heading")).toHaveFocus();
   });
 
   it("shows the sources as a switch where there are two, the last one used chosen", async () => {

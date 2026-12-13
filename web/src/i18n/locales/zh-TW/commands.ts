@@ -10,6 +10,7 @@ export default {
     upload: "上傳到這裡…",
     photo: "拍照",
     "add-from": "從來源新增…",
+    "update-articles": "更新此資料夾中的條目…",
     manuscript: "彙編成書稿…",
     trash: "移到垃圾桶",
     paste: "貼到這裡",

@@ -7,6 +7,7 @@ export default {
     upload: "Upload here…",
     photo: "Take photo",
     "add-from": "Add from…",
+    "update-articles": "Update articles in this folder…",
     manuscript: "Compile as manuscript…",
     trash: "Move to trash",
     paste: "Paste here",

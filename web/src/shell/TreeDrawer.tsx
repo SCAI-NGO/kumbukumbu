@@ -8,8 +8,8 @@ import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
-import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
+import { atLeast, fileKindOfEntry, findFolder, hasArticle, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { boardUrl, calendarUrl, folderOf, historyUrl, inSkills, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
@@ -33,6 +33,8 @@ import PinDialog from "../discreet/PinDialog";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useOfferedSources } from "../external/sources";
+import { useWikipediaAccount } from "../wikipedia/api";
+import UpdateAll from "../wikipedia/UpdateAll";
 import { useWide } from "../hooks/useWide";
 import { useOpenNote } from "./openInPane";
 import { labelOf } from "../shortcuts/registry";
@@ -149,8 +151,13 @@ type FolderActions = {
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
   paste: { name: string; into(folder: string): void } | null;
-  /** Whether the server offers a source of external notes: what lets her add from it into the folder (external notes design §5.1). */
-  addFrom: boolean;
+  /**
+   * Whether she may add external notes into the folder: the server offers a source (external notes design §5.1), and
+   * the folder is no skills location, where the server takes no article.
+   */
+  addFrom(folder: string): boolean;
+  /** Update articles in this folder…, where the server offers Wikipedia to update them from; null where it doesn't. */
+  onUpdateArticles: ((folder: string) => void) | null;
 };
 
 /** The board's folder: `Board` at the vault's top, holding the board. */
@@ -172,7 +179,7 @@ const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
     ? root
     : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
 
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, addFrom }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, addFrom, onUpdateArticles }: FolderActions): MenuItem[] {
   const reserved = (folder as Reserved).reserved === true;
   const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
@@ -189,7 +196,9 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
           // The vault's top has it in the vault's menu.
-          ...(addFrom && inner ? [entry("folder.add-from", () => useEditor.getState().setAddFrom(folder.path), { needsConnection: true })] : []),
+          ...(inner && addFrom(folder.path) ? [entry("folder.add-from", () => useEditor.getState().setAddFrom(folder.path), { needsConnection: true })] : []),
+          // Its articles, below it too, asked for what changed (mount vaults design §6); the vault's menu has it for the vault.
+          ...(inner && onUpdateArticles && hasArticle(folder) ? [entry("folder.update-articles", () => onUpdateArticles(folder.path), { needsConnection: true })] : []),
           ...(paste && !reserved ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
@@ -914,7 +923,9 @@ export default function TreeDrawer(props: {
         { onSuccess: (path) => copied.say(t("shell.paste.pasted", { name: shownName(path) })), onError: (error) => copied.say(errorText(error)) },
       ),
   };
-  const addFrom = useOfferedSources().sources.length > 0;
+  const offersSource = useOfferedSources().sources.length > 0;
+  const offersWikipedia = useWikipediaAccount().data?.offered === true;
+  const [updating, setUpdating] = useState<string | null>(null);
   const folderActions: FolderActions = {
     onNewNote,
     onNewFromTemplate,
@@ -933,7 +944,8 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
-    addFrom,
+    addFrom: (folder) => offersSource && !inSkills(active, folder),
+    onUpdateArticles: offersWikipedia ? setUpdating : null,
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {
@@ -1198,6 +1210,7 @@ export default function TreeDrawer(props: {
         />
       )}
       {marking.question}
+      {updating && <UpdateAll folder={updating} onClose={() => setUpdating(null)} />}
       {publishing && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setPublishing(null)} />}>
           <Suspense>

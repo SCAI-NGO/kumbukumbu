@@ -10,6 +10,7 @@ export default {
     upload: "Pakia hapa…",
     photo: "Piga picha",
     "add-from": "Ongeza kutoka…",
+    "update-articles": "Sasisha makala katika folda hii…",
     manuscript: "Kusanya kama mswada…",
     trash: "Hamishia kwenye tupio",
     paste: "Bandika hapa",

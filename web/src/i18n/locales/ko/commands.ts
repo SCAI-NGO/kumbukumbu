@@ -10,6 +10,7 @@ export default {
     upload: "여기에 업로드…",
     photo: "사진 찍기",
     "add-from": "외부에서 추가…",
+    "update-articles": "이 폴더의 문서 업데이트…",
     manuscript: "원고로 엮기…",
     trash: "휴지통으로 이동",
     paste: "여기에 붙여 넣기",

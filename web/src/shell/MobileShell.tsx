@@ -8,7 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
 import { onRefusal } from "../api/client";
 import { atLeast, refusalOf, useCreateUntitled, type NewNote, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults } from "../api/notes";
-import { besideOf, folderOf, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
+import { besideOf, folderOf, inSkills, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { showToast } from "../components/Toast";
@@ -601,8 +601,10 @@ export default function MobileShell() {
   const dockFolder = activeVault && (focusedPath && vaultOf(focusedPath) === activeVault ? folderOf(focusedPath) : `/${activeVault}`);
   // Below `write` the dock makes nothing, and the note can't be changed; the board's definition wants `maintain`.
   const dockWrites = !!dockFolder && atLeast(dockLevel, "write");
-  // Add from… beside New note, where the server offers a source (external notes design §5.1).
-  const dockAddFrom = dockFolder && dockWrites && offeredSources.length > 0 ? () => setAddFrom(dockFolder) : null;
+  // Add from… beside New note, where the server offers a source (external notes design §5.1): not into skills, where the
+  // server takes no article.
+  const dockAddFrom =
+    dockFolder && dockWrites && offeredSources.length > 0 && !inSkills(vaults.data?.find((v) => v.name === vaultOf(dockFolder)), dockFolder) ? () => setAddFrom(dockFolder) : null;
   // On a phone the tree is a drawer: the frame and the pill go around and under the top bar instead (spec §3.7).
   const framed = discreetShown && !docked;
   /** What a pane needs of the shell: its dialogs, Split view in the left one's bar from 1280 px on, and its ✕. */

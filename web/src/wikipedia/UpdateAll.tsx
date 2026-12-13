@@ -12,7 +12,7 @@ import Outcomes, { sentence, shown } from "./Outcomes";
 
 /**
  * Update all articles (mount vaults design §6): Wikipedia is asked for what changed in each article of `folder` (a
- * vault's top, `/Work`, for the whole vault), once she says so, and the outcome of each shows: updated, up to date, or
+ * vault's top, `/Work`, for the whole vault, named by the vault's name; a folder by its path), once she says so, and the outcome of each shows: updated, up to date, or
  * why not (Wikipedia asking us to wait among them). Nothing updates by itself.
  */
 export default function UpdateAll({ folder, onClose }: { folder: string; onClose(): void }) {
@@ -43,7 +43,7 @@ export default function UpdateAll({ folder, onClose }: { folder: string; onClose
             <X size={20} aria-hidden />
           </button>
         </header>
-        <p className="text-text-body">{t("wikipedia.update.lead", { vault: vaultOf(folder) })}</p>
+        <p className="text-text-body">{t("wikipedia.update.lead", { vault: folder === `/${vaultOf(folder)}` ? vaultOf(folder) : folder })}</p>
         {offline && (
           <p role="status" className="text-text-body">
             {t("offline.needsConnection")}

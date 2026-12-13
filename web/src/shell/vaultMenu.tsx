@@ -72,7 +72,8 @@ export function useVaultMenu(
   const owner = roleOf(active) === "owner";
   const membership = active?.membership;
   // External notes come into any vault she may write, where the server offers a source (external notes design §5.1).
-  const addFrom = useOfferedSources().sources.length > 0;
+  // Not in the vault Skills: the server takes no article into skills.
+  const addFrom = useOfferedSources().sources.length > 0 && active?.kind !== "skills";
   // Update all articles… where there is one to update, and Wikipedia is offered to update it from (§5.4).
   const updates = useWikipediaAccount().data?.offered === true && !!tree.data && hasArticle(tree.data.root);
   // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).

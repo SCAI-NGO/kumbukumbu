@@ -10,6 +10,7 @@ export default {
     upload: "ここにアップロード…",
     photo: "写真を撮る",
     "add-from": "外部から追加…",
+    "update-articles": "このフォルダーの記事を更新…",
     manuscript: "原稿としてまとめる…",
     trash: "ゴミ箱に移動",
     paste: "ここに貼り付け",

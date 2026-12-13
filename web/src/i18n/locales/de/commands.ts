@@ -10,6 +10,7 @@ export default {
     upload: "Hierher hochladen…",
     photo: "Foto aufnehmen",
     "add-from": "Hinzufügen aus…",
+    "update-articles": "Artikel in diesem Ordner aktualisieren…",
     manuscript: "Als Manuskript zusammenstellen…",
     trash: "In den Papierkorb",
     paste: "Hier einfügen",

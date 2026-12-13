@@ -10,6 +10,7 @@ export default {
     upload: "Carica qui…",
     photo: "Scatta una foto",
     "add-from": "Aggiungi da…",
+    "update-articles": "Aggiorna gli articoli in questa cartella…",
     manuscript: "Compila come manoscritto…",
     trash: "Sposta nel cestino",
     paste: "Incolla qui",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { X } from "lucide-react";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
 import { FormError } from "../components/form";
@@ -46,6 +46,13 @@ export default function AddFrom({ folder, onClose }: { folder: string; onClose()
   const [layer, setLayer] = useState<HTMLDivElement | null>(null);
   const source = sources.find((s) => s === chosen) ?? sources[0] ?? null;
   const Pane = source && panes[source];
+  // The pane comes with the account's answer: opened before it, the dialog put the focus on Close, which hands it to
+  // the field unless she moved it meanwhile.
+  const close = useRef<HTMLButtonElement>(null);
+  const ready = source !== null;
+  useEffect(() => {
+    if (ready && document.activeElement === close.current) layer?.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = (next: SourceId, byText: boolean) => {
     setChosen(next);
@@ -74,7 +81,7 @@ export default function AddFrom({ folder, onClose }: { folder: string; onClose()
             </h2>
             <p className="text-sm break-words text-muted">{t("external.addFrom.into", { folder })}</p>
           </div>
-          <button type="button" aria-label={t("common.close")} onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
+          <button ref={close} type="button" aria-label={t("common.close")} onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
             <X size={20} aria-hidden />
           </button>
         </header>

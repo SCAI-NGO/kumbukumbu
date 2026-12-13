@@ -10,6 +10,7 @@ export default {
     upload: "Téléverser ici…",
     photo: "Prendre une photo",
     "add-from": "Ajouter depuis…",
+    "update-articles": "Mettre à jour les articles de ce dossier…",
     manuscript: "Compiler en manuscrit…",
     trash: "Mettre à la corbeille",
     paste: "Coller ici",

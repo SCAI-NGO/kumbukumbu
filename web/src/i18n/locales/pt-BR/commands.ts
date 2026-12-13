@@ -10,6 +10,7 @@ export default {
     upload: "Enviar para cá…",
     photo: "Tirar foto",
     "add-from": "Adicionar de…",
+    "update-articles": "Atualizar os artigos desta pasta…",
     manuscript: "Compilar como manuscrito…",
     trash: "Mover para a lixeira",
     paste: "Colar aqui",
