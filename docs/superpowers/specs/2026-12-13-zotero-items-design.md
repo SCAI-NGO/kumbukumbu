@@ -205,7 +205,7 @@ Dec 2024, "private annotations within a group library aren't possible"). So:
 own vaults (shared with nobody) everything comes. Whoever wants her private annotations in Kumbu² as well adds the same
 work to a vault of her own.
 
-**The moment a vault stops being hers alone, its private parts go at once** *(proposed to Chris, awaiting his answer)*:
+**The moment a vault stops being hers alone, its private parts go at once** (Chris, 2026-12-13):
 the source records which annotations and notes of a block were private, so the server strips them without anyone's key
 when an invitation is made (an open invitation counts: the invitee will read the vault), a WebDAV share or an API key of
 another person is given, or a copy or move brings the note into a shared vault; and it removes the source's earlier
