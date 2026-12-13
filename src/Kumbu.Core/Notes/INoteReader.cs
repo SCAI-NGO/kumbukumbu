@@ -26,7 +26,7 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
 /// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144).
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false);
+public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Adult = false);
 
 /// <summary>
 /// What <c>ls -l</c> shows of the caller's rights to a vault (ADR 0166). <paramref name="Owner"/>, <paramref name="Group"/>:

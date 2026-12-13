@@ -141,6 +141,15 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     expect((await row("Diary")).querySelector("[data-vault-kind]")).toBeNull();
   });
 
+  it("shows 18+ beside a vault its owner marked adult, and none beside the others (ADR 0186)", async () => {
+    api({ "GET /api/vaults": () => json(200, [{ ...listed[0], adult: true }, ...listed.slice(1)]) });
+    renderApp("/settings/vaults");
+    await row("Work");
+    expect(within(await row("Work")).getByText("18+")).toBeInTheDocument();
+    expect(within(await row("Work")).getByText("Adult vault")).toHaveClass("sr-only");
+    expect(within(await row("Diary")).queryByText("18+")).toBeNull();
+  });
+
   it("shows her icon before a vault's name, and nothing before one without", async () => {
     api({ "GET /api/account/vault-icons": () => json(200, { icons: { Garden: "🌱" } }) });
     renderApp("/settings/vaults");
