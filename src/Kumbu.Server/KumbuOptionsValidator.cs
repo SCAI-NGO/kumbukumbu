@@ -46,6 +46,11 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
     public const string CurlKeyBothMessage = "Kumbu:Curl: set only one of Key and KeyFile";
 
+    public const string ProvidersKeyMessage =
+        "Kumbu:Providers:SealingKey (KUMBU_PROVIDERS_SEALING_KEY) or the file Kumbu:Providers:SealingKeyFile (KUMBU_PROVIDERS_SEALING_KEY_FILE) must hold 32 random bytes in base64 (generate them with: openssl rand -base64 32)";
+
+    public const string ProvidersKeyBothMessage = "Kumbu:Providers: set only one of SealingKey and SealingKeyFile";
+
     public const string CurlKeyPathMessage = "Kumbu:Curl:KeyPath must be an absolute path";
 
     public const string ActivityDaysMessage = "Kumbu:Activity:Days (KUMBU_ACTIVITY_DAYS) must be between 1 and 3650";
@@ -157,6 +162,24 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
             {
                 // Never what the key or the file held.
                 failures.Add(CurlKeyMessage);
+            }
+        }
+
+        var providers = options.Providers;
+        if (!string.IsNullOrEmpty(providers.SealingKey) && !string.IsNullOrEmpty(providers.SealingKeyFile))
+        {
+            failures.Add(ProvidersKeyBothMessage);
+        }
+        else if (!string.IsNullOrEmpty(providers.SealingKey) || !string.IsNullOrEmpty(providers.SealingKeyFile))
+        {
+            try
+            {
+                providers.ReadKey();
+            }
+            catch (Exception e) when (e is FormatException or IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+            {
+                // Never what the key or the file held.
+                failures.Add(ProvidersKeyMessage);
             }
         }
 

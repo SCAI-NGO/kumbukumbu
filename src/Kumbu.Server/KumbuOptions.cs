@@ -72,6 +72,8 @@ public sealed class KumbuOptions
 
     public CurlOptions Curl { get; set; } = new();
 
+    public ProvidersOptions Providers { get; set; } = new();
+
     public FiltersOptions Filters { get; set; } = new();
 
     public DavOptions Dav { get; set; } = new();
@@ -319,6 +321,24 @@ public sealed class CurlOptions
     {
         var key = Convert.FromBase64String(text.Trim());
         return key.Length == 32 ? key : throw new FormatException("not 32 bytes");
+    }
+}
+
+/// <summary>External providers (the providers admin design): the key that seals the server's provider keys in the database.</summary>
+public sealed class ProvidersOptions
+{
+    /// <summary>The sealing key (<c>KUMBU_PROVIDERS_SEALING_KEY</c>): 32 random bytes in base64. It is never generated: without
+    /// it, the page offers people's own keys only. It is not in the database.</summary>
+    public string? SealingKey { get; set; }
+
+    /// <summary>In place of <see cref="SealingKey"/>: a file holding it, e.g. a Docker secret (<c>KUMBU_PROVIDERS_SEALING_KEY_FILE</c>).</summary>
+    public string? SealingKeyFile { get; set; }
+
+    /// <summary>The key set, or the one in <see cref="SealingKeyFile"/> (read now); null for neither. Throws when it isn't 32 bytes of base64.</summary>
+    public byte[]? ReadKey()
+    {
+        var text = !string.IsNullOrEmpty(SealingKey) ? SealingKey : string.IsNullOrEmpty(SealingKeyFile) ? null : File.ReadAllText(SealingKeyFile);
+        return text is null ? null : CurlOptions.ParseKey(text);
     }
 }
 
