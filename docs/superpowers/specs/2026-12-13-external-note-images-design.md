@@ -97,8 +97,8 @@ Each picture becomes an embed where Wikipedia shows it, its caption and attribut
 - **The alt text** is the caption, else Wikipedia's `alt`, else the file name without its extension (as the link's text
   is today).
 - **The attribution line** names the author (Commons' `Artist`, else `Credit`, as plain text, at most 200 characters,
-  else "Unknown author") and the licence (`LicenseShortName`), linked to the file's page on Commons, which holds the
-  full licence and its history. CC BY and CC BY-SA ask for author, licence and a link; this gives all three, for each
+  else "Unknown author") and the licence (`LicenseShortName`, else "Licence", so the link never has an empty text),
+  linked to the file's page on Commons, which holds the full licence and its history. CC BY and CC BY-SA ask for author, licence and a link; this gives all three, for each
   picture where it stands. In the article's language, as its attribution line (external notes §5.2).
 - Where a picture stays a link (§3.1, §3.3, a failed fetch), the line is today's `[Image: …](…)`, unchanged.
 
@@ -154,6 +154,7 @@ the other uses it.
   the lightbox on a click), so the app's image policy is unchanged. The attribution line is ordinary Markdown below.
   Typing into the picture's line says what typing into the article says (external notes §5.2).
 - **Offline, a known limit**: offline, the article shows its pictures' alt text until a later version, because the offline copy's sync engine ignores dot folders and is shared with the Obsidian plugin, so changing it here means changing the plugin's copy too.
+- **Articles added before pictures were stored, a known limit**: they get their pictures only once Wikipedia's revision of them changes, because only a body fetched again carries the placeholders the pictures are found by; an update of an unchanged revision fetches no body.
 - **Publishing** an article (external notes §3) publishes its pictures with it, each with its attribution line: they
   are freely licensed, and the line is what their licence asks for.
 - **Obsidian and WebDAV** don't see them, as they don't see the note (ADR 0190).
