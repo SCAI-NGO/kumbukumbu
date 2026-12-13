@@ -3,6 +3,7 @@ using System.Net;
 using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Sharing;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
 using Microsoft.Extensions.DependencyInjection;
