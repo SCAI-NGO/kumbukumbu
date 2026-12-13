@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import type { TreeFolder } from "../api/notes";
+import { sendSetting } from "../settings/account";
 import { keepsChoices } from "../state/deviceChoices";
+import { useSession } from "../state/session";
 
 /**
  * The tree's order (toolbars spec §5): by name, A to Z as the server sends it or Z to A; by last change or by creation,
@@ -51,33 +53,78 @@ export function orderTree(root: TreeFolder, order: TreeOrder, pinned: readonly s
 const deviceKey = "kumbu.treeOrder";
 const keyOf = (vault: string | null) => (vault ? `${deviceKey}.${vault}` : deviceKey);
 const orders = new Set<string>(treeOrders);
+const isOrder = (order: unknown): order is TreeOrder => typeof order === "string" && orders.has(order);
 
-/** The order this device chose last for `vault`; storage may be blocked, so every access is guarded. */
+/** The orders not in storage: a discreet vault's (state/deviceChoices.ts), or any without storage. For the page only. */
+const inPage = new Map<string, TreeOrder>();
+const listeners = new Set<() => void>();
+
+// The next person at the browser finds none, as in storage.
+useSession.subscribe((s, before) => {
+  if (before.user !== null && s.user?.id !== before.user.id) inPage.clear();
+});
+
+/** The order kept for `vault`; storage may be blocked, so every access is guarded. */
 function storedOrder(vault: string | null): TreeOrder {
-  if (!keepsChoices(vault)) return "name";
+  const here = vault ? inPage.get(vault) : undefined;
+  if (!keepsChoices(vault)) return here ?? "name";
   try {
-    const value = localStorage.getItem(keyOf(vault)) ?? localStorage.getItem(deviceKey);
-    return value && orders.has(value) ? (value as TreeOrder) : "name";
+    const value = localStorage.getItem(keyOf(vault)) ?? here ?? localStorage.getItem(deviceKey);
+    return isOrder(value) ? value : "name";
   } catch {
-    return "name";
+    return here ?? "name";
   }
 }
 
-/** The order of `vault`'s tree, remembered on this device for each vault on its own. */
-export function useTreeOrder(vault: string | null): [TreeOrder, (order: TreeOrder) => void] {
-  const [chosen, setChosen] = useState<{ vault: string | null; order: TreeOrder }>(() => ({ vault, order: storedOrder(vault) }));
-  // Another vault shown: its own order, read as it comes.
-  const order = chosen.vault === vault ? chosen.order : storedOrder(vault);
-  if (chosen.vault !== vault) setChosen({ vault, order });
-  const choose = (next: TreeOrder) => {
-    setChosen({ vault, order: next });
-    // A discreet vault's order lasts as long as the page (state/deviceChoices.ts).
-    if (!keepsChoices(vault)) return;
+function keep(vault: string | null, order: TreeOrder) {
+  let stored = false;
+  if (keepsChoices(vault)) {
     try {
-      localStorage.setItem(keyOf(vault), next);
+      localStorage.setItem(keyOf(vault), order);
+      stored = true;
     } catch {
       // The order still applies for this visit.
     }
+  }
+  if (vault && stored) inPage.delete(vault);
+  else if (vault) inPage.set(vault, order);
+  listeners.forEach((l) => l());
+}
+
+/** Keeps the account's order of `vault` as this device's copy, without sending it. */
+export function adoptTreeOrder(vault: string, order: unknown) {
+  if (isOrder(order)) keep(vault, order);
+}
+
+/** The order of each vault that has its own on this device. */
+export function deviceTreeOrders(): Record<string, TreeOrder> {
+  const found: Record<string, TreeOrder> = Object.fromEntries(inPage);
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      const value = key?.startsWith(`${deviceKey}.`) ? localStorage.getItem(key) : null;
+      if (isOrder(value)) found[key!.slice(deviceKey.length + 1)] = value;
+    }
+  } catch {
+    // None stored.
+  }
+  return found;
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/**
+ * The order of `vault`'s tree, for each vault on its own and on every device the person signs in to
+ * (settings/account.ts). A discreet vault's is sent too, sealed on the account, but kept here for the page only.
+ */
+export function useTreeOrder(vault: string | null): [TreeOrder, (order: TreeOrder) => void] {
+  const order = useSyncExternalStore(subscribe, () => storedOrder(vault));
+  const choose = (next: TreeOrder) => {
+    keep(vault, next);
+    if (vault) sendSetting({ treeOrders: { [vault]: next } });
   };
   return [order, choose];
 }

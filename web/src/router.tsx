@@ -18,6 +18,7 @@ import { openCopy, useOfflineMode } from "./offline/mode";
 import ForgotPassword from "./routes/ForgotPassword";
 import { Moved, MovedTo, SecurityMoved, SettingsMoved } from "./routes/settings/redirects";
 import SignIn from "./routes/SignIn";
+import { useAccountSettings } from "./settings/sync";
 import { useEditor } from "./state/editor";
 import { useSession } from "./state/session";
 import { useApplyUpdates } from "./update/apply";
@@ -71,8 +72,9 @@ function RequireSession({ children }: { children?: ReactNode }) {
   const offline = useOfflineMode((s) => s.offline);
   const copyOpen = useOfflineCopy((s) => s.mirror !== null);
   useDiscreetMode();
-  // Here, not in the shell: a deep link to the calendar presets the zone too.
+  // Here, not in the shell: a deep link to the calendar presets the zone too, and has the account's settings.
   useZonePreset();
+  useAccountSettings();
 
   useEffect(() => followVaults(queryClient), [queryClient]);
 

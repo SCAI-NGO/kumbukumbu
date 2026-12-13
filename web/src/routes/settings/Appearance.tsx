@@ -26,8 +26,9 @@ export default function Appearance() {
 }
 
 /**
- * Kept in this browser, as the theme: the language of the browser is the default (design §2). Each language beside
- * its flag, so a language to try is found at a glance (ADR 0150).
+ * The person's on every device, with its copy in this browser so it applies before sign-in (settings/account.ts): the
+ * language of the browser is the default (design §2). Each language beside its flag, so a language to try is found at a
+ * glance (ADR 0150).
  */
 function LanguageSection() {
   const { t } = useTranslation();

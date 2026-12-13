@@ -28,7 +28,7 @@ export default {
   editor: {
     title: "Modifications faites ailleurs",
     refresh: "Actualiser le mode lecture automatiquement",
-    what: "Quand la note que vous lisez est modifiée par un agent, un autre onglet ou un autre appareil, elle s’affiche aussitôt, avec les changements surlignés. Désactivé, une barre vous le signale et vous actualisez quand vous le souhaitez. Le mode écriture ne remplace jamais votre texte de lui-même. Conservé sur cet appareil uniquement.",
+    what: "Quand la note que vous lisez est modifiée par un agent, un autre onglet ou un autre appareil, elle s’affiche aussitôt, avec les changements surlignés. Désactivé, une barre vous le signale et vous actualisez quand vous le souhaitez. Le mode écriture ne remplace jamais votre texte de lui-même. Votre choix vaut sur chaque appareil.",
   },
   about: {
     title: "À propos",

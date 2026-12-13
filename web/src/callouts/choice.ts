@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { create } from "zustand";
+import { sendSetting } from "../settings/account";
 
 const key = "kumbu.callouts";
 
@@ -48,17 +49,32 @@ function readSeen(): string[] {
   }
 }
 
-/** The discoveries opened on this device: "new" until then, in Callouts and in the Me window's count. */
-export const useSeen = create<{ seen: Set<string>; see(key: string): void }>((set, get) => ({
+function keepSeen(seen: string[]) {
+  try {
+    localStorage.setItem(seenKey, JSON.stringify(seen));
+  } catch {
+    // Storage refused: new again on the next visit, unless the account has it.
+  }
+}
+
+/**
+ * The discoveries opened, on any device the person signs in to (settings/account.ts; only the hashes): "new" until
+ * then, in Callouts and in the Me window's count. `adopt` adds the account's to this device's copy, without sending.
+ */
+export const useSeen = create<{ seen: Set<string>; see(key: string): void; adopt(keys: string[]): void }>((set, get) => ({
   seen: new Set(readSeen()),
   see(key) {
     if (get().seen.has(key)) return;
     const seen = [...get().seen, key].slice(-KEPT);
-    try {
-      localStorage.setItem(seenKey, JSON.stringify(seen));
-    } catch {
-      // Storage refused: new again on the next visit.
-    }
+    keepSeen(seen);
+    set({ seen: new Set(seen) });
+    sendSetting({ discoveriesSeen: [key] });
+  },
+  adopt(keys) {
+    const added = keys.filter((k) => typeof k === "string" && !get().seen.has(k));
+    if (!added.length) return;
+    const seen = [...get().seen, ...added].slice(-KEPT);
+    keepSeen(seen);
     set({ seen: new Set(seen) });
   },
 }));

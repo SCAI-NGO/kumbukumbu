@@ -128,7 +128,7 @@ describe("VoicePicker", () => {
     localStorage.setItem("kumbu.query.voice:voice", JSON.stringify("gone"));
     serve();
     show();
-    expect(await screen.findByText("The voice chosen on this device is no longer available. Reading uses the default until you choose another.")).toBeInTheDocument();
+    expect(await screen.findByText("The voice you chose is no longer available. Reading uses the default until you choose another.")).toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "Default" })).toBeChecked();
   });
 

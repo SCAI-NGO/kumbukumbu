@@ -25,7 +25,7 @@ export default {
   editor: {
     title: "Changes made elsewhere",
     refresh: "Refresh Read mode automatically",
-    what: "When the note you are reading is changed by an agent, another tab or another device, it is shown at once, with what changed tinted. Off, a bar says so and you refresh when you are ready. Write mode never replaces your text by itself. Kept on this device only.",
+    what: "When the note you are reading is changed by an agent, another tab or another device, it is shown at once, with what changed tinted. Off, a bar says so and you refresh when you are ready. Write mode never replaces your text by itself. Your choice holds on every device.",
   },
   about: {
     title: "About",

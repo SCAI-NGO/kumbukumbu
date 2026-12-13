@@ -124,7 +124,7 @@ export default {
       listen: "{{name}} anhören",
       hidden_one: "{{n}} Stimme durch die Regel gegen kindliche Stimmen ausgeblendet.",
       hidden_other: "{{n}} Stimmen durch die Regel gegen kindliche Stimmen ausgeblendet.",
-      stale: "Die auf diesem Gerät gewählte Stimme gibt es nicht mehr. Vorgelesen wird mit der Standardstimme, bis du eine andere wählst.",
+      stale: "Die Stimme, die du gewählt hast, gibt es nicht mehr. Vorgelesen wird mit der Standardstimme, bis du eine andere wählst.",
       none: "Dieses Konto hat keine Stimmen zum Vorlesen.",
       noMatch: "Keine Stimme passt.",
       loading: "Stimmen werden geladen…",

@@ -33,8 +33,19 @@ export async function navigateAway(router: { navigate: (to: string) => Promise<v
 
 type Handler = (request: Request) => Response | Promise<Response>;
 
-/** Answers `fetch` by "METHOD /path", else by the longest "METHOD /prefix*"; any other request fails the test. */
-export function fakeApi(handlers: Record<string, Handler>) {
+/** The account's settings, none ever chosen. */
+export const noAccountSettings = { language: null, voice: null, skinTone: null, csvDelimiter: null, autoRefresh: null, treeOrders: {}, discoveriesSeen: [] };
+
+/**
+ * Answers `fetch` by "METHOD /path", else by the longest "METHOD /prefix*"; any other request fails the test. The
+ * account's settings, which every signed-in page reads, answer none chosen unless `handlers` say otherwise.
+ */
+export function fakeApi(given: Record<string, Handler>) {
+  const handlers: Record<string, Handler> = {
+    "GET /api/account/settings": () => json(200, noAccountSettings),
+    "PATCH /api/account/settings": () => json(200, noAccountSettings),
+    ...given,
+  };
   const fetch = vi.fn(async (request: Request) => {
     const key = `${request.method} ${new URL(request.url).pathname}`;
     const prefix = Object.keys(handlers)

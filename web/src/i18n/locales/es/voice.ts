@@ -128,7 +128,7 @@ export default {
       hidden_one: "{{n}} voz oculta por la regla de voces juveniles.",
       hidden_many: "{{n}} voces ocultas por la regla de voces juveniles.",
       hidden_other: "{{n}} voces ocultas por la regla de voces juveniles.",
-      stale: "La voz elegida en este dispositivo ya no está disponible. Se lee con la predeterminada hasta que elijas otra.",
+      stale: "La voz que elegiste ya no está disponible. Se lee con la predeterminada hasta que elijas otra.",
       none: "Esta cuenta no tiene voces para leer.",
       noMatch: "Ninguna voz coincide.",
       loading: "Cargando voces…",

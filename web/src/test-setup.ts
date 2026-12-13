@@ -4,6 +4,7 @@ import * as React from "react";
 import { afterEach } from "vitest";
 import "./i18n/i18n";
 import { resetOfflineMode } from "./offline/mode";
+import { forgetAccountSync } from "./settings/account";
 import { startOver } from "./shell/lastNote";
 
 // React Router builds a Request with an AbortSignal for every navigation. Under jsdom that signal is jsdom's,
@@ -47,6 +48,9 @@ afterEach(() => {
   startOver();
   // A request a test left unanswered would leave the next test offline.
   resetOfflineMode();
+  // Each test is a new page: its account's settings are read again.
+  forgetAccountSync();
+  localStorage.removeItem("kumbu.settings.pending");
   for (const key of Object.keys(localStorage)) if (key.startsWith("kumbu.lastNote.")) localStorage.removeItem(key);
 });
 
