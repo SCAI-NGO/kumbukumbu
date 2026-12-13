@@ -51,10 +51,9 @@ public sealed class VaultLanguagesTests(KumbuAppFactory app)
         var options = services.GetRequiredService<IOptions<KumbuOptions>>();
         var caller = RequestCaller.ForSession(person.User, person.UserKey, DateTime.UtcNow, true, Catalog);
         var client = new WikipediaClient(new FakeWikipediaFactory(_world), options, _time, NullLogger<WikipediaClient>.Instance);
-        var fetcher = ActivatorUtilities.CreateInstance<Fetcher>(services, caller, new FetchLimits(options, _time));
         return new WikipediaArticles(
-            client, new EncryptedNoteStore(Catalog, caller.Credential), Setting, new VaultLanguages(app.Database, Setting), fetcher, services.GetRequiredService<FetchLog>(),
-            new FetchLimits(options, _time), caller, _time, new MemoryCache(new MemoryCacheOptions()));
+            client, new EncryptedNoteStore(Catalog, caller.Credential), Setting, new VaultLanguages(app.Database, Setting), new FetchLimits(options, _time), caller, _time,
+            new MemoryCache(new MemoryCacheOptions()));
     }
 
     private async Task<Kumbu.Core.Notes.NoteSource> SourceAsync(RestClient person, string path) =>

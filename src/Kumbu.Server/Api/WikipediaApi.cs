@@ -29,8 +29,8 @@ public sealed record SetWikipediaLanguagesRequest(IReadOnlyList<string?>? Langua
 
 /// <summary>
 /// The web app's way to Wikipedia articles in any vault (the mount vaults design, §7; external notes design §4 and §5):
-/// search, meanings, add, update, the main language, state and text, and her languages. Sessions only: agents have <c>sh wikipedia</c>, under ADR
-/// 0060's rules. With Wikipedia switched off on the server, what asks Wikipedia is refused (403, <c>switched-off</c>) and
+/// search, meanings, add, update, the main language, state and text, and her languages. Sessions only: agents have
+/// <c>sh external</c> (§7). With Wikipedia switched off on the server, what asks Wikipedia is refused (403, <c>switched-off</c>) and
 /// what reads the articles stays.
 /// </summary>
 public static class WikipediaApi

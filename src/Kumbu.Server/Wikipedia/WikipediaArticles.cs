@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
 using System.Collections.Concurrent;
+using System.Text.Json.Serialization;
 using Kumbu.Core.Curl;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
@@ -9,6 +10,7 @@ using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
 using Kumbu.Server.Vaults;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Kumbu.Server.Wikipedia;
 
@@ -21,8 +23,13 @@ public sealed record RowLanguage(string Language, string Title, string? Descript
 public sealed record SearchRow(string? Item, IReadOnlyList<RowLanguage> Languages, bool Disambiguation, string? Already);
 
 /// <summary>What became of one input of an add, or one article of an update: the article's path in the caller's view,
-/// and a sentence when nothing was written (the path then names the article already there, if any).</summary>
-public sealed record AddOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false);
+/// and a sentence when nothing was written (the path then names the article already there, if any). <see cref="Code"/>:
+/// <c>rate_limited</c> for an agent's input its limit stopped, for the shell alone.</summary>
+public sealed record AddOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false)
+{
+    [JsonIgnore]
+    public string? Code { get; init; }
+}
 
 /// <summary>An article as Wikipedia has it now (mount vaults design §6, external notes design §4): its main language, the
 /// one she reads it in (<c>view</c>: her first stored language, else the main one), whether she may make another the main
@@ -36,10 +43,10 @@ public sealed record ArticleState(
 /// <summary>One stored language of an article: its title there, when the revision kept was made, and its address.</summary>
 public sealed record StoredLanguage(string Title, DateTime At, string Url);
 
-/// <summary>Why nothing was asked or written; <see cref="Code"/> tells which: an app that may not fetch (with Fetcher's
-/// sentence, which links to the switch), no folder of a vault she has, no article there, a vault she may not write (or
-/// a main language she may not set), a change meanwhile, Wikipedia switched off on the server, a language the article
-/// has no text in, or a main language that would make the note too long or too large.</summary>
+/// <summary>Why nothing was asked or written; <see cref="Code"/> tells which: no folder of a vault she has, no article
+/// there, a vault she may not write (or a main language she may not set), a change meanwhile, Wikipedia switched off on
+/// the server, a language the article has no text in, a main language that would make the note too long or too large, or
+/// an agent's limit reached.</summary>
 public sealed class WikipediaRefusedException(string code, string message) : Exception(message)
 {
     public const string NotFolder = "not-a-folder";
@@ -49,6 +56,7 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
     public const string SwitchedOff = "switched-off";
     public const string NotStored = "not-stored";
     public const string TooLarge = "too-large";
+    public const string RateLimited = FetchRefusals.RateLimited;
 
     /// <summary>The refusal of an add or an update while <c>KUMBU_WIKIPEDIA</c> is off (external notes design §5.4).</summary>
     public static WikipediaRefusedException Off() =>
@@ -64,13 +72,16 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
 /// language, check for newer revisions, and relink a vault after each change. Each
 /// article is written by the source alone (<see cref="WriterRef.ForSource"/>), in one batch, so an article is never half
 /// written; a failure of one article leaves the others to go on, and a 429 stops the asking and tells the rest to wait.
-/// An agent asks only with "May fetch from the web", and each of its requests goes into the vault's fetch log (ADR 0060);
-/// her own session needs neither.
+/// An agent may do here what it may write in the vault, with no "May fetch from the web" and no fetch log; its requests
+/// count against a limit of their own, apart from curl's (external notes design §7). Her own session has none.
 /// </summary>
 public sealed class WikipediaArticles(
-    WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, VaultLanguages vaultLanguages, Fetcher fetcher, FetchLog log,
-    FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache)
+    WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, VaultLanguages vaultLanguages,
+    [FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache)
 {
+    /// <summary>The key of the agents' own <see cref="FetchLimits"/>: curl's defaults, its own counters.</summary>
+    public const string Limits = "external";
+
     /// <summary>How long a check (<see cref="CheckAsync"/>) of one article's state stands.</summary>
     public static readonly TimeSpan CheckFor = TimeSpan.FromHours(1);
 
@@ -105,14 +116,13 @@ public sealed class WikipediaArticles(
     {
         var vault = await SearchedAsync(folder, ct);
         var langs = await LanguagesAsync(ct);
-        await PermitAsync(langs[0], vault, ct);
         query = query.Trim();
         if (query.Length == 0) return [];
 
         var hits = new List<(string Language, string Title, string? Description)>();
         foreach (var language in langs)
         {
-            var found = await LoggedAsync(Root(vault), [Api(language, "/w/rest.php/v1/search/page")], () => client.SearchAsync(language, query, ct), ct);
+            var found = await LimitedAsync(() => client.SearchAsync(language, query, ct));
             hits.AddRange(found.Select(h => (h.Language, h.Title, h.Description)));
         }
 
@@ -124,11 +134,10 @@ public sealed class WikipediaArticles(
         if (!WikipediaLanguages.IsKnown(language)) throw new ArgumentException("Not a Wikipedia language.", nameof(language));
         var vault = await SearchedAsync(folder, ct);
         var langs = await LanguagesAsync(ct);
-        await PermitAsync(language, vault, ct);
 
-        var page = (await PagesAsync(language, [disambiguationTitle], Root(vault), ct))[0];
+        var page = (await PagesAsync(language, [disambiguationTitle], ct))[0];
         if (page.Missing) return [];
-        var article = await ArticleAsync(language, page.Title, Root(vault), ct);
+        var article = await ArticleAsync(language, page.Title, ct);
         var converted = await ArticleConverter.ConvertAsync(article.Html, language, ct);
         var meanings = ArticleText.Meanings(converted.Body, language).Take(MaxMeanings).Select(m => (language, m.Title, m.Description)).ToList();
         return await RowsAsync(meanings, vault, langs, ct);
@@ -140,7 +149,6 @@ public sealed class WikipediaArticles(
         var (vault, at) = await FolderAsync(folder, ct);
         RequireWritable(vault);
         var langs = await LanguagesAsync(ct);
-        await PermitAsync(langs[0], vault, ct);
         var union = await UnionAsync(vault, ct);
         var articles = await ArticlesAsync(vault, ct, hidden: true);
         var outcomes = await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, langs, union, articles, ct));
@@ -162,8 +170,6 @@ public sealed class WikipediaArticles(
         else throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, "Name an article or a folder to update.");
 
         RequireWritable(vault);
-        var langs = await LanguagesAsync(ct);
-        await PermitAsync(langs[0], vault, ct);
         var articles = await ArticlesAsync(vault, ct);
         var chosen = path is null
             ? [.. articles.Where(a => Under(a.Path, at)).OrderBy(a => a.Path.Value, StringComparer.Ordinal)]
@@ -195,23 +201,22 @@ public sealed class WikipediaArticles(
             return State(source, vault, langs, known.Newer, known.Gained);
         }
 
-        await PermitAsync(source.Main, vault, ct);
         var newer = new List<string>();
         List<string> gained;
         try
         {
             foreach (var (language, stored) in source.Languages)
             {
-                var revisions = await RevisionsAsync(language, stored.Title, at, ct);
+                var revisions = await RevisionsAsync(language, stored.Title, ct);
                 if (revisions.TryGetValue(stored.Title, out var latest) && latest.Revision > stored.Revision) newer.Add(language);
             }
 
             // What an update would add: the vault's languages the item has now, within the cap.
             var order = Ordered(await UnionAsync(vault, ct), source.Main);
-            var links = source.Item is { } item ? await SitelinksAsync(item, order, at, ct) : new Dictionary<string, string>();
+            var links = source.Item is { } item ? await SitelinksAsync(item, order, ct) : new Dictionary<string, string>();
             gained = [.. VaultLanguages.Capped(order, l => links.ContainsKey(l) || source.Languages.ContainsKey(l)).Where(l => !source.Languages.ContainsKey(l))];
         }
-        catch (Exception e) when (e is WikipediaBusyException or WikipediaUnavailableException)
+        catch (Exception e) when (e is WikipediaBusyException or WikipediaUnavailableException or WikipediaRefusedException { Code: WikipediaRefusedException.RateLimited })
         {
             return State(source, vault, langs, [], []);
         }
@@ -283,16 +288,16 @@ public sealed class WikipediaArticles(
     }
 
     /// <summary>One outcome for each of <paramref name="items"/>, in order: a failure of one is its outcome alone, and once
-    /// Wikipedia answered 429 the rest aren't asked for but told to wait.</summary>
+    /// Wikipedia answered 429, or an agent reached its limits, the rest aren't asked for but told to wait.</summary>
     private static async Task<IReadOnlyList<AddOutcome>> EachAsync<T>(IReadOnlyList<T> items, Func<T, string> name, Func<T, Task<AddOutcome>> one)
     {
         var outcomes = new List<AddOutcome>();
-        WikipediaBusyException? busy = null;
+        AddOutcome? stopped = null;
         for (var i = 0; i < items.Count; i++)
         {
-            if (busy is not null)
+            if (stopped is not null)
             {
-                outcomes.Add(new AddOutcome(name(items[i]), null, Wait(busy)));
+                outcomes.Add(stopped with { Input = name(items[i]) });
                 continue;
             }
 
@@ -302,8 +307,11 @@ public sealed class WikipediaArticles(
             }
             catch (WikipediaBusyException e)
             {
-                busy = e;
-                outcomes.Add(new AddOutcome(name(items[i]), null, Wait(e)));
+                outcomes.Add(stopped = new AddOutcome(name(items[i]), null, Wait(e)));
+            }
+            catch (WikipediaRefusedException e) when (e.Code == WikipediaRefusedException.RateLimited)
+            {
+                outcomes.Add(stopped = new AddOutcome(name(items[i]), null, e.Message) { Code = e.Code });
             }
             catch (Exception e) when (e is WikipediaUnavailableException or ArticleTooComplexException or VaultReadOnlyException)
             {
@@ -324,7 +332,7 @@ public sealed class WikipediaArticles(
     private async Task<AddOutcome> AddOneAsync(
         string input, VaultAccess vault, VaultPath folder, IReadOnlyList<string> langs, IReadOnlyList<string> union, List<StoredNote> articles, CancellationToken ct)
     {
-        var resolved = await ResolveAsync(input, langs, [.. union.Union(langs)], articles, folder, ct);
+        var resolved = await ResolveAsync(input, langs, [.. union.Union(langs)], articles, ct);
         if (resolved.Refusal is { } refusal) return new AddOutcome(input, resolved.Existing?.Path.Value, refusal);
         var target = resolved.Target!;
 
@@ -333,7 +341,7 @@ public sealed class WikipediaArticles(
         if (await FreePathAsync(folder, title, ct) is not { } path) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
 
         var titles = VaultLanguages.Capped(Ordered(union, main), target.Titles.ContainsKey).ToDictionary(l => l, l => target.Titles[l]);
-        var fetched = await FetchAsync(titles, path, ct);
+        var fetched = await FetchAsync(titles, ct);
         var source = new NoteSource(
             NoteSources.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), main, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
 
@@ -373,7 +381,7 @@ public sealed class WikipediaArticles(
     /// title is looked for in her languages. An item already in the vault, by its id or by a title of one of its
     /// languages, is named, not asked for further.</summary>
     private async Task<Resolved> ResolveAsync(
-        string input, IReadOnlyList<string> langs, IReadOnlyList<string> wanted, List<StoredNote> articles, VaultPath folder, CancellationToken ct)
+        string input, IReadOnlyList<string> langs, IReadOnlyList<string> wanted, List<StoredNote> articles, CancellationToken ct)
     {
         WikiPage? page = null;
         switch (WikipediaInput.Parse(input))
@@ -382,16 +390,16 @@ public sealed class WikipediaArticles(
                 return new Resolved(null, "This isn't a link to a Wikipedia article, a title or a Wikidata id.");
             case WikipediaInput.Item { Id: var id }:
                 if (Existing(articles, id, new Dictionary<string, string>()) is { } there) return Already(there);
-                var links = await SitelinksAsync(id, wanted, folder, ct);
+                var links = await SitelinksAsync(id, wanted, ct);
                 return links.Count == 0 ? new Resolved(null, $"{id} has no Wikipedia article in your languages.") : new Resolved(new Target(id, links));
             case WikipediaInput.Article { Language: var language, Title: var title }:
-                page = (await PagesAsync(language, [title], folder, ct))[0];
+                page = (await PagesAsync(language, [title], ct))[0];
                 if (page.Missing) return new Resolved(null, $"The {language} Wikipedia has no article {title}.");
                 break;
             case WikipediaInput.Title { Text: var text }:
                 foreach (var lang in langs)
                 {
-                    page = (await PagesAsync(lang, [text], folder, ct))[0];
+                    page = (await PagesAsync(lang, [text], ct))[0];
                     if (!page.Missing) break;
                 }
 
@@ -402,7 +410,7 @@ public sealed class WikipediaArticles(
         var own = new Dictionary<string, string> { [page!.Language] = page.Title };
         if (Existing(articles, page.Item, own) is { } found) return Already(found);
         if (page.Item is not { } item) return new Resolved(new Target(null, own));
-        var titles = await SitelinksAsync(item, wanted, folder, ct);
+        var titles = await SitelinksAsync(item, wanted, ct);
         return new Resolved(new Target(item, titles.Count > 0 ? titles : own));
     }
 
@@ -417,13 +425,13 @@ public sealed class WikipediaArticles(
         articles.FirstOrDefault(a => (item is not null && a.Source!.Item == item)
             || titles.Any(t => a.Source!.Languages.TryGetValue(t.Key, out var stored) && stored.Title == t.Value));
 
-    /// <summary>Each language's article, converted, in the order given; logged under <paramref name="path"/>.</summary>
-    private async Task<Dictionary<string, (SourceLanguage Language, string Body)>> FetchAsync(IReadOnlyDictionary<string, string> titles, VaultPath path, CancellationToken ct)
+    /// <summary>Each language's article, converted, in the order given.</summary>
+    private async Task<Dictionary<string, (SourceLanguage Language, string Body)>> FetchAsync(IReadOnlyDictionary<string, string> titles, CancellationToken ct)
     {
         var fetched = new Dictionary<string, (SourceLanguage, string)>(StringComparer.Ordinal);
         foreach (var (language, title) in titles)
         {
-            var article = await ArticleAsync(language, title, path, ct);
+            var article = await ArticleAsync(language, title, ct);
             var converted = await ArticleConverter.ConvertAsync(article.Html, language, ct);
             fetched[language] = (new SourceLanguage(article.Title, article.Revision, article.At), ArticleNote.Canonical(converted));
         }
@@ -484,18 +492,18 @@ public sealed class WikipediaArticles(
 
         // An article without an item is joined to its item once Wikipedia has linked it (§4.2).
         var item = source.Item;
-        if (item is null && (await PagesAsync(source.Main, [mainTitle], path, ct))[0] is { Missing: false } page) item = page.Item;
+        if (item is null && (await PagesAsync(source.Main, [mainTitle], ct))[0] is { Missing: false } page) item = page.Item;
         var order = Ordered(union, source.Main);
         var stored = source.Languages.ToDictionary(l => l.Key, l => l.Value.Title);
         // Only the languages it may keep are asked for: a language no one reads any more costs no request.
-        var titles = item is not null ? await SitelinksAsync(item, order, path, ct) : stored;
+        var titles = item is not null ? await SitelinksAsync(item, order, ct) : stored;
         // An item merged into another answers with no sitelinks under its old id: the stored titles still find the article.
         if (titles.Count == 0) titles = stored;
 
         var there = new Dictionary<string, (string Title, long Revision)>(StringComparer.Ordinal);
         foreach (var (language, title) in titles.Where(t => order.Contains(t.Key)))
         {
-            if ((await RevisionsAsync(language, title, path, ct)).TryGetValue(title, out var latest)) there[language] = (title, latest.Revision);
+            if ((await RevisionsAsync(language, title, ct)).TryGetValue(title, out var latest)) there[language] = (title, latest.Revision);
         }
 
         if (there.Count == 0) return new AddOutcome(path.Value, null, $"{mainTitle} is no longer on Wikipedia; the last copy stays.");
@@ -504,7 +512,7 @@ public sealed class WikipediaArticles(
         var stale = codes.Where(l => there.TryGetValue(l, out var now) && (source.Languages.GetValueOrDefault(l) is not { } kept || (kept.Title, kept.Revision) != now))
             .ToDictionary(l => l, l => there[l].Title);
 
-        var fetched = await FetchAsync(stale, path, ct);
+        var fetched = await FetchAsync(stale, ct);
         var updated = new NoteSource(
             NoteSources.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
             source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
@@ -604,14 +612,14 @@ public sealed class WikipediaArticles(
         var found = new List<(int Order, WikiPage Page, string? Description)>();
         foreach (var group in hits.Select((h, i) => (Hit: h, Order: i)).GroupBy(h => h.Hit.Language))
         {
-            var resolved = await PagesAsync(group.Key, [.. group.Select(h => h.Hit.Title)], Root(vault), ct);
+            var resolved = await PagesAsync(group.Key, [.. group.Select(h => h.Hit.Title)], ct);
             found.AddRange(resolved.Zip(group, (p, h) => (h.Order, p, h.Hit.Description)).Where(p => !p.p.Missing));
         }
 
         var pages = found.OrderBy(p => p.Order).Select(p => (p.Page, p.Description)).ToList();
         var items = pages.Select(p => p.Page.Item).OfType<string>().Distinct().ToList();
         var sitelinks = items.Count == 0 ? new Dictionary<string, IReadOnlyDictionary<string, string>>()
-            : await LoggedAsync(Root(vault), [Api(null, "/w/api.php")], () => client.SitelinksAsync(items, langs, ct), ct, Batches(items));
+            : await LimitedAsync(() => client.SitelinksAsync(items, langs, ct), Batches(items));
         var articles = vault is null ? [] : await ArticlesAsync(vault, ct);
 
         var rows = new List<SearchRow>();
@@ -636,10 +644,9 @@ public sealed class WikipediaArticles(
             ? (vault, at)
             : null;
 
-    /// <summary>The vault a search names "already in" for and logs an agent's requests in: the folder's; an agent's without
-    /// one, the first vault it has, since without curl's key a fetch log entry needs a vault.</summary>
+    /// <summary>The vault a search names "already in" for: the folder's, if one is given.</summary>
     private async Task<VaultAccess?> SearchedAsync(string? folder, CancellationToken ct) =>
-        folder is not null ? (await FolderAsync(folder, ct)).Vault : IsAgent ? (await caller.OpenVaultsAsync(ct)).FirstOrDefault() : null;
+        folder is not null ? (await FolderAsync(folder, ct)).Vault : null;
 
     /// <summary>A folder, or the top, of a vault she has; never a note.</summary>
     private async Task<(VaultAccess Vault, VaultPath At)> FolderAsync(string folder, CancellationToken ct)
@@ -663,8 +670,8 @@ public sealed class WikipediaArticles(
     /// <summary>Whether <paramref name="path"/> lies under <paramref name="folder"/>, at any depth.</summary>
     private static bool Under(VaultPath path, VaultPath folder) => path.Value.StartsWith(folder.Value + "/", StringComparison.Ordinal);
 
-    /// <summary>A vault she (or its state) made read-only refuses before anything is asked: an agent's requests and log
-    /// entries aren't spent on what can't be written.</summary>
+    /// <summary>A vault she (or its state) made read-only refuses before anything is asked: an agent's requests aren't
+    /// spent on what can't be written.</summary>
     private void RequireWritable(VaultAccess vault)
     {
         var access = vault.Protected(!IsAgent);
@@ -672,8 +679,6 @@ public sealed class WikipediaArticles(
         throw new WikipediaRefusedException(
             WikipediaRefusedException.ReadOnly, $"Nothing was changed: {VaultAccess.ReadOnlySentence(access.ReadOnlyCode ?? "", access.Name, access.ProtectedBy)}.");
     }
-
-    private static VaultPath? Root(VaultAccess? vault) => vault is null ? null : VaultPath.Root.Child(vault.Name);
 
     private static WikipediaRefusedException NotArticle(string path) =>
         new(WikipediaRefusedException.NotArticle, $"{path} isn't a Wikipedia article.");
@@ -717,95 +722,41 @@ public sealed class WikipediaArticles(
         return [.. list.OrderBy(c => langs.Contains(c) ? langs.ToList().IndexOf(c) : langs.Count + list.IndexOf(c))];
     }
 
-    // ----- Asking Wikipedia, as the caller may and with the fetch log
+    // ----- Asking Wikipedia, within an agent's limits
 
-    /// <summary>An agent asks only with "May fetch from the web" (ADR 0060), refused with Fetcher's sentence, which links
-    /// to the switch; the refusal is logged as a fetch's is. Her session asks freely.</summary>
-    private async Task PermitAsync(string language, VaultAccess? vault, CancellationToken ct)
-    {
-        if (!IsAgent) return;
-        var url = Api(language, "/");
-        if (await fetcher.PermissionAsync(url, ct) is not { } refused) return;
-        await log.RecordAsync(caller, new FetchRequest(url, null, Root(vault)), refused, null, TimeSpan.Zero, CancellationToken.None);
-        throw new WikipediaRefusedException(refused.Refusal!, refused.Message!);
-    }
+    private Task<IReadOnlyList<WikiPage>> PagesAsync(string language, IReadOnlyList<string> titles, CancellationToken ct) =>
+        LimitedAsync(() => client.PagesAsync(language, titles, ct), Batches(titles.Where(t => t.Length > 0 && !t.Contains('|'))));
 
-    private Task<IReadOnlyList<WikiPage>> PagesAsync(string language, IReadOnlyList<string> titles, VaultPath? target, CancellationToken ct) =>
-        LoggedAsync(target, [Api(language, "/w/api.php")], () => client.PagesAsync(language, titles, ct), ct, Batches(titles.Where(t => t.Length > 0 && !t.Contains('|'))));
+    private async Task<IReadOnlyDictionary<string, string>> SitelinksAsync(string item, IReadOnlyList<string> langs, CancellationToken ct) =>
+        (await LimitedAsync(() => client.SitelinksAsync([item], langs, ct)))[item];
 
-    private async Task<IReadOnlyDictionary<string, string>> SitelinksAsync(string item, IReadOnlyList<string> langs, VaultPath? target, CancellationToken ct) =>
-        (await LoggedAsync(target, [Api(null, "/w/api.php")], () => client.SitelinksAsync([item], langs, ct), ct))[item];
+    private Task<IReadOnlyDictionary<string, (long Revision, DateTime At)>> RevisionsAsync(string language, string title, CancellationToken ct) =>
+        LimitedAsync(() => client.RevisionsAsync(language, [title], ct));
 
-    private Task<IReadOnlyDictionary<string, (long Revision, DateTime At)>> RevisionsAsync(string language, string title, VaultPath? target, CancellationToken ct) =>
-        LoggedAsync(target, [Api(language, "/w/api.php")], () => client.RevisionsAsync(language, [title], ct), ct);
-
-    /// <summary>The article's two requests, its revision and its HTML, logged by the API's address and the article's.</summary>
-    private Task<WikiArticle> ArticleAsync(string language, string title, VaultPath? target, CancellationToken ct) =>
-        LoggedAsync(target, [Api(language, "/w/api.php"), new Uri(ArticleConverter.ArticleUrl(language, title))], () => client.ArticleAsync(language, title, ct), ct);
-
-    /// <summary>A fixed address of Wikipedia's (or, for no language, Wikidata's) API, for the log and the permission's
-    /// link; the client builds the requests themselves.</summary>
-    private static Uri Api(string? language, string path) =>
-        new($"https://{(language is null ? WikipediaClient.WikidataHost : $"{language}.wikipedia.org")}{path}");
+    /// <summary>The article's two requests, its revision and its HTML.</summary>
+    private Task<WikiArticle> ArticleAsync(string language, string title, CancellationToken ct) =>
+        LimitedAsync(() => client.ArticleAsync(language, title, ct), 2);
 
     private static int Batches<T>(IEnumerable<T> values) => (values.Distinct().Count() + WikipediaClient.BatchSize - 1) / WikipediaClient.BatchSize;
 
-    /// <summary>A call to the client; an agent's counts against curl's limits and has an entry in the fetch log for each
-    /// request it makes (each of <paramref name="urls"/>, <paramref name="times"/> over), with how it ended. Beyond the
-    /// limits nothing is asked: the article's outcome says why. The fetch log keeps no query string.</summary>
-    private async Task<T> LoggedAsync<T>(VaultPath? target, IReadOnlyList<Uri> urls, Func<Task<T>> call, CancellationToken ct, int times = 1)
+    /// <summary>A call to the client of <paramref name="requests"/> requests; an agent's count against its own limits
+    /// (<see cref="Limits"/>), each request one. Beyond them nothing is asked: the refusal says <c>rate_limited</c>.</summary>
+    private async Task<T> LimitedAsync<T>(Func<Task<T>> call, int requests = 1)
     {
         if (!IsAgent) return await call();
         var userId = caller.User!.Id;
-        if (limits.TryEnter(userId, urls.Count * times) is { } busy)
+        if (limits.TryEnter(userId, requests) is { } busy)
         {
-            var sentence = char.ToUpperInvariant(busy[0]) + busy[1..] + ".";
-            await log.RecordAsync(caller, new FetchRequest(urls[0], null, target), FetchResult.Refused(FetchRefusals.RateLimited, sentence), null, TimeSpan.Zero, CancellationToken.None);
-            throw new WikipediaUnavailableException(sentence);
+            throw new WikipediaRefusedException(WikipediaRefusedException.RateLimited, char.ToUpperInvariant(busy[0]) + busy[1..] + ".");
         }
 
         try
         {
-            return await LoggedCallAsync(target, urls, call, ct, times);
+            return await call();
         }
         finally
         {
             limits.Leave(userId);
-        }
-    }
-
-    private async Task<T> LoggedCallAsync<T>(VaultPath? target, IReadOnlyList<Uri> urls, Func<Task<T>> call, CancellationToken ct, int times)
-    {
-        var started = time.GetTimestamp();
-        // Whatever ends it other than below is logged as a failure, never as an answer.
-        var result = FetchResult.Refused(FetchRefusals.Unreachable, "");
-        try
-        {
-            var answer = await call();
-            result = FetchResult.Answer(200, "OK", ReadOnlyMemory<byte>.Empty);
-            return answer;
-        }
-        catch (WikipediaBusyException)
-        {
-            result = FetchResult.Answer(429, "Too Many Requests", ReadOnlyMemory<byte>.Empty);
-            throw;
-        }
-        catch (WikipediaUnavailableException e)
-        {
-            result = FetchResult.Refused(FetchRefusals.Unreachable, e.Message);
-            throw;
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            result = FetchResult.Refused(FetchRefusals.Cancelled, "");
-            throw;
-        }
-        finally
-        {
-            for (var i = 0; i < times; i++)
-            {
-                foreach (var url in urls) await log.RecordAsync(caller, new FetchRequest(url, null, target), result, null, time.GetElapsedTime(started), CancellationToken.None);
-            }
         }
     }
 }

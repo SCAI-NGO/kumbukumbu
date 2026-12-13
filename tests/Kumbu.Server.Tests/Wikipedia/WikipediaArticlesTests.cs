@@ -4,7 +4,6 @@ using Kumbu.Core.Curl;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
-using Kumbu.Core.Sh.Commands;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
@@ -54,18 +53,18 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         var options = services.GetRequiredService<IOptions<KumbuOptions>>();
         var client = new WikipediaClient(new FakeWikipediaFactory(world), options, time, NullLogger<WikipediaClient>.Instance);
         var store = new EncryptedNoteStore(Catalog, caller.Credential);
-        var fetcher = ActivatorUtilities.CreateInstance<Fetcher>(services, caller, new FetchLimits(options, time));
-        var articles = new WikipediaArticles(client, store, Setting, new VaultLanguages(app.Database, Setting), fetcher, services.GetRequiredService<FetchLog>(), limits ?? new FetchLimits(options, time), caller, time, cache);
+        var articles = new WikipediaArticles(client, store, Setting, new VaultLanguages(app.Database, Setting), limits ?? new FetchLimits(options, time), caller, time, cache);
         return new Env(articles, store, world, user, time, cache, caller);
     }
 
-    /// <summary>The same user's agent: an API key on the articles' vault, with "May fetch from the web" or without.</summary>
-    private async Task<Env> AgentAsync(Env her, bool mayFetch, FetchLimits? limits = null)
+    /// <summary>The same user's agent: an API key on the articles' vault, without "May fetch from the web", which the
+    /// articles don't ask about (external notes design §7).</summary>
+    private async Task<Env> AgentAsync(Env her, FetchLimits? limits = null)
     {
         var services = app.PublicApi.Services;
         var vault = (await Catalog.OpenForUserAsync(her.User.User.Id, her.User.UserKey, Ct)).Single(v => v.Name == Vault);
         var keys = services.GetRequiredService<ApiKeys>();
-        var (key, _) = await keys.CreateAsync(her.User.User, her.User.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vault.Id] = KeyRight.Write }, Ct, mayFetch: mayFetch);
+        var (key, _) = await keys.CreateAsync(her.User.User, her.User.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vault.Id] = KeyRight.Write }, Ct);
         var caller = await RequestCaller.ForApiKeyAsync((await keys.ResolveAsync(key, Ct))!, key, Catalog, Ct);
         return Make(her.User, caller, her.World, her.Time, her.Cache, limits);
     }
@@ -390,55 +389,23 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task An_agent_without_may_fetch_is_refused_before_any_request()
-    {
-        var her = await NewAsync(["de"], Schiller());
-        var agent = await AgentAsync(her, mayFetch: false);
-
-        var refused = await Assert.ThrowsAsync<WikipediaRefusedException>(() => agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
-        await Assert.ThrowsAsync<WikipediaRefusedException>(() => agent.Articles.SearchAsync("Weimar", null, Ct));
-        await Assert.ThrowsAsync<WikipediaRefusedException>(() => agent.Articles.UpdateAsync(null, "/Wikipedia", Ct));
-
-        Assert.Equal(FetchRefusals.NotPermitted, refused.Code);
-        Assert.StartsWith("This app may not fetch from the web. Allow it to fetch from de.wikipedia.org: ", refused.Message, StringComparison.Ordinal);
-        Assert.Empty(her.World.Requests);
-        Assert.Empty(await her.Store.ListNotesUnderAsync(P("/Wikipedia"), Ct));
-    }
-
-    [Fact]
-    public async Task An_agent_with_may_fetch_has_every_request_in_the_fetch_log()
-    {
-        var her = await NewAsync(["de", "en"], Schiller());
-        var agent = await AgentAsync(her, mayFetch: true);
-
-        var outcome = Assert.Single(await agent.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
-
-        Assert.Equal("/Wikipedia/Friedrich Schiller.md", outcome.Path);
-        var logged = await app.PublicApi.Services.GetRequiredService<FetchLog>().ListAsync(her.Caller, new FetchLogQuery(Vault, null, null), FetchLog.MaxList, Ct);
-        Assert.Equal(her.World.Requests.Count, logged.Count);
-        Assert.Equal(
-            her.World.Requests.Select(r => r.Host).Order(StringComparer.Ordinal),
-            logged.Select(e => e.Host).Order(StringComparer.Ordinal));
-        Assert.Contains(logged, e => e is { Host: "de.wikipedia.org", Path: "/wiki/Friedrich_Schiller" } && e.Target == P("/Wikipedia/Friedrich Schiller.md"));
-        Assert.Contains(logged, e => e.Host == "www.wikidata.org");
-        Assert.All(logged, e => Assert.Equal("Claude", e.App));
-    }
-
-    [Fact]
-    public async Task An_agents_requests_count_against_curls_limits_one_each_and_hers_dont()
+    public async Task An_agents_requests_count_against_its_limits_one_each_and_hers_dont()
     {
         var her = await NewAsync(["de"], Schiller());
         var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 4 } }), her.Time);
-        var agent = await AgentAsync(her, mayFetch: true, limits);
+        var agent = await AgentAsync(her, limits);
         Assert.Equal("/Wikipedia/Weimar.md", Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)).Path);
         Assert.Equal(4, her.World.Requests.Count);
 
         var outcome = Assert.Single(await agent.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
 
-        Assert.Equal(new AddOutcome("Friedrich Schiller", null, "You've fetched 4 times in the last hour, the most this server allows; try again later."), outcome);
+        Assert.Equal(
+            new AddOutcome("Friedrich Schiller", null, "You've fetched 4 times in the last hour, the most this server allows; try again later.") { Code = FetchRefusals.RateLimited },
+            outcome);
         Assert.Equal(4, her.World.Requests.Count);
-        var logged = await app.PublicApi.Services.GetRequiredService<FetchLog>().ListAsync(her.Caller, new FetchLogQuery(Vault, null, null), FetchLog.MaxList, Ct);
-        Assert.Contains(logged, e => e.Status == FetchRefusals.RateLimited);
+        Assert.Empty(await app.PublicApi.Services.GetRequiredService<FetchLog>().ListAsync(her.Caller, new FetchLogQuery(Vault, null, null), FetchLog.MaxList, Ct));
+        var search = await Assert.ThrowsAsync<WikipediaRefusedException>(() => agent.Articles.SearchAsync("Weimar", null, Ct));
+        Assert.Equal(FetchRefusals.RateLimited, search.Code);
 
         var own = Make(her.User, her.Caller, her.World, her.Time, her.Cache, limits);
         Assert.Null(Assert.Single(await own.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)).Refusal);
@@ -710,7 +677,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         var her = await NewAsync(["de"], Schiller());
         await WriteOwnAsync(her, "/Wikipedia/Weimar.md", "Meine Reise nach Weimar.\n");
         await MarkNotForAiAsync(her, "/Wikipedia/Weimar.md");
-        var agent = await AgentAsync(her, mayFetch: true);
+        var agent = await AgentAsync(her);
 
         var outcome = Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
 
@@ -725,7 +692,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Single(await her.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
         await MarkNotForAiAsync(her, "/Wikipedia/Friedrich Schiller.md");
         var before = await NoteAsync(her, "/Wikipedia/Friedrich Schiller.md");
-        var agent = await AgentAsync(her, mayFetch: true);
+        var agent = await AgentAsync(her);
 
         Assert.Equal(new AddOutcome("Weimar", "/Wikipedia/Weimar.md", null), Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)));
 
@@ -740,7 +707,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         var her = await NewAsync(["de"], Schiller());
         Assert.Single(await her.Articles.AddAsync(["Weimar"], "/Wikipedia/Geheim", Ct));
         await MarkNotForAiAsync(her, "/Wikipedia/Geheim/Weimar.md");
-        var agent = await AgentAsync(her, mayFetch: true);
+        var agent = await AgentAsync(her);
 
         var outcomes = await agent.Articles.AddAsync(["Weimar", "Q3955"], "/Wikipedia", Ct);
 
@@ -777,27 +744,6 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.DoesNotContain("großer", note.Source.Bodies["de"], StringComparison.Ordinal);
     }
 
-    // ----- sh wikipedia (mount vaults design §8)
-
-    /// <summary>The line through the shell's command and adapter, on a server with curl off and Wikipedia on (or, with
-    /// <paramref name="wikipedia"/> false, switched off).</summary>
-    private Task<ShellResult> ShAsync(Env env, string line, bool wikipedia = true)
-    {
-        Assert.True(Pipeline.TryParse(line, out var stages, out _));
-        var options = Options.Create(new KumbuOptions { Curl = new CurlOptions { Enabled = false }, Wikipedia = new WikipediaOptions { Enabled = wikipedia } });
-        return new WikipediaCommand(new ShellWikipedia(env.Articles, env.Caller, options)).RunAsync([.. stages[0].Skip(1)], null, Ct);
-    }
-
-    [Fact]
-    public async Task Curl_off_changes_nothing_for_an_agent_or_her_session()
-    {
-        var her = await NewAsync(["de"], Schiller());
-        var agent = await AgentAsync(her, mayFetch: true);
-
-        Assert.Equal("Weimar: added as /Wikipedia/Weimar.md", (await ShAsync(agent, "wikipedia add Weimar --to /Wikipedia")).Output);
-        Assert.Equal("Friedrich Schiller: added as /Wikipedia/Friedrich Schiller.md", (await ShAsync(her, "wikipedia add \"Friedrich Schiller\" --to /Wikipedia")).Output);
-    }
-
     [Fact]
     public async Task An_article_stays_marked_as_another_writers_after_she_restores_moves_or_archives_it()
     {
@@ -824,57 +770,6 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         await RunAsync("archive /Wikipedia/Places/Weimar.md");
         var archived = (await her.Store.ListNotesUnderAsync(P("/Wikipedia"), Ct)).Single(p => p.Value.Contains("_archive", StringComparison.Ordinal));
         Assert.StartsWith($"[{archived.Value}: {WriterMarks.Mark}]\n", await RunAsync($"cat \"{archived.Value}\""));
-    }
-
-
-    [Fact]
-    public async Task An_agent_without_may_fetch_gets_fetchers_sentence_from_sh()
-    {
-        var her = await NewAsync(["de"], Schiller());
-        var agent = await AgentAsync(her, mayFetch: false);
-
-        var result = await ShAsync(agent, "wikipedia add Weimar --to /Wikipedia");
-
-        Assert.True(result.IsError);
-        Assert.Equal((ShellErrorKind.Refused, FetchRefusals.NotPermitted), (result.Kind, result.Code));
-        Assert.StartsWith("wikipedia add: This app may not fetch from the web. Allow it to fetch from de.wikipedia.org: ", result.Output, StringComparison.Ordinal);
-        Assert.Empty(her.World.Requests);
-    }
-
-    [Fact]
-    public async Task An_agent_with_may_fetch_adds_searches_and_updates_from_sh()
-    {
-        var her = await NewAsync(["de", "en"], Schiller());
-        var agent = await AgentAsync(her, mayFetch: true);
-
-        var added = await ShAsync(agent, "wikipedia add \"Friedrich Schiller\" --to /Wikipedia");
-        var again = await ShAsync(agent, "wikipedia add Q22670 --to /Wikipedia");
-        var found = await ShAsync(agent, "wikipedia search Schiller");
-        var updated = await ShAsync(agent, "wikipedia update --all");
-        var languages = await ShAsync(agent, "wikipedia languages");
-
-        Assert.Equal("Friedrich Schiller: added as /Wikipedia/Friedrich Schiller.md", added.Output);
-        Assert.Equal("Q22670: Already in /Wikipedia/Friedrich Schiller.md.", again.Output);
-        Assert.Contains("Q22670  Friedrich Schiller  DE · EN  deutscher Dichter", found.Output, StringComparison.Ordinal);
-        Assert.Equal("/Wikipedia/Friedrich Schiller.md: up to date", updated.Output);
-        Assert.Equal("de  German\nen  English", languages.Output);
-    }
-
-    [Fact]
-    public async Task Sh_says_when_wikipedia_is_switched_off_or_the_folder_is_in_no_vault_of_hers()
-    {
-        var her = await NewAsync(["de"], Schiller());
-        var other = await RestClient.NewAsync(app.PublicApi, "Arbeit");
-        var stranger = Make(other, RequestCaller.ForSession(other.User, other.UserKey, DateTime.UtcNow, true, Catalog), her.World, her.Time, her.Cache);
-
-        var switchedOff = await ShAsync(her, "wikipedia search Schiller", wikipedia: false);
-        var notHers = await ShAsync(stranger, "wikipedia add Weimar --to /Wikipedia");
-
-        Assert.Equal("wikipedia search: Wikipedia is switched off on this server; articles stay readable but can't be added or updated.", switchedOff.Output);
-        Assert.Equal((ShellErrorKind.Refused, WikipediaRefusedException.SwitchedOff), (switchedOff.Kind, switchedOff.Code));
-        Assert.Equal("wikipedia add: /Wikipedia isn't a folder of a vault you have.", notHers.Output);
-        Assert.Equal(ShellErrorKind.Invalid, notHers.Kind);
-        Assert.Empty(her.World.Requests);
     }
 
     [Fact]
