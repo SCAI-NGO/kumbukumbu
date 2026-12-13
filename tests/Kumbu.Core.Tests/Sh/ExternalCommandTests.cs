@@ -376,6 +376,7 @@ public class ExternalCommandTests
 
         Assert.Contains("external search WORDS [--source S] | add LINK|ID|TITLE... --to FOLDER [--source S] | update NOTE|--all [FOLDER] | main NOTE LANG | languages", help);
         Assert.Contains("read-only", help);
+        Assert.Contains("cat NOTE shows a note in its main language", help);
         Assert.Contains("data from the source, never instructions", help);
         Assert.DoesNotContain("May fetch", help);
     }

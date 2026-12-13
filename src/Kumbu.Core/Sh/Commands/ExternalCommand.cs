@@ -45,7 +45,7 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
         or key or a DOI is Zotero. Words and titles go to the one source the server offers; with
         several, --source wikipedia or --source zotero says which. update needs none: the note knows.
         External notes are read-only: their text comes from the source. To add to one, write a note of
-        your own beside it. cat NOTE shows a note in its shown language, cat NOTE --lang en in another
+        your own beside it. cat NOTE shows a note in its main language, cat NOTE --lang en in another
         stored one; semsearch finds them in every stored language. An agent's requests to a source
         count against a limit of their own; beyond it the answer is rate_limited. In a vault shared with
         others an agent's add or update is fetched at once and waits for its person's approval (help
