@@ -304,6 +304,211 @@ public sealed class WikipediaClientTests
         Assert.Equal(8 * 1024 * 1024, (await client.ArticleAsync("en", "Sun", Ct)).Html.Length);
     }
 
+    private static string CommonsBody => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Wikipedia", "Fixtures", "commons-imageinfo.json"));
+
+    [Fact]
+    public async Task Images_asks_commons_for_960_pixel_thumbnails_and_maps_the_answer_to_the_names_asked()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json(CommonsBody);
+        var images = await client.ImagesAsync(["Solar_eclipse.jpg", "Small logo.svg", "Missing picture.jpg"], Ct);
+
+        var uri = Assert.Single(fake.Requests).Uri;
+        Assert.Equal("commons.wikimedia.org", uri.Host);
+        Assert.Equal("/w/api.php", uri.AbsolutePath);
+        Assert.Equal("?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Cmime%7Csize%7Csha1%7Cextmetadata&iiurlwidth=960&iiextmetadatafilter=Artist%7CCredit%7CLicenseShortName&titles=File%3ASolar_eclipse.jpg%7CFile%3ASmall%20logo.svg%7CFile%3AMissing%20picture.jpg", uri.Query);
+        Assert.Equal(2, images.Count);
+        var eclipse = images[0];
+        Assert.Equal("Solar_eclipse.jpg", eclipse.File);
+        Assert.Equal("image/jpeg", eclipse.Mime);
+        Assert.Equal(960, eclipse.Width);
+        Assert.Equal("5f1d3b2a9c8e7d6b4a3f2e1d0c9b8a7f6e5d4c3b", eclipse.Sha1);
+        Assert.Equal("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Solar_eclipse.jpg/960px-Solar_eclipse.jpg", eclipse.Thumb.AbsoluteUri);
+        Assert.Contains("Example Photographer", eclipse.ArtistHtml);
+        Assert.Equal("Own work", eclipse.CreditHtml);
+        Assert.Equal("CC BY-SA 4.0", eclipse.Licence);
+        var logo = images[1];
+        Assert.Equal(("Small logo.svg", "image/svg+xml", 200), (logo.File, logo.Mime, logo.Width));
+        Assert.Equal("", logo.ArtistHtml);
+        Assert.Equal("Self-made", logo.CreditHtml);
+    }
+
+    [Fact]
+    public async Task Images_asks_fifty_files_at_a_time()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""{"batchcomplete":true,"query":{"pages":[]}}""");
+        var files = Enumerable.Range(0, 120).Select(i => $"F{i}.jpg").ToList();
+        Assert.Empty(await client.ImagesAsync(files, Ct));
+        Assert.Equal(3, fake.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Width_960_is_always_asked()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""{"batchcomplete":true,"query":{"pages":[]}}""");
+        await client.ImagesAsync(["A.jpg"], Ct);
+        Assert.Contains("&iiurlwidth=960&", fake.Requests.Single().Uri.Query);
+        Assert.Equal(960, WikipediaClient.ThumbnailWidth);
+    }
+
+    [Fact]
+    public async Task Missing_thumburl_or_sha1_is_left_out()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""
+            {"batchcomplete":true,"query":{"pages":[
+              {"ns":6,"title":"File:A.jpg","imageinfo":[{"width":10,"mime":"image/jpeg","sha1":"aa","extmetadata":{}}]},
+              {"ns":6,"title":"File:B.jpg","imageinfo":[{"width":10,"mime":"image/jpeg","thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/b/b.jpg","thumbwidth":10}]},
+              {"ns":6,"title":"File:C.jpg","imageinfo":[{"width":10,"mime":"image/jpeg","sha1":"cc","thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/c/c.jpg","thumbwidth":10}]}]}}
+            """);
+        var image = Assert.Single(await client.ImagesAsync(["A.jpg", "B.jpg", "C.jpg"], Ct));
+        Assert.Equal("C.jpg", image.File);
+        Assert.Equal("", image.ArtistHtml);
+        Assert.Null(image.CreditHtml);
+        Assert.Equal("", image.Licence);
+    }
+
+    [Fact]
+    public async Task Other_mime_left_out()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""
+            {"batchcomplete":true,"query":{"pages":[
+              {"ns":6,"title":"File:A.ogg","imageinfo":[{"width":10,"mime":"audio/ogg","sha1":"aa","thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/a/a.ogg","thumbwidth":10}]},
+              {"ns":6,"title":"File:B.webm","imageinfo":[{"width":10,"mime":"video/webm","sha1":"bb","thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/b/b.webm","thumbwidth":10}]},
+              {"ns":6,"title":"File:C.webp","imageinfo":[{"width":10,"mime":"image/webp","sha1":"cc","thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/c/c.webp","thumbwidth":10}]}]}}
+            """);
+        var image = Assert.Single(await client.ImagesAsync(["A.ogg", "B.webm", "C.webp"], Ct));
+        Assert.Equal("image/webp", image.Mime);
+    }
+
+    [Fact]
+    public async Task Titles_with_odd_characters_are_escaped()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""{"batchcomplete":true,"query":{"pages":[]}}""");
+        await client.ImagesAsync(["A?b#c%d&e.jpg", "Bild – 日本.jpg", "a|b.jpg"], Ct);
+
+        var query = fake.Requests.Single().Uri.Query;
+        Assert.EndsWith("&titles=File%3AA%3Fb%23c%25d%26e.jpg%7CFile%3ABild%20%E2%80%93%20%E6%97%A5%E6%9C%AC.jpg", query);
+        Assert.DoesNotContain("a%7Cb", query);
+    }
+
+    [Fact]
+    public async Task A_thumbnail_comes_from_upload_wikimedia_org()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
+        var bytes = await client.ThumbnailAsync(new Uri("https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/X.jpg/960px-X.jpg"), Ct);
+        Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
+        Assert.Equal(["image/*"], fake.Requests.Single().Accept);
+    }
+
+    [Theory,
+        InlineData("https://evil.example/wikipedia/commons/thumb/a/X.jpg"),
+        InlineData("https://commons.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"),
+        InlineData("https://upload.wikimedia.org.evil.example/wikipedia/commons/thumb/a/X.jpg"),
+        InlineData("http://upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"),
+        InlineData("https://upload.wikimedia.org:8443/wikipedia/commons/thumb/a/X.jpg"),
+        InlineData("https://user@upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg")]
+    public async Task Thumbnail_off_upload_host_throws(string url)
+    {
+        var (client, fake) = Make();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.ThumbnailAsync(new Uri(url), Ct));
+        Assert.Empty(fake.Requests);
+    }
+
+    [Theory,
+        InlineData("https://upload.wikimedia.org/wikipedia/en/thumb/a/X.jpg"),
+        InlineData("https://upload.wikimedia.org/wikipedia/commonsx/a/X.jpg"),
+        InlineData("https://upload.wikimedia.org/x"),
+        InlineData("https://upload.wikimedia.org/wikipedia/commons/../en/X.jpg")]
+    public async Task Thumbnail_outside_commons_path_throws(string url)
+    {
+        var (client, fake) = Make();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.ThumbnailAsync(new Uri(url), Ct));
+        Assert.Empty(fake.Requests);
+    }
+
+    [Fact]
+    public async Task Thumbnail_over_2MB_is_null_without_reading_body()
+    {
+        var (client, fake) = Make();
+        var content = new UnreadableContent(3L * 1024 * 1024 * 1024);
+        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        Assert.Null(await client.ThumbnailAsync(new Uri("https://upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"), Ct));
+        Assert.False(content.Read);
+    }
+
+    [Fact]
+    public async Task Thumbnail_over_2MB_without_content_length_is_null_and_stops_reading()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new UnsizedContent(WikipediaClient.MaxThumbnailBytes + 1) };
+        Assert.Null(await client.ThumbnailAsync(new Uri("https://upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"), Ct));
+    }
+
+    [Fact]
+    public async Task Thumbnail_of_exactly_2MB_is_read()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[WikipediaClient.MaxThumbnailBytes]) };
+        Assert.Equal(WikipediaClient.MaxThumbnailBytes, (await client.ThumbnailAsync(new Uri("https://upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"), Ct))!.Length);
+    }
+
+    [Fact]
+    public async Task Thumbnail_redirect_not_followed()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Status(HttpStatusCode.Found, location: "https://evil.example/x.jpg");
+        await Assert.ThrowsAsync<WikipediaUnavailableException>(() => client.ThumbnailAsync(new Uri("https://upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"), Ct));
+        Assert.Single(fake.Requests);
+    }
+
+    [Fact]
+    public async Task Thumbnail_429_sets_the_hold()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Status(HttpStatusCode.TooManyRequests, retryAfter: 20);
+        await Assert.ThrowsAsync<WikipediaBusyException>(() => client.ThumbnailAsync(new Uri("https://upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"), Ct));
+        await Assert.ThrowsAsync<WikipediaBusyException>(() => client.ArticleAsync("en", "Sun", Ct));
+        Assert.Single(fake.Requests);
+    }
+
+    [Fact]
+    public async Task The_fake_world_serves_commons_image_info_and_thumbnails()
+    {
+        var world = new FakeWikipediaWorld();
+        world.AddImage("Solar eclipse.jpg", [9, 8, 7], artist: "<b>Ann</b>");
+        var client = new WikipediaClient(new FakeWikipediaFactory(world), Options.Create(new KumbuOptions()), new FakeTimeProvider(DateTimeOffset.Parse("2037-03-01T12:00:00Z")), NullLogger<WikipediaClient>.Instance);
+
+        var image = Assert.Single(await client.ImagesAsync(["Solar_eclipse.jpg", "Nothing.jpg"], Ct));
+        Assert.Equal("Solar_eclipse.jpg", image.File);
+        Assert.Equal("<b>Ann</b>", image.ArtistHtml);
+        Assert.Equal(new byte[] { 9, 8, 7 }, await client.ThumbnailAsync(image.Thumb, Ct));
+    }
+
+    private sealed class UnreadableContent(long length) : HttpContent
+    {
+        public bool Read { get; private set; }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            Read = true;
+            return Task.CompletedTask;
+        }
+
+        protected override Task<Stream> CreateContentReadStreamAsync()
+        {
+            Read = true;
+            return Task.FromResult<Stream>(new MemoryStream());
+        }
+
+        protected override bool TryComputeLength(out long l) { l = length; return true; }
+    }
+
     private static bool IsHtml(Uri uri) => uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal);
 
     [Fact]
@@ -423,7 +628,7 @@ public sealed class WikipediaClientTests
 
     private sealed class FakeWikipedia : HttpMessageHandler
     {
-        public sealed record Request(Uri Uri, string? UserAgent);
+        public sealed record Request(Uri Uri, string? UserAgent, string[] Accept);
 
         private int _inFlight;
         private int _max;
@@ -440,7 +645,7 @@ public sealed class WikipediaClientTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            Requests.Enqueue(new Request(request.RequestUri!, request.Headers.UserAgent.ToString()));
+            Requests.Enqueue(new Request(request.RequestUri!, request.Headers.UserAgent.ToString(), request.Headers.Accept.Select(a => a.ToString()).ToArray()));
             var gate = Gate;
             if (gate is null) return Answer(request.RequestUri!);
 
