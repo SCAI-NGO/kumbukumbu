@@ -485,6 +485,96 @@ public sealed class SourceAttachmentsStoreTests(KumbuAppFactory app)
         Assert.Contains(await store.ListAttachmentTrashAsync(P("/A"), Ct), t => t.Attachment.Path == PictureOf("/A/Schiller.md"));
     }
 
+    /// <summary>Her newest changeset reverted through the API, which must go through: its preview's changes and skips as text.</summary>
+    private static async Task<string> RevertAsync(RestClient user)
+    {
+        using var activity = await user.GetAsync($"/api/vaults/{Vault}/activity");
+        var id = (await RestClient.JsonAsync(activity))["rows"]!.AsArray()
+            .First(r => r!["id"] is not null && r["writerKind"]?.GetValue<string>() == "self")!["id"]!.GetValue<string>();
+        using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/preview", new { });
+        var body = await RestClient.JsonAsync(preview);
+        Assert.True(preview.StatusCode == HttpStatusCode.OK, body.ToJsonString());
+        var plan = body["plan"]!.GetValue<string>();
+        using var reverted = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/revert", new { plan });
+        Assert.True(reverted.StatusCode == HttpStatusCode.OK, (await RestClient.JsonAsync(reverted)).ToJsonString());
+        return body["changes"]!.ToJsonString() + "|" + body["skipped"]!.ToJsonString();
+    }
+
+    /// <summary>The source writes the article at <paramref name="path"/> again, now: its text, or only its picture.</summary>
+    private static async Task UpdateAsync(EncryptedNoteStore store, string path, NoteSource? text, byte[]? picture = null)
+    {
+        var now = DateTime.UtcNow;
+        var batch = new NoteBatch();
+        if (text is not null)
+        {
+            var article = (await store.GetAsync(P(path), Ct))!;
+            batch.Replaces.Add((article, NoteWriter.Next(article, Composed(text, path), "Wikipedia", Source, now) with { Source = text }));
+        }
+
+        if (picture is not null)
+        {
+            var state = new AttachmentState("image/jpeg", picture.Length, 960, 1200, VersionToken.Of(picture), await store.PutBlobAsync(Vault, picture, Ct));
+            var current = await PictureAsync(store, path);
+            batch.AttachmentReplaces.Add((current, AttachmentWriter.Next(current, state, "Wikipedia", Source, now, null) with { SourceOf = P(path) }));
+        }
+
+        Assert.Empty(await store.TryCommitAsync(batch, "Wikipedia", Source, now, Ct));
+    }
+
+    /// <summary>Her folder move reverted after the source updated one of its articles: that article stays where it is, with
+    /// its pictures, and the other goes back with its own.</summary>
+    [Fact]
+    public async Task Revert_of_folder_move_leaves_an_updated_article_with_its_pictures()
+    {
+        var (user, store, shell) = await NewAsync();
+        var schiller = await ArticleAsync(store, "/A/Poets/Schiller.md", "Schiller");
+        var goethe = await ArticleAsync(store, "/A/Poets/Goethe.md", "Goethe");
+        Assert.False((await shell.RunAsync("mv /A/Poets/ /A/Dichter/", Ct)).IsError);
+        var updated = schiller with { Bodies = new Dictionary<string, string> { ["de"] = $"Schiller war ein deutscher Dichter.\n\n![Schiller 1794](kumbu-source-image:{Picture})\n" } };
+        await UpdateAsync(store, "/A/Dichter/Schiller.md", updated);
+
+        var changes = await RevertAsync(user);
+
+        Assert.Contains("\"path\":\"/A/Dichter/Schiller.md\",\"reason\":\"changed\"", changes, StringComparison.Ordinal);
+        await AssertCarriedAsync(store, "/A/Poets/Goethe.md", goethe, gone: "/A/Dichter/Goethe.md");
+        await AssertCarriedAsync(store, "/A/Dichter/Schiller.md", updated, gone: "/A/Poets/Schiller.md");
+    }
+
+    /// <summary>Her rename reverted after the source replaced only the article's picture: the article goes back with it.</summary>
+    [Fact]
+    public async Task Revert_of_rename_takes_a_picture_the_source_replaced_along()
+    {
+        var (user, store, shell) = await NewAsync();
+        var source = await ArticleAsync(store);
+        Assert.False((await shell.RunAsync("mv /A/Schiller.md \"/A/Friedrich Schiller.md\"", Ct)).IsError);
+        var other = "newer bytes"u8.ToArray();
+        await UpdateAsync(store, "/A/Friedrich Schiller.md", null, other);
+
+        await RevertAsync(user);
+
+        Assert.NotNull((await store.GetAsync(P("/A/Schiller.md"), Ct))!.Source);
+        Assert.Null(await store.GetAsync(P("/A/Friedrich Schiller.md"), Ct));
+        var picture = await PictureAsync(store, "/A/Schiller.md");
+        Assert.Equal(P("/A/Schiller.md"), picture.SourceOf);
+        Assert.Equal(other, await StoreAttachments.ReadBytesAsync(store, picture.Path, picture.Current, Ct));
+        Assert.Null(await store.GetAttachmentAsync(PictureOf("/A/Friedrich Schiller.md"), Ct));
+        Assert.Equal(Composed(source, "/A/Schiller.md"), (await store.GetAsync(P("/A/Schiller.md"), Ct))!.Content);
+    }
+
+    /// <summary>Her removal of an article reverted: it comes back with its pictures, and the trash keeps nothing of it.</summary>
+    [Fact]
+    public async Task Revert_of_rm_restores_article_with_its_pictures()
+    {
+        var (user, store, shell) = await NewAsync();
+        var source = await ArticleAsync(store);
+        Assert.False((await shell.RunAsync("rm /A/Schiller.md", Ct)).IsError);
+
+        await RevertAsync(user);
+
+        await AssertCarriedAsync(store, "/A/Schiller.md", source);
+        Assert.Empty(await store.ListAttachmentTrashAsync(P("/A"), Ct));
+    }
+
     [Fact]
     public async Task Api_key_lists_leave_out_pictures()
     {
