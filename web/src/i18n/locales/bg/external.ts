@@ -9,4 +9,5 @@ export default {
     into: "В {{folder}}",
     source: "Източник",
   },
+  movesNeedConnection: "Изисква връзка: връзките към нея се обновяват на сървъра.",
 } satisfies Messages<typeof en>;

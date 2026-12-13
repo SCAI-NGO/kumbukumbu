@@ -9,4 +9,5 @@ export default {
     into: "新增至 {{folder}}",
     source: "來源",
   },
+  movesNeedConnection: "需要連線：連到它的連結會在伺服器上更新。",
 } satisfies Messages<typeof en>;

@@ -9,4 +9,5 @@ export default {
     into: "추가 위치: {{folder}}",
     source: "출처",
   },
+  movesNeedConnection: "연결 필요: 이 문서로 향하는 링크는 서버에서 업데이트됩니다.",
 } satisfies Messages<typeof en>;

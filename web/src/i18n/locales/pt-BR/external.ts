@@ -9,4 +9,5 @@ export default {
     into: "Em {{folder}}",
     source: "Fonte",
   },
+  movesNeedConnection: "Precisa de conexão: os links para ele são atualizados no servidor.",
 } satisfies Messages<typeof en>;

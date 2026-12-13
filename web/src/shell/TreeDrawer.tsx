@@ -384,6 +384,8 @@ function FileMenu({
   const guarded = (items: MenuItem[]) => (marked ? items.map((item) => ({ ...item, disabled: true, title: marked })) : items);
   // An article's text is its source's (mount vaults design §3.3): nothing that writes into it, a flag or a date say.
   const writes = changes && !marked && !row.source;
+  // Offline, it isn't moved, renamed or trashed: the server relinks it at once when it is (external notes design §6).
+  const moves = row.source ? t("external.movesNeedConnection") : true;
   const setReadOnly = useSetReadOnly();
   const notForAi = notForAiOf(row);
   const hidden = notForAi.mine || notForAi.owner;
@@ -400,7 +402,7 @@ function FileMenu({
     ...(note && onGraph ? [entry("note.graph", () => onGraph(path))] : []),
     entry("file.copy", () => onCopyItem({ kind: note ? "note" : "attachment", path })),
     ...copyItems(path, names, note, copy),
-    ...(changes && !renaming ? guarded([entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })]) : []),
+    ...(changes && !renaming ? guarded([entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: moves })]) : []),
     ...(writes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
     ...(writes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
     ...(writes && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
@@ -431,7 +433,7 @@ function FileMenu({
     ...(!changes
       ? []
       : note
-        ? guarded([trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }), "tree")])
+        ? guarded([{ ...trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }), "tree"), ...(row.source ? { needsConnection: moves } : {}) }])
         : guarded([{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version }), "tree"), disabled: !version, needsConnection: true }])),
   ];
   return (
@@ -980,7 +982,7 @@ export default function TreeDrawer(props: {
   const fileKeys = (e: React.KeyboardEvent<HTMLLIElement>, row: Extract<Row, { kind: "note" }>) => {
     if ((e.key !== "F2" && e.key !== "Delete") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !(e.target as HTMLElement).hasAttribute("data-tree-row")) return;
     const note = row.fileKind === "note";
-    if (!mayChange(level, row.path) || (offline && (e.key === "F2" || !note))) return;
+    if (!mayChange(level, row.path) || (offline && (e.key === "F2" || !note || row.source))) return;
     e.preventDefault();
     if (e.key === "F2") {
       if (!useEditor.getState().renaming.includes(row.path)) onMove({ kind: note ? "note" : "attachment", path: row.path });

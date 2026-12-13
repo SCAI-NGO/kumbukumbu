@@ -15,8 +15,11 @@ export interface MenuItem {
   icon: LucideIcon;
   onSelect(): void;
   disabled?: boolean;
-  /** Doesn't work offline: then the item stays, dimmed, with "Needs a connection" below its label (offline design §3a). */
-  needsConnection?: boolean;
+  /**
+   * Doesn't work offline: then the item stays, dimmed, with "Needs a connection" below its label (offline design §3a),
+   * or the sentence given here, where the reason needs saying.
+   */
+  needsConnection?: boolean | string;
   /** Shown after the label, at the item's end: a count, say. */
   after?: ReactNode;
   /** A shortcut that does the same, at the item's end in mono (UX package spec §1): only keys Kumbu² binds. */
@@ -238,7 +241,7 @@ export function MenuList(props: {
 
   const renderItem = (item: MenuItem, key: string, divided: boolean) => {
     const { label, icon: Icon, after, hint, danger, checked } = item;
-    const unreachable = offline && item.needsConnection === true;
+    const unreachable = offline && !!item.needsConnection;
     const divider = divided && <div key={`${key}-divider`} role="separator" className="mx-2 my-1 h-px bg-line" />;
     // Offline, a row that needs a connection is the plain item, dimmed with the reason, as any other.
     if (item.render && !unreachable) {
@@ -267,7 +270,7 @@ export function MenuList(props: {
         {unreachable ? (
           <span className="flex flex-col py-1">
             {label}
-            <span className="text-[0.8125rem] text-muted">{NEEDS_CONNECTION}</span>
+            <span className="text-[0.8125rem] text-muted">{typeof item.needsConnection === "string" ? item.needsConnection : NEEDS_CONNECTION}</span>
           </span>
         ) : (
           label

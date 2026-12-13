@@ -9,4 +9,5 @@ export default {
     into: "До {{folder}}",
     source: "Джерело",
   },
+  movesNeedConnection: "Потрібне з’єднання: посилання на неї оновлюються на сервері.",
 } satisfies Messages<typeof en>;

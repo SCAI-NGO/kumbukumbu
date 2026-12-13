@@ -16,7 +16,7 @@ import { callerZone } from "../calendar/preferences";
 import { createOffline, createUntitledOffline, offlineWrites, saveOffline, trashOffline, useKeptWritable } from "../offline/writing";
 import type { FlagName } from "../flags/api";
 import type { components } from "./schema";
-import { offlineSource } from "../offline/source";
+import { keepArticles, offlineSource } from "../offline/source";
 import { useOfflineCopy } from "../offline/copy";
 import { useOfflineMode } from "../offline/mode";
 import { mediaTypeOf } from "eidolon-core/links/formats";
@@ -364,7 +364,12 @@ export const treeQuery = (vault: string | null) => ({
   queryKey: ["tree", vault],
   queryFn: (): Promise<TreeView> => {
     const offline = offlineSource();
-    return offline ? Promise.resolve().then(() => offline.tree(vault!)) : call(api.GET("/api/vaults/{vault}/tree", { params: { path: { vault: vault! } } }));
+    if (offline) return Promise.resolve().then(() => offline.tree(vault!));
+    // Which of its notes are articles, the copy keeps for offline (external notes design §6).
+    return call(api.GET("/api/vaults/{vault}/tree", { params: { path: { vault: vault! } } })).then((tree) => {
+      void keepArticles(vault!, tree).catch(() => {});
+      return tree;
+    });
   },
   enabled: vault !== null,
   refetchInterval: whileBusy,

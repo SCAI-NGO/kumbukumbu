@@ -9,4 +9,5 @@ export default {
     into: "追加先: {{folder}}",
     source: "追加元",
   },
+  movesNeedConnection: "接続が必要です：この記事へのリンクはサーバーで更新されます。",
 } satisfies Messages<typeof en>;

@@ -6,4 +6,5 @@ export default {
     into: "Into {{folder}}",
     source: "Source",
   },
+  movesNeedConnection: "Needs a connection: the links to it are updated on the server.",
 } as const;
