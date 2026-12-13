@@ -107,6 +107,8 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     internal const string ConnectionKind = "connection";
     internal const string CapabilityKind = "capability";
 
+    private const string SeededMarker = "seeded";
+
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
 
     private bool _ready;
@@ -133,12 +135,14 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     }
 
     /// <summary>
-    /// The starting state, when there is no connection. The ids are fixed, so servers seeding at once insert the same
-    /// documents and the duplicates are ignored: one set, and no marker a crash could leave behind without the set.
+    /// The starting state, once. The ids are fixed, so servers seeding at once insert the same documents and the
+    /// duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a deleted
+    /// connection stays deleted once the marker is there.
     /// </summary>
     private async Task SeedAsync(CancellationToken ct)
     {
-        if (await Connections.CountDocumentsAsync(c => c.Kind == ConnectionKind, cancellationToken: ct) > 0) return;
+        var marker = db.GetCollection<BsonDocument>(CollectionName);
+        if (await marker.CountDocumentsAsync(new BsonDocument("_id", SeededMarker), cancellationToken: ct) > 0) return;
         var order = 0;
         var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
             .Select(t => { var c = New(t, t.Name, null, order++); c.Id = "c_seed_" + t.Id; return c; });
@@ -147,6 +151,14 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
             await Connections.InsertManyAsync(seeds, new InsertManyOptions { IsOrdered = false }, ct);
         }
         catch (MongoBulkWriteException e) when (e.WriteErrors.All(w => w.Category == ServerErrorCategory.DuplicateKey))
+        {
+        }
+
+        try
+        {
+            await marker.InsertOneAsync(new BsonDocument { { "_id", SeededMarker }, { "kind", "marker" } }, cancellationToken: ct);
+        }
+        catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
         }
     }

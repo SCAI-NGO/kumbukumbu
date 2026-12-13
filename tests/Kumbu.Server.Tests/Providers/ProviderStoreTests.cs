@@ -55,6 +55,27 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task Deleting_every_connection_after_seeding_does_not_reseed()
+    {
+        var store = Store(fixture.NewDatabase(), null);
+        foreach (var c in (await store.ReadAsync(Ct)).Connections) await store.RemoveAsync(c.Id, Ct);
+
+        Assert.Empty((await store.ReadAsync(Ct)).Connections);
+    }
+
+    [Fact]
+    public async Task A_partial_seed_without_marker_is_completed()
+    {
+        var db = fixture.NewDatabase();
+        await db.GetCollection<BsonDocument>("providers").InsertOneAsync(
+            new BsonDocument { { "_id", "c_seed_mistral" }, { "kind", "connection" }, { "scope", "instance" }, { "type", "mistral" }, { "label", "Mistral" }, { "order", 3 } }, cancellationToken: Ct);
+
+        var view = await Store(db, null).ReadAsync(Ct);
+
+        Assert.Equal(5, view.Connections.Count);
+    }
+
+    [Fact]
     public async Task A_key_is_sealed_with_last4_and_never_stored_in_clear()
     {
         var db = fixture.NewDatabase();
