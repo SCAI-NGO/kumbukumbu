@@ -30,9 +30,8 @@ jobs:
     name: build (${{ matrix.shard }})
     # Ubuntu 26.04 for OpenSSL 3.5, which ML-KEM needs (ADR 0149), here and in the other jobs that run the server.
     runs-on: ubuntu-26.04
-    # The server tests share one app fixture and run one after another: 13.7 minutes in one job. Split by namespace
-    # across runners, each with its own MongoDB, they take a few minutes each without more load on any machine. The
-    # api shard takes about 12 of them, and a slow runner pushed it past 15: 20 leaves room without hiding a hang.
+    # The server tests, split by namespace across runners; within each, the app's test classes run in four parallel parts
+    # (AppCollections). The api and rest shards take about 10 minutes each: 20 leaves room without hiding a hang.
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -77,13 +76,8 @@ jobs:
           echo "KUMBU_TOKENIZER=$HOME/.cache/kumbu/tokenizer.json" >> "$GITHUB_ENV"
       - if: matrix.core
         run: dotnet test --project tests/Kumbu.Core.Tests --configuration Release --no-build
-      - name: Sample the runner's load (diagnostics, temporary)
-        run: nohup vmstat -t 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &
       # The slowest tests in the summary, so the next shard that grows too long shows where its time goes.
       - run: dotnet test --project tests/Kumbu.Server.Tests --configuration Release --no-build --show-slowest-tests 15 -- ${{ matrix.filter }}
-      - name: The runner's load
-        if: always()
-        run: cat "$RUNNER_TEMP/vmstat.log"
 
   pdf:
     name: PDF sidecar
