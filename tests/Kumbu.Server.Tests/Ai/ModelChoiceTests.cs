@@ -110,19 +110,4 @@ public sealed class ModelChoiceTests
 
         Assert.Equal(shown, text);
     }
-
-    [Fact]
-    public void A_shared_upstream_needs_its_own_AI_key_and_no_other_mode_takes_one()
-    {
-        static IEnumerable<string>? Failures(AiUpstreamOptions upstream) => new KumbuOptionsValidator().Validate(null, new KumbuOptions
-        {
-            Mongo = new MongoOptions { ConnectionString = "mongodb://localhost" },
-            AiActions = new AiActionsOptions { Upstreams = { ["tensorx"] = upstream } },
-        }).Failures;
-
-        Assert.Null(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Shared, Key = "operator-key" }));
-        Assert.Null(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Off }));
-        Assert.Contains(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Shared })!, f => f.Contains("Shared needs"));
-        Assert.Contains(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Own, Key = "operator-key" })!, f => f.Contains("only with Mode Shared"));
-    }
 }

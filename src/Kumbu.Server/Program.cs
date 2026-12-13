@@ -99,6 +99,7 @@ builder.Services.AddHttpClient<IPdfSidecar, PdfSidecar>(c => c.Timeout = Timeout
     .ConfigurePrimaryHttpMessageHandler(sp => new SocketsHttpHandler { AllowAutoRedirect = false, MaxConnectionsPerServer = 8, PooledConnectionLifetime = TimeSpan.FromMinutes(2), UseProxy = false, ConnectCallback = sp.GetRequiredService<SidecarPeers>().ConnectAsync });
 builder.Services.AddSingleton(sp => new Kumbu.Server.Curl.CurlKey(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl, sp.GetRequiredService<ILogger<Kumbu.Server.Curl.CurlKey>>()));
 builder.Services.AddSingleton<Kumbu.Server.Providers.SealingKey>();
+builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderStore>();
 builder.Services.AddSingleton<PdfAnalyses>();
 builder.Services.AddSingleton<PdfAnalysisRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PdfAnalysisRunner>());
@@ -138,6 +139,12 @@ builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceUsage>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiStore>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiRuns>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider, Kumbu.Server.Ai.AnthropicProvider>();
+// The other LLM types speak the OpenAI-compatible API at their fixed base URL; an endpoint connection gets its provider
+// from AiUpstreams. Each provider's id is its type's.
+foreach (var type in Kumbu.Server.Providers.ProviderTypes.All.Where(t => t.BaseUrl is not null && t.Capabilities.Contains(Kumbu.Server.Providers.Capabilities.Llm)))
+{
+    builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider>(new Kumbu.Server.Ai.OpenAiCompatibleProvider(type.Id, type.Name, type.KeyUrl, new Uri(type.BaseUrl!.AbsoluteUri.TrimEnd('/') + "/")));
+}
 builder.Services.AddSingleton(Kumbu.Server.Ai.ModelRegistry.Shipped);
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiUpstreams>();
 builder.Services.AddMemoryCache();

@@ -14,9 +14,10 @@ public static class Roles
     public static bool IsKnown(string role) => role is PrimaryAdmin or Admin or User;
 }
 
+/// <summary><paramref name="ProviderPicks"/>: as <see cref="UserDocument.ProviderPicks"/>; never sent to the browser.</summary>
 public sealed record User(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? PreviousSignInAt,
-    bool TwoFactor = false);
+    bool TwoFactor = false, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? ProviderPicks = null);
 
 /// <summary>A user (collection <c>users</c>). Nothing here is secret; the user key lives only in the slots.</summary>
 [BsonIgnoreExtraElements]
@@ -279,7 +280,12 @@ public sealed class UserDocument
     [BsonElement("fetchConfirmed"), BsonIgnoreIfNull]
     public string[]? FetchConfirmed { get; set; }
 
-    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt, TwoFactor is not null);
+    /// <summary>The capabilities the admin picked her for, where a connection serves only people picked (the providers admin
+    /// design §2.3, §10); null for none.</summary>
+    [BsonElement("providerPicks"), BsonIgnoreIfNull]
+    public List<string>? ProviderPicks { get; set; }
+
+    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt, TwoFactor is not null, ProviderPicks);
 }
 
 /// <summary>A PIN's Argon2id derivation with its own salt: it only checks the PIN, never a key.</summary>

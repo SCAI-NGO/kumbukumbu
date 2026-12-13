@@ -3,6 +3,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Ai;
+using Kumbu.Server.Providers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,12 +57,13 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         }
     }
 
-    private WebApplicationFactory<Program> Api(bool enabled = true, bool adultMode = true, string? anthropicMode = null)
+    private static readonly string SealingKeyText = Convert.ToBase64String(Enumerable.Repeat((byte)9, 32).ToArray());
+
+    private WebApplicationFactory<Program> Api(bool enabled = true, bool adultMode = true, bool sealing = false)
     {
         var api = app.PublicApi.WithWebHostBuilder(b =>
         {
-            if (anthropicMode is not null) b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Mode", anthropicMode);
-            if (anthropicMode == "Shared") b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Key", Key);
+            if (sealing) b.UseSetting("Kumbu:Providers:SealingKey", SealingKeyText);
             b.UseSetting("Kumbu:AiActions:Enabled", enabled ? "true" : "false");
             b.UseSetting("Kumbu:AiActions:AdultMode", adultMode ? "true" : "false");
             b.ConfigureServices(services => services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(_provider));
@@ -258,27 +260,43 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_shared_upstream_serves_everyone_on_the_operators_key_and_an_upstream_off_is_not_offered()
+    public async Task A_server_key_serves_everyone_and_a_type_without_own_keys_is_not_offered()
     {
-        var shared = await RestClient.NewAsync(Api(anthropicMode: "Shared"));
-        var version = await WriteAsync(shared, "Note.md", "Text.");
+        var api = Api(sealing: true);
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        const string seeded = "c_seed_anthropic";
+        await providers.ReadAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await providers.SetKeyAsync(seeded, null, Key, TestContext.Current.CancellationToken);
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm].Serves = "all", TestContext.Current.CancellationToken);
+            var shared = await RestClient.NewAsync(api);
+            var version = await WriteAsync(shared, "Note.md", "Text.");
 
-        var info = await RestClient.JsonAsync(await shared.GetAsync("/api/ai"));
-        using var run = await RunAsync(shared, "Note.md", version);
-        var frames = await FramesAsync(run);
+            var info = await RestClient.JsonAsync(await shared.GetAsync("/api/ai"));
+            using var run = await RunAsync(shared, "Note.md", version);
+            var frames = await FramesAsync(run);
 
-        Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
-        var connected = Assert.Single(info["connected"]!.AsArray())!;
-        Assert.Null(connected["last4"]);
-        Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
-        Assert.DoesNotContain(Key, info.ToJsonString());
+            Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
+            var connected = Assert.Single(info["connected"]!.AsArray())!;
+            Assert.Null(connected["last4"]);
+            Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+            Assert.DoesNotContain(Key, info.ToJsonString());
 
-        var off = await RestClient.NewAsync(Api(anthropicMode: "Off"));
-        using var saved = await SaveKeyAsync(off, Key);
-        var offInfo = await RestClient.JsonAsync(await off.GetAsync("/api/ai"));
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument { Serves = "off", Own = false }, TestContext.Current.CancellationToken);
+            var off = await RestClient.NewAsync(api);
+            using var saved = await SaveKeyAsync(off, Key);
+            var offInfo = await RestClient.JsonAsync(await off.GetAsync("/api/ai"));
 
-        Assert.Equal(HttpStatusCode.NotFound, saved.StatusCode);
-        Assert.Empty(offInfo["upstreams"]!.AsArray());
+            Assert.Equal(HttpStatusCode.NotFound, saved.StatusCode);
+            Assert.Equal("This server doesn't let people add their own key for 'anthropic'.", (await RestClient.JsonAsync(saved))["error"]!.GetValue<string>());
+            Assert.Empty(offInfo["upstreams"]!.AsArray());
+        }
+        finally
+        {
+            await providers.SetKeyAsync(seeded, null, null, TestContext.Current.CancellationToken);
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument(), TestContext.Current.CancellationToken);
+        }
     }
 
     [Fact]

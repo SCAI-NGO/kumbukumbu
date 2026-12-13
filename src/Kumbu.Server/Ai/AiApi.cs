@@ -8,6 +8,7 @@ using Kumbu.Core.Ai;
 using Kumbu.Core.Board;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
@@ -17,7 +18,7 @@ using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Ai;
 
-/// <summary>An upstream this server offers; <c>shared</c>: the operator's key serves everyone (ADR 0187).</summary>
+/// <summary>An upstream this server offers the person; <c>shared</c>: a server key serves them on it (the providers admin design §2.5).</summary>
 public sealed record AiUpstreamView(string Id, string Name, string KeyUrl, bool Shared);
 
 /// <summary>A connected upstream in the person's order: switched on or not, their own key's last four characters (null
@@ -130,14 +131,14 @@ public static class AiApi
     /// can't be listed adds none and says why. Lists are kept a day per upstream and key (by a hash, never the key).
     /// </summary>
     internal static async Task<(List<Offer> Offers, Dictionary<string, string> Problems)> OffersAsync(
-        AiState state, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, CancellationToken ct)
+        User user, AiState state, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, CancellationToken ct)
     {
         var offers = new List<Offer>();
         var problems = new Dictionary<string, string>();
-        foreach (var u in upstreams.Order(state).Where(u => u.On))
+        var offered = await upstreams.OfferedAsync(user, ct);
+        foreach (var u in (await upstreams.OrderAsync(user, state, ct)).Where(u => u.On))
         {
-            var provider = upstreams.Find(u.Id)!;
-            var key = upstreams.KeyFor(state, u.Id)!;
+            if (offered.FirstOrDefault(p => p.Id == u.Id) is not { } provider || await upstreams.KeyForAsync(user, state, u.Id, ct) is not { Key: var key }) continue;
             var name = $"ai-models:{u.Id}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))}";
             if (!cache.TryGetValue(name, out IReadOnlyList<string>? names) || names is null)
             {
@@ -176,10 +177,16 @@ public static class AiApi
         CancellationToken ct)
     {
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
-        var (offers, problems) = await OffersAsync(state, upstreams, registry, cache, ct);
+        var (offers, problems) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
+        var views = new List<AiUpstreamView>();
+        foreach (var p in await upstreams.OfferedAsync(caller.User, ct))
+        {
+            views.Add(new AiUpstreamView(p.Id, p.Name, p.KeyUrl, await upstreams.KeyForAsync(caller.User, AiState.Empty(), p.Id, ct) is not null));
+        }
+
         return TypedResults.Ok(new AiView(
-            [.. upstreams.Offered.Select(p => new AiUpstreamView(p.Id, p.Name, p.KeyUrl, upstreams.Shared(p.Id)))],
-            [.. upstreams.Order(state).Select(u => new AiConnectedView(u.Id, u.On, state.Keys.GetValueOrDefault(u.Id)?[^4..], problems.GetValueOrDefault(u.Id)))],
+            views,
+            [.. (await upstreams.OrderAsync(caller.User, state, ct)).Select(u => new AiConnectedView(u.Id, u.On, state.Keys.GetValueOrDefault(u.Id)?[^4..], problems.GetValueOrDefault(u.Id)))],
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
             ResolveAll(offers, registry, state, adult: false, vaultId: null),
@@ -199,7 +206,7 @@ public static class AiApi
     {
         var access = await AccessAsync(vault, notes, ct);
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
-        var (offers, _) = await OffersAsync(state, upstreams, registry, cache, ct);
+        var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
         return TypedResults.Ok(new AiVaultView(
             access.Vault.Adult, access.IsOwner && access.Membership is null,
             state.VaultLevels.GetValueOrDefault(access.Id) ?? [],
@@ -257,6 +264,7 @@ public static class AiApi
         CancellationToken ct)
     {
         var p = upstreams.Find(provider) ?? throw ApiErrors.NotFound($"This server offers no provider '{provider}'.");
+        if (!await upstreams.OwnKeysAsync(p.Id, ct)) throw ApiErrors.NotFound($"This server doesn't let people add their own key for '{provider}'.");
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(c => c is > ' ' and <= '~')) throw ApiErrors.BadRequest(MalformedSentence);
         if (limits.AiKeyCheck(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
         switch (await p.CheckKeyAsync(key, ct))
@@ -275,10 +283,11 @@ public static class AiApi
 
     private static async Task<NoContent> RemoveKeyAsync(string provider, RequestCaller caller, AiStore store, AiUpstreams upstreams, CancellationToken ct)
     {
+        var served = await upstreams.KeyForAsync(caller.User!, AiState.Empty(), provider, ct) is not null;
         await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
         {
             s.Keys.Remove(provider);
-            if (!upstreams.Shared(provider)) s.Upstreams.RemoveAll(u => u.Id == provider);
+            if (!served) s.Upstreams.RemoveAll(u => u.Id == provider);
         }, ct);
         return TypedResults.NoContent();
     }
@@ -302,12 +311,15 @@ public static class AiApi
             }
         }
 
+        // The connected upstreams as they are now: the order handed in names each once.
+        var connected = body.Upstreams is null ? null
+            : (await upstreams.OrderAsync(caller.User!, await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct), ct)).Select(u => u.Id).Order().ToList();
         await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
         {
             if (body.Pins is { } pins) { s.Levels.Clear(); foreach (var (k, v) in pins) s.Levels[k] = v; }
             if (body.Upstreams is { } order)
             {
-                if (order.Select(u => u.Id).Order().SequenceEqual(upstreams.Order(s).Select(u => u.Id).Order()) is false)
+                if (order.Select(u => u.Id).Order().SequenceEqual(connected!) is false)
                 {
                     throw ApiErrors.BadRequest("upstreams lists every connected provider once, in the new order.");
                 }
@@ -358,11 +370,15 @@ public static class AiApi
 
         var userId = caller.User!.Id;
         var state = await store.ReadAsync(userId, caller.UserKey!, ct);
-        var (offers, _) = await OffersAsync(state, upstreams, registry, cache, ct);
+        var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
         var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level));
         if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
-        var provider = upstreams.Find(offer.Upstream)!;
-        var key = upstreams.KeyFor(state, offer.Upstream)!;
+        var provider = (await upstreams.OfferedAsync(caller.User, ct)).FirstOrDefault(p => p.Id == offer.Upstream);
+        if (provider is null || await upstreams.KeyForAsync(caller.User, state, offer.Upstream, ct) is not { Key: var key })
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, LevelResolver.NoUpstream);
+        }
+
         var model = offer.Model;
 
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);

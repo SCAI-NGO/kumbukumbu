@@ -11,8 +11,8 @@ namespace Kumbu.Server.Ai;
 /// <summary>
 /// An upstream that speaks the OpenAI-compatible chat completions API (more AI providers spec §2, ADR 0183):
 /// <c>GET {base}/models</c> and <c>POST {base}/chat/completions</c> with <c>stream: true</c>, the effort as
-/// <c>reasoning_effort</c>. Its base URL (ending in <c>/</c>) is fixed in the code by whoever registers it; no upstream
-/// uses it yet. Streamed
+/// <c>reasoning_effort</c>. Its base URL (ending in <c>/</c>) is fixed in the code by whoever registers it, or is the
+/// admin's endpoint (<see cref="AiUpstreams"/>). Streamed
 /// reasoning (<c>reasoning_content</c> or <c>reasoning</c>) shows as thinking only.
 /// </summary>
 public sealed class OpenAiCompatibleProvider(string id, string name, string keyUrl, Uri baseUrl) : ILlmProvider
@@ -157,7 +157,8 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
     private HttpRequestMessage Request(HttpMethod method, string path, string key)
     {
         var request = new HttpRequestMessage(method, new Uri(baseUrl, path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        // An Ollama endpoint without a bearer token takes none.
+        if (key.Length > 0) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
         return request;
     }
 }
