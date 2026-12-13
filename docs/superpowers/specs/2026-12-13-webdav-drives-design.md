@@ -164,6 +164,9 @@ needs no OAuth client registered by the instance's admin, which OAuth2 would nee
    was signed in but never became a drive (cancelled, expired, the dialog closed) has its app password **revoked** on
    the server (`DELETE {server}/ocs/v2.php/core/apppassword`, `OCS-APIRequest: true`, authenticated with that
    password), best effort. Because: an unused grant is a credential nobody needs.
+   The browser may poll slowly while she is in the Nextcloud tab (background tabs' timers run once a minute), so
+   Kumbu² keeps polling a flow nobody asks about and holds a grant until the flow expires, is cancelled or becomes a
+   drive. A restart loses pending flows; a grant made then stays on her Nextcloud for her to revoke.
 
 Kumbu² identifies itself to Nextcloud with the `User-Agent` "Kumbu² (drive)", which Nextcloud shows as the device name
 under Settings › Security › Devices & sessions, so she finds it there. A person may run at most **3** sign-ins at once.
@@ -326,7 +329,8 @@ from the credential.
 the sealed password go. **Nothing on the server changes**, with one exception: a drive **signed in with Nextcloud**
 (§3.4) revokes its own app password there, as Kumbu² made it and nothing else uses it. If the server can't be reached,
 the drive goes all the same and the confirmation says where to revoke it by hand (Settings › Security › Devices &
-sessions). A password she typed herself stays valid on the server until she revokes it there, since she may use it
+sessions). Deleting her own account revokes the passwords of her signed-in drives the same way; an admin deleting her
+account can't, as only her unlock opens a drive's settings. A password she typed herself stays valid on the server until she revokes it there, since she may use it
 elsewhere; the confirmation says so. *(Claude's call, as the amendment of 17:20.)*
 
 ## 9. Admin

@@ -30,6 +30,9 @@ drive, and the grant of a removed drive, is revoked on the instance.
 
 ## Consequences
 
-- Pending sign-ins live in the server's memory, as unlocked vaults do: a restart cancels them (her retry is one click).
+- Pending sign-ins live in the server's memory, as unlocked vaults do: a restart cancels them (her retry is one click),
+  and a grant made during a restart is not revoked; it shows in her Nextcloud's "Devices & sessions".
+- Deleting her own account revokes her signed-in drives' passwords. An admin deleting her account can't: only her
+  unlock opens a drive's settings; the passwords stay valid on her Nextcloud until she revokes them there.
 - Nextcloud's "Devices & sessions" lists Kumbu² by its User-Agent, "Kumbu² (drive)".
 - Writing (1.2.0) will use the same credential; no second sign-in.
