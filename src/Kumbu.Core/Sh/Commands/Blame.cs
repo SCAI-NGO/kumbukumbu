@@ -202,7 +202,9 @@ public sealed class Blame(INoteStore notes, IWriterLabels? labels = null) : ICom
 
     private async Task<ShellResult> FolderAsync(VaultPath dir, CancellationToken ct)
     {
-        var paths = (await notes.ListNotesUnderAsync(dir, ct)).OrderBy(p => p.Value, TextOrder.Default).ToList();
+        // A drive's files have no blame here, and each read would ask its server (WebDAV drives design §6.4).
+        var drive = !dir.IsRoot && await notes.VaultInfoAsync(dir.Segments[0], ct) is { Drive: true };
+        var paths = (drive ? [] : await notes.ListNotesUnderAsync(dir, ct)).OrderBy(p => p.Value, TextOrder.Default).ToList();
         var rows = new List<(string Path, List<(string? Writer, int Lines)> Counts)>();
         var damaged = 0;
         foreach (var path in paths.Take(MaxNotes))

@@ -451,6 +451,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     public async Task<ShellResult> RemoveAsync(VaultPath path, CancellationToken ct, string? version = null)
     {
         if (caller.RefuseFolder("rm", path) is { } refused) return refused;
+        if (await TreeWriter.DriveRefusalAsync(store, "rm", path, path, ct) is { } drive) return drive;
         var existing = await store.GetAsync(path, ct);
         if (existing is null)
         {

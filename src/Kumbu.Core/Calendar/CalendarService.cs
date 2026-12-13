@@ -309,7 +309,9 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
         if (await VaultAsync(vault, ct) is not { } root) return Error($"'{vault}' is not a vault (ls / lists them)", ShellErrorKind.NotFound);
 
         StoredNote? found = null;
-        foreach (var candidate in await store.ListNotesUnderAsync(root, ct))
+        // Not every note of a drive read live for it (WebDAV drives design §6.4); the write below is refused there.
+        var drive = await store.VaultInfoAsync(vault, ct) is { Drive: true };
+        foreach (var candidate in drive ? [] : await store.ListNotesUnderAsync(root, ct))
         {
             if (candidate.Name != name || ArchiveFolder.Contains(candidate)) continue;
             if (await store.GetAsync(candidate, ct) is not { } note) continue;

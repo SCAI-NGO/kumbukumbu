@@ -663,6 +663,7 @@ public static class NoteApi
     {
         var root = ApiPaths.Parse(vault, null, note: false);
         await RequireVaultAsync(store, root, ct);
+        if (await store.VaultInfoAsync(root.Segments[0], ct) is { Drive: true }) return TypedResults.Ok(await DriveTreeAsync(root, store, ct));
         // Each note read whole for its time of writing (in memory in the vault's store); one gone in between is left out.
         var stored = new List<StoredNote>();
         foreach (var path in await store.ListNotesUnderAsync(root, ct))
@@ -691,6 +692,21 @@ public static class NoteApi
             p => written.TryGetValue(p, out var at) ? at : null, p => created.TryGetValue(p, out var at) ? at : null,
             p => marks.GetValueOrDefault(p), sourced.Contains);
         return TypedResults.Ok(new TreeView(tree, await store.CountDamagedAsync(root, ct), summary));
+    }
+
+    /// <summary>A drive's tree from its listing alone (the WebDAV drives design §6.1: opening a folder never asks the
+    /// server): each file's name, size and time as the server listed them, no file read.</summary>
+    private static async Task<TreeView> DriveTreeAsync(VaultPath root, INoteStore store, CancellationToken ct)
+    {
+        var notes = await store.ListNoteStampsAsync(root, ct);
+        var files = await StoreAttachments.UnderAsync(store, root, ct);
+        var written = new Dictionary<VaultPath, DateTime>();
+        foreach (var (path, at) in notes.Where(n => n.At is not null).Select(n => (n.Path, n.At!.Value)).Concat(files.Select(f => (f.Path, f.LastWriteAt))))
+            written.TryAdd(path, at);
+        var tree = TreeOf(
+            root, notes.Select(n => (n.Path, new TreeNote(n.Path.Name, n.Path.Value, n.Size, WrittenAt: n.At))).Concat(files.Select(f => (f.Path, TreeFile(f)))),
+            p => written.TryGetValue(p, out var at) ? at : null, null);
+        return new TreeView(tree, 0, null);
     }
 
     /// <summary>The notes and attachments in an archive, each with its size as <c>du</c> counts it, its kind, and an
@@ -1184,7 +1200,9 @@ public static class NoteApi
 
         if (limits.HistoryScan(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, AccountLimits.HistoryScansRefused);
         var notes = new List<StoredNote>();
-        if (!scope.IsRoot && await store.GetAsync(scope, ct) is { } single) notes.Add(single);
+        // A drive's files have no earlier versions here, and reading them would ask its server for each (WebDAV drives design §6.4).
+        if (!scope.IsRoot && await store.VaultInfoAsync(scope.Segments[0], ct) is { Drive: true }) { }
+        else if (!scope.IsRoot && await store.GetAsync(scope, ct) is { } single) notes.Add(single);
         else
         {
             if (!scope.IsRoot) await RequireVaultAsync(store, scope, ct);

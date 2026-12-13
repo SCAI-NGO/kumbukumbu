@@ -368,6 +368,76 @@ public sealed class DriveReadTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task The_tree_of_a_drive_comes_from_its_listing()
+    {
+        var w = await WorldAsync();
+
+        using var tree = await w.User.GetAsync("/api/vaults/Cloud/tree");
+
+        Assert.Equal(HttpStatusCode.OK, tree.StatusCode);
+        var text = await tree.Content.ReadAsStringAsync(Ct);
+        foreach (var path in new[] { "/Cloud/Notes/plan.md", "/Cloud/Notes/Sub/deep.md", "/Cloud/Notes/beach.jpg", "/Cloud/Notes/data.csv" })
+        {
+            Assert.Contains($"\"{path}\"", text, StringComparison.Ordinal);
+        }
+
+        Assert.Empty(w.Server.Requests);
+    }
+
+    [Fact]
+    public async Task An_export_holds_no_drive_file_and_reads_none()
+    {
+        var w = await WorldAsync();
+        using (var own = await w.User.SendAsync(HttpMethod.Put, "/api/notes/Arbeit/mine.md", new { content = "Mine.\n" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        }
+
+        using var ticket = await w.User.SendAsync(HttpMethod.Post, "/api/export/ticket", new { password = RestClient.Password });
+        Assert.Equal(HttpStatusCode.OK, ticket.StatusCode);
+        var issued = (await RestClient.JsonAsync(ticket))["ticket"]!.GetValue<string>();
+
+        using var export = await w.User.GetAsync("/api/export?vault=Arbeit&vault=Cloud&ticket=" + Uri.EscapeDataString(issued));
+
+        Assert.Equal(HttpStatusCode.OK, export.StatusCode);
+        using var zip = new System.IO.Compression.ZipArchive(new MemoryStream(await export.Content.ReadAsByteArrayAsync(Ct)));
+        Assert.Contains(zip.Entries, e => e.FullName == "Arbeit/mine.md");
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.StartsWith("Cloud/", StringComparison.Ordinal));
+        Assert.Empty(w.Server.Requests);
+    }
+
+    [Fact]
+    public async Task Activity_history_and_blame_of_a_drive_read_no_file()
+    {
+        var w = await WorldAsync();
+
+        using var activity = await w.User.GetAsync("/api/vaults/Cloud/activity");
+        Assert.Equal(HttpStatusCode.OK, activity.StatusCode);
+        using var earlier = await w.User.GetAsync("/api/search/earlier?q=plan&path=/Cloud");
+        Assert.Equal(HttpStatusCode.OK, earlier.StatusCode);
+        using var single = await w.User.GetAsync("/api/search/earlier?q=plan&path=/Cloud/Notes/plan.md");
+        Assert.Equal(HttpStatusCode.OK, single.StatusCode);
+
+        var catalog = w.Host.Services.GetRequiredService<VaultCatalog>();
+        var caller = Kumbu.Server.Auth.RequestCaller.ForSession(w.User.User, w.User.UserKey, DateTime.UtcNow, true, catalog);
+        var store = new EncryptedNoteStore(catalog, caller.Credential) { DriveReader = w.Reader };
+        var shell = new Kumbu.Core.Sh.Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller));
+        foreach (var command in new[] { "history /Cloud/Notes", "blame /Cloud/Notes" })
+        {
+            Assert.False((await shell.RunAsync(command, Ct)).IsError, command);
+        }
+
+        Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET");
+
+        // Refused before the files are read. (The shell's pasted-path hint may read one after a refusal: Task 8.)
+        foreach (var command in new[] { "rm /Cloud/Notes/plan.md", "mv /Cloud/Notes/ /Cloud/Moved/", "mv /Cloud/Notes/plan.md /Cloud/plan.md" })
+        {
+            var refused = await shell.RunAsync(command, Ct);
+            Assert.True(refused.Code == Refusals.DriveReadOnly, $"{command}: {refused.Code}: {refused.Output}");
+        }
+    }
+
+    [Fact]
     public async Task A_write_to_a_drive_note_is_refused_even_while_its_server_is_down()
     {
         var w = await WorldAsync(new Down());
