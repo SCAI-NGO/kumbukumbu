@@ -33,6 +33,13 @@ public sealed class AiUpstreams(IEnumerable<ILlmProvider> providers, ProviderSto
     /// endpoints serving them, in the admin's order.</summary>
     public async Task<IReadOnlyList<ILlmProvider>> OfferedAsync(User user, CancellationToken ct) => Offered(await store.ReadAsync(ct), user);
 
+    /// <summary>Whether <paramref name="upstream"/> is one of the admin's endpoint connections.</summary>
+    public static bool IsEndpoint(string upstream) => upstream.StartsWith(EndpointPrefix, StringComparison.Ordinal);
+
+    /// <summary>The highest price group the server's keys reach for AI actions; null: no cap set.</summary>
+    public async Task<string?> MaxGroupAsync(CancellationToken ct) =>
+        (await store.ReadAsync(ct)).Capabilities.GetValueOrDefault(Capabilities.Llm)?.MaxGroup;
+
     public async Task<UpstreamKey?> KeyForAsync(User user, AiState state, string upstream, CancellationToken ct) =>
         KeyFor(await store.ReadAsync(ct), user, state, upstream);
 

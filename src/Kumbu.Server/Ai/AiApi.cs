@@ -138,7 +138,7 @@ public static class AiApi
         var offered = await upstreams.OfferedAsync(user, ct);
         foreach (var u in (await upstreams.OrderAsync(user, state, ct)).Where(u => u.On))
         {
-            if (offered.FirstOrDefault(p => p.Id == u.Id) is not { } provider || await upstreams.KeyForAsync(user, state, u.Id, ct) is not { Key: var key }) continue;
+            if (offered.FirstOrDefault(p => p.Id == u.Id) is not { } provider || await upstreams.KeyForAsync(user, state, u.Id, ct) is not { Key: var key, Server: var server }) continue;
             var name = $"ai-models:{u.Id}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))}";
             if (!cache.TryGetValue(name, out IReadOnlyList<string>? names) || names is null)
             {
@@ -157,7 +157,7 @@ public static class AiApi
             foreach (var n in names)
             {
                 var model = registry.Match(u.Id, n);
-                if (model.Kind == "chat") offers.Add(new Offer(u.Id, provider.Name, model, n));
+                if (model.Kind == "chat") offers.Add(new Offer(u.Id, provider.Name, model, n, server, AiUpstreams.IsEndpoint(u.Id)));
             }
         }
 
@@ -168,9 +168,9 @@ public static class AiApi
         ? new AiResolvedView(o.Model.Id, o.Model.Name, o.Upstream, o.UpstreamName, r.Effort, r.Pinned, null)
         : new AiResolvedView(null, null, null, null, null, false, r.Reason);
 
-    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, bool adult, string? vaultId) =>
+    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, bool adult, string? vaultId, string? maxGroup) =>
         LevelNames.ToDictionary(l => l, l => ViewOf(LevelResolver.Resolve(
-            offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l))));
+            offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup)));
 
     private static async Task<Ok<AiView>> InfoAsync(
         RequestCaller caller, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
@@ -189,7 +189,7 @@ public static class AiApi
             [.. (await upstreams.OrderAsync(caller.User, state, ct)).Select(u => new AiConnectedView(u.Id, u.On, state.Keys.GetValueOrDefault(u.Id)?[^4..], problems.GetValueOrDefault(u.Id)))],
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
-            ResolveAll(offers, registry, state, adult: false, vaultId: null),
+            ResolveAll(offers, registry, state, adult: false, vaultId: null, await upstreams.MaxGroupAsync(ct)),
             options.Value.AiActions.AdultMode,
             state.Remembered,
             state.Targets,
@@ -210,7 +210,7 @@ public static class AiApi
         return TypedResults.Ok(new AiVaultView(
             access.Vault.Adult, access.IsOwner && access.Membership is null,
             state.VaultLevels.GetValueOrDefault(access.Id) ?? [],
-            ResolveAll(offers, registry, state, access.Vault.Adult, access.Id)));
+            ResolveAll(offers, registry, state, access.Vault.Adult, access.Id, await upstreams.MaxGroupAsync(ct))));
     }
 
     /// <summary>The owner's adult mark (ADR 0186), for everyone; the caller's own overrides, for them alone.</summary>
@@ -371,7 +371,7 @@ public static class AiApi
         var userId = caller.User!.Id;
         var state = await store.ReadAsync(userId, caller.UserKey!, ct);
         var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
-        var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level));
+        var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level), await upstreams.MaxGroupAsync(ct));
         if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
         var provider = (await upstreams.OfferedAsync(caller.User, ct)).FirstOrDefault(p => p.Id == offer.Upstream);
         if (provider is null || await upstreams.KeyForAsync(caller.User, state, offer.Upstream, ct) is not { Key: var key })
