@@ -178,9 +178,11 @@ public sealed class NextcloudLogin(WebDavClient client, ILogger<NextcloudLogin> 
         new(DriveException.NotNextcloud, "This address doesn't offer a Nextcloud sign-in. Check the address, or use a username and app password.");
 }
 
-/// <summary>Once a minute, polls the sign-ins the browser stopped asking about (<see cref="PendingConnections.TakeUnattended"/>),
-/// so a grant made after the dialog closed is caught, and revokes the app passwords of sign-ins that ended without becoming
-/// a drive (<see cref="PendingConnections.TakeEnded"/>), best effort: an unused grant is a credential nobody needs (§3.4).</summary>
+/// <summary>Once a minute, polls the sign-ins the browser stopped asking about or that end before the next round
+/// (<see cref="PendingConnections.TakeUnattended"/>), so a grant made after the dialog closed is caught; polls each sign-in
+/// that expired still waiting a last time; and revokes the app passwords of sign-ins that ended without becoming a drive
+/// (<see cref="PendingConnections.TakeEnded"/>), best effort: an unused grant is a credential nobody needs (§3.4). One
+/// poll's failure never ends the round.</summary>
 public sealed class PendingSweep(PendingConnections pending, NextcloudLogin login, TimeProvider time, ILogger<PendingSweep> log) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
@@ -204,17 +206,12 @@ public sealed class PendingSweep(PendingConnections pending, NextcloudLogin logi
     /// <summary>One round; the loop runs it, tests call it directly.</summary>
     public async Task SweepAsync(CancellationToken ct)
     {
-        foreach (var signIn in pending.TakeUnattended())
+        foreach (var signIn in pending.TakeUnattended(Interval))
         {
             NextcloudGrant? grant = null;
             try
             {
-                grant = await login.PollAsync(signIn.Start, ct);
-            }
-            catch (DriveException e)
-            {
-                // A refused grant was revoked in the poll; the browser's next ask polls again.
-                log.LogInformation("Polling an unattended Nextcloud sign-in failed ({Code})", e.Code);
+                grant = await PollAsync(signIn.Start, ct);
             }
             finally
             {
@@ -224,6 +221,25 @@ public sealed class PendingSweep(PendingConnections pending, NextcloudLogin logi
             if (grant is not null && !pending.Hold(signIn, grant)) await login.RevokeAsync(grant.Server, grant.Credentials, ct);
         }
 
-        foreach (var unused in pending.TakeEnded()) await login.RevokeAsync(unused.Server, unused.Credentials, ct);
+        var ended = pending.TakeEnded();
+        foreach (var start in ended.LastPolls)
+        {
+            if (await PollAsync(start, ct) is { } grant) await login.RevokeAsync(grant.Server, grant.Credentials, ct);
+        }
+        foreach (var unused in ended.Unused) await login.RevokeAsync(unused.Server, unused.Credentials, ct);
+    }
+
+    /// <summary>One poll of the sweep's; a failure is logged and gives no grant (a refused one was revoked in the poll).</summary>
+    private async Task<NextcloudGrant?> PollAsync(LoginStart start, CancellationToken ct)
+    {
+        try
+        {
+            return await login.PollAsync(start, ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogInformation("Polling a Nextcloud sign-in in the sweep failed ({Error})", e is DriveException d ? d.Code : e.GetType().Name);
+            return null;
+        }
     }
 }

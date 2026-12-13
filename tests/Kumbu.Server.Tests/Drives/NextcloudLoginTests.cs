@@ -344,6 +344,28 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_grant_made_just_before_the_end_is_revoked()
+    {
+        var (user, server) = await UserAsync();
+        var flow = await FlowAsync(user);
+        var sweep = user.Api.Services.GetRequiredService<PendingSweep>();
+        // The browser asks to the last, and the sweep before the end finds nothing yet.
+        _time.Advance(PendingConnections.SignInLifetime - TimeSpan.FromSeconds(22));
+        using (var waiting = await PollAsync(user, flow))
+            Assert.Equal("waiting", (await OkAsync(waiting))["state"]!.GetValue<string>());
+        await sweep.SweepAsync(Ct);
+
+        // She grants 10 s before the end; the next round comes after it.
+        _time.Advance(TimeSpan.FromSeconds(10));
+        var password = server.Grant();
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await sweep.SweepAsync(Ct);
+
+        await server.RevokedAsync(password).WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        Assert.Equal([password], server.Revoked);
+    }
+
+    [Fact]
     public async Task A_grant_the_sweep_found_waits_for_the_browsers_next_ask()
     {
         var (user, server) = await UserAsync();

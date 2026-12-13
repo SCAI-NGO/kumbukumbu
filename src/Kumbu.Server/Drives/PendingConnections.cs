@@ -115,34 +115,49 @@ public sealed class PendingConnections(TimeProvider time)
         }
     }
 
+    /// <summary>What the sign-ins that ended left: app passwords to revoke, and the flows of expired sign-ins nobody saw a
+    /// grant for, to poll a last time, as she may have granted between the last poll and the end.</summary>
+    public sealed record Ended(IReadOnlyList<Unused> Unused, IReadOnlyList<LoginStart> LastPolls);
+
     /// <summary>The app passwords of sign-ins that ended without becoming a drive (a connection expired or ended by a newer
-    /// one, a held grant whose sign-in expired), for their revocation; each is handed out once.</summary>
-    public IReadOnlyList<Unused> TakeEnded()
+    /// one, a held grant whose sign-in expired), for their revocation, and the expired sign-ins still waiting, for a last
+    /// poll (one a poll is running for is that poll's); each is handed out once.</summary>
+    public Ended TakeEnded()
     {
         lock (_lock)
         {
             var now = Now;
             DropExpired(now);
+            var lastPolls = new List<LoginStart>();
             foreach (var (id, ended) in _signIns.Where(s => s.Value.ExpiresAt <= now).ToList())
             {
                 _signIns.Remove(id);
-                if (ended.Held is { } grant) _ended.Add(new Unused(grant.Server, grant.Credentials));
+                if (ended.Held is { } grant)
+                {
+                    _ended.Add(new Unused(grant.Server, grant.Credentials));
+                    ended.Held = null;
+                }
+                else if (ended.Done is null && !ended.Polling)
+                {
+                    lastPolls.Add(ended.Start);
+                }
             }
             var taken = _ended.ToList();
             _ended.Clear();
-            return taken;
+            return new Ended(taken, lastPolls);
         }
     }
 
-    /// <summary>The waiting sign-ins the browser hasn't asked about for <see cref="Unattended"/>, each reserved for one poll
-    /// as <see cref="MayPoll"/> reserves it, and followed by <see cref="Hold"/> or <see cref="Polled"/>.</summary>
-    public IReadOnlyList<SignIn> TakeUnattended()
+    /// <summary>The waiting sign-ins the browser hasn't asked about for <see cref="Unattended"/>, and those ending within
+    /// <paramref name="ending"/> (the sweep's interval) however recently it asked, each reserved for one poll as
+    /// <see cref="MayPoll"/> reserves it, and followed by <see cref="Hold"/> or <see cref="Polled"/>.</summary>
+    public IReadOnlyList<SignIn> TakeUnattended(TimeSpan ending)
     {
         lock (_lock)
         {
             var now = Now;
             var taken = _signIns.Values.Where(s => s.ExpiresAt > now && s.Done is null && s.Held is null && !s.Polling
-                && now - s.AskedAt >= Unattended && !(now - s.PolledAt < PollInterval)).ToList();
+                && (now - s.AskedAt >= Unattended || s.ExpiresAt - now <= ending) && !(now - s.PolledAt < PollInterval)).ToList();
             foreach (var s in taken)
             {
                 s.Polling = true;
