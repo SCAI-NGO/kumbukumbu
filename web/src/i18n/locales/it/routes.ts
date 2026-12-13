@@ -169,6 +169,7 @@ export default {
       client_revoked: "l’app si è scollegata",
       rights_changed: "i suoi diritti sono stati cambiati",
       rekeyed: "un vault è stato cifrato di nuovo",
+      private_strip: "non è stato possibile togliere da un vault parti private di Zotero",
     },
     waiting: "In attesa dell’app",
     needsReconnect: "Da ricollegare",

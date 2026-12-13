@@ -174,7 +174,12 @@ public static class ConnectionApi
         await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         // Its slot of her Zotero key likewise (Zotero items design §5.1).
         await zoteroKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
-        if (await connections.FindAsync(request.ConnectionId!, ct) is { } granted) await strip.StripVaultsAsync(granted.Vaults, membersOnly: true, ct);
+        // The code isn't given out if the strip can't finish: the connection's tokens, the code's among them, are revoked.
+        if (await connections.FindAsync(request.ConnectionId!, ct) is { } granted)
+        {
+            await strip.StripAfterGrantAsync(
+                granted.Vaults, membersOnly: true, () => connections.RevokeTokensAsync(granted.Id, ConnectionReasons.PrivateStrip, CancellationToken.None), ct);
+        }
 
         // After the commit: should this fail, the code is never seen and expires harmlessly within 60 s.
         await clients.MarkAuthorisedAsync(request.ClientId, ct);

@@ -164,6 +164,7 @@ export default {
       client_revoked: "the app disconnected",
       rights_changed: "its rights were changed",
       rekeyed: "a vault was re-encrypted",
+      private_strip: "private Zotero parts of a vault couldn't be removed",
     },
     waiting: "Waiting for the app",
     needsReconnect: "Needs reconnect",

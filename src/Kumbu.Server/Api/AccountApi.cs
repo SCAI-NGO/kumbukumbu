@@ -612,7 +612,7 @@ public static class AccountApi
         if (info.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         // Its slot of her Zotero key, whatever its "May fetch" (Zotero items design §5.1).
         await zoteroKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
-        await strip.StripVaultsAsync(vaults.Keys, membersOnly: true, ct);
+        await strip.StripAfterGrantAsync(vaults.Keys, membersOnly: true, () => keys.RevokeAsync(caller.User!, info.Id, CancellationToken.None), ct);
         return TypedResults.Created($"/api/keys/{info.Id}", new CreatedApiKeyView(key, KeyView(info, names)));
     }
 
@@ -682,7 +682,7 @@ public static class AccountApi
         // Whoever holds the password reads the vaults: their Zotero items' private parts go first (Zotero items design §6).
         await strip.StripVaultsAsync(vaults.Keys, membersOnly: false, ct);
         var (_, password, info) = await shares.CreateAsync(caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, body.Label, vaults, ct, body.ExpiresInDays);
-        await strip.StripVaultsAsync(vaults.Keys, membersOnly: false, ct);
+        await strip.StripAfterGrantAsync(vaults.Keys, membersOnly: false, () => shares.RevokeAsync(caller.User!, info.Id, CancellationToken.None), ct);
         return TypedResults.Created($"/api/dav-shares/{info.Id}", new CreatedDavShareView(password, DavShareView(info, names)));
     }
 

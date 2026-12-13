@@ -249,6 +249,140 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         Assert.False(await PrivateStrip.SharedAsync(app.Database, vaultId, Ct));
     }
 
+    /// <summary>After the grant's commit of <paramref name="vaultId"/>, before its strip, the paper moves (by a store that
+    /// doesn't relink, so its PDF link is stale and the strip has something to write); then it moves away and back before
+    /// every write of that strip, which loses its race each time.</summary>
+    private async Task LoseStripAfterGrantAsync(RestClient owner, string vaultId)
+    {
+        var mover = await PersonAsync(owner, apiKey: null, relink: false);
+        await mover.Store.UnlockedVaultsAsync(Ct);
+        async Task MoveAsync(string from, string to)
+        {
+            var moved = await mover.Shell.RunAsync($"mv \"{from}\" \"{to}\"", Ct);
+            Assert.False(moved.IsError, moved.Output);
+        }
+
+        var granted = false;
+        PrivateStrip.Granted = async ids =>
+        {
+            if (!ids.Contains(vaultId)) return;
+            await MoveAsync(Paper, "/Papers/Moved.md");
+            granted = true;
+        };
+        PrivateStrip.Computing = note =>
+        {
+            if (!granted || !note.Path.Value.EndsWith("/Moved.md", StringComparison.Ordinal)) return;
+            MoveAsync("/Papers/Moved.md", "/Papers/Moved again.md").GetAwaiter().GetResult();
+            MoveAsync("/Papers/Moved again.md", "/Papers/Moved.md").GetAwaiter().GetResult();
+        };
+    }
+
+    private static void Unhook()
+    {
+        PrivateStrip.Granted = null;
+        PrivateStrip.Computing = null;
+    }
+
+    private async Task<(HttpStatusCode Status, string Body)> SendAsync(RestClient client, HttpMethod method, string path, object body)
+    {
+        try
+        {
+            using var response = await client.SendAsync(method, path, body);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(Ct));
+        }
+        finally
+        {
+            Unhook();
+        }
+    }
+
+    private async Task AssertNothingPrivateAsync(Person anna) => Assert.DoesNotContain(await EverywhereAsync(anna), f => Leaks(f.Text));
+
+    [Fact]
+    public async Task Invitation_whose_strip_cannot_finish_is_withdrawn()
+    {
+        var anna = await AnnaAsync();
+        var vaultId = await anna.Client.VaultIdAsync();
+        await LoseStripAfterGrantAsync(anna.Client, vaultId);
+
+        var (status, body) = await SendAsync(anna.Client, HttpMethod.Post, "/api/vaults/Papers/invitations", new { password = RestClient.Password, label = "Ben", role = "write" });
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains(PrivateStrip.FailedSentence("Papers"), body, StringComparison.Ordinal);
+        // The invitation was made, and withdrawn: the vault is hers alone again, as the answer says.
+        Assert.Equal(MembershipStatus.Revoked, (await MembershipDocs.Find(m => m.Vault == vaultId).SingleAsync(Ct)).Status);
+        Assert.False(await PrivateStrip.SharedAsync(app.Database, vaultId, Ct));
+        await AssertNothingPrivateAsync(anna);
+    }
+
+    [Fact]
+    public async Task Dav_share_whose_strip_cannot_finish_is_revoked()
+    {
+        var anna = await AnnaAsync();
+        var vaultId = await anna.Client.VaultIdAsync();
+        await LoseStripAfterGrantAsync(anna.Client, vaultId);
+
+        var (status, body) = await SendAsync(anna.Client, HttpMethod.Post, "/api/dav-shares", new { label = "Laptop", vaults = new Dictionary<string, string> { ["Papers"] = "write" } });
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains(PrivateStrip.FailedSentence("Papers"), body, StringComparison.Ordinal);
+        Assert.False(await PrivateStrip.SharedAsync(app.Database, vaultId, Ct));
+        using var shares = await anna.Client.GetAsync("/api/dav-shares");
+        Assert.All((await RestClient.JsonAsync(shares))["shares"]!.AsArray(), s => Assert.NotNull(s!["revokedAt"]));
+        await AssertNothingPrivateAsync(anna);
+    }
+
+    [Fact]
+    public async Task Member_key_whose_strip_cannot_finish_is_revoked()
+    {
+        var anna = await AnnaAsync();
+        var vaultId = await anna.Client.VaultIdAsync();
+        var ben = await RestClient.NewAsync(app.PublicApi, "Own");
+        await anna.Client.ShareWithAsync(ben, "Shared");
+        await LoseStripAfterGrantAsync(anna.Client, vaultId);
+
+        var (status, body) = await SendAsync(ben, HttpMethod.Post, "/api/keys", new { name = "Agent", vaults = new Dictionary<string, string> { ["Shared"] = "read" } });
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains(PrivateStrip.FailedSentence("Shared"), body, StringComparison.Ordinal);
+        // His key was made and revoked: no key of his reaches the vault.
+        var slots = app.Database.GetCollection<SlotDocument>("slots");
+        Assert.False(await slots.Find(s => s.Vault == vaultId && s.Kind == SlotDocument.ApiKey).AnyAsync(Ct));
+        using var keys = await ben.GetAsync("/api/keys");
+        Assert.All((await RestClient.JsonAsync(keys)).AsArray(), k => Assert.NotNull(k!["revokedAt"]));
+        await AssertNothingPrivateAsync(anna);
+    }
+
+    [Fact]
+    public async Task Member_connection_whose_strip_cannot_finish_loses_its_code()
+    {
+        const string callback = "https://claude.test/cb";
+        var anna = await AnnaAsync();
+        var vaultId = await anna.Client.VaultIdAsync();
+        var ben = await RestClient.NewAsync(app.PublicApi, "Own");
+        await anna.Client.ShareWithAsync(ben, "Shared");
+        string id;
+        using (var created = await ben.SendAsync(HttpMethod.Post, "/api/connections", new { name = "claude", vaults = new Dictionary<string, string> { ["Shared"] = "read" } }))
+        {
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            id = (await RestClient.JsonAsync(created))["id"]!.GetValue<string>();
+        }
+
+        var flow = await Kumbu.Server.Tests.OAuth.OAuthFlow.StartAsync(app.PublicApi, ben, id, await Kumbu.Server.Tests.OAuth.OAuthFlow.RegisterAsync(app.PublicApi, callback), callback);
+        await LoseStripAfterGrantAsync(anna.Client, vaultId);
+
+        var (status, body) = await SendAsync(ben, HttpMethod.Post, $"/api/oauth/requests/{flow.RequestId}/decision", new { allow = true });
+
+        Assert.Equal(HttpStatusCode.Conflict, status);
+        Assert.Contains(PrivateStrip.FailedSentence("Shared"), body, StringComparison.Ordinal);
+        // The code's slots are gone, and the app never saw the code.
+        var slots = app.Database.GetCollection<SlotDocument>("slots");
+        Assert.False(await slots.Find(s => s.Vault == vaultId && s.Kind == SlotDocument.Connection).AnyAsync(Ct));
+        var connection = await app.Database.GetCollection<ConnectionDocument>(Connections.CollectionName).Find(c => c.Id == id).SingleAsync(Ct);
+        Assert.Equal(ConnectionReasons.PrivateStrip, connection.TokensRevokedReason);
+        await AssertNothingPrivateAsync(anna);
+    }
+
     [Fact]
     public async Task Strip_that_lost_its_race_once_is_tried_again()
     {

@@ -91,7 +91,32 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
 
             return false;
         }, ct);
-        if (!done) throw new ApiException(StatusCodes.Status409Conflict, FailedSentence(vault.Name));
+        if (!done) throw new ApiException(StatusCodes.Status409Conflict, FailedSentence(vault.Name), code: FailedCode);
+    }
+
+    /// <summary>The code of the 409 a strip that couldn't finish answers.</summary>
+    public const string FailedCode = "private-strip-failed";
+
+    /// <summary>For tests: called with the vaults' ids after a grant's commit, before its strip; a test writes there, as a
+    /// racing update would.</summary>
+    internal static Func<IReadOnlyCollection<string>, Task>? Granted { get; set; }
+
+    /// <summary>The strip after a grant's commit (<see cref="StripVaultsAsync"/>), which takes what an add or update wrote
+    /// meanwhile. If it can't finish, <paramref name="undo"/> takes the grant back before the 409 is answered, so that its
+    /// "nothing was shared" holds.</summary>
+    public async Task StripAfterGrantAsync(IEnumerable<string> vaultIds, bool membersOnly, Func<Task> undo, CancellationToken ct)
+    {
+        try
+        {
+            var ids = vaultIds.ToList();
+            if (Granted is { } granted) await granted(ids);
+            await StripVaultsAsync(ids, membersOnly, ct);
+        }
+        catch (ApiException e) when (e.Code == FailedCode)
+        {
+            await undo();
+            throw;
+        }
     }
 
     public static string FailedSentence(string vault) =>

@@ -199,6 +199,7 @@ describe("Connections", () => {
     ["client_revoked", "the app disconnected"],
     ["rights_changed", "its rights were changed"],
     ["rekeyed", "a vault was re-encrypted"],
+    ["private_strip", "private Zotero parts of a vault couldn't be removed"],
   ])("explains the reason %s", async (reason, text) => {
     api([{ ...base, state: "revoked", reason, revokedAt: "2026-10-06T09:00:00Z" }]);
     renderApp("/settings/access/apps");

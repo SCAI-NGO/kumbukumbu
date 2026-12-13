@@ -167,6 +167,7 @@ export default {
       client_revoked: "programu ilijitenga",
       rights_changed: "haki zake zilibadilishwa",
       rekeyed: "ghala lilisimbwa fiche upya",
+      private_strip: "sehemu binafsi za Zotero hazikuweza kuondolewa kwenye ghala",
     },
     waiting: "Inasubiri programu",
     needsReconnect: "Inahitaji kuunganishwa upya",

@@ -108,7 +108,7 @@ public static class SharingApi
         // An open invitation counts: the private parts of its Zotero items go before anyone can read it (Zotero items design §6).
         await strip.StripVaultsAsync([vaultId], membersOnly: false, ct);
         var invite = await memberships.InviteAsync(caller.User!.Id, caller.UserKey!, vaultId, body.Label, role, TimeSpan.FromDays(days), body.Confirm, ct);
-        await strip.StripVaultsAsync([vaultId], membersOnly: false, ct);
+        await strip.StripAfterGrantAsync([vaultId], membersOnly: false, () => memberships.WithdrawAsync(vaultId, invite.MembershipId, CancellationToken.None), ct);
         return TypedResults.Created(
             (string?)null,
             new CreatedVaultInvitationView(invite.MembershipId, Memberships.ShareLink(options.Value.PublicUrl, invite.Secret), MemberRoles.ToText(role), body.Confirm, invite.ExpiresAt));

@@ -169,6 +169,7 @@ export default {
       client_revoked: "la app se desconectó",
       rights_changed: "se cambiaron sus permisos",
       rekeyed: "se volvió a cifrar una bóveda",
+      private_strip: "no se pudieron quitar partes privadas de Zotero de una bóveda",
     },
     waiting: "Esperando a la app",
     needsReconnect: "Necesita reconexión",
