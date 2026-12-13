@@ -171,8 +171,6 @@ public sealed class DavShares(IMongoDatabase db, VaultCatalog catalog, TimeProvi
                     // there, so neither can slip past the limit beside the other.
                     if (await ActiveCountAsync(s, user.Id, Now, token) >= MaxActive) throw new DavShareLimitException(MaxActive);
                     await catalog.RequireVaultsAsync(s, [.. vaultKeys.Keys], Noun, token);
-                    var kinds = await catalog.Vaults.Find(s, v => vaultKeys.Keys.Contains(v.Id) && v.Kind != null).Project(v => v.Kind).ToListAsync(token);
-                    if (kinds.FirstOrDefault(VaultKinds.IsMount) is { } mount) throw Sharing.SharingRefusedException.MountVault(mount);
                     await catalog.RequireSameVaultKeysAsync(s, user.Id, userKey, vaultKeys.ToDictionary(v => v.Key, v => v.Value.Key), token);
                     // A vault shared with the user: its membership must still be active, and records the share under an id
                     // that can never meet a key's or a connection's.

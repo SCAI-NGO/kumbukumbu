@@ -145,6 +145,46 @@ describe("Me › Agent changes (ADR 0171)", () => {
     await waitFor(() => expect(reads).toBe(2));
   });
 
+  it("shows a proposed article by its title, languages, folder and a preview of its text, with nothing to compare", async () => {
+    const source = { type: "wikipedia", title: "Friedrich Schiller", languages: ["de", "en"], folder: "/Team/People" };
+    api({
+      "GET /api/proposals/p1": () =>
+        json(200, proposal([note({ path: "/Team/People/Friedrich Schiller.md", new: true, before: null, version: null, links: [], after: "Schiller war ein Dichter.", source })])),
+    });
+    renderApp("/me/proposals/p1");
+    const article = await screen.findByRole("region", { name: "/Team/People/Friedrich Schiller.md" });
+    expect(within(article).getByText("new article")).toBeInTheDocument();
+    expect(within(article).getByText(/An article from Wikipedia: its text comes from there/)).toBeInTheDocument();
+    const facts = within(article).getByRole("list", { name: "About the article" });
+    expect(within(facts).getByText("Friedrich Schiller")).toBeInTheDocument();
+    expect(within(facts).getByText("German · English")).toBeInTheDocument();
+    expect(within(facts).getByText("/Team/People")).toBeInTheDocument();
+    expect(within(article).getByRole("region", { name: "Preview" })).toHaveTextContent("Schiller war ein Dichter.");
+    expect(within(article).queryByRole("list", { name: "Before" })).not.toBeInTheDocument();
+  });
+
+  it("names no links out for a proposed article: they are Wikipedia's, not the agent's", async () => {
+    const source = { type: "wikipedia", title: "Friedrich Schiller", languages: ["de"], folder: "/Team" };
+    api({
+      "GET /api/proposals/p1": () =>
+        json(200, proposal([note({ path: "/Team/Friedrich Schiller.md", new: true, before: null, version: null, links: ["https://de.wikipedia.org/wiki/Weimar"], source })])),
+    });
+    renderApp("/me/proposals/p1");
+    const article = await screen.findByRole("region", { name: "/Team/Friedrich Schiller.md" });
+    expect(within(article).getByText(/An article from Wikipedia/)).toBeInTheDocument();
+    expect(within(article).queryByRole("list", { name: "Links out of Kumbu² in the agent's text" })).not.toBeInTheDocument();
+    expect(within(article).queryByText("https://de.wikipedia.org/wiki/Weimar")).not.toBeInTheDocument();
+  });
+
+  it("can only reject an article update when the article changed since the agent fetched it", async () => {
+    const source = { type: "wikipedia", title: "Friedrich Schiller", languages: ["de"], folder: "/Team" };
+    api({ "GET /api/proposals/p1": () => json(200, proposal([note({ path: "/Team/Friedrich Schiller.md", stale: true, blocked: "updated", links: [], source })])) });
+    renderApp("/me/proposals/p1");
+    expect(await screen.findByText("This article was updated since the agent fetched it. This proposal can only be rejected.")).toBeInTheDocument();
+    expect(screen.queryByText(/This note changed since the agent read it\./)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve…" })).toBeDisabled();
+  });
+
   it("can only reject a proposal whose note was removed meanwhile", async () => {
     let rejected = false;
     api({

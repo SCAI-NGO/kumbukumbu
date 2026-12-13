@@ -869,8 +869,6 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
     {
         if (publishing && !Enabled) throw Refused(Refusals.PublishingOff, "publishing is switched off on this server");
         if (!IsOwner(access)) throw Refused(Refusals.NotOwner, $"only the owner of {access.Name} can publish its notes");
-        // Its sentence is made one by the REST API, which adds the full stop.
-        if (publishing && VaultKinds.IsMount(access.Vault.Kind)) throw Refused(Refusals.MountVault, Refusals.MountStays(access.Vault.Kind).TrimEnd('.'));
         if (!access.MayPublish)
         {
             throw Refused(

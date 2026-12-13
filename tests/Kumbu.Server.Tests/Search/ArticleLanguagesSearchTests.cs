@@ -40,7 +40,7 @@ public sealed class ArticleLanguagesSearchTests(KumbuAppFactory app)
     public async Task An_article_is_found_in_its_other_stored_language_and_the_hit_names_it()
     {
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
-        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia", kind = "wikipedia" });
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var services = app.PublicApi.Services;
         var catalog = services.GetRequiredService<VaultCatalog>();

@@ -183,6 +183,7 @@ export default function Pane({
           onSwap={split ? onSwap : null}
           needsConnection={needsConnection}
           renameNeedsConnection={offline}
+          movesNeedConnection={offline && article ? t("external.movesNeedConnection") : null}
           query={query || null}
           runAll={python.blocks > 0 ? { going: python.going, run: () => void runAll(path) } : null}
           runStale={python.stale > 0 ? { going: python.going, run: () => void runOutOfDate(path) } : null}

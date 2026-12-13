@@ -7,6 +7,7 @@ import { viewUrl, type LightboxState } from "../api/paths";
 import { fileIcon } from "../components/fileKindIcon";
 import type { DataItem } from "../components/list/items";
 import { filterChipClass } from "../components/list/ListView";
+import SourceMark from "../external/SourceMark";
 import type { FlagName } from "../flags/api";
 import FlagIcon from "../flags/FlagIcon";
 import FlagSwatches from "../flags/FlagSwatches";
@@ -32,9 +33,9 @@ export function timeGroup(writtenAt: string, now = new Date()): string {
 }
 
 /**
- * The changes as rows under their time headers: icon, title (its flag beside it), where it lies, who wrote it last and
- * when; with `vaultChip`, the vault as a chip on the right. Open shows a note as the note, a file in the lightbox,
- * which pages through the files listed; `go` takes the window's place.
+ * The changes as rows under their time headers: icon, title (an article's W and its flag beside it), where it lies, who
+ * wrote it last and when; with `vaultChip`, the vault as a chip on the right. Open shows a note as the note, a file in
+ * the lightbox, which pages through the files listed; `go` takes the window's place.
  */
 export function changeItems(
   rows: readonly RecentItem[],
@@ -51,8 +52,9 @@ export function changeItems(
       meta: `${item.folder} · ${writerText(item)} · ${ago(item.writtenAt)}`,
       group: timeGroup(item.writtenAt, now),
       badge:
-        item.flag || vaultChip ? (
+        item.external || item.flag || vaultChip ? (
           <span className="flex flex-none items-center gap-2">
+            {item.external && <SourceMark type={item.external} />}
             <FlagIcon flag={item.flag} size={14} />
             {vaultChip && <span className="rounded-full border border-line px-2 py-0.5 text-[0.75rem] text-text-body">{item.vault}</span>}
           </span>

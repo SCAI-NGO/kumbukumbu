@@ -58,6 +58,27 @@ public static class ArticleNote
 
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
 
+    /// <summary>
+    /// The attribution line in the article's language (external notes design §5.2), for the languages of the app, the
+    /// pilot's English for every other: {0} the article's link, {1} its history's address, {2} the revision, {3} the
+    /// licence's link. Kept in the note, so a reader of another language reads it in the article's.
+    /// </summary>
+    private static readonly Dictionary<string, string> Attributions = new(StringComparer.Ordinal)
+    {
+        ["en"] = "Text from the Wikipedia article {0} by the Wikipedia contributors ([history]({1})), revision {2}, under {3}.",
+        ["bg"] = "Текст от статията в Уикипедия {0} от сътрудниците на Уикипедия ([история]({1})), версия {2}, под лиценз {3}.",
+        ["de"] = "Text aus dem Wikipedia-Artikel {0} von den Wikipedia-Autoren ([Versionsgeschichte]({1})), Version {2}, unter {3}.",
+        ["es"] = "Texto del artículo de Wikipedia {0} de los colaboradores de Wikipedia ([historial]({1})), revisión {2}, bajo la licencia {3}.",
+        ["fr"] = "Texte de l’article Wikipédia {0} par les contributeurs de Wikipédia ([historique]({1})), version {2}, sous licence {3}.",
+        ["it"] = "Testo della voce di Wikipedia {0} a cura dei contributori di Wikipedia ([cronologia]({1})), versione {2}, con licenza {3}.",
+        ["ja"] = "ウィキペディアの記事 {0} の本文、ウィキペディアの執筆者による（[履歴]({1})）、版 {2}、ライセンスは {3}。",
+        ["ko"] = "위키백과 문서 {0}의 글, 위키백과 기여자 작성([역사]({1})), 판 {2}, {3} 라이선스.",
+        ["pt"] = "Texto do artigo da Wikipédia {0} pelos colaboradores da Wikipédia ([histórico]({1})), revisão {2}, sob a licença {3}.",
+        ["sw"] = "Maandishi kutoka makala ya Wikipedia {0} na wachangiaji wa Wikipedia ([historia]({1})), toleo {2}, chini ya leseni {3}.",
+        ["uk"] = "Текст зі статті Вікіпедії {0} від авторів Вікіпедії ([історія]({1})), версія {2}, за ліцензією {3}.",
+        ["zh"] = "文字取自維基百科條目 {0}，由維基百科貢獻者撰寫（[歷史]({1})），修訂版本 {2}，依 {3} 授權。",
+    };
+
     /// <summary>A language's canonical Markdown, as <see cref="NoteSource.Bodies"/> keeps it: the infobox's properties as
     /// frontmatter, then the body with Wikipedia's links. The properties are kept with the body, so that relinking and
     /// showing another language need no fetch.</summary>
@@ -98,9 +119,10 @@ public static class ArticleNote
         }
 
         var history = $"https://{language}.wikipedia.org/w/index.php?title={Uri.EscapeDataString(article.Title.Replace(' ', '_'))}&action=history";
-        var attribution = $"Text from the Wikipedia article [{ArticleConverter.Escape(article.Title)}]({url}) by the Wikipedia contributors "
-            + $"([history]({history})), revision {article.Revision.ToString(CultureInfo.InvariantCulture)}, "
-            + $"under [{ArticleConverter.Licence}](https://creativecommons.org/licenses/by-sa/4.0/).";
+        var attribution = string.Format(
+            CultureInfo.InvariantCulture, Attributions.GetValueOrDefault(language, Attributions["en"]),
+            $"[{ArticleConverter.Escape(article.Title)}]({url})", history, article.Revision.ToString(CultureInfo.InvariantCulture),
+            $"[{ArticleConverter.Licence}](https://creativecommons.org/licenses/by-sa/4.0/)");
         return Frontmatter.Set("", keys) + "\n" + relinkedBody.Trim('\n') + "\n\n" + attribution + "\n";
     }
 
@@ -118,17 +140,17 @@ public static class ArticleNote
     }
 
     /// <summary>
-    /// The text search finds an article by in <paramref name="language"/>, a stored language other than the shown one
+    /// The text search finds an article by in <paramref name="language"/>, a stored language other than the main one
     /// (mount vaults design §5.5): composed as that language is shown, frontmatter and all, so that it is chunked as the
-    /// shown text is; but with Wikipedia's links, so that the index and <c>semsearch</c> make the same chunks of it without
-    /// reading the vault's other articles. Null for the shown language or one not stored.
+    /// main text is; but with Wikipedia's links, so that the index and <c>semsearch</c> make the same chunks of it without
+    /// reading the vault's other articles. Null for the main language or one not stored.
     /// </summary>
     public static string? Searchable(NoteSource source, string language) =>
-        source.Type == Type && language != source.Shown && source.Bodies.ContainsKey(language) && source.Languages.ContainsKey(language) && WikipediaLanguages.IsKnown(language)
+        source.Type == Type && language != source.Main && source.Bodies.ContainsKey(language) && source.Languages.ContainsKey(language) && WikipediaLanguages.IsKnown(language)
             ? Compose(source, language, static (_, _) => null)
             : null;
 
-    /// <summary>Each stored language other than the shown one, with its <see cref="Searchable"/> text, in code order.</summary>
+    /// <summary>Each stored language other than the main one, with its <see cref="Searchable"/> text, in code order.</summary>
     public static IEnumerable<(string Language, string Text)> Alternates(NoteSource source) =>
         source.Bodies.Keys.Order(StringComparer.Ordinal).Select(l => (Language: l, Text: Searchable(source, l))).Where(a => a.Text is not null).Select(a => (a.Language, a.Text!));
 }

@@ -80,10 +80,13 @@ public sealed record RestoreChangeView(string Kind, string Path, string? From, i
 /// <summary>
 /// What restoring the checkpoint would do. <c>rewrittenLinks</c>: links in <c>rewrittenIn</c> (outside what it
 /// covers) that follow notes moved back; <c>broken</c>: links outside that would lead nowhere afterwards.
-/// <c>plan</c> applies exactly this, for an hour; null when there is nothing to restore.
+/// <c>plan</c> applies exactly this, for an hour; null when there is nothing to restore. <c>skipped</c>: the articles it
+/// leaves as they are, as only their source writes their text: changed by it since, or gone from the vault (external
+/// notes design §8).
 /// </summary>
 public sealed record RestorePreviewView(
-    string Scope, IReadOnlyList<RestoreChangeView> Changes, int RewrittenLinks, IReadOnlyList<string> RewrittenIn, IReadOnlyList<string> Broken, string? Plan);
+    string Scope, IReadOnlyList<RestoreChangeView> Changes, int RewrittenLinks, IReadOnlyList<string> RewrittenIn, IReadOnlyList<string> Broken, string? Plan,
+    IReadOnlyList<string> Skipped);
 
 public sealed record RestoreCheckpointRequest(string Plan);
 
@@ -250,11 +253,13 @@ public static class HistoryApi
             result.Output);
     }
 
-    /// <summary>Restores what went to the trash with a folder; what stays (a note made at its path since, say) is named.</summary>
+    /// <summary>Restores what went to the trash with a folder; what stays (a note made at its path since, say, or an
+    /// article the vault holds again, external notes design §6.1) is named.</summary>
     private static async Task RestoreMembersAsync(TrashedFolder folder, NoteWriter writer, CancellationToken ct)
     {
         var attachments = writer.ForAttachments()!;
         var stayed = new List<string>();
+        var held = new List<string>();
         foreach (var file in folder.Files.OrderBy(f => !FolderMarker.Is(f.Attachment.Path)).ThenBy(f => f.Attachment.Path.Segments.Count))
         {
             if ((await Gone(() => attachments.RestoreAsync(file.Attachment.Path.Value, file.Attachment.Version, ct))).IsError) stayed.Add(file.Attachment.Path.Value);
@@ -262,13 +267,14 @@ public static class HistoryApi
 
         foreach (var note in folder.Notes)
         {
-            if ((await Gone(() => writer.RestoreAsync(note.Note.Path, note.Note.Version, ct))).IsError) stayed.Add(note.Note.Path.Value);
+            var result = await Gone(() => writer.RestoreAsync(note.Note.Path, note.Note.Version, ct));
+            if (result.IsError) (result.Code == Refusals.SourceCopied ? held : stayed).Add(note.Note.Path.Value);
         }
 
-        if (stayed.Count > 0)
-        {
-            throw new ApiException(StatusCodes.Status409Conflict, $"The folder is back, but these stay in the trash, as something is at their place now: {string.Join(", ", stayed)}.");
-        }
+        List<string> why = [];
+        if (stayed.Count > 0) why.Add($"these stay in the trash, as something is at their place now: {string.Join(", ", stayed)}");
+        if (held.Count > 0) why.Add($"these articles stay in the trash, as the vault holds them already (a vault holds each article once): {string.Join(", ", held)}");
+        if (why.Count > 0) throw new ApiException(StatusCodes.Status409Conflict, $"The folder is back, but {string.Join("; ", why)}.");
     }
 
     private static async Task<Results<Ok<NoteView>, Ok<FileStateView>, Conflict<ConflictView>, Conflict<FileConflictView>>> RestoreAttachmentAsync(
@@ -671,7 +677,8 @@ public static class HistoryApi
             preview.RewrittenLinks,
             [.. preview.RewrittenIn.Select(p => p.Value)],
             preview.Broken,
-            preview.Plan));
+            preview.Plan,
+            [.. preview.Skipped.Select(s => s.Path.Value)]));
     }
 
     /// <summary>Applies a preview's plan: the notes it covers match the checkpoint, all at once, or nothing changes.</summary>

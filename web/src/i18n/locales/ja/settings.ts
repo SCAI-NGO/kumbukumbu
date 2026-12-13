@@ -24,7 +24,7 @@ export default {
   account: { signIn: "サインイン", keys: "キー", privacy: "プライバシー", data: "データ" },
   admin: { users: "ユーザー", invitations: "招待", accessRequests: "アクセスリクエスト", accessRequestsCount: "アクセスリクエスト（{{n}}）", server: "サーバー" },
   external: { semanticSearch: "セマンティック検索", webFetching: "Web からの取得", voice: "音声", none: "このサーバーには外部サービスがありません。" },
-  wikipedia: { title: "ウィキペディア", lead: "ウィキペディア保管庫で使う言語です。記事は、その記事にある最初の言語で表示されます。選択はどの端末でも有効です。", languages: "あなたの言語: {{names}}", none: "まだ言語を選んでいません。", change: "言語を変更" },
+  wikipedia: { title: "ウィキペディア", lead: "ウィキペディアの記事で使う言語です。記事は、その記事にある最初の言語で表示されます。選択はどの端末でも有効です。", languages: "あなたの言語: {{names}}", none: "まだ言語を選んでいません。", change: "言語を変更" },
   editor: {
     title: "他の場所での変更",
     refresh: "閲覧モードを自動で更新",

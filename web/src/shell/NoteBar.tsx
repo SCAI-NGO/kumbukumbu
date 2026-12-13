@@ -16,7 +16,8 @@ const buttonClass =
  * the left one's Swap panes too (`onSwap`), which leaves the focus with the note it is on (`data-keeps-pane-focus`);
  * the reading glasses mark the live preview of the note the other pane writes (`preview`). With `needsConnection`
  * Rename and Delete stay, dimmed, with the reason as their title; with `renameNeedsConnection` (offline, where the copy
- * can trash but not move) Rename alone. `query`: a query note's indicator (queries spec G1), first in the row.
+ * can trash but not move) Rename alone; with `movesNeedConnection` (offline, an article, external notes design §6) both,
+ * with that sentence as their title. `query`: a query note's indicator (queries spec G1), first in the row.
  * `runAll`: Run all Python blocks, while the note shows blocks that can run (Python read mode spec §4), first of the
  * note's actions; dimmed while it goes. `runStale`: Run out-of-date blocks, beside it while any kept output of the note
  * is out of date (kept output and runs spec §3). `variables`: the note's Python variables panel, beside it (Python session tools
@@ -39,6 +40,7 @@ export default function NoteBar({
   onSwap = null,
   needsConnection = false,
   renameNeedsConnection = false,
+  movesNeedConnection = null,
   query = null,
   runAll = null,
   runStale = null,
@@ -58,6 +60,7 @@ export default function NoteBar({
   onSwap?: (() => void) | null;
   needsConnection?: boolean;
   renameNeedsConnection?: boolean;
+  movesNeedConnection?: string | null;
   query?: ReactNode;
   runAll?: { going: boolean; run(): void } | null;
   runStale?: { going: boolean; run(): void } | null;
@@ -68,7 +71,9 @@ export default function NoteBar({
   bee?: ReactNode;
 }) {
   const { t } = useTranslation();
-  const renameDimmed = needsConnection || renameNeedsConnection;
+  const renameDimmed = needsConnection || renameNeedsConnection || movesNeedConnection !== null;
+  const deleteDimmed = needsConnection || movesNeedConnection !== null;
+  const reason = movesNeedConnection ?? NEEDS_CONNECTION;
   const handoffLabel = t(handoff?.state === "open" ? "shell.noteBar.handoffOpen" : handoff?.state === "done" ? "shell.noteBar.handoffDone" : "commands.note.handoff");
   return (
     <div role="group" aria-label={t("shell.noteBar.label")} className="flex min-h-11 flex-none items-center justify-end gap-1 border-b border-line bg-bg px-1.5">
@@ -145,12 +150,12 @@ export default function NoteBar({
         </button>
       )}
       {onRename && (
-        <button type="button" aria-label={t("shell.noteBar.rename")} title={renameDimmed ? NEEDS_CONNECTION : t("shell.noteBar.rename")} disabled={renameDimmed} onClick={onRename} className={buttonClass}>
+        <button type="button" aria-label={t("shell.noteBar.rename")} title={renameDimmed ? reason : t("shell.noteBar.rename")} disabled={renameDimmed} onClick={onRename} className={buttonClass}>
           <FolderInput size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
       {onDelete && (
-        <button type="button" aria-label={t("commands.file.trash")} title={needsConnection ? NEEDS_CONNECTION : t("commands.file.trash")} disabled={needsConnection} onClick={onDelete} className={buttonClass}>
+        <button type="button" aria-label={t("commands.file.trash")} title={deleteDimmed ? reason : t("commands.file.trash")} disabled={deleteDimmed} onClick={onDelete} className={buttonClass}>
           <Trash2 size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}

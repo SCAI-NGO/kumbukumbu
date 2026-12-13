@@ -55,7 +55,7 @@ public sealed class KumbuOptions
 
     public PrivacyOptions Privacy { get; set; } = new();
 
-    public MountsOptions Mounts { get; set; } = new();
+    public WikipediaOptions Wikipedia { get; set; } = new();
 
     public LegalOptions Legal { get; set; } = new();
 
@@ -392,11 +392,12 @@ public sealed class DeletionsOptions
     public string? Path { get; set; }
 }
 
-/// <summary>Which mount vaults people may make (the mount vaults design, §9); an admin can set it per person.</summary>
-public sealed class MountsOptions
+/// <summary>Wikipedia as a source of external notes (external notes design §5.4): one switch for the server, no
+/// per-person override, independent of curl's.</summary>
+public sealed class WikipediaOptions
 {
-    /// <summary><c>KUMBU_MOUNTS_WIKIPEDIA</c>: may people make a Wikipedia vault; default true.</summary>
-    public bool Wikipedia { get; set; } = true;
+    /// <summary><c>KUMBU_WIKIPEDIA</c>: articles may be added and updated; default true. Off, those already stored stay readable.</summary>
+    public bool Enabled { get; set; } = true;
 }
 
 /// <summary>What the deletion receipt's reply to a privacy request is signed with.</summary>

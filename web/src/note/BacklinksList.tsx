@@ -3,6 +3,7 @@ import { Link2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useBacklinks } from "../api/notes";
 import { crumbOf, titleOf } from "../api/paths";
+import SourceMark from "../external/SourceMark";
 import { useOpenNote } from "../shell/openInPane";
 import SimilarNotes from "./SimilarNotes";
 import UnlinkedMentions from "./UnlinkedMentions";
@@ -42,6 +43,7 @@ export default function BacklinksList({ path, panel = false }: { path: string; p
               >
                 <Link2 size={18} strokeWidth={1.8} aria-hidden className="flex-none text-accent-text" />
                 <span className="min-w-0 flex-1 truncate">{titleOf(b.path)}</span>
+                {b.external && <SourceMark type={b.external} />}
                 {b.ambiguous && <span className="flex-none font-mono text-[0.6875rem] text-dim">{t("note.backlinks.ambiguous")}</span>}
                 <span className="max-w-[40%] flex-none truncate font-mono text-[0.6875rem] text-dim">{crumbOf(b.path)}</span>
               </button>

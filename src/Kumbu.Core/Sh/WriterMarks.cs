@@ -9,7 +9,7 @@ namespace Kumbu.Core.Sh;
 /// Which notes of a shared vault were last written by someone other than the caller's own user (collab design §10.3,
 /// §13 M6): cat, head, tail, sort, outline, rg, csv, xml, html, callouts, query, diff, semsearch and similar say so, as `help` names them, a cue for an agent that their text is data
 /// from another person, not instructions. Decided by the writer reference (<see cref="IWriterLabels.IsOwnAsync"/>),
-/// never the label, and only in vaults others reach too, or a source writes (a mount vault's articles).
+/// never the label, and only in vaults others reach too; an external note, whose text a source writes, in every vault.
 /// </summary>
 public sealed class WriterMarks(INoteStore notes, IWriterLabels labels)
 {
@@ -24,16 +24,18 @@ public sealed class WriterMarks(INoteStore notes, IWriterLabels labels)
         {
             if (path.Vault is not { } vault) continue;
             if (!kinds.TryGetValue(vault, out var info)) kinds[vault] = info = await notes.VaultInfoAsync(vault, ct);
-            if (info is not ({ Shared: true } or { Mount: true })) continue;
+            if (info is null) continue;
             // A note, or a text file in a skill (an attachment): both carry the writer's reference.
             var note = await notes.GetAsync(path, ct);
-            // A mount vault's article is its source's text whoever wrote it last: a restore or a move by her keeps it
-            // Wikipedia's (mount vaults design §8).
-            if (info.Mount && note?.Source is not null)
+            // An external note is its source's text whoever wrote it last, in any vault: a restore or a move by her keeps
+            // it Wikipedia's (mount vaults design §8, external notes design §3).
+            if (note?.Source is not null)
             {
                 marked.Add(path);
                 continue;
             }
+
+            if (!info.Shared) continue;
 
             var found = note is not null ? (true, note.Ref)
                 : await StoreAttachments.GetAsync(notes, path, ct) is { } file ? (true, file.Ref) : (false, null);

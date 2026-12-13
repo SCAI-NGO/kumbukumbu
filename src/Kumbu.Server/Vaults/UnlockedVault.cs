@@ -594,7 +594,8 @@ public sealed class UnlockedVault
         Seal($"checkpoint:{Id}:{docId}", new CheckpointPayload(
             checkpoint.Name, checkpoint.Path.Value, checkpoint.Folder, checkpoint.CreatedBy, checkpoint.CreatedAt,
             [.. checkpoint.Notes.Select(n => new CheckpointNotePayload(
-                n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path]), Payload.NotForAi(marks.GetValueOrDefault(n.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(n.Path))))],
+                n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path]), Payload.NotForAi(marks.GetValueOrDefault(n.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(n.Path)),
+                checkpoint.Sources.GetValueOrDefault(n.Path)))],
             checkpoint.Attachments.Count == 0
                 ? null
                 : [.. checkpoint.Attachments.Select(a => new CheckpointAttachmentPayload(
@@ -616,6 +617,7 @@ public sealed class UnlockedVault
         {
             Attachments = [.. (p.Attachments ?? []).Select(a => new CheckpointAttachment(Payload.Path(a.Path), a.State.ToState()))],
             Ref = WriterRefPayload.Read(p.V, p.Ref),
+            Sources = p.Notes.Where(n => n.Source is not null).ToDictionary(n => Payload.Path(n.Path), n => n.Source!),
         };
         var marks = p.Notes.Select(n => (n.Path, Mark: Payload.Protection(null, null, n.NotForAi, n.NotForAiBy)))
             .Concat((p.Attachments ?? []).Select(a => (a.Path, Mark: Payload.Protection(null, null, a.NotForAi, a.NotForAiBy))))
@@ -937,8 +939,8 @@ internal sealed record HistoryPayload(
 /// <remarks>Changeset is missing in notes written before step 6b; such a state joins no changeset. Restored is
 /// missing unless set (<see cref="StoredNote.Restored"/>), so a note that wasn't restored is sealed as before; so is Copied
 /// (<see cref="StoredNote.Copied"/>), and so are the read-only marks, ro and roBy (ADR 0147), and the Not for AI marks,
-/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>), and src, what a mount vault's source keeps
-/// about its note (ADR 0176; <see cref="SourcePayload"/>).</remarks>
+/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>), and src, what a source keeps about its
+/// external note (ADR 0176; <see cref="SourcePayload"/>).</remarks>
 internal sealed record NotePayload(
     string Path, string Content, string LastWriter, DateTime LastWriteAt, List<HistoryPayload> History, string? SeedContent,
     ChangesetPayload? Changeset = null,
@@ -970,17 +972,17 @@ internal sealed record SourcePayload(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("item")] string? Item,
     [property: JsonPropertyName("languages")] Dictionary<string, SourceLanguagePayload> Languages,
-    [property: JsonPropertyName("shown")] string Shown,
+    [property: JsonPropertyName("main")] string Main,
     [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies,
     [property: JsonPropertyName("zotero"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ZoteroSource? Zotero = null)
 {
     public static SourcePayload? From(NoteSource? s) => s is null ? null : new(
-        s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Shown,
+        s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Main,
         s.Bodies.ToDictionary(b => b.Key, b => b.Value), s.Zotero);
 
     public NoteSource ToSource() => new(
         Type, Item, Languages.ToDictionary(l => l.Key, l => new SourceLanguage(l.Value.Title, l.Value.Revision, DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc))),
-        Shown, Bodies, Zotero);
+        Main, Bodies, Zotero);
 }
 
 internal sealed record SourceLanguagePayload(
@@ -1202,11 +1204,13 @@ internal sealed record AttachmentTrashPayload(
     [property: JsonPropertyName("ref"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WriterRefPayload? Ref = null);
 
 /// <remarks>nfai and nfaiBy: the Not for AI marks when the checkpoint was made (ADR 0153); missing in checkpoints made
-/// before they were sealed, and for none.</remarks>
+/// before they were sealed, and for none. src: an external note's source type (<see cref="Checkpoint.Sources"/>), missing
+/// likewise.</remarks>
 internal sealed record CheckpointNotePayload(
     string Path, string Version, string TextId,
     [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
-    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null);
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null,
+    [property: JsonPropertyName("src"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null);
 
 /// <remarks>The marks as in <see cref="CheckpointNotePayload"/>.</remarks>
 internal sealed record CheckpointAttachmentPayload(

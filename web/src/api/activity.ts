@@ -70,7 +70,7 @@ export function deviceOf(writer: string): string {
 
 /**
  * Who wrote, for a person: "You" (the server's kind `self`, never a name compared here), "You in Obsidian (Laptop)"
- * (the device the key was paired from), "Agent liz", "Wikipedia" (a mount vault's source), or the writer as the server
+ * (the device the key was paired from), "Agent liz", "Wikipedia" (an article's source), or the writer as the server
  * renders it (the server, another user, or a key that no longer exists).
  */
 export function writerText({ writer, writerKind }: Pick<ActivityRow, "writer" | "writerKind">): string {
@@ -85,7 +85,7 @@ export function writerText({ writer, writerKind }: Pick<ActivityRow, "writer" | 
       if (writer === "another user") return i18n.t("api.writer.agentOfAnother");
       if (writer === "a former member") return i18n.t("api.writer.agentOfFormer");
       return i18n.t("api.writer.agent", { writer });
-    // A mount vault's source by its own name ("Wikipedia"), which needs no translation.
+    // An article's source by its own name ("Wikipedia"), which needs no translation.
     case "source":
     default:
       return writer;

@@ -96,7 +96,7 @@ public sealed record HistoryEntry(
 /// <param name="Copied">A publication copied the current state (publish or update copy): the next write of content keeps it
 /// in the history even within its changeset, so the copy's version can still be read; that write clears it, a move keeps it
 /// (ADR 0025). A note stored before the mark existed reads as not copied.</param>
-/// <param name="Source">What its source keeps about a note it wrote, in a mount vault (ADR 0176); null for every other note.
+/// <param name="Source">What its source keeps about an external note it wrote, in any vault (ADR 0176, 0188); null for every other note.
 /// Only the source writes a note that has one; the store keeps it against every other writer.</param>
 public sealed record StoredNote(
     VaultPath Path,

@@ -12,6 +12,7 @@ import { lineDiff } from "../note/lineDiff";
 import NeedsConnection from "../offline/NeedsConnection";
 import { DiffColumn } from "../shell/CompareVersions";
 import { vaultPageUrl } from "../vaults/open";
+import { languageNamer } from "../wikipedia/LanguagePicker";
 import { useApprove, useProposal, useProposals, useReject, type Proposal, type ProposalNote, type ProposalSummary } from "./api";
 
 const DAY = 86_400_000;
@@ -102,7 +103,7 @@ function Proposed({ proposal }: { proposal: Proposal }) {
         />
       </p>
       {proposal.notes.map((note) => (
-        <NoteChange key={note.path} note={note} />
+        <NoteChange key={note.path} note={note} agent={proposal.agent} />
       ))}
       {error && <FormError>{errorText(error)}</FormError>}
       {confirming ? (
@@ -144,27 +145,28 @@ function Proposed({ proposal }: { proposal: Proposal }) {
   );
 }
 
-function NoteChange({ note }: { note: ProposalNote }) {
+function NoteChange({ note, agent }: { note: ProposalNote; agent: string }) {
   const { t } = useTranslation();
-  const diff = useMemo(() => lineDiff(note.before ?? "", note.after), [note.before, note.after]);
-  const before = t("proposals.review.before");
-  const after = t("proposals.review.after");
-  const nothingBefore = note.before === null ? (note.new ? t("proposals.review.nothingBefore") : t("proposals.review.removedNow")) : null;
+  const article = note.source ?? null;
   return (
     <section aria-label={note.path} className="flex flex-col gap-2 rounded-[12px] border border-line p-4">
       <h3 className="flex flex-wrap items-baseline gap-2 font-mono text-[0.875rem] break-all text-text">
         {note.path}
-        {note.new && <span className="rounded-full border border-line px-2 font-sans text-xs text-muted">{t("proposals.review.newNote")}</span>}
+        {note.new && (
+          <span className="rounded-full border border-line px-2 font-sans text-xs text-muted">
+            {article ? t("proposals.review.newArticle") : t("proposals.review.newNote")}
+          </span>
+        )}
       </h3>
       {note.blocked === "removed" && <FormError>{t("proposals.review.removed")}</FormError>}
       {note.blocked === "created" && <FormError>{t("proposals.review.created")}</FormError>}
-      {note.stale && <p className="rounded-[10px] border border-warning px-3 py-2 text-sm text-text">{t("proposals.review.stale")}</p>}
+      {note.blocked === "updated" && <FormError>{t("proposals.review.updated")}</FormError>}
+      {note.blocked === "already" && <FormError>{t("proposals.review.already")}</FormError>}
+      {note.stale && !article && <p className="rounded-[10px] border border-warning px-3 py-2 text-sm text-text">{t("proposals.review.stale")}</p>}
       {note.message && <p className="text-sm text-text-body">{t("proposals.review.message", { message: note.message })}</p>}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <DiffColumn label={before} message={nothingBefore} lines={diff.filter((l) => l.kind !== "added")} />
-        <DiffColumn label={after} message={null} lines={diff.filter((l) => l.kind !== "removed")} />
-      </div>
-      {note.links.length > 0 && (
+      {article ? <ProposedArticle article={article} text={note.after} agent={agent} /> : <BeforeAfter note={note} />}
+      {/* An article's links are its source's, not the agent's. */}
+      {!article && note.links.length > 0 && (
         <div className="flex flex-col gap-1 rounded-[10px] border border-warning p-3">
           <h4 className="text-sm font-semibold text-text">{t("proposals.review.links")}</h4>
           <p className="text-[0.8125rem] text-text-body">{t("proposals.review.linksHint")}</p>
@@ -177,5 +179,57 @@ function NoteChange({ note }: { note: ProposalNote }) {
         </div>
       )}
     </section>
+  );
+}
+
+function BeforeAfter({ note }: { note: ProposalNote }) {
+  const { t } = useTranslation();
+  const diff = useMemo(() => lineDiff(note.before ?? "", note.after), [note.before, note.after]);
+  const nothingBefore = note.before === null ? (note.new ? t("proposals.review.nothingBefore") : t("proposals.review.removedNow")) : null;
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <DiffColumn label={t("proposals.review.before")} message={nothingBefore} lines={diff.filter((l) => l.kind !== "added")} />
+      <DiffColumn label={t("proposals.review.after")} message={null} lines={diff.filter((l) => l.kind !== "removed")} />
+    </div>
+  );
+}
+
+/** As much of an article's text as a look needs: it comes from its source, whole, once applied. */
+const PREVIEW = 4000;
+
+/**
+ * An external note the agent added or updated (external notes design §7): its text comes from the source, so there is
+ * nothing to compare. What it is (its title, languages and folder) and the start of its text, as plain text.
+ */
+function ProposedArticle({ article, text, agent }: { article: NonNullable<ProposalNote["source"]>; text: string; agent: string }) {
+  const { t } = useTranslation();
+  const name = useMemo(languageNamer, []);
+  const source = article.type === "wikipedia" ? "Wikipedia" : article.type;
+  const about = t("proposals.review.about");
+  const preview = t("proposals.review.preview");
+  return (
+    <>
+      <p className="text-sm text-text-body">{t("proposals.review.articleFrom", { source, agent })}</p>
+      <ul aria-label={about} className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        {(
+          [
+            [t("proposals.review.articleTitle"), article.title],
+            [t("proposals.review.articleLanguages"), article.languages.map(name).join(" · ")],
+            [t("proposals.review.articleFolder"), article.folder],
+          ] as const
+        ).map(([label, value]) => (
+          <li key={label} className="contents">
+            <span className="text-muted">{label}</span>
+            <span className="break-all text-text">{value}</span>
+          </li>
+        ))}
+      </ul>
+      <section aria-label={preview} className="flex flex-col gap-1">
+        <h4 className="text-sm font-semibold text-text">{preview}</h4>
+        <div className="max-h-80 overflow-auto rounded-[10px] border border-line bg-surface-2 p-3 font-mono text-[0.8125rem] whitespace-pre-wrap break-words text-text">
+          {text.length > PREVIEW ? `${text.slice(0, PREVIEW)}…` : text}
+        </div>
+      </section>
+    </>
   );
 }

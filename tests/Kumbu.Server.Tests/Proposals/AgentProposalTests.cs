@@ -147,6 +147,54 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
         Assert.Equal("one\n", (await alice.ReadAsync("notes.md"))["content"]!.GetValue<string>());
     }
 
+    /// <summary>A proposal holds at most <see cref="Kumbu.Server.Proposals.Proposals.MaxBytes"/>: the write that would take
+    /// it past is refused, and what waits stays as it was. The proposal is filled directly, as eleven writes of a full note
+    /// would fill it.</summary>
+    [Fact]
+    public async Task An_agents_write_past_what_a_proposal_holds_is_refused()
+    {
+        var (alice, _, _, key) = await SharedAsync();
+        var first = await alice.ToolAsync("write", Args(("path", "/Team/a.md"), ("content", "a\n")), key);
+        Assert.False(first.IsError, Text(first));
+        var proposals = Api.Services.GetRequiredService<Kumbu.Server.Proposals.Proposals>();
+        var doc = Assert.Single(await proposals.OpenOfUserAsync(alice.User.Id, Ct));
+        var caller = Kumbu.Server.Auth.RequestCaller.ForSession(alice.User, alice.UserKey, DateTime.UtcNow, true, Api.Services.GetRequiredService<VaultCatalog>());
+        var vault = (await caller.OpenVaultsAsync(Ct)).Single(a => a.Id == doc.Vault).Vault;
+        var content = Kumbu.Server.Proposals.Proposals.Open(vault, doc);
+        var full = new string('x', NoteWriter.MaxBytes - 1) + "\n";
+        var filled = content with { Notes = [.. content.Notes, .. Enumerable.Range(0, 11).Select(i => new SealedProposalNote($"/Team/big{i}.md", null, null, full, null))] };
+        await proposals.SaveAsync(doc, alice.User.Id, doc.Credential, vault, filled, Ct);
+
+        var refused = await alice.ToolAsync("write", Args(("path", "/Team/b.md"), ("content", full)), key);
+
+        Assert.True(refused.IsError, Text(refused));
+        Assert.EndsWith("This is more than your proposal can hold beside what waits there: ask your user to look at it first (sh untrusted ls)", Text(refused), StringComparison.Ordinal);
+        var listed = Assert.Single((await ProposalsAsync(alice))["proposals"]!.AsArray())!;
+        Assert.Equal(12, listed["paths"]!.AsArray().Count);
+    }
+
+    /// <summary>A proposal's size is its text's in UTF-8, not as an HTML-safe encoder would escape it: Cyrillic within the
+    /// store's limits waits as Latin text of its size would.</summary>
+    [Fact]
+    public async Task A_large_cyrillic_body_is_measured_at_its_size()
+    {
+        var (alice, _, _, key) = await SharedAsync();
+        var text = new string('ж', 499_999) + "\n";
+
+        for (var i = 0; i < 5; i++)
+        {
+            var written = await alice.ToolAsync("write", Args(("path", $"/Team/Текст{i}.md"), ("content", text)), key);
+            Assert.False(written.IsError, Text(written));
+        }
+
+        var listed = Assert.Single((await ProposalsAsync(alice))["proposals"]!.AsArray())!;
+        var proposal = await ProposalAsync(alice, listed["id"]!.GetValue<string>());
+        Assert.Equal(5, proposal["notes"]!.AsArray().Count);
+        Assert.Equal(text, proposal["notes"]!.AsArray()[0]!["after"]!.GetValue<string>());
+        using (var approved = await ApproveAsync(alice, proposal)) Assert.Equal(HttpStatusCode.NoContent, approved.StatusCode);
+        Assert.Equal(text, (await alice.ReadAsync("Текст4.md"))["content"]!.GetValue<string>());
+    }
+
     [Theory]
     [InlineData("rm /Team/keep.md")]
     [InlineData("mv /Team/keep.md /Team/moved.md")]
@@ -413,6 +461,20 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
     [InlineData("<a href=\"https:\\\\evil.example/x\">x</a>", "https://evil.example/x")]
     public void A_link_out_is_listed_however_it_is_spelt(string after, string link) =>
         Assert.Contains(link, ProposalApi.LinksOut(after, ""));
+
+    /// <summary>A proposal's page lists its links out: a note of one long word takes linear time, not quadratic.</summary>
+    [Fact]
+    public void Links_out_of_a_long_word_are_found_in_linear_time()
+    {
+        var word = new string('a', 1 << 20);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Empty(ProposalApi.LinksOut(word, ""));
+        Assert.Equal(["https://example.org/x"], ProposalApi.LinksOut(word + " https://example.org/x", word));
+
+        // Generous for a loaded runner: the quadratic engine took over a minute.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
+    }
 
     [Fact]
     public async Task A_read_only_note_is_refused_and_not_proposed()

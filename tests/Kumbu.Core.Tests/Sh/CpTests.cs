@@ -179,4 +179,100 @@ public class CpTests
 
         Assert.Equal((P("/W/Copy of Ideas.md"), P("/W/Copy of Ideas 2.md"), P("/W/Copy of Trip")), (target, next, folder));
     }
+
+    private static NoteSource Source(string item, string title) => new(
+        NoteSources.Wikipedia, item, new Dictionary<string, SourceLanguage> { ["en"] = new(title, 1, InMemoryNoteStore.Seeded) },
+        "en", new Dictionary<string, string> { ["en"] = $"{title} was a writer.\n" });
+
+    /// <summary>An article, a note of the source's, at <paramref name="path"/>.</summary>
+    private StoredNote Article(string path, string item, string title)
+    {
+        var article = new StoredNote(P(path), $"{title} was a writer, see [[Other]].\n", 1, "Wikipedia", InMemoryNoteStore.Seeded, [], Ref: WriterRef.ForSource(NoteSources.Wikipedia), Source: Source(item, title));
+        _store.Put(article);
+        return article;
+    }
+
+    [Fact]
+    public async Task An_article_isnt_copied_within_its_vault()
+    {
+        Article("/W/Schiller.md", "Q22670", "Friedrich Schiller");
+
+        var result = await Run("cp /W/Schiller.md /W/Other/");
+
+        Assert.Equal((ShellErrorKind.Refused, Refusals.SourceCopied), (result.Kind, result.Code));
+        Assert.Equal("cp: /W/Schiller.md: The Wikipedia article is already in /W, at /W/Schiller.md; a vault holds each article once.", result.Output);
+        Assert.Null(await Content("/W/Other/Schiller.md"));
+    }
+
+    [Fact]
+    public async Task An_article_copied_to_another_vault_keeps_its_source_and_its_text()
+    {
+        var article = Article("/W/Schiller.md", "Q22670", "Friedrich Schiller");
+
+        var result = await Run("cp /W/Schiller.md /P/");
+
+        Assert.False(result.IsError, result.Output);
+        var copy = (await _store.GetAsync(P("/P/Schiller.md"), Ct))!;
+        Assert.Same(article.Source, copy.Source);
+        Assert.Equal(article.Content, copy.Content);
+        Assert.Equal(P("/W/Schiller.md"), _store.LastBatch!.SourceCopies[P("/P/Schiller.md")]);
+    }
+
+    [Fact]
+    public async Task An_article_the_other_vault_holds_isnt_copied_there()
+    {
+        Article("/W/Schiller.md", "Q22670", "Friedrich Schiller");
+        Article("/P/Dichter.md", "Q22670", "Friedrich Schiller");
+
+        var result = await Run("cp /W/Schiller.md /P/");
+
+        Assert.Equal((ShellErrorKind.Refused, Refusals.SourceCopied), (result.Kind, result.Code));
+        Assert.Equal("cp: /W/Schiller.md: The Wikipedia article is already in /P, at /P/Dichter.md; a vault holds each article once.", result.Output);
+        Assert.Null(await Content("/P/Schiller.md"));
+    }
+
+    [Fact]
+    public async Task A_folder_copy_skips_the_articles_the_target_holds_and_names_them()
+    {
+        Article("/W/Thinkers/Friedrich Schiller.md", "Q22670", "Friedrich Schiller");
+        Article("/W/Thinkers/Ayn Rand.md", "Q132524", "Ayn Rand");
+        Article("/P/Friedrich Schiller.md", "Q22670", "Friedrich Schiller");
+
+        var result = await Run("cp /W/Thinkers/ /P/");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Contains("/W/Thinkers/Friedrich Schiller.md (already in /P/Friedrich Schiller.md)", result.Output);
+        Assert.NotNull((await _store.GetAsync(P("/P/Thinkers/Ayn Rand.md"), Ct))!.Source);
+        Assert.Null(await Content("/P/Thinkers/Friedrich Schiller.md"));
+    }
+
+    [Fact]
+    public async Task A_folder_copy_within_the_vault_skips_its_articles()
+    {
+        Article("/W/Thinkers/Friedrich Schiller.md", "Q22670", "Friedrich Schiller");
+        _store.Put(new StoredNote(P("/W/Thinkers/mine.md"), "Mine\n", 1, Writers.Seed, InMemoryNoteStore.Seeded, [], Ref: WriterRef.Server));
+
+        var result = await Run("cp /W/Thinkers/ /W/More/");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Contains("/W/Thinkers/Friedrich Schiller.md (already in /W/Thinkers/Friedrich Schiller.md)", result.Output);
+        Assert.Equal("Mine\n", await Content("/W/More/Thinkers/mine.md"));
+        Assert.Null(await Content("/W/More/Thinkers/Friedrich Schiller.md"));
+    }
+
+    [Fact]
+    public async Task A_folder_move_leaves_a_skipped_article_where_it_is()
+    {
+        Article("/W/Thinkers/Friedrich Schiller.md", "Q22670", "Friedrich Schiller");
+        Article("/W/Thinkers/Ayn Rand.md", "Q132524", "Ayn Rand");
+        Article("/P/Friedrich Schiller.md", "Q22670", "Friedrich Schiller");
+
+        var result = await Run("mv /W/Thinkers/ /P/");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Contains("/W/Thinkers/Friedrich Schiller.md (already in /P/Friedrich Schiller.md)", result.Output);
+        Assert.NotNull(await Content("/W/Thinkers/Friedrich Schiller.md"));
+        Assert.Null(await Content("/W/Thinkers/Ayn Rand.md"));
+        Assert.NotNull((await _store.GetAsync(P("/P/Thinkers/Ayn Rand.md"), Ct))!.Source);
+    }
 }

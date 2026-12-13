@@ -115,8 +115,8 @@ services:
       Kumbu__Publish__Enabled: ${KUMBU_PUBLISH_ENABLED:-true}
       # Python blocks in notes, run in the browser. Off, the web app doesn't run them and the Pyodide files answer 404.
       Kumbu__Python__Enabled: ${KUMBU_PYTHON:-true}
-      # Mount vaults: may people make a Wikipedia vault. Off, nobody can unless an admin allows it for them in particular.
-      Kumbu__Mounts__Wikipedia: ${KUMBU_MOUNTS_WIKIPEDIA:-true}
+      # Wikipedia articles as external notes. Off, articles can't be added or updated; those stored stay readable.
+      Kumbu__Wikipedia__Enabled: ${KUMBU_WIKIPEDIA:-true}
       # Zotero items as notes, each person with her own key, to api.zotero.org only. Off, nobody connects Zotero or adds and
       # updates its items; its notes stay readable.
       Kumbu__Zotero__Enabled: ${KUMBU_ZOTERO:-true}

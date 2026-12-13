@@ -98,21 +98,17 @@ describe("VaultSwitcher", () => {
     expect(screen.queryByRole("dialog", { name: "Vaults" })).not.toBeInTheDocument();
   });
 
-  it("groups a Wikipedia vault under Sources, between hers and those shared with her, and marks each kind on the right", async () => {
+  it("lists hers before those shared with her, and marks each kind on the right", async () => {
     useEditor.setState({ activeVault: "Work" });
-    renderSwitcher([{ ...own("Work"), shared: true }, own("Diary"), { ...own("Wikipedia"), kind: "wikipedia" }, shared("garten", '"Alice"', "alice")]);
+    renderSwitcher([{ ...own("Work"), shared: true }, own("Diary"), shared("garten", '"Alice"', "alice")]);
     await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
     const dialog = popout();
     expect(labels(within(dialog).getByRole("list", { name: "Your vaults" }))).toEqual(["Work", "Diary"]);
-    expect(labels(within(dialog).getByRole("list", { name: "Sources" }))).toEqual(["WikipediaW"]);
-    expect(labels(dialog).slice(0, 4)).toEqual(["Work", "Diary", "WikipediaW", "garten"]);
+    expect(labels(dialog).slice(0, 3)).toEqual(["Work", "Diary", "garten"]);
     // Her own carry no mark; the others say their kind in shape, colour and words (vault kinds design, ADR 0174).
     expect(within(dialog).getByRole("button", { name: "Diary" })).not.toHaveAccessibleDescription();
     expect(within(dialog).getByRole("button", { name: "Work" })).toHaveAccessibleDescription("Shared by you");
     expect(within(dialog).getByRole("button", { name: "garten" })).toHaveAccessibleDescription("Shared with you");
-    const wikipedia = within(dialog).getByRole("button", { name: "Wikipedia" });
-    expect(wikipedia).toHaveAccessibleDescription("From Wikipedia");
-    expect(wikipedia.querySelector("[data-vault-kind]")).toHaveClass("text-kind-source");
   });
 
   it("the switcher's title shows the current vault's kind and a line in its colour; her own vault has neither", async () => {

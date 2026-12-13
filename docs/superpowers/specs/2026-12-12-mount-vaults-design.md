@@ -5,6 +5,9 @@
 - **ADRs:** [0175](../../adr/0175-a-mount-vault-is-a-copy-that-never-leaves-its-owners-kumbu.md),
   [0176](../../adr/0176-a-sources-note-is-written-by-its-source-and-placed-by-its-person.md),
   [0177](../../adr/0177-a-wikipedia-article-is-its-wikidata-item.md)
+- **Revised 2026-12-13** by [external notes](2026-12-13-external-notes-design.md): Wikipedia (and Zotero) articles are
+  external notes in any vault, not a vault kind (ADR 0188). What follows stands for WebDAV, and for the parts that spec
+  names (the store rule, the provider, conversion, updating).
 
 ## 1. What and why
 

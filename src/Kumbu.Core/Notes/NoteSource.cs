@@ -12,12 +12,13 @@ public sealed record SourceLanguage(string Title, long Revision, DateTime At);
 /// </summary>
 /// <param name="Type">The source's kind, as its writer reference's id (<see cref="NoteSources"/>): <c>wikipedia</c> or <c>zotero</c>.</param>
 /// <param name="Item">The Wikidata item, null for an article Wikipedia hasn't linked to one yet.</param>
-/// <param name="Shown">The language the note's content is in.</param>
+/// <param name="Main">The main language: the one the note's content is in, set on adding and moved by a maintainer
+/// (external notes design §4).</param>
 /// <param name="Bodies">Each stored language's Markdown with Wikipedia's links, the canonical text: the content is
-/// <c>Bodies[Shown]</c> relinked, so relinking is always computed afresh from it.</param>
+/// <c>Bodies[Main]</c> relinked, so relinking is always computed afresh from it.</param>
 /// <param name="Zotero">What a Zotero item's note is composed from; null for any other source.</param>
 public sealed record NoteSource(
-    string Type, string? Item, IReadOnlyDictionary<string, SourceLanguage> Languages, string Shown, IReadOnlyDictionary<string, string> Bodies,
+    string Type, string? Item, IReadOnlyDictionary<string, SourceLanguage> Languages, string Main, IReadOnlyDictionary<string, string> Bodies,
     ZoteroSource? Zotero = null);
 
 /// <summary>The sources a note can come from (external notes design §3), by their type, <see cref="NoteSource.Type"/>.</summary>

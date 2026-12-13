@@ -24,7 +24,7 @@ export default {
   account: { signIn: "Inicio de sesión", keys: "Claves", privacy: "Privacidad", data: "Datos" },
   admin: { users: "Usuarios", invitations: "Invitaciones", accessRequests: "Solicitudes de acceso", accessRequestsCount: "Solicitudes de acceso ({{n}})", server: "Servidor" },
   external: { semanticSearch: "Búsqueda semántica", webFetching: "Peticiones web", voice: "Voz", none: "Este servidor no ofrece servicios externos." },
-  wikipedia: { title: "Wikipedia", lead: "Tus idiomas para las bóvedas de Wikipedia: los artículos se muestran en el primero que tengan. Tu elección vale en todos los dispositivos.", languages: "Tus idiomas: {{names}}", none: "Aún no has elegido idiomas.", change: "Cambiar idiomas" },
+  wikipedia: { title: "Wikipedia", lead: "Tus idiomas para los artículos de Wikipedia: se muestran en el primero que tengan. Tu elección vale en todos los dispositivos.", languages: "Tus idiomas: {{names}}", none: "Aún no has elegido idiomas.", change: "Cambiar idiomas" },
   editor: {
     title: "Cambios hechos en otro lugar",
     refresh: "Actualizar el modo lectura automáticamente",

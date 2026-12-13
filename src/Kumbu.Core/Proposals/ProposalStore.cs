@@ -90,6 +90,8 @@ public sealed class ProposalStore(INoteStore inner, IEnumerable<ProposedNote> pr
     // Everything else reads through to the vault.
     public Task<StoredNote?> GetForUpkeepAsync(VaultPath path, CancellationToken ct) => inner.GetForUpkeepAsync(path, ct);
 
+    public Task<VaultPath?> SourceItemAsync(string vault, string type, string item, CancellationToken ct) => inner.SourceItemAsync(vault, type, item, ct);
+
     public Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct) =>
         inner.LatestChangesetAsync(vault, changesetKey, ct);
 
