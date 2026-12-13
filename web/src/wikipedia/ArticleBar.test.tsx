@@ -6,7 +6,7 @@ import { applyLanguage, i18n } from "../i18n/i18n";
 import { useOfflineMode } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
-import { fakeApi, json, renderApp, user } from "../test/app";
+import { fakeApi, json, noContent, renderApp, user } from "../test/app";
 import { aboutPath } from "./api";
 
 afterEach(async () => {
@@ -50,13 +50,31 @@ function server({
   gained = state.gained,
   text,
   marks = {},
-}: { taken?: string[]; newer?: string[]; gained?: string[]; text?: (lang: string) => Response | Promise<Response>; marks?: Record<string, boolean> } = {}) {
+  view = state.view,
+  mayMain = state.mayMain,
+  level = "owner",
+  offered = true,
+}: {
+  taken?: string[];
+  newer?: string[];
+  gained?: string[];
+  text?: (lang: string) => Response | Promise<Response>;
+  marks?: Record<string, boolean>;
+  /** The reader's first stored language. */
+  view?: string;
+  mayMain?: boolean;
+  level?: string;
+  /** Whether the server offers Wikipedia (`KUMBU_WIKIPEDIA`). */
+  offered?: boolean;
+} = {}) {
   const puts: { path: string; content: string }[] = [];
   const updates: unknown[] = [];
+  const mains: unknown[] = [];
   const asked = { state: 0, note: 0, text: [] as string[] };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
-    "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: true, level: "owner" }]),
+    "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: level !== "read", level }]),
+    "GET /api/account/wikipedia": () => json(200, { languages: ["de", "en"], all: ["de", "en", "fr"], offered }),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/vaults/Wiki/tree": () =>
       json(200, { damaged: 0, root: { name: "Wiki", path: "/Wiki", notes: [], folders: [{ name: "People", path: "/Wiki/People", folders: [], notes: [entry(ARTICLE, true), entry(MINE, false)] }] } }),
@@ -81,7 +99,7 @@ function server({
     "GET /api/wikipedia/state": (r) => {
       asked.state++;
       expect(new URL(r.url).searchParams.get("path")).toBe(ARTICLE);
-      return json(200, { ...state, newer, gained });
+      return json(200, { ...state, newer, gained, view, mayMain });
     },
     "GET /api/wikipedia/text": (r) => {
       const lang = new URL(r.url).searchParams.get("lang")!;
@@ -92,8 +110,12 @@ function server({
       updates.push(await r.json());
       return json(200, [{ input: ARTICLE, path: ARTICLE, refusal: null }]);
     },
+    "POST /api/wikipedia/main": async (r) => {
+      mains.push(await r.json());
+      return noContent();
+    },
   });
-  return { puts, updates, asked };
+  return { puts, updates, mains, asked };
 }
 
 const bar = () => screen.findByRole("region", { name: "Wikipedia article" });
@@ -106,7 +128,7 @@ describe("reading a Wikipedia article", () => {
 
     expect(region).toHaveTextContent("Wikipedia");
     expect(within(region).getByRole("combobox", { name: "Language shown" })).toHaveValue("de");
-    expect(within(region).getByRole("option", { name: "German" })).toBeInTheDocument();
+    expect(within(region).getByRole("option", { name: "German · main" })).toBeInTheDocument();
     expect(region).toHaveTextContent("as of 3 Dec 2026");
     expect(region).toHaveTextContent("CC BY-SA");
     expect(await screen.findByText("Schiller war ein Dichter.")).toBeInTheDocument();
@@ -141,6 +163,78 @@ describe("reading a Wikipedia article", () => {
     expect(link).toHaveAttribute("href", "https://de.wikipedia.org/wiki/Friedrich_Schiller");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(link).toHaveTextContent("Open on Wikipedia ↗");
+  });
+
+  it("starts in the reader's first stored language, which isn't the main one, and says only her view changes", async () => {
+    const { asked, puts } = server({ view: "en" });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+
+    expect(await screen.findByText("Schiller was a poet.")).toBeInTheDocument();
+    expect(within(region).getByRole("combobox", { name: "Language shown" })).toHaveValue("en");
+    expect(within(region).getByRole("option", { name: "German · main" })).toBeInTheDocument();
+    expect(within(region).getByRole("link", { name: "Open on Wikipedia" })).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Friedrich_Schiller");
+    expect(region).toHaveTextContent("Only your view changes. Search, the shell and publishing use German.");
+    expect(asked.text).toEqual(["en"]);
+    expect(puts).toEqual([]);
+  });
+
+  it("says nothing of views in the main language", async () => {
+    server();
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller war ein Dichter.");
+
+    expect(region).not.toHaveTextContent("Only your view changes");
+    expect(within(region).queryByRole("button", { name: /the main language/ })).toBeNull();
+    expect(region).not.toHaveTextContent("Only maintainers set the main language.");
+  });
+
+  it("lets a maintainer make the language she reads the main one", async () => {
+    const { mains, asked } = server();
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller war ein Dichter.");
+
+    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "en");
+    await screen.findByText("Schiller was a poet.");
+    await userEvent.click(within(region).getByRole("button", { name: "Make English the main language" }));
+
+    await waitFor(() => expect(mains).toEqual([{ path: ARTICLE, language: "en" }]));
+    await waitFor(() => expect(asked.state).toBe(2));
+  });
+
+  it("tells anyone else that only maintainers set the main language", async () => {
+    server({ view: "en", mayMain: false });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller was a poet.");
+
+    expect(region).toHaveTextContent("Only maintainers set the main language.");
+    expect(within(region).queryByRole("button", { name: /the main language/ })).toBeNull();
+  });
+
+  it("offers Update only to whoever may write", async () => {
+    server({ level: "read" });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+
+    expect(await within(region).findByText(/Newer on Wikipedia: German, English/)).toBeInTheDocument();
+    expect(within(region).queryByRole("button", { name: "Update" })).toBeNull();
+    expect(within(region).getByRole("link", { name: "Open on Wikipedia" })).toBeInTheDocument();
+  });
+
+  it("hides Update where the server has Wikipedia switched off, and keeps the bar and the link", async () => {
+    server({ offered: false });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await within(region).findByText("as of 3 Dec 2026", { exact: false });
+    await screen.findByText("Schiller war ein Dichter.");
+
+    expect(within(region).queryByRole("button", { name: "Update" })).toBeNull();
+    expect(region).toHaveTextContent("CC BY-SA");
+    expect(within(region).getByRole("link", { name: "Open on Wikipedia" })).toHaveAttribute("href", "https://de.wikipedia.org/wiki/Friedrich_Schiller");
   });
 
   it("names the languages newer on Wikipedia and those gained, and updates the article", async () => {

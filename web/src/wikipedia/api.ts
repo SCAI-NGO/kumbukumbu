@@ -94,6 +94,23 @@ export function useUpdateArticle(path: string) {
   });
 }
 
+/**
+ * Makes `language`, one of its stored languages, the article's main one (external notes design §4): the note's content
+ * is composed again from what is stored, nothing fetched. Pending until the note and its state are read again, so the
+ * view doesn't show the old content as the new main language for a moment.
+ */
+export function useSetMain(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (language: string) => call(api.POST("/api/wikipedia/main", { body: { path, language } })),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["note", path], exact: true }),
+        queryClient.invalidateQueries({ queryKey: ["wikipedia-state", path] }),
+      ]),
+  });
+}
+
 /** Updates every article in `folder` or below it, a vault's top for all of the vault (§6): an outcome each. Not retried: a 429 says when. */
 export function useUpdateAllArticles(folder: string) {
   const queryClient = useQueryClient();
