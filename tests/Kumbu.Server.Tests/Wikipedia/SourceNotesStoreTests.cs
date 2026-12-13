@@ -427,6 +427,35 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Equal((WriterRef.SourceKind, NoteMover.LinkRewrite), (article.Ref!.Kind, article.Message));
     }
 
+    /// <summary>An article moved since the checkpoint, its own link rewritten by the move, moves back with its links
+    /// rewritten again, not left out.</summary>
+    [Fact]
+    public async Task Checkpoint_restore_moves_a_relinked_article_back_with_its_own_rewrites()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store, content: "Mehr unter [[Schiller#Leben]].\n\n## Leben\n");
+        using (var made = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints", new { name = "before" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        }
+
+        await MoveAsync(user, "/A/Schiller.md", "/A/Der Dichter Schiller.md");
+        Assert.Equal("Mehr unter [[Der Dichter Schiller#Leben]].\n\n## Leben\n", (await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct))!.Content);
+
+        using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/preview", new { });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var previewed = await RestClient.JsonAsync(preview);
+        Assert.Empty(previewed["skipped"]!.AsArray());
+        using var restored = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/restore", new { plan = previewed["plan"]!.GetValue<string>() });
+
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.DoesNotContain("Wikipedia changed", (await RestClient.JsonAsync(restored))["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Null(await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct));
+        var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
+        Assert.Equal("Mehr unter [[Schiller#Leben]].\n\n## Leben\n", article.Content);
+        Assert.Equal((WriterRef.SourceKind, NoteMover.LinkRewrite), (article.Ref!.Kind, article.Message));
+    }
+
     /// <summary>A restore from the trash that brings an older version of an article back, as a revert builds it when the
     /// changeset's state before differs from the trashed one, is refused; one with the trashed text passes.</summary>
     [Fact]

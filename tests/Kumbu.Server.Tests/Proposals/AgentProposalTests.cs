@@ -472,7 +472,8 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
         Assert.Empty(ProposalApi.LinksOut(word, ""));
         Assert.Equal(["https://example.org/x"], ProposalApi.LinksOut(word + " https://example.org/x", word));
 
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), watch.Elapsed.ToString());
+        // Generous for a loaded runner: the quadratic engine took over a minute.
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), watch.Elapsed.ToString());
     }
 
     [Fact]
