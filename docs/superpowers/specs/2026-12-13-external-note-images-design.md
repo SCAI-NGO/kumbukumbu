@@ -114,8 +114,9 @@ the other uses it.
   are its own (external notes §3). A picture alone can't be moved, renamed or removed.
 - **Not in the tree, not in the gallery** *(Claude's call)*: they are part of the article, seen in it. A Zotero PDF is
   one document worth opening on its own and is nested under its note; up to 30 pictures of an article would bury the
-  tree. The folder they lie in is a dot folder the tree hides (Zotero's `.zotero/` beside its `.wikipedia/`, or one
-  shared name: the builder's, with the Zotero build).
+  tree. They lie in `.wikipedia/{note name}/` beside the note, a dot folder the tree hides: every source-bound
+  attachment lies in `.{source}/{note name}/` (agreed with the Zotero plan, whose PDF is `.zotero/{note name}/{note
+  name}.pdf`).
 - **Search**: they carry no text, so nothing changes; their captions are in the note.
 - **History**: each version of the article names the pictures it embeds; a picture removed by an update stays in the
   history as any attachment does.
@@ -190,7 +191,7 @@ the other uses it.
 
 ## 9. Left to the builder
 
-- The dot folder's name and the stored files' names (the Commons file name, made safe, is readable in `cat`).
+- The stored files' names (the Commons file name, made safe, is readable in `cat`).
 - How the converter hands the image list to the server (a list beside the Markdown, the embeds' paths filled in after
   the fetch), so that the conversion stays pure and testable without the network.
 - The exact sentences, kept to the ones given here where given.
