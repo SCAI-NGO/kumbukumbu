@@ -18927,7 +18927,6 @@ export interface components {
             id?: null | string;
             vault?: null | string;
             path?: null | string;
-            external?: null | string;
         };
         FavouritesView: {
             favourites: components["schemas"]["FavouriteView"][];
