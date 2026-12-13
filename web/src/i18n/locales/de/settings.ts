@@ -11,6 +11,7 @@ export default {
     access: "Zugriff",
     skills: "Skills",
     calendar: "Kalender",
+    wikipedia: "Wikipedia",
     external: "Extern",
     account: "Konto",
     admin: "Admin",
@@ -23,6 +24,7 @@ export default {
   account: { signIn: "Anmeldung", keys: "Schlüssel", privacy: "Datenschutz", data: "Daten" },
   admin: { users: "Benutzer", invitations: "Einladungen", accessRequests: "Zugangsanfragen", accessRequestsCount: "Zugangsanfragen ({{n}})", server: "Server" },
   external: { semanticSearch: "Semantische Suche", webFetching: "Abruf aus dem Web", voice: "Stimme", none: "Dieser Server bietet keine externen Dienste an." },
+  wikipedia: { title: "Wikipedia", lead: "Deine Sprachen für Wikipedia-Vaults: Artikel erscheinen in der ersten davon, die sie haben. Deine Wahl gilt auf jedem Gerät.", languages: "Deine Sprachen: {{names}}", none: "Noch keine Sprachen gewählt.", change: "Sprachen ändern" },
   editor: {
     title: "Änderungen von anderswo",
     refresh: "Lesemodus automatisch aktualisieren",

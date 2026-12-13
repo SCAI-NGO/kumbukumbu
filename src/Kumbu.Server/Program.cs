@@ -10,6 +10,7 @@ using Kumbu.Core.Sh;
 using Kumbu.Core.Skills;
 using Kumbu.Core.Tags;
 using Kumbu.Server;
+using Kumbu.Server.Wikipedia;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Attachments;
@@ -28,6 +29,7 @@ using Kumbu.Server.Sharing;
 using Kumbu.Server.Sync;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using MongoDB.Driver;
@@ -80,6 +82,7 @@ builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<IMongoClient>().GetDatabase(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Mongo.Database));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VaultCatalog>();
+builder.Services.AddSingleton<MountPolicy>();
 builder.Services.AddSingleton<Memberships>();
 builder.Services.AddSingleton<Plans.Store>();
 // Each account's own: a plan token is no good to any other account.
@@ -164,6 +167,12 @@ builder.Services.AddHostedService<ExpiredKeySweep>();
 builder.Services.AddSingleton<Connections>();
 builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
+builder.Services.AddWikipediaClient();
+builder.Services.AddSingleton<WikipediaLanguagesSetting>();
+// The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
+builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();
+builder.Services.TryAddScoped<Kumbu.Server.Curl.Fetcher>();
+builder.Services.AddScoped<WikipediaArticles>();
 builder.Services.AddSingleton<MarketplaceFetcher>();
 builder.Services.AddSingleton<OAuthClients>();
 builder.Services.AddSingleton<AuthorizationRequests>();
@@ -229,6 +238,7 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
     sp.GetRequiredService<RequestCaller>().User?.Id)
 {
     MineNotForAi = ct => NoteApi.MineNotForAiAsync(sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<NotForAiVaults>(), ct),
+    RelinkArticles = ct => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(ct),
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());
@@ -253,6 +263,7 @@ builder.Services.AddSingleton<Kumbu.Server.Api.HeavyCallGate>();
 builder.Services.AddScoped(sp => sp.GetRequiredService<Kumbu.Server.Api.HeavyCallGate>().For(sp.GetRequiredService<RequestCaller>().User?.Id ?? ""));
 builder.Services.AddScoped<IAttachmentPixels, AttachmentPixels>();
 builder.Services.AddScoped<IPublisher, ShellPublisher>();
+builder.Services.AddScoped<Kumbu.Core.Wikipedia.IWikipedia, ShellWikipedia>();
 builder.Services.AddScoped<IStorageFigures, ShellStorageFigures>();
 builder.Services.AddScoped<ISkillUpdates, RecordedSkillUpdates>();
 // The shell takes it through ActivatorUtilities: sh calendar's today is the caller's.
@@ -433,6 +444,7 @@ app.MapDiscovery();
 app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
+app.MapWikipediaApi();
 app.MapTwoFactorApi();
 app.MapAccessRequestApi();
 app.MapLegalApi();

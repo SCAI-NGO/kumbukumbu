@@ -221,6 +221,11 @@ export default {
     tensorxNote: "Il suo testo e le ricerche che lo includono vanno a TensorX. Senza spunta, resta su questo server.",
     create: "Crea vault",
     example: "Parti dall’esempio: {{name}}",
+    choices: "Da dove iniziare",
+    empty: "Un vault vuoto",
+    wikipedia: "Un vault di Wikipedia",
+    wikipediaNote: "Gli articoli che scegli, conservati come sono su Wikipedia",
+    openWikipedia: "Apri il tuo vault di Wikipedia",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

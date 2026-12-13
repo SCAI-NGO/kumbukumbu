@@ -353,11 +353,13 @@ describe("Import vaults… in Settings", () => {
     }
 
     async function openExample() {
-      // Vaults › New vault…, "Start from the example" (UX package spec §11.9).
+      // Vaults › New vault…, the "Campy Data Science" choice (UX package spec §11.9).
       renderApp("/settings/vaults");
       const settings = await screen.findByRole("dialog", { name: "Settings" });
       await userEvent.click(await within(settings).findByRole("button", { name: "New vault…" }));
-      await userEvent.click(within(screen.getByRole("dialog", { name: "New vault" })).getByRole("button", { name: "Start from the example: Campy Data Science" }));
+      const choose = within(screen.getByRole("dialog", { name: "New vault" }));
+      await userEvent.click(choose.getByRole("radio", { name: "Campy Data Science" }));
+      await userEvent.click(choose.getByRole("button", { name: "Start from the example: Campy Data Science" }));
       return screen.findByRole("dialog", { name: "Add example vault" });
     }
 

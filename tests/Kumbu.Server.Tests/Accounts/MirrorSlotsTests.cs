@@ -331,6 +331,22 @@ public sealed class MirrorSlotsTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_wikipedia_vault_is_mirrored_without_writes_and_her_own_vault_with()
+    {
+        var alice = await NewAsync(app.PublicApi, vault: "Work");
+        using (var made = await alice.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wiki", kind = "wikipedia" })) Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        var catalog = alice.Api.Services.GetRequiredService<Kumbu.Server.Vaults.VaultCatalog>();
+        var wiki = (await catalog.FindForUserAsync(alice.User.Id, alice.UserKey, "Wiki", Ct))!;
+        var work = (await catalog.FindForUserAsync(alice.User.Id, alice.UserKey, "Work", Ct))!;
+
+        var listed = (await ContactedAsync(alice, (await CreateAsync(alice)).Token))["vaults"]!.AsArray();
+
+        // Offline a mount vault isn't written, moves and renames waiting for a connection (mount vaults design §7.7).
+        Assert.False(listed.Single(v => v!["id"]!.GetValue<string>() == wiki)!["canWrite"]!.GetValue<bool>());
+        Assert.True(listed.Single(v => v!["id"]!.GetValue<string>() == work)!["canWrite"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public async Task A_vault_whose_membership_is_revoked_leaves_the_list()
     {
         var alice = await NewAsync(app.PublicApi, vault: "Work");

@@ -93,6 +93,7 @@ const loadMoveDialog = () =>
   });
 const MoveDialog = lazy(loadMoveDialog);
 const ArchiveSheet = lazy(() => import("./ArchiveSheet"));
+const AddArticles = lazy(() => import("../wikipedia/AddArticles"));
 const loadSearch = () => import("../search/SearchSheet");
 const SearchSheet = lazy(loadSearch);
 const Palette = lazy(() => import("../palette/Palette"));
@@ -223,15 +224,17 @@ export default function MobileShell() {
   const unnamed = useUnnamedVault(focusedPath);
   const missing = useNoteMissing(focusedPath);
   // Picked, so that the editor's text published as it is typed (`live`) doesn't render the shell again on every key.
-  const { recentPaths, overlay, mode, activeVault, upload, noteTool, openUpload, setOverlay, setActiveVault } = useEditor(
-    useShallow(({ recentPaths, overlay, mode, activeVault, upload, noteTool, openUpload, setOverlay, setActiveVault }) => ({
+  const { recentPaths, overlay, mode, activeVault, upload, addArticles, noteTool, openUpload, setAddArticles, setOverlay, setActiveVault } = useEditor(
+    useShallow(({ recentPaths, overlay, mode, activeVault, upload, addArticles, noteTool, openUpload, setAddArticles, setOverlay, setActiveVault }) => ({
       recentPaths,
       overlay,
       mode,
       activeVault,
       upload,
+      addArticles,
       noteTool,
       openUpload,
+      setAddArticles,
       setOverlay,
       setActiveVault,
     })),
@@ -514,11 +517,14 @@ export default function MobileShell() {
 
   // A note the caller can't change (any more: her role was lowered) is only read (`useNoteAccess`; each pane ends Write
   // mode in it). The top bar's Write is the focused pane's, the split view's start the left one's.
-  const { held, readOnly: readOnlyNote, needsConnection } = useNoteAccess(focusedPath);
+  const { held, readOnly: readOnlyNote, needsConnection, banner } = useNoteAccess(focusedPath);
   const leftAccess = useNoteAccess(path);
   const leftRenaming = useEditor((s) => !!path && s.renaming.includes(path));
   // Nothing of a note on its way out with its vault hidden again, a refusal's sentence naming it neither.
-  const refusal = gone ? null : held ?? (focusedPath && vaults.data ? refusalOf(vaults.data.find((v) => v.name === vaultOf(focusedPath)), focusedPath) : null);
+  const vaultRefusal = focusedPath && vaults.data ? refusalOf(vaults.data.find((v) => v.name === vaultOf(focusedPath)), focusedPath) : null;
+  const refusal = gone ? null : (held ?? vaultRefusal);
+  // An article's own bar says why it isn't edited here, and offers what is: the banner says only what else holds it.
+  const bannerRefusal = gone ? null : (banner ?? vaultRefusal);
 
   // A write the server refused for the level (a role lowered, the owner deactivated, the vault closing): the list is
   // read again, and the write actions and Write mode follow it.
@@ -674,7 +680,7 @@ export default function MobileShell() {
         <div className="flex min-w-0 flex-1 flex-col">
           {docked && <TabRow />}
           <div className="pt-2 empty:hidden">
-            <SharedBanner vault={focusedPath && !gone ? vaultOf(focusedPath) : activeVault} refusal={refusal} />
+            <SharedBanner vault={focusedPath && !gone ? vaultOf(focusedPath) : activeVault} refusal={bannerRefusal} />
           </div>
           {/* One element and a pane by its key, whether split or not: the editor in a pane stays mounted as the split
               starts or ends and as the window crosses 1280 px, with its caret and what it holds unsaved. Below 1280 px
@@ -766,6 +772,13 @@ export default function MobileShell() {
           </Suspense>
         </LoadBoundary>
       )}
+      {addArticles && (
+        <LoadBoundary fallback={<LoadFailedSheet onClose={() => setAddArticles(null)} />}>
+          <Suspense>
+            <AddArticles folder={addArticles} onClose={() => setAddArticles(null)} />
+          </Suspense>
+        </LoadBoundary>
+      )}
       {moving && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setMoving(null)} />}>
           {LoadedMoveDialog ? (
@@ -814,10 +827,12 @@ export default function MobileShell() {
       {vaultDialog && (
         <NewVaultDialog
           onClose={() => setVaultDialog(false)}
-          onCreated={(name) => {
+          // A new Wikipedia vault goes on to Add articles, into its top (mount vaults design §7.1).
+          onCreated={(name, then) => {
             setVaultDialog(false);
             setActiveVault(name);
             setOverlay("tree");
+            if (then?.addArticles) setAddArticles(`/${name}`);
           }}
         />
       )}

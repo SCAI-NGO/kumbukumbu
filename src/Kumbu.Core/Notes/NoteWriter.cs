@@ -94,7 +94,8 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         return false;
     }
 
-    private static string OneSpace(string text)
+    /// <summary>The text on one line: whitespace runs as one space, format characters dropped, trimmed.</summary>
+    internal static string OneSpace(string text)
     {
         var shown = new System.Text.StringBuilder(text.Length);
         foreach (var c in text)

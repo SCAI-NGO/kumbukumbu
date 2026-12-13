@@ -15,6 +15,7 @@ using Kumbu.Server.Auth;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Search;
 using Kumbu.Server.Vaults;
+using Kumbu.Server.Wikipedia;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -93,8 +94,9 @@ public sealed record EmbeddingProviderView(string Name, string Label, string? De
 public sealed record SetEmbeddingsRequest(string Provider);
 
 /// <summary><c>provider</c>: as for <c>PUT /api/vaults/{vault}/embeddings</c>; missing, TensorX with her own key when she
-/// saved one, else this server's default.</summary>
-public sealed record CreateVaultRequest(string Name, string? Provider = null);
+/// saved one, else this server's default.
+/// <c>kind</c>: missing for an ordinary vault, <c>wikipedia</c> for the person's one Wikipedia vault; any other is refused.</summary>
+public sealed record CreateVaultRequest(string Name, string? Provider = null, string? Kind = null);
 
 /// <summary>The name the owner sees her vault under from now on; the vault's stored paths keep the name it was made with.</summary>
 public sealed record RenameVaultRequest(string Name);
@@ -151,7 +153,8 @@ public sealed record TreeFolder(
 /// <c>flag</c> (<c>red</c>, <c>done</c>, …) when it carries one, in the frontmatter or the text. A checkpoint's tree has a
 /// note's entry without <c>writtenAt</c> and <c>flag</c>. <c>readOnlyMine</c> and <c>readOnlyOwner</c>: the file's own
 /// read-only marks (ADR 0147), the caller's and, for a member, its owner's; <c>notForAiMine</c> and <c>notForAiOwner</c> its
-/// Not for AI marks alike (ADR 0148); absent when not set, and in a checkpoint's tree.</summary>
+/// Not for AI marks alike (ADR 0148); absent when not set, and in a checkpoint's tree. <c>source</c>: a note its source
+/// wrote, a mount vault's article (ADR 0176), which the web app marks and doesn't offer to edit; absent otherwise, and in a checkpoint's tree.</summary>
 public sealed record TreeNote(
     string Name,
     string Path,
@@ -165,7 +168,8 @@ public sealed record TreeNote(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnlyMine = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnlyOwner = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiMine = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiOwner = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAiOwner = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? Source = null)
 {
     /// <summary>The entry with the file's own read-only (ADR 0147) and Not for AI (ADR 0148) marks as the caller sees
     /// them, each only when set.</summary>
@@ -185,12 +189,14 @@ public sealed record TreeNote(
 /// <c>notForAiMine</c> and <c>notForAiOwner</c>: its Not for AI marks alike (ADR 0148).</summary>
 public sealed record NoteView(
     string Path, string Content, string Version, string LastWriter, DateTime LastWriteAt, bool Current, string? LastWriterKind = null,
-    bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAiMine = false, bool NotForAiOwner = false)
+    bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAiMine = false, bool NotForAiOwner = false, bool Source = false)
 {
     public static async Task<NoteView> FromAsync(StoredNote note, IWriterLabels labels, CancellationToken ct)
     {
         var (writer, kind) = await labels.RenderAsync(note.Path.Segments[0], note.LastWriter, note.Ref, ct);
-        return new(note.Path.Value, note.Content, note.Version, writer, note.LastWriteAt, Current: true, kind, note.ReadOnly.Mine, note.ReadOnly.Owner, note.NotForAi.Mine, note.NotForAi.Owner);
+        return new(
+            note.Path.Value, note.Content, note.Version, writer, note.LastWriteAt, Current: true, kind, note.ReadOnly.Mine, note.ReadOnly.Owner, note.NotForAi.Mine, note.NotForAi.Owner,
+            note.Source is not null);
     }
 }
 
@@ -539,9 +545,20 @@ public static class NoteApi
     }
 
     private static async Task<Created<VaultView>> CreateVaultAsync(
-        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, CancellationToken ct)
+        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, MountPolicy mounts, CancellationToken ct)
     {
         var name = VaultNames.Check(body.Name);
+        // Only a mount kind can be asked for: Skills is made by the server, and any other name is no kind at all.
+        var kind = body.Kind;
+        if (kind is not null)
+        {
+            if (!VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
+            if (!await mounts.AllowedAsync(caller.User!.Id, kind, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow Wikipedia vaults.");
+            // Read, then create: two concurrent creates could both pass, and the cost is only a second Wikipedia vault for that person.
+            var existing = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.IsOwner && a.Vault.Kind == kind);
+            if (existing is not null) throw new ApiException(StatusCodes.Status409Conflict, $"You have a Wikipedia vault already: {existing.Name}.");
+        }
+
         // The provider before the vault, so that one refused leaves no vault. Only a provider named puts a vault on
         // TensorX (BYOK spec, "Decisions"): the dialog names it when its box is ticked; any other create stays on the
         // server's default.
@@ -551,7 +568,7 @@ public static class NoteApi
         UnlockedVault created;
         try
         {
-            created = await catalog.CreateForUserAsync(name, caller.User!.Id, caller.UserKey!, ct, caller.CredentialReadAt);
+            created = await catalog.CreateForUserAsync(name, caller.User!.Id, caller.UserKey!, ct, caller.CredentialReadAt, kind: kind);
         }
         catch (VaultNameTakenException)
         {
@@ -565,7 +582,7 @@ public static class NoteApi
             index.CatchUp(created);
         }
 
-        return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0));
+        return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0, Kind: kind));
     }
 
     /// <summary>The vault with every note, its history, trash, checkpoints and embeddings, for good.</summary>
@@ -665,10 +682,12 @@ public static class NoteApi
         foreach (var (path, at) in stored.Select(n => (n.Path, NoteCreation.Of(n).At)).Concat(attachments.Select(a => (a.Path, CreatedAt(a)))))
             created.TryAdd(path, at);
         var marks = stored.Where(n => n.ReadOnly.Mine || n.ReadOnly.Owner || n.NotForAi.Mine || n.NotForAi.Owner).ToDictionary(n => n.Path, n => (n.ReadOnly, n.NotForAi));
+        // Read with the note already: an article's source costs the tree nothing more.
+        var sourced = stored.Where(n => n.Source is not null).Select(n => n.Path).ToHashSet();
         var tree = TreeOf(
             root, notes.Where(n => !ArchiveFolder.Contains(n.Path)), attachments.Where(a => !ArchiveFolder.Contains(a.Path)),
             p => written.TryGetValue(p, out var at) ? at : null, p => created.TryGetValue(p, out var at) ? at : null,
-            p => marks.GetValueOrDefault(p));
+            p => marks.GetValueOrDefault(p), sourced.Contains);
         return TypedResults.Ok(new TreeView(tree, await store.CountDamagedAsync(root, ct), summary));
     }
 
@@ -737,12 +756,14 @@ public static class NoteApi
             .Concat(attachments.Select(a => (a.Path, TreeFile(a)))), null, null);
 
     /// <summary>The live tree: each note with its flag and <paramref name="writtenAt"/>'s time, each folder as new as the newest
-    /// file below it; each file with <paramref name="createdAt"/>'s time, each folder as old as the oldest file below it.</summary>
+    /// file below it; each file with <paramref name="createdAt"/>'s time, each folder as old as the oldest file below it; each
+    /// note its <paramref name="sourced"/> source wrote marked so.</summary>
     internal static TreeFolder TreeOf(
         VaultPath dir, IEnumerable<Note> notes, IEnumerable<StoredAttachment> attachments, Func<VaultPath, DateTime?> writtenAt, Func<VaultPath, DateTime?> createdAt,
-        Func<VaultPath, (ReadOnlySeen ReadOnly, ReadOnlySeen NotForAi)> marks) =>
+        Func<VaultPath, (ReadOnlySeen ReadOnly, ReadOnlySeen NotForAi)> marks, Func<VaultPath, bool> sourced) =>
         TreeOf(dir, notes.Select(n => (n.Path, new TreeNote(
-                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path)).Marked(marks(n.Path).ReadOnly, marks(n.Path).NotForAi)))
+                n.Path.Name, n.Path.Value, Encoding.UTF8.GetByteCount(n.Content), WrittenAt: writtenAt(n.Path), Flag: Flags.Of(n.Content)?.Name, CreatedAt: createdAt(n.Path),
+                Source: sourced(n.Path) ? true : null).Marked(marks(n.Path).ReadOnly, marks(n.Path).NotForAi)))
             .Concat(attachments.Select(a => (a.Path, TreeFile(a).Marked(a.ReadOnly, a.NotForAi) with { CreatedAt = createdAt(a.Path) }))), writtenAt, createdAt);
 
     /// <summary>When an attachment came into being: its oldest version kept (the history keeps the last ones only).</summary>
@@ -800,7 +821,7 @@ public static class NoteApi
         }
 
         var (writer, kind) = await labels.RenderAsync(notePath.Segments[0], found.Writer, found.Ref, ct);
-        return TypedResults.Ok(new NoteView(notePath.Value, found.Content, found.Version, writer, found.WrittenAt, found.Current, kind, note?.ReadOnly.Mine ?? false, note?.ReadOnly.Owner ?? false, note?.NotForAi.Mine ?? false, note?.NotForAi.Owner ?? false));
+        return TypedResults.Ok(new NoteView(notePath.Value, found.Content, found.Version, writer, found.WrittenAt, found.Current, kind, note?.ReadOnly.Mine ?? false, note?.ReadOnly.Owner ?? false, note?.NotForAi.Mine ?? false, note?.NotForAi.Owner ?? false, note?.Source is not null));
     }
 
     private static async Task<Results<Created<NoteView>, Ok<NoteView>, Conflict<ConflictView>>> WriteAsync(

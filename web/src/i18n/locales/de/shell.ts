@@ -212,6 +212,11 @@ export default {
     tensorxNote: "Sein Text und die Suchen, die ihn einschließen, gehen an TensorX. Ohne Haken bleibt er auf diesem Server.",
     create: "Vault erstellen",
     example: "Mit dem Beispiel beginnen: {{name}}",
+    choices: "Womit beginnen",
+    empty: "Ein leerer Vault",
+    wikipedia: "Ein Wikipedia-Vault",
+    wikipediaNote: "Artikel, die du auswählst, so aufbewahrt, wie sie auf Wikipedia stehen",
+    openWikipedia: "Deinen Wikipedia-Vault öffnen",
   },
   deleteVault: {
     notes_one: "{{n}} Notiz",

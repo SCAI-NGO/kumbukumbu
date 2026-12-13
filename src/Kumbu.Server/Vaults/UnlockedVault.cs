@@ -524,7 +524,7 @@ public sealed class UnlockedVault
     public byte[] SealEmbeddings(VaultPath path, NoteEmbeddings embeddings) =>
         Seal($"embeddings:{Id}:{Convert.ToBase64String(PathId(path))}", new EmbeddingsPayload(
             path.Value, embeddings.Version,
-            [.. embeddings.Chunks.Select(c => new EmbeddedChunkPayload(c.StartLine, c.Hash, Convert.ToBase64String(Halves(c.Vector)), c.Part))],
+            [.. embeddings.Chunks.Select(c => new EmbeddedChunkPayload(c.StartLine, c.Hash, Convert.ToBase64String(Halves(c.Vector)), c.Part, c.Lang))],
             embeddings.Model, embeddings.Scheme,
             embeddings.Properties?.Select(e => new EmbeddedPropertyPayload(e.Name, e.Hash, Convert.ToBase64String(Halves(e.Vector)))).ToList(),
             embeddings.Semantic?.ToList()));
@@ -539,7 +539,7 @@ public sealed class UnlockedVault
         }
 
         return (path, new NoteEmbeddings(
-            p.Model ?? "arctic-m", p.Version, [.. p.Chunks.Select(c => new EmbeddedChunk(c.StartLine, c.Hash, Floats(Convert.FromBase64String(c.Vector)), c.Part))], p.Scheme,
+            p.Model ?? "arctic-m", p.Version, [.. p.Chunks.Select(c => new EmbeddedChunk(c.StartLine, c.Hash, Floats(Convert.FromBase64String(c.Vector)), c.Part, c.Lang))], p.Scheme,
             p.Properties?.Select(e => new EmbeddedProperty(e.Name, e.Hash, Floats(Convert.FromBase64String(e.Vector)))).ToList(), p.Semantic));
     }
 
@@ -936,7 +936,8 @@ internal sealed record HistoryPayload(
 /// <remarks>Changeset is missing in notes written before step 6b; such a state joins no changeset. Restored is
 /// missing unless set (<see cref="StoredNote.Restored"/>), so a note that wasn't restored is sealed as before; so is Copied
 /// (<see cref="StoredNote.Copied"/>), and so are the read-only marks, ro and roBy (ADR 0147), and the Not for AI marks,
-/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>).</remarks>
+/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>), and src, what a mount vault's source keeps
+/// about its note (ADR 0176; <see cref="SourcePayload"/>).</remarks>
 internal sealed record NotePayload(
     string Path, string Content, string LastWriter, DateTime LastWriteAt, List<HistoryPayload> History, string? SeedContent,
     ChangesetPayload? Changeset = null,
@@ -951,7 +952,8 @@ internal sealed record NotePayload(
     [property: JsonPropertyName("ro"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnly = null,
     [property: JsonPropertyName("roBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ReadOnlyBy = null,
     [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
-    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null)
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null,
+    [property: JsonPropertyName("src"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SourcePayload? Src = null)
 {
     public StoredNote ToNote(long revision) => new(
         Payload.Path(Path), Content, revision, LastWriter, DateTime.SpecifyKind(LastWriteAt, DateTimeKind.Utc),
@@ -959,8 +961,28 @@ internal sealed record NotePayload(
             h.Content, h.WrittenBy, DateTime.SpecifyKind(h.WrittenAt, DateTimeKind.Utc), h.Changeset?.ToChangeset(), WriterRefPayload.Read(h.V, h.Ref), h.Message))],
         SeedContent, Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true, Message,
         CreatedAt is { } created ? DateTime.SpecifyKind(created, DateTimeKind.Utc) : null, CreatedAtLeast == true, By?.ToAuthorship(), Copied == true,
-        Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy));
+        Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy), Src?.ToSource());
 }
+
+/// <summary>A note's <see cref="NoteSource"/> as sealed: its languages by code, each with its title, revision and time.</summary>
+internal sealed record SourcePayload(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("item")] string? Item,
+    [property: JsonPropertyName("languages")] Dictionary<string, SourceLanguagePayload> Languages,
+    [property: JsonPropertyName("shown")] string Shown,
+    [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies)
+{
+    public static SourcePayload? From(NoteSource? s) => s is null ? null : new(
+        s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Shown,
+        s.Bodies.ToDictionary(b => b.Key, b => b.Value));
+
+    public NoteSource ToSource() => new(
+        Type, Item, Languages.ToDictionary(l => l.Key, l => new SourceLanguage(l.Value.Title, l.Value.Revision, DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc))),
+        Shown, Bodies);
+}
+
+internal sealed record SourceLanguagePayload(
+    [property: JsonPropertyName("title")] string Title, [property: JsonPropertyName("revision")] long Revision, [property: JsonPropertyName("at")] DateTime At);
 
 /// <summary>
 /// Who wrote which line (<see cref="Authorship"/>, blame spec §5.3), compact: each write as <c>[label, ref, at]</c>, the
@@ -1039,8 +1061,10 @@ internal sealed record VaultMeta(
     public string Shown => DisplayName ?? Name;
 }
 
-/// <remarks>Part is missing in embeddings written before structural chunking: they had one chunk per start line.</remarks>
-internal sealed record EmbeddedChunkPayload(int StartLine, string Hash, string Vector, int Part = 0);
+/// <remarks>Part is missing in embeddings written before structural chunking: they had one chunk per start line. Lang is
+/// missing for every chunk of a note's own text.</remarks>
+internal sealed record EmbeddedChunkPayload(
+    int StartLine, string Hash, string Vector, int Part = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Lang = null);
 
 internal sealed record EmbeddedPropertyPayload(string Name, string Hash, string Vector);
 
@@ -1108,8 +1132,9 @@ internal sealed record LinkPayload(
 }
 
 /// <summary>A chunk's vector, with the hash of the text it was made from, to reuse it while the text stays. A chunk
-/// is keyed by its start line (a PDF's page) and its <paramref name="Part"/> on it.</summary>
-public sealed record EmbeddedChunk(int StartLine, string Hash, float[] Vector, int Part = 0);
+/// is keyed by its start line (a PDF's page) and its <paramref name="Part"/> on it, and for a Wikipedia article's text in
+/// another stored language than the shown one by that <paramref name="Lang"/> (mount vaults design §5.5).</summary>
+public sealed record EmbeddedChunk(int StartLine, string Hash, float[] Vector, int Part = 0, string? Lang = null);
 
 /// <summary>The embeddings of one note at one version, made by one model (its key): vectors of different models
 /// don't compare. <paramref name="Scheme"/> is the chunking they were made with (<see cref="Kumbu.Core.Search.ChunkBound.Scheme"/>),
@@ -1208,7 +1233,10 @@ internal static class Payload
             h.Content, h.WrittenBy, h.WrittenAt, ChangesetPayload.From(h.Changeset), WriterRefPayload.VersionOf(h.Ref), WriterRefPayload.From(h.Ref), h.Message))],
         n.SeedContent, ChangesetPayload.From(n.Changeset), WriterRefPayload.VersionOf(n.Ref), WriterRefPayload.From(n.Ref), n.Restored ? true : null, n.Message,
         n.CreatedAt, n.CreatedAtLeast ? true : null, AuthorshipPayload.From(n.Authorship), n.Copied ? true : null,
-        ReadOnly(n.Protection), ReadOnlyBy(n.Protection), NotForAi(n.Protection), NotForAiBy(n.Protection));
+        ReadOnly(n.Protection), ReadOnlyBy(n.Protection), NotForAi(n.Protection), NotForAiBy(n.Protection), SourcePayload.From(n.Source));
+
+    /// <summary>The bytes the note takes sealed, but for the cipher's few of its own.</summary>
+    public static int Bytes(StoredNote n) => JsonSerializer.SerializeToUtf8Bytes(From(n)).Length;
 
     /// <summary>The owner's read-only mark as sealed: missing for none.</summary>
     public static bool? ReadOnly(Protection? p) => p is { ReadOnly: true } ? true : null;

@@ -3,6 +3,7 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Sh.Commands;
 using Kumbu.Core.Tests.Fakes;
+using Kumbu.Core.Wikipedia;
 
 namespace Kumbu.Core.Tests.Sh;
 
@@ -260,4 +261,63 @@ public class CatTests
     public async Task A_section_still_prints_as_before() => Assert.Equal(
         ShellResult.Ok("## Next") with { Version = new NoteVersion("/Work/Pump/Plan.md", VersionToken.Of(Plan)) },
         await RunPlan("/Work/Pump/Plan.md#Next"));
+
+    [Fact]
+    public async Task Lang_prints_an_article_in_another_stored_language_as_composed()
+    {
+        var result = await new Cat(WikipediaVault.Store()).RunAsync(["/Wikipedia/People/Schiller.md", "--lang", "en"], null, CancellationToken.None);
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Equal(ArticleNote.Compose(WikipediaVault.Schiller, "en", WikipediaVault.PathFor), result.Output);
+        Assert.Contains("language: en", result.Output);
+        Assert.Contains("Born: Marbach am Neckar", result.Output);
+        Assert.Contains("[Weimar](/Weimar.md)", result.Output);
+        // Not the note's text, which only the source writes: nothing to pass to edit.
+        Assert.Null(result.Version);
+    }
+
+    [Fact]
+    public async Task Lang_on_a_note_that_isnt_an_article_is_an_error()
+    {
+        var result = await new Cat(WikipediaVault.Store()).RunAsync(["/Wikipedia/People/Mine.md", "--lang", "en"], null, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Equal("cat: /Wikipedia/People/Mine.md isn't a Wikipedia article; --lang shows an article in another of its languages", result.Output);
+    }
+
+    [Fact]
+    public async Task Lang_names_the_languages_an_article_has()
+    {
+        var result = await new Cat(WikipediaVault.Store()).RunAsync(["/Wikipedia/People/Schiller.md", "--lang", "fr"], null, CancellationToken.None);
+
+        Assert.True(result.IsError);
+        Assert.Equal("cat: /Wikipedia/People/Schiller.md has no text in fr; its languages: de, en", result.Output);
+    }
+
+    [Fact]
+    public async Task An_article_counts_as_written_by_another_its_text_data()
+    {
+        var shell = TestShell.Of(WikipediaVault.Store());
+
+        var article = await shell.RunAsync("cat /Wikipedia/People/Schiller.md", CancellationToken.None);
+        var other = await shell.RunAsync("cat /Wikipedia/People/Schiller.md --lang en", CancellationToken.None);
+        var own = await shell.RunAsync("cat /Wikipedia/People/Mine.md", CancellationToken.None);
+
+        Assert.StartsWith($"[/Wikipedia/People/Schiller.md: {WriterMarks.Mark}]\n", article.Output);
+        Assert.StartsWith($"[/Wikipedia/People/Schiller.md: {WriterMarks.Mark}]\n", other.Output);
+        Assert.Equal("My own thoughts on Schiller.\n", own.Output);
+    }
+
+    [Fact]
+    public async Task An_article_she_wrote_last_by_a_restore_or_a_move_is_still_marked()
+    {
+        var store = WikipediaVault.Store();
+        var path = Kumbu.Core.Paths.VaultPath.TryParse("/Wikipedia/People/Schiller.md", out var p) ? p : throw new InvalidOperationException();
+        var article = (await store.GetAsync(path, CancellationToken.None))!;
+        store.Put(article with { Ref = WriterRef.ForOwner(WriterRef.Session, null), LastWriter = "alice" });
+
+        var result = await TestShell.Of(store).RunAsync("cat /Wikipedia/People/Schiller.md", CancellationToken.None);
+
+        Assert.StartsWith($"[/Wikipedia/People/Schiller.md: {WriterMarks.Mark}]\n", result.Output);
+    }
 }

@@ -113,6 +113,7 @@ export default {
   },
   users: {
     setLimit: "Imposta limite di spazio…",
+    setWikipedia: "Vault Wikipedia…",
     makeAdminItem: "Rendi amministratore…",
     makeUser: "Rendi utente",
     deactivateItem: "Disattiva…",
@@ -154,6 +155,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
+  wikipedia: { title: "Vault Wikipedia di {{name}}", legend: "Vault Wikipedia", default: "Come il server", allowed: "Consentiti", denied: "Non consentiti" },
   limit: {
     title: "Limite di spazio di {{name}}",
     legend: "Limite di spazio",

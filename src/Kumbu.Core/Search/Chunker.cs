@@ -31,6 +31,10 @@ public sealed record Chunk(VaultPath Path, string Address, int StartLine, int En
     /// block, as in the note; null otherwise. Without it, a part's "# comment" lines would read as headings.</summary>
     public string? Fence { get; init; }
 
+    /// <summary>For a chunk of a Wikipedia article's text in another stored language than the shown one: that language
+    /// (<see cref="Wikipedia.ArticleNote.Searchable"/>); null for the note's own text.</summary>
+    public string? Lang { get; init; }
+
     /// <summary>What gets embedded: the context, then the text (concept §6: the heading path as context).</summary>
     public string EmbeddingText => Context + "\n" + Text;
 

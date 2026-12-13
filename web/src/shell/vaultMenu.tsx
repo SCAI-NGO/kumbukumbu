@@ -18,6 +18,7 @@ import { useRevealed } from "../discreet/DiscreetPill";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useKeepOffline } from "../offline/keepOffline";
 import { useEditor } from "../state/editor";
+import UpdateAll from "../wikipedia/UpdateAll";
 import AccessList from "./AccessList";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
 import DeleteVaultDialog from "./DeleteVaultDialog";
@@ -28,7 +29,7 @@ import RenameVaultDialog from "./RenameVaultDialog";
 /** The vault's sheet the shell shows, its archive, as `MobileShell` opens it; the rest of its history is the History hub's. */
 export type VaultSheet = { kind: "archive"; vault: string };
 
-type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "delete" | "embeddings" | "icon"; vault: string } | { kind: "leave"; vault: string; membership: string };
+type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "delete" | "embeddings" | "icon" | "update-articles"; vault: string } | { kind: "leave"; vault: string; membership: string };
 
 /**
  * A vault's menu (UX package spec §3): the fixed part's entries, in their blocks, and the dialogs they open, held by the
@@ -68,11 +69,22 @@ export function useVaultMenu(
   // device with a vault shared with her, which comes later, it is the owner's alone; making a board wants `maintain`.
   const owner = roleOf(active) === "owner";
   const membership = active?.membership;
+  // A mount vault never leaves her Kumbu² (mount vaults design §3.2): no sharing and no Obsidian pairing. The server
+  // refuses both anyway; the menu doesn't offer what can't be done. The WebDAV share's vault list leaves it out as well.
+  const mount = active?.kind === "wikipedia";
   // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
   const items: MenuItem[] = vault
     ? [
         ...(root && atLeast(level, "write")
           ? [
+              // Her Wikipedia vault takes articles from Wikipedia, into its top here (mount vaults design §7.2).
+              ...(mount
+                ? [
+                    entry("vault.add-articles", () => useEditor.getState().setAddArticles(root), { needsConnection: true }),
+                    // Every article asked for what changed, only when she says so (§6).
+                    entry("vault.update-articles", () => setDialog({ kind: "update-articles", vault }), { needsConnection: true }),
+                  ]
+                : []),
               entry("vault.upload", () => useEditor.getState().openUpload(root), { needsConnection: true }),
               ...(photo ? [entry("folder.photo", () => photo(root), { group: "open", needsConnection: true })] : []),
             ]
@@ -85,12 +97,12 @@ export function useVaultMenu(
         ...(!hasBoard && atLeast(level, "maintain")
           ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => leave(boardUrl(vault)) }), { needsConnection: true })]
           : []),
-        ...(owner ? [entry("vault.share", () => setDialog({ kind: "share", vault }), { needsConnection: true })] : []),
+        ...(owner && !mount ? [entry("vault.share", () => setDialog({ kind: "share", vault }), { needsConnection: true })] : []),
         // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
         ...(membership ? [entry("vault.shared-with-you", () => setDialog({ kind: "member", vault }), { needsConnection: true })] : []),
         // For her own vault and one shared with her alike: a credential's right on it is capped at her role.
         entry("vault.agent-access", () => leave(agentAccess(vault).to, agentAccess(vault).state), { needsConnection: true }),
-        entry("vault.connect-obsidian", () => setDialog({ kind: "connect", vault }), { needsConnection: true }),
+        ...(mount ? [] : [entry("vault.connect-obsidian", () => setDialog({ kind: "connect", vault }), { needsConnection: true })]),
         ...keepOffline("").map((item) => ({ ...item, group: "share" })),
         // Only in the mode, as the switch in Settings: outside it the menu tells nothing.
         ...(revealed && active && active.kind !== "skills"
@@ -149,6 +161,7 @@ export function useVaultMenu(
       {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
       {dialog.kind === "embeddings" && of && <VaultModelDialog vault={of} onClose={close} />}
+      {dialog.kind === "update-articles" && <UpdateAll vault={dialog.vault} onClose={close} />}
       {dialog.kind === "icon" && (
         <EmojiPicker
           title={t("emoji.vaultIcon", { vault: dialog.vault })}

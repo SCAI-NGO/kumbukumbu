@@ -149,6 +149,16 @@ export function useFileMarks(path: string | null): FileMarks & { sentence: strin
   return { ...marks, sentence: path && isMarked(marks) ? markSentence(marks, vaultOf(path)) : null, notForAi: notForAiOf(read ?? inTree) };
 }
 
+/**
+ * Whether the note is an article its source wrote (mount vaults design §3.3): not edited here, and marked. From what
+ * the note's read and the tree hold already, asking nothing more, as `useFileMarks`.
+ */
+export function useIsArticle(path: string | null): boolean {
+  const inTree = useQuery({ ...treeQuery(path ? vaultOf(path) : null), enabled: false, select: (tree: TreeView) => (path ? entryOf(tree, path)?.source : undefined) }).data;
+  const read = useQuery({ queryKey: ["note", path], queryFn: () => readNote(path!), enabled: false, select: (note: NoteView) => note.source }).data;
+  return !!(read || inTree);
+}
+
 type MarkFields = { readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null };
 
 /**
@@ -211,11 +221,13 @@ export const isPrivate = (vault: VaultView) => vault.owner == null && !vault.sha
  * The caller's level in the vault named `vault`, from the vault list. Offline before the list was read (a reload), a
  * vault kept here takes what the copy knows: `write` where it may write, else `read`; never more, so the board's
  * structure and the owner's actions wait for the list. A list read without the vault (removed, or discreet and hidden)
- * gives nothing more.
+ * gives nothing more. Offline, a copy that may not write the vault (a read-only member's, a mount vault's, mount vaults
+ * design §7.7) holds it at `read` whatever the list read before said: what is done to it waits for a connection.
  */
 export function useLevel(vault: string | null): Level {
   const vaults = useVaults();
   const kept = useKeptWritable(vault);
+  if (kept === false) return "read";
   if (vaults.data === undefined && kept !== null) return kept ? "write" : "read";
   return levelOf(vaults.data?.find((v) => v.name === vault));
 }

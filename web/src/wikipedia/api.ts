@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, call, HttpError } from "../api/client";
+import { folderOf, inVault, titleOf, vaultOf } from "../api/paths";
+import type { components } from "../api/schema";
+import { i18n } from "../i18n/i18n";
+import { MAX_NAME } from "../note/nameFromHeading";
+import { markdownLinkText } from "../shell/copyItems";
+
+/** One item found (or a page without one), in her languages first; `already`: the path of her article of it. */
+export type SearchRow = components["schemas"]["SearchRow"];
+/** What became of one input: the note's path, or why nothing was written. */
+export type AddOutcome = components["schemas"]["AddOutcome"];
+/** Her Wikipedia languages in her order (null until she chooses), every code there is, and whether she may use Wikipedia. */
+export type WikipediaAccount = components["schemas"]["WikipediaLanguagesView"];
+
+/** Shared with the New vault dialog, which asks whether she may make a Wikipedia vault. */
+const accountKey = ["wikipedia-account"];
+
+export const useWikipediaAccount = () => useQuery({ queryKey: accountKey, queryFn: () => call(api.GET("/api/account/wikipedia")), staleTime: 60_000 });
+
+/** Her languages are account-wide (mount vaults design §4.2): saved on the server, never on this device. */
+export function useSetWikipediaLanguages() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (languages: string[]) => call(api.PUT("/api/account/wikipedia", { body: { languages } })),
+    onSuccess: (view) => queryClient.setQueryData(accountKey, view),
+  });
+}
+
+/** Wikipedia's hits for `q` in `languages` (the key only: the server reads her saved ones). Not retried: a 429 says when. */
+export const useWikipediaSearch = (q: string, languages: string[] | null, enabled: boolean) =>
+  useQuery({
+    queryKey: ["wikipedia-search", languages, q],
+    queryFn: () => call(api.GET("/api/wikipedia/search", { params: { query: { q } } })),
+    enabled: enabled && languages !== null && q !== "",
+    staleTime: 60_000,
+    retry: false,
+  });
+
+/** A disambiguation page's meanings, as rows of their own. */
+export const meaningsOf = (lang: string, title: string) => call(api.GET("/api/wikipedia/meanings", { params: { query: { lang, title } } }));
+
+export function useAddArticles() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ inputs, folder }: { inputs: string[]; folder: string }) => call(api.POST("/api/wikipedia/articles", { body: { inputs, folder } })),
+    onSuccess: (_, { folder }) => {
+      void queryClient.invalidateQueries({ queryKey: ["tree", folder.split("/")[1]] });
+      void queryClient.invalidateQueries({ queryKey: ["wikipedia-search"] });
+    },
+  });
+}
+
+/** An article's languages, what Wikipedia has newer, and each stored language's title, time and address (§6, §7.3). */
+export type ArticleState = components["schemas"]["ArticleState"];
+
+/**
+ * Asked once as the article opens (§6): the server asks Wikipedia at most once an hour for it. Not again on focus or
+ * reconnecting, and not retried: a 429 says when. Offline it isn't asked; what was read stays shown.
+ */
+export const useArticleState = (path: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["wikipedia-state", path],
+    queryFn: () => call(api.GET("/api/wikipedia/state", { params: { query: { path } } })),
+    enabled,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+
+/** The article's text in another of its stored languages, for this view only: nothing is written. */
+export const useArticleText = (path: string, lang: string | null, version: string | undefined) =>
+  useQuery({
+    queryKey: ["wikipedia-text", path, lang, version],
+    queryFn: () => call(api.GET("/api/wikipedia/text", { params: { query: { path, lang: lang! } } })),
+    enabled: lang !== null && version !== undefined,
+    staleTime: Infinity,
+    retry: false,
+  });
+
+/** Updates one article from Wikipedia; its note and its state are read again after. */
+export function useUpdateArticle(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => call(api.POST("/api/wikipedia/update", { body: { path } })),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["note", path], exact: true });
+      void queryClient.invalidateQueries({ queryKey: ["wikipedia-state", path] });
+      void queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(path)] });
+    },
+  });
+}
+
+/** Updates every article of her Wikipedia vault `vault` (§6): an outcome each. Not retried: a 429 says when. */
+export function useUpdateAllArticles(vault: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => call(api.POST("/api/wikipedia/update", { body: {} })),
+    onSuccess: (outcomes) => {
+      for (const { path, refusal, unchanged } of outcomes) {
+        if (path === null || refusal !== null || unchanged) continue;
+        void queryClient.invalidateQueries({ queryKey: ["note", path], exact: true });
+        void queryClient.invalidateQueries({ queryKey: ["wikipedia-state", path] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["tree", vault] });
+    },
+  });
+}
+
+const ABOUT = "About ";
+
+/**
+ * Where the `n`th note about the article goes, beside it: `About Schiller.md`, then `About Schiller 2.md`, as copies
+ * are numbered (`copyName`). The title is cut before the number so the name stays within what the server allows.
+ */
+export function aboutPath(article: string, n: number): string {
+  const suffix = n > 1 ? ` ${n}` : "";
+  const room = Math.max(MAX_NAME - ABOUT.length - suffix.length, 1);
+  const cut = [...titleOf(article)].slice(0, room).join("").replace(/[. ]+$/, "");
+  return `${folderOf(article)}/${ABOUT}${cut}${suffix}.md`;
+}
+
+/**
+ * Write about this (§7.4): her own note beside the article, its heading linking it, as any new note is written (a PUT
+ * without a version only creates: a 409 is a note of that name, and the next number is tried, up to 99, as Duplicate
+ * does). Answers its path.
+ */
+export function useWriteAbout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (article: string) => {
+      const content = `# About ${markdownLinkText(article)}\n`;
+      for (let n = 1; ; n++) {
+        const path = aboutPath(article, n);
+        try {
+          return (await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content } }))).path;
+        } catch (e) {
+          if (!(e instanceof HttpError && e.status === 409)) throw e;
+          if (n === 99) throw new HttpError(409, i18n.t("wikipedia.article.tooMany", { name: titleOf(article) }));
+        }
+      }
+    },
+    onSettled: (_, __, article) => {
+      void queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(article)] });
+      void queryClient.invalidateQueries({ queryKey: ["vaults"] });
+      void queryClient.invalidateQueries({ queryKey: ["backlinks", article] });
+    },
+  });
+}

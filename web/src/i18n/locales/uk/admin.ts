@@ -118,6 +118,7 @@ export default {
   },
   users: {
     setLimit: "Задати обмеження сховища даних…",
+    setWikipedia: "Сховища Вікіпедії…",
     makeAdminItem: "Зробити адміністратором…",
     makeUser: "Зробити користувачем",
     deactivateItem: "Деактивувати…",
@@ -160,6 +161,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} хв",
     figureMinutesFree: "{{used}} хв",
   },
+  wikipedia: { title: "Сховища Вікіпедії користувача {{name}}", legend: "Сховища Вікіпедії", default: "Як на сервері", allowed: "Дозволено", denied: "Не дозволено" },
   limit: {
     title: "Обмеження обсягу для {{name}}",
     legend: "Обмеження обсягу",

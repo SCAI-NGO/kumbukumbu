@@ -32,4 +32,10 @@ revisions) lies sealed in the payload, not in the frontmatter. Read-only marks s
 
 - History and blame show the source as the writer of an article's text.
 - A move that rewrites links in articles counts as the source's change, since only link targets change.
+- A restore that would bring back an article's older text (a version restore, a changeset revert, a checkpoint
+  restore, a move or a restore from the trash carrying another version) is refused like any other change of its text.
+- A checkpoint keeps an article's text, not its source's record: restoring a checkpoint that holds an article deleted
+  since brings it back as her own plain note. A create by anyone but the source would otherwise break the rule above;
+  she gains nothing she couldn't have by pasting the text herself; and the provenance is then rightly hers. Restoring
+  from the trash, the usual way back, keeps the source's record.
 - WebDAV's writes back to the remote will need their own rule on top of this one.

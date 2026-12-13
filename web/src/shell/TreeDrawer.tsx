@@ -67,6 +67,7 @@ import ResizeHandle from "./ResizeHandle";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
 import { useDeviceState } from "../queries/deviceState";
+import VaultKindMark from "../vaults/VaultKindMark";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -75,7 +76,7 @@ export const sidebarId = "file-tree";
 
 export type Row =
   | { kind: "folder"; folder: TreeFolder; depth: number; count: number; open: boolean }
-  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null };
+  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null; source?: boolean | null };
 
 /** What a tree entry holds, as the server says (`kind`); an entry without one is a note. */
 
@@ -88,7 +89,7 @@ export function rows(folder: TreeFolder, expanded: Record<string, boolean>, dept
       const open = !!expanded[f.path];
       return [{ kind: "folder", folder: f, depth, count: count(f), open }, ...(open ? rows(f, expanded, depth + 1) : [])];
     }),
-    ...folder.notes.map((n): Row => ({ kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag, readOnlyMine: n.readOnlyMine, readOnlyOwner: n.readOnlyOwner, notForAiMine: n.notForAiMine, notForAiOwner: n.notForAiOwner })),
+    ...folder.notes.map((n): Row => ({ kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag, readOnlyMine: n.readOnlyMine, readOnlyOwner: n.readOnlyOwner, notForAiMine: n.notForAiMine, notForAiOwner: n.notForAiOwner, source: n.source })),
   ];
 }
 
@@ -147,6 +148,8 @@ type FolderActions = {
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
   paste: { name: string; into(folder: string): void } | null;
+  /** A Wikipedia vault's: what lets her add articles into the folder (mount vaults design §7.2). */
+  wikipedia: boolean;
 };
 
 /** The board's folder: `Board` at the vault's top, holding the board. */
@@ -168,7 +171,7 @@ const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
     ? root
     : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
 
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, wikipedia }: FolderActions): MenuItem[] {
   const reserved = (folder as Reserved).reserved === true;
   const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
@@ -184,6 +187,8 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { needsConnection: true }),
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
+          // The vault's top has it in the vault's menu.
+          ...(wikipedia && inner ? [entry("folder.add-articles", () => useEditor.getState().setAddArticles(folder.path), { needsConnection: true })] : []),
           ...(paste && !reserved ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
@@ -367,6 +372,8 @@ function FileMenu({
   const marked = isMarked(marks) ? markSentence(marks, vaultOf(path)) : null;
   const changes = mayChange(level, path);
   const guarded = (items: MenuItem[]) => (marked ? items.map((item) => ({ ...item, disabled: true, title: marked })) : items);
+  // An article's text is its source's (mount vaults design §3.3): nothing that writes into it, a flag or a date say.
+  const writes = changes && !marked && !row.source;
   const setReadOnly = useSetReadOnly();
   const notForAi = notForAiOf(row);
   const hidden = notForAi.mine || notForAi.owner;
@@ -384,9 +391,9 @@ function FileMenu({
     entry("file.copy", () => onCopyItem({ kind: note ? "note" : "attachment", path })),
     ...copyItems(path, names, note, copy),
     ...(changes && !renaming ? guarded([entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })]) : []),
-    ...(changes && !marked && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
-    ...(changes && !marked && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
-    ...(changes && !marked && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
+    ...(writes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
+    ...(writes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
+    ...(writes && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
     // Her own mark, a switch (ADR 0147); the owner's or the vault's shows on and locked.
     ...(vault && !vault.pending && (atLeast(roleOf(vault), "write") || !!marked)
       ? [
@@ -429,9 +436,10 @@ const otherPaneId = "tree-other-pane";
 
 /**
  * A note's row: the current note (the focused pane's) marked with a fill; the note in the split view's other pane
- * (`other`) with an outline only, described as such.
+ * (`other`) with an outline only, described as such. An article (`source`) in the sources' colour with their W beside
+ * it, so colour isn't the only sign (mount vaults design §7.5).
  */
-function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, locked = false, hidden = false, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; locked?: boolean; hidden?: boolean; onOpen(): void }) {
+function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, locked = false, hidden = false, source = false, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; locked?: boolean; hidden?: boolean; source?: boolean; onOpen(): void }) {
   const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
   // A query note or `.base` file has a small table for its icon (5.7, Q3).
@@ -449,10 +457,16 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
       data-query={query || undefined}
       aria-label={query ? t("shell.treeDrawer.query", { title: titleOf(path) }) : undefined}
       {...truncated}
-      className={`${rowClass} pl-[1.375rem] ${current ? "bg-accent/15 text-accent-text" : quiet ? "text-text-body outline-1 -outline-offset-1 outline-accent/60" : "text-text-body"}`}
+      className={`${rowClass} pl-[1.375rem] ${current ? "bg-accent/15" : quiet ? "outline-1 -outline-offset-1 outline-accent/60" : ""} ${source ? "text-kind-source" : current ? "text-accent-text" : "text-text-body"}`}
     >
       <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{titleOf(path)}</span>
+      {source && (
+        <>
+          <VaultKindMark mark="wikipedia" size={14} />
+          <span className="sr-only">{t("wikipedia.article.label")}</span>
+        </>
+      )}
       <FlagIcon flag={flag} size={14} />
       {unpublishable && <UnpublishableMark />}
       {/* Its own read-only mark (ADR 0147); the vault's shows in the vault's menu. */}
@@ -917,6 +931,7 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
+    wikipedia: vaults.data?.find((v) => v.name === activeVault)?.kind === "wikipedia",
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {
@@ -1050,6 +1065,7 @@ export default function TreeDrawer(props: {
                     unpublishable={!!marks?.includes(row.path)}
                     locked={!!(row.readOnlyMine || row.readOnlyOwner)}
                     hidden={!!(row.notForAiMine || row.notForAiOwner)}
+                    source={!!row.source}
                     onOpen={() => openEntry(row.path, row.fileKind)}
                   />
                   <FileMenu row={row} names={names} vault={active} level={level} publishing={publishingActions} copy={copied.copy} say={copied.say} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />

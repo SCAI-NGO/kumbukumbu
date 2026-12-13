@@ -11,6 +11,7 @@ export default {
     access: "Accès",
     skills: "Skills",
     calendar: "Calendrier",
+    wikipedia: "Wikipédia",
     external: "Externe",
     account: "Compte",
     admin: "Admin",
@@ -23,6 +24,7 @@ export default {
   account: { signIn: "Connexion", keys: "Clés", privacy: "Confidentialité", data: "Données" },
   admin: { users: "Utilisateurs", invitations: "Invitations", accessRequests: "Demandes d’accès", accessRequestsCount: "Demandes d’accès ({{n}})", server: "Serveur" },
   external: { semanticSearch: "Recherche sémantique", webFetching: "Récupération web", voice: "Voix", none: "Ce serveur ne propose aucun service externe." },
+  wikipedia: { title: "Wikipédia", lead: "Vos langues pour les coffres Wikipédia : les articles s'affichent dans la première qu'ils ont. Votre choix vaut sur chaque appareil.", languages: "Vos langues : {{names}}", none: "Aucune langue choisie pour l'instant.", change: "Changer les langues" },
   editor: {
     title: "Modifications faites ailleurs",
     refresh: "Actualiser le mode lecture automatiquement",

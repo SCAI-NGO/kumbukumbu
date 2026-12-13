@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
 import { fileKindOfEntry } from "./notes";
-import { calendarUrl, crumbOf, fileKindOf, fileUrl, folderOf, isAttachment, isMarker, isSkillTextFile, markerOf, namesKnownFormat, noteUrl, pathFromRoute, shownPath, titleOf, untitledName, viewUrl } from "./paths";
+import { calendarUrl, crumbOf, fileKindOf, fileUrl, folderOf, isAttachment, isMarker, isSkillTextFile, markerOf, namesKnownFormat, noteUrl, pathFromRoute, publishableAsNote, shownPath, titleOf, untitledName, viewUrl } from "./paths";
 
 describe("note paths", () => {
   it("puts a note into the URL one encoded segment at a time", () => {
@@ -130,4 +130,13 @@ describe("tree entries", () => {
     ["file", "file"],
     ["something new", "note"],
   ])("a server kind %s is a %s", (kind, expected) => expect(fileKindOfEntry({ kind })).toBe(expected));
+});
+
+describe("publishableAsNote", () => {
+  const vault = (kind?: string) => ({ name: "V", kind }) as Parameters<typeof publishableAsNote>[0];
+  it("is true for a note of her own vault, false for skills and Wikipedia vaults, which never leave her Kumbu²", () => {
+    expect(publishableAsNote(vault(), "/V/a.md")).toBe(true);
+    expect(publishableAsNote(vault("skills"), "/V/a.md")).toBe(false);
+    expect(publishableAsNote(vault("wikipedia"), "/V/a.md")).toBe(false);
+  });
 });

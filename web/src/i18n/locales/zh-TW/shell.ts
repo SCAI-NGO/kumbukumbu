@@ -212,6 +212,11 @@ export default {
     tensorxNote: "筆記庫的文字，以及包含它的搜尋，都會傳送到 TensorX。不勾選的話，就只留在這台伺服器上。",
     create: "建立筆記庫",
     example: "從範例開始：{{name}}",
+    choices: "要從哪裡開始",
+    empty: "空的筆記庫",
+    wikipedia: "維基百科筆記庫",
+    wikipediaNote: "你挑選的條目，保持維基百科上的原樣",
+    openWikipedia: "開啟你的維基百科筆記庫",
   },
   deleteVault: {
     notes_one: "{{n}} 則筆記",

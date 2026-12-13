@@ -10,7 +10,7 @@ import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
 import { collectFromDrop } from "../upload/collectFiles";
 import type { NoteVersion } from "../api/history";
-import { mayChange, useBacklinks, useFileMarks, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
+import { mayChange, useBacklinks, useFileMarks, useIsArticle, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
@@ -70,6 +70,9 @@ import { cameFromOf } from "../calendar/backLink";
 import { isFlag } from "../flags/api";
 import FlagLine from "../flags/FlagLine";
 import { useKeptWritable, useNotKeptHere } from "../offline/writing";
+import { useOffline } from "../offline/mode";
+import ArticleBar, { ArticleAttribution } from "../wikipedia/ArticleBar";
+import { useArticleState, useArticleText } from "../wikipedia/api";
 import QueryEditorDialog from "../queries/edit/QueryEditor";
 import { startWrite } from "../shell/ModeToggle";
 import { carriedTo, dropCarried } from "../shell/carriedScroll";
@@ -215,9 +218,11 @@ export default function NoteView({
   const known = !!vaults.data || kept !== null;
   // A read-only mark on the note (ADR 0147) keeps it as one that can't be changed, whatever the level.
   const marked = !!useFileMarks(path).sentence;
-  const changes = (!known || mayChange(level, path)) && !notKept && !marked;
+  // An article's text is its source's (mount vaults design §3.3): read here, never written.
+  const isArticle = useIsArticle(path);
+  const changes = (!known || mayChange(level, path)) && !notKept && !marked && !isArticle;
   // Moving and adding properties rewrite the note's text: offered only once the level says it may be changed.
-  const mayWrite = known && mayChange(level, path) && !notKept && !marked;
+  const mayWrite = known && mayChange(level, path) && !notKept && !marked && !isArticle;
   // Where the top bar's Write is on: not while the note is renamed, nor while the server's refusal of a save holds.
   const writeOn = useEditor((s) => mayWrite && !s.renaming.includes(path) && !(s.refused?.path === path && vaults.dataUpdatedAt <= s.refused.at));
   // Files dropped on the note are an upload into its folder: none below `write`.
@@ -260,7 +265,28 @@ export default function NoteView({
   // would conflict with. Known before the editor's text comes in.
   const preview = useEditor((s) => previewSide(s) === side);
   const propertiesHidden = usePropertiesHidden();
-  const content = live?.text ?? note.data?.content ?? "";
+  // An article's bar (§7.3): its state asked once as it opens, and another of its languages shown for this view only.
+  const offline = useOffline();
+  const articleState = useArticleState(path, isArticle && !offline).data;
+  const [language, setLanguage] = useState<string | null>(null);
+  const alternateText = useArticleText(path, isArticle ? language : null, note.data?.version);
+  const alternate = alternateText.data?.markdown;
+  // Until its text is in, the stored language is what is shown, and the bar says so.
+  const shownLanguage = alternate === undefined ? null : language;
+  // A text that didn't come says why, and the stored one stays.
+  const [textError, setTextError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!alternateText.error) return;
+    setTextError(errorText(alternateText.error));
+    setLanguage(null);
+  }, [alternateText.error]);
+  const chooseLanguage = useCallback((chosen: string | null) => {
+    setTextError(null);
+    setLanguage(chosen);
+  }, []);
+  // Typing into an article says in one line that it isn't edited here.
+  const [typed, setTyped] = useState(false);
+  const content = live?.text ?? alternate ?? note.data?.content ?? "";
   const parts = useMemo(() => splitFrontmatter(content), [content]);
   const props = useMemo(() => (parts.frontmatter === null ? null : parseProperties(parts.frontmatter)), [parts.frontmatter]);
   const card = boardCard(path, props);
@@ -637,6 +663,19 @@ export default function NoteView({
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [mode, focusedHere, writeOn, note.data, content, path]);
 
+  // A key that would type, in Read mode on an article and not in a field: the hint, with Write about this (§7.3).
+  useEffect(() => {
+    if (!isArticle || zen || mode !== "read" || !focusedHere) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // A space scrolls the page, as anywhere in Read mode.
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || [...e.key].length !== 1 || !e.key.trim() || topDialog()) return;
+      if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
+      setTyped(true);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isArticle, zen, mode, focusedHere]);
+
   // Back in Read mode from Write: the caret's line's block at the height the caret was, found by the source line.
   useLayoutEffect(() => {
     const from = useEditor.getState().readFrom;
@@ -917,6 +956,7 @@ export default function NoteView({
       {note.data && card && !zen && <BoardLine column={card.column} since={card.since} />}
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
       {vault && !zen && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
+      {isArticle && !zen && <ArticleBar path={path} state={articleState} chosen={language} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
       {!zen && (
         <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
           {bannerHasIt && failedText}
@@ -1024,7 +1064,8 @@ export default function NoteView({
               <MarkdownView
                 source={shown.body}
                 mask={shown.mask}
-                links={links.data}
+                // Another language's text has links of its own, which the note's don't describe: shown as text.
+                links={alternate === undefined ? links.data : undefined}
                 // In the live preview a tick would be written under the editor's text: it is ticked there.
                 tasksDisabled={save.isPending || !changes || preview}
                 onToggleTask={toggleTask}
@@ -1039,6 +1080,7 @@ export default function NoteView({
             </NoteQuery>
             </RenderBoundary>
             {!zen && <WordCountLine body={parts.body} frontmatter={parts.frontmatter} />}
+            {zen && isArticle && <ArticleAttribution state={articleState} language={shownLanguage} />}
           </article>
         )}
         {note.data && !panel && !zen && (

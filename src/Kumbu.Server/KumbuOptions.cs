@@ -55,6 +55,8 @@ public sealed class KumbuOptions
 
     public PrivacyOptions Privacy { get; set; } = new();
 
+    public MountsOptions Mounts { get; set; } = new();
+
     public LegalOptions Legal { get; set; } = new();
 
     public TwoFactorOptions TwoFactor { get; set; } = new();
@@ -378,6 +380,13 @@ public sealed class DeletionsOptions
     /// <summary>Optional: a directory of its own (Compose: <c>/deletions</c> on the <c>deletions</c> volume), kept out
     /// of database restores. Unset, deletions are not listed and a restored user can't be detected.</summary>
     public string? Path { get; set; }
+}
+
+/// <summary>Which mount vaults people may make (the mount vaults design, §9); an admin can set it per person.</summary>
+public sealed class MountsOptions
+{
+    /// <summary><c>KUMBU_MOUNTS_WIKIPEDIA</c>: may people make a Wikipedia vault; default true.</summary>
+    public bool Wikipedia { get; set; } = true;
 }
 
 /// <summary>What the deletion receipt's reply to a privacy request is signed with.</summary>
