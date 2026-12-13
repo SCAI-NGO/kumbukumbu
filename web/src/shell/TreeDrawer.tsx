@@ -779,7 +779,8 @@ export default function TreeDrawer(props: {
   const level = useLevel(activeVault);
   const trashFolder = useTrashFolder();
   // Her own vault's alone: a member is told nothing of marks, nor offered publishing (publish spec §3.10).
-  const ownVault = !!active && active.owner == null && roleOf(active) === "owner";
+  // Nor a drive's: nothing of it is published or marked (WebDAV drives design §6.1, §7).
+  const ownVault = !!active && active.owner == null && roleOf(active) === "owner" && !isDrive(active);
   const publishEnabled = usePublishEnabled();
   const publications = usePublications(activeVault ?? "", ownVault && !!activeVault);
   const published = publications.data?.publications.map((p) => p.path);

@@ -35,7 +35,8 @@ export const useDriveSettings = (vault: string, enabled = true) =>
     queryKey: driveQueryKey(vault),
     queryFn: () => call(api.GET("/api/drives/{vault}", { params: { path: { vault } } })),
     enabled,
-    refetchInterval: (query) => (query.state.data?.indexing ? indexingPollEvery : false),
+    // Not after a failed ask (the drive locked, the server gone): the next good answer or a new mount starts it again.
+    refetchInterval: (query) => (query.state.status !== "error" && query.state.data?.indexing ? indexingPollEvery : false),
   });
 
 export const browseDrive = (target: DriveTarget, folder: string) => call(api.GET("/api/drives/browse", { params: { query: { ...target, folder } } }));

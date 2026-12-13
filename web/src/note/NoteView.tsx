@@ -64,7 +64,7 @@ import { registerScrollTop, takeRestore } from "../update/apply";
 import BoardLine from "../board/BoardLine";
 import { boardCard } from "../board/cardLine";
 import { afterEntryWrite, editorSettled, UNSAVED, useNoteEntry } from "../calendar/api";
-import { DriveBar, DriveReadFailed, DriveReadOnlyLine } from "./DriveLines";
+import { DriveBar, DriveReadFailed, DriveReadOnlyLine, driveUnreachable } from "./DriveLines";
 import EntryLine from "../calendar/EntryLine";
 import BackLink from "../calendar/BackLink";
 import { cameFromOf } from "../calendar/backLink";
@@ -1018,7 +1018,7 @@ export default function NoteView({
           </p>
         )}
         {/* A read again that failed leaves the note it has: the error only where there is none (F-16). */}
-        {note.isError && !note.data && (drive ? <DriveReadFailed error={note.error} onRetry={() => void note.refetch()} retrying={note.isFetching} /> : <p className="mt-4 text-text-body">{noteError}</p>)}
+        {note.isError && !note.data && (drive && driveUnreachable(note.error) ? <DriveReadFailed error={note.error} onRetry={() => void note.refetch()} retrying={note.isFetching} /> : <p className="mt-4 text-text-body">{noteError}</p>)}
         {note.data && (
           <article ref={article} onClick={formulaClick} className="mt-4">
             {/* Not in a Word document: only its title is (ADR 0142). */}

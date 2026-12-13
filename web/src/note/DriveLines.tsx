@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
+import { HttpError } from "../api/client";
 import { driveErrorText, useDriveSettings } from "../api/drives";
 import { secondaryButtonClass } from "../components/form";
 import { ago } from "./AgentBanner";
@@ -34,6 +35,12 @@ export function DriveReadOnlyLine() {
   const { t } = useTranslation();
   return <p className="mt-6 border-t border-line pt-3 text-[0.8125rem] text-muted print:hidden">{t("note.drive.readOnly")}</p>;
 }
+
+/**
+ * Whether a drive's file didn't come because its server failed (out of reach, too slow, any other answer): the API's 502,
+ * which a second try may mend. A file gone from the server (404) is said as any missing note is, masking and all.
+ */
+export const driveUnreachable = (err: unknown) => err instanceof HttpError && err.status === 502;
 
 /** A drive's file that didn't come: the server's sentence (its server out of reach says what still works), and Try again. */
 export function DriveReadFailed({ error, onRetry, retrying }: { error: unknown; onRetry(): void; retrying: boolean }) {
