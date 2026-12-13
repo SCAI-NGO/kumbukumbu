@@ -210,8 +210,10 @@ Schiller", the English article, `Q22670`. Adding an item that is already in the 
   repository's URL stands in.
 - **Who may make it fetch:** her sessions; an agent only with "May fetch from the web" (§8, ADR 0060). Every fetch an
   agent caused is in the fetch log.
-- **One queue per server**, a few requests at a time, honouring `Retry-After` on a 429. A person's request that waits
-  says so ("Wikipedia asks us to slow down; trying again in 20 s"). A search typed is debounced in the web app.
+- **One queue per server**, a few requests at a time, honouring `Retry-After` on a 429: until it has passed (30 s
+  without one), every request on the server is told to wait without being sent, whoever asks, since Wikimedia limits
+  the server's address, not the person. A person's request that waits says so ("Wikipedia asks us to slow down; trying
+  again in 20 s"). A search typed is debounced in the web app.
 - Timeouts and a size cap per response (an article's HTML is well under a few MB; the cap is the builder's, generous).
 
 ### 5.2 The calls
@@ -358,6 +360,9 @@ connection.
 - **Agents fetch under ADR 0060's rules** (Chris, 2026-12-12, from the builder check): `wikipedia search`, `add` and
   `update` make the server fetch with words an agent chose, a channel out even to a fixed host. So for an agent they
   need "May fetch from the web" on its key or connection, like `curl`, and each fetch goes into the vault's fetch log.
+  Each request counts against `curl`'s limits (per hour and at once, per person and on the server), since it is a
+  fetch an agent caused all the same. Her own use counts against none: she clicks, an agent can loop, and the
+  server's queue and Wikimedia's `Retry-After` hold her back enough.
   Without it, the refusal names the switch and links to it (the error is the way in). Her own use in the web app needs
   nothing more. A blanket pass through the admin's type switch was rejected: "das ist keine Sicherheit, das ist
   Feature-Verstümmelung" (Chris), too coarse either way.

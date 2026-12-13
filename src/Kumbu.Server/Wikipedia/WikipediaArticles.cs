@@ -56,7 +56,7 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
 /// </summary>
 public sealed class WikipediaArticles(
     WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, Fetcher fetcher, FetchLog log,
-    RequestCaller caller, TimeProvider time, IMemoryCache cache)
+    FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache)
 {
     /// <summary>How long a check (<see cref="CheckAsync"/>) of one article's state stands.</summary>
     public static readonly TimeSpan CheckFor = TimeSpan.FromHours(1);
@@ -625,11 +625,32 @@ public sealed class WikipediaArticles(
 
     private static int Batches<T>(IEnumerable<T> values) => (values.Distinct().Count() + WikipediaClient.BatchSize - 1) / WikipediaClient.BatchSize;
 
-    /// <summary>A call to the client; an agent's has an entry in the fetch log for each request it makes (each of
-    /// <paramref name="urls"/>, <paramref name="times"/> over), with how it ended. The fetch log keeps no query string.</summary>
+    /// <summary>A call to the client; an agent's counts against curl's limits and has an entry in the fetch log for each
+    /// request it makes (each of <paramref name="urls"/>, <paramref name="times"/> over), with how it ended. Beyond the
+    /// limits nothing is asked: the article's outcome says why. The fetch log keeps no query string.</summary>
     private async Task<T> LoggedAsync<T>(VaultPath? target, IReadOnlyList<Uri> urls, Func<Task<T>> call, CancellationToken ct, int times = 1)
     {
         if (!IsAgent) return await call();
+        var userId = caller.User!.Id;
+        if (limits.TryEnter(userId, urls.Count * times) is { } busy)
+        {
+            var sentence = char.ToUpperInvariant(busy[0]) + busy[1..] + ".";
+            await log.RecordAsync(caller, new FetchRequest(urls[0], null, target), FetchResult.Refused(FetchRefusals.RateLimited, sentence), null, TimeSpan.Zero, CancellationToken.None);
+            throw new WikipediaUnavailableException(sentence);
+        }
+
+        try
+        {
+            return await LoggedCallAsync(target, urls, call, ct, times);
+        }
+        finally
+        {
+            limits.Leave(userId);
+        }
+    }
+
+    private async Task<T> LoggedCallAsync<T>(VaultPath? target, IReadOnlyList<Uri> urls, Func<Task<T>> call, CancellationToken ct, int times)
+    {
         var started = time.GetTimestamp();
         // Whatever ends it other than below is logged as a failure, never as an answer.
         var result = FetchResult.Refused(FetchRefusals.Unreachable, "");

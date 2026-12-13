@@ -233,6 +233,27 @@ public sealed class WikipediaClientTests
     }
 
     [Fact]
+    public async Task After_a_429_no_request_is_sent_until_the_wait_is_over()
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.Parse("2037-03-01T12:00:00Z"));
+        var (client, fake) = Make(time);
+        fake.Answer = _ => Status(HttpStatusCode.TooManyRequests, retryAfter: 20);
+        await Assert.ThrowsAsync<WikipediaBusyException>(() => client.SearchAsync("en", "x", Ct));
+        fake.Answer = _ => Json(PagesBody);
+        time.Advance(TimeSpan.FromSeconds(5));
+
+        var e = await Assert.ThrowsAsync<WikipediaBusyException>(() => client.PagesAsync("en", ["Sun"], Ct));
+
+        Assert.Equal(TimeSpan.FromSeconds(15), e.RetryAfter);
+        Assert.Equal("Wikipedia is busy; try again in 15 seconds.", e.Message);
+        Assert.Single(fake.Requests);
+
+        time.Advance(TimeSpan.FromSeconds(15));
+        Assert.NotEmpty(await client.PagesAsync("en", ["Sun"], Ct));
+        Assert.Equal(2, fake.Requests.Count);
+    }
+
+    [Fact]
     public async Task A_redirect_is_not_followed_and_is_unavailable()
     {
         var (client, fake) = Make();

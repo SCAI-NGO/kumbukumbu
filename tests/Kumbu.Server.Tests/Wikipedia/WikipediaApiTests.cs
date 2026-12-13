@@ -202,7 +202,7 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task State_answers_from_the_stored_article_while_wikipedia_is_away_or_busy_and_asks_again_after(bool busy)
+    public async Task State_answers_from_the_stored_article_while_wikipedia_is_away_or_busy_and_asks_again_when_it_may(bool busy)
     {
         var user = await UserAsync();
         await AddSchillerAsync(user);
@@ -219,13 +219,15 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("https://de.wikipedia.org/wiki/Friedrich_Schiller", view["url"]!.GetValue<string>());
         Assert.Equal("Friedrich Schiller", view["stored"]!["de"]!["title"]!.GetValue<string>());
 
-        // Not kept for the hour: back, Wikipedia is asked again.
+        // Not kept for the hour: back, Wikipedia is asked again; after a 429, only once its Retry-After has passed, as
+        // the server, not the person, is held back.
         World.Busy = _ => null;
         World.Down = _ => false;
         var asked = World.Requests.Count;
         using var back = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
         Assert.Equal(HttpStatusCode.OK, back.StatusCode);
-        Assert.True(World.Requests.Count > asked);
+        if (busy) Assert.Equal(asked, World.Requests.Count);
+        else Assert.True(World.Requests.Count > asked);
     }
 
     [Fact]
@@ -340,15 +342,22 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         var user = await UserAsync();
 
+        World.Down = _ => true;
+        using var down = await user.GetAsync("/api/wikipedia/search?q=Schiller");
+        World.Down = _ => false;
         World.Busy = _ => 20;
         using var busy = await user.GetAsync("/api/wikipedia/search?q=Schiller");
         World.Busy = _ => null;
-        World.Down = _ => true;
-        using var down = await user.GetAsync("/api/wikipedia/search?q=Schiller");
+        var asked = World.Requests.Count;
+        using var still = await user.GetAsync("/api/wikipedia/search?q=Schiller");
 
+        Assert.Equal(HttpStatusCode.BadGateway, down.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, busy.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(20), busy.Headers.RetryAfter?.Delta);
-        Assert.Equal(HttpStatusCode.BadGateway, down.StatusCode);
+        // The server waits it out for everyone: nothing is sent until Retry-After has passed.
+        Assert.Equal(HttpStatusCode.TooManyRequests, still.StatusCode);
+        Assert.InRange(still.Headers.RetryAfter!.Delta!.Value, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(20));
+        Assert.Equal(asked, World.Requests.Count);
     }
 
     [Fact]

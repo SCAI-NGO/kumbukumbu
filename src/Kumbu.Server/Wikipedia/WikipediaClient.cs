@@ -53,7 +53,8 @@ public static class WikipediaServices
 /// <summary>The server's only way to Wikipedia and Wikidata: <c>{language}.wikipedia.org</c> for the languages of
 /// <see cref="WikipediaLanguages"/> and <c>www.wikidata.org</c>, over https, with every title and query value escaped. At most
 /// <see cref="MaxInFlight"/> requests run at once; each, body included, is given up after <see cref="RequestTimeout"/>.
-/// Nothing is cached and nothing is retried: a 429 is the caller's to wait out.</summary>
+/// Nothing is cached and nothing is retried. A 429 holds the whole server back: until its Retry-After (or
+/// <see cref="DefaultRetryAfter"/>) has passed, every request fails with <see cref="WikipediaBusyException"/> unsent.</summary>
 public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<KumbuOptions> options, TimeProvider time, ILogger<WikipediaClient> log)
 {
     public const string WikidataHost = "www.wikidata.org";
@@ -64,6 +65,9 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
     private const string Repository = "https://github.com/SCAI-NGO/kumbukumbu";
 
     private readonly SemaphoreSlim _slots = new(MaxInFlight);
+
+    // The instant, in UTC ticks, before which Wikimedia asked not to be asked again.
+    private long _busyUntil;
 
     /// <summary>The top ten pages whose title or text matches, by the core REST API.</summary>
     public async Task<IReadOnlyList<WikiHit>> SearchAsync(string language, string query, CancellationToken ct)
@@ -267,9 +271,12 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         if (uri.Scheme != Uri.UriSchemeHttps || !HostAllowed(uri.Host) || !uri.IsDefaultPort || uri.UserInfo.Length > 0)
             throw new InvalidOperationException("Only Wikipedia's and Wikidata's hosts are asked.");
 
+        ThrowIfBusy();
         await _slots.WaitAsync(ct);
         try
         {
+            // Another request may have met a 429 while this one waited for a slot.
+            ThrowIfBusy();
             using var timer = new CancellationTokenSource(RequestTimeout, time);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
             try
@@ -281,7 +288,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
                 using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
 
                 var status = (int)response.StatusCode;
-                if (status == 429) throw new WikipediaBusyException(RetryAfter(response));
+                if (status == 429) throw Busy(RetryAfter(response));
                 if (status is >= 300 and < 400) throw Unavailable("Wikipedia answered with a redirect, which isn't followed.");
                 if (status is < 200 or >= 300) throw Unavailable($"Wikipedia answered {status}.");
                 if (response.Content.Headers.ContentLength > maxBytes) throw Unavailable("Wikipedia's answer is too large.");
@@ -319,6 +326,20 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
     {
         log.LogInformation("Wikimedia request refused: {Message}", message);
         return new WikipediaUnavailableException(message);
+    }
+
+    private void ThrowIfBusy()
+    {
+        var remaining = new DateTimeOffset(Interlocked.Read(ref _busyUntil), TimeSpan.Zero) - time.GetUtcNow();
+        if (remaining > TimeSpan.Zero) throw new WikipediaBusyException(remaining);
+    }
+
+    private WikipediaBusyException Busy(TimeSpan wait)
+    {
+        var until = (time.GetUtcNow() + wait).UtcTicks;
+        long seen;
+        while ((seen = Interlocked.Read(ref _busyUntil)) < until && Interlocked.CompareExchange(ref _busyUntil, until, seen) != seen) { }
+        return new WikipediaBusyException(wait);
     }
 
     private TimeSpan RetryAfter(HttpResponseMessage response)

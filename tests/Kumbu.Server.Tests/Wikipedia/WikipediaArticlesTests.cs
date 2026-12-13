@@ -47,26 +47,26 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         return Make(user, caller, world ?? new FakeWikipediaWorld(), new FakeTimeProvider(DateTimeOffset.Parse("2037-03-02T10:00:00Z")), new MemoryCache(new MemoryCacheOptions()));
     }
 
-    private Env Make(RestClient user, RequestCaller caller, FakeWikipediaWorld world, FakeTimeProvider time, IMemoryCache cache)
+    private Env Make(RestClient user, RequestCaller caller, FakeWikipediaWorld world, FakeTimeProvider time, IMemoryCache cache, FetchLimits? limits = null)
     {
         var services = app.PublicApi.Services;
         var options = services.GetRequiredService<IOptions<KumbuOptions>>();
         var client = new WikipediaClient(new FakeWikipediaFactory(world), options, time, NullLogger<WikipediaClient>.Instance);
         var store = new EncryptedNoteStore(Catalog, caller.Credential);
         var fetcher = ActivatorUtilities.CreateInstance<Fetcher>(services, caller, new FetchLimits(options, time));
-        var articles = new WikipediaArticles(client, store, Setting, fetcher, services.GetRequiredService<FetchLog>(), caller, time, cache);
+        var articles = new WikipediaArticles(client, store, Setting, fetcher, services.GetRequiredService<FetchLog>(), limits ?? new FetchLimits(options, time), caller, time, cache);
         return new Env(articles, store, world, user, time, cache, caller);
     }
 
     /// <summary>The same user's agent: an API key on her Wikipedia vault, with "May fetch from the web" or without.</summary>
-    private async Task<Env> AgentAsync(Env her, bool mayFetch)
+    private async Task<Env> AgentAsync(Env her, bool mayFetch, FetchLimits? limits = null)
     {
         var services = app.PublicApi.Services;
         var vault = (await Catalog.OpenForUserAsync(her.User.User.Id, her.User.UserKey, Ct)).Single(v => v.Name == Vault);
         var keys = services.GetRequiredService<ApiKeys>();
         var (key, _) = await keys.CreateAsync(her.User.User, her.User.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vault.Id] = KeyRight.Write }, Ct, mayFetch: mayFetch);
         var caller = await RequestCaller.ForApiKeyAsync((await keys.ResolveAsync(key, Ct))!, key, Catalog, Ct);
-        return Make(her.User, caller, her.World, her.Time, her.Cache);
+        return Make(her.User, caller, her.World, her.Time, her.Cache, limits);
     }
 
     private VaultCatalog Catalog => app.PublicApi.Services.GetRequiredService<VaultCatalog>();
@@ -320,6 +320,28 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Contains(logged, e => e is { Host: "de.wikipedia.org", Path: "/wiki/Friedrich_Schiller" } && e.Target == P("/Wikipedia/Friedrich Schiller.md"));
         Assert.Contains(logged, e => e.Host == "www.wikidata.org");
         Assert.All(logged, e => Assert.Equal("Claude", e.App));
+    }
+
+    [Fact]
+    public async Task An_agents_requests_count_against_curls_limits_one_each_and_hers_dont()
+    {
+        var her = await NewAsync(["de"], Schiller());
+        var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 4 } }), her.Time);
+        var agent = await AgentAsync(her, mayFetch: true, limits);
+        Assert.Equal("/Wikipedia/Weimar.md", Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)).Path);
+        Assert.Equal(4, her.World.Requests.Count);
+
+        var outcome = Assert.Single(await agent.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
+
+        Assert.Equal(new AddOutcome("Friedrich Schiller", null, "You've fetched 4 times in the last hour, the most this server allows; try again later."), outcome);
+        Assert.Equal(4, her.World.Requests.Count);
+        var logged = await app.PublicApi.Services.GetRequiredService<FetchLog>().ListAsync(her.Caller, new FetchLogQuery(Vault, null, null), FetchLog.MaxList, Ct);
+        Assert.Contains(logged, e => e.Status == FetchRefusals.RateLimited);
+
+        var own = Make(her.User, her.Caller, her.World, her.Time, her.Cache, limits);
+        Assert.Null(Assert.Single(await own.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)).Refusal);
+        her.Time.Advance(TimeSpan.FromHours(1));
+        Assert.Null(Assert.Single(await agent.Articles.AddAsync(["Schiller (Band)"], "/Wikipedia", Ct)).Refusal);
     }
 
     [Fact]
