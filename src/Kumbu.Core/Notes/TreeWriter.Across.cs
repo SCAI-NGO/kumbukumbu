@@ -132,7 +132,8 @@ public sealed partial class TreeWriter
             {
                 var was = before.Resolve(from.Path, link);
                 if (was is not { Kind: LinkKind.Attachment, Target: { } file } || map.ContainsKey(file) || FolderMarker.Is(file)) continue;
-                if (await StoreAttachments.GetAsync(store, file, ct) is not { } stored) continue;
+                // A source's file goes only with its note.
+                if (await StoreAttachments.GetAsync(store, file, ct) is not { SourceOf: null } stored) continue;
                 var at = file.WithVault(targetVault);
                 if (await StoreAttachments.GetAsync(store, at, ct) is { } present && present.Current.Version == stored.Current.Version
                     && await SameBytesAsync(stored, present, ct))

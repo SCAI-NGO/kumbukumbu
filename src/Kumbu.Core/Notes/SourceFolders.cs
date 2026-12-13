@@ -22,5 +22,19 @@ public static class SourceFolders
     }
 
     /// <summary>Some segment of <paramref name="path"/> is the folder of a known source (<c>.wikipedia</c>, <c>.zotero</c>).</summary>
-    public static bool IsWithin(VaultPath path) => path.Segments.Skip(1).Any(s => s.Length > 1 && s[0] == '.' && Types.Contains(s[1..], StringComparer.Ordinal));
+    public static bool IsWithin(VaultPath path) => TypeOf(path) is not null;
+
+    /// <summary>The source type of the first source's folder <paramref name="path"/> lies in (<see cref="IsWithin"/>), or null.</summary>
+    public static string? TypeOf(VaultPath path) =>
+        path.Segments.Skip(1).Where(s => s.Length > 1 && s[0] == '.' && Types.Contains(s[1..], StringComparer.Ordinal)).Select(s => s[1..]).FirstOrDefault();
+
+    /// <summary>Where <paramref name="file"/>, one of the files of the note at <paramref name="from"/> (<see cref="For"/>),
+    /// lies once the note is at <paramref name="to"/>: at the same place in the folder of <paramref name="to"/>. Null if it
+    /// isn't in the folder of <paramref name="from"/>.</summary>
+    public static VaultPath? Rebased(VaultPath file, VaultPath from, VaultPath to, string type)
+    {
+        var folder = For(from, type);
+        if (!file.Value.StartsWith(folder.Value + "/", StringComparison.Ordinal)) return null;
+        return file.Segments.Skip(folder.Segments.Count).Aggregate(For(to, type), (path, segment) => path.Child(segment));
+    }
 }

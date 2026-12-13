@@ -200,7 +200,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
                 return ShellResult.Error($"{command}: {FolderMarker.Shown(target)}: {FolderMarker.InVaultRoot}");
             }
 
-            if (NoteNames.NameProblem(target) is { } nameProblem) return ShellResult.Error($"{command}: {target.Value}: {nameProblem}");
+            // A source's file goes where its note's folder is (SourceFolders), which the store checks.
+            if (file.SourceOf is null && NoteNames.NameProblem(target) is { } nameProblem) return ShellResult.Error($"{command}: {target.Value}: {nameProblem}");
         }
         else if (NoteNames.Problem(target) is { } problem) return ShellResult.Error($"{command}: {target.Value}: {problem}");
 
@@ -230,9 +231,27 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
         var source = map.Keys.First();
         var vault = VaultPath.Root.Child(source.Segments[0]);
         var replaced = Replaced(replacing);
+        // The files a source keeps beside its note go wherever the note goes, in the same batch (external note images
+        // design); a folder's move holds them already.
+        var carried = new Dictionary<VaultPath, VaultPath>();
+        foreach (var (from, to) in map)
+        {
+            if (await store.GetAsync(from, ct) is not { Source: { } its } note) continue;
+            foreach (var file in await StoreAttachments.OfSourceAsync(store, note, ct))
+            {
+                if (!map.ContainsKey(file.Path)) carried[file.Path] = SourceFolders.Rebased(file.Path, from, to, its.Type)!;
+            }
+        }
+
+        foreach (var (from, to) in carried)
+        {
+            if (await CheckTargetAsync(from, to, [.. map.Keys, .. carried.Keys, .. replaced], command, ct) is { } problem) return problem;
+        }
+
+        var moves = map.Concat(carried).ToDictionary();
         var graph = rewriteLinks ? await store.GraphAsync(vault, ct) : null;
         var rewrites = graph is null ? []
-            : Rewrites(graph.Extracts.Where(e => !replaced.Contains(e.Key)).ToDictionary(), map, [.. graph.Attachments.Where(p => !replaced.Contains(p))]);
+            : Rewrites(graph.Extracts.Where(e => !replaced.Contains(e.Key)).ToDictionary(), moves, [.. graph.Attachments.Where(p => !replaced.Contains(p))]);
         var now = time.GetUtcNow().UtcDateTime;
         var writer = caller.WriterIn(vault.Segments[0]);
         var reference = caller.ReferenceIn(vault.Segments[0]);
@@ -255,16 +274,16 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
         var skillsVault = await store.SkillsVaultAsync(ct);
         bool Skill(VaultPath from, VaultPath to) => SkillPaths.LocationOf(from, skillsVault) is not null || SkillPaths.LocationOf(to, skillsVault) is not null;
 
-        foreach (var (from, to) in map)
+        foreach (var (from, to) in moves)
         {
             if (await store.GetAsync(from, ct) is not { } current)
             {
                 if (await StoreAttachments.GetAsync(store, from, ct) is not { } attachment) return Changed(command, from);
-                var movedAttachment = Skill(from, to)
+                var movedAttachment = (Skill(from, to)
                     ? AttachmentWriter.Next(attachment, attachment.Current, marked, reference, now, changeset) with { Path = to }
-                    : attachment with { Path = to, Revision = attachment.Revision + 1 };
+                    : attachment with { Path = to, Revision = attachment.Revision + 1 }) with { SourceOf = attachment.SourceOf is { } of ? moves.GetValueOrDefault(of, of) : null };
                 batch.AttachmentMoves.Add((attachment, movedAttachment));
-                version = new NoteVersion(to.Value, movedAttachment.Version);
+                if (!carried.ContainsKey(from)) version = new NoteVersion(to.Value, movedAttachment.Version);
                 continue;
             }
 
@@ -291,7 +310,7 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             version = new NoteVersion(to.Value, moved.Version);
         }
 
-        foreach (var (path, list) in rewrites.Where(r => !map.ContainsValue(r.Key)))
+        foreach (var (path, list) in rewrites.Where(r => !moves.ContainsValue(r.Key)))
         {
             // Rewriting a link is a write too: in a structural file only for those who may maintain the vault, unless
             // the board moves one of its cards.

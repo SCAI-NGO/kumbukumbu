@@ -80,7 +80,11 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         var notes = new List<(StoredNote From, VaultPath To)>();
         var files = new List<(StoredAttachment From, VaultPath To)>();
         var folder = false;
-        if (await store.GetAsync(source, ct) is { } note) notes.Add((note, target));
+        if (await store.GetAsync(source, ct) is { } note)
+        {
+            notes.Add((note, target));
+            files.AddRange((await StoreAttachments.OfSourceAsync(store, note, ct)).Select(f => (f, SourceFolders.Rebased(f.Path, note.Path, target, note.Source!.Type)!)));
+        }
         else if (await StoreAttachments.GetAsync(store, source, ct) is { } file && !FolderMarker.Is(source)) files.Add((file, target));
         else
         {
@@ -126,11 +130,21 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             skipped.Add((from.Path, already));
         }
 
+        // A source's files go with their note, to the same place beside its copy (external note images design), and only
+        // into another vault: a folder's copy leaves out those of the notes it doesn't copy.
+        var carried = new Dictionary<VaultPath, VaultPath>();
+        if (folder) files.RemoveAll(f => f.From.SourceOf is { } of && (!across || !notes.Any(n => n.From.Path == of)));
+        foreach (var (from, _) in files)
+        {
+            if (from.SourceOf is { } of && notes.FirstOrDefault(n => n.From.Path == of) is { From: not null } its) carried[from.Path] = its.To;
+        }
+
         foreach (var (from, to) in files)
         {
             // Every file, as mv checks them: a folder copied into a skill's folder would make its SVGs text files.
             if (AttachmentFormat.RenameProblem(from.Path, from.Current.MediaType, from.Current.Size, to, skillsVault) is { } renameProblem) return Fail(ShellErrorKind.Invalid, $"{command}: {to.Value}: {renameProblem}");
-            if (NoteNames.NameProblem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{command}: {FolderMarker.Shown(to)}: {problem}");
+            // A source's file keeps the place its source gave it, which the store checks.
+            if (!carried.ContainsKey(from.Path) && NoteNames.NameProblem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{command}: {FolderMarker.Shown(to)}: {problem}");
         }
 
         if (folder && NoteNames.NameProblem(target) is { } folderProblem) return Fail(ShellErrorKind.Invalid, $"{command}: {target.Value}: {folderProblem}");
@@ -192,7 +206,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
                 state = state with { BlobId = await ((IAttachmentStore)store).PutBlobAsync(vault, bytes, ct) };
             }
 
-            batch.AttachmentCreates.Add(new StoredAttachment(to, state, 1, writer, now, [], batch.Changeset, reference));
+            batch.AttachmentCreates.Add(new StoredAttachment(to, state, 1, writer, now, [], batch.Changeset, reference, SourceOf: carried.GetValueOrDefault(from.Path)));
         }
 
         if (folder && !deep)
@@ -203,7 +217,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         }
 
         if ((await CommitAsync(batch, target, ct)) is { } conflict) return Fail(ShellErrorKind.Conflict, $"{command}: nothing was copied: {conflict.Value} changed or appeared meanwhile; try again");
-        var version = notes.Count + files.Count == 1 && !folder
+        var version = notes.Count + files.Count - carried.Count == 1 && !folder
             ? new NoteVersion(target.Value, notes.Count == 1 ? batch.Creates[0].Version : batch.AttachmentCreates[0].Version)
             : null;
         var message = $"copied {source.Value} to {target.Value}" + (plan is null ? "" : plan.Sentence(source.Vault!))
@@ -225,11 +239,12 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         return await store.GetAsync(held, ct) is null ? VaultPath.Root.Child(vault) : held;
     }
 
-    /// <summary>Takes the notes in <paramref name="keep"/> out of what <paramref name="batch"/> trashes, and the markers of
-    /// the folders above them with them.</summary>
+    /// <summary>Takes the notes in <paramref name="keep"/> out of what <paramref name="batch"/> trashes, the files their
+    /// sources keep beside them and the markers of the folders above them with them.</summary>
     private static void Keep(NoteBatch batch, IReadOnlySet<VaultPath> keep)
     {
         batch.Trashes.RemoveAll(n => keep.Contains(n.Path));
+        batch.AttachmentTrashes.RemoveAll(a => a.SourceOf is { } of && keep.Contains(of));
         batch.AttachmentTrashes.RemoveAll(a => FolderMarker.Is(a.Path) && keep.Any(k => Below(k, FolderMarker.FolderOf(a.Path))));
     }
 
@@ -240,20 +255,22 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
 
     private Task<bool> TrashAsync(NoteBatch batch, VaultPath path, CancellationToken ct) => TrashAsync(store, batch, path, ct);
 
-    /// <summary>Adds what is at <paramref name="path"/> to the batch's trash: the note, or the attachment (a folder may
-    /// be named like a file: the path is the file only while one is stored there), or everything below the folder,
-    /// markers included. False if there is nothing. <see cref="NoteMover"/> trashes what a move replaces by it too.</summary>
+    /// <summary>Adds what is at <paramref name="path"/> to the batch's trash: the note, with the files its source keeps
+    /// beside it, or the attachment (a folder may be named like a file: the path is the file only while one is stored
+    /// there), or everything below the folder, markers included. A file the batch trashes already isn't added again.
+    /// False if there is nothing. <see cref="NoteMover"/> trashes what a move replaces by it too.</summary>
     internal static async Task<bool> TrashAsync(INoteStore store, NoteBatch batch, VaultPath path, CancellationToken ct)
     {
         if (await store.GetAsync(path, ct) is { } note)
         {
             batch.Trashes.Add(note);
+            batch.AttachmentTrashes.AddRange((await StoreAttachments.OfSourceAsync(store, note, ct)).Where(f => !batch.AttachmentTrashes.Any(a => a.Path == f.Path)));
             return true;
         }
 
         if (!FolderMarker.Is(path) && await StoreAttachments.GetAsync(store, path, ct) is { } file)
         {
-            batch.AttachmentTrashes.Add(file);
+            if (!batch.AttachmentTrashes.Any(a => a.Path == file.Path)) batch.AttachmentTrashes.Add(file);
             return true;
         }
 
