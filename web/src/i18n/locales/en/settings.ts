@@ -21,7 +21,7 @@ export default {
   account: { signIn: "Sign-in", keys: "Keys", privacy: "Privacy", data: "Data" },
   admin: { users: "Users", invitations: "Invitations", accessRequests: "Access requests", accessRequestsCount: "Access requests ({{n}})", server: "Server" },
   external: { semanticSearch: "Semantic search", webFetching: "Web fetching", voice: "Voice", none: "This server offers no external services." },
-  wikipedia: { title: "Wikipedia", lead: "Your languages for Wikipedia vaults: articles show in the first of them they have. Your choice holds on every device.", languages: "Your languages: {{names}}", none: "No languages chosen yet.", change: "Change languages" },
+  wikipedia: { title: "Wikipedia", lead: "Your languages for Wikipedia articles: they show in the first of them they have. Your choice holds on every device.", languages: "Your languages: {{names}}", none: "No languages chosen yet.", change: "Change languages" },
   editor: {
     title: "Changes made elsewhere",
     refresh: "Refresh Read mode automatically",

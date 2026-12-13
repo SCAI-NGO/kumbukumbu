@@ -193,7 +193,6 @@ export default {
     onDevice: "Auf diesem Gerät",
     yours: "Deine Vaults",
     sharedWithMe: "Mit mir geteilt",
-    sources: "Quellen",
     kind: {
       sharedByMe: "Von dir geteilt",
       sharedWithMe: "Mit dir geteilt",
@@ -214,9 +213,6 @@ export default {
     example: "Mit dem Beispiel beginnen: {{name}}",
     choices: "Womit beginnen",
     empty: "Ein leerer Vault",
-    wikipedia: "Ein Wikipedia-Vault",
-    wikipediaNote: "Artikel, die du auswählst, so aufbewahrt, wie sie auf Wikipedia stehen",
-    openWikipedia: "Deinen Wikipedia-Vault öffnen",
   },
   deleteVault: {
     notes_one: "{{n}} Notiz",

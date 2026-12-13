@@ -131,27 +131,12 @@ describe("Admin users", () => {
     expect(screen.queryByRole("dialog", { name: "Storage limit of Bob" })).not.toBeInTheDocument();
   });
 
-  it("sets whether a user may have Wikipedia vaults, or leaves it to the server", async () => {
-    const patches: unknown[] = [];
-    api(admin, {
-      "GET /api/admin/users": () => json(200, [row(root), row(admin), row(plain, { wikipedia: true, wikipediaOverride: null })]),
-      "PATCH /api/admin/users/u2": async (r) => {
-        patches.push(await r.json());
-        return noContent();
-      },
-    });
+  it("offers no Wikipedia switch: the server's alone decides (external notes design §5.4)", async () => {
+    api(admin, { "GET /api/admin/users": () => json(200, [row(root), row(admin), row(plain)]) });
     renderApp("/settings/admin/users");
-    await choose("Bob", "Wikipedia vaults…");
-    const dialog = screen.getByRole("dialog", { name: "Wikipedia vaults of Bob" });
-    expect(within(dialog).getByRole("radio", { name: "As the server" })).toBeChecked();
-    await userEvent.click(within(dialog).getByRole("radio", { name: "Not allowed" }));
-    await vi.waitFor(() => expect(patches).toEqual([{ mounts: { wikipedia: false } }]));
-    await userEvent.click(within(dialog).getByRole("radio", { name: "Allowed" }));
-    await vi.waitFor(() => expect(patches).toHaveLength(2));
-    expect(patches[1]).toEqual({ mounts: { wikipedia: true } });
-    await userEvent.click(within(dialog).getByRole("radio", { name: "As the server" }));
-    await vi.waitFor(() => expect(patches).toHaveLength(3));
-    expect(patches[2]).toEqual({ mounts: { wikipedia: null } });
+    const items = within(await menuOf("Bob")).getAllByRole("menuitem").map((i) => i.textContent);
+    expect(items).toContain("Set storage limit…");
+    expect(items.some((i) => /Wikipedia/.test(i ?? ""))).toBe(false);
   });
 
   it("shows the storage bar in red above 80 %", async () => {

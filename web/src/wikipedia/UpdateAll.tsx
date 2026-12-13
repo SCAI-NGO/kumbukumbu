@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import { useId, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { noteUrl } from "../api/paths";
+import { noteUrl, vaultOf } from "../api/paths";
 import { FormError, primaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { useOffline } from "../offline/mode";
@@ -11,16 +11,16 @@ import { useUpdateAllArticles } from "./api";
 import Outcomes, { sentence, shown } from "./Outcomes";
 
 /**
- * Update all articles (mount vaults design §6): Wikipedia is asked for what changed in each article of her Wikipedia
- * vault, once she says so, and the outcome of each shows: updated, up to date, or why not (Wikipedia asking us to wait
- * among them). Nothing updates by itself.
+ * Update all articles (mount vaults design §6): Wikipedia is asked for what changed in each article of `folder` (a
+ * vault's top, `/Work`, for the whole vault), once she says so, and the outcome of each shows: updated, up to date, or
+ * why not (Wikipedia asking us to wait among them). Nothing updates by itself.
  */
-export default function UpdateAll({ vault, onClose }: { vault: string; onClose(): void }) {
+export default function UpdateAll({ folder, onClose }: { folder: string; onClose(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const offline = useOffline();
-  const update = useUpdateAllArticles(vault);
+  const update = useUpdateAllArticles(folder);
   const outcomeList = useRef<HTMLUListElement>(null);
   useLayoutEffect(() => {
     if (update.data?.length) outcomeList.current?.focus();
@@ -43,7 +43,7 @@ export default function UpdateAll({ vault, onClose }: { vault: string; onClose()
             <X size={20} aria-hidden />
           </button>
         </header>
-        <p className="text-text-body">{t("wikipedia.update.lead", { vault })}</p>
+        <p className="text-text-body">{t("wikipedia.update.lead", { vault: vaultOf(folder) })}</p>
         {offline && (
           <p role="status" className="text-text-body">
             {t("offline.needsConnection")}

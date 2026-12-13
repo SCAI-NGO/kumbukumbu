@@ -193,7 +193,6 @@ export default {
     onDevice: "在這台裝置上",
     yours: "你的筆記庫",
     sharedWithMe: "與我分享的",
-    sources: "來源",
     kind: {
       sharedByMe: "由你分享",
       sharedWithMe: "與你分享",
@@ -214,9 +213,6 @@ export default {
     example: "從範例開始：{{name}}",
     choices: "要從哪裡開始",
     empty: "空的筆記庫",
-    wikipedia: "維基百科筆記庫",
-    wikipediaNote: "你挑選的條目，保持維基百科上的原樣",
-    openWikipedia: "開啟你的維基百科筆記庫",
   },
   deleteVault: {
     notes_one: "{{n}} 則筆記",

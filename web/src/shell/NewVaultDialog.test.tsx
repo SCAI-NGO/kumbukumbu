@@ -12,17 +12,16 @@ afterEach(() => {
 });
 
 const own = { name: "Work", notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner", shared: false };
-const mount = { ...own, name: "Wiki", kind: "wikipedia" };
 
-function setup({ vaults = [own] as unknown[], allowed = true, created = { name: "Ideas", notes: 0 } as unknown, create }: { vaults?: unknown[]; allowed?: boolean; created?: unknown; create?: () => Response } = {}) {
+function setup({ created = { name: "Ideas", notes: 0 } as unknown }: { created?: unknown } = {}) {
   const posted: unknown[] = [];
   fakeApi({
-    "GET /api/vaults": () => json(200, vaults),
+    "GET /api/vaults": () => json(200, [own]),
     "GET /api/account/embeddings-key": () => json(200, { offered: false, keySaved: false, last4: null, refusedAt: null }),
-    "GET /api/account/wikipedia": () => json(200, { languages: null, known: ["en", "de"], allowed }),
+    "GET /api/account/wikipedia": () => json(200, { languages: null, all: ["en", "de"], offered: true }),
     "POST /api/vaults": async (r) => {
       posted.push(await r.json());
-      return create ? create() : json(201, created);
+      return json(201, created);
     },
   });
   const onCreated = vi.fn();
@@ -35,38 +34,18 @@ function setup({ vaults = [own] as unknown[], allowed = true, created = { name: 
   return { posted, onCreated, onClose };
 }
 
-
 describe("NewVaultDialog", () => {
-  it("lists an empty vault, a Wikipedia vault with its sentence, and Campy Data Science last", async () => {
+  it("lists an empty vault and Campy Data Science last, with no Wikipedia choice (external notes design §5.1)", async () => {
     setup();
-    await screen.findByRole("radio", { name: /A Wikipedia vault/ });
-    expect(screen.getByRole("radio", { name: /An empty vault/ })).toBeChecked();
-    expect(screen.getByText("Articles you pick, kept as they are on Wikipedia")).toBeInTheDocument();
-    const names = within(screen.getByRole("radiogroup", { name: "What to start with" })).getAllByRole("radio").map((r) => r.closest("label")!.textContent);
-    expect(names[0]).toMatch(/^An empty vault/);
-    expect(names[1]).toMatch(/^A Wikipedia vault/);
-    expect(names[2]).toMatch(/^Campy Data Science/);
-    expect(names).toHaveLength(3);
-  });
-
-  it("hides the Wikipedia choice while the server doesn't allow it", async () => {
-    setup({ allowed: false });
-    await screen.findByRole("radio", { name: /An empty vault/ });
+    expect(await screen.findByRole("radio", { name: /An empty vault/ })).toBeChecked();
+    // Wikipedia offered on the server: articles come into any vault, so there is still no vault of them to make.
     await new Promise((r) => setTimeout(r, 20));
+    const names = within(screen.getByRole("radiogroup", { name: "What to start with" })).getAllByRole("radio").map((r) => r.closest("label")!.textContent);
+    expect(names).toEqual(["An empty vault", "Campy Data Science"]);
     expect(screen.queryByRole("radio", { name: /Wikipedia/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: /Campy Data Science/ })).toBeInTheDocument();
   });
 
-  it("creates a Wikipedia vault with its kind and asks for Add articles", async () => {
-    const { posted, onCreated } = setup({ created: { name: "Wiki", notes: 0, kind: "wikipedia" } });
-    await userEvent.click(await screen.findByRole("radio", { name: /A Wikipedia vault/ }));
-    await userEvent.type(screen.getByLabelText("Name"), "Wiki");
-    await userEvent.click(screen.getByRole("button", { name: "Create vault" }));
-    await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith("Wiki", { addArticles: true }));
-    expect(posted).toEqual([{ name: "Wiki", kind: "wikipedia" }]);
-  });
-
-  it("makes an empty vault as before, with no add-articles request", async () => {
+  it("makes an empty vault", async () => {
     const { posted, onCreated } = setup();
     await userEvent.type(screen.getByLabelText("Name"), "Ideas");
     await userEvent.click(screen.getByRole("button", { name: "Create vault" }));
@@ -74,30 +53,12 @@ describe("NewVaultDialog", () => {
     expect(posted).toEqual([{ name: "Ideas" }]);
   });
 
-  it("offers to open her Wikipedia vault when she has one", async () => {
-    const { posted, onCreated } = setup({ vaults: [own, mount] });
-    await userEvent.click(await screen.findByRole("radio", { name: /Open your Wikipedia vault/ }));
-    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /A Wikipedia vault/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Open your Wikipedia vault" }));
-    expect(onCreated).toHaveBeenCalledWith("Wiki");
-    expect(posted).toEqual([]);
-  });
-
-  it("shows the server's sentence when Wikipedia vaults aren't allowed", async () => {
-    setup({ create: () => json(403, { error: "Your admin doesn't allow Wikipedia vaults." }) });
-    await userEvent.click(await screen.findByRole("radio", { name: /A Wikipedia vault/ }));
-    await userEvent.type(screen.getByLabelText("Name"), "Wiki");
-    await userEvent.click(screen.getByRole("button", { name: "Create vault" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your admin doesn't allow Wikipedia vaults.");
-  });
-
   it("moves between the choices with the arrow keys", async () => {
     setup();
     const empty = await screen.findByRole("radio", { name: /An empty vault/ });
-    await screen.findByRole("radio", { name: /A Wikipedia vault/ });
     empty.focus();
     await userEvent.keyboard("{ArrowDown}");
-    expect(screen.getByRole("radio", { name: /A Wikipedia vault/ })).toBeChecked();
+    expect(screen.getByRole("radio", { name: /Campy Data Science/ })).toBeChecked();
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
   });
 });

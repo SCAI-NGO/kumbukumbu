@@ -91,7 +91,7 @@ export const commands = {
   "folder.new-folder": { icon: FolderPlus, group: "create" },
   "folder.upload": { icon: Upload, group: "create" },
   "folder.photo": { icon: Camera, group: "create" },
-  // In a Wikipedia vault: Wikipedia's articles into the folder (mount vaults design §7.2).
+  // Wikipedia's articles into the folder, where the server offers Wikipedia (mount vaults design §7.2).
   "folder.add-articles": { icon: BookPlus, group: "create" },
   // The tree's own clipboard (ADR 0103): Copy keeps a note, file or folder, Paste copies it into a folder of any vault.
   "folder.paste": { icon: ClipboardPaste, group: "create" },

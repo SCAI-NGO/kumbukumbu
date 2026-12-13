@@ -82,7 +82,7 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
   }, [typed, direct]);
 
   const saved = account.data?.languages ?? null;
-  const languages = saved ?? (account.data ? proposedLanguages(i18n.resolvedLanguage ?? "en", account.data.known) : null);
+  const languages = saved ?? (account.data ? proposedLanguages(i18n.resolvedLanguage ?? "en", account.data.all) : null);
   // The proposal becomes hers on her first search, once: the server searches in what it has saved. Read again first, so
   // a choice made on another device meanwhile stands.
   const proposing = useRef(false);
@@ -93,12 +93,12 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
     proposing.current = true;
     void refetch().then(({ data }) => {
       if (!data || data.languages !== null) return;
-      const proposal = proposedLanguages(i18n.resolvedLanguage ?? "en", data.known);
+      const proposal = proposedLanguages(i18n.resolvedLanguage ?? "en", data.all);
       if (proposal.length) save(proposal);
     });
   }, [query, account.data, saved, refetch, save]);
 
-  const search = useWikipediaSearch(query, saved, !offline);
+  const search = useWikipediaSearch(query, saved, folder, !offline);
   const rows = (search.data ?? []).flatMap((row) => meanings.get(keyOf(row)) ?? [row]);
   const shownInputs = new Set(rows.map(inputOf));
   const selected = [...ticked].filter(([input]) => direct || !shownInputs.has(input));
@@ -127,7 +127,7 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
     if (opening !== null) return;
     setOpening(key);
     setMeaningsError(null);
-    meaningsOf(row.languages[0].language, row.languages[0].title).then(
+    meaningsOf(row.languages[0].language, row.languages[0].title, folder).then(
       (found) => {
         focusNext.current = () => (found.length ? document.getElementById(rowId(keyOf(found[0]))) : field.current);
         setMeanings((map) => new Map(map).set(key, found));
@@ -326,7 +326,7 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
           </button>
         </div>
       </div>
-      {picking && languages && account.data && <LanguagePicker languages={languages} known={account.data.known} onClose={() => setPicking(false)} />}
+      {picking && languages && account.data && <LanguagePicker languages={languages} known={account.data.all} onClose={() => setPicking(false)} />}
     </>
   );
 }

@@ -202,7 +202,6 @@ export default {
     onDevice: "Su questo dispositivo",
     yours: "I tuoi vault",
     sharedWithMe: "Condivisi con me",
-    sources: "Fonti",
     kind: {
       sharedByMe: "Condivisa da te",
       sharedWithMe: "Condivisa con te",
@@ -223,9 +222,6 @@ export default {
     example: "Parti dall’esempio: {{name}}",
     choices: "Da dove iniziare",
     empty: "Un vault vuoto",
-    wikipedia: "Un vault di Wikipedia",
-    wikipediaNote: "Gli articoli che scegli, conservati come sono su Wikipedia",
-    openWikipedia: "Apri il tuo vault di Wikipedia",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

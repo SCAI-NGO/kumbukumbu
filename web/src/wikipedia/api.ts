@@ -11,10 +11,9 @@ import { markdownLinkText } from "../shell/copyItems";
 export type SearchRow = components["schemas"]["SearchRow"];
 /** What became of one input: the note's path, or why nothing was written. */
 export type AddOutcome = components["schemas"]["AddOutcome"];
-/** Her Wikipedia languages in her order (null until she chooses), every code there is, and whether she may use Wikipedia. */
+/** Her Wikipedia languages in her order (null until she chooses), every code there is, and whether the server offers Wikipedia. */
 export type WikipediaAccount = components["schemas"]["WikipediaLanguagesView"];
 
-/** Shared with the New vault dialog, which asks whether she may make a Wikipedia vault. */
 const accountKey = ["wikipedia-account"];
 
 export const useWikipediaAccount = () => useQuery({ queryKey: accountKey, queryFn: () => call(api.GET("/api/account/wikipedia")), staleTime: 60_000 });
@@ -28,18 +27,21 @@ export function useSetWikipediaLanguages() {
   });
 }
 
-/** Wikipedia's hits for `q` in `languages` (the key only: the server reads her saved ones). Not retried: a 429 says when. */
-export const useWikipediaSearch = (q: string, languages: string[] | null, enabled: boolean) =>
+/**
+ * Wikipedia's hits for `q` in `languages` (the key only: the server reads her saved ones), each item's `already` the
+ * article of it in `folder`'s vault. Not retried: a 429 says when.
+ */
+export const useWikipediaSearch = (q: string, languages: string[] | null, folder: string, enabled: boolean) =>
   useQuery({
-    queryKey: ["wikipedia-search", languages, q],
-    queryFn: () => call(api.GET("/api/wikipedia/search", { params: { query: { q } } })),
+    queryKey: ["wikipedia-search", languages, folder, q],
+    queryFn: () => call(api.GET("/api/wikipedia/search", { params: { query: { q, folder } } })),
     enabled: enabled && languages !== null && q !== "",
     staleTime: 60_000,
     retry: false,
   });
 
-/** A disambiguation page's meanings, as rows of their own. */
-export const meaningsOf = (lang: string, title: string) => call(api.GET("/api/wikipedia/meanings", { params: { query: { lang, title } } }));
+/** A disambiguation page's meanings, as rows of their own, `already` as in the search. */
+export const meaningsOf = (lang: string, title: string, folder: string) => call(api.GET("/api/wikipedia/meanings", { params: { query: { lang, title, folder } } }));
 
 export function useAddArticles() {
   const queryClient = useQueryClient();
@@ -92,18 +94,18 @@ export function useUpdateArticle(path: string) {
   });
 }
 
-/** Updates every article of her Wikipedia vault `vault` (§6): an outcome each. Not retried: a 429 says when. */
-export function useUpdateAllArticles(vault: string) {
+/** Updates every article in `folder` or below it, a vault's top for all of the vault (§6): an outcome each. Not retried: a 429 says when. */
+export function useUpdateAllArticles(folder: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.POST("/api/wikipedia/update", { body: {} })),
+    mutationFn: () => call(api.POST("/api/wikipedia/update", { body: { folder } })),
     onSuccess: (outcomes) => {
       for (const { path, refusal, unchanged } of outcomes) {
         if (path === null || refusal !== null || unchanged) continue;
         void queryClient.invalidateQueries({ queryKey: ["note", path], exact: true });
         void queryClient.invalidateQueries({ queryKey: ["wikipedia-state", path] });
       }
-      void queryClient.invalidateQueries({ queryKey: ["tree", vault] });
+      void queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(folder)] });
     },
   });
 }

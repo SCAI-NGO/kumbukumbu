@@ -202,7 +202,6 @@ export default {
     onDevice: "En este dispositivo",
     yours: "Tus bóvedas",
     sharedWithMe: "Compartidas conmigo",
-    sources: "Fuentes",
     kind: {
       sharedByMe: "Compartida por ti",
       sharedWithMe: "Compartida contigo",
@@ -223,9 +222,6 @@ export default {
     example: "Empezar con el ejemplo: {{name}}",
     choices: "Con qué empezar",
     empty: "Una bóveda vacía",
-    wikipedia: "Una bóveda de Wikipedia",
-    wikipediaNote: "Artículos que eliges, guardados tal como están en Wikipedia",
-    openWikipedia: "Abrir tu bóveda de Wikipedia",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

@@ -43,28 +43,33 @@ function setup({
   const posted: unknown[] = [];
   const saved: unknown[] = [];
   const asked: string[] = [];
+  // The folder each search and each meanings request named: its vault decides what is "already in" (external notes design §5.1).
+  const folders: (string | null)[] = [];
   let stored = languages;
   let reads = 0;
   fakeApi({
     // `elsewhere`: what another device saved after the first read.
     "GET /api/account/wikipedia": () => {
       if (reads++ > 0 && elsewhere && stored === null) stored = elsewhere;
-      return json(200, { languages: stored, known: ["de", "en", "fr", "tlh"], allowed: true });
+      return json(200, { languages: stored, all: ["de", "en", "fr", "tlh"], offered: true });
     },
     "PUT /api/account/wikipedia": async (r) => {
       const body = (await r.json()) as { languages: string[] };
       saved.push(body);
       stored = body.languages;
-      return json(200, { languages: stored, known: ["de", "en", "fr", "tlh"], allowed: true });
+      return json(200, { languages: stored, all: ["de", "en", "fr", "tlh"], offered: true });
     },
     "GET /api/wikipedia/search": (r) => {
-      const q = new URL(r.url).searchParams.get("q")!;
+      const query = new URL(r.url).searchParams;
+      const q = query.get("q")!;
       searched.push(q);
+      folders.push(query.get("folder"));
       return search ? search(q) : json(200, rows);
     },
     "GET /api/wikipedia/meanings": (r) => {
       const query = new URL(r.url).searchParams;
       asked.push(`${query.get("lang")}:${query.get("title")}`);
+      folders.push(query.get("folder"));
       return json(200, meanings);
     },
     "POST /api/wikipedia/articles": async (r) => {
@@ -84,7 +89,7 @@ function setup({
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { searched, posted, saved, asked, onClose };
+  return { searched, posted, saved, asked, folders, onClose };
 }
 
 const field = () => screen.findByRole("searchbox", { name: "Search Wikipedia or paste a link" });
@@ -186,12 +191,13 @@ describe("AddArticles", () => {
   });
 
   it("opens a disambiguation page's meanings in place", async () => {
-    const { asked } = setup({ rows: [page] });
+    const { asked, folders } = setup({ rows: [page] });
     await userEvent.type(await field(), "Schiller");
     const opener = await screen.findByRole("button", { name: /Schiller \(Begriffsklärung\)/ });
     await userEvent.dblClick(opener);
     expect(await screen.findByRole("checkbox", { name: /Schiller \(Schiff\)/ })).toHaveFocus();
     expect(asked).toEqual(["de:Schiller (Begriffsklärung)"]);
+    expect(folders).toEqual(["/Wiki/People", "/Wiki/People"]);
   });
 
   it("shows the server's wait sentence when Wikipedia asks to wait", async () => {
@@ -212,7 +218,7 @@ describe("AddArticles", () => {
 
   it("says why when her languages can't be read", async () => {
     setup();
-    fakeApi({ "GET /api/account/wikipedia": () => json(403, { error: "Your admin doesn't allow Wikipedia vaults." }) });
+    fakeApi({ "GET /api/account/wikipedia": () => json(403, { error: "Wikipedia is switched off on this server." }) });
     cleanup();
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -221,7 +227,7 @@ describe("AddArticles", () => {
         </MemoryRouter>
       </QueryClientProvider>,
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("Your admin doesn't allow Wikipedia vaults.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Wikipedia is switched off on this server.");
   });
 
   it("keeps the focus on a language she moves, on the other arrow at the edge, and says its place", async () => {

@@ -190,7 +190,6 @@ export default {
     onDevice: "On this device",
     yours: "Your vaults",
     sharedWithMe: "Shared with me",
-    sources: "Sources",
     kind: {
       sharedByMe: "Shared by you",
       sharedWithMe: "Shared with you",
@@ -211,9 +210,6 @@ export default {
     example: "Start from the example: {{name}}",
     choices: "What to start with",
     empty: "An empty vault",
-    wikipedia: "A Wikipedia vault",
-    wikipediaNote: "Articles you pick, kept as they are on Wikipedia",
-    openWikipedia: "Open your Wikipedia vault",
   },
   deleteVault: {
     notes_one: "{{n}} note",

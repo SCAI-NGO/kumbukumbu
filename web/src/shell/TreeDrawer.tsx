@@ -68,6 +68,7 @@ import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
 import { useDeviceState } from "../queries/deviceState";
 import VaultKindMark from "../vaults/VaultKindMark";
+import { useWikipediaAccount } from "../wikipedia/api";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -148,7 +149,7 @@ type FolderActions = {
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
   paste: { name: string; into(folder: string): void } | null;
-  /** A Wikipedia vault's: what lets her add articles into the folder (mount vaults design §7.2). */
+  /** Whether the server offers Wikipedia: what lets her add articles into the folder (external notes design §5.4). */
   wikipedia: boolean;
 };
 
@@ -913,6 +914,7 @@ export default function TreeDrawer(props: {
         { onSuccess: (path) => copied.say(t("shell.paste.pasted", { name: shownName(path) })), onError: (error) => copied.say(errorText(error)) },
       ),
   };
+  const wikipedia = useWikipediaAccount().data?.offered === true;
   const folderActions: FolderActions = {
     onNewNote,
     onNewFromTemplate,
@@ -931,7 +933,7 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
-    wikipedia: vaults.data?.find((v) => v.name === activeVault)?.kind === "wikipedia",
+    wikipedia,
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {

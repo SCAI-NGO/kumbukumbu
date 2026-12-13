@@ -211,7 +211,6 @@ export default {
     onDevice: "На цьому пристрої",
     yours: "Ваші сховища",
     sharedWithMe: "Надані мені",
-    sources: "Джерела",
     kind: {
       sharedByMe: "Ви надали доступ",
       sharedWithMe: "Надано вам",
@@ -232,9 +231,6 @@ export default {
     example: "Почати з прикладу: {{name}}",
     choices: "З чого почати",
     empty: "Порожнє сховище",
-    wikipedia: "Сховище Вікіпедії",
-    wikipediaNote: "Статті на ваш вибір, збережені такими, як вони у Вікіпедії",
-    openWikipedia: "Відкрити ваше сховище Вікіпедії",
   },
   deleteVault: {
     notes_one: "{{n}} нотатка",

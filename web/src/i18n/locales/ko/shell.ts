@@ -193,7 +193,6 @@ export default {
     onDevice: "이 기기에 보관됨",
     yours: "내 보관함",
     sharedWithMe: "나와 공유됨",
-    sources: "출처",
     kind: {
       sharedByMe: "내가 공유함",
       sharedWithMe: "나와 공유됨",
@@ -214,9 +213,6 @@ export default {
     example: "예시로 시작하기: {{name}}",
     choices: "시작 방식 선택",
     empty: "빈 보관함",
-    wikipedia: "Wikipedia 보관함",
-    wikipediaNote: "직접 고른 문서를 Wikipedia에 있는 그대로 보관합니다",
-    openWikipedia: "내 Wikipedia 보관함 열기",
   },
   deleteVault: {
     notes_one: "노트 {{n}}개",

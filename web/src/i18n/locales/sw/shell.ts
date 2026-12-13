@@ -193,7 +193,6 @@ export default {
     onDevice: "Kwenye kifaa hiki",
     yours: "Maghala yako",
     sharedWithMe: "Yaliyoshirikiwa nami",
-    sources: "Vyanzo",
     kind: {
       sharedByMe: "Umeshiriki wewe",
       sharedWithMe: "Umeshirikiwa",
@@ -214,9 +213,6 @@ export default {
     example: "Anza na mfano: {{name}}",
     choices: "Anza na nini",
     empty: "Ghala tupu",
-    wikipedia: "Ghala la Wikipedia",
-    wikipediaNote: "Makala unazochagua, zikihifadhiwa kama zilivyo kwenye Wikipedia",
-    openWikipedia: "Fungua ghala lako la Wikipedia",
   },
   deleteVault: {
     notes_one: "dokezo {{n}}",

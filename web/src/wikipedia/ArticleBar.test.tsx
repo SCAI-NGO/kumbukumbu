@@ -28,7 +28,9 @@ const german = "# Friedrich Schiller\n\nSchiller war ein Dichter.\n";
 const english = "# Friedrich Schiller\n\nSchiller was a poet.\n";
 const entry = (path: string, source: boolean) => ({ name: path.split("/").at(-1)!, path, size: 10, kind: "note", mediaType: "text/markdown", source });
 const state = {
-  shown: "de",
+  main: "de",
+  view: "de",
+  mayMain: true,
   languages: ["de", "en"],
   newer: ["de", "en"],
   gained: ["fr"],
@@ -41,7 +43,7 @@ const state = {
 
 const pathOf = (r: Request, prefix: string) => decodeURIComponent(new URL(r.url).pathname.slice(prefix.length));
 
-/** Her Wikipedia vault with the article and a note of her own beside it; `taken`: names already there for a new note. */
+/** Her vault with the article and a note of her own beside it; `taken`: names already there for a new note. */
 function server({
   taken = [] as string[],
   newer = state.newer,
@@ -54,7 +56,7 @@ function server({
   const asked = { state: 0, note: 0, text: [] as string[] };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
-    "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: true, level: "owner", kind: "wikipedia" }]),
+    "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: true, level: "owner" }]),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/vaults/Wiki/tree": () =>
       json(200, { damaged: 0, root: { name: "Wiki", path: "/Wiki", notes: [], folders: [{ name: "People", path: "/Wiki/People", folders: [], notes: [entry(ARTICLE, true), entry(MINE, false)] }] } }),

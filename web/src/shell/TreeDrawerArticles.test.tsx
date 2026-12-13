@@ -24,7 +24,7 @@ describe("articles in the tree (mount vaults design §7.5)", () => {
   it("marks an article in the sources' colour with a W, and her own note beside it as any other", async () => {
     fakeApi({
       "GET /api/session": () => json(200, { user, previousSignInAt: null }),
-      "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: true, level: "owner", kind: "wikipedia" }]),
+      "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: true, level: "owner" }]),
       "GET /api/embeddings": () => json(200, []),
       "GET /api/vaults/Wiki/tree": () => json(200, { damaged: 0, root: { name: "Wiki", path: "/Wiki", folders: [], notes: [entry("/Wiki/Mine.md", false), entry("/Wiki/Weimar.md", true)] } }),
       "GET /api/notes/*": () => json(200, { path: "/Wiki/Mine.md", content: "# Mine\n", version: "v1", lastWriter: "ada", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: false }),

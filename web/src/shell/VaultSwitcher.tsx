@@ -91,7 +91,7 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   const favourites = useFavourites();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? (vaults.data?.filter((v) => v.name === f.vault) ?? []) : []));
   const rest = vaults.data?.filter((v) => !starred.includes(v)) ?? [];
-  const { own, sources, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
+  const { own, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
   const kept = rest.filter((v) => v.fromCopy);
   const current = vaults.data?.find((v) => v.name === active);
   // Each vault's share of What's on; a vault the session doesn't show has none in the answer.
@@ -151,15 +151,6 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
                 {t(kept.length > 0 ? "shell.vaultSwitcher.onDevice" : "shell.vaultSwitcher.yours")}
               </h3>
               <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
-            </>
-          )}
-          {sources.length > 0 && (
-            <>
-              <h3 id={`${id}-sources`} className={`${groupTitle} mt-2 flex items-center gap-2 border-t border-line pt-3`}>
-                <span aria-hidden className="size-2 flex-none rounded-full bg-kind-source" />
-                {t("shell.vaultSwitcher.sources")}
-              </h3>
-              <ul aria-labelledby={`${id}-sources`}>{sources.map(entry)}</ul>
             </>
           )}
           {shared.length > 0 && (

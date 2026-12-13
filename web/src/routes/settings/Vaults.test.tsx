@@ -130,14 +130,13 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     expect(within(await row("Work")).queryByText("Favourite:")).toBeNull();
   });
 
-  it("lists a Wikipedia vault after her own and before those shared with her, each kind marked (ADR 0174)", async () => {
-    api({ "GET /api/vaults": () => json(200, [listed[2], { ...own("Wikipedia", "v-wiki", 4), kind: "wikipedia" }, ...listed.slice(0, 2)]) });
+  it("lists her own vaults before those shared with her, each kind marked (ADR 0174)", async () => {
+    api({ "GET /api/vaults": () => json(200, [listed[2], ...listed.slice(0, 2)]) });
     renderApp("/settings/vaults");
     await row("Work");
     const region = await list();
-    expect(within(region).getAllByRole("row").slice(1).map((r) => r.getAttribute("aria-label"))).toEqual(["Work", "Diary", "Wikipedia", "Garden"]);
-    expect((await row("Wikipedia")).querySelector("[data-vault-kind]")).toHaveTextContent("W");
-    expect(within(await row("Wikipedia")).getByText("From Wikipedia")).toHaveClass("sr-only");
+    expect(within(region).getAllByRole("row").slice(1).map((r) => r.getAttribute("aria-label"))).toEqual(["Work", "Diary", "Garden"]);
+    expect(within(await row("Garden")).getByText("Shared with you")).toHaveClass("sr-only");
     expect((await row("Garden")).querySelector("[data-vault-kind]")).toHaveClass("text-kind-shared");
     expect((await row("Diary")).querySelector("[data-vault-kind]")).toBeNull();
   });

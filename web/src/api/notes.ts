@@ -221,8 +221,8 @@ export const isPrivate = (vault: VaultView) => vault.owner == null && !vault.sha
  * The caller's level in the vault named `vault`, from the vault list. Offline before the list was read (a reload), a
  * vault kept here takes what the copy knows: `write` where it may write, else `read`; never more, so the board's
  * structure and the owner's actions wait for the list. A list read without the vault (removed, or discreet and hidden)
- * gives nothing more. Offline, a copy that may not write the vault (a read-only member's, a mount vault's, mount vaults
- * design §7.7) holds it at `read` whatever the list read before said: what is done to it waits for a connection.
+ * gives nothing more. Offline, a copy that may not write the vault (a read-only member's) holds it at `read` whatever
+ * the list read before said: what is done to it waits for a connection.
  */
 export function useLevel(vault: string | null): Level {
   const vaults = useVaults();
@@ -258,25 +258,24 @@ export const goneOwner = "the owner";
 export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner === goneOwner ? i18n.t("api.owner.gone") : (vault.owner ?? ""));
 
 /**
- * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, a web source's, or her
- * own that others reach too. Her own vault, the norm, has none; nor has one the offline copy holds, which doesn't know.
+ * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, or her own that others
+ * reach too. Her own vault, the norm, has none; nor has one the offline copy holds, which doesn't know. `wikipedia` is
+ * an article's mark, in the tree and its bar: no vault has it (external notes design §3).
  */
 export type VaultMark = "sharedWithMe" | "wikipedia" | "sharedByMe";
 
 export function vaultMark(vault: ShownVault): VaultMark | null {
   if (vault.fromCopy) return null;
   if (vault.owner != null) return "sharedWithMe";
-  if (vault.kind === "wikipedia") return "wikipedia";
   return vault.shared ? "sharedByMe" : null;
 }
 
 /**
- * The caller's own vaults, her web sources (a Wikipedia vault), and those shared with her grouped by owner: by the
- * owner's username, never by her display name, which anyone may choose; in text order of what is shown.
+ * The caller's own vaults, and those shared with her grouped by owner: by the owner's username, never by her display
+ * name, which anyone may choose; in text order of what is shown.
  */
 export function groupVaults(vaults: VaultView[]) {
-  const own = vaults.filter((v) => v.owner == null && v.kind !== "wikipedia");
-  const sources = vaults.filter((v) => v.owner == null && v.kind === "wikipedia");
+  const own = vaults.filter((v) => v.owner == null);
   const byOwner = new Map<string, VaultView[]>();
   for (const v of vaults) {
     if (v.owner == null) continue;
@@ -286,7 +285,7 @@ export function groupVaults(vaults: VaultView[]) {
   const shared = [...byOwner]
     .map(([key, list]) => ({ key, owner: ownerLabel(list[0]), vaults: list }))
     .sort((a, b) => textOrder(a.owner, b.owner));
-  return { own, sources, shared };
+  return { own, shared };
 }
 
 /** `{ vault, path }` of the `/api/…/{vault}/{path}` endpoints for a note path (`/Work/plan.md`). */

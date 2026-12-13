@@ -202,7 +202,6 @@ export default {
     onDevice: "Neste dispositivo",
     yours: "Seus cofres",
     sharedWithMe: "Compartilhados comigo",
-    sources: "Fontes",
     kind: {
       sharedByMe: "Compartilhado por você",
       sharedWithMe: "Compartilhado com você",
@@ -223,9 +222,6 @@ export default {
     example: "Começar pelo exemplo: {{name}}",
     choices: "Como começar",
     empty: "Um cofre vazio",
-    wikipedia: "Um cofre da Wikipédia",
-    wikipediaNote: "Artigos que você escolhe, guardados como estão na Wikipédia",
-    openWikipedia: "Abrir seu cofre da Wikipédia",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

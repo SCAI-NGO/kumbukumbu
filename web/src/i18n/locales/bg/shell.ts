@@ -193,7 +193,6 @@ export default {
     onDevice: "На това устройство",
     yours: "Вашите хранилища",
     sharedWithMe: "Споделени с мен",
-    sources: "Източници",
     kind: {
       sharedByMe: "Споделен от вас",
       sharedWithMe: "Споделен с вас",
@@ -214,9 +213,6 @@ export default {
     example: "Започване от примера: {{name}}",
     choices: "С какво да започнете",
     empty: "Празно хранилище",
-    wikipedia: "Хранилище на Уикипедия",
-    wikipediaNote: "Статии по ваш избор, запазени така, както са в Уикипедия",
-    openWikipedia: "Отваряне на вашето хранилище на Уикипедия",
   },
   deleteVault: {
     notes_one: "{{n}} бележка",

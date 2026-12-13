@@ -73,7 +73,7 @@ interface EditorState {
    * without the review (a photo just taken), unless something of them is skipped.
    */
   upload: { folder: string; dropped: Picked[] | null; start?: boolean; onWritten?: (paths: string[]) => void } | null;
-  /** The folder of her Wikipedia vault that Add articles is open for (`/Wiki/People`), or null (mount vaults design §7.2). */
+  /** The folder Add articles is open for (`/Work/People`), or null (mount vaults design §7.2). */
   addArticles: string | null;
   /**
    * Set by the open editor: saves what is pending and answers whether Write mode may end (no conflict, no failure).

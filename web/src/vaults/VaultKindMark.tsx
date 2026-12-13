@@ -3,9 +3,9 @@ import { Inbox, Users } from "lucide-react";
 import type { VaultMark } from "../api/notes";
 
 /**
- * A vault's kind, on the right of its name (vault kinds design, ADR 0174): shared with her an inbox in blue, a web source
- * its letter in its colour (a plain W in our own type, never Wikipedia's logo), her own vault shared with others muted
- * people. Hidden from screen readers: the entry's description says it in words.
+ * A kind, on the right of its name (vault kinds design, ADR 0174): a vault shared with her an inbox in blue, her own
+ * vault shared with others muted people, and an article a W in the sources' colour (a plain W in our own type, never
+ * Wikipedia's logo). Hidden from screen readers: the entry's description says it in words.
  */
 export default function VaultKindMark({ mark, size = 16 }: { mark: VaultMark | null; size?: number }) {
   if (mark === "wikipedia")
@@ -25,4 +25,4 @@ export default function VaultKindMark({ mark, size = 16 }: { mark: VaultMark | n
 }
 
 /** The colour of a kind's line below the switcher's title; her own vaults, shared or not, have none. */
-export const kindLine = (mark: VaultMark | null) => (mark === "wikipedia" ? "bg-kind-source" : mark === "sharedWithMe" ? "bg-kind-shared" : null);
+export const kindLine = (mark: VaultMark | null) => (mark === "sharedWithMe" ? "bg-kind-shared" : null);

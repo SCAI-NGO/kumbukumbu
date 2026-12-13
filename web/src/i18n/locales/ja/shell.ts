@@ -193,7 +193,6 @@ export default {
     onDevice: "この端末に保存済み",
     yours: "あなたの保管庫",
     sharedWithMe: "自分への共有",
-    sources: "ソース",
     kind: {
       sharedByMe: "あなたが共有",
       sharedWithMe: "あなたへの共有",
@@ -214,9 +213,6 @@ export default {
     example: "サンプルから始める：{{name}}",
     choices: "始め方を選ぶ",
     empty: "空の保管庫",
-    wikipedia: "Wikipedia の保管庫",
-    wikipediaNote: "選んだ記事を、Wikipedia にあるままの形で保存します",
-    openWikipedia: "Wikipedia の保管庫を開く",
   },
   deleteVault: {
     notes_one: "{{n}}件のノート",

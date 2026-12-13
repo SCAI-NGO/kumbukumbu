@@ -36,7 +36,7 @@ export default function ArticleBar({
 }: {
   path: string;
   state: ArticleState | undefined;
-  /** The language she chose for this view; null for the stored one (`state.shown`). */
+  /** The language she chose for this view; null for the stored one (`state.main`). */
   chosen: string | null;
   /** The language whose text is on screen: the stored one until the chosen one's text is in. */
   shown: string | null;
@@ -55,7 +55,7 @@ export default function ArticleBar({
   const side = useContext(PaneSide) ?? "left";
   const [said, setSaid] = useState<string | null>(null);
 
-  const shown = showing ?? state?.shown;
+  const shown = showing ?? state?.main;
   const stored = shown ? state?.stored[shown] : undefined;
   const url = stored?.url ?? state?.url;
   const fresh = [
@@ -94,10 +94,10 @@ export default function ArticleBar({
             {state.languages.length > 1 ? (
               <select
                 aria-label={t("wikipedia.article.language")}
-                value={chosen ?? state.shown}
+                value={chosen ?? state.main}
                 disabled={offline}
                 title={offline ? NEEDS_CONNECTION : undefined}
-                onChange={(e) => onLanguage(e.target.value === state.shown ? null : e.target.value)}
+                onChange={(e) => onLanguage(e.target.value === state.main ? null : e.target.value)}
                 className="min-h-11 rounded-[8px] bg-transparent px-1 text-text-body disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
               >
                 {state.languages.map((code) => (
@@ -162,7 +162,7 @@ export default function ArticleBar({
  * at the article's end, linking the shown language's article.
  */
 export function ArticleAttribution({ state, language }: { state: ArticleState | undefined; language: string | null }) {
-  const stored = state?.stored[language ?? state.shown];
+  const stored = state?.stored[language ?? state.main];
   if (!stored) return null;
   return (
     <p className="mt-10 text-[0.8125rem] text-muted">

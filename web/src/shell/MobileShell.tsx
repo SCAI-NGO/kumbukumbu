@@ -827,12 +827,10 @@ export default function MobileShell() {
       {vaultDialog && (
         <NewVaultDialog
           onClose={() => setVaultDialog(false)}
-          // A new Wikipedia vault goes on to Add articles, into its top (mount vaults design §7.1).
-          onCreated={(name, then) => {
+          onCreated={(name) => {
             setVaultDialog(false);
             setActiveVault(name);
             setOverlay("tree");
-            if (then?.addArticles) setAddArticles(`/${name}`);
           }}
         />
       )}

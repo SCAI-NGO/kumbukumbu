@@ -48,7 +48,7 @@ export class OfflineSource {
     const note = await readNote(this.mirror, path).catch(rethrown);
     if (note === null) throw new HttpError(404, i18n.t("offline.noNote", { path }));
     // The copy keeps no read-only marks (ADR 0147): the server refuses a write they hold, once it is sent. Nor an
-    // article's source: the sync protocol carries content only, and a mount vault's copy isn't written (mount vaults design §7.7).
+    // article's source: the sync protocol carries content only.
     return { ...note, readOnlyMine: false, readOnlyOwner: false, notForAiMine: false, notForAiOwner: false, source: false };
   }
 

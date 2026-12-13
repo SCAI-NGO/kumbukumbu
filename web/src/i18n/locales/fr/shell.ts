@@ -202,7 +202,6 @@ export default {
     onDevice: "Sur cet appareil",
     yours: "Vos coffres",
     sharedWithMe: "Partagés avec moi",
-    sources: "Sources",
     kind: {
       sharedByMe: "Partagé par vous",
       sharedWithMe: "Partagé avec vous",
@@ -223,9 +222,6 @@ export default {
     example: "Partir de l’exemple : {{name}}",
     choices: "Par quoi commencer",
     empty: "Un coffre vide",
-    wikipedia: "Un coffre Wikipédia",
-    wikipediaNote: "Les articles que vous choisissez, conservés tels qu’ils sont sur Wikipédia",
-    openWikipedia: "Ouvrir votre coffre Wikipédia",
   },
   deleteVault: {
     notes_one: "{{n}} note",

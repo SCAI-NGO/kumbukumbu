@@ -41,10 +41,10 @@ export const boardUrl = (vault: string, checkpoint?: string) =>
 export const calendarUrl = (vault: string, week?: string) => `/calendar/${encodeURIComponent(vault)}` + (week ? `?week=${encodeURIComponent(week)}` : "");
 
 /**
- * Whether a note can be published as a note: not one of the vault Skills, nor in a Wikipedia vault (nothing of a mount vault leaves her Kumbu²), nor one in a vault's `_skills` folder; a skill
+ * Whether a note can be published as a note: not one of the vault Skills, nor one in a vault's `_skills` folder; a skill
  * is shared as a whole, by link, from the Skills screen.
  */
-export const publishableAsNote = (vault: VaultView | undefined, path: string) => vault?.kind !== "skills" && vault?.kind !== "wikipedia" && !/^\/[^/]+\/_skills(\/|$)/.test(path);
+export const publishableAsNote = (vault: VaultView | undefined, path: string) => vault?.kind !== "skills" && !/^\/[^/]+\/_skills(\/|$)/.test(path);
 
 /** The app's URL of a vault's gallery: its images and PDFs. */
 export const galleryUrl = (vault: string) => `/gallery/${encodeURIComponent(vault)}`;
