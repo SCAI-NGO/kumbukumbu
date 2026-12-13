@@ -173,6 +173,8 @@ builder.Services.AddWikipediaClient();
 builder.Services.AddWebDavClient();
 builder.Services.AddSingleton<DriveStore>();
 builder.Services.AddSingleton<DriveReader>();
+builder.Services.AddSingleton<DriveIndexer>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DriveIndexer>());
 builder.Services.AddSingleton<PendingConnections>();
 builder.Services.AddSingleton<NextcloudLogin>();
 builder.Services.AddSingleton<PendingSweep>();

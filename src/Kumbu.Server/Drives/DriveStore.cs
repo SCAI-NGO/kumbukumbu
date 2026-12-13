@@ -33,11 +33,24 @@ public sealed class DriveStore(VaultCatalog catalog)
 
     private static FilterDefinitionBuilder<SealedDocument> F => Builders<SealedDocument>.Filter;
 
-    public Task SaveSettingsAsync(UnlockedVault v, DriveSettings s, CancellationToken ct) => UnderGateAsync(v, async drive =>
+    /// <summary>Settings were saved with folders picked that weren't before (all of them for a new drive), for the
+    /// indexer's first index of each (the WebDAV drives design §5). On the saving thread; a handler must not block.</summary>
+    public event Action<UnlockedVault, IReadOnlyList<string>>? PicksAdded;
+
+    public async Task SaveSettingsAsync(UnlockedVault v, DriveSettings s, CancellationToken ct)
+    {
+        IReadOnlyList<string> added = [];
+        await UnderGateAsync(v, async drive => added = await WriteSettingsAsync(v, drive, s, ct), ct);
+        if (added.Count > 0) PicksAdded?.Invoke(v, added);
+    }
+
+    /// <summary>Writes the settings; returns the picks that are new, below none of the stored settings' picks.</summary>
+    private async Task<IReadOnlyList<string>> WriteSettingsAsync(UnlockedVault v, DriveState drive, DriveSettings s, CancellationToken ct)
     {
         var payload = new DriveSettingsPayload(s.Address.ToString(), s.Username, s.Password, [.. s.Picks], s.SyncToken, s.Status, s.SignedInWithNextcloud);
         var pid = v.DriveSettingsId();
         var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, pid)).FirstOrDefaultAsync(ct);
+        var before = doc is null ? [] : Open(() => v.OpenDriveSettings(doc))?.Picks ?? [];
         if (doc is null)
         {
             var id = ObjectId.GenerateNewId();
@@ -54,7 +67,8 @@ public sealed class DriveStore(VaultCatalog catalog)
         }
 
         v.Drive = drive with { Status = s.Status };
-    }, ct);
+        return [.. s.Picks.Where(p => !before.Any(o => DriveSync.IsBelow(p, o)))];
+    }
 
     /// <summary>The settings; <see cref="InvalidDataException"/> if the drive has none, or they don't open.</summary>
     public async Task<DriveSettings> SettingsAsync(UnlockedVault v, CancellationToken ct)

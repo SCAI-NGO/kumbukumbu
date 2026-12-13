@@ -1223,6 +1223,34 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     /// <summary>A vault used this recently is never locked: a request may still be working with it.</summary>
     public static readonly TimeSpan InUse = TimeSpan.FromMinutes(1);
 
+    /// <summary>Per vault id, how many holds keep it from being locked (<see cref="KeepOpen"/>).</summary>
+    private readonly ConcurrentDictionary<string, int> _keptOpen = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Keeps <paramref name="vault"/> from being locked, by idle time or the memory cap, until the result is disposed:
+    /// the first index of a drive's pick, which holds it as a long request would (the WebDAV drives design §5). It
+    /// doesn't count as use: once let go, a vault idle meanwhile locks at the next sweep.
+    /// </summary>
+    public IDisposable KeepOpen(UnlockedVault vault)
+    {
+        _keptOpen.AddOrUpdate(vault.Id, 1, (_, n) => n + 1);
+        return new OpenHold(this, vault.Id);
+    }
+
+    private sealed class OpenHold(VaultCatalog catalog, string vaultId) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            // Removed at 0 only if still 0: a hold taken meanwhile stays.
+            if (catalog._keptOpen.AddOrUpdate(vaultId, 0, (_, n) => n - 1) == 0) catalog._keptOpen.TryRemove(new KeyValuePair<string, int>(vaultId, 0));
+        }
+    }
+
+    private bool IsKeptOpen(string vaultId) => _keptOpen.TryGetValue(vaultId, out var n) && n > 0;
+
     /// <summary>
     /// Runs once a minute (<see cref="VaultSweeper"/>). Locks vaults idle for longer than the timeout, then the
     /// least recently used ones while the working sets exceed the memory cap; a vault used within
@@ -1240,7 +1268,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         var now = Now;
         foreach (var (id, vault) in _open)
         {
-            if (now - vault.LastUsed > TimeSpan.FromMinutes(o.IdleMinutes) && now - vault.LastUsed > InUse && _open.TryRemove(id, out _))
+            if (now - vault.LastUsed > TimeSpan.FromMinutes(o.IdleMinutes) && now - vault.LastUsed > InUse && !IsKeptOpen(id) && _open.TryRemove(id, out _))
             {
                 KumbuMetrics.VaultLocked(KumbuMetrics.LockReason.Idle);
                 log.LogInformation("Locked vault {VaultId} after {Minutes} idle minutes", vault.Id, o.IdleMinutes);
@@ -1248,7 +1276,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         }
 
         var cap = o.MemoryLimitMegabytes * 1024L * 1024;
-        foreach (var vault in _open.Values.Where(v => now - v.LastUsed > InUse).OrderBy(v => v.LastUsed))
+        foreach (var vault in _open.Values.Where(v => now - v.LastUsed > InUse && !IsKeptOpen(v.Id)).OrderBy(v => v.LastUsed))
         {
             if (_open.Values.Sum(v => v.ApproxBytes) <= cap) break;
             if (_open.TryRemove(vault.Id, out _))
