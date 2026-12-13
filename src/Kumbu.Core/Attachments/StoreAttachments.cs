@@ -21,6 +21,11 @@ public static class StoreAttachments
     public static async Task<IReadOnlyList<StoredAttachment>> FilesUnderAsync(INoteReader notes, VaultPath folder, CancellationToken ct) =>
         [.. (await UnderAsync(notes, folder, ct)).Where(a => !FolderMarker.Is(a.Path))];
 
+    /// <summary>The files the source of <paramref name="note"/> keeps beside it (<see cref="SourceFolders.For"/>), which go
+    /// wherever the note goes (external note images design); none for a note of her own.</summary>
+    public static async Task<IReadOnlyList<StoredAttachment>> OfSourceAsync(INoteReader notes, StoredNote note, CancellationToken ct) =>
+        note.Source is { } source ? [.. (await UnderAsync(notes, SourceFolders.For(note.Path, source.Type), ct)).Where(a => a.SourceOf == note.Path)] : [];
+
     /// <summary>The paths of the attachments below <paramref name="folder"/>; null if the reader can't tell, so links to
     /// attachments can't be resolved.</summary>
     public static async Task<IReadOnlyList<VaultPath>?> PathsUnderAsync(INoteReader notes, VaultPath folder, CancellationToken ct) =>

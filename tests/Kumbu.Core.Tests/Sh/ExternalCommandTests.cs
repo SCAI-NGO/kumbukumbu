@@ -243,6 +243,16 @@ public class ExternalCommandTests
     }
 
     [Fact]
+    public async Task Pictures_that_did_not_fit_the_storage_are_said_so()
+    {
+        var sources = new FakeSources { Outcomes = [new("Q22670", "/Work/Friedrich Schiller.md", null, Images: 5, ImagesLeft: 3, OutOfSpace: true)] };
+
+        var result = await Run(sources, "external add Q22670 --to /Work");
+
+        Assert.Equal("Q22670: added as /Work/Friedrich Schiller.md, 5 images (storage full: 3 left as links)", result.Output);
+    }
+
+    [Fact]
     public async Task Nothing_added_is_an_error()
     {
         var sources = new FakeSources { Outcomes = [new("Q22670", "/Work/Friedrich Schiller.md", "Already in /Work/Friedrich Schiller.md.")] };

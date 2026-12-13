@@ -228,6 +228,25 @@ describe("/capture, the note a share goes to (ADR 0169)", () => {
     expect(stored()).toEqual({ Work: ["Projects/Pump.md"] });
   });
 
+  it("leaves a source's folders out of the folders to browse and to make a note in", async () => {
+    plumber();
+    const withSource = {
+      ...workTree,
+      root: {
+        ...workTree.root,
+        folders: [...workTree.root.folders, { name: ".wikipedia", path: "/Work/.wikipedia", folders: [], notes: [{ name: "Portrait.jpg", path: "/Work/.wikipedia/Ada/Portrait.jpg", kind: "image" }] }],
+      },
+    };
+    api(null, vaults, {}, { tree: withSource });
+    renderApp("/capture");
+    await userEvent.click(await screen.findByRole("button", { name: "Choose another note…" }));
+    expect(screen.queryByRole("button", { name: ".wikipedia" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(await screen.findByRole("button", { name: "New note…" }));
+    const folder = screen.getByLabelText("Folder") as HTMLSelectElement;
+    expect([...folder.options].map((o) => o.textContent)).toEqual(["Work (top level)", "Work / Inbox", "Work / Projects"]);
+  });
+
   it("returns from the browser without a pick on Back", async () => {
     plumber();
     api(null);

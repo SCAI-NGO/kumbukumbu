@@ -59,6 +59,23 @@ const tree = {
   },
 };
 
+// An article's pictures lie in its source's folder, and are read in the article only.
+const withSourcePictures = {
+  ...tree,
+  root: {
+    ...tree.root,
+    folders: [
+      ...tree.root.folders,
+      {
+        name: ".wikipedia",
+        path: "/W/.wikipedia",
+        notes: [],
+        folders: [{ name: "Schiller", path: "/W/.wikipedia/Schiller", folders: [], notes: [file("/W/.wikipedia/Schiller/Portrait.jpg", at(28, 11), 900)] }],
+      },
+    ],
+  },
+};
+
 const png = () => new Response(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), { headers: { "Content-Type": "image/png" } });
 
 function api(extra: Parameters<typeof fakeApi>[0] = {}) {
@@ -140,6 +157,16 @@ describe("Gallery", () => {
     expect(tileNames(sections()[1])).toEqual(["sketch.png", "banner.png", "chart_q3.pdf"]);
     // Notes are no tiles.
     expect(screen.queryByRole("button", { name: /\.md$/ })).not.toBeInTheDocument();
+  });
+
+  it("leaves out the pictures of articles, which lie in their source's folder", async () => {
+    api({ "GET /api/vaults/W/tree": () => json(200, withSourcePictures) });
+    renderApp("/gallery/W");
+    await screen.findByRole("button", { name: "whiteboard.png" });
+    expect(screen.queryByRole("button", { name: "Portrait.jpg" })).not.toBeInTheDocument();
+    expect(tileNames(sections()[0])).toEqual(["layout_editor_bad1.png", "layout_editor_bad2.png", "whiteboard.png"]);
+    await userEvent.click(screen.getByRole("radio", { name: "Folder" }));
+    expect(sections().map((s) => s.getAttribute("aria-label"))).toEqual(["/Projects/Teaser", "/Screenshots", "/Sketches"]);
   });
 
   it("orders by folder A–Z then name", async () => {

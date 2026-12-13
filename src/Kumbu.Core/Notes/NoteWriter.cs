@@ -478,6 +478,8 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
 
         // A batch rather than a plain trash, so the trash record joins the writer's changeset.
         var batch = new NoteBatch { Trashes = { existing }, Changeset = await ChangesetAsync(path, ct) };
+        // The files its source keeps beside it go with it.
+        batch.AttachmentTrashes.AddRange(await StoreAttachments.OfSourceAsync(store, existing, ct));
         if ((await store.TryCommitAsync(batch, caller.WriterIn(path.Segments[0]), caller.ReferenceIn(path.Segments[0]), Now, ct)).Count > 0)
         {
             return ShellResult.Error($"rm: {path.Value} changed while removing it; try again");

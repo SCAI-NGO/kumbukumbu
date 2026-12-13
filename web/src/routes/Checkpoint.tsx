@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronRight, Folder, SquareKanban } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { errorText } from "../api/error-text";
@@ -11,6 +11,7 @@ import { fileIcon } from "../components/fileKindIcon";
 import { timeText } from "../components/Sheet";
 import CheckpointNote from "../note/CheckpointNote";
 import { rows } from "../shell/TreeDrawer";
+import { withoutSourceFolders } from "../vaults/sourceFolders";
 
 const linkClass =
   "flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-[8px] pr-2.5 text-[0.9375rem] text-text-body focus-visible:outline-2 focus-visible:outline-accent";
@@ -26,6 +27,8 @@ export default function Checkpoint() {
   const navigate = useNavigate();
   const tree = useCheckpointTree(vault, name);
   const path = rest ? pathFromRoute(vault, rest) : null;
+  // An article's pictures lie in its source's folder: shown in the article, not listed.
+  const listed = useMemo(() => tree.data && withoutSourceFolders(tree.data.root), [tree.data]);
   // Every folder open at first: a checkpoint is browsed to find a note, not tidied.
   const [closed, setClosed] = useState<Record<string, boolean>>({});
 
@@ -50,7 +53,7 @@ export default function Checkpoint() {
 
       {tree.isError && <p className="p-4 text-text">{errorText(tree.error)}</p>}
       {tree.isPending && <p className="p-4 text-sm text-muted">{t("routes.checkpoint.loading")}</p>}
-      {tree.data && !tree.isError && path === null && !holdsNotes(tree.data.root) && (
+      {tree.data && !tree.isError && path === null && !holdsNotes(listed!) && (
         <p className="p-4 text-text">{t("routes.checkpoint.empty")}</p>
       )}
       {tree.data && !tree.isError && path === null && holdsBoard(tree.data.root, vault) && (
@@ -59,9 +62,9 @@ export default function Checkpoint() {
           {t("routes.checkpoint.board")}
         </Link>
       )}
-      {tree.data && !tree.isError && path === null && holdsNotes(tree.data.root) && (
+      {tree.data && !tree.isError && path === null && holdsNotes(listed!) && (
         <ul className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
-          {rows(tree.data.root, Object.fromEntries(allFolders(tree.data.root).map((p) => [p, !closed[p]]))).map((row) => (
+          {rows(listed!, Object.fromEntries(allFolders(listed!).map((p) => [p, !closed[p]]))).map((row) => (
             <li key={row.kind === "folder" ? row.folder.path : row.path} className="flex items-center" style={{ paddingLeft: row.depth * 18 }}>
               {row.kind === "folder" ? (
                 <button

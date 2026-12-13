@@ -18,6 +18,7 @@ import { sizeText } from "../components/Sheet";
 import { ago } from "../note/AgentBanner";
 import { useOpenNote } from "../shell/openInPane";
 import { useStepUp } from "../twoFactor/stepUp";
+import { isSourceFolderPath } from "../vaults/sourceFolders";
 
 const smallButton =
   "min-h-11 flex-none rounded-[10px] border border-line px-3 text-sm font-medium text-accent-text disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent";
@@ -49,7 +50,8 @@ export default function TrashTab() {
   // What the confirmation is about: one entry, or "all" for the whole trash.
   const [purging, setPurging] = useState<TrashEntry | "all" | null>(null);
   const days = trash.data?.retentionDays ?? 30;
-  const entries = trash.data?.notes ?? [];
+  // An article's pictures go to the trash and come back with it: its row stands for them, as in the gallery.
+  const entries = (trash.data?.notes ?? []).filter((entry) => !isSourceFolderPath(entry.path));
   const open = (path: string) => {
     if (isAttachment(path)) navigate(viewUrl(path), { state: { paths: [path] } satisfies LightboxState });
     else openNote(path);

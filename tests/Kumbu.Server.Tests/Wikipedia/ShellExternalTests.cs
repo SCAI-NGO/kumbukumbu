@@ -10,6 +10,7 @@ using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Sharing;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
 using Microsoft.AspNetCore.Hosting;
@@ -21,6 +22,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using static Kumbu.Server.Tests.Wikipedia.FakeWikipediaWorld;
+using ImageMetadataTests = Kumbu.Server.Tests.Attachments.ImageMetadataTests;
 
 namespace Kumbu.Server.Tests.Wikipedia;
 
@@ -40,13 +42,13 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     /// <summary>The server with a fake Wikipedia behind its client, curl on or off.</summary>
-    private WebApplicationFactory<Program> Api(bool curl)
+    private WebApplicationFactory<Program> Api(bool curl, Func<FakeWikipediaWorld>? world = null)
     {
         var api = app.PublicApi.WithWebHostBuilder(b =>
         {
             b.UseSetting("Kumbu:Curl:Enabled", curl ? "true" : "false");
             b.UseSetting("Kumbu:Curl:Key", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
-            b.ConfigureTestServices(services => services.AddHttpClient(WikipediaServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => Schiller()));
+            b.ConfigureTestServices(services => services.AddHttpClient(WikipediaServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => (world ?? Schiller)()));
         });
         _apis.Add(api);
         return api;
@@ -58,6 +60,19 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
         world.Add("de", "Friedrich Schiller", "Q22670", Html("Schiller war ein Dichter in [[Weimar]]."), "deutscher Dichter");
         world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet in [[Weimar]]."), "German poet");
         world.Add("de", "Weimar", "Q3955", Html("Weimar ist eine Stadt."));
+        return world;
+    }
+
+    private static string Figure(string file) =>
+        $"""<figure typeof="mw:File/Thumb"><a href="./File:{file}"><img resource="./File:{file}" src="//upload.wikimedia.org/wikipedia/commons/thumb/a/ab/{file}/250px-{file}" alt=""></a><figcaption>{file[..^4]}</figcaption></figure>""";
+
+    /// <summary>Schiller in German with <paramref name="stored"/> pictures from Commons.</summary>
+    private static FakeWikipediaWorld Pictured(int stored)
+    {
+        var world = new FakeWikipediaWorld();
+        var figures = Enumerable.Range(1, stored).Select(i => $"Bild_{i}.jpg");
+        world.Add("de", "Friedrich Schiller", "Q22670", $"<!DOCTYPE html><html><head><title>x</title></head><body><section><p>Schiller war ein Dichter.</p>{string.Join("", figures.Select(Figure))}</section></body></html>");
+        for (var i = 1; i <= stored; i++) world.AddImage($"Bild_{i}.jpg", [.. ImageMetadataTests.JpegWithGps(1), (byte)i]);
         return world;
     }
 
@@ -74,9 +89,9 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
 
     /// <summary>The articles for <paramref name="caller"/> as the host resolves them, its keyed limiter among them, over a
     /// fake Wikipedia of their own.</summary>
-    private static Env Make(WebApplicationFactory<Program> api, RequestCaller caller)
+    private static Env Make(WebApplicationFactory<Program> api, RequestCaller caller, FakeWikipediaWorld? pictured = null)
     {
-        var world = Schiller();
+        var world = pictured ?? Schiller();
         var time = new FakeTimeProvider(DateTimeOffset.Parse("2037-03-02T10:00:00Z"));
         var client = new WikipediaClient(new FakeWikipediaFactory(world), api.Services.GetRequiredService<IOptions<KumbuOptions>>(), time, NullLogger<WikipediaClient>.Instance);
         var store = new EncryptedNoteStore(api.Services.GetRequiredService<VaultCatalog>(), caller.Credential);
@@ -208,6 +223,88 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("external update: Wikipedia is switched off on this server; articles stay readable but can't be added or updated.", updated.Output);
         Assert.Equal((ShellErrorKind.Refused, WikipediaRefusedException.SwitchedOff), (updated.Kind, updated.Code));
         Assert.Empty(her.World.Requests);
+    }
+
+    // ----- Pictures
+
+    [Theory]
+    [InlineData(32, "Friedrich Schiller: added as /Arbeit/Friedrich Schiller.md, 30 images (2 left as links)")]
+    [InlineData(3, "Friedrich Schiller: added as /Arbeit/Friedrich Schiller.md, 3 images")]
+    [InlineData(1, "Friedrich Schiller: added as /Arbeit/Friedrich Schiller.md, 1 image")]
+    [InlineData(0, "Friedrich Schiller: added as /Arbeit/Friedrich Schiller.md")]
+    public async Task Add_line_counts_images(int stored, string line)
+    {
+        var api = Api(curl: false);
+        var user = await UserAsync(api, "de");
+        var her = Make(api, Session(api, user), Pictured(stored));
+
+        var added = await ShAsync(her, "external add \"Friedrich Schiller\" --to /Arbeit");
+
+        Assert.False(added.IsError);
+        Assert.Equal(line, added.Output);
+    }
+
+    [Fact]
+    public async Task Update_line_counts_changed_images()
+    {
+        var api = Api(curl: false);
+        var user = await UserAsync(api, "de");
+        var her = Make(api, Session(api, user), Pictured(2));
+        Assert.Equal("Friedrich Schiller: added as /Arbeit/Friedrich Schiller.md, 2 images", (await ShAsync(her, "external add \"Friedrich Schiller\" --to /Arbeit")).Output);
+        her.World["de", "Friedrich Schiller"].Html = $"<!DOCTYPE html><html><head><title>x</title></head><body><section><p>Neu.</p>{Figure("Bild_1.jpg")}</section></body></html>";
+        her.World["de", "Friedrich Schiller"].Revision = 2000;
+
+        var updated = await ShAsync(her, "external update \"/Arbeit/Friedrich Schiller.md\"");
+
+        Assert.Equal((false, "/Arbeit/Friedrich Schiller.md: updated, 1 image"), (updated.IsError, updated.Output));
+    }
+
+    [Fact]
+    public async Task Proposal_line_counts_images()
+    {
+        var world = Pictured(32);
+        var api = app.PublicApi.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+            services.AddHttpClient(WikipediaServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => world)));
+        _apis.Add(api);
+        var alice = (await RestClient.NewAsync(app.PublicApi, "Team")).On(api);
+        var bob = (await RestClient.NewAsync(app.PublicApi, "Bobs")).On(api);
+        foreach (var user in new[] { alice, bob })
+        {
+            using var saved = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = new[] { "de" } });
+            Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        }
+
+        await alice.ShareWithAsync(bob, "Team");
+        var vaultId = await alice.VaultIdAsync();
+        var key = (await api.Services.GetRequiredService<ApiKeys>().CreateAsync(
+            alice.User, alice.UserKey, DateTime.UtcNow, "Claude", new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Write }, Ct)).Key;
+
+        var added = await alice.ShAsync("external add \"Friedrich Schiller\" --to /Team", key);
+
+        Assert.False(added.IsError, added.Text);
+        Assert.Equal("Friedrich Schiller: proposed: waits for the person's approval (untrusted ls), 30 images (2 left as links)", added.Text);
+    }
+
+    [Fact]
+    public async Task Img_reads_stored_picture_and_cat_shows_embed_paths()
+    {
+        var api = Api(curl: false, () => Pictured(1));
+        var user = await UserAsync(api, "de");
+        var key = await user.KeyAsync("Claude", KeyRight.Write);
+        Assert.False((await user.ShAsync("external add \"Friedrich Schiller\" --to /Arbeit", key)).IsError);
+
+        var cat = await user.ShAsync("cat \"/Arbeit/Friedrich Schiller.md\"", key);
+        var img = await user.ToolAsync("sh", new() { ["command"] = "img \"/Arbeit/.wikipedia/Friedrich Schiller/Bild 1.jpg\"" }, key);
+
+        Assert.Contains("](/.wikipedia/Friedrich%20Schiller/Bild%201.jpg)", cat.Text, StringComparison.Ordinal);
+        Assert.True(img.IsError != true, string.Join(" ", img.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().Select(t => t.Text)));
+        Assert.NotEmpty(Assert.Single(img.Content.OfType<ModelContextProtocol.Protocol.ImageContentBlock>()).DecodedData.ToArray());
+    }
+
+    [Fact]
+    public void External_help_mentions_the_images()
+    {
+        Assert.Contains("Images from Wikimedia Commons come with the article; look at one with img.", new ExternalCommand(null).Help, StringComparison.Ordinal);
     }
 
     /// <summary>A skill's files are read as instructions (controller ruling): an article goes into no skills location, the

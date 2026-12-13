@@ -412,7 +412,7 @@ it, not copies.** Off by default.
 
 Chris's idea: let agents look at a linked image by extending the tools to URLs, so a linked image is as interpretable as
 a stored one. An outbound fetch from the shell is the SSRF question of named sources; bounded to the hosts of allowed
-mount types (`upload.wikimedia.org`) it is small. A follow-up, not this pilot.
+mount types (`upload.wikimedia.org`) it is small. A follow-up, not this pilot. Replaced by the images of external notes spec (ADR 0200).
 
 ## 11. Tests (for the plan)
 

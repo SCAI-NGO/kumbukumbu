@@ -24,6 +24,9 @@ public sealed record AttachmentVersion(AttachmentState State, string WrittenBy, 
 /// <param name="Changeset">The changeset of the current state; null for a state that joins none (a restore).</param>
 /// <param name="Ref">The reference sealed beside <paramref name="LastWriter"/>, as for <see cref="StoredNote"/>.</param>
 /// <param name="Restored">The current state came back from the trash, as for <see cref="StoredNote"/>.</param>
+/// <param name="SourceOf">The note whose source wrote the file (external note images design): it lies in that note's
+/// <see cref="SourceFolders.For"/>, only the source changes it, and it goes wherever the note goes. Null for a file of
+/// her own.</param>
 public sealed record StoredAttachment(
     VaultPath Path,
     AttachmentState Current,
@@ -34,7 +37,8 @@ public sealed record StoredAttachment(
     Changeset? Changeset,
     WriterRef? Ref = null,
     bool Restored = false,
-    Protection? Protection = null)
+    Protection? Protection = null,
+    VaultPath? SourceOf = null)
 {
     public string Version => Current.Version;
 

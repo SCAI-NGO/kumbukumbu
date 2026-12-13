@@ -46,7 +46,7 @@ public sealed class ArticleLanguagesSearchTests(KumbuAppFactory app)
         var catalog = services.GetRequiredService<VaultCatalog>();
         var store = new EncryptedNoteStore(catalog, new UserCredential(user.User.Id, user.UserKey), services.GetRequiredService<SearchIndex>());
         var source = Schiller();
-        var content = Kumbu.Core.Wikipedia.ArticleNote.Compose(source, "de", (_, _) => null);
+        var content = Kumbu.Core.Wikipedia.ArticleNote.Compose(source, "de", (_, _) => null, P("/Wikipedia/Schiller.md"));
         Assert.True(await store.TryCreateAsync(new StoredNote(P("/Wikipedia/Schiller.md"), content, 1, "Wikipedia", DateTime.UtcNow, [], Ref: Source, Source: source), Ct));
         await app.IndexedAsync();
 

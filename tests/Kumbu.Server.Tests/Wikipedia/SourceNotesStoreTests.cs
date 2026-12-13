@@ -569,7 +569,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     /// leaves as it is while no link of it changes.</summary>
     private static async Task<StoredNote> ComposedAsync(EncryptedNoteStore store, string path, NoteSource source, Func<string, string, string?>? pathFor = null)
     {
-        var content = ArticleNote.Compose(source, source.Main, pathFor ?? ((_, _) => null));
+        var content = ArticleNote.Compose(source, source.Main, pathFor ?? ((_, _) => null), P(path));
         Assert.True(await store.TryCreateAsync(Note(path, content, Source, source), Ct));
         return (await store.GetAsync(P(path), Ct))!;
     }

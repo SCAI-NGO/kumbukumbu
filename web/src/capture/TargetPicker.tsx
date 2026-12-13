@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useId, useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { fileKindOfEntry, findFolder, useTree, type TreeFolder, type TreeNote } from "../api/notes";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { withoutSourceFolders } from "../vaults/sourceFolders";
 import { INBOX_NOTE } from "./inbox";
 import { newNoteName, recentTargets, type Target } from "./targets";
 
@@ -14,7 +15,9 @@ const open = (n: TreeNote) => fileKindOfEntry(n) === "note" && !n.readOnlyMine &
 /** `vault`'s tree once it is known; while it loads, or still the last vault's, none. */
 export function useVaultTree(vault: string | null): TreeFolder | null {
   const tree = useTree(vault);
-  return tree.data && tree.data.root.path === `/${vault}` ? tree.data.root : null;
+  const root = tree.data && tree.data.root.path === `/${vault}` ? tree.data.root : null;
+  // An article's pictures lie in its source's folder: no place for a note.
+  return useMemo(() => root && withoutSourceFolders(root), [root]);
 }
 
 /** `vault`'s recent targets that are still notes there she may write, the most recent first. */

@@ -91,7 +91,7 @@ public sealed class EncryptedNoteStore(
     {
         if (!MayHide || await VaultAsync(vault, ct) is not { } a) return new HashSet<VaultPath>();
         return a.Vault.Notes.Where(n => Hides(a, n.Value.Note)).Select(n => a.ToCaller(n.Key))
-            .Concat(a.Vault.Attachments.Where(f => Hides(a, f.Value.Attachment.Protection)).Select(f => a.ToCaller(f.Key)))
+            .Concat(a.Vault.Attachments.Where(f => Hides(a, f.Value.Attachment)).Select(f => a.ToCaller(f.Key)))
             .ToHashSet();
     }
 
@@ -338,6 +338,7 @@ public sealed class EncryptedNoteStore(
         RequireUnprotected(access, batch);
         RequireSourceWrites(access, batch, byRef);
         var origins = await OriginsAsync(batch, vault, ct);
+        var owners = SourceFiles(access, batch, byRef, origins);
         RequireNoArticlesInSkills(access, [
             .. batch.Creates.Where(c => (IsSource(byRef) && c.Source is not null) || origins.ContainsKey(c.Path)).Select(c => c.Path),
             .. batch.Moves.Where(m => vault.Notes.TryGetValue(m.Current.Path, out var entry) && entry.Note.Source is not null).Select(m => m.Target.Path),
@@ -371,7 +372,7 @@ public sealed class EncryptedNoteStore(
             {
                 WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
                 if (!vault.Attachments.TryGetValue(current.Path, out var entry)
-                    || given with { Protection = entry.Attachment.Protection } is var next
+                    || given with { Protection = entry.Attachment.Protection, SourceOf = owners.GetValueOrDefault(given.Path) } is var next
                     && !await ReplaceAtRevisionAsync(session, catalog.Attachments, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealAttachment(entry.Id, next), ct))
                 {
                     return Refuse(current.Path);
@@ -469,8 +470,12 @@ public sealed class EncryptedNoteStore(
             }
 
             var attachmentTrash = vault.AttachmentTrash;
-            foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = null })
-                .Concat(batch.AttachmentRestores.Select(r => r.Restored with { Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection })))
+            foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = null, SourceOf = owners.GetValueOrDefault(c.Path) })
+                .Concat(batch.AttachmentRestores.Select(r => r.Restored with
+                {
+                    Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection,
+                    SourceOf = owners.GetValueOrDefault(r.Restored.Path),
+                })))
             {
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(created.Ref);
@@ -497,7 +502,7 @@ public sealed class EncryptedNoteStore(
 
             foreach (var (current, given) in batch.AttachmentMoves)
             {
-                var target = given with { Protection = vault.Attachments[current.Path].Attachment.Protection };
+                var target = given with { Protection = vault.Attachments[current.Path].Attachment.Protection, SourceOf = owners.GetValueOrDefault(given.Path) };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
                 if (!await InsertAttachmentAsync(session, vault, id, target, ct)) return Refuse(target.Path);
@@ -590,14 +595,15 @@ public sealed class EncryptedNoteStore(
     /// <summary>
     /// The folders of <paramref name="placed"/> that hold no marker once <paramref name="leaving"/> has left (ADR 0072):
     /// every folder holds one, written wherever a folder comes into being, so that it stays when its last file leaves.
-    /// A marker the write places itself is its folder's.
+    /// A marker the write places itself is its folder's. A source's folders hold none (<see cref="SourceFolders"/>): they are
+    /// there while they hold its files, and go with the last one, as its note does.
     /// </summary>
     private static List<VaultPath> UnmarkedFolders(UnlockedVault vault, IEnumerable<VaultPath> leaving, IEnumerable<VaultPath> placed)
     {
         var placing = placed.ToHashSet();
         var gone = leaving.Where(FolderMarker.Is).ToHashSet();
         return [.. placing.SelectMany(FileOrFolder.FoldersAbove).Distinct()
-            .Where(f => FolderMarker.In(f) is var m && !placing.Contains(m) && (!vault.Attachments.ContainsKey(m) || gone.Contains(m)))];
+            .Where(f => !SourceFolders.IsWithin(f) && FolderMarker.In(f) is var m && !placing.Contains(m) && (!vault.Attachments.ContainsKey(m) || gone.Contains(m)))];
     }
 
     /// <summary>The bytes of a marker (none) put before a write that will need one, as every blob is put before the
@@ -706,14 +712,14 @@ public sealed class EncryptedNoteStore(
         if (await VaultAsync(path, ct) is not { } access) return null;
         var (vault, stored) = (access.Vault, access.ToVault(path));
         if (!vault.Attachments.ContainsKey(stored)) await RefreshDamagedAsync(vault, stored, ct);
-        return vault.Attachments.TryGetValue(stored, out var a) && !Hides(access, a.Attachment.Protection) ? Shown(access, a.Attachment) : null;
+        return vault.Attachments.TryGetValue(stored, out var a) && !Hides(access, a.Attachment) ? Shown(access, a.Attachment) : null;
     }
 
     public async Task<IReadOnlyList<StoredAttachment>> ListAttachmentsUnderAsync(VaultPath folder, CancellationToken ct)
     {
         IEnumerable<VaultAccess> vaults = folder.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(folder, ct) is { } v ? [v] : [];
         var prefix = folder.IsRoot ? "/" : folder.Value + "/";
-        return [.. vaults.SelectMany(v => v.Vault.Attachments.Values.Where(a => !Hides(v, a.Attachment.Protection)).Select(a => Shown(v, a.Attachment)))
+        return [.. vaults.SelectMany(v => v.Vault.Attachments.Values.Where(a => !Hides(v, a.Attachment)).Select(a => Shown(v, a.Attachment)))
             .Where(a => a.Path.Value.StartsWith(prefix, StringComparison.Ordinal))];
     }
 
@@ -722,7 +728,7 @@ public sealed class EncryptedNoteStore(
         var scope = path ?? VaultPath.Root;
         IEnumerable<VaultAccess> vaults = scope.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(scope, ct) is { } v ? [v] : [];
         return [.. vaults
-            .SelectMany(v => v.Vault.AttachmentTrash.Where(t => !Hides(v, t.Trashed.Attachment.Protection)).Select(t => Shown(v, t.Trashed)))
+            .SelectMany(v => v.Vault.AttachmentTrash.Where(t => !Hides(v, t.Trashed.Attachment)).Select(t => Shown(v, t.Trashed)))
             .Where(t => InScope(scope, t.Attachment.Path))
             .OrderByDescending(t => t.DeletedAt)];
     }
@@ -1226,7 +1232,7 @@ public sealed class EncryptedNoteStore(
                 // Those of another scheme are queued, and found by page meanwhile: a page is the same page under any.
                 foreach (var (path, (_, file)) in vault.Attachments)
                 {
-                    if (!AttachmentFormat.IsPdf(file.Current) || !InScope(within, path) || Hides(access, file.Protection)) continue;
+                    if (!AttachmentFormat.IsPdf(file.Current) || !InScope(within, path) || Hides(access, file)) continue;
                     if (!embeddings.TryGetValue(path, out var e) || e.Model != model || e.Version != file.Version) continue;
                     if (e.Chunks.Any(c => c.Vector.Length != vector.Length))
                     {
@@ -1490,12 +1496,13 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>
     /// Whether the file a checkpoint holds at <paramref name="stored"/> is hidden from the caller: by its marks when the
-    /// checkpoint was made (ADR 0153), or by whether it was an external note then (ADR 0190), or by the file at that path
-    /// now, which alone holds for a checkpoint made before marks and sources were sealed into it.
+    /// checkpoint was made (ADR 0153), or by whether it was an external note then (ADR 0190) or lies in a source's folder
+    /// (an article's picture, which stays hidden after its article has left the vault), or by the file at that path now,
+    /// which alone holds for a checkpoint made before marks and sources were sealed into it.
     /// </summary>
     private bool HiddenThen(VaultAccess a, StoredCheckpoint checkpoint, VaultPath stored) =>
         MayHide && ((checkpoint.Marks.TryGetValue(stored, out var then) && Hides(a, then))
-            || (HidesExternal && checkpoint.Checkpoint.Sources.ContainsKey(stored)) || HiddenIn(a, stored));
+            || (HidesExternal && (checkpoint.Checkpoint.Sources.ContainsKey(stored) || SourceFolders.IsWithin(stored))) || HiddenIn(a, stored));
 
     /// <summary>One transaction: the checkpoint's document, and each content it holds that the vault doesn't
     /// store yet (an upsert on the content's keyed hash, so equal texts are stored once). Its attachments name blobs the
@@ -1562,7 +1569,7 @@ public sealed class EncryptedNoteStore(
     private (Checkpoint, IReadOnlyList<Note>) WithHidden(VaultAccess a, Checkpoint checkpoint, IReadOnlyList<Note> notes)
     {
         var hiddenNotes = a.Vault.Notes.Values.Select(n => n.Note).Where(n => InScope(checkpoint.Path, n.Path) && Hides(a, n)).ToList();
-        var hiddenFiles = a.Vault.Attachments.Values.Select(f => f.Attachment).Where(f => InScope(checkpoint.Path, f.Path) && Hides(a, f.Protection)).ToList();
+        var hiddenFiles = a.Vault.Attachments.Values.Select(f => f.Attachment).Where(f => InScope(checkpoint.Path, f.Path) && Hides(a, f)).ToList();
         if (hiddenNotes.Count == 0 && hiddenFiles.Count == 0) return (checkpoint, notes);
         return (checkpoint with
         {
@@ -1672,7 +1679,7 @@ public sealed class EncryptedNoteStore(
         // The entry's size as the working set has it now, for the quota's check; the transaction reads it again.
         // An entry hidden from the caller reads as absent, as in the trash's listing: nothing is restored.
         var adding = vault.Trash.Where(t => t.Trashed.Note.Path == path && (version is null || t.Trashed.Note.Version == version) && !Hides(access, t.Trashed.Note))
-            .Select(t => Bytes(t.Trashed.Note.Content)).DefaultIfEmpty(0).Max();
+            .Select(t => Bytes(t.Trashed.Note.Content) + RecordBytes * Files(t.Trashed).Count).DefaultIfEmpty(0).Max();
         await PutMarkerBlobAsync(access, [path], ct);
         var paths = new List<VaultPath> { path };
         var written = await WriteAsync(vault, paths, async session =>
@@ -1688,20 +1695,44 @@ public sealed class EncryptedNoteStore(
             restored = restored with { Authorship = Authorship.After(note, restored) };
             var id = ObjectId.GenerateNewId();
             WriterRef.RequireStorable(restored.Ref);
-            if (Clash(vault, [], [path]) is not null) return null;
+            var files = Files(latest.Trashed);
+            paths.AddRange(files.Select(f => f.Trashed.Attachment.Path));
+            if (Clash(vault, [], [path, .. files.Select(f => f.Trashed.Attachment.Path)]) is not null) return null;
             if (!await InsertNoteAsync(session, vault, id, restored, ct)) return null;
             var removed = await catalog.Trash.DeleteOneAsync(session, F.Eq(d => d.Id, latest.Id) & F.Eq(d => d.PathId, vault.PathId(path)), cancellationToken: ct);
             if (removed.DeletedCount == 0) return null;
+            var back = new List<(ObjectId Id, StoredAttachment File)>();
+            foreach (var (trashId, trashed) in files)
+            {
+                var file = AttachmentWriter.Restored(trashed.Attachment, writer, reference, at, changeset);
+                var fileId = ObjectId.GenerateNewId();
+                WriterRef.RequireStorable(file.Ref);
+                if (!await InsertAttachmentAsync(session, vault, fileId, file, ct)) return null;
+                var gone = await catalog.AttachmentTrash.DeleteOneAsync(session, F.Eq(d => d.Id, trashId) & F.Eq(d => d.PathId, vault.PathId(file.Path)), cancellationToken: ct);
+                if (gone.DeletedCount == 0) return null;
+                back.Add((fileId, file));
+            }
+
             if (await InsertMarkersAsync(session, vault, [], [path], writer, reference, at, changeset, paths, ct) is not { } marked) return null;
             return () =>
             {
                 vault.Notes = vault.Notes.SetItem(path, (id, restored));
                 vault.Trash = vault.Trash.Remove(latest);
+                foreach (var (fileId, file) in back) vault.Attachments = vault.Attachments.SetItem(file.Path, (fileId, file));
+                vault.AttachmentTrash = vault.AttachmentTrash.RemoveAll(t => files.Any(f => f.Id == t.Id));
                 marked();
             };
         }, ct, adding, Counted(reference, path));
         if (written) await RelinkIfArticlesAsync(vault, reference, [restored], ct);
         return written ? Shown(access, restored!) : null;
+
+        // The files its source kept beside it that went to the trash with it, in the same write, come back with it
+        // (external note images design).
+        List<(ObjectId Id, TrashedAttachment Trashed)> Files(TrashedNote note) => note.Note.Source is null ? [] :
+        [
+            .. vault.AttachmentTrash.Where(t => t.Trashed.Attachment.SourceOf == path && t.Trashed.DeletedAt == note.DeletedAt && !Hides(access, t.Trashed.Attachment))
+                .GroupBy(t => t.Trashed.Attachment.Path).Select(g => g.First()),
+        ];
     }
 
     /// <summary>
@@ -1721,7 +1752,7 @@ public sealed class EncryptedNoteStore(
             var wanted = entries?.Select(e => (Path: access.ToVault(e.Path), e.Version)).ToList();
             // What is hidden from the caller is neither listed nor restored for it, so it isn't purged either.
             var trash = v.Trash.Where(t => !Hides(access, t.Trashed.Note)).ToList();
-            var fileTrash = v.AttachmentTrash.Where(t => !Hides(access, t.Trashed.Attachment.Protection)).ToList();
+            var fileTrash = v.AttachmentTrash.Where(t => !Hides(access, t.Trashed.Attachment)).ToList();
             var notes = wanted is null ? trash : wanted.Where(e => e.Path.IsNote)
                 .Select(e => trash.Where(t => t.Trashed.Note.Path == e.Path && t.Trashed.Note.Version == e.Version).OrderByDescending(t => t.Trashed.DeletedAt).FirstOrDefault())
                 .Where(t => t.Trashed is not null).Distinct().ToList();
@@ -2099,7 +2130,7 @@ public sealed class EncryptedNoteStore(
     private static StoredNote Stored(VaultAccess a, StoredNote n) => a.Renamed ? n with { Path = a.ToVault(n.Path) } : n;
 
     private static StoredAttachment Shown(VaultAccess a, StoredAttachment f) =>
-        (a.Renamed ? f with { Path = a.ToCaller(f.Path) } : f) with { ReadOnly = Seen(a, f.Protection), NotForAi = NotForAiSeen(a, f.Protection) };
+        (a.Renamed ? f with { Path = a.ToCaller(f.Path), SourceOf = f.SourceOf is { } of ? a.ToCaller(of) : null } : f) with { ReadOnly = Seen(a, f.Protection), NotForAi = NotForAiSeen(a, f.Protection) };
 
     /// <summary>A file's Not for AI marks as they read for the caller (ADR 0148).</summary>
     private static ReadOnlySeen NotForAiSeen(VaultAccess a, Protection? p) => (p ?? Protection.None).NotForAiSeenBy(MarkedAs(a));
@@ -2126,16 +2157,30 @@ public sealed class EncryptedNoteStore(
     /// (<see cref="HidesExternal"/>).</summary>
     private bool Hides(VaultAccess a, StoredNote n) => Hides(a, n.Protection) || (HidesExternal && n.Source is not null);
 
+    /// <summary><see cref="Hides(VaultAccess, Protection?)"/> for an attachment, which a source's file hides too, as its
+    /// note (<see cref="HidesExternal"/>).</summary>
+    private bool Hides(VaultAccess a, StoredAttachment f) => Hides(a, f.Protection) || (HidesExternal && f.SourceOf is not null);
+
     /// <summary><see cref="Hides(VaultAccess, StoredNote)"/> for the note or attachment at <paramref name="stored"/>, a
     /// path in the vault's own name.</summary>
     internal bool HiddenIn(VaultAccess a, VaultPath stored) =>
         MayHide && (a.Vault.Notes.TryGetValue(stored, out var n) ? Hides(a, n.Note)
-            : a.Vault.Attachments.TryGetValue(stored, out var f) && Hides(a, f.Attachment.Protection));
+            : a.Vault.Attachments.TryGetValue(stored, out var f) && Hides(a, f.Attachment));
 
     /// <summary>Whether the file at <paramref name="stored"/>, hidden from the caller, is hidden by a Not for AI mark
-    /// (ADR 0148) rather than as an external note alone.</summary>
+    /// (ADR 0148) rather than as an external note, or a file of one, alone.</summary>
     private bool HiddenByMark(VaultAccess a, VaultPath stored) =>
-        !a.Vault.Notes.TryGetValue(stored, out var n) || Hides(a, n.Note.Protection);
+        a.Vault.Notes.TryGetValue(stored, out var n) ? Hides(a, n.Note.Protection)
+            : !a.Vault.Attachments.TryGetValue(stored, out var f) || Hides(a, f.Attachment.Protection);
+
+    /// <summary>The external note a client that doesn't show them is refused at <paramref name="stored"/> for, as the
+    /// caller names it, with its source's type: the note there, or the one whose file is there.</summary>
+    private static (VaultPath Path, string Type) External(VaultAccess a, VaultPath stored)
+    {
+        if (a.Vault.Notes.TryGetValue(stored, out var n)) return (a.ToCaller(stored), n.Note.Source!.Type);
+        var of = a.Vault.Attachments[stored].Attachment.SourceOf!;
+        return (a.ToCaller(of), a.Vault.Notes.TryGetValue(of, out var note) && note.Note.Source is { } source ? source.Type : SourceFolders.TypeOf(stored) ?? NoteSources.Wikipedia);
+    }
 
     /// <summary>
     /// Refuses a write that touches a file hidden from the caller (<paramref name="stored"/>, paths in the vault's own
@@ -2148,8 +2193,8 @@ public sealed class EncryptedNoteStore(
         var hidden = stored.Where(p => HiddenIn(a, p)).ToList();
         if (hidden.Count == 0) return;
         if (hidden.Any(p => HiddenByMark(a, p))) throw HiddenThere();
-        var article = a.Vault.Notes[hidden[0]].Note;
-        throw new VaultReadOnlyException(Refusals.ExternalHidden, Refusals.ExternalNote(a.ToCaller(article.Path), article.Source!.Type));
+        var (article, type) = External(a, hidden[0]);
+        throw new VaultReadOnlyException(Refusals.ExternalHidden, Refusals.ExternalNote(article, type));
     }
 
     /// <summary>As <see cref="INoteReader.HidesAnyAsync"/>, which what moves or removes a folder, or takes a place, asks
@@ -2164,7 +2209,7 @@ public sealed class EncryptedNoteStore(
             .Where(p => (p == at || p.Value.StartsWith(at.Value + "/", StringComparison.Ordinal)) && HiddenIn(a, p)).ToList();
         if (hidden.Count == 0 || hidden.Any(p => HiddenByMark(a, p))) return hidden.Count > 0;
         if (hidden.Contains(at)) RequireShown(a, [at]);
-        throw new VaultReadOnlyException(Refusals.ExternalHidden, Refusals.ExternalFolder(path, a.Vault.Notes[hidden[0]].Note.Source!.Type));
+        throw new VaultReadOnlyException(Refusals.ExternalHidden, Refusals.ExternalFolder(path, External(a, hidden[0]).Type));
     }
 
     /// <summary>The caller's membership id on the vault, by which her own read-only marks are kept (ADR 0147); null for
@@ -2293,6 +2338,100 @@ public sealed class EncryptedNoteStore(
     private static bool IsSource(WriterRef? by) => by is { Owner: true, Kind: WriterRef.SourceKind };
 
     /// <summary>
+    /// A source's files (external note images design): an attachment whose <see cref="StoredAttachment.SourceOf"/> names a
+    /// note lies in that note's folder (<see cref="SourceFolders.For"/>) and is the source's, as the note's text is (ADR
+    /// 0176), whatever route a write came by. Under any other writer a batch is refused as a whole if it replaces such a
+    /// file, or moves, trashes or restores one without its note: the change rides with its note, to the same place in the
+    /// folder of the note's target (as a move's <see cref="NoteBatch.LinkRewrites"/> ride with it). One left behind, its
+    /// note gone or no article any more, goes to the trash on its own. A create of one passes only as the copy of a copied article's file, which its vault
+    /// holds with the same state (<see cref="NoteBatch.SourceCopies"/>, <see cref="CopiedFile"/>); any other create starts
+    /// as a file of her own, and nothing else, note or file, is placed in a source's folder. Returns the note each file the
+    /// batch places belongs to afterwards, by its path in the vault: as the source gives it, else as the rule finds it; a
+    /// file not in it belongs to none.
+    /// </summary>
+    private Dictionary<VaultPath, VaultPath> SourceFiles(
+        VaultAccess a, NoteBatch batch, WriterRef byRef, Dictionary<VaultPath, (VaultAccess Access, VaultPath Path)> origins)
+    {
+        var vault = a.Vault;
+        var owners = new Dictionary<VaultPath, VaultPath>();
+        if (IsSource(byRef))
+        {
+            foreach (var file in batch.AttachmentCreates.Concat(batch.AttachmentReplaces.Select(r => r.Next))
+                .Concat(batch.AttachmentMoves.Select(m => m.Target)).Concat(batch.AttachmentRestores.Select(r => r.Restored)))
+            {
+                if (file.SourceOf is { } of) owners[file.Path] = of;
+            }
+
+            return owners;
+        }
+
+        // Where each article the batch moves or restores goes, with its source's type.
+        var moved = new Dictionary<VaultPath, (VaultPath To, string Type)>();
+        foreach (var (current, target) in batch.Moves)
+        {
+            if (vault.Notes.TryGetValue(current.Path, out var entry) && entry.Note.Source is { } source) moved[current.Path] = (target.Path, source.Type);
+        }
+
+        var restored = new Dictionary<VaultPath, (VaultPath To, string Type)>();
+        foreach (var (trashed, to) in batch.Restores)
+        {
+            if (vault.Trash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed)).Trashed?.Note.Source is { } source) restored[trashed.Note.Path] = (to.Path, source.Type);
+        }
+
+        var trashes = batch.Trashes.Select(t => t.Path).ToHashSet();
+        VaultPath? note = null;
+        VaultPath? folder = null;
+        StoredAttachment? Stored(VaultPath path) => vault.Attachments.TryGetValue(path, out var entry) ? entry.Attachment : null;
+        void Follow(VaultPath? of, VaultPath from, VaultPath to, Dictionary<VaultPath, (VaultPath To, string Type)> notes)
+        {
+            if (of is null)
+            {
+                if (SourceFolders.IsWithin(to)) folder ??= to;
+            }
+            else if (notes.TryGetValue(of, out var its) && SourceFolders.Rebased(from, of, its.To, its.Type) == to) owners[to] = its.To;
+            else note ??= of;
+        }
+
+        foreach (var (current, _) in batch.AttachmentReplaces)
+        {
+            if (Stored(current.Path)?.SourceOf is { } of) note ??= of;
+        }
+
+        foreach (var current in batch.AttachmentTrashes)
+        {
+            if (Stored(current.Path)?.SourceOf is { } of && !trashes.Contains(of) && vault.Notes.TryGetValue(of, out var its) && its.Note.Source is not null) note ??= of;
+        }
+
+        foreach (var (current, target) in batch.AttachmentMoves) Follow(Stored(current.Path)?.SourceOf, current.Path, target.Path, moved);
+        foreach (var (trashed, to) in batch.AttachmentRestores)
+        {
+            Follow(vault.AttachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed)).Trashed?.Attachment.SourceOf, trashed.Attachment.Path, to.Path, restored);
+        }
+
+        foreach (var created in batch.AttachmentCreates)
+        {
+            if (created.SourceOf is { } of && origins.TryGetValue(of, out var origin) && CopiedFile(origin.Access, origin.Path, of, created)) owners[created.Path] = of;
+            else if (SourceFolders.IsWithin(created.Path)) folder ??= created.Path;
+        }
+
+        folder ??= batch.Creates.Select(c => c.Path).Concat(batch.Restores.Select(r => r.Restored.Path)).Concat(batch.Moves.Select(m => m.Target.Path))
+            .FirstOrDefault(SourceFolders.IsWithin);
+        if (note is not null) throw new VaultReadOnlyException(Refusals.SourceText, Refusals.SourceAttachment(a.ToCaller(note)));
+        if (folder is not null) throw new VaultReadOnlyException(Refusals.SourceText, Refusals.SourceFolder(a.ToCaller(folder)));
+        return owners;
+    }
+
+    /// <summary>Whether <paramref name="copy"/>, a file of <paramref name="note"/>, the copy of the article at
+    /// <paramref name="path"/> in <paramref name="origin"/>'s vault, is the copy of that article's file at the same place in
+    /// its folder, as stored now and readable by the caller: the same state but for the blob, which the other vault seals
+    /// under its own key. So a file a writer made up never passes for the source's.</summary>
+    private bool CopiedFile(VaultAccess origin, VaultPath path, VaultPath note, StoredAttachment copy) =>
+        origin.Vault.Notes.TryGetValue(path, out var article) && article.Note.Source is { } source
+        && SourceFolders.Rebased(copy.Path, note, path, source.Type) is { } at
+        && origin.Vault.Attachments.TryGetValue(at, out var file) && !Hides(origin, file.Attachment)
+        && file.Attachment.SourceOf == path && file.Attachment.Current with { BlobId = copy.Current.BlobId } == copy.Current;
+
+    /// <summary>
     /// No external note in a skills location, the vault Skills or a vault's <c>_skills</c> folder, whatever route it came
     /// by (controller ruling, external notes): a skill's files are read as instructions, and an article's text is its
     /// source's. <paramref name="placed"/> are the vault's paths a batch puts an article at, created, copied, moved there
@@ -2351,7 +2490,8 @@ public sealed class EncryptedNoteStore(
         return new VaultReadOnlyException(Refusals.Protected, $"{string.Join(", ", paths)} {(paths.Count == 1 ? "is" : "are")} read-only ({by})");
     }
 
-    private static StoredAttachment Stored(VaultAccess a, StoredAttachment f) => a.Renamed ? f with { Path = a.ToVault(f.Path) } : f;
+    private static StoredAttachment Stored(VaultAccess a, StoredAttachment f) =>
+        a.Renamed ? f with { Path = a.ToVault(f.Path), SourceOf = f.SourceOf is { } of ? a.ToVault(of) : null } : f;
 
     private static TrashedNote Shown(VaultAccess a, TrashedNote t) => a.Renamed ? t with { Note = Shown(a, t.Note) } : t;
 
