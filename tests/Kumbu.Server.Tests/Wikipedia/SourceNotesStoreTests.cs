@@ -3,6 +3,8 @@ using System.Net;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Wikipedia;
+using Kumbu.Server.Accounts;
+using Kumbu.Server.Auth;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.Sharing;
@@ -490,6 +492,55 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Null((await store.GetAsync(P("/B/Other.md"), Ct))!.Source);
     }
 
+    /// <summary>A create that names an article as its origin, with its text and source, in <paramref name="by"/>'s store.</summary>
+    private static async Task<StoredNote?> CopyClaimAsync(EncryptedNoteStore store, StoredNote article, string path, WriterRef by)
+    {
+        var claim = new NoteBatch { Creates = { Note(path, article.Content, by, article.Source) } };
+        claim.SourceCopies[P(path)] = article.Path;
+        Assert.Empty(await CommitAsync(store, claim, by));
+        return await store.GetAsync(P(path), Ct);
+    }
+
+    [Fact]
+    public async Task Copy_claim_of_another_users_article_is_plain_note()
+    {
+        var (_, store) = await NewAsync();
+        var article = await ArticleAsync(store);
+        var bob = await RestClient.NewAsync(app.PublicApi, "Eigenes");
+
+        Assert.Null((await CopyClaimAsync(StoreOf(bob), article, "/Eigenes/Schiller.md", Session))!.Source);
+    }
+
+    [Fact]
+    public async Task Copy_claim_of_an_article_hidden_from_the_agent_is_plain_note()
+    {
+        var (user, store) = await NewAsync();
+        var article = await ArticleAsync(store);
+        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/A/Schiller.md", notForAi = true }))
+        {
+            Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        }
+
+        var catalog = app.PublicApi.Services.GetRequiredService<VaultCatalog>();
+        var open = await catalog.OpenForUserAsync(user.User.Id, user.UserKey, Ct);
+        var keys = app.PublicApi.Services.GetRequiredService<ApiKeys>();
+        var (key, _) = await keys.CreateAsync(
+            user.User, user.UserKey, DateTime.UtcNow, "Claude", open.ToDictionary(v => v.Id, _ => KeyRight.Write), Ct);
+        var caller = await RequestCaller.ForApiKeyAsync((await keys.ResolveAsync(key, Ct))!, key, catalog, Ct);
+
+        Assert.Null((await CopyClaimAsync(new EncryptedNoteStore(catalog, caller.Credential), article, "/B/Schiller.md", Agent))!.Source);
+    }
+
+    [Fact]
+    public async Task Copy_claim_within_the_vault_is_plain_note()
+    {
+        var (_, store) = await NewAsync();
+        var article = await ArticleAsync(store);
+
+        Assert.Null((await CopyClaimAsync(store, article, "/A/Copy.md", Session))!.Source);
+        Assert.Equal("Q22670", (await CopyClaimAsync(store, article, "/B/Schiller.md", Session))!.Source!.Item);
+    }
+
     [Fact]
     public async Task Copy_to_other_vault_keeps_source()
     {
@@ -518,7 +569,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Equal(Refusals.SourceCopied, (await RestClient.JsonAsync(refused))["code"]?.GetValue<string>());
-        Assert.Equal("cp: /A/Schiller.md: Wikipedia article is already in this vault; a copy here would be the same article twice.", await RestClient.ErrorAsync(refused));
+        Assert.Equal("cp: /A/Schiller.md: The Wikipedia article is already in /A, at /A/Schiller.md; a vault holds each article once.", await RestClient.ErrorAsync(refused));
         Assert.Null(await store.GetAsync(P("/A/Other/Schiller.md"), Ct));
     }
 
@@ -569,7 +620,9 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 
         using var restore = await user.SendAsync(HttpMethod.Post, "/api/restore/A/Schiller.md", new { });
         Assert.NotEqual(HttpStatusCode.OK, restore.StatusCode);
-        Assert.Contains("/A/Friedrich Schiller.md", await RestClient.ErrorAsync(restore), StringComparison.Ordinal);
+        Assert.Equal(
+            "restore: /A/Schiller.md: The Wikipedia article is already in /A, at /A/Friedrich Schiller.md; a vault holds each article once.",
+            await RestClient.ErrorAsync(restore));
 
         // Her removal of both, one changeset, reverted: the note comes back, the article is left in the trash and named.
         var (id, plan, changes) = await RevertPreviewAsync(user);

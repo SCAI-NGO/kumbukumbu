@@ -113,11 +113,11 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
 
         // One item, one note per vault (external notes design §3): an article whose item the target vault holds already,
         // its own note included within the vault, is refused on its own and skipped in a folder (§6.1).
-        var skipped = new List<(VaultPath From, string Already)>();
+        var skipped = new List<(VaultPath From, VaultPath Already)>();
         foreach (var (from, _) in notes.ToList())
         {
             if (from.Source is not { } its || await AlreadyAsync(from, its, target.Vault!, across, ct) is not { } already) continue;
-            if (!folder) return TreeChange.Failed(Refusals.Of(command, Refusals.SourceCopied, $"{from.Path.Value}: {Refusals.SourceCopy(its.Type)}") with { Kind = ShellErrorKind.Refused });
+            if (!folder) return TreeChange.Failed(Refusals.Of(command, Refusals.SourceCopied, $"{from.Path.Value}: {Refusals.SourceCopy(its.Type, already)}") with { Kind = ShellErrorKind.Refused });
             notes.RemoveAll(n => n.From.Path == from.Path);
             skipped.Add((from.Path, already));
         }
@@ -204,7 +204,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             ? new NoteVersion(target.Value, notes.Count == 1 ? batch.Creates[0].Version : batch.AttachmentCreates[0].Version)
             : null;
         var message = $"copied {source.Value} to {target.Value}" + (plan is null ? "" : plan.Sentence(source.Vault!))
-            + (skipped.Count == 0 ? "" : $"; skipped what {target.Vault} holds already: {string.Join(", ", skipped.Select(s => $"{s.From.Value} (already in {s.Already})"))}");
+            + (skipped.Count == 0 ? "" : $"; skipped what {target.Vault} holds already: {string.Join(", ", skipped.Select(s => $"{s.From.Value} (already in {s.Already.Value})"))}");
         return new TreeChange(ShellResult.Ok(message) with { Version = version }, batch.Trashes)
         {
             Created = [.. batch.Creates.Select(n => n.Path), .. batch.AttachmentCreates.Select(a => a.Path)],
@@ -215,11 +215,11 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
     /// <summary>Where the vault <paramref name="vault"/> holds the item of the article <paramref name="note"/> already, as
     /// the caller is shown it: its path, or the vault's where the note is hidden from her (ADR 0148); null if it doesn't.
     /// Within the article's own vault that is the article itself.</summary>
-    private async Task<string?> AlreadyAsync(StoredNote note, NoteSource source, string vault, bool across, CancellationToken ct)
+    private async Task<VaultPath?> AlreadyAsync(StoredNote note, NoteSource source, string vault, bool across, CancellationToken ct)
     {
-        if (!across) return note.Path.Value;
+        if (!across) return note.Path;
         if (source.Item is null || await store.SourceItemAsync(vault, source.Type, source.Item, ct) is not { } held) return null;
-        return await store.GetAsync(held, ct) is null ? VaultPath.Root.Child(vault).Value : held.Value;
+        return await store.GetAsync(held, ct) is null ? VaultPath.Root.Child(vault) : held;
     }
 
     /// <summary>Takes the notes in <paramref name="keep"/> out of what <paramref name="batch"/> trashes, and the markers of

@@ -168,7 +168,7 @@ public sealed class MountVaultStaysTests(KumbuAppFactory app)
         Assert.Null(await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct));
     }
 
-    private const string Copied = "Wikipedia article is already in this vault; a copy here would be the same article twice.";
+    private const string Copied = "The Wikipedia article is already in /Wikipedia, at /Wikipedia/Schiller.md; a vault holds each article once.";
 
     [Fact]
     public async Task An_article_isnt_copied_within_its_vault_and_a_folder_copy_skips_it_but_a_note_of_hers_is_copied()

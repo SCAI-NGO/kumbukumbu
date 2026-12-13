@@ -42,9 +42,11 @@ public static class Refusals
     /// one note per vault.</summary>
     public const string SourceCopied = "source-copy";
 
-    /// <summary>The sentence of a <see cref="SourceCopied"/> refusal, for a note of a source of type <paramref name="type"/>.</summary>
-    public static string SourceCopy(string type) =>
-        $"{NoteSources.Name(type)} article is already in this vault; a copy here would be the same article twice.";
+    /// <summary>The sentence of a <see cref="SourceCopied"/> refusal, for a note of a source of type <paramref name="type"/>
+    /// that the vault holds at <paramref name="where"/>, as the caller is shown it; only the vault where the note there is
+    /// hidden from her (ADR 0148).</summary>
+    public static string SourceCopy(string type, VaultPath where) =>
+        $"The {NoteSources.Name(type)} article is already in /{where.Vault}{(where.Segments.Count > 1 ? $", at {where.Value}" : "")}; a vault holds each article once.";
 
     private static string Kind(string? type) => type == NoteSources.Wikipedia ? "Wikipedia" : "mount";
 

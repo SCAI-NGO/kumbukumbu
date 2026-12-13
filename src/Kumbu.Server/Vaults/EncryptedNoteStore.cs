@@ -335,13 +335,15 @@ public sealed class EncryptedNoteStore(
 
         RequireUnprotected(access, batch);
         RequireSourceWrites(access, batch, byRef);
-        var origins = await OriginsAsync(batch, ct);
+        var origins = await OriginsAsync(batch, vault, ct);
         await PutMarkerBlobAsync(access, Placed(batch), ct);
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
+        var createdNotes = new List<StoredNote>();
         var written = await WriteAsync(vault, paths, async session =>
         {
             withdrawn = [];
+            createdNotes.Clear();
             var apply = new List<Action>();
             foreach (var (current, given) in batch.Replaces)
             {
@@ -441,11 +443,12 @@ public sealed class EncryptedNoteStore(
                 // A new file starts unmarked, a copy too (ADR 0147), and is an article only if the source wrote it or it is a
                 // copy of one, checked here against the article as stored now (ADR 0176).
                 var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
-                var created = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
+                var note = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
                 var id = ObjectId.GenerateNewId();
-                WriterRef.RequireStorable(created.Ref);
-                if (!await InsertNoteAsync(session, vault, id, created, ct)) return Refuse(created.Path);
-                apply.Add(() => vault.Notes = vault.Notes.SetItem(created.Path, (id, created)));
+                WriterRef.RequireStorable(note.Ref);
+                if (!await InsertNoteAsync(session, vault, id, note, ct)) return Refuse(note.Path);
+                createdNotes.Add(note);
+                apply.Add(() => vault.Notes = vault.Notes.SetItem(note.Path, (id, note)));
             }
 
             foreach (var (was, given) in restoring)
@@ -512,7 +515,7 @@ public sealed class EncryptedNoteStore(
         }, ct, adding: batch.AddsData ? Incoming(batch) : null, counted: Counted(batch, byRef));
 
         if (written) await DeleteAiLinksAsync(withdrawn);
-        if (written) await RelinkIfArticlesAsync(vault, byRef, batch.Trashes.Concat(batch.Restores.Select(r => r.Trashed.Note)).Concat(batch.Creates.Where(c => origins.ContainsKey(c.Path))), ct);
+        if (written) await RelinkIfArticlesAsync(vault, byRef, batch.Trashes.Concat(batch.Restores.Select(r => r.Trashed.Note)).Concat(createdNotes), ct);
 
         // After the commit, which stands: a PDF whose job isn't queued now is queued at the vault's next unlock.
         if (written && pdf is not null)
@@ -2213,14 +2216,11 @@ public sealed class EncryptedNoteStore(
 
         if (blocked.Count == 0) return;
         var paths = blocked.Select(b => a.ToCaller(b.Path).Value).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        var name = SourceName(blocked[0].Source.Type);
+        var name = NoteSources.Name(blocked[0].Source.Type);
         throw new VaultReadOnlyException(Refusals.SourceText, paths.Count == 1
             ? $"{paths[0]} is a {name} article: its text comes from {name} and isn't changed here. Write a note of your own about it beside it."
             : $"{string.Join(", ", paths)} are {name} articles: their text comes from {name} and isn't changed here. Write notes of your own about them beside them.");
     }
-
-    /// <summary>A source's name in a sentence, by its type.</summary>
-    private static string SourceName(string type) => NoteSources.Name(type);
 
     private static bool IsSource(WriterRef? by) => by is { Owner: true, Kind: WriterRef.SourceKind };
 
@@ -2231,13 +2231,15 @@ public sealed class EncryptedNoteStore(
         IsSource(by) ? given.Source : stored?.Source ?? copied;
 
     /// <summary>The vaults and stored paths of the articles a batch's creates copy (<see cref="NoteBatch.SourceCopies"/>), by
-    /// the create's path; one in a vault the caller can't open is left out, and its copy starts without a source.</summary>
-    private async Task<Dictionary<VaultPath, (VaultAccess Access, VaultPath Path)>> OriginsAsync(NoteBatch batch, CancellationToken ct)
+    /// the create's path; one in a vault the caller can't open, or in the batch's own vault, is left out, and its copy starts
+    /// without a source.</summary>
+    private async Task<Dictionary<VaultPath, (VaultAccess Access, VaultPath Path)>> OriginsAsync(NoteBatch batch, UnlockedVault target, CancellationToken ct)
     {
         var origins = new Dictionary<VaultPath, (VaultAccess, VaultPath)>();
         foreach (var (copy, origin) in batch.SourceCopies)
         {
-            if (await VaultAsync(origin, ct) is { } a) origins[copy] = (a, a.ToVault(origin));
+            // A copy within the vault would be the same article twice (external notes design §3): never an article.
+            if (await VaultAsync(origin, ct) is { } a && a.Id != target.Id) origins[copy] = (a, a.ToVault(origin));
         }
 
         return origins;

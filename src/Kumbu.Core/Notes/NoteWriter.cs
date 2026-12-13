@@ -511,9 +511,8 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
             // One item, one note per vault (external notes design §6.1): an article the vault holds again stays in the trash.
             if (trashed?.Note.Source is { Item: { } item } source && await store.SourceItemAsync(path.Vault!, source.Type, item, ct) is { } held)
             {
-                var where = await store.GetAsync(held, ct) is null ? "" : $", at {held.Value}";
-                return ShellResult.Error($"restore: {path.Value} stays in the trash: its {NoteSources.Name(source.Type)} article is already in this vault{where}")
-                    with { Kind = ShellErrorKind.Refused, Code = Refusals.SourceCopied };
+                var where = await store.GetAsync(held, ct) is null ? VaultPath.Root.Child(path.Vault!) : held;
+                return ShellResult.Error($"restore: {path.Value}: {Refusals.SourceCopy(source.Type, where)}") with { Kind = ShellErrorKind.Refused, Code = Refusals.SourceCopied };
             }
 
             var restored = await store.TryRestoreFromTrashAsync(path, version, caller.WriterIn(path.Segments[0]), caller.ReferenceIn(path.Segments[0]), Now, await ChangesetAsync(path, ct), ct);

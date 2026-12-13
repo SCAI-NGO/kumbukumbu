@@ -200,7 +200,7 @@ public class CpTests
         var result = await Run("cp /W/Schiller.md /W/Other/");
 
         Assert.Equal((ShellErrorKind.Refused, Refusals.SourceCopied), (result.Kind, result.Code));
-        Assert.Equal("cp: /W/Schiller.md: Wikipedia article is already in this vault; a copy here would be the same article twice.", result.Output);
+        Assert.Equal("cp: /W/Schiller.md: The Wikipedia article is already in /W, at /W/Schiller.md; a vault holds each article once.", result.Output);
         Assert.Null(await Content("/W/Other/Schiller.md"));
     }
 
@@ -227,6 +227,7 @@ public class CpTests
         var result = await Run("cp /W/Schiller.md /P/");
 
         Assert.Equal((ShellErrorKind.Refused, Refusals.SourceCopied), (result.Kind, result.Code));
+        Assert.Equal("cp: /W/Schiller.md: The Wikipedia article is already in /P, at /P/Dichter.md; a vault holds each article once.", result.Output);
         Assert.Null(await Content("/P/Schiller.md"));
     }
 
