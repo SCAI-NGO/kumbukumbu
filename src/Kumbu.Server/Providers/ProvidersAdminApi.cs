@@ -3,6 +3,7 @@ using Kumbu.Server.Accounts;
 using Kumbu.Server.Ai;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Voice;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
 using MongoDB.Driver;
@@ -21,10 +22,16 @@ public sealed record RowView(string Serves, bool Own, string? KeyLast4, bool Key
 public sealed record ConnectionView(
     string Id, string Type, string Label, string? Endpoint, string? KeyLast4, bool KeyUnopenable, Dictionary<string, RowView> Rows);
 
+/// <summary>The voice settings a call of the capability goes out with, the code's defaults where none is set: the region and
+/// zero retention (shared by reading aloud and dictation), its model, the default voice (reading aloud only).</summary>
+public sealed record VoiceSettingsView(string Region, bool ZeroRetention, string Model, string? DefaultVoice);
+
 /// <summary>A capability's settings, each null without a sealing key; budgets null for no limit. <c>poolUsed</c>: this month's
-/// use of everyone together. <c>groups</c>: for llm only, the curated models of each price group by name.</summary>
+/// use of everyone together, in the capability's unit (dictation in minutes). <c>groups</c>: for llm only, the curated
+/// models of each price group by name. <c>voice</c>: for read and dictate only, with or without a sealing key.</summary>
 public sealed record CapabilityView(
-    string? DefaultConnection, long? PersonBudget, long? PoolBudget, string? MaxGroup, long PoolUsed, Dictionary<string, List<string>>? Groups);
+    string? DefaultConnection, long? PersonBudget, long? PoolBudget, string? MaxGroup, long PoolUsed, Dictionary<string, List<string>>? Groups,
+    VoiceSettingsView? Voice = null);
 
 /// <summary>Admin › External providers. <c>locked</c>: per capability, what the environment already set it up with (spec
 /// §4), or null where the page decides.</summary>
@@ -45,6 +52,10 @@ public sealed record SetProviderKeyRequest(string? Key);
 /// <summary>Replaces the capability's settings: a field left out is cleared (no default, no limit, no cap).</summary>
 public sealed record SetCapabilityRequest(string? DefaultConnection = null, long? PersonBudget = null, long? PoolBudget = null, string? MaxGroup = null);
 
+/// <summary>Replaces the voice settings of read or dictate, a field left out back to the code's default. <c>region</c> and
+/// <c>zeroRetention</c> go to both capabilities; <c>defaultVoice</c> is for read only.</summary>
+public sealed record SetVoiceSettingsRequest(string? Region = null, bool ZeroRetention = false, string? Model = null, string? DefaultVoice = null);
+
 /// <summary>A person's settings as stored: the capabilities she is picked for, and her own budgets (−1: no limit).</summary>
 public sealed record UserProvidersView(List<string> Picks, Dictionary<string, long> Budgets);
 
@@ -56,8 +67,8 @@ public sealed record SetUserProvidersRequest(List<string>? Picks = null, Diction
 /// <summary>
 /// Admin › External providers (the providers admin design §2–§5, §10): admins only, in their session. Keys go in and never
 /// come out, but for their last four characters; they are checked with one request to the provider when saved, and need
-/// a sealing key. A capability the environment set up (spec §4) refuses every write, and in this version only AI actions
-/// (llm) are configured here.
+/// a sealing key. A capability the environment set up (spec §4) refuses every write, and in this version search by
+/// meaning (embeddings) is not configured here yet.
 /// </summary>
 public static class ProvidersAdminApi
 {
@@ -68,6 +79,8 @@ public static class ProvidersAdminApi
     public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
 
     public const long MaxBudget = 1_000_000_000_000;
+
+    private const string ElevenLabsType = "elevenlabs";
 
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
     {
@@ -97,14 +110,16 @@ public static class ProvidersAdminApi
         admin.MapDelete("/connections/{id}/rows/{cap}/key", (string id, string cap, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
             RemoveKeyAsync(id, cap, deps, caller, ct)).Errors(400, 401, 403, 404, 409);
         admin.MapPut("/capabilities/{cap}", SetCapabilityAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 409);
+        // The region decides where people's text and voice go.
+        admin.MapPut("/capabilities/{cap}/voice", SetVoiceAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 409);
         admin.MapGet("/users/{id}", UserAsync).Errors(401, 403, 404);
         admin.MapPut("/users/{id}", SetUserAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
     }
 
     /// <summary>What every handler needs, in one parameter.</summary>
     internal sealed record Deps(
-        IMongoDatabase Db, ProviderStore Store, SealingKey Sealing, AiUpstreams Upstreams, AccountLimits Limits, IOptions<KumbuOptions> Options,
-        ILoggerFactory Logs)
+        IMongoDatabase Db, ProviderStore Store, SealingKey Sealing, AiUpstreams Upstreams, VoiceAccess Voice, ElevenLabs ElevenLabs, AccountLimits Limits,
+        IOptions<KumbuOptions> Options, ILoggerFactory Logs)
     {
         public ILogger Log => Logs.CreateLogger(typeof(ProvidersAdminApi).FullName!);
 
@@ -130,6 +145,7 @@ public static class ProvidersAdminApi
                     sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, Unopenable(r.Value.Key, r.Value.KeyId))));
         }).ToList();
 
+        var setup = deps.Voice.Locked ? await deps.Voice.SetupAsync(ct) : deps.Voice.SetupOn(view);
         var capabilities = new Dictionary<string, CapabilityView>(StringComparer.Ordinal);
         foreach (var cap in Names.Keys)
         {
@@ -137,7 +153,14 @@ public static class ProvidersAdminApi
             var groups = sealing && cap == Capabilities.Llm
                 ? PriceGroups.All.ToDictionary(g => g, g => registry.Models.Where(m => m.PriceGroup == g).Select(m => m.Name).ToList())
                 : null;
-            capabilities[cap] = new CapabilityView(doc?.DefaultConnection, doc?.PersonBudget, doc?.PoolBudget, doc?.MaxGroup, await usage.PoolUsedAsync(cap, ct), groups);
+            var voice = cap switch
+            {
+                Capabilities.Read => new VoiceSettingsView(setup.Region, setup.ZeroRetention, setup.TtsModel, setup.DefaultVoice),
+                Capabilities.Dictate => new VoiceSettingsView(setup.Region, setup.ZeroRetention, setup.SttModel, null),
+                _ => null,
+            };
+            capabilities[cap] = new CapabilityView(
+                doc?.DefaultConnection, doc?.PersonBudget, doc?.PoolBudget, doc?.MaxGroup, await usage.PoolUsedAsync(cap, ct) / ProviderUsage.PerUnit(cap), groups, voice);
         }
 
         return TypedResults.Ok(new ProvidersAdminView(
@@ -240,24 +263,49 @@ public static class ProvidersAdminApi
         if (!view.Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
         var c = Find(view, id);
         var type = ProviderTypes.Find(c.Type)!;
-        if (cap is not null) CheckCapability(cap, Locked(deps.Options.Value), type);
+        var locked = Locked(deps.Options.Value);
+        if (cap is not null) CheckCapability(cap, locked, type);
+        // A connection whose every capability the environment set up has nothing a key could serve.
+        else if (type.Capabilities.All(x => locked[x] is not null)) CheckCapability(type.Capabilities[0], locked, type);
         // At least 8, so that the last four characters shown never are the whole key.
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(ch => ch is > ' ' and <= '~')) throw ApiErrors.BadRequest(KeySentence);
         if (type.Endpoint && new Uri(c.Endpoint!) is var address && !(address.Scheme == Uri.UriSchemeHttps || address.IsLoopback)) throw ApiErrors.BadRequest(PlainTokenSentence);
         if (deps.Limits.AiKeyCheck(acting.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
 
-        ILlmProvider provider = type.Endpoint
-            ? AiUpstreams.EndpointProvider(c)
-            : deps.Upstreams.Find(type.Id) ?? throw ApiErrors.BadRequest($"This server can't check a {type.Name} key.");
-        switch (await provider.CheckKeyAsync(key, ct))
+        if (type.Id == ElevenLabsType) await CheckVoiceKeyAsync(key, deps, ct);
+        else
         {
-            case KeyCheck.Refused: throw ApiErrors.BadRequest($"{type.Name} refused this key.");
-            case KeyCheck.Unavailable: throw new ApiException(StatusCodes.Status502BadGateway, $"{type.Name} can't be reached; try again in a moment.");
+            ILlmProvider provider = type.Endpoint
+                ? AiUpstreams.EndpointProvider(c)
+                : deps.Upstreams.Find(type.Id) ?? throw ApiErrors.BadRequest($"This server can't check a {type.Name} key.");
+            switch (await provider.CheckKeyAsync(key, ct))
+            {
+                case KeyCheck.Refused: throw ApiErrors.BadRequest($"{type.Name} refused this key.");
+                case KeyCheck.Unavailable: throw new ApiException(StatusCodes.Status502BadGateway, $"{type.Name} can't be reached; try again in a moment.");
+            }
         }
 
         await deps.Store.SetKeyAsync(id, cap, key, ct);
         deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>As a person's own key is checked: a dictation token minted in the page's region and never used, free and
+    /// something the key has to be able to do.</summary>
+    private static async Task CheckVoiceKeyAsync(string key, Deps deps, CancellationToken ct)
+    {
+        try
+        {
+            await deps.ElevenLabs.MintAsync(key, await deps.Voice.SetupAsync(ct), 10, ct);
+        }
+        catch (VoiceKeyRefusedException)
+        {
+            throw ApiErrors.BadRequest("ElevenLabs refused this key.");
+        }
+        catch (VoiceUnavailableException e)
+        {
+            throw new ApiException(StatusCodes.Status502BadGateway, e.Message);
+        }
     }
 
     private static async Task<NoContent> RemoveKeyAsync(string id, string? cap, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct)
@@ -301,6 +349,7 @@ public static class ProvidersAdminApi
         if (!view.Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
         CheckBudget(body.PersonBudget, "personBudget");
         CheckBudget(body.PoolBudget, "poolBudget");
+        if (body.MaxGroup is not null && cap != Capabilities.Llm) throw ApiErrors.BadRequest("Only AI actions have a price group.");
         if (body.MaxGroup is { } group && !PriceGroups.All.Contains(group)) throw ApiErrors.BadRequest($"maxGroup is one of {string.Join(", ", PriceGroups.All)}.");
         if (body.DefaultConnection is { } chosen
             && view.Connections.FirstOrDefault(c => c.Id == chosen)?.Rows.GetValueOrDefault(cap) is not { Serves: not "off" })
@@ -310,6 +359,31 @@ public static class ProvidersAdminApi
 
         await deps.Store.SetCapabilityAsync(cap, d =>
             (d.DefaultConnection, d.PersonBudget, d.PoolBudget, d.MaxGroup) = (body.DefaultConnection, body.PersonBudget, body.PoolBudget, body.MaxGroup), ct);
+        deps.Log.LogInformation("admin {AdminId} changed provider capability {Capability}", acting.Id, cap);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Needs no sealing key: own keys go out with these settings too. An ElevenLabs key belongs to one region, and
+    /// one connection serves both capabilities, so the region (and with it zero retention) is written to both.</summary>
+    private static async Task<NoContent> SetVoiceAsync(string cap, SetVoiceSettingsRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        if (cap is not (Capabilities.Read or Capabilities.Dictate)) throw ApiErrors.BadRequest("Voice settings are for read or dictate.");
+        CheckCapability(cap, Locked(deps.Options.Value));
+        if (body.Region is { } region && !VoiceOptions.Hosts.ContainsKey(region)) throw ApiErrors.BadRequest($"region is one of {string.Join(", ", VoiceOptions.Hosts.Keys)}.");
+        if (body.Model is { } model && !KumbuOptionsValidator.IsVoiceName(model)) throw ApiErrors.BadRequest("model is a model's id.");
+        if (body.DefaultVoice is { } voice && !KumbuOptionsValidator.IsVoiceName(voice)) throw ApiErrors.BadRequest("defaultVoice is a voice's id.");
+        if (body.DefaultVoice is not null && cap != Capabilities.Read) throw ApiErrors.BadRequest("Only reading aloud has a default voice.");
+
+        foreach (var shared in new[] { Capabilities.Read, Capabilities.Dictate })
+        {
+            await deps.Store.SetCapabilityAsync(shared, d =>
+            {
+                (d.Region, d.ZeroRetention) = (body.Region, body.ZeroRetention);
+                if (shared == cap) (d.Model, d.DefaultVoice) = (body.Model, body.DefaultVoice);
+            }, ct);
+        }
+
         deps.Log.LogInformation("admin {AdminId} changed provider capability {Capability}", acting.Id, cap);
         return TypedResults.NoContent();
     }
@@ -373,13 +447,13 @@ public static class ProvidersAdminApi
     }
 
     /// <summary>A capability the caller may write: known, offered by <paramref name="type"/> if given, not set up by the
-    /// environment (409), and on this page in this version, which is AI actions alone.</summary>
+    /// environment (409), and on this page in this version, which is all but search by meaning.</summary>
     private static void CheckCapability(string cap, Dictionary<string, string?> locked, ProviderType? type = null)
     {
         if (!Names.TryGetValue(cap, out var name)) throw ApiErrors.BadRequest("A capability is embeddings, read, dictate or llm.");
         if (type is not null && !type.Capabilities.Contains(cap)) throw ApiErrors.BadRequest($"{type.Name} doesn't offer {name.ToLowerInvariant()}.");
         if (locked[cap] is { } by) throw new ApiException(StatusCodes.Status409Conflict, $"{name} is already handled via {by} on the instance installation level.");
-        if (cap != Capabilities.Llm) throw ApiErrors.BadRequest($"{name} comes to this page in a later version; set it up in .env for now.");
+        if (cap == Capabilities.Embeddings) throw ApiErrors.BadRequest($"{name} comes to this page in a later version; set it up in .env for now.");
     }
 
     private static void CheckBudget(long? budget, string field, string orElse = "or null for no limit")

@@ -20,10 +20,14 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
 {
     private const string Key = "sk-ant-admin-key-0042";
     private const string Seeded = "c_seed_anthropic";
+    private const string VoiceSeed = "c_seed_elevenlabs";
+    private const string VoiceKey = "sk_eleven_admin_key_0077";
 
     private static readonly string SealingKeyText = Convert.ToBase64String(Enumerable.Repeat((byte)5, 32).ToArray());
 
     private readonly List<WebApplicationFactory<Program>> _apis = [];
+
+    private readonly FakeElevenLabs _elevenLabs = new();
 
     public async ValueTask DisposeAsync()
     {
@@ -52,6 +56,20 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         }
     }
 
+    /// <summary>ElevenLabs that mints a dictation token for one key and refuses every other.</summary>
+    private sealed class FakeElevenLabs : HttpMessageHandler
+    {
+        public List<(string Url, string? Key)> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var key = request.Headers.TryGetValues("xi-api-key", out var values) ? values.Single() : null;
+            lock (Requests) Requests.Add((request.RequestUri!.ToString(), key));
+            if (key != VoiceKey) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"token":"sutkn_test"}""", System.Text.Encoding.UTF8, "application/json") });
+        }
+    }
+
     private WebApplicationFactory<Program> Api(bool sealing = true, params (string Key, string Value)[] settings) =>
         Api(app.NewDatabase().DatabaseNamespace.DatabaseName, sealing ? SealingKeyText : null, settings);
 
@@ -63,7 +81,11 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
             b.UseSetting("Kumbu:AiActions:Enabled", "true");
             if (sealingKey is not null) b.UseSetting("Kumbu:Providers:SealingKey", sealingKey);
             foreach (var (key, value) in settings) b.UseSetting(key, value);
-            b.ConfigureServices(services => services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(new FakeProvider()));
+            b.ConfigureServices(services =>
+            {
+                services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(new FakeProvider());
+                services.AddHttpClient(Kumbu.Server.Voice.ElevenLabs.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _elevenLabs);
+            });
         });
         _apis.Add(api);
         return api;
@@ -339,6 +361,158 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Null(view["locked"]!["embeddings"]);
         Assert.Equal(HttpStatusCode.Conflict, budget.StatusCode);
         Assert.Equal("Dictation is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(budget));
+    }
+
+    [Fact]
+    public async Task Voice_writes_stay_409_while_KUMBU_VOICE_is_on()
+    {
+        var admin = await AdminAsync(Api(sealing: true, ("Kumbu:Voice:Enabled", "true")));
+
+        using var settings = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu" });
+        using var row = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{VoiceSeed}", new { rows = new { read = new { own = true } } });
+        using var key = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/key", new { key = VoiceKey });
+        using var rowKey = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/rows/dictate/key", new { key = VoiceKey });
+
+        Assert.Equal(HttpStatusCode.Conflict, settings.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(settings));
+        Assert.Equal(HttpStatusCode.Conflict, row.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, key.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, rowKey.StatusCode);
+        Assert.Empty(_elevenLabs.Requests);
+    }
+
+    [Fact]
+    public async Task Voice_rows_can_be_changed_once_KUMBU_VOICE_is_unset()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var own = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{VoiceSeed}", new { rows = new { read = new { own = true }, dictate = new { own = true } } });
+        using var budget = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read", new { personBudget = 90_000, poolBudget = 1_000_000 });
+        using var embeddings = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, own.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, budget.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, embeddings.StatusCode);
+        Assert.Equal("Search by meaning comes to this page in a later version; set it up in .env for now.", await ErrorAsync(embeddings));
+        var rows = Connection(view, VoiceSeed)["rows"]!;
+        Assert.True(rows["read"]!["own"]!.GetValue<bool>());
+        Assert.True(rows["dictate"]!["own"]!.GetValue<bool>());
+        Assert.Equal(90_000, view["capabilities"]!["read"]!["personBudget"]!.GetValue<long>());
+        Assert.Null(view["locked"]!["read"]);
+    }
+
+    [Fact]
+    public async Task An_elevenlabs_key_is_checked_with_a_dictation_token_in_the_page_region()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var region = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu" });
+        using var saved = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/key", new { key = VoiceKey });
+        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{VoiceSeed}", new { rows = new { read = new { serves = "all" } } });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, region.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, serve.StatusCode);
+        var (url, key) = Assert.Single(_elevenLabs.Requests);
+        Assert.Equal("https://api.eu.residency.elevenlabs.io/v1/single-use-token/realtime_scribe?max_session_duration_seconds=10", url);
+        Assert.Equal(VoiceKey, key);
+        Assert.Equal("0077", Connection(view, VoiceSeed)["keyLast4"]!.GetValue<string>());
+        Assert.Equal("all", Connection(view, VoiceSeed)["rows"]!["read"]!["serves"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_refused_elevenlabs_key_is_400()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/rows/dictate/key", new { key = "sk_someone_elses_key" });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("ElevenLabs refused this key.", await ErrorAsync(refused));
+        Assert.Null(Connection(view, VoiceSeed)["rows"]!["dictate"]!["keyLast4"]);
+    }
+
+    [Fact]
+    public async Task Voice_settings_are_saved_without_a_sealing_key_and_the_region_applies_to_both()
+    {
+        var admin = await AdminAsync(Api(sealing: false));
+
+        var before = await ViewAsync(admin);
+        using var dictate = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { region = "eu", zeroRetention = true, model = "scribe_v2_live" });
+        using var read = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu", zeroRetention = true, defaultVoice = "premade1" });
+        using var again = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { region = "us", zeroRetention = false, model = "scribe_v2_live" });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal("default", before["capabilities"]!["read"]!["voice"]!["region"]!.GetValue<string>());
+        Assert.Equal("eleven_v4_turbo", before["capabilities"]!["read"]!["voice"]!["model"]!.GetValue<string>());
+        Assert.Equal("scribe_v3_live", before["capabilities"]!["dictate"]!["voice"]!["model"]!.GetValue<string>());
+        Assert.Null(before["capabilities"]!["llm"]!["voice"]);
+        Assert.Equal(HttpStatusCode.NoContent, dictate.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+        var readVoice = view["capabilities"]!["read"]!["voice"]!;
+        var dictateVoice = view["capabilities"]!["dictate"]!["voice"]!;
+        Assert.Equal("us", readVoice["region"]!.GetValue<string>());
+        Assert.Equal("us", dictateVoice["region"]!.GetValue<string>());
+        Assert.False(readVoice["zeroRetention"]!.GetValue<bool>());
+        Assert.False(dictateVoice["zeroRetention"]!.GetValue<bool>());
+        Assert.Equal("eleven_v4_turbo", readVoice["model"]!.GetValue<string>());
+        Assert.Equal("premade1", readVoice["defaultVoice"]!.GetValue<string>());
+        Assert.Equal("scribe_v2_live", dictateVoice["model"]!.GetValue<string>());
+        Assert.Null(dictateVoice["defaultVoice"]);
+    }
+
+    [Fact]
+    public async Task A_region_not_in_the_list_is_refused()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var region = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "mars" });
+        using var model = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { model = "bad id/.." });
+        using var llm = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm/voice", new { region = "eu" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, region.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, model.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, llm.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_default_voice_on_dictation_is_refused()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { defaultVoice = "premade1" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_price_group_on_reading_is_refused()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read", new { maxGroup = "medium" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("Only AI actions have a price group.", await ErrorAsync(refused));
+    }
+
+    [Fact]
+    public async Task Dictation_pool_use_shows_in_minutes()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var usage = api.Services.GetRequiredService<ProviderUsage>();
+        await usage.AddAsync("someone", Capabilities.Dictate, 180, TestContext.Current.CancellationToken);
+        await usage.AddAsync("someone", Capabilities.Read, 1234, TestContext.Current.CancellationToken);
+
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(3, view["capabilities"]!["dictate"]!["poolUsed"]!.GetValue<long>());
+        Assert.Equal(1234, view["capabilities"]!["read"]!["poolUsed"]!.GetValue<long>());
     }
 
     [Fact]
