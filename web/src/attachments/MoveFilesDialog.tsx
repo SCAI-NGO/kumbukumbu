@@ -5,6 +5,7 @@ import type { TFunction } from "i18next";
 import { errorText } from "../api/error-text";
 import { findFolder, useMove, useTree, type TreeFolder } from "../api/notes";
 import { folderOf, titleOf, vaultOf } from "../api/paths";
+import { withoutSourceFolders } from "../vaults/sourceFolders";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale } from "../i18n/i18n";
@@ -34,7 +35,7 @@ export default function MoveFilesDialog({ paths, onClose, onMoved }: { paths: st
   // Not closed while files are moving: what moved and what didn't would be lost.
   const dialog = useDialog<HTMLFormElement>(() => !pending && onClose());
   const [done, setDone] = useState<string | null>(null);
-  const folders = tree.data ? allFolders(tree.data.root).map((f) => f.path) : [parent];
+  const folders = tree.data ? allFolders(withoutSourceFolders(tree.data.root)).map((f) => f.path) : [parent];
   const moving = remaining.filter((p) => folderOf(p) !== parent);
 
   const submit = async (e: FormEvent) => {
