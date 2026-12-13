@@ -150,6 +150,7 @@ builder.Services.AddSingleton<CalendarSettings>();
 builder.Services.AddSingleton<Favourites>();
 builder.Services.AddSingleton<Watches>();
 builder.Services.AddSingleton<VaultIcons>();
+builder.Services.AddSingleton<AccountSettings>();
 builder.Services.AddSingleton<MirrorSlots>();
 // The server's zone for a caller without one of her own; tests replace it.
 builder.Services.AddSingleton(ServerZone.Instance);
@@ -473,6 +474,7 @@ app.MapFavouritesApi();
 app.MapWatchApi();
 Kumbu.Server.Proposals.ProposalApi.MapProposalApi(app);
 app.MapVaultIconsApi();
+app.MapAccountSettingsApi();
 app.MapMirrorSlotsApi();
 app.MapFlagApi();
 app.MapProtectionApi();

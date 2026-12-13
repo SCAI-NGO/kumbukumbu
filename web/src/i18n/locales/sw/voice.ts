@@ -123,7 +123,7 @@ export default {
       listen: "Sikiliza {{name}}",
       hidden_one: "Sauti {{n}} imefichwa na kanuni ya sauti za watoto.",
       hidden_other: "Sauti {{n}} zimefichwa na kanuni ya sauti za watoto.",
-      stale: "Sauti iliyochaguliwa kwenye kifaa hiki haipatikani tena. Usomaji unatumia sauti ya chaguo-msingi hadi uchague nyingine.",
+      stale: "Sauti uliyochagua haipatikani tena. Usomaji unatumia sauti ya chaguo-msingi hadi uchague nyingine.",
       none: "Akaunti hii haina sauti za kusomea.",
       noMatch: "Hakuna sauti inayolingana.",
       loading: "Inapakia sauti…",

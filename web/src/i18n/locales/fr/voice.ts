@@ -128,7 +128,7 @@ export default {
       hidden_one: "{{n}} voix masquée par la règle des voix juvéniles.",
       hidden_many: "{{n}} voix masquées par la règle des voix juvéniles.",
       hidden_other: "{{n}} voix masquées par la règle des voix juvéniles.",
-      stale: "La voix choisie sur cet appareil n'est plus disponible. La lecture utilise la voix par défaut jusqu'à ce que vous en choisissiez une autre.",
+      stale: "La voix que vous avez choisie n'est plus disponible. La lecture utilise la voix par défaut jusqu'à ce que vous en choisissiez une autre.",
       none: "Ce compte n'a aucune voix pour lire.",
       noMatch: "Aucune voix ne correspond.",
       loading: "Chargement des voix…",

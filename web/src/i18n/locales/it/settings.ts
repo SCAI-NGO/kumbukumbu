@@ -28,7 +28,7 @@ export default {
   editor: {
     title: "Modifiche fatte altrove",
     refresh: "Aggiorna automaticamente la modalità lettura",
-    what: "Quando la nota che stai leggendo viene modificata da un agente, da un’altra scheda o da un altro dispositivo, viene mostrata subito, con le modifiche evidenziate. Se disattivato, una barra lo segnala e aggiorni quando sei pronto. La modalità scrittura non sostituisce mai il tuo testo da sola. Viene conservato solo su questo dispositivo.",
+    what: "Quando la nota che stai leggendo viene modificata da un agente, da un’altra scheda o da un altro dispositivo, viene mostrata subito, con le modifiche evidenziate. Se disattivato, una barra lo segnala e aggiorni quando sei pronto. La modalità scrittura non sostituisce mai il tuo testo da sola. La tua scelta vale su ogni dispositivo.",
   },
   about: {
     title: "Informazioni",

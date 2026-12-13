@@ -28,7 +28,7 @@ export default {
   editor: {
     title: "Änderungen von anderswo",
     refresh: "Lesemodus automatisch aktualisieren",
-    what: "Ändert ein Agent, ein anderer Tab oder ein anderes Gerät die Notiz, die du gerade liest, wird sie sofort angezeigt, das Geänderte farbig hinterlegt. Ist das aus, weist eine Leiste darauf hin, und du aktualisierst, wann es dir passt. Im Schreibmodus wird dein Text nie von selbst ersetzt. Nur auf diesem Gerät gespeichert.",
+    what: "Ändert ein Agent, ein anderer Tab oder ein anderes Gerät die Notiz, die du gerade liest, wird sie sofort angezeigt, das Geänderte farbig hinterlegt. Ist das aus, weist eine Leiste darauf hin, und du aktualisierst, wann es dir passt. Im Schreibmodus wird dein Text nie von selbst ersetzt. Deine Wahl gilt auf jedem Gerät.",
   },
   about: {
     title: "Über",

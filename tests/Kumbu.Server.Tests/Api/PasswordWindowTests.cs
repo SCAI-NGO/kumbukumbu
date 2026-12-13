@@ -233,6 +233,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/watches/seen/{vault}/{**path}"] = "marking changes seen: a preference, it widens no access",
         ["GET /api/account/vault-icons"] = Reading,
         ["PUT /api/account/vault-icons/{vault}"] = "her own emoji beside a vault's name: a preference, it widens no access",
+        ["GET /api/account/settings"] = Reading,
+        ["PATCH /api/account/settings"] = "her language, voice, orders and the like: preferences, they widen no access",
         ["POST /api/vaults"] = "a new empty vault reaches nothing new",
         ["PUT /api/vaults/{vault}/embeddings"] = "deliberate exception, security-architecture.md",
         ["PUT /api/vaults/{vault}/properties/semantic"] = "as its sibling /embeddings: which properties go to the provider the owner already chose, in her session (ADR 0054)",

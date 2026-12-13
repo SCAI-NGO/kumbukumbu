@@ -23,7 +23,7 @@ const matches = (v: Voice, query: string, kind: Kind, gender: Gender) =>
   (!query || `${v.name} ${v.description ?? ""}`.toLocaleLowerCase().includes(query.toLocaleLowerCase()));
 
 /**
- * The voice to read with on this device (voice spec, decision 6): the account's voices, without those the juvenile-voice
+ * The voice to read with, on every device (voice spec, decision 6; settings/account.ts): the account's voices, without those the juvenile-voice
  * rule hides, and a line saying how many it hid whenever it hid any, never which (decision 14). Each voice can be
  * listened to first: the server's sample sentence in the interface's language, one sample at a time.
  */

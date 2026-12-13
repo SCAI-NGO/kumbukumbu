@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQuery } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
 import { api, call, HttpError } from "../api/client";
 import type { components } from "../api/schema";
-import { useDeviceState } from "../queries/deviceState";
+import { sendSetting } from "../settings/account";
 
 export type VoiceInfo = components["schemas"]["VoiceInfo"];
 export type Voice = components["schemas"]["VoiceView"];
@@ -41,10 +42,55 @@ export const mintDictationToken = (): Promise<components["schemas"]["VoiceToken"
 export const useVoices = (enabled: boolean) =>
   useQuery({ queryKey: ["voice", "voices"], queryFn: () => call(api.GET("/api/voice/voices")), staleTime: 10 * 60_000, enabled, retry: false });
 
-/** The voice chosen on this device; null for the server's default (`defaultVoice`, else the account's first premade one). */
-export const useChosenVoice = () => useDeviceState<string | null>("voice:voice", null);
+/** Where the device keeps its copy of the voice chosen, under the key it had as a choice of this device only. */
+const voiceKey = "kumbu.query.voice:voice";
+const voiceListeners = new Set<() => void>();
+/** Without storage (a private window): the choice lasts as long as the page. */
+let voiceInPage: string | null = null;
 
-/** The voice to read with: the one chosen here, else the operator's default, else the first premade voice. */
+/** The voice chosen, as this browser keeps it; null for the server's default. */
+export function storedVoice(): string | null {
+  try {
+    const raw = localStorage.getItem(voiceKey);
+    if (raw === null) return null;
+    const voice = JSON.parse(raw) as unknown;
+    return typeof voice === "string" ? voice : null;
+  } catch {
+    return voiceInPage;
+  }
+}
+
+/** Keeps `voice` as this browser's copy, without sending it: the account's choice. */
+export function keepVoice(voice: string | null) {
+  voiceInPage = voice;
+  try {
+    if (voice === null) localStorage.removeItem(voiceKey);
+    else localStorage.setItem(voiceKey, JSON.stringify(voice));
+  } catch {
+    // Kept for this page only.
+  }
+  voiceListeners.forEach((l) => l());
+}
+
+const onVoice = (l: () => void) => {
+  voiceListeners.add(l);
+  return () => voiceListeners.delete(l);
+};
+
+/**
+ * The voice chosen, on every device the person signs in to (settings/account.ts); null for the server's default
+ * (`defaultVoice`, else the account's first premade one).
+ */
+export function useChosenVoice(): [string | null, (voice: string | null) => void] {
+  const voice = useSyncExternalStore(onVoice, storedVoice);
+  const choose = (next: string | null) => {
+    keepVoice(next);
+    sendSetting({ voice: next });
+  };
+  return [voice, choose];
+}
+
+/** The voice to read with: the one chosen, else the operator's default, else the first premade voice. */
 export function voiceToUse(info: VoiceInfo, chosen: string | null, voices: Voice[] | undefined): string | null {
   // Only a voice of the filtered list: the server refuses any other anyway (juvenile-voice rule).
   if (chosen && (!voices || voices.some((v) => v.id === chosen))) return chosen;
