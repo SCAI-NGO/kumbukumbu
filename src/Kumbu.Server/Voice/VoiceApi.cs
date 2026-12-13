@@ -113,7 +113,7 @@ public static class VoiceApi
         var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
         if (limits.VoiceToken(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many dictations started; try again in a minute.");
         var seconds = await Charged(() => usage.GrantSecondsAsync(caller.User!.Id, ct));
-        return TypedResults.Ok(new VoiceToken(await CallAsync(() => elevenLabs.MintAsync(key, seconds, ct), own), seconds));
+        return TypedResults.Ok(new VoiceToken(await CallAsync(() => elevenLabs.MintAsync(key, VoiceSetup.Of(options.Value.Voice), seconds, ct), own), seconds));
     }
 
     /// <summary>Reads one block: the voice must be on the key's filtered list, the month's characters not spent. The cost
@@ -130,11 +130,11 @@ public static class VoiceApi
         if ((limits.VoiceBlock(caller.User!.Id) ?? limits.VoiceCharacters(caller.User!.Id, text.Length)) is { } retryAfter)
             throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
         // The juvenile-voice rule holds for reading too: only a voice of the filtered list, and none while it can't be loaded.
-        var voices = await CallAsync(() => VoiceListAsync(key, elevenLabs, cache, ct), own);
+        var voices = await CallAsync(() => VoiceListAsync(key, VoiceSetup.Of(options.Value.Voice), elevenLabs, cache, ct), own);
         if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
         await Charged(async () => { await usage.CheckCharactersAsync(caller.User!.Id, ct); return 0; });
 
-        var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key, body.Voice, text, body.Language, ct), own);
+        var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key, VoiceSetup.Of(options.Value.Voice), body.Voice, text, body.Language, ct), own);
         using (response)
         {
             await usage.AddCharactersAsync(caller.User!.Id, cost, ct);
@@ -182,10 +182,10 @@ public static class VoiceApi
         {
             if ((limits.VoiceBlock(caller.User!.Id) ?? limits.VoiceCharacters(caller.User!.Id, text.Length)) is { } retryAfter)
             throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
-            var voices = await CallAsync(() => VoiceListAsync(key, elevenLabs, cache, ct), own);
+            var voices = await CallAsync(() => VoiceListAsync(key, VoiceSetup.Of(options.Value.Voice), elevenLabs, cache, ct), own);
             if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
             await Charged(async () => { await usage.CheckCharactersAsync(caller.User!.Id, ct); return 0; });
-            var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key, body.Voice, text, body.Language, ct), own);
+            var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key, VoiceSetup.Of(options.Value.Voice), body.Voice, text, body.Language, ct), own);
             using (response) audio = await response.Content.ReadAsByteArrayAsync(ct);
             await usage.AddCharactersAsync(caller.User!.Id, cost, ct);
             cache.Set(name, audio, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = SamplesKept, Size = null });
@@ -200,16 +200,16 @@ public static class VoiceApi
         RequestCaller caller, VoiceKeys keys, ElevenLabs elevenLabs, IMemoryCache cache, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
-        var list = await CallAsync(() => VoiceListAsync(key, elevenLabs, cache, ct), own);
+        var list = await CallAsync(() => VoiceListAsync(key, VoiceSetup.Of(options.Value.Voice), elevenLabs, cache, ct), own);
         return TypedResults.Ok(new VoicesView(list.Voices, list.Hidden));
     }
 
     /// <summary>The key's filtered voices, kept for ten minutes per key (by a hash, never the key itself).</summary>
-    private static async Task<VoiceList> VoiceListAsync(string key, ElevenLabs elevenLabs, IMemoryCache cache, CancellationToken ct)
+    private static async Task<VoiceList> VoiceListAsync(string key, VoiceSetup setup, ElevenLabs elevenLabs, IMemoryCache cache, CancellationToken ct)
     {
         var name = "voice-voices:" + KeyHash(key);
         if (cache.TryGetValue(name, out VoiceList? kept) && kept is not null) return kept;
-        var list = await elevenLabs.VoicesAsync(key, ct);
+        var list = await elevenLabs.VoicesAsync(key, setup, ct);
         cache.Set(name, list, VoicesKept);
         return list;
     }
@@ -224,7 +224,7 @@ public static class VoiceApi
         // The check is a dictation token minted and never used: free, and something the key has to be able to do.
         try
         {
-            await elevenLabs.MintAsync(body.Key, 10, ct);
+            await elevenLabs.MintAsync(body.Key, VoiceSetup.Of(options.Value.Voice), 10, ct);
         }
         catch (VoiceKeyRefusedException)
         {

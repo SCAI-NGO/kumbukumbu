@@ -2,7 +2,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Serialization;
-using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Voice;
 
@@ -20,30 +19,28 @@ public sealed class VoiceUnavailableException(string message) : Exception(messag
 
 /// <summary>
 /// The server's requests to ElevenLabs (voice spec, decision 1): mint a dictation token, list the voices of a key's
-/// account, read a block of text. Only to the configured region's host, with a key only the operator or the person typed;
+/// account, read a block of text. Only to the setup's region's host, with a key only the operator, an admin or the person gave;
 /// no address any person chooses. The microphone's audio never comes this way.
 /// </summary>
-public sealed class ElevenLabs(IHttpClientFactory http, IOptions<KumbuOptions> options, ILogger<ElevenLabs> log)
+public sealed class ElevenLabs(IHttpClientFactory http, ILogger<ElevenLabs> log)
 {
     public const string HttpClientName = "elevenlabs";
 
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-    private VoiceOptions Voice => options.Value.Voice;
-
     /// <summary>A token that opens one transcription socket within 15 minutes, whose session closes after <paramref name="seconds"/>.</summary>
-    public async Task<string> MintAsync(string key, int seconds, CancellationToken ct)
+    public async Task<string> MintAsync(string key, VoiceSetup setup, int seconds, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/single-use-token/realtime_scribe?max_session_duration_seconds={seconds}");
+        using var request = new HttpRequestMessage(HttpMethod.Post, Url(setup, $"single-use-token/realtime_scribe?max_session_duration_seconds={seconds}"));
         var answer = await SendAsync<TokenAnswer>(request, key, ct);
         return answer.Token is { Length: > 0 and <= 512 } token ? token : throw new VoiceUnavailableException("ElevenLabs answered without a token.");
     }
 
     /// <summary>The voices of the key's account, its own (cloned, designed) before the premade ones, without those the
     /// juvenile-voice rule hides (<see cref="JuvenileVoices"/>).</summary>
-    public async Task<VoiceList> VoicesAsync(string key, CancellationToken ct)
+    public async Task<VoiceList> VoicesAsync(string key, VoiceSetup setup, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/v1/voices");
+        using var request = new HttpRequestMessage(HttpMethod.Get, Url(setup, "voices"));
         var answer = await SendAsync<VoicesAnswer>(request, key, ct);
         var all = (answer.Voices ?? []).Where(v => KumbuOptionsValidator.IsVoiceName(v.VoiceId) && !string.IsNullOrWhiteSpace(v.Name)).ToList();
         var kept = all.Where(v => !JuvenileVoices.IsJuvenile(v.Name, v.Description, v.Labels?.Descriptive)).ToList();
@@ -59,12 +56,12 @@ public sealed class ElevenLabs(IHttpClientFactory http, IOptions<KumbuOptions> o
     /// JSON lines of 24 kHz PCM and the characters' alignment, and what it costs in characters (its <c>Character-Cost</c>,
     /// else the text's length). The caller disposes the response.
     /// </summary>
-    public async Task<(HttpResponseMessage Response, long Cost)> SpeakAsync(string key, string voice, string text, string? language, CancellationToken ct)
+    public async Task<(HttpResponseMessage Response, long Cost)> SpeakAsync(string key, VoiceSetup setup, string voice, string text, string? language, CancellationToken ct)
     {
-        var query = $"output_format=pcm_24000{(Voice.ZeroRetention ? "&enable_logging=false" : "")}";
-        using var request = new HttpRequestMessage(HttpMethod.Post, $"/v1/text-to-speech/{Uri.EscapeDataString(voice)}/stream/with-timestamps?{query}")
+        var query = $"output_format=pcm_24000{(setup.ZeroRetention ? "&enable_logging=false" : "")}";
+        using var request = new HttpRequestMessage(HttpMethod.Post, Url(setup, $"text-to-speech/{Uri.EscapeDataString(voice)}/stream/with-timestamps?{query}"))
         {
-            Content = JsonContent.Create(new SpeechRequest(text, Voice.TtsModel, language)),
+            Content = JsonContent.Create(new SpeechRequest(text, setup.TtsModel, language)),
         };
         request.Headers.Add("xi-api-key", key);
         HttpResponseMessage response;
@@ -127,10 +124,12 @@ public sealed class ElevenLabs(IHttpClientFactory http, IOptions<KumbuOptions> o
         }
     }
 
-    /// <summary>The named client: the region's host only, no redirects, no proxy beyond the system's.</summary>
+    /// <summary>The region's host, fixed in code (<see cref="VoiceOptions.Hosts"/>): no address any person or admin names.</summary>
+    private static Uri Url(VoiceSetup setup, string path) => new($"https://{setup.Host}/v1/{path}");
+
+    /// <summary>The named client: no redirects, no proxy beyond the system's. Each request names its region's host.</summary>
     public static void Register(IServiceCollection services) =>
-        services.AddHttpClient(HttpClientName, (sp, c) => c.BaseAddress = new Uri($"https://{sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Voice.Host}"))
-            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddHttpClient(HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 
     private sealed record SpeechRequest(
         [property: JsonPropertyName("text")] string Text,

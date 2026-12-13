@@ -134,6 +134,7 @@ builder.Services.AddSingleton<NotForAiVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.ElevenLabs>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceAccess>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceUsage>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiStore>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiRuns>();
