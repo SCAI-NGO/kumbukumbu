@@ -72,7 +72,7 @@ public static class WikipediaApi
                     _ => StatusCodes.Status403Forbidden,
                 },
                 e.Message, code: e.Code is WikipediaRefusedException.ReadOnly or WikipediaRefusedException.Changed or WikipediaRefusedException.SwitchedOff or WikipediaRefusedException.NotStored
-                    or WikipediaRefusedException.TooLarge
+                    or WikipediaRefusedException.TooLarge or WikipediaRefusedException.NotForSkills
                     ? e.Code
                     : null);
         }

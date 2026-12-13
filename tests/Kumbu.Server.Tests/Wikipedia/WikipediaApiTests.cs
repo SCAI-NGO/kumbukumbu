@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Text.Json.Nodes;
+using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
@@ -82,6 +83,19 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     // ----- Search and meanings
+
+    [Fact]
+    public async Task An_article_is_never_added_to_a_skills_folder_through_the_api()
+    {
+        var user = await UserAsync();
+
+        using var added = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Weimar" }, folder = "/Arbeit/_skills/tool" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, added.StatusCode);
+        var body = await RestClient.JsonAsync(added);
+        Assert.Equal(Refusals.NotForSkills, body["code"]!.GetValue<string>());
+        Assert.Equal(Refusals.ArticleInSkills, body["error"]!.GetValue<string>());
+    }
 
     [Fact]
     public async Task Search_gives_one_row_per_item_with_her_languages()

@@ -150,6 +150,9 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Equal(["de", "en"], source["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
         Assert.Equal("/Team", source["folder"]!.GetValue<string>());
         Assert.Contains("Schiller war ein Dichter", note["after"]!.GetValue<string>(), StringComparison.Ordinal);
+        // Its links are Wikipedia's, not the agent's: none is named as a link out the agent wrote.
+        Assert.Contains("https://de.wikipedia.org/", note["after"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(note["links"]!.AsArray());
 
         // The same item again is named, not proposed twice.
         var (againError, again) = await alice.ShAsync("external add \"Friedrich Schiller\" --to /Team", key);

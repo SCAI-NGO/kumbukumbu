@@ -617,6 +617,35 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Null(await store.GetAsync(P("/A/Other/Schiller.md"), Ct));
     }
 
+    /// <summary>An article goes into no skills location (controller ruling): not by a copy or a move to another vault's
+    /// <c>_skills</c> folder or her Skills vault, not by a move within the vault, and not past the commands, in the store.</summary>
+    [Fact]
+    public async Task Article_is_never_copied_or_moved_into_skills()
+    {
+        var (user, store) = await NewAsync();
+        var article = await ComposedAsync(store, "/A/Schiller.md", Schiller());
+
+        foreach (var (route, to) in new[] { ("copy", "/B/_skills/tool/"), ("copy", "/Skills/tool/"), ("move", "/B/_skills/tool/"), ("move", "/A/_skills/tool/") })
+        {
+            using var refused = await CopyOrMoveAsync(user, route, "/A/Schiller.md", to);
+
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal(Refusals.NotForSkills, (await RestClient.JsonAsync(refused))["code"]?.GetValue<string>());
+            Assert.EndsWith(Refusals.ArticleInSkills, await RestClient.ErrorAsync(refused), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(article.Content, (await store.GetAsync(P("/A/Schiller.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(P("/A/_skills/tool/Schiller.md"), Ct));
+        var copy = new NoteBatch { Creates = { Note("/B/_skills/tool/Schiller.md", article.Content, Session, article.Source) } };
+        copy.SourceCopies[P("/B/_skills/tool/Schiller.md")] = article.Path;
+        var store1 = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(store, copy, Session));
+        Assert.Equal((Refusals.NotForSkills, Refusals.ArticleInSkills), (store1.Code, store1.Message));
+        var moved = new NoteBatch { Moves = { (article, article with { Path = P("/A/_skills/Schiller.md"), Revision = article.Revision + 1 }) } };
+        Assert.Equal(Refusals.NotForSkills, (await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(store, moved, Session))).Code);
+        Assert.Equal(Refusals.NotForSkills, (await Assert.ThrowsAsync<VaultReadOnlyException>(
+            () => store.TryCreateAsync(Note("/A/_skills/Goethe.md", "Goethe\n", Source, Schiller("Goethe\n") with { Item = "Q5879" }), Ct))).Code);
+    }
+
     [Fact]
     public async Task Move_to_other_vault_keeps_source()
     {

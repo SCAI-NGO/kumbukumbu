@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using Kumbu.Core.Curl;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Skills;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
@@ -62,6 +63,7 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
     public const string NotStored = "not-stored";
     public const string TooLarge = "too-large";
     public const string RateLimited = FetchRefusals.RateLimited;
+    public const string NotForSkills = Refusals.NotForSkills;
 
     /// <summary>The refusal of an add or an update while <c>KUMBU_WIKIPEDIA</c> is off (external notes design §5.4).</summary>
     public static WikipediaRefusedException Off() =>
@@ -760,6 +762,12 @@ public sealed class WikipediaArticles(
         if (await notes.GetForUpkeepAsync(found.At, ct) is not null)
         {
             throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, $"{found.At.Value} is a note, not a folder; articles are added to a folder.");
+        }
+
+        // A skill's files are read as instructions, before anything is asked of Wikipedia.
+        if (SkillPaths.LocationOf(found.At, await notes.SkillsVaultAsync(ct)) is not null)
+        {
+            throw new WikipediaRefusedException(WikipediaRefusedException.NotForSkills, Refusals.ArticleInSkills);
         }
 
         return found;

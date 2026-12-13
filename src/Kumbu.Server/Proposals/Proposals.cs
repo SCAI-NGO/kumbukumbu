@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using Kumbu.Core.Notes;
 using Kumbu.Server.Vaults;
@@ -104,6 +105,14 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
     /// every stored language, and a sealed document stays below MongoDB's 16 MB.</summary>
     public const int MaxBytes = 12 * 1024 * 1024;
 
+    /// <summary>A proposal's content as it is sealed, and measured against <see cref="MaxBytes"/>: with its text as UTF-8,
+    /// not escaped as for HTML, which writes a Cyrillic or CJK letter in six bytes rather than two or three and would refuse
+    /// such an article within the store's limits. The blob is sealed and read back as JSON, never put into a page; the
+    /// default encoder's blobs read the same.</summary>
+    internal static byte[] Serialised(ProposalContent content) => JsonSerializer.SerializeToUtf8Bytes(content, Sealing);
+
+    private static readonly JsonSerializerOptions Sealing = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     /// <summary>The most open proposals one credential has at once: an agent that runs away fills nobody's database.</summary>
     public const int MaxOpen = 20;
 
@@ -180,7 +189,7 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
             ExpiresAt = now + Lifetime,
             DeleteAt = now + Lifetime + Backstop,
         };
-        var blob = vault.SealProposal(JsonSerializer.SerializeToUtf8Bytes(content), Aad(doc));
+        var blob = vault.SealProposal(Serialised(content), Aad(doc));
         if (current is null)
         {
             doc.UpdatedAt = now;
@@ -260,7 +269,7 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
         var result = await Docs.UpdateOneAsync(
             f.Eq(d => d.Id, doc.Id) & f.Eq(d => d.State, ProposalStates.Approved),
             Builders<ProposalDocument>.Update.Set(d => d.State, ProposalStates.Open)
-                .Set(d => d.Blob, vault.SealProposal(JsonSerializer.SerializeToUtf8Bytes(rest), Aad(doc)))
+                .Set(d => d.Blob, vault.SealProposal(Serialised(rest), Aad(doc)))
                 .Set(d => d.Notes, rest.Notes.Count).Set(d => d.DeleteAt, doc.ExpiresAt + Backstop).Inc(d => d.Revision, 1),
             cancellationToken: ct);
         return result.MatchedCount == 1;

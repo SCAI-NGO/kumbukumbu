@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Security.Cryptography;
+using Kumbu.Core.Notes;
 using Kumbu.Core.Curl;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Sh.Commands;
@@ -206,6 +207,24 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("external: the server offers no sources", added.Output);
         Assert.Equal("external update: Wikipedia is switched off on this server; articles stay readable but can't be added or updated.", updated.Output);
         Assert.Equal((ShellErrorKind.Refused, WikipediaRefusedException.SwitchedOff), (updated.Kind, updated.Code));
+        Assert.Empty(her.World.Requests);
+    }
+
+    /// <summary>A skill's files are read as instructions (controller ruling): an article goes into no skills location, the
+    /// Skills vault or a vault's <c>_skills</c> folder, and nothing is asked of Wikipedia for it.</summary>
+    [Theory]
+    [InlineData("/Skills")]
+    [InlineData("/Arbeit/_skills/tool")]
+    public async Task An_article_is_never_added_to_a_skills_location(string folder)
+    {
+        var api = Api(curl: false);
+        var her = Make(api, Session(api, await UserAsync(api, "de")));
+
+        var result = await ShAsync(her, $"external add Weimar --to {folder}");
+
+        Assert.Equal((ShellErrorKind.Refused, WikipediaRefusedException.NotForSkills), (result.Kind, result.Code));
+        Assert.Equal($"external add: {Refusals.ArticleInSkills}", result.Output);
+        Assert.Equal("Articles can't go into skills: a skill's files are read as instructions, and an article's text is Wikipedia's.", Refusals.ArticleInSkills);
         Assert.Empty(her.World.Requests);
     }
 

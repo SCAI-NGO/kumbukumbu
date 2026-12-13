@@ -23,8 +23,9 @@ public sealed record ProposalCountView(int Count);
 /// what the agent wants; <c>version</c>, the current note's, which the approval sends back; <c>stale</c>, the note changed
 /// since the agent read it; <c>blocked</c>, why it can't be applied (removed, or created meanwhile; for an external note
 /// also updated meanwhile, or its item added to the vault meanwhile: <c>already</c>), or null; <c>links</c>, every link out
-/// of Kumbu² in the agent's text that the note doesn't have now; <c>source</c>, for an external note the agent added or
-/// updated, what it is (external notes design §7): its text comes from the source, so there is nothing to compare.
+/// of Kumbu² in the agent's text that the note doesn't have now (none for an external note: its links are its source's);
+/// <c>source</c>, for an external note the agent added or updated, what it is (external notes design §7): its text comes
+/// from the source, so there is nothing to compare.
 /// </summary>
 public sealed record ProposalNoteView(
     string Path, bool New, string? Before, string After, string? Version, bool Stale, string? Blocked, IReadOnlyList<string> Links, string? Message,
@@ -125,7 +126,8 @@ public static partial class ProposalApi
                 : null;
             views.Add(new ProposalNoteView(
                 path.Value, note.BaseVersion is null, current?.Content, note.Content, current?.Version, stale, blocked,
-                LinksOut(note.Content, current?.Content ?? ""), note.Message, note.Source is { } s ? SourceView(s, path) : null));
+                // An article's links are Wikipedia's, not the agent's: none is a link out it wrote.
+                note.Source is null ? LinksOut(note.Content, current?.Content ?? "") : [], note.Message, note.Source is { } s ? SourceView(s, path) : null));
         }
 
         return views;

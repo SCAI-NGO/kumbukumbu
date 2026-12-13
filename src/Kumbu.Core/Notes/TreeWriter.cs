@@ -111,6 +111,10 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             if (NoteNames.Problem(to) is { } problem) return Fail(ShellErrorKind.Invalid, $"{command}: {to.Value}: {problem}");
         }
 
+        // A skill's files are read as instructions: no article goes into a skills location, alone or in a folder.
+        var skillsVault = await store.SkillsVaultAsync(ct);
+        if (notes.Any(n => n.From.Source is not null && SkillPaths.LocationOf(n.To, skillsVault) is not null)) return TreeChange.Failed(Refusals.ArticleIntoSkills(command));
+
         // One item, one note per vault (external notes design §3): an article whose item the target vault holds already,
         // its own note included within the vault, is refused on its own and skipped in a folder (§6.1).
         var skipped = new List<(VaultPath From, VaultPath Already)>();
@@ -122,7 +126,6 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             skipped.Add((from.Path, already));
         }
 
-        var skillsVault = await store.SkillsVaultAsync(ct);
         foreach (var (from, to) in files)
         {
             // Every file, as mv checks them: a folder copied into a skill's folder would make its SVGs text files.

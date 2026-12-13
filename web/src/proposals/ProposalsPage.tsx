@@ -165,7 +165,8 @@ function NoteChange({ note, agent }: { note: ProposalNote; agent: string }) {
       {note.stale && !article && <p className="rounded-[10px] border border-warning px-3 py-2 text-sm text-text">{t("proposals.review.stale")}</p>}
       {note.message && <p className="text-sm text-text-body">{t("proposals.review.message", { message: note.message })}</p>}
       {article ? <ProposedArticle article={article} text={note.after} agent={agent} /> : <BeforeAfter note={note} />}
-      {note.links.length > 0 && (
+      {/* An article's links are its source's, not the agent's. */}
+      {!article && note.links.length > 0 && (
         <div className="flex flex-col gap-1 rounded-[10px] border border-warning p-3">
           <h4 className="text-sm font-semibold text-text">{t("proposals.review.links")}</h4>
           <p className="text-[0.8125rem] text-text-body">{t("proposals.review.linksHint")}</p>

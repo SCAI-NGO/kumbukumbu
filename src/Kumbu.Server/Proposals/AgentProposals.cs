@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Text.Json;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Proposals;
@@ -81,6 +80,11 @@ public sealed class AgentProposals(
             var next = new ProposalContent(
                 caller.Writer, caller.WriterIn(vaultName), reference.Owner, reference.Kind, reference.Id, reference.Writer,
                 [.. overlay.Notes.Select(n => Sealed(access.ToVault(n.Path).Value, n, content))]);
+            if (Proposals.Serialised(next).Length > Proposals.MaxBytes)
+            {
+                return refused with { Output = refused.Output + ". This is more than your proposal can hold beside what waits there: ask your user to look at it first (sh untrusted ls)" };
+            }
+
             try
             {
                 var saved = await proposals.SaveAsync(doc, person, credential, access.Vault, next, ct);
@@ -136,7 +140,7 @@ public sealed class AgentProposals(
 
             var reference = caller.ReferenceIn(access.Name);
             var content = new ProposalContent(caller.Writer, caller.WriterIn(access.Name), reference.Owner, reference.Kind, reference.Id, reference.Writer, next);
-            if (JsonSerializer.SerializeToUtf8Bytes(content).Length > Proposals.MaxBytes)
+            if (Proposals.Serialised(content).Length > Proposals.MaxBytes)
             {
                 return (null, "This is more than your proposal can hold beside what waits there: ask your user to look at it first (sh untrusted ls).");
             }

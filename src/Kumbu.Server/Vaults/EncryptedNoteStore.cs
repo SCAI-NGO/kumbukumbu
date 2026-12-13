@@ -257,6 +257,7 @@ public sealed class EncryptedNoteStore(
         note = Stored(a, note);
         note = note with { Authorship = Authorship.After(null, note), Protection = null, Source = SourceAfter(note.Ref, null, note) };
         RequireShown(a, [note.Path]);
+        if (note.Source is not null) RequireNoArticlesInSkills(a, [note.Path]);
         await PutMarkerBlobAsync(a, [note.Path], ct);
         var paths = new List<VaultPath> { note.Path };
         return await WriteAsync(vault, paths, async session =>
@@ -337,6 +338,11 @@ public sealed class EncryptedNoteStore(
         RequireUnprotected(access, batch);
         RequireSourceWrites(access, batch, byRef);
         var origins = await OriginsAsync(batch, vault, ct);
+        RequireNoArticlesInSkills(access, [
+            .. batch.Creates.Where(c => (IsSource(byRef) && c.Source is not null) || origins.ContainsKey(c.Path)).Select(c => c.Path),
+            .. batch.Moves.Where(m => vault.Notes.TryGetValue(m.Current.Path, out var entry) && entry.Note.Source is not null).Select(m => m.Target.Path),
+            .. batch.Restores.Where(r => r.Trashed.Note.Source is not null).Select(r => r.Restored.Path),
+        ]);
         await PutMarkerBlobAsync(access, Placed(batch), ct);
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
@@ -2279,6 +2285,18 @@ public sealed class EncryptedNoteStore(
     }
 
     private static bool IsSource(WriterRef? by) => by is { Owner: true, Kind: WriterRef.SourceKind };
+
+    /// <summary>
+    /// No external note in a skills location, the vault Skills or a vault's <c>_skills</c> folder, whatever route it came
+    /// by (controller ruling, external notes): a skill's files are read as instructions, and an article's text is its
+    /// source's. <paramref name="placed"/> are the vault's paths a batch puts an article at, created, copied, moved there
+    /// or restored; one in a skills location refuses the whole batch.
+    /// </summary>
+    private static void RequireNoArticlesInSkills(VaultAccess a, IEnumerable<VaultPath> placed)
+    {
+        var skillsVault = a.Vault.Kind == VaultKinds.Skills ? a.Vault.Name : null;
+        if (placed.Any(p => SkillPaths.LocationOf(p, skillsVault) is not null)) throw new VaultReadOnlyException(Refusals.NotForSkills, Refusals.ArticleInSkills);
+    }
 
     /// <summary>The source's record a note keeps after a write (ADR 0176): the one the source gives; under any other writer
     /// the <paramref name="stored"/> state's, for a new note the <paramref name="copied"/> article's (<see cref="CopiedSource"/>),

@@ -268,6 +268,9 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
                 continue;
             }
 
+            // A skill's files are read as instructions: no article goes into a skills location.
+            if (current.Source is not null && SkillPaths.LocationOf(to, skillsVault) is not null) return Refusals.ArticleIntoSkills(command);
+
             // A note written once takes its creation from revision 1; the move raises the revision, so it records the creation, as a write does.
             var (createdAt, createdAtLeast) = NoteCreation.Of(current);
             var moved = current with { Path = to, Revision = current.Revision + 1, CreatedAt = createdAt, CreatedAtLeast = createdAtLeast };

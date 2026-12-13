@@ -163,6 +163,19 @@ describe("Me › Agent changes (ADR 0171)", () => {
     expect(within(article).queryByRole("list", { name: "Before" })).not.toBeInTheDocument();
   });
 
+  it("names no links out for a proposed article: they are Wikipedia's, not the agent's", async () => {
+    const source = { type: "wikipedia", title: "Friedrich Schiller", languages: ["de"], folder: "/Team" };
+    api({
+      "GET /api/proposals/p1": () =>
+        json(200, proposal([note({ path: "/Team/Friedrich Schiller.md", new: true, before: null, version: null, links: ["https://de.wikipedia.org/wiki/Weimar"], source })])),
+    });
+    renderApp("/me/proposals/p1");
+    const article = await screen.findByRole("region", { name: "/Team/Friedrich Schiller.md" });
+    expect(within(article).getByText(/An article from Wikipedia/)).toBeInTheDocument();
+    expect(within(article).queryByRole("list", { name: "Links out of Kumbu² in the agent's text" })).not.toBeInTheDocument();
+    expect(within(article).queryByText("https://de.wikipedia.org/wiki/Weimar")).not.toBeInTheDocument();
+  });
+
   it("can only reject an article update when the article changed since the agent fetched it", async () => {
     const source = { type: "wikipedia", title: "Friedrich Schiller", languages: ["de"], folder: "/Team" };
     api({ "GET /api/proposals/p1": () => json(200, proposal([note({ path: "/Team/Friedrich Schiller.md", stale: true, blocked: "updated", links: [], source })])) });

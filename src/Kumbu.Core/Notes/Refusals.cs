@@ -30,6 +30,16 @@ public static class Refusals
     /// <summary>The note is a source's (ADR 0176): its text comes from the source and only the source writes it.</summary>
     public const string SourceText = "source-text";
 
+    /// <summary>An external note into a skills location, the Skills vault or a vault's <c>_skills</c> folder (controller
+    /// ruling, external notes): a skill's files are read as instructions.</summary>
+    public const string NotForSkills = "not-for-skills";
+
+    /// <summary>The sentence of a <see cref="NotForSkills"/> refusal.</summary>
+    public const string ArticleInSkills = "Articles can't go into skills: a skill's files are read as instructions, and an article's text is Wikipedia's.";
+
+    /// <summary>The refusal of <paramref name="command"/> that would put an external note into a skills location.</summary>
+    public static ShellResult ArticleIntoSkills(string command) => Of(command, NotForSkills, ArticleInSkills) with { Kind = ShellErrorKind.Refused };
+
     /// <summary>A copy of a source's note into a vault that holds its item already (external notes design §3): one item,
     /// one note per vault.</summary>
     public const string SourceCopied = "source-copy";
