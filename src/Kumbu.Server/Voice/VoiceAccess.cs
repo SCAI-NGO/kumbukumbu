@@ -53,7 +53,13 @@ public sealed class VoiceAccess(ProviderStore store, SealingKey sealing, VoiceKe
 
     public async Task<bool> OfferedAsync(CancellationToken ct) => Locked ? Voice.Offered : Offered(await store.ReadAsync(ct));
 
+    /// <summary>Whether <paramref name="page"/>, read once by the caller, offers voice; the unlocked path only.</summary>
+    public bool OfferedOn(ProvidersView page) => Offered(page);
+
     public async Task<VoiceSetup> SetupAsync(CancellationToken ct) => Locked ? VoiceSetup.Of(Voice) : Setup(await store.ReadAsync(ct));
+
+    /// <summary>The settings on <paramref name="page"/>; the unlocked path only.</summary>
+    public VoiceSetup SetupOn(ProvidersView page) => Setup(page);
 
     /// <summary>The setup while voice is offered, else null: what the Content Security Policy and the privacy statement name.
     /// Asked on every response, so the page is read again only after a write here or every 30 seconds.</summary>
@@ -69,17 +75,22 @@ public sealed class VoiceAccess(ProviderStore store, SealingKey sealing, VoiceKe
         return setup;
     }
 
-    public async Task<bool> OwnKeysAsync(CancellationToken ct) =>
-        Locked ? Voice.ByokOffered : (await store.ReadAsync(ct)).Connections.Any(c => c.Type == Type && c.Rows.Values.Any(r => r.Own));
+    public async Task<bool> OwnKeysAsync(CancellationToken ct) => Locked ? Voice.ByokOffered : OwnKeysOn(await store.ReadAsync(ct));
+
+    /// <summary>Whether <paramref name="page"/> lets people bring a key of their own; the unlocked path only.</summary>
+    public bool OwnKeysOn(ProvidersView page) => Connections(page).Any(c => c.Rows.Values.Any(r => r.Own));
 
     /// <summary>What the page offers <paramref name="user"/> for <paramref name="capability"/>; locked, what <c>Kumbu:Voice</c>
     /// offers everyone, and the page is not read.</summary>
     public async Task<VoiceOffer> OfferAsync(User user, string capability, CancellationToken ct)
     {
         if (Locked) return new VoiceOffer(Voice.HasOperatorKey, Voice.ByokOffered);
-        var view = await store.ReadAsync(ct);
-        return new VoiceOffer(Serving(view, user, capability).Any(), OwnAllowed(view, capability));
+        return OfferOn(await store.ReadAsync(ct), user, capability);
     }
+
+    /// <summary>What <paramref name="page"/> offers <paramref name="user"/> for <paramref name="capability"/>; the unlocked path only.</summary>
+    public VoiceOffer OfferOn(ProvidersView page, User user, string capability) =>
+        new(Serving(page, user, capability).Any(), OwnAllowed(page, capability));
 
     /// <summary>The key a call for <paramref name="capability"/> uses, or null for none.</summary>
     public async Task<VoiceKey?> KeyForAsync(User user, byte[] userKey, string capability, CancellationToken ct)
@@ -90,11 +101,17 @@ public sealed class VoiceAccess(ProviderStore store, SealingKey sealing, VoiceKe
             return Voice.ByokOffered && await keys.GetAsync(user.Id, userKey, ct) is { } own ? new VoiceKey(own, true, false, true) : null;
         }
 
-        var view = await store.ReadAsync(ct);
-        var ownAllowed = OwnAllowed(view, capability);
+        return await KeyOnAsync(await store.ReadAsync(ct), user, userKey, capability, ct);
+    }
+
+    /// <summary>The key a call for <paramref name="capability"/> uses on <paramref name="page"/>, or null for none; the
+    /// unlocked path only.</summary>
+    public async Task<VoiceKey?> KeyOnAsync(ProvidersView page, User user, byte[] userKey, string capability, CancellationToken ct)
+    {
+        var ownAllowed = OwnAllowed(page, capability);
         if (ownAllowed && await keys.GetAsync(user.Id, userKey, ct) is { } ownKey) return new VoiceKey(ownKey, true, true, true);
-        var serving = Serving(view, user, capability).ToList();
-        var chosen = serving.FirstOrDefault(s => s.Connection.Id == view.Capabilities.GetValueOrDefault(capability)?.DefaultConnection) ?? serving.FirstOrDefault();
+        var serving = Serving(page, user, capability).ToList();
+        var chosen = serving.FirstOrDefault(s => s.Connection.Id == page.Capabilities.GetValueOrDefault(capability)?.DefaultConnection) ?? serving.FirstOrDefault();
         return chosen is null ? null : new VoiceKey(chosen.Key, false, true, ownAllowed);
     }
 

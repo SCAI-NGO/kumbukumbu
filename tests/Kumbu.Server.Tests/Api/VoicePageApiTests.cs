@@ -8,6 +8,8 @@ using Kumbu.Server.Voice;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 using MongoDB.Bson;
 using MongoDB.Driver;
 
@@ -66,7 +68,10 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     /// <summary>A host on a database of its own, in the starting state, with a sealing key.</summary>
-    private WebApplicationFactory<Program> Api(params (string Key, string Value)[] settings)
+    private WebApplicationFactory<Program> Api(params (string Key, string Value)[] settings) => Api(null, settings);
+
+    /// <summary>As <see cref="Api(ValueTuple{string, string}[])"/>, on <paramref name="time"/>'s clock where given.</summary>
+    private WebApplicationFactory<Program> Api(TimeProvider? time, params (string Key, string Value)[] settings)
     {
         var database = app.NewDatabase().DatabaseNamespace.DatabaseName;
         var api = app.PublicApi.WithWebHostBuilder(b =>
@@ -74,7 +79,11 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
             b.UseSetting("Kumbu:Mongo:Database", database);
             b.UseSetting("Kumbu:Providers:SealingKey", SealingKeyText);
             foreach (var (key, value) in settings) b.UseSetting(key, value);
-            b.ConfigureServices(services => services.AddHttpClient(ElevenLabs.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _elevenLabs));
+            b.ConfigureServices(services =>
+            {
+                services.AddHttpClient(ElevenLabs.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _elevenLabs);
+                if (time is not null) services.RemoveAll<TimeProvider>().AddSingleton(time);
+            });
         });
         _apis.Add(api);
         return api;
@@ -88,10 +97,10 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     /// <summary>The seeded ElevenLabs connection's server key serving <paramref name="serves"/> for <paramref name="capability"/>.</summary>
-    private static async Task ServeAsync(WebApplicationFactory<Program> api, string capability, string serves = "all")
+    private static async Task ServeAsync(WebApplicationFactory<Program> api, string capability, string serves = "all", string key = ServerKey)
     {
         var store = await StoreAsync(api);
-        await store.SetKeyAsync(Seed, null, ServerKey, Ct);
+        await store.SetKeyAsync(Seed, null, key, Ct);
         await store.ChangeAsync(Seed, c => c.Rows[capability].Serves = serves, Ct);
     }
 
@@ -223,7 +232,8 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Past_the_persons_budget_reading_is_429_voice_quota_with_the_renewal()
     {
-        var api = Api();
+        // 2037, as MongoDB's TTL monitor deletes expired sessions by the real clock.
+        var api = Api(new FakeTimeProvider(new DateTimeOffset(2037, 3, 31, 23, 0, 0, TimeSpan.Zero)));
         await ServeAsync(api, Capabilities.Read);
         await (await StoreAsync(api)).SetCapabilityAsync(Capabilities.Read, c => c.PersonBudget = 50, Ct);
         var user = await RestClient.NewAsync(api);
@@ -236,9 +246,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, second.StatusCode); // 40 of 50 used: the block may still go over
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
         var error = await RestClient.JsonAsync(third);
-        var now = DateTime.UtcNow;
-        var renews = new DateOnly(now.Year, now.Month, 1).AddMonths(1).ToString("d MMMM", CultureInfo.InvariantCulture);
-        Assert.Equal($"Your reading-aloud budget on this server is used up until {renews}.", error["error"]!.GetValue<string>());
+        Assert.Equal("Your reading-aloud budget on this server is used up until 1 April.", error["error"]!.GetValue<string>());
         Assert.Equal("voice-quota", error["code"]!.GetValue<string>());
         Assert.Equal(2, Spoken.Count());
     }
@@ -311,6 +319,8 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         var user = await RestClient.NewAsync(api);
         using (var speech = await SpeakAsync(user)) Assert.Equal(HttpStatusCode.OK, speech.StatusCode);
         using (var token = await TokenAsync(user)) Assert.Equal(HttpStatusCode.OK, token.StatusCode);
+        // 170 seconds are two whole minutes used: a session of 50 seconds is still granted.
+        await api.Services.GetRequiredService<ProviderUsage>().AddAsync(user.User.Id, Capabilities.Dictate, 50, Ct);
 
         var info = await InfoAsync(user);
 
@@ -362,7 +372,8 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         await ServeAsync(api, Capabilities.Read);
         var user = await RestClient.NewAsync(api);
 
-        var list = await RestClient.JsonAsync(await user.GetAsync("/api/voice/voices"));
+        using var voices = await user.GetAsync("/api/voice/voices");
+        var list = await RestClient.JsonAsync(voices);
         using var kid = await SpeakAsync(user, "kid1");
         using var sample = await user.SendAsync(HttpMethod.Post, "/api/voice/sample", new { voice = "teen1", language = "en" });
 
@@ -372,6 +383,23 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(VoiceApi.VoiceRefusedSentence, await RestClient.ErrorAsync(kid));
         Assert.Equal(HttpStatusCode.BadRequest, sample.StatusCode);
         Assert.Empty(Spoken);
+    }
+
+    [Fact]
+    public async Task A_refused_page_server_key_says_to_ask_the_admin()
+    {
+        var api = Api();
+        await ServeAsync(api, Capabilities.Read, key: "sk_revoked_page_key_0009");
+        await ServeAsync(api, Capabilities.Dictate, key: "sk_revoked_page_key_0009");
+        var user = await RestClient.NewAsync(api);
+
+        using var speech = await SpeakAsync(user);
+        using var token = await TokenAsync(user);
+
+        Assert.Equal(HttpStatusCode.BadGateway, speech.StatusCode);
+        Assert.Equal(VoiceApi.PageKeyRefusedSentence, await RestClient.ErrorAsync(speech));
+        Assert.Equal(HttpStatusCode.BadGateway, token.StatusCode);
+        Assert.Equal(VoiceApi.PageKeyRefusedSentence, await RestClient.ErrorAsync(token));
     }
 
     [Fact]

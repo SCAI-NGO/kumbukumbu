@@ -127,9 +127,13 @@ public sealed class ProviderUsage(IMongoDatabase db, ProviderStore store, TimePr
     public async Task<long> PoolUsedAsync(string capability, CancellationToken ct) =>
         (await Usage.Find(u => u.Id == Id(Pool, capability)).FirstOrDefaultAsync(ct))?.Amount ?? 0;
 
-    public async Task<UsageView> ViewAsync(User user, string capability, CancellationToken ct)
+    public async Task<UsageView> ViewAsync(User user, string capability, CancellationToken ct) =>
+        await ViewAsync(user, capability, await store.ReadAsync(ct), ct);
+
+    /// <summary>As <see cref="ViewAsync(User, string, CancellationToken)"/>, with the budgets of <paramref name="page"/>, read once by the caller.</summary>
+    public async Task<UsageView> ViewAsync(User user, string capability, ProvidersView page, CancellationToken ct)
     {
-        var cap = (await store.ReadAsync(ct)).Capabilities.GetValueOrDefault(capability);
+        var cap = page.Capabilities.GetValueOrDefault(capability);
         long? own = user.Budgets?.TryGetValue(capability, out var set) == true ? set : null;
         var allowed = own ?? cap?.PersonBudget;
         var ids = new[] { Id(user.Id, capability), Id(Pool, capability) };
