@@ -7,6 +7,7 @@ import { dangerButtonClass, FormError, inputClass, labelClass, primaryButtonClas
 import { useDialog } from "../../hooks/useDialog";
 import { useAi, useRemoveAiKey, useSaveAiKey, useSaveAiSettings, type AiInfo, type AiUpstream, type GlossaryRow } from "../../ai/api";
 import { LevelsSection } from "../../ai/Levels";
+import { formatLocale } from "../../i18n/i18n";
 import { Section } from "./Section";
 
 /** The page's primary action at its own width, as on Voice. */
@@ -28,7 +29,7 @@ export default function LlmSection() {
   const [asking, setAsking] = useState<{ kind: "add" } | { kind: "replace" | "remove"; provider: AiUpstream } | null>(null);
   if (!info) return null;
   // A shared upstream without the person's own key may still have one added (§2.4).
-  const open = info.upstreams.filter((u) => !info.connected.some((c) => c.id === u.id && c.last4));
+  const open = info.upstreams.filter((u) => u.ownKey && !info.connected.some((c) => c.id === u.id && c.last4));
 
   return (
     <>
@@ -38,6 +39,7 @@ export default function LlmSection() {
           <Info aria-hidden="true" className="mt-0.5 size-4 flex-none text-flag-blue" />
           <span>{t("ai.settings.privacy")}</span>
         </p>
+        {info.budget && <ServerBudget info={info} budget={info.budget} />}
         <h3 className="font-medium text-text">{t("ai.settings.providers")}</h3>
         {info.connected.length === 0 ? <p className="text-text-body">{t("ai.settings.noProviders")}</p> : <ProviderList info={info} ask={(kind, provider) => setAsking({ kind, provider })} />}
         {open.length > 0 && (
@@ -52,6 +54,39 @@ export default function LlmSection() {
       {asking?.kind === "replace" && <KeyDialog providers={[asking.provider]} replacing onClose={() => setAsking(null)} />}
       {asking?.kind === "remove" && <RemoveDialog provider={asking.provider} onClose={() => setAsking(null)} />}
     </>
+  );
+}
+
+/**
+ * What the server's keys provide (providers admin spec §8): which providers, this month's tokens against the person's budget
+ * and the everyone-together one, and how far the server's keys reach. Tokens only.
+ */
+function ServerBudget({ info, budget }: { info: AiInfo; budget: NonNullable<AiInfo["budget"]> }) {
+  const { t } = useTranslation();
+  const n = (value: number) => value.toLocaleString(formatLocale());
+  const figure = (used: number | string, allowed: number | string | null, of: "ai.settings.usedOf" | "ai.settings.poolOf", free: "ai.settings.usedFree" | "ai.settings.poolFree", label: string) => {
+    const u = Number(used);
+    const a = allowed == null ? null : Number(allowed);
+    const percent = a == null ? 0 : a > 0 ? Math.min(100, Math.round((u / a) * 100)) : 100;
+    return (
+      <div className="flex flex-col gap-1">
+        <span className="text-text-body">{a == null ? t(free, { used: n(u) }) : t(of, { used: n(u), allowed: n(a) })}</span>
+        {a != null && (
+          <span role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1.5 w-full max-w-60 overflow-hidden rounded-full bg-line">
+            <span className={`block h-full ${percent > 80 ? "bg-danger" : "bg-accent"}`} style={{ width: `${percent}%` }} />
+          </span>
+        )}
+      </div>
+    );
+  };
+  const names = info.upstreams.filter((u) => u.shared).map((u) => u.name).join(", ");
+  return (
+    <div className="flex flex-col gap-3 rounded-[12px] border border-line p-4">
+      <p className="font-medium text-text">{t("ai.settings.provided", { names })}</p>
+      {figure(budget.used, budget.allowed, "ai.settings.usedOf", "ai.settings.usedFree", t("ai.settings.meterYou"))}
+      {figure(budget.poolUsed, budget.poolAllowed, "ai.settings.poolOf", "ai.settings.poolFree", t("ai.settings.meterPool"))}
+      {info.maxGroup && <p className="text-sm text-muted">{t("ai.settings.reach", { group: t(`admin.providers.groups.${info.maxGroup}`) })}</p>}
+    </div>
   );
 }
 
@@ -81,7 +116,7 @@ function ProviderList({ info, ask }: { info: AiInfo; ask(kind: "replace" | "remo
       <p className="text-text-body">{t("ai.settings.providersHint")}</p>
       <ol aria-label={t("ai.settings.providers")} className="flex flex-col gap-2">
         {info.connected.map((c, i) => {
-          const provider = info.upstreams.find((u) => u.id === c.id) ?? { id: c.id, name: c.id, keyUrl: "", shared: false };
+          const provider = info.upstreams.find((u) => u.id === c.id) ?? { id: c.id, name: c.id, keyUrl: "", shared: false, ownKey: false };
           return (
             <li
               key={c.id}

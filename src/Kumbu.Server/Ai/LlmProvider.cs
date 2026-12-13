@@ -78,7 +78,8 @@ public sealed class AnthropicProvider : ILlmProvider
     public string KeyUrl => "https://platform.claude.com/settings/keys";
 
     // One connection pool for every person's calls; the key goes with each client, never into the shared one.
-    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    // No redirects, as the server's other outbound clients follow none; a connect timeout, so a host that drops packets can't stall a call.
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
 
     private static AnthropicClient Client(string key) => new() { ApiKey = key, HttpClient = Http, MaxRetries = 1 };
 

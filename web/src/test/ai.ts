@@ -44,7 +44,7 @@ export const autoResolved = {
   thorough: resolvedTo("claude-opus-5-5", "Claude Opus 5.5", "high"),
 };
 
-export const anthropic = { id: "anthropic", name: "Anthropic", keyUrl: "https://platform.claude.com/settings/keys", shared: false };
+export const anthropic = { id: "anthropic", name: "Anthropic", keyUrl: "https://platform.claude.com/settings/keys", shared: false, ownKey: true };
 
 export const aiInfo: AiInfo = {
   upstreams: [anthropic],

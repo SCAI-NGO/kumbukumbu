@@ -1,7 +1,7 @@
 # 0187. Each AI upstream has a mode of its own, apart from the embeddings
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Superseded by [0196](0196-connections-deliver-capabilities-and-each-pairing-has-a-server-key-and-an-own-key-switch.md)
 - **Decided by:** Chris, with Claude
 - **Spec:** [More AI providers](../superpowers/specs/2026-12-12-more-ai-providers-design.md)
 

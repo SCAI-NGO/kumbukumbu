@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -8,8 +9,10 @@ using Kumbu.Core.Ai;
 using Kumbu.Core.Board;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Providers;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Caching.Memory;
@@ -17,8 +20,9 @@ using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Ai;
 
-/// <summary>An upstream this server offers; <c>shared</c>: the operator's key serves everyone (ADR 0187).</summary>
-public sealed record AiUpstreamView(string Id, string Name, string KeyUrl, bool Shared);
+/// <summary>An upstream this server offers the person; <c>shared</c>: a server key serves them on it (the providers admin
+/// design §2.5); <c>ownKey</c>: they may add a key of their own for it.</summary>
+public sealed record AiUpstreamView(string Id, string Name, string KeyUrl, bool Shared, bool OwnKey);
 
 /// <summary>A connected upstream in the person's order: switched on or not, their own key's last four characters (null
 /// where only the operator's shared key serves it), and why its models couldn't be listed, if they couldn't (<c>key</c>
@@ -33,12 +37,13 @@ public sealed record AiResolvedView(string? Model, string? Name, string? Upstrea
 
 /// <summary>What the web app needs of AI actions (the API note of the AI actions plan): the upstreams this server offers,
 /// the person's connected ones in their order, the models they can use, their pins and what each level resolves to, the
-/// level last used per action, the Translate targets, the personal glossary, the prompts run last.</summary>
+/// level last used per action, the Translate targets, the personal glossary, the prompts run last; <c>budget</c>: this
+/// month's tokens on the server's keys, null where none serves them; <c>maxGroup</c>: the price group those keys reach.</summary>
 public sealed record AiView(
     IReadOnlyList<AiUpstreamView> Upstreams, IReadOnlyList<AiConnectedView> Connected, IReadOnlyList<AiModelView> Models,
     IReadOnlyDictionary<string, LevelPin> Pins, IReadOnlyDictionary<string, AiResolvedView> Resolved, bool AdultMode,
     IReadOnlyDictionary<string, string> Remembered, IReadOnlyList<string> Targets, IReadOnlyList<AiGlossaryRow> Glossary,
-    IReadOnlyList<string> RecentPrompts);
+    IReadOnlyList<string> RecentPrompts, UsageView? Budget, string? MaxGroup);
 
 /// <summary>A vault's AI setup for the caller: whether it is adult and whether they may change it (its owner), their personal
 /// overrides, and what each level resolves to there.</summary>
@@ -89,6 +94,9 @@ public static class AiApi
     public const string MalformedSentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string RefusedSentence = "The provider refused this key.";
     public const string ChangedSentence = "The note changed meanwhile.";
+    public const string BudgetCode = "ai-budget";
+    public const string BudgetPersonSentence = "Your AI budget on this server is used up";
+    public const string BudgetEveryoneSentence = "The AI budget for everyone on this server is used up";
     public const string NotForAiSentence = "This note is Not for AI.";
     public const string NotForAiSourceSentence = "This note is Not for AI, so it isn't used.";
     public const string NotForAiPromptSentence = "This prompt is Not for AI.";
@@ -130,14 +138,14 @@ public static class AiApi
     /// can't be listed adds none and says why. Lists are kept a day per upstream and key (by a hash, never the key).
     /// </summary>
     internal static async Task<(List<Offer> Offers, Dictionary<string, string> Problems)> OffersAsync(
-        AiState state, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, CancellationToken ct)
+        User user, AiState state, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, CancellationToken ct)
     {
         var offers = new List<Offer>();
         var problems = new Dictionary<string, string>();
-        foreach (var u in upstreams.Order(state).Where(u => u.On))
+        var offered = await upstreams.OfferedAsync(user, ct);
+        foreach (var u in (await upstreams.OrderAsync(user, state, ct)).Where(u => u.On))
         {
-            var provider = upstreams.Find(u.Id)!;
-            var key = upstreams.KeyFor(state, u.Id)!;
+            if (offered.FirstOrDefault(p => p.Id == u.Id) is not { } provider || await upstreams.KeyForAsync(user, state, u.Id, ct) is not { Key: var key, Server: var server }) continue;
             var name = $"ai-models:{u.Id}:{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))}";
             if (!cache.TryGetValue(name, out IReadOnlyList<string>? names) || names is null)
             {
@@ -156,7 +164,7 @@ public static class AiApi
             foreach (var n in names)
             {
                 var model = registry.Match(u.Id, n);
-                if (model.Kind == "chat") offers.Add(new Offer(u.Id, provider.Name, model, n));
+                if (model.Kind == "chat") offers.Add(new Offer(u.Id, provider.Name, model, n, server, AiUpstreams.IsEndpoint(u.Id)));
             }
         }
 
@@ -167,27 +175,41 @@ public static class AiApi
         ? new AiResolvedView(o.Model.Id, o.Model.Name, o.Upstream, o.UpstreamName, r.Effort, r.Pinned, null)
         : new AiResolvedView(null, null, null, null, null, false, r.Reason);
 
-    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, bool adult, string? vaultId) =>
+    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, bool adult, string? vaultId, string? maxGroup) =>
         LevelNames.ToDictionary(l => l, l => ViewOf(LevelResolver.Resolve(
-            offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l))));
+            offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup)));
 
     private static async Task<Ok<AiView>> InfoAsync(
         RequestCaller caller, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
-        CancellationToken ct)
+        ProviderUsage usage, CancellationToken ct)
     {
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
-        var (offers, problems) = await OffersAsync(state, upstreams, registry, cache, ct);
+        var (offers, problems) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
+        var views = new List<AiUpstreamView>();
+        foreach (var p in await upstreams.OfferedAsync(caller.User, ct))
+        {
+            views.Add(new AiUpstreamView(p.Id, p.Name, p.KeyUrl, await upstreams.KeyForAsync(caller.User, AiState.Empty(), p.Id, ct) is not null,
+                await upstreams.OwnKeysAsync(p.Id, ct)));
+        }
+
+        var maxGroup = await upstreams.MaxGroupAsync(ct);
+
+        // A key of her own that the type no longer allows is not used, so its last four characters aren't shown either.
+        var ownAllowed = views.Where(v => v.OwnKey).Select(v => v.Id).ToHashSet();
         return TypedResults.Ok(new AiView(
-            [.. upstreams.Offered.Select(p => new AiUpstreamView(p.Id, p.Name, p.KeyUrl, upstreams.Shared(p.Id)))],
-            [.. upstreams.Order(state).Select(u => new AiConnectedView(u.Id, u.On, state.Keys.GetValueOrDefault(u.Id)?[^4..], problems.GetValueOrDefault(u.Id)))],
+            views,
+            [.. (await upstreams.OrderAsync(caller.User, state, ct)).Select(u => new AiConnectedView(
+                u.Id, u.On, ownAllowed.Contains(u.Id) ? state.Keys.GetValueOrDefault(u.Id)?[^4..] : null, problems.GetValueOrDefault(u.Id)))],
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
-            ResolveAll(offers, registry, state, adult: false, vaultId: null),
+            ResolveAll(offers, registry, state, adult: false, vaultId: null, maxGroup),
             options.Value.AiActions.AdultMode,
             state.Remembered,
             state.Targets,
             [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
-            state.RecentPrompts));
+            state.RecentPrompts,
+            views.Any(v => v.Shared && !AiUpstreams.IsEndpoint(v.Id)) ? await usage.ViewAsync(caller.User, Capabilities.Llm, ct) : null,
+            maxGroup));
     }
 
     private static async Task<VaultAccess> AccessAsync(string vault, EncryptedNoteStore notes, CancellationToken ct) =>
@@ -199,11 +221,11 @@ public static class AiApi
     {
         var access = await AccessAsync(vault, notes, ct);
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
-        var (offers, _) = await OffersAsync(state, upstreams, registry, cache, ct);
+        var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
         return TypedResults.Ok(new AiVaultView(
             access.Vault.Adult, access.IsOwner && access.Membership is null,
             state.VaultLevels.GetValueOrDefault(access.Id) ?? [],
-            ResolveAll(offers, registry, state, access.Vault.Adult, access.Id)));
+            ResolveAll(offers, registry, state, access.Vault.Adult, access.Id, await upstreams.MaxGroupAsync(ct))));
     }
 
     /// <summary>The owner's adult mark (ADR 0186), for everyone; the caller's own overrides, for them alone.</summary>
@@ -257,6 +279,7 @@ public static class AiApi
         CancellationToken ct)
     {
         var p = upstreams.Find(provider) ?? throw ApiErrors.NotFound($"This server offers no provider '{provider}'.");
+        if (!await upstreams.OwnKeysAsync(p.Id, ct)) throw ApiErrors.NotFound($"This server doesn't let people add their own key for '{provider}'.");
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(c => c is > ' ' and <= '~')) throw ApiErrors.BadRequest(MalformedSentence);
         if (limits.AiKeyCheck(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
         switch (await p.CheckKeyAsync(key, ct))
@@ -275,10 +298,11 @@ public static class AiApi
 
     private static async Task<NoContent> RemoveKeyAsync(string provider, RequestCaller caller, AiStore store, AiUpstreams upstreams, CancellationToken ct)
     {
+        var served = await upstreams.KeyForAsync(caller.User!, AiState.Empty(), provider, ct) is not null;
         await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
         {
             s.Keys.Remove(provider);
-            if (!upstreams.Shared(provider)) s.Upstreams.RemoveAll(u => u.Id == provider);
+            if (!served) s.Upstreams.RemoveAll(u => u.Id == provider);
         }, ct);
         return TypedResults.NoContent();
     }
@@ -302,12 +326,15 @@ public static class AiApi
             }
         }
 
+        // The connected upstreams as they are now: the order handed in names each once.
+        var connected = body.Upstreams is null ? null
+            : (await upstreams.OrderAsync(caller.User!, await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct), ct)).Select(u => u.Id).Order().ToList();
         await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s =>
         {
             if (body.Pins is { } pins) { s.Levels.Clear(); foreach (var (k, v) in pins) s.Levels[k] = v; }
             if (body.Upstreams is { } order)
             {
-                if (order.Select(u => u.Id).Order().SequenceEqual(upstreams.Order(s).Select(u => u.Id).Order()) is false)
+                if (order.Select(u => u.Id).Order().SequenceEqual(connected!) is false)
                 {
                     throw ApiErrors.BadRequest("upstreams lists every connected provider once, in the new order.");
                 }
@@ -329,7 +356,7 @@ public static class AiApi
     /// </summary>
     private static async Task RunAsync(
         AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiRuns runs,
-        AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        AiUpstreams upstreams, ProviderUsage usage, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, ct) : null;
         var action = custom is not null
@@ -358,11 +385,33 @@ public static class AiApi
 
         var userId = caller.User!.Id;
         var state = await store.ReadAsync(userId, caller.UserKey!, ct);
-        var (offers, _) = await OffersAsync(state, upstreams, registry, cache, ct);
-        var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level));
+        var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
+        var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level), await upstreams.MaxGroupAsync(ct));
         if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
-        var provider = upstreams.Find(offer.Upstream)!;
-        var key = upstreams.KeyFor(state, offer.Upstream)!;
+        var provider = (await upstreams.OfferedAsync(caller.User, ct)).FirstOrDefault(p => p.Id == offer.Upstream);
+        if (provider is null || await upstreams.KeyForAsync(caller.User, state, offer.Upstream, ct) is not { Key: var key, Server: var onServerKey })
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, LevelResolver.NoUpstream);
+        }
+
+        // Only the server's keys are budgeted: the operator pays for them, never a person's own. The admin's own endpoints
+        // run on their hardware and are not (spec §7).
+        var budgeted = onServerKey && !AiUpstreams.IsEndpoint(offer.Upstream);
+        if (budgeted)
+        {
+            try
+            {
+                await usage.CheckAsync(caller.User, Capabilities.Llm, ct);
+            }
+            catch (ProviderBudgetSpentException e)
+            {
+                throw new ApiException(
+                    StatusCodes.Status429TooManyRequests,
+                    $"{(e.Everyone ? BudgetEveryoneSentence : BudgetPersonSentence)} until {e.Renews.ToString("d MMMM", CultureInfo.InvariantCulture)}. You can add your own key in Settings › External.",
+                    code: BudgetCode);
+            }
+        }
+
         var model = offer.Model;
 
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
@@ -420,6 +469,21 @@ public static class AiApi
         }
         finally
         {
+            // What the provider reported in its done frame is charged even when the browser went away after it, as the call was
+            // paid for; a run cancelled mid-stream, before that frame, reports nothing and is not charged. A failing charge is
+            // logged and never replaces the exception already on its way.
+            if (budgeted && last is not null)
+            {
+                try
+                {
+                    await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
+                }
+                catch (Exception e)
+                {
+                    log.LogError(e, "Charging AI action use to user {UserId} failed", userId);
+                }
+            }
+
             log.LogInformation(
                 "AI action {Action} by user {UserId}: {Provider} {Model} {Effort}, {In} in, {Out} out, {Ms} ms, {Outcome}",
                 custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, resolved.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,

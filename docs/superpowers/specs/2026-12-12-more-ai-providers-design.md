@@ -55,6 +55,8 @@ itself or each operator needs a registration.
 
 ### 2.4 Who pays: each upstream's mode
 
+*Replaced on 2026-12-13 by [External providers in the admin page](2026-12-13-external-providers-admin-design.md) §2 (ADR 0196); §2.1's set of upstreams likewise.*
+
 Added by the maintainer on 2026-12-12, 22:57: an operator who shares TensorX with everyone for embeddings has not
 thereby shared it for LLM functions, which cost far more. So each upstream has a mode for AI actions of its own,
 `Kumbu:AiActions:Upstreams:<id>:Mode`, set apart from the embeddings:

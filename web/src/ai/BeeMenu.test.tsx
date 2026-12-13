@@ -220,6 +220,14 @@ describe("a run and its Accept (spec §8)", () => {
     expect(await within(await result()).findByRole("alert")).toHaveTextContent("Two actions are running already.");
   });
 
+  it("shows the server's sentence for a run refused for budget", async () => {
+    const sentence = "Your AI budget on this server is used up until 1 January. You can add your own key in Settings › External.";
+    server({ run: () => json(429, { error: sentence, code: "ai-budget" }) });
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    expect(await within(await result()).findByRole("alert")).toHaveTextContent(sentence);
+  });
+
   it("says an error frame in a plain line", async () => {
     server({ run: () => stream(start, { t: "error", kind: "key" }) });
     renderApp("/notes/Work/inbox.md");

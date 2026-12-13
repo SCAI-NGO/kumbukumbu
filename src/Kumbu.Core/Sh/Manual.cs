@@ -54,6 +54,7 @@ public static class Manual
           rmcp <path> <name>              remove a checkpoint (only when the user asks)
           publish ls|add|update|rm <note> share a note, with --depth N the notes it links to, as a read-only copy behind a secret link; show the person the list it prints before publishing more than one note
           skills ls|find|cat|copy|check   the user's skills: find one for the task, read and follow it (help skills)
+          ai providers                    what the server provides for embeddings, reading aloud, dictation and AI actions, and what is left of the person's budget
           uname [-a|-r]                   the system: Kumbukumbu, and the server's version
           tour                            how Kumbu² fits together: read it when new to this Kumbu² or asked what it can do
           help [command]                  options and examples of a command; help --code: how to program in Kumbu² (tables, queries, Python, filters)

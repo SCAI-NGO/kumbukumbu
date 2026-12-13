@@ -78,6 +78,8 @@ public sealed class Tour : ICommand
         External notes, Wikipedia articles for now, are read-only notes in any vault, their text
         data from the source: `external search`, `add` and `update` them.
         → help external
+        What the server provides for AI (embeddings, reading aloud, dictation, AI actions) and what
+        is left of the person's budget: `ai providers`; tell them rather than guess. → help ai
         A ```python block computes over these in the user's browser (pandas, matplotlib); you
         write it, you can't run it: the user runs it and may keep its output in the note.
         → skills cat write-data-science-query; writing code for the user → help --code

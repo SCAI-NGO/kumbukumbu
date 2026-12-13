@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Server.Accounts;
+using Kumbu.Server.Ai;
+using Kumbu.Server.Api;
+using Kumbu.Server.Auth;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
+using MongoDB.Driver;
+
+namespace Kumbu.Server.Providers;
+
+/// <summary>A provider type the admin can add: its capabilities, and whether it is an endpoint (an address, no key a person
+/// could bring).</summary>
+public sealed record ProviderTypeView(string Id, string Name, string KeyUrl, IReadOnlyList<string> Capabilities, bool Endpoint);
+
+/// <summary>What one connection does for one capability. <c>serves</c>: <c>off</c>, <c>all</c> or <c>pick</c>, always
+/// <c>off</c> without a sealing key; <c>keyLast4</c>: the row's own key's last four characters, if it has one.</summary>
+public sealed record RowView(string Serves, bool Own, string? KeyLast4, bool KeyUnopenable);
+
+/// <summary>A connection. <c>keyUnopenable</c>: a key is stored that the sealing key no longer opens: enter it again.</summary>
+public sealed record ConnectionView(
+    string Id, string Type, string Label, string? Endpoint, string? KeyLast4, bool KeyUnopenable, Dictionary<string, RowView> Rows);
+
+/// <summary>A capability's settings, each null without a sealing key; budgets null for no limit. <c>poolUsed</c>: this month's
+/// use of everyone together. <c>groups</c>: for llm only, the curated models of each price group by name.</summary>
+public sealed record CapabilityView(
+    string? DefaultConnection, long? PersonBudget, long? PoolBudget, string? MaxGroup, long PoolUsed, Dictionary<string, List<string>>? Groups);
+
+/// <summary>Admin › External providers. <c>locked</c>: per capability, what the environment already set it up with (spec
+/// §4), or null where the page decides.</summary>
+public sealed record ProvidersAdminView(
+    bool Sealing, bool KeysUnopenable, IReadOnlyList<ProviderTypeView> Types, IReadOnlyList<ConnectionView> Connections,
+    Dictionary<string, CapabilityView> Capabilities, Dictionary<string, string?> Locked);
+
+/// <summary><c>endpoint</c>: for an endpoint type only, an absolute http(s) address without credentials, query or path.</summary>
+public sealed record CreateConnectionRequest(string? Type, string? Label, string? Endpoint = null);
+
+public sealed record RowChange(string? Serves = null, bool? Own = null);
+
+/// <summary>Any of them. <c>order</c>: the connection's new place in the list, from 0.</summary>
+public sealed record ChangeConnectionRequest(string? Label = null, int? Order = null, Dictionary<string, RowChange>? Rows = null);
+
+public sealed record SetProviderKeyRequest(string? Key);
+
+/// <summary>Replaces the capability's settings: a field left out is cleared (no default, no limit, no cap).</summary>
+public sealed record SetCapabilityRequest(string? DefaultConnection = null, long? PersonBudget = null, long? PoolBudget = null, string? MaxGroup = null);
+
+/// <summary>A person's settings as stored: the capabilities she is picked for, and her own budgets (−1: no limit).</summary>
+public sealed record UserProvidersView(List<string> Picks, Dictionary<string, long> Budgets);
+
+/// <summary>A person's settings (spec §10). <c>picks</c>: the capabilities she is picked for, replacing the list;
+/// <c>budgets</c>: her own monthly budget per capability, −1 for no limit, null for the capability's default; a capability
+/// left out stays as it was.</summary>
+public sealed record SetUserProvidersRequest(List<string>? Picks = null, Dictionary<string, long?>? Budgets = null);
+
+/// <summary>
+/// Admin › External providers (the providers admin design §2–§5, §10): admins only, in their session. Keys go in and never
+/// come out, but for their last four characters; they are checked with one request to the provider when saved, and need
+/// a sealing key. A capability the environment set up (spec §4) refuses every write, and in this version only AI actions
+/// (llm) are configured here.
+/// </summary>
+public static class ProvidersAdminApi
+{
+    public const string NoSealingKeySentence = "Set a sealing key first.";
+    public const string LabelSentence = "A label is 1 to 60 printable characters.";
+    public const string EndpointSentence = "An address is an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434.";
+    public const string KeySentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
+    public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
+
+    public const long MaxBudget = 1_000_000_000_000;
+
+    private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
+    {
+        [Capabilities.Embeddings] = "Search by meaning",
+        [Capabilities.Read] = "Reading aloud",
+        [Capabilities.Dictate] = "Dictation",
+        [Capabilities.Llm] = "AI actions",
+    };
+
+    private static readonly string[] Serves = ["off", "all", "pick"];
+
+    public static void MapProvidersAdminApi(this IEndpointRouteBuilder app)
+    {
+        var admin = app.MapGroup("/api/admin/providers").AddEndpointFilter(ApiErrors.Filter).WithMetadata(SessionOnlyMetadata.Instance);
+        admin.MapGet("", ViewAsync).Errors(401, 403);
+        // An endpoint serves without a key: its address and who it serves decide where people's notes go, as a key does.
+        admin.MapPost("/connections", CreateAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403);
+        admin.MapPatch("/connections/{id}", ChangeAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
+        admin.MapDelete("/connections/{id}", RemoveAsync).Errors(401, 403, 404);
+        // A key decides whose account the provider bills and where notes go: a stolen remembered session must not set one.
+        admin.MapPut("/connections/{id}/key", (string id, SetProviderKeyRequest body, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
+            SetKeyAsync(id, null, body, deps, caller, ct)).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409, 429, 502);
+        admin.MapPut("/connections/{id}/rows/{cap}/key", (string id, string cap, SetProviderKeyRequest body, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
+            SetKeyAsync(id, cap, body, deps, caller, ct)).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409, 429, 502);
+        admin.MapDelete("/connections/{id}/key", (string id, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
+            RemoveKeyAsync(id, null, deps, caller, ct)).Errors(400, 401, 403, 404, 409);
+        admin.MapDelete("/connections/{id}/rows/{cap}/key", (string id, string cap, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
+            RemoveKeyAsync(id, cap, deps, caller, ct)).Errors(400, 401, 403, 404, 409);
+        admin.MapPut("/capabilities/{cap}", SetCapabilityAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 409);
+        admin.MapGet("/users/{id}", UserAsync).Errors(401, 403, 404);
+        admin.MapPut("/users/{id}", SetUserAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
+    }
+
+    /// <summary>What every handler needs, in one parameter.</summary>
+    internal sealed record Deps(
+        IMongoDatabase Db, ProviderStore Store, SealingKey Sealing, AiUpstreams Upstreams, AccountLimits Limits, IOptions<KumbuOptions> Options,
+        ILoggerFactory Logs)
+    {
+        public ILogger Log => Logs.CreateLogger(typeof(ProvidersAdminApi).FullName!);
+
+        public Task<UserDocument> RequireAdminAsync(RequestCaller caller, CancellationToken ct) =>
+            AdminRules.RequireAdminAsync(Db.GetCollection<UserDocument>("users"), caller.User!, ct);
+    }
+
+    private static async Task<Ok<ProvidersAdminView>> ViewAsync(
+        RequestCaller caller, [AsParameters] Deps deps, ProviderUsage usage, ModelRegistry registry, CancellationToken ct)
+    {
+        await deps.RequireAdminAsync(caller, ct);
+        var view = await deps.Store.ReadAsync(ct);
+        var sealing = view.Sealing;
+        var keyId = deps.Sealing.KeyId;
+        bool Unopenable(byte[]? key, string? id) => sealing && key is not null && id != keyId;
+
+        var connections = view.Connections.Select(c =>
+        {
+            var endpoint = ProviderTypes.Find(c.Type)?.Endpoint == true;
+            return new ConnectionView(
+                c.Id, c.Type, c.Label, c.Endpoint, sealing ? c.KeyLast4 : null, Unopenable(c.Key, c.KeyId),
+                c.Rows.ToDictionary(r => r.Key, r => new RowView(
+                    sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, Unopenable(r.Value.Key, r.Value.KeyId))));
+        }).ToList();
+
+        var capabilities = new Dictionary<string, CapabilityView>(StringComparer.Ordinal);
+        foreach (var cap in Names.Keys)
+        {
+            var doc = sealing ? view.Capabilities.GetValueOrDefault(cap) : null;
+            var groups = sealing && cap == Capabilities.Llm
+                ? PriceGroups.All.ToDictionary(g => g, g => registry.Models.Where(m => m.PriceGroup == g).Select(m => m.Name).ToList())
+                : null;
+            capabilities[cap] = new CapabilityView(doc?.DefaultConnection, doc?.PersonBudget, doc?.PoolBudget, doc?.MaxGroup, await usage.PoolUsedAsync(cap, ct), groups);
+        }
+
+        return TypedResults.Ok(new ProvidersAdminView(
+            sealing, connections.Any(c => c.KeyUnopenable || c.Rows.Values.Any(r => r.KeyUnopenable)),
+            [.. ProviderTypes.All.Select(t => new ProviderTypeView(t.Id, t.Name, t.KeyUrl, t.Capabilities, t.Endpoint))],
+            connections, capabilities, Locked(deps.Options.Value)));
+    }
+
+    private static async Task<Created<ConnectionView>> CreateAsync(CreateConnectionRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        var type = (body.Type is null ? null : ProviderTypes.Find(body.Type)) ?? throw ApiErrors.BadRequest($"A type is one of {string.Join(", ", ProviderTypes.All.Select(t => t.Id))}.");
+        var label = Label(body.Label);
+        string? endpoint = null;
+        if (type.Endpoint) endpoint = Endpoint(body.Endpoint);
+        else if (body.Endpoint is not null) throw ApiErrors.BadRequest($"{type.Name} has a fixed address; only an Ollama connection takes one.");
+
+        var c = await deps.Store.AddAsync(type.Id, label, endpoint, ct);
+        deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, c.Id);
+        return TypedResults.Created(
+            $"/api/admin/providers/connections/{c.Id}",
+            new ConnectionView(c.Id, c.Type, c.Label, c.Endpoint, null, false, c.Rows.ToDictionary(r => r.Key, r => new RowView(r.Value.Serves, r.Value.Own && !type.Endpoint, null, false))));
+    }
+
+    private static async Task<NoContent> ChangeAsync(string id, ChangeConnectionRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        var view = await deps.Store.ReadAsync(ct);
+        var c = Find(view, id);
+        var type = ProviderTypes.Find(c.Type)!;
+        var label = body.Label is null ? null : Label(body.Label);
+        var locked = Locked(deps.Options.Value);
+        foreach (var (cap, change) in body.Rows ?? [])
+        {
+            CheckCapability(cap, locked, type);
+            if (change.Serves is { } serves)
+            {
+                if (!Serves.Contains(serves)) throw ApiErrors.BadRequest("serves is off, all or pick.");
+                if (serves != "off" && !view.Sealing) throw ApiErrors.BadRequest($"{NoSealingKeySentence} Without one, no server key serves.");
+                if (serves != "off" && !type.Endpoint && deps.Store.OpenKey(c, cap) is null) throw ApiErrors.BadRequest("Save a key for this connection first.");
+            }
+
+            if (change.Own == true && type.Endpoint) throw ApiErrors.BadRequest("People can't bring a key of their own to the admin's endpoint.");
+        }
+
+        if (body.Order is { } order && (order < 0 || order >= view.Connections.Count)) throw ApiErrors.BadRequest($"order is 0 to {view.Connections.Count - 1}.");
+
+        await deps.Store.ChangeAsync(id, doc =>
+        {
+            if (label is not null) doc.Label = label;
+            foreach (var (cap, change) in body.Rows ?? [])
+            {
+                if (!doc.Rows.TryGetValue(cap, out var row)) doc.Rows[cap] = row = new RowDocument();
+                if (change.Serves is { } serves) row.Serves = serves;
+                if (change.Own is { } own) row.Own = own;
+            }
+        }, ct);
+
+        if (body.Order is { } place)
+        {
+            var list = view.Connections.ToList();
+            list.Remove(c);
+            list.Insert(place, c);
+            for (var i = 0; i < list.Count; i++)
+            {
+                var at = i;
+                if (list[at].Order != at) await deps.Store.ChangeAsync(list[at].Id, d => d.Order = at, ct);
+            }
+        }
+
+        deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>Removes the connection, and the default of every capability that named it.</summary>
+    private static async Task<NoContent> RemoveAsync(string id, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        var view = await deps.Store.ReadAsync(ct);
+        Find(view, id);
+        await deps.Store.RemoveAsync(id, ct);
+        foreach (var cap in view.Capabilities.Where(x => x.Value.DefaultConnection == id).Select(x => x.Key))
+        {
+            await deps.Store.SetCapabilityAsync(cap, d => d.DefaultConnection = null, ct);
+        }
+
+        deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> SetKeyAsync(string id, string? cap, SetProviderKeyRequest body, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        var view = await deps.Store.ReadAsync(ct);
+        if (!view.Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
+        var c = Find(view, id);
+        var type = ProviderTypes.Find(c.Type)!;
+        if (cap is not null) CheckCapability(cap, Locked(deps.Options.Value), type);
+        // At least 8, so that the last four characters shown never are the whole key.
+        if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(ch => ch is > ' ' and <= '~')) throw ApiErrors.BadRequest(KeySentence);
+        if (type.Endpoint && new Uri(c.Endpoint!) is var address && !(address.Scheme == Uri.UriSchemeHttps || address.IsLoopback)) throw ApiErrors.BadRequest(PlainTokenSentence);
+        if (deps.Limits.AiKeyCheck(acting.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
+
+        ILlmProvider provider = type.Endpoint
+            ? AiUpstreams.EndpointProvider(c)
+            : deps.Upstreams.Find(type.Id) ?? throw ApiErrors.BadRequest($"This server can't check a {type.Name} key.");
+        switch (await provider.CheckKeyAsync(key, ct))
+        {
+            case KeyCheck.Refused: throw ApiErrors.BadRequest($"{type.Name} refused this key.");
+            case KeyCheck.Unavailable: throw new ApiException(StatusCodes.Status502BadGateway, $"{type.Name} can't be reached; try again in a moment.");
+        }
+
+        await deps.Store.SetKeyAsync(id, cap, key, ct);
+        deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> RemoveKeyAsync(string id, string? cap, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        var c = Find(await deps.Store.ReadAsync(ct), id);
+        if (cap is not null) CheckCapability(cap, Locked(deps.Options.Value), ProviderTypes.Find(c.Type)!);
+        await deps.Store.SetKeyAsync(id, cap, null, ct);
+        deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<NoContent> SetCapabilityAsync(string cap, SetCapabilityRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        CheckCapability(cap, Locked(deps.Options.Value));
+        var view = await deps.Store.ReadAsync(ct);
+        if (!view.Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
+        CheckBudget(body.PersonBudget, "personBudget");
+        CheckBudget(body.PoolBudget, "poolBudget");
+        if (body.MaxGroup is { } group && !PriceGroups.All.Contains(group)) throw ApiErrors.BadRequest($"maxGroup is one of {string.Join(", ", PriceGroups.All)}.");
+        if (body.DefaultConnection is { } chosen
+            && view.Connections.FirstOrDefault(c => c.Id == chosen)?.Rows.GetValueOrDefault(cap) is not { Serves: not "off" })
+        {
+            throw ApiErrors.BadRequest("The default connection is one whose server key serves this capability.");
+        }
+
+        await deps.Store.SetCapabilityAsync(cap, d =>
+            (d.DefaultConnection, d.PersonBudget, d.PoolBudget, d.MaxGroup) = (body.DefaultConnection, body.PersonBudget, body.PoolBudget, body.MaxGroup), ct);
+        deps.Log.LogInformation("admin {AdminId} changed provider capability {Capability}", acting.Id, cap);
+        return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<UserProvidersView>> UserAsync(string id, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        await deps.RequireAdminAsync(caller, ct);
+        var target = await deps.Db.GetCollection<UserDocument>("users").Find(u => u.Id == id).FirstOrDefaultAsync(ct) ?? throw ApiErrors.NotFound("There is no such user.");
+        return TypedResults.Ok(new UserProvidersView(target.ProviderPicks ?? [], target.Budgets ?? []));
+    }
+
+    private static async Task<NoContent> SetUserAsync(string id, SetUserProvidersRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        var acting = await deps.RequireAdminAsync(caller, ct);
+        var locked = Locked(deps.Options.Value);
+        foreach (var cap in body.Picks ?? []) CheckCapability(cap, locked);
+        foreach (var (cap, budget) in body.Budgets ?? [])
+        {
+            CheckCapability(cap, locked);
+            if (budget != ProviderUsage.Unlimited) CheckBudget(budget, $"budgets.{cap}", "−1 for no limit, or null for the capability's default");
+        }
+
+        if (!(await deps.Store.ReadAsync(ct)).Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
+        var users = deps.Db.GetCollection<UserDocument>("users");
+        var target = await users.Find(u => u.Id == id).FirstOrDefaultAsync(ct) ?? throw ApiErrors.NotFound("There is no such user.");
+        if (target.Role == Roles.PrimaryAdmin && target.Id != acting.Id) throw new NotPermittedException("Only the primary admin sets the primary admin's providers.");
+
+        var update = Builders<UserDocument>.Update;
+        var changes = new List<UpdateDefinition<UserDocument>>();
+        if (body.Picks is { } picks) changes.Add(picks.Count == 0 ? update.Unset(u => u.ProviderPicks) : update.Set(u => u.ProviderPicks, picks.Distinct().ToList()));
+        foreach (var (cap, budget) in body.Budgets ?? [])
+        {
+            // The capability is one of the known ids, so it is safe as a field name.
+            changes.Add(budget is { } b ? update.Set("budgets." + cap, b) : update.Unset("budgets." + cap));
+        }
+
+        if (changes.Count > 0) await users.UpdateOneAsync(u => u.Id == id, update.Combine(changes), cancellationToken: ct);
+        deps.Log.LogInformation("admin {AdminId} changed the providers of user {UserId}", acting.Id, id);
+        return TypedResults.NoContent();
+    }
+
+    /// <summary>
+    /// What the environment set each capability up with (spec §4), named as the page says it; null where the page decides.
+    /// Embeddings: <c>KUMBU_OLLAMA_URL</c>, a provider of <c>Kumbu:Embeddings:Providers</c>, a default other than
+    /// <c>internal</c> (which names one of them, so it counts with them), or <c>KUMBU_EMBEDDINGS_BYOK</c> (TensorX); voice: <c>KUMBU_VOICE</c>.
+    /// </summary>
+    internal static Dictionary<string, string?> Locked(KumbuOptions options)
+    {
+        var embeddings = options.Embeddings;
+        List<string> by = embeddings.Ollama.On
+            ? ["Ollama"]
+            : [.. embeddings.Providers.Select(p => string.IsNullOrWhiteSpace(p.Value.Label) ? p.Key : p.Value.Label), .. embeddings.Byok ? ["TensorX"] : Array.Empty<string>()];
+        var voice = options.Voice.Enabled ? "ElevenLabs" : null;
+        return new(StringComparer.Ordinal)
+        {
+            [Capabilities.Embeddings] = by.Count == 0 ? null : string.Join(" / ", by.Distinct()),
+            [Capabilities.Read] = voice,
+            [Capabilities.Dictate] = voice,
+            [Capabilities.Llm] = null,
+        };
+    }
+
+    /// <summary>A capability the caller may write: known, offered by <paramref name="type"/> if given, not set up by the
+    /// environment (409), and on this page in this version, which is AI actions alone.</summary>
+    private static void CheckCapability(string cap, Dictionary<string, string?> locked, ProviderType? type = null)
+    {
+        if (!Names.TryGetValue(cap, out var name)) throw ApiErrors.BadRequest("A capability is embeddings, read, dictate or llm.");
+        if (type is not null && !type.Capabilities.Contains(cap)) throw ApiErrors.BadRequest($"{type.Name} doesn't offer {name.ToLowerInvariant()}.");
+        if (locked[cap] is { } by) throw new ApiException(StatusCodes.Status409Conflict, $"{name} is already handled via {by} on the instance installation level.");
+        if (cap != Capabilities.Llm) throw ApiErrors.BadRequest($"{name} comes to this page in a later version; set it up in .env for now.");
+    }
+
+    private static void CheckBudget(long? budget, string field, string orElse = "or null for no limit")
+    {
+        if (budget is < 0 or > MaxBudget) throw ApiErrors.BadRequest($"{field} is 0 to {MaxBudget:N0}, {orElse}.");
+    }
+
+    private static ConnectionDocument Find(ProvidersView view, string id) =>
+        view.Connections.FirstOrDefault(c => c.Id == id) ?? throw ApiErrors.NotFound("There is no such connection.");
+
+    private static string Label(string? given)
+    {
+        var label = given?.Trim();
+        if (label is not { Length: >= 1 and <= 60 } || label.Any(char.IsControl)) throw ApiErrors.BadRequest(LabelSentence);
+        return label;
+    }
+
+    /// <summary>As <c>KUMBU_OLLAMA_URL</c>'s rule, but without a path at all: Ollama's <c>/v1/</c> is added to it.</summary>
+    private static string Endpoint(string? given)
+    {
+        if (given is not { Length: <= 2000 } || !Uri.TryCreate(given.Trim(), UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")
+            || uri.Host == "" || uri.UserInfo != "" || uri.Query != "" || uri.Fragment != "" || uri.AbsolutePath != "/")
+        {
+            throw ApiErrors.BadRequest(EndpointSentence);
+        }
+
+        return uri.GetLeftPart(UriPartial.Authority);
+    }
+}

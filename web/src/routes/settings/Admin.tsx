@@ -8,6 +8,7 @@ import { useAccessRequests } from "../../api/accessRequests";
 import AccessRequests from "../admin/AccessRequests";
 import AdminOnly, { useIsAdmin } from "../admin/AdminOnly";
 import Invitations from "../admin/Invitations";
+import Providers from "../admin/Providers";
 import Server from "../admin/Server";
 import Users from "../admin/Users";
 import RouteTabs, { type RouteTab } from "./RouteTabs";
@@ -26,10 +27,11 @@ const tabs = (t: TFunction, requests: number | null): readonly RouteTab[] => [
           panel: () => <AccessRequests />,
         },
       ]),
+  { id: "providers", label: t("settings.admin.providers"), panel: () => <Providers /> },
   { id: "server", label: t("settings.admin.server"), panel: () => <Server /> },
 ];
 
-/** Settings → Admin: the server's users, invitations, access requests and its own state, a tab each. Admins only. */
+/** Settings → Admin: the server's users, invitations, access requests, external providers and its own state, a tab each. Admins only. */
 export default function Admin() {
   const { t } = useTranslation();
   const isAdmin = useIsAdmin() === true;

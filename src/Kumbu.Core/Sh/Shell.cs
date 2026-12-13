@@ -39,7 +39,7 @@ public sealed class Shell
         IAttachmentPixels? pixels = null, IWriterLabels? labels = null, Publishing.IPublisher? publisher = null, string version = "0.0.0-dev",
         IStorageFigures? figures = null, Skills.ISkillUpdates? updates = null, ICallerZone? zone = null, Search.IHeavyCalls? heavy = null,
         Curl.IFetcher? fetcher = null, Curl.IFetchLog? fetchLog = null, Filters.IFilterRunner? filters = null, IHistoryCursors? cursors = null,
-        Proposals.IAgentProposals? proposals = null, External.IExternalSources? external = null)
+        Proposals.IAgentProposals? proposals = null, External.IExternalSources? external = null, IAiProviders? aiProviders = null)
     {
         _observer = observer;
         _notes = notes;
@@ -69,6 +69,7 @@ public sealed class Shell
             new SkillsCommand(new Skills.SkillDirectory(notes, labels ?? PlainWriterLabels.Instance), notes, writer, search ?? new Search.NoSearchIndex(), updates ?? Skills.NoSkillUpdates.Instance, marks),
             new PublishCommand(publisher, () => writer.Now),
             new Untrusted(proposals),
+            new AiCommand(aiProviders ?? NoAiProviders.Instance),
             new Uname(version), new Tour(), new Help(_commands),
         ];
         foreach (var command in commands)

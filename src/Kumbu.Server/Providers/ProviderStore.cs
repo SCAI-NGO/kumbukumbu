@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Security.Cryptography;
+using MongoDB.Bson;
+using MongoDB.Bson.Serialization.Attributes;
+using MongoDB.Driver;
+
+namespace Kumbu.Server.Providers;
+
+/// <summary>What one connection does for one capability: who it serves, whether people's own keys work, and an optional key of its own.</summary>
+[BsonIgnoreExtraElements]
+public sealed class RowDocument
+{
+    /// <summary><c>off</c>, <c>all</c> or <c>pick</c>.</summary>
+    [BsonElement("serves")]
+    public string Serves { get; set; } = "off";
+
+    [BsonElement("own")]
+    public bool Own { get; set; } = true;
+
+    [BsonElement("key"), BsonIgnoreIfNull]
+    public byte[]? Key { get; set; }
+
+    [BsonElement("keyLast4"), BsonIgnoreIfNull]
+    public string? KeyLast4 { get; set; }
+
+    [BsonElement("keyId"), BsonIgnoreIfNull]
+    public string? KeyId { get; set; }
+}
+
+/// <summary>A provider connection (collection <c>providers</c>). Its keys are sealed; only the last four characters are readable.</summary>
+[BsonIgnoreExtraElements]
+public sealed class ConnectionDocument
+{
+    [BsonId]
+    public string Id { get; set; } = "";
+
+    [BsonElement("kind")]
+    public string Kind { get; set; } = ProviderStore.ConnectionKind;
+
+    [BsonElement("scope")]
+    public string Scope { get; set; } = "instance";
+
+    [BsonElement("type")]
+    public string Type { get; set; } = "";
+
+    [BsonElement("label")]
+    public string Label { get; set; } = "";
+
+    [BsonElement("order")]
+    public int Order { get; set; }
+
+    [BsonElement("key"), BsonIgnoreIfNull]
+    public byte[]? Key { get; set; }
+
+    [BsonElement("keyLast4"), BsonIgnoreIfNull]
+    public string? KeyLast4 { get; set; }
+
+    /// <summary>Names the sealing key that sealed <see cref="Key"/>.</summary>
+    [BsonElement("keyId"), BsonIgnoreIfNull]
+    public string? KeyId { get; set; }
+
+    /// <summary>The address of an endpoint type (Ollama).</summary>
+    [BsonElement("endpoint"), BsonIgnoreIfNull]
+    public string? Endpoint { get; set; }
+
+    [BsonElement("rows")]
+    public Dictionary<string, RowDocument> Rows { get; set; } = [];
+}
+
+/// <summary>Settings per capability: the default connection and the budgets and price group where the capability has them.</summary>
+[BsonIgnoreExtraElements]
+public sealed class CapabilityDocument
+{
+    /// <summary><c>cap:</c> and the capability id.</summary>
+    [BsonId]
+    public string Id { get; set; } = "";
+
+    [BsonElement("kind")]
+    public string Kind { get; set; } = ProviderStore.CapabilityKind;
+
+    [BsonElement("scope")]
+    public string Scope { get; set; } = "instance";
+
+    [BsonElement("defaultConnection"), BsonIgnoreIfNull]
+    public string? DefaultConnection { get; set; }
+
+    [BsonElement("personBudget"), BsonIgnoreIfNull]
+    public long? PersonBudget { get; set; }
+
+    [BsonElement("poolBudget"), BsonIgnoreIfNull]
+    public long? PoolBudget { get; set; }
+
+    [BsonElement("maxGroup"), BsonIgnoreIfNull]
+    public string? MaxGroup { get; set; }
+}
+
+public sealed record ProvidersView(bool Sealing, IReadOnlyList<ConnectionDocument> Connections, IReadOnlyDictionary<string, CapabilityDocument> Capabilities);
+
+/// <summary>
+/// The provider connections and capability settings (collection <c>providers</c>, the providers admin design). Keys are
+/// sealed under the <see cref="SealingKey"/>; without one, or under another one, they stay in the database untouched and
+/// open to nothing.
+/// </summary>
+public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
+{
+    public const string CollectionName = "providers";
+    internal const string ConnectionKind = "connection";
+    internal const string CapabilityKind = "capability";
+
+    private const string SeededMarker = "seeded";
+
+    private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
+
+    private bool _ready;
+
+    private IMongoCollection<ConnectionDocument> Connections => db.GetCollection<ConnectionDocument>(CollectionName);
+
+    private IMongoCollection<CapabilityDocument> Caps => db.GetCollection<CapabilityDocument>(CollectionName);
+
+    private async Task EnsureReadyAsync(CancellationToken ct)
+    {
+        if (_ready) return;
+        await Connections.Indexes.CreateOneAsync(
+            new CreateIndexModel<ConnectionDocument>(Builders<ConnectionDocument>.IndexKeys.Ascending(d => d.Kind).Ascending(d => d.Order)), cancellationToken: ct);
+        _ready = true;
+    }
+
+    public async Task<ProvidersView> ReadAsync(CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        await SeedAsync(ct);
+        var connections = await Connections.Find(c => c.Kind == ConnectionKind).SortBy(c => c.Order).ToListAsync(ct);
+        var caps = await Caps.Find(c => c.Kind == CapabilityKind).ToListAsync(ct);
+        return new ProvidersView(sealing.Present, connections, caps.ToDictionary(c => c.Id["cap:".Length..]));
+    }
+
+    /// <summary>
+    /// The starting state, once. The ids are fixed, so servers seeding at once insert the same documents and the
+    /// duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a deleted
+    /// connection stays deleted once the marker is there. Own keys are allowed for Anthropic only, the one upstream before
+    /// (ADR 0187); the other types wait until their models are curated.
+    /// </summary>
+    private async Task SeedAsync(CancellationToken ct)
+    {
+        var marker = db.GetCollection<BsonDocument>(CollectionName);
+        if (await marker.CountDocumentsAsync(new BsonDocument("_id", SeededMarker), cancellationToken: ct) > 0) return;
+        var order = 0;
+        var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
+            .Select(t =>
+            {
+                var c = New(t, t.Name, null, order++);
+                c.Id = "c_seed_" + t.Id;
+                c.Rows[Capabilities.Llm].Own = t.Id == "anthropic";
+                return c;
+            });
+        try
+        {
+            await Connections.InsertManyAsync(seeds, new InsertManyOptions { IsOrdered = false }, ct);
+        }
+        catch (MongoBulkWriteException e) when (e.WriteErrors.All(w => w.Category == ServerErrorCategory.DuplicateKey))
+        {
+        }
+
+        try
+        {
+            await marker.InsertOneAsync(new BsonDocument { { "_id", SeededMarker }, { "kind", "marker" } }, cancellationToken: ct);
+        }
+        catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
+        {
+        }
+    }
+
+    private static ConnectionDocument New(ProviderType type, string label, string? endpoint, int order) => new()
+    {
+        Id = NewId(),
+        Type = type.Id,
+        Label = label,
+        Order = order,
+        Endpoint = endpoint,
+        Rows = new() { [Capabilities.Llm] = new RowDocument() },
+    };
+
+    private static string NewId() => "c_" + string.Create(12, 0, static (span, _) =>
+    {
+        Span<byte> bytes = stackalloc byte[12];
+        RandomNumberGenerator.Fill(bytes);
+        for (var i = 0; i < span.Length; i++) span[i] = IdAlphabet[bytes[i] & 31];
+    });
+
+    public async Task<ConnectionDocument> AddAsync(string type, string label, string? endpoint, CancellationToken ct)
+    {
+        var t = ProviderTypes.Find(type) ?? throw new ArgumentException($"Unknown provider type '{type}'.", nameof(type));
+        await ReadAsync(ct);
+        var last = await Connections.Find(c => c.Kind == ConnectionKind).SortByDescending(c => c.Order).FirstOrDefaultAsync(ct);
+        var doc = New(t, label, endpoint, (last?.Order ?? -1) + 1);
+        await Connections.InsertOneAsync(doc, cancellationToken: ct);
+        return doc;
+    }
+
+    public async Task ChangeAsync(string id, Action<ConnectionDocument> change, CancellationToken ct)
+    {
+        var doc = await Connections.Find(c => c.Id == id && c.Kind == ConnectionKind).FirstOrDefaultAsync(ct)
+            ?? throw new KeyNotFoundException($"No connection '{id}'.");
+        change(doc);
+        doc.Id = id;
+        await Connections.ReplaceOneAsync(c => c.Id == id, doc, cancellationToken: ct);
+    }
+
+    public Task RemoveAsync(string id, CancellationToken ct) =>
+        Connections.DeleteOneAsync(c => c.Id == id && c.Kind == ConnectionKind, ct);
+
+    /// <summary>Seals <paramref name="key"/> for the connection, or for one capability's row; null removes it.</summary>
+    public async Task SetKeyAsync(string id, string? capability, string? key, CancellationToken ct)
+    {
+        if (key is not null && !sealing.Present) throw new InvalidOperationException("There is no sealing key.");
+        await ChangeAsync(id, c =>
+        {
+            var blob = key is null ? null : sealing.Seal(c.Id, capability ?? "key", key);
+            var last4 = key is null ? null : key[^Math.Min(4, key.Length)..];
+            var keyId = key is null ? null : sealing.KeyId;
+            if (capability is null)
+            {
+                (c.Key, c.KeyLast4, c.KeyId) = (blob, last4, keyId);
+                return;
+            }
+
+            if (!c.Rows.TryGetValue(capability, out var row)) c.Rows[capability] = row = new RowDocument();
+            (row.Key, row.KeyLast4, row.KeyId) = (blob, last4, keyId);
+        }, ct);
+    }
+
+    public async Task SetCapabilityAsync(string capability, Action<CapabilityDocument> change, CancellationToken ct)
+    {
+        var id = "cap:" + capability;
+        var doc = await Caps.Find(c => c.Id == id).FirstOrDefaultAsync(ct) ?? new CapabilityDocument { Id = id };
+        change(doc);
+        doc.Id = id;
+        await Caps.ReplaceOneAsync(c => c.Id == id, doc, new ReplaceOptions { IsUpsert = true }, ct);
+    }
+
+    /// <summary>
+    /// The row's key for <paramref name="capability"/>, else the connection's. Null without a key, without a sealing key,
+    /// or when the stored one was sealed under another: the connection then serves nobody, and nothing throws.
+    /// </summary>
+    public string? OpenKey(ConnectionDocument c, string? capability)
+    {
+        if (!sealing.Present) return null;
+        if (capability is not null && c.Rows.TryGetValue(capability, out var row) && row.Key is not null)
+            return row.KeyId == sealing.KeyId ? sealing.Open(c.Id, capability, row.Key) : null;
+        return c.Key is not null && c.KeyId == sealing.KeyId ? sealing.Open(c.Id, "key", c.Key) : null;
+    }
+}
