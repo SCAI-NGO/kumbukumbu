@@ -72,6 +72,9 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
 
     private const string Repository = "https://github.com/SCAI-NGO/kumbukumbu";
 
+    /// <summary><c>KUMBU_WIKIPEDIA</c>: off, nothing is added or updated, so no picture is fetched either.</summary>
+    public bool Enabled => options.Value.Wikipedia.Enabled;
+
     private readonly SemaphoreSlim _slots = new(MaxInFlight);
 
     // The instant, in UTC ticks, before which Wikimedia asked not to be asked again.

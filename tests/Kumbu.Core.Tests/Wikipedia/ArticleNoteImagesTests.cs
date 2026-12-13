@@ -26,6 +26,14 @@ public class ArticleNoteImagesTests
     private static string Compose(NoteSource source, string note) => ArticleNote.Compose(source, "en", (_, _) => null, P(note));
 
     [Fact]
+    public void Image_files_read_back_from_the_canonical_body()
+    {
+        const string canonical = "---\nBorn: Marbach\n---\n![A](kumbu-source-image:A%3F_b.jpg)\n\n> ![B](kumbu-source-image:B.png)\n\n![A again](kumbu-source-image:A%3F_b.jpg)\n";
+
+        Assert.Equal(["A?_b.jpg", "B.png"], ArticleNote.ImageFiles(canonical));
+    }
+
+    [Fact]
     public void Stored_image_becomes_embed_and_attribution()
     {
         var content = Compose(Source(Stored()), "/Vault/Thinkers/Friedrich Schiller.md");

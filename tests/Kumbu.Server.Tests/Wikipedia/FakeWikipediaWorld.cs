@@ -49,6 +49,9 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
 
     public void RemoveImage(string name) => _files.TryRemove(name.Replace('_', ' '), out _);
 
+    /// <summary>The checksum Commons answers for a file now.</summary>
+    public string Sha1(string name) => _files[name.Replace('_', ' ')].Sha1;
+
     public ConcurrentQueue<Uri> Requests { get; } = new();
 
     /// <summary>A request it answers with 429 and this many seconds to wait, before anything else.</summary>
@@ -86,7 +89,16 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
         return html.Append("<p>").Append(linked).Append("</p></section></body></html>").ToString();
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    /// <summary>Runs before a request is answered: what another writer does while the server waits for Wikimedia.</summary>
+    public Func<Uri, Task> Meanwhile { get; set; } = _ => Task.CompletedTask;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        await Meanwhile(request.RequestUri!);
+        return await AnswerAsync(request);
+    }
+
+    private Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request)
     {
         var uri = request.RequestUri!;
         Requests.Enqueue(uri);

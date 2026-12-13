@@ -91,6 +91,11 @@ public static partial class ArticleNote
         return Compose(source, language, Images(source, Relinker.Apply(Lines.Join(lines.Skip(end)), pathFor), note), properties);
     }
 
+    /// <summary>The Commons files the placeholders of a canonical body (<see cref="Canonical"/>) name, each once, in reading
+    /// order: the <see cref="ConvertedArticle.Images"/> it was converted with, read back from what is stored.</summary>
+    public static IReadOnlyList<string> ImageFiles(string canonical) =>
+        [.. Placeholder().Matches(canonical).Select(m => Uri.UnescapeDataString(m.Groups["file"].Value)).Distinct(StringComparer.Ordinal)];
+
     /// <summary>The body's placeholders resolved: an embed with its attribution line where the picture is stored (and
     /// <paramref name="note"/> says where its folder is), else the link to its Commons page, as before pictures were stored.
     /// Without a note (what search indexes) only the alt text stays.</summary>

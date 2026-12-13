@@ -35,6 +35,17 @@ public sealed record AddOutcome(string Input, string? Path, string? Refusal, boo
 
     [JsonIgnore]
     public string? Proposal { get; init; }
+
+    /// <summary>The pictures the article keeps stored, and those of its Commons images that stay links (external note
+    /// images design §6); <see cref="OutOfSpace"/>: some of them didn't fit the vault owner's storage. For the shell alone.</summary>
+    [JsonIgnore]
+    public int Images { get; init; }
+
+    [JsonIgnore]
+    public int ImagesLeft { get; init; }
+
+    [JsonIgnore]
+    public bool OutOfSpace { get; init; }
 }
 
 /// <summary>An article as Wikipedia has it now (mount vaults design §6, external notes design §4): its main language, the
@@ -84,10 +95,10 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
 /// change needs a person's approval (a shared vault she doesn't trust, ADR 0171), an add or update is fetched at once and
 /// waits in the agent's proposal; approved, the source writes it (<see cref="ApplyProposedAsync"/>).
 /// </summary>
-public sealed class WikipediaArticles(
+public sealed partial class WikipediaArticles(
     WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, VaultLanguages vaultLanguages,
     [FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache,
-    Proposals.Proposals proposals)
+    Proposals.Proposals proposals, Accounts.StorageQuota? quota = null)
 {
     /// <summary>The key of the agents' own <see cref="FetchLimits"/>: curl's defaults, its own counters.</summary>
     public const string Limits = "external";
@@ -191,43 +202,67 @@ public sealed class WikipediaArticles(
         return outcomes;
     }
 
+    /// <summary>A proposal's outcome, counting the pictures it records.</summary>
+    private static AddOutcome Proposed(Pictures pictures, AddOutcome outcome) => outcome.Proposal is null ? outcome : pictures.Told(outcome);
+
     private static bool Written(AddOutcome outcome) => outcome.Refusal is null && outcome.Proposal is null;
 
     /// <summary>
     /// Writes an article an agent's approved proposal holds (ADR 0171, external notes design §7), as the source, its
     /// history naming who asked (<paramref name="askedBy"/>): a new one only while its path is free and the vault hasn't
-    /// its item yet, an update only onto the version it was fetched for. Its links are composed afresh, nothing is asked
-    /// of Wikipedia. False if it can't be written so; whoever applies the proposal says so.
+    /// its item yet, an update only onto the version it was fetched for. Its links are composed afresh; of Wikimedia only
+    /// the pictures it records are asked, and stored while Commons has them as recorded (external note images design §6).
+    /// False if it can't be written so; whoever applies the proposal says so.
     /// </summary>
     public async Task<bool> ApplyProposedAsync(VaultAccess vault, SealedProposalNote note, string askedBy, CancellationToken ct)
     {
-        var source = note.Source ?? throw new ArgumentException("Not an external note's proposal", nameof(note));
+        var proposed = note.Source ?? throw new ArgumentException("Not an external note's proposal", nameof(note));
         var at = vault.ToCaller(AgentProposals.ParsePath(note.Path));
+
+        // Its pictures are fetched now, before the lock, as the agent recorded them: one Commons has changed since stays
+        // a link. One the note keeps unchanged isn't fetched again.
+        var before = note.BaseVersion is null ? null : await notes.GetAsync(at, ct);
+        var stored = before?.Source?.Images ?? NoImages;
+        var sha1s = (proposed.Images ?? NoImages).ToDictionary(i => i.Key, i => i.Value.Sha1, StringComparer.Ordinal);
+        var pictures = await PicturesAsync(proposed with { Images = null }, stored, vault, fetch: true, ct, sha1s);
         var written = await LockedAsync(vault, async () =>
         {
             var articles = await ArticlesAsync(vault, ct, hidden: true);
             StoredNote? current = null;
             if (note.BaseVersion is null)
             {
-                if (Existing(articles, source.Item, Titles(source)) is not null) return false;
+                if (Existing(articles, proposed.Item, Titles(proposed)) is not null) return false;
                 if (await notes.GetForUpkeepAsync(at, ct) is not null || (await notes.ListNotesUnderAsync(at, ct)).Count > 0) return false;
             }
-            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Type: NoteSources.Wikipedia } || current.Version != note.BaseVersion || current.ReadOnly.Any)
+            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Type: NoteSources.Wikipedia } || current.Version != note.BaseVersion
+                || current.Version != before?.Version || current.ReadOnly.Any)
             {
                 return false;
             }
 
-            var content = ArticleNote.Compose(source, source.Main, ArticleNote.PathsOf(articles), at);
-            var now = time.GetUtcNow().UtcDateTime;
             var message = $"{(current is null ? "Added" : "Updated")} by {askedBy}";
-            var next = current is null
-                ? Fitted(null, new StoredNote(at, content, 1, Writer, now, [], Ref: Source, Message: message, CreatedAt: now, Source: source))
-                : Fitted(current, NoteWriter.Next(current, content, Writer, Source, now, message: message) with { Source = source });
-            if (next is null) return false;
-            var batch = new NoteBatch();
-            if (current is null) batch.Creates.Add(next);
-            else batch.Replaces.Add((current, next));
-            return (await notes.TryCommitAsync(batch, Writer, Source, now, ct)).Count == 0;
+            while (true)
+            {
+                var source = proposed with { Images = pictures.Stored };
+                var content = ArticleNote.Compose(source, source.Main, ArticleNote.PathsOf(articles), at);
+                var now = time.GetUtcNow().UtcDateTime;
+                var next = current is null
+                    ? Fitted(null, new StoredNote(at, content, 1, Writer, now, [], Ref: Source, Message: message, CreatedAt: now, Source: source))
+                    : Fitted(current, NoteWriter.Next(current, content, Writer, Source, now, message: message) with { Source = source });
+                if (next is null) return false;
+                var batch = new NoteBatch();
+                if (current is null) batch.Creates.Add(next);
+                else batch.Replaces.Add((current, next));
+                await AddPicturesAsync(batch, at, stored, pictures, now, ct);
+                try
+                {
+                    return (await notes.TryCommitAsync(batch, Writer, Source, now, ct)).Count == 0;
+                }
+                catch (QuotaExceededException) when (pictures.Put.Count > 0)
+                {
+                    pictures = pictures.Kept(stored);
+                }
+            }
         }, ct);
 
         if (written) await RelinkAsync(vault, ct);
@@ -426,8 +461,10 @@ public sealed class WikipediaArticles(
 
         var titles = VaultLanguages.Capped(Ordered(union, main), target.Titles.ContainsKey).ToDictionary(l => l, l => target.Titles[l]);
         var fetched = await FetchAsync(titles, ct);
-        var source = new NoteSource(
+        var text = new NoteSource(
             NoteSources.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), main, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
+        // An agent's proposal records its pictures; they are fetched once it is approved.
+        var pictures = await PicturesAsync(text, NoImages, vault, fetch: !Proposing(vault), ct);
 
         // Checked again under the vault's lock: another add of the item, or of the name, may have come in meanwhile.
         return await LockedAsync(vault, async () =>
@@ -440,31 +477,46 @@ public sealed class WikipediaArticles(
             }
 
             if (await FreePathAsync(folder, title, taken, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
-            var content = ArticleNote.Compose(source, main, ArticleNote.PathsOf(current), free);
-            if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
-
-            var now = time.GetUtcNow().UtcDateTime;
-            if (Fitted(null, new StoredNote(free, content, 1, Writer, now, [], Ref: Source, Message: $"Added by {AskedBy(vault)}", CreatedAt: now, Source: source)) is not { } note)
+            while (true)
             {
-                return new AddOutcome(input, null, TooLarge(source, "added"));
-            }
+                var source = text with { Images = pictures.Stored };
+                var content = ArticleNote.Compose(source, main, ArticleNote.PathsOf(current), free);
+                if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
-            if (Proposing(vault))
-            {
-                var stored = vault.ToVault(free).Value;
-                return await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, null, source), notes =>
-                    AlreadyProposed(vault, notes, target) is { } waiting ? $"Already proposed as {waiting}."
-                    : notes.Any(n => n.Path == stored) ? $"{free.Value} was taken meanwhile; nothing was added."
-                    : null, ct);
-            }
+                var now = time.GetUtcNow().UtcDateTime;
+                if (Fitted(null, new StoredNote(free, content, 1, Writer, now, [], Ref: Source, Message: $"Added by {AskedBy(vault)}", CreatedAt: now, Source: source)) is not { } note)
+                {
+                    return new AddOutcome(input, null, TooLarge(source, "added"));
+                }
 
-            if ((await notes.TryCommitAsync(new NoteBatch { Creates = { note } }, Writer, Source, now, ct)).Count > 0)
-            {
-                return new AddOutcome(input, null, $"{free.Value} was taken meanwhile; nothing was added.");
-            }
+                if (Proposing(vault))
+                {
+                    var stored = vault.ToVault(free).Value;
+                    return Proposed(pictures, await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, null, source), notes =>
+                        AlreadyProposed(vault, notes, target) is { } waiting ? $"Already proposed as {waiting}."
+                        : notes.Any(n => n.Path == stored) ? $"{free.Value} was taken meanwhile; nothing was added."
+                        : null, ct));
+                }
 
-            articles.Add((await notes.GetAsync(free, ct))!);
-            return new AddOutcome(input, free.Value, null);
+                var batch = new NoteBatch { Creates = { note } };
+                await AddPicturesAsync(batch, free, NoImages, pictures, now, ct);
+                try
+                {
+                    if ((await notes.TryCommitAsync(batch, Writer, Source, now, ct)).Count > 0)
+                    {
+                        return new AddOutcome(input, null, $"{free.Value} was taken meanwhile; nothing was added.");
+                    }
+                }
+                catch (QuotaExceededException) when (pictures.Put.Count > 0)
+                {
+                    // The pictures didn't fit after all: the article comes without them.
+                    pictures = pictures.Kept(NoImages);
+                    continue;
+                }
+
+                articles.Add((await notes.GetAsync(free, ct))!);
+                return pictures.Told(new AddOutcome(input, free.Value, null));
+            }
         }, ct);
     }
 
@@ -616,44 +668,66 @@ public sealed class WikipediaArticles(
         var fetched = await FetchAsync(stale, ct);
         var updated = new NoteSource(
             NoteSources.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
-            source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]), source.Images);
-        if (fetched.Count == 0 && item == source.Item && codes.Count == source.Languages.Count && codes.All(source.Languages.ContainsKey))
+            source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
+        var kept = source.Images ?? NoImages;
+        var pictures = await PicturesAsync(updated, kept, vault, fetch: !Proposing(vault), ct);
+        if (fetched.Count == 0 && item == source.Item && codes.Count == source.Languages.Count && codes.All(source.Languages.ContainsKey) && Same(kept, pictures.Images))
         {
-            return new AddOutcome(path.Value, path.Value, null, Unchanged: true);
+            return pictures.Told(new AddOutcome(path.Value, path.Value, null, Unchanged: true));
         }
 
         return await LockedAsync(vault, async () =>
         {
             // The update was built from the state read before the fetches: if another writer (an update, a new main
-            // language) changed it since, theirs stands and this one is refused, as the store would refuse it.
+            // language, a move) changed it since, theirs stands and this one is refused whole, its pictures with it, as
+            // the store would refuse it.
             if (await notes.GetAsync(path, ct) is not { Source.Type: NoteSources.Wikipedia } now)
             {
                 return new AddOutcome(path.Value, null, $"{path.Value} was moved or removed meanwhile; nothing was updated.");
             }
 
             if (now.Version != article.Version) return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
-            var content = ArticleNote.Compose(updated, updated.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)), path);
-            if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
-            var at = time.GetUtcNow().UtcDateTime;
-            if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at, message: $"Updated by {AskedBy(vault)}") with { Source = updated }) is not { } next)
+            while (true)
             {
-                return new AddOutcome(path.Value, null, TooLarge(updated, "changed"));
-            }
+                var written = updated with { Images = pictures.Stored };
+                var content = ArticleNote.Compose(written, written.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)), path);
+                if (TooLong(written, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
+                var at = time.GetUtcNow().UtcDateTime;
+                if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at, message: $"Updated by {AskedBy(vault)}") with { Source = written }) is not { } next)
+                {
+                    return new AddOutcome(path.Value, null, TooLarge(written, "changed"));
+                }
 
-            // In place of an update of it the proposal holds already: this one is built on the vault's version too.
-            if (Proposing(vault))
-            {
-                return await ProposeAsync(path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, null, updated), _ => null, ct);
-            }
+                // In place of an update of it the proposal holds already: this one is built on the vault's version too.
+                if (Proposing(vault))
+                {
+                    return Proposed(pictures, await ProposeAsync(
+                        path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, null, written), _ => null, ct));
+                }
 
-            if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (now, next) } }, Writer, Source, at, ct)).Count > 0)
-            {
-                return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
-            }
+                var batch = new NoteBatch { Replaces = { (now, next) } };
+                await AddPicturesAsync(batch, path, kept, pictures, at, ct);
+                try
+                {
+                    if ((await notes.TryCommitAsync(batch, Writer, Source, at, ct)).Count > 0)
+                    {
+                        return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
+                    }
+                }
+                catch (QuotaExceededException) when (pictures.Put.Count > 0)
+                {
+                    pictures = pictures.Kept(kept);
+                    continue;
+                }
 
-            return new AddOutcome(path.Value, path.Value, null);
+                return pictures.Told(new AddOutcome(path.Value, path.Value, null));
+            }
         }, ct);
     }
+
+    /// <summary>Whether two sets of stored pictures are the same, file by file.</summary>
+    private static bool Same(IReadOnlyDictionary<string, SourceImage> a, IReadOnlyDictionary<string, SourceImage> b) =>
+        a.Count == b.Count && a.All(i => b.TryGetValue(i.Key, out var other) && other == i.Value);
 
     /// <summary>The articles of the vault <paramref name="vaultId"/> relinked, whatever its kind, after one of them went to
     /// the trash, came back or was copied there (<see cref="EncryptedNoteStore.RelinkArticles"/>); nothing if the caller
