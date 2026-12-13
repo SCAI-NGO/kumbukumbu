@@ -25,6 +25,13 @@ public static partial class ZoteroNote
     private static readonly string[] PublicationFields =
         ["publicationTitle", "bookTitle", "proceedingsTitle", "websiteTitle", "blogTitle", "forumTitle", "programTitle", "repository", "publisher", "institution", "university"];
 
+    /// <summary>The attachment line of an item whose PDF Zotero's Web API doesn't serve (Zotero items design §3.3).</summary>
+    public const string NoPdfLine = "No PDF in Zotero's storage";
+
+    /// <summary>The attachment line of a PDF left out for its size (Zotero items design §3.3), linking the item in Zotero.</summary>
+    public static string PdfLeftOutLine(ZoteroItem item) =>
+        $"PDF left out: larger than 15 MB. [Open in Zotero ↗]({Destination(Address(item.Address) ?? Fallback(item))})";
+
     /// <summary>The note's name for the item: its title as an article's is (<see cref="ArticleNote.FileName"/>), its key when
     /// nothing is left of it.</summary>
     public static string Name(ZoteroItem item) => ArticleNote.FileName(ZoteroWork.Text(item.Data, "title") ?? "") is { Length: > 0 } name ? name : item.Key;

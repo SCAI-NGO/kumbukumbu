@@ -19,10 +19,21 @@ public sealed record ZoteroHit(
     string Library, string Key, string Title, string Creators, string? Year, string ItemType, bool HasPdf, int Annotations, string? Doi, string? Isbn);
 
 /// <summary>An item with its children as Zotero's API answers them (<c>data</c> of each): the attachments, the notes, and
-/// the annotations, whose <see cref="ZoteroChild.Parent"/> is the PDF attachment they are made on.</summary>
-public sealed record ZoteroItem(string Library, string Key, int Version, IReadOnlyDictionary<string, JsonElement> Data, IReadOnlyList<ZoteroChild> Children);
+/// the annotations, whose <see cref="ZoteroChild.Parent"/> is the PDF attachment they are made on. <see cref="Address"/> is
+/// the item's page on zotero.org as the API names it (<c>links.alternate</c>), unchecked.</summary>
+public sealed record ZoteroItem(
+    string Library, string Key, int Version, IReadOnlyDictionary<string, JsonElement> Data, IReadOnlyList<ZoteroChild> Children, string? Address = null);
 
 public sealed record ZoteroChild(string Key, string ItemType, string? Parent, IReadOnlyDictionary<string, JsonElement> Data);
+
+/// <summary>An attachment's file: its bytes, or none, either because Zotero keeps none for it (<see cref="TooLarge"/> false)
+/// or because it is larger than was asked (nothing of it read then).</summary>
+public sealed record ZoteroFile(byte[]? Bytes, bool TooLarge)
+{
+    public static readonly ZoteroFile None = new(null, false);
+
+    public static readonly ZoteroFile Large = new(null, true);
+}
 
 /// <summary>The server's only way to Zotero's Web API. Every call carries the key it is given and no other.</summary>
 public interface IZotero
@@ -41,9 +52,9 @@ public interface IZotero
 
     Task<ZoteroItem?> ItemAsync(string apiKey, string library, string key, CancellationToken ct);
 
-    /// <summary>The attachment's file, or null when it is larger than <paramref name="maxBytes"/> (nothing of the body is
-    /// read then) or Zotero has none.</summary>
-    Task<byte[]?> FileAsync(string apiKey, string library, string attachmentKey, long maxBytes, CancellationToken ct);
+    /// <summary>The attachment's file; <see cref="ZoteroFile.Large"/> when it is larger than <paramref name="maxBytes"/>
+    /// (nothing of the body is read then), <see cref="ZoteroFile.None"/> when Zotero has none.</summary>
+    Task<ZoteroFile> FileAsync(string apiKey, string library, string attachmentKey, long maxBytes, CancellationToken ct);
 }
 
 /// <summary>Zotero gave no usable answer: unreachable, too slow, an error, a 429 or a Backoff. <see cref="Exception.Message"/>

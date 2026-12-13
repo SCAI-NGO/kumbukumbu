@@ -22,8 +22,8 @@ public sealed class FakeZoteroWorldTests
         Assert.Equal("PPPPPPPP", item.Children[1].Parent);
         Assert.Equal("AAAAAAAA", (await world.FindAsync("ANNAKEY1", "users/1", "https://doi.org/10.1/x", Ct))?.Key);
         Assert.Equal(1, Assert.Single(await world.SearchAsync("ANNAKEY1", "users/1", null, null, true, Ct)).Annotations);
-        Assert.Equal([1, 2, 3], await world.FileAsync("ANNAKEY1", "users/1", "PPPPPPPP", 10, Ct));
-        Assert.Null(await world.FileAsync("ANNAKEY1", "users/1", "PPPPPPPP", 2, Ct));
+        Assert.Equal([1, 2, 3], (await world.FileAsync("ANNAKEY1", "users/1", "PPPPPPPP", 10, Ct)).Bytes);
+        Assert.Equal(ZoteroFile.Large, await world.FileAsync("ANNAKEY1", "users/1", "PPPPPPPP", 2, Ct));
         Assert.All(world.Calls, c => Assert.Equal("ANNAKEY1", c.ApiKey));
     }
 

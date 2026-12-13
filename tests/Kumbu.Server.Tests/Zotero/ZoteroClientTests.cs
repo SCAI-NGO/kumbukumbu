@@ -73,6 +73,7 @@ public sealed class ZoteroClientTests
 
         Assert.NotNull(item);
         Assert.Equal(17, item.Version);
+        Assert.Equal("https://www.zotero.org/test-user/items/WQVG5X4X", item.Address);
         Assert.Equal("preprint", item.Data["itemType"].GetString());
         Assert.Equal(["attachment", "attachment", "note", "note"], item.Children.Where(c => c.ItemType != "annotation").Select(c => c.ItemType).Order());
         var annotations = item.Children.Where(c => c.ItemType == "annotation").ToList();
@@ -211,7 +212,7 @@ public sealed class ZoteroClientTests
             ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://zoterofilestorage.s3.us-east-1.amazonaws.com/abc?sig=1") } }
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
 
-        Assert.Equal([1, 2, 3], await client.FileAsync(ApiKey, Library, "MFADRPAS", 1024, Ct));
+        Assert.Equal([1, 2, 3], (await client.FileAsync(ApiKey, Library, "MFADRPAS", 1024, Ct)).Bytes);
         Assert.Equal([ApiKey, null], fake.Requests.Select(r => r.ApiKey));
         Assert.Equal("zoterofilestorage.s3.us-east-1.amazonaws.com", fake.Requests.Last().Host);
     }
@@ -245,7 +246,7 @@ public sealed class ZoteroClientTests
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         };
 
-        Assert.Null(await client.FileAsync(ApiKey, Library, "MFADRPAS", 15 * 1024 * 1024, Ct));
+        Assert.Equal(ZoteroFile.Large, await client.FileAsync(ApiKey, Library, "MFADRPAS", 15 * 1024 * 1024, Ct));
         Assert.False(body.WasRead);
     }
 
@@ -254,15 +255,15 @@ public sealed class ZoteroClientTests
     {
         var (client, fake, _) = Make();
         fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new PushContent(10_000) };
-        Assert.Null(await client.FileAsync(ApiKey, Library, "MFADRPAS", 1000, Ct));
-        Assert.NotNull(await client.FileAsync(ApiKey, Library, "MFADRPAS", 10_000, Ct));
+        Assert.Equal(ZoteroFile.Large, await client.FileAsync(ApiKey, Library, "MFADRPAS", 1000, Ct));
+        Assert.NotNull((await client.FileAsync(ApiKey, Library, "MFADRPAS", 10_000, Ct)).Bytes);
     }
 
     [Fact]
     public async Task File_zotero_has_none_of_is_null()
     {
         var (client, _, _) = Make();
-        Assert.Null(await client.FileAsync(ApiKey, Library, "MFADRPAS", 1024, Ct));
+        Assert.Equal(ZoteroFile.None, await client.FileAsync(ApiKey, Library, "MFADRPAS", 1024, Ct));
     }
 
     [Fact]

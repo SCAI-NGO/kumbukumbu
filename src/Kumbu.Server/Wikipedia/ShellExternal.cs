@@ -5,20 +5,30 @@ using Kumbu.Core.Sh;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Vaults;
+using Kumbu.Server.Zotero;
+using Kumbu.Core.Paths;
+using Kumbu.Core.Zotero;
 using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Wikipedia;
 
-/// <summary><c>sh external</c> for the request's caller (external notes design §7), over <see cref="WikipediaArticles"/>,
-/// Wikipedia being the one source there is: it checks the folder's vault and the rights, and keeps an agent within its
-/// limits; here the server's switch, the limits of the REST API, and its refusals as the shell's.</summary>
-internal sealed class ShellExternal(WikipediaArticles articles, RequestCaller caller, IOptions<KumbuOptions> options) : IExternalSources
+/// <summary><c>sh external</c> for the request's caller (external notes design §7), over <see cref="WikipediaArticles"/> and
+/// <see cref="ZoteroItems"/>: they check the folder's vault and the rights, and keep an agent within its limits; here the
+/// server's switches, the limits of the REST API, which source a note is of, and their refusals as the shell's.</summary>
+internal sealed class ShellExternal(
+    WikipediaArticles articles, RequestCaller caller, IOptions<KumbuOptions> options, ZoteroItems? zotero = null, EncryptedNoteStore? notes = null) : IExternalSources
 {
+    /// <summary>Wikipedia while it is switched on. Zotero isn't offered to the command's inputs and words yet: its search
+    /// flags and its own refusals come with it; its notes are updated already.</summary>
     public IReadOnlyList<string> Offered => options.Value.Wikipedia.Enabled ? [NoteSources.Wikipedia] : [];
+
+    private bool ZoteroOn => options.Value.Zotero.Enabled && zotero is not null;
 
     public Task<IReadOnlyList<ExternalRow>> SearchAsync(string source, string words, string? folder, CancellationToken ct)
     {
         if (words.Length > WikipediaApi.MaxQuery) throw Invalid($"the words are at most {WikipediaApi.MaxQuery} characters.");
+        if (source == NoteSources.Zotero) return ZoteroAsync<IReadOnlyList<ExternalRow>>(async z => [.. (await z.SearchAsync(words, null, null, false, folder, ct)).Select(Row)]);
         return AskAsync<IReadOnlyList<ExternalRow>>(source, async () => [.. (await articles.SearchAsync(words, folder, ct)).Select(Row)]);
     }
 
@@ -26,24 +36,90 @@ internal sealed class ShellExternal(WikipediaArticles articles, RequestCaller ca
     {
         if (inputs.Count > WikipediaApi.MaxInputs) throw Invalid($"add at most {WikipediaApi.MaxInputs} at a time.");
         if (inputs.Any(i => i.Length > WikipediaApi.MaxInput)) throw Invalid($"a link, an id or a title is at most {WikipediaApi.MaxInput} characters.");
+        if (source == NoteSources.Zotero) return ZoteroAsync<IReadOnlyList<ExternalOutcome>>(async z => [.. (await z.AddAsync(inputs, folder, ct)).Select(Outcome)]);
         return AskAsync<IReadOnlyList<ExternalOutcome>>(source, async () => [.. (await articles.AddAsync(inputs, folder, ct)).Select(Outcome)]);
     }
 
-    /// <summary>One note, every note under a folder, or (both null) every note in each vault the caller may write, or an
-    /// agent's change there would wait for approval in.</summary>
-    public Task<IReadOnlyList<ExternalOutcome>> UpdateAsync(string? note, string? folder, CancellationToken ct) =>
+    /// <summary>One note, by the source it is of; every note under a folder, or (both null) every note in each vault the
+    /// caller may write, or an agent's change there would wait for approval in, of each source offered.</summary>
+    public async Task<IReadOnlyList<ExternalOutcome>> UpdateAsync(string? note, string? folder, CancellationToken ct)
+    {
+        if (note is not null && await SourceOfAsync(note, ct) == NoteSources.Zotero)
+        {
+            return await ZoteroAsync<IReadOnlyList<ExternalOutcome>>(async z => [.. (await z.UpdateAsync(note, null, ct)).Select(Outcome)]);
+        }
+
+        var outcomes = new List<ExternalOutcome>();
+        if (note is not null || options.Value.Wikipedia.Enabled || !ZoteroOn) outcomes.AddRange(await WikipediaUpdateAsync(note, folder, ct));
+        if (note is null && ZoteroOn)
+        {
+            try
+            {
+                outcomes.AddRange(await ZoteroAsync<IReadOnlyList<ExternalOutcome>>(async z =>
+                {
+                    if (folder is not null) return [.. (await z.UpdateAsync(null, folder, ct)).Select(Outcome)];
+                    var all = new List<ExternalOutcome>();
+                    foreach (var vault in await WritableAsync(ct)) all.AddRange((await z.UpdateAsync(null, "/" + vault.Name, ct)).Select(Outcome));
+                    return all;
+                }));
+            }
+            catch (ExternalRefusal e) when (e.Code == ZoteroRefusedException.NotConnected && outcomes.Count > 0)
+            {
+                // Her Zotero items wait for her connection; the articles' outcomes stand.
+            }
+        }
+
+        return outcomes;
+    }
+
+    private async Task<string?> SourceOfAsync(string note, CancellationToken ct) =>
+        notes is not null && VaultPath.TryParse(note, out var at) && !at.IsRoot && await notes.GetAsync(at, ct) is { Source: { } source } ? source.Type : null;
+
+    /// <summary>The vaults the caller may write, or an agent's change there would wait for approval in.</summary>
+    private async Task<IEnumerable<VaultAccess>> WritableAsync(CancellationToken ct) =>
+        (await caller.OpenVaultsAsync(ct)).Where(v =>
+            (caller.IsAgent && v.ReadOnlyCode == Refusals.NeedsApproval ? v with { ReadOnlyCode = null } : v).Protected(caller.Kind == CallerKind.Session).Writable);
+
+    private Task<IReadOnlyList<ExternalOutcome>> WikipediaUpdateAsync(string? note, string? folder, CancellationToken ct) =>
         AskAsync<IReadOnlyList<ExternalOutcome>>(NoteSources.Wikipedia, async () =>
         {
             if (note is not null || folder is not null) return [.. (await articles.UpdateAsync(note, folder, ct)).Select(Outcome)];
             var outcomes = new List<ExternalOutcome>();
-            foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(v =>
-                         (caller.IsAgent && v.ReadOnlyCode == Refusals.NeedsApproval ? v with { ReadOnlyCode = null } : v).Protected(caller.Kind == CallerKind.Session).Writable))
-            {
-                outcomes.AddRange((await articles.UpdateAsync(null, "/" + vault.Name, ct)).Select(Outcome));
-            }
-
+            foreach (var vault in await WritableAsync(ct)) outcomes.AddRange((await articles.UpdateAsync(null, "/" + vault.Name, ct)).Select(Outcome));
             return outcomes;
         });
+
+    /// <summary>A call to Zotero items, its refusals as the shell's; the switch is checked by the items themselves.</summary>
+    private async Task<T> ZoteroAsync<T>(Func<ZoteroItems, Task<T>> call)
+    {
+        if (zotero is null) throw new ExternalRefusal("Zotero isn't offered here.", ShellErrorKind.Refused);
+        try
+        {
+            return await call(zotero);
+        }
+        catch (ZoteroRefusedException e)
+        {
+            var kind = e.Code switch
+            {
+                ZoteroRefusedException.NotItem => ShellErrorKind.NotFound,
+                ZoteroRefusedException.NotFolder or ZoteroRefusedException.Invalid => ShellErrorKind.Invalid,
+                ZoteroRefusedException.Changed => ShellErrorKind.Conflict,
+                ZoteroRefusedException.RateLimited => ShellErrorKind.Unavailable,
+                _ => ShellErrorKind.Refused,
+            };
+            throw new ExternalRefusal(e.Message, kind, kind is ShellErrorKind.Refused or ShellErrorKind.Unavailable ? e.Code : null);
+        }
+        catch (ZoteroUnavailableException e)
+        {
+            throw new ExternalRefusal(e.Message, ShellErrorKind.Unavailable);
+        }
+    }
+
+    /// <summary>A Zotero hit as a row: its library and key as the item, its title, its creators and year as the description.</summary>
+    private static ExternalRow Row(ZoteroHitView hit) =>
+        new($"{hit.Library}/{hit.Key}", [new ExternalLanguage("", hit.Title, string.Join(", ", new[] { hit.Creators, hit.Year }.Where(p => !string.IsNullOrEmpty(p))))], false, hit.AlreadyIn);
+
+    private static ExternalOutcome Outcome(ZoteroOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code);
 
     public Task<IReadOnlyList<string>> LanguagesAsync(CancellationToken ct) => articles.LanguagesAsync(ct);
 

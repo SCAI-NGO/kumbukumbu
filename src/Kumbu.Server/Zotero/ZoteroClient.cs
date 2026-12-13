@@ -171,7 +171,9 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
         if (json is null) return null;
         // Only a top-level reference is an item; a child is read with its parent.
         if (Read(() => !IsReference(json.RootElement) || StringOrNull(json.RootElement.GetProperty("data"), "parentItem") is not null)) return null;
-        var item = Read(() => (Version: json.RootElement.GetProperty("version").GetInt32(), Data: DataOf(json.RootElement)));
+        var item = Read(() => (Version: json.RootElement.GetProperty("version").GetInt32(), Data: DataOf(json.RootElement),
+            Address: json.RootElement.TryGetProperty("links", out var links) && links.ValueKind == JsonValueKind.Object && links.TryGetProperty("alternate", out var alternate)
+                ? StringOrNull(alternate, "href") : null));
 
         var children = new List<ZoteroChild>();
         foreach (var child in await ListAsync($"{library}/items/{key}/children", apiKey, ct))
@@ -182,28 +184,28 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
                 var child = Read(() => ToChild(annotation));
                 if (child.ItemType == "annotation") children.Add(child);
             }
-        return new ZoteroItem(library, key, item.Version, item.Data, children);
+        return new ZoteroItem(library, key, item.Version, item.Data, children, item.Address);
     }
 
-    public async Task<byte[]?> FileAsync(string apiKey, string library, string attachmentKey, long maxBytes, CancellationToken ct)
+    public async Task<ZoteroFile> FileAsync(string apiKey, string library, string attachmentKey, long maxBytes, CancellationToken ct)
     {
         CheckLibrary(library);
         CheckKey(attachmentKey);
         var uri = Api($"{library}/items/{attachmentKey}/file");
         var step = await RequestAsync(uri, apiKey, (r, t) => DownloadStepAsync(r, uri, maxBytes, true, t), ct);
-        if (step.Next is not { } storage) return step.Bytes;
+        if (step.Next is not { } storage) return step.File;
 
         // Zotero's 302 leads to its file storage, which is no place for the key.
         step = await RequestAsync(storage, null, (r, t) => DownloadStepAsync(r, storage, maxBytes, false, t), ct);
-        return step.Bytes;
+        return step.File;
     }
 
-    private readonly record struct Download(Uri? Next, byte[]? Bytes);
+    private readonly record struct Download(Uri? Next, ZoteroFile File);
 
     private async Task<Download> DownloadStepAsync(HttpResponseMessage response, Uri from, long maxBytes, bool mayRedirect, CancellationToken ct)
     {
         var status = (int)response.StatusCode;
-        if (status == 404) return new(null, null);
+        if (status == 404) return new(null, ZoteroFile.None);
         if (status is >= 300 and < 400)
         {
             if (!mayRedirect || response.Headers.Location is not { } location)
@@ -211,10 +213,10 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
             var target = location.IsAbsoluteUri ? location : new Uri(from, location);
             if (target.Scheme != Uri.UriSchemeHttps || !target.IsDefaultPort || target.UserInfo.Length > 0 || !StorageHostPattern().IsMatch(target.Host))
                 throw Unavailable("Zotero sent the file to a place that isn't asked.");
-            return new(target, null);
+            return new(target, ZoteroFile.None);
         }
-        if (response.Content.Headers.ContentLength > maxBytes) return new(null, null);
-        return new(null, await ReadBoundedAsync(response, maxBytes, false, ct));
+        if (response.Content.Headers.ContentLength > maxBytes) return new(null, ZoteroFile.Large);
+        return new(null, await ReadBoundedAsync(response, maxBytes, false, ct) is { } bytes ? new ZoteroFile(bytes, false) : ZoteroFile.Large);
     }
 
     // -- The requests ---------------------------------------------------------------------------------------------------

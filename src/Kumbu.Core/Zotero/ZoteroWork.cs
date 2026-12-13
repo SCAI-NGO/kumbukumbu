@@ -5,10 +5,11 @@ namespace Kumbu.Core.Zotero;
 
 /// <summary>One contributor's part of a work's note (Zotero items design §4): her annotations and Zotero notes on the item,
 /// under her heading. <see cref="PrivateKeys"/> are the keys of the annotations and notes tagged <c>private</c>, which a
-/// shared vault doesn't show; <see cref="Frozen"/> when her person has left, so that her block stays as it was.</summary>
+/// shared vault doesn't show; <see cref="Frozen"/> when her person has left, so that her block stays as it was;
+/// <see cref="Gone"/> when her last update found the item no longer in her library, so that it can't be the home.</summary>
 public sealed record ZoteroBlock(
     string Library, string Key, string Heading, string AddedBy, int Version,
-    IReadOnlyList<ZoteroChild> Annotations, IReadOnlyList<ZoteroChild> Notes, IReadOnlyList<string> PrivateKeys, bool Frozen);
+    IReadOnlyList<ZoteroChild> Annotations, IReadOnlyList<ZoteroChild> Notes, IReadOnlyList<string> PrivateKeys, bool Frozen, bool Gone = false);
 
 /// <summary>
 /// What a Zotero item's note is composed from, sealed with the note (<see cref="Notes.NoteSource.Zotero"/>).

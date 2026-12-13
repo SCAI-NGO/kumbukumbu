@@ -9,16 +9,19 @@ namespace Kumbu.Server.Tests.Zotero;
 /// Zotero without the network: the libraries each API key reaches, in memory, answering as
 /// <see cref="Server.Zotero.ZoteroClient"/> reads them (<see cref="ZoteroClientTests"/> pins the shapes). Every call is logged with
 /// the key it carried, so a test can tell whose key reached whose library. A key it doesn't know, or a library the key doesn't
-/// reach, is <see cref="ZoteroKeyRejectedException"/>, as Zotero's 403.
+/// reach, is <see cref="ZoteroKeyRejectedException"/>, as Zotero's 403. A group library is one for every key that reaches it.
 /// </summary>
 internal sealed class FakeZoteroWorld : IZotero
 {
     public sealed record Call(string ApiKey, string Path);
 
     /// <summary>One library: its items by key, collections and the PDF files by attachment key.</summary>
-    public sealed class LibraryData(string reference)
+    public sealed class LibraryData(string reference, string address)
     {
         public string Ref { get; } = reference;
+
+        /// <summary>The library's page on zotero.org; an item's is under it, as <c>links.alternate</c> names it.</summary>
+        public string AddressBase { get; } = address;
         public Dictionary<string, ZoteroItem> Items { get; } = [];
         public List<ZoteroCollection> Collections { get; } = [];
         public Dictionary<string, byte[]> Files { get; } = [];
@@ -27,7 +30,17 @@ internal sealed class FakeZoteroWorld : IZotero
         public ZoteroItem Add(string key, string title, string itemType = "journalArticle", string? doi = null, string? isbn = null, string? date = null, int version = 1)
         {
             var data = new Dictionary<string, object?> { ["key"] = key, ["itemType"] = itemType, ["title"] = title, ["DOI"] = doi, ["ISBN"] = isbn, ["date"] = date, ["tags"] = Array.Empty<object>() };
-            return Items[key] = new ZoteroItem(Ref, key, version, Elements(data), []);
+            return Items[key] = new ZoteroItem(Ref, key, version, Elements(data), [], $"{AddressBase}/items/{key}");
+        }
+
+        /// <summary>A field of the item changed in Zotero: its version goes up, as Zotero's does.</summary>
+        public void Set(string key, string field, object? value)
+        {
+            var item = Items[key];
+            var data = item.Data.ToDictionary(p => p.Key, p => p.Value, StringComparer.Ordinal);
+            if (value is null) data.Remove(field);
+            else data[field] = JsonSerializer.SerializeToElement(value);
+            Items[key] = item with { Data = data, Version = item.Version + 1 };
         }
 
         /// <summary>A PDF attachment of the item, with the bytes <see cref="FileAsync"/> answers; null bytes: Zotero has no file.</summary>
@@ -66,6 +79,8 @@ internal sealed class FakeZoteroWorld : IZotero
 
     private readonly ConcurrentDictionary<string, Person> _accounts = new();
 
+    private readonly ConcurrentDictionary<long, LibraryData> _groups = new();
+
     public ConcurrentQueue<Call> Calls { get; } = new();
 
     /// <summary>Every call fails as a Zotero that asked to be left alone for this long (a 429 with Retry-After).</summary>
@@ -74,20 +89,26 @@ internal sealed class FakeZoteroWorld : IZotero
     /// <summary>Every call fails as a Zotero that is down (a 5xx).</summary>
     public bool Down { get; set; }
 
+    /// <summary>The calls whose path this holds for fail as a Zotero that is down: an outage in the middle of an add.</summary>
+    public Func<string, bool>? DownFor { get; set; }
+
     /// <summary>Attachments whose file Zotero doesn't serve (not synced, or in the person's own WebDAV).</summary>
     public HashSet<string> NoFile { get; } = [];
 
     /// <summary>A key and the person's own library (<c>users/{userId}</c>), plus the groups listed. <paramref name="write"/> sets whether the key can write.</summary>
     public LibraryData Account(string apiKey, long userId, string username, bool write = false, params (long Id, string Name)[] groups)
     {
-        var libraries = new Dictionary<string, LibraryData> { [$"users/{userId}"] = new($"users/{userId}") };
-        foreach (var (id, _) in groups) libraries[$"groups/{id}"] = new($"groups/{id}");
+        var libraries = new Dictionary<string, LibraryData> { [$"users/{userId}"] = new($"users/{userId}", $"https://www.zotero.org/{username}") };
+        foreach (var (id, _) in groups) libraries[$"groups/{id}"] = _groups.GetOrAdd(id, g => new($"groups/{g}", $"https://www.zotero.org/groups/{g}"));
         var key = new ZoteroKey(userId, username, true, true, true, write, groups.Select(g => new ZoteroLibrary($"groups/{g.Id}", g.Name)).ToList());
         _accounts[apiKey] = new Person(key, libraries);
         return libraries[$"users/{userId}"];
     }
 
     public LibraryData Library(string apiKey, string library) => _accounts[apiKey].Libraries[library];
+
+    /// <summary>The key is revoked at Zotero: every call with it is refused.</summary>
+    public void Revoke(string apiKey) => _accounts.TryRemove(apiKey, out _);
 
     /// <summary>The calls a key made to a library, in order.</summary>
     public IReadOnlyList<Call> CallsOf(string apiKey) => Calls.Where(c => c.ApiKey == apiKey).ToList();
@@ -116,9 +137,11 @@ internal sealed class FakeZoteroWorld : IZotero
     public Task<ZoteroItem?> ItemAsync(string apiKey, string library, string key, CancellationToken ct) =>
         Run(apiKey, $"{library}/items/{key}", () => Reach(apiKey, library).Items.GetValueOrDefault(key));
 
-    public Task<byte[]?> FileAsync(string apiKey, string library, string attachmentKey, long maxBytes, CancellationToken ct) =>
+    public Task<ZoteroFile> FileAsync(string apiKey, string library, string attachmentKey, long maxBytes, CancellationToken ct) =>
         Run(apiKey, $"{library}/items/{attachmentKey}/file", () =>
-            !NoFile.Contains(attachmentKey) && Reach(apiKey, library).Files.TryGetValue(attachmentKey, out var bytes) && bytes.Length <= maxBytes ? bytes : null);
+            NoFile.Contains(attachmentKey) || !Reach(apiKey, library).Files.TryGetValue(attachmentKey, out var bytes) ? ZoteroFile.None
+            : bytes.Length > maxBytes ? ZoteroFile.Large
+            : new ZoteroFile(bytes, false));
 
     private Task<T> Run<T>(string apiKey, string path, Func<T> answer) => Run(apiKey, path, _ => answer());
 
@@ -126,7 +149,7 @@ internal sealed class FakeZoteroWorld : IZotero
     {
         Calls.Enqueue(new Call(apiKey, path));
         if (Busy is { } wait) throw new ZoteroUnavailableException($"Zotero is busy; try again in {(int)Math.Ceiling(wait.TotalSeconds)} seconds.", wait);
-        if (Down) throw new ZoteroUnavailableException("Zotero answered 503.");
+        if (Down || DownFor?.Invoke(path) == true) throw new ZoteroUnavailableException("Zotero answered 503.");
         if (!_accounts.ContainsKey(apiKey)) throw new ZoteroKeyRejectedException();
         return Task.FromResult(answer(apiKey));
     }
