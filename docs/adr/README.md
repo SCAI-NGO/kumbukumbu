@@ -206,5 +206,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Proposed |
 | [0202](0202-a-drive-connects-over-https-to-public-addresses-unless-the-admin-names-a-private-network.md) | A drive connects over HTTPS to public addresses, unless the admin names a private network | Proposed |
 | [0203](0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md) | A drive is its person's alone and never leaves her Kumbu² | Proposed |
+| [0204](0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md) | Nextcloud sign-in runs Login Flow v2 on the server | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

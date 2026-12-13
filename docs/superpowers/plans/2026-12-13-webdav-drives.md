@@ -8,7 +8,7 @@
 
 **Tech Stack:** C# (.NET), ASP.NET minimal APIs, MongoDB, xUnit; React + TypeScript + Vite, Vitest.
 
-**Spec:** `docs/superpowers/specs/2026-12-13-webdav-drives-design.md` (ADRs 0201–0203). Read it first; section numbers below are its.
+**Spec:** `docs/superpowers/specs/2026-12-13-webdav-drives-design.md` (ADRs 0201–0204). Order of tasks: 1–5, 13, 6–11, 12. Read it first; section numbers below are its.
 
 ## Global Constraints
 
@@ -190,7 +190,7 @@
 
 **Interfaces:**
 - Consumes: Task 5's endpoints; `VaultView.kind === "webdav"`.
-- [ ] **Step 1: Write the failing tests** — `Drives_group_sits_between_yours_and_sources_and_shows_the_preview_pill`; `Add_is_hidden_when_the_admin_hasnt_allowed_drives`; `Connect_shows_each_refusal_sentence`; `Picker_starts_with_nothing_ticked_and_add_disabled`; `Ticking_a_folder_ticks_its_subfolders_and_unticking_one_makes_the_parent_partial` (`aria-checked="mixed"`); `Counts_fill_in_and_show_10000_plus`; `Folders_over_20_GB_show_their_size_as_a_warning`; `Summary_shows_size_files_and_the_index_estimate`; `Settings_change_folders_reopens_the_picker_with_current_picks`; `Remove_says_nothing_on_the_server_changes`.
+- [ ] **Step 1: Write the failing tests** — `Drives_group_sits_between_yours_and_sources_and_shows_the_preview_pill`; `Add_is_hidden_when_the_admin_hasnt_allowed_drives`; `Connect_shows_each_refusal_sentence`; `Picker_starts_with_nothing_ticked_and_add_disabled`; `Ticking_a_folder_ticks_its_subfolders_and_unticking_one_makes_the_parent_partial` (`aria-checked="mixed"`); `Counts_fill_in_and_show_10000_plus`; `Folders_over_20_GB_show_their_size_as_a_warning`; `Summary_shows_size_files_and_the_index_estimate`; `Settings_change_folders_reopens_the_picker_with_current_picks`; `Remove_says_nothing_on_the_server_changes`; for Task 13: `Sign_in_with_nextcloud_opens_the_login_tab_and_waits` (`window.open` with `noopener`, polls every 2 s, Cancel calls DELETE), `Sign_in_success_goes_on_to_the_picker`, `A_foreign_origin_refusal_shows_its_sentence`, `Settings_of_a_signed_in_drive_offer_sign_in_again`, `Removing_a_signed_in_drive_says_it_is_revoked_or_where_to_revoke_by_hand`.
 - [ ] **Step 2: Run** `pnpm -C web test --run drives VaultsList` — FAIL.
 - [ ] **Step 3: Implement** after the prototype (`https://claude.ai/artifact/JdphkZ2auShpPAw1gJ1Vna`) and spec §10; on a phone the picker's counts fold under the name.
 - [ ] **Step 4: Run** — PASS; `pnpm -C web build`.
@@ -211,6 +211,32 @@
 - Modify: `web/src/routes/admin/Users.tsx` (+ test: the WebDAV switch per person beside Wikipedia), `README.md` (configuration: `KUMBU_MOUNTS__WEBDAV`, `KUMBU_DRIVES__PRIVATE_NETWORKS`; a "Drives" paragraph), `docs/concept.md` (drives: live view, sealed index), `docs/security-architecture.md` (outbound fetch to drives, the address checks, what is kept), `compose.yaml` comments if it lists mount settings
 - [ ] **Step 1: Write the failing test** `Admin_switches_drives_per_person` in `Users.test.tsx`. **Step 2: Run** — FAIL. **Step 3: Implement** and write the docs. **Step 4: Run** `pnpm -C web test --run Users` — PASS.
 - [ ] **Step 5: Commit** — "Document drives and let the admin switch them per person".
+
+### Task 13: Signing in with Nextcloud (Login Flow v2)
+
+*Added 2026-12-13 17:20 when Chris moved Nextcloud sign-in into 1.1.0 (spec §3.4, ADR 0204). Runs after Task 5 and before Task 9; its web part is in Task 9. Task 12 stays last.*
+
+**Files:**
+- Create: `src/Kumbu.Server/Drives/NextcloudLogin.cs`
+- Modify: `src/Kumbu.Server/Drives/WebDavClient.cs` (the same hardened `HttpClient` for the flow's requests; `User-Agent: Kumbu² (drive)` on every drive request), `src/Kumbu.Server/Drives/DriveRecords.cs` (`DriveSettings.SignedInWithNextcloud`), `src/Kumbu.Server/Drives/PendingConnections.cs` (a pending connection may hold a sign-in in progress), `src/Kumbu.Server/Api/DrivesApi.cs`, the vault deletion path for drives (revoke)
+- Create: `tests/Kumbu.Server.Tests/Drives/FakeNextcloud.cs` (an `HttpMessageHandler`: `index.php/login/v2`, the poll endpoint answering 404 until a test "grants", `ocs/v2.php/cloud/user`, `ocs/v2.php/core/apppassword` DELETE recording revocations, WebDAV under `remote.php/dav/files/{id}/` via `FakeWebDav`; switches for a foreign-origin login URL, poll endpoint and `server`)
+- Test: `tests/Kumbu.Server.Tests/Drives/NextcloudLoginTests.cs`
+
+**Interfaces:**
+- Consumes: `WebDavClient`, `DriveAddress`, `PendingConnections` and the connect/create endpoints (Tasks 2, 5); `DriveStore` (Task 3).
+- Produces:
+  - `NextcloudLogin.StartAsync(Uri instance, CancellationToken ct)` → `record LoginStart(Uri LoginUrl, Uri PollEndpoint, string Token)`; `PollAsync(LoginStart start, CancellationToken ct)` → `record NextcloudGrant(Uri Server, string LoginName, string AppPassword)?` (null = not yet); `UserIdAsync(NextcloudGrant g, ct)`; `RevokeAsync(Uri server, DriveCredentials c, ct)`. Every URL checked against the instance's origin (scheme, host, port); `DriveException` code `foreign-origin` with "This server's sign-in points somewhere else. Use a username and app password instead."
+  - `POST /api/drives/nextcloud` `{ address }` → `{ flow, loginUrl }` (session callers only; 403 when drives aren't allowed; 429-style refusal past **3** flows per person: "Finish or cancel a sign-in first.").
+  - `POST /api/drives/nextcloud/{flow}/poll` → `{ state: "waiting" }` or `{ state: "signed-in", connection, server, name, username }` (the `connection` is a normal pending connection for browse/count/create); at most one request to Nextcloud per poll call and per 2 seconds per flow.
+  - `DELETE /api/drives/nextcloud/{flow}` → cancel; revokes if already signed in.
+  - Expiry after **20 minutes**, and a signed-in pending connection that expires or is cancelled without becoming a drive: revoke, best effort, logged without the password.
+  - `POST /api/drives` with a signed-in connection stores `SignedInWithNextcloud = true`; `GET /api/drives/{vault}` adds `signedInWithNextcloud`; `POST /api/drives/{vault}/nextcloud` starts "Sign in again" (same flow; on success probe, save, then revoke the old password).
+  - Removing a drive with `SignedInWithNextcloud` revokes its password, best effort; the removal never waits on or fails for it, and its answer says `{ revoked: true|false }` so the web app can name where to revoke by hand.
+- [ ] **Step 1: Write the failing tests** — `Start_returns_only_the_login_url_to_the_browser` (no token in the JSON); `Poll_waits_until_granted_then_returns_a_pending_connection`; `The_dav_address_uses_the_user_id_from_ocs` (login name an e-mail address, id `chris`); `A_login_url_off_the_instance_origin_is_refused`; `A_poll_endpoint_off_the_instance_origin_is_refused_without_fetching_it`; `A_granted_server_off_the_instance_origin_is_refused_and_revoked`; `The_flow_obeys_the_drive_address_rules` (http, private address, redirect at `login/v2`); `Cancel_after_sign_in_revokes_the_grant`; `An_expired_signed_in_connection_is_revoked` (fake clock, 2037); `Another_sessions_flow_is_unknown`; `A_fourth_flow_is_refused`; `Removing_a_signed_in_drive_revokes_its_password`; `Removing_a_drive_with_a_typed_password_revokes_nothing`; `Sign_in_again_revokes_the_old_password_after_the_new_one_works`; `Neither_token_nor_password_reaches_a_log` (log capture as in Task 2's log test); `Drive_requests_say_who_they_are` (User-Agent).
+- [ ] **Step 2: Run** `~NextcloudLoginTests` — FAIL.
+- [ ] **Step 3: Implement.** The poll is a form POST `token=…`; the OCS calls send `OCS-APIRequest: true` and `Accept: application/json`; answers read through the same 8 MB cap. Check Nextcloud's current Login Flow v2 documentation for field names before coding.
+- [ ] **Step 4: Run** — PASS, and `~Drives` as a whole.
+- [ ] **Step 5: Commit** — "Let people sign in to Nextcloud for a drive".
 
 ### Task 12: Whole-branch check
 
