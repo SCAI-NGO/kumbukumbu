@@ -14,7 +14,6 @@ export default {
     add_other: "新增 {{n}} 個條目",
     added: "已新增為 <note>{{path}}</note>",
     none: "在你的語言的維基百科中找不到結果。",
-    into: "新增至 {{folder}}",
     selected: "已選取",
     outcomes: "結果",
     tooMany: "一次最多 {{max}} 個。",

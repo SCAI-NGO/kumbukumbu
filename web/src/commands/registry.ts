@@ -91,8 +91,8 @@ export const commands = {
   "folder.new-folder": { icon: FolderPlus, group: "create" },
   "folder.upload": { icon: Upload, group: "create" },
   "folder.photo": { icon: Camera, group: "create" },
-  // Wikipedia's articles into the folder, where the server offers Wikipedia (mount vaults design §7.2).
-  "folder.add-articles": { icon: BookPlus, group: "create" },
+  // External notes into the folder, from one dialog, where the server offers a source (external notes design §5.1).
+  "folder.add-from": { icon: BookPlus, group: "create" },
   // The tree's own clipboard (ADR 0103): Copy keeps a note, file or folder, Paste copies it into a folder of any vault.
   "folder.paste": { icon: ClipboardPaste, group: "create" },
   // The folder's notes as one document to print or save as PDF (ADR 0131).
@@ -158,7 +158,7 @@ export const commands = {
   "vault.history": { icon: History, group: "views" },
   // The vault menu's fixed part (spec §3).
   "vault.upload": { icon: Upload, group: "open" },
-  "vault.add-articles": { icon: BookPlus, group: "open" },
+  "vault.add-from": { icon: BookPlus, group: "open" },
   "vault.update-articles": { icon: RefreshCw, group: "open" },
   "vault.gallery": { icon: Images, group: "open" },
   // The vault's model for Semantic search (spec §0.10, §11.8).

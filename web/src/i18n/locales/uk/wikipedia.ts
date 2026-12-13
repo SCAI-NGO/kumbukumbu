@@ -16,7 +16,6 @@ export default {
     add_other: "Додати {{n}} статті",
     added: "Додано як <note>{{path}}</note>",
     none: "У Вікіпедії вашими мовами нічого не знайдено.",
-    into: "До {{folder}}",
     selected: "Вибрані",
     outcomes: "Що з ними сталося",
     tooMany: "Щонайбільше {{max}} за раз.",

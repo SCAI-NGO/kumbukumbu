@@ -14,7 +14,6 @@ export default {
     add_other: "문서 {{n}}개 추가",
     added: "<note>{{path}}</note>(으)로 추가됨",
     none: "내 언어의 위키백과에서 찾은 것이 없습니다.",
-    into: "추가 위치: {{folder}}",
     selected: "선택됨",
     outcomes: "결과",
     tooMany: "한 번에 최대 {{max}}개까지입니다.",

@@ -14,7 +14,6 @@ export default {
     add_other: "Добави {{n}} статии",
     added: "Добавена като <note>{{path}}</note>",
     none: "Нищо не е намерено в Уикипедия на вашите езици.",
-    into: "В {{folder}}",
     selected: "Избрани",
     outcomes: "Какво стана с тях",
     tooMany: "Най-много {{max}} наведнъж.",

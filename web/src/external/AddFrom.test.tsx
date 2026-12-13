@@ -3,16 +3,39 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOfflineMode } from "../offline/mode";
 import { fakeApi, json } from "../test/app";
-import AddArticles, { proposedLanguages } from "./AddArticles";
-import type { SearchRow } from "./api";
+import type { SearchRow } from "../wikipedia/api";
+import AddFrom from "./AddFrom";
+import { proposedLanguages } from "./WikipediaPane";
 
+// A second source, as Zotero will be: the switch shows only with more than one (external notes design §5.1).
+const second = vi.hoisted(() => ({ offered: false }));
+vi.mock("./sources", async (original) => {
+  const real = await original<typeof import("./sources")>();
+  return {
+    ...real,
+    useOfferedSources: () => {
+      const offered = real.useOfferedSources();
+      return second.offered ? { ...offered, sources: [...offered.sources, "zotero"] } : offered;
+    },
+  };
+});
+vi.mock("./panes", async (original) => {
+  const real = await original<typeof import("./panes")>();
+  const { createElement } = await import("react");
+  const Zotero = ({ text, onText, autoFocus }: import("./panes").PaneProps) =>
+    createElement("input", { type: "search", "aria-label": "Search Zotero", value: text, autoFocus, onChange: (e: { target: { value: string } }) => onText(e.target.value) });
+  return { panes: { ...real.panes, zotero: Zotero } };
+});
+
+beforeEach(() => localStorage.clear());
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   useOfflineMode.setState({ offline: false });
+  second.offered = false;
 });
 
 const schiller: SearchRow = {
@@ -25,7 +48,7 @@ const schiller: SearchRow = {
   already: null,
 };
 const band: SearchRow = { item: "Q101", languages: [{ language: "de", title: "Schiller (Band)", description: "deutsche Elektro-Band" }], disambiguation: false, already: null };
-const present: SearchRow = { ...schiller, item: "Q5", already: "/Wiki/People/Der Dichter Schiller.md" };
+const present: SearchRow = { ...schiller, item: "Q5", already: "/Thinkers/Friedrich Schiller.md" };
 const meaning: SearchRow = { item: "Q7", languages: [{ language: "de", title: "Schiller (Schiff)", description: "ein Schiff" }], disambiguation: false, already: null };
 const page: SearchRow = { item: null, languages: [{ language: "de", title: "Schiller (Begriffsklärung)", description: null }], disambiguation: true, already: null };
 
@@ -85,7 +108,7 @@ function setup({
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
-        <AddArticles folder={folder} onClose={onClose} />
+        <AddFrom folder={folder} onClose={onClose} />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -94,7 +117,54 @@ function setup({
 
 const field = () => screen.findByRole("searchbox", { name: "Search Wikipedia or paste a link" });
 
-describe("AddArticles", () => {
+describe("AddFrom", () => {
+  it("is titled by its one source, without a switch, the folder it adds to below", async () => {
+    setup({ folder: "/Philosophy/Thinkers" });
+    const dialog = await screen.findByRole("dialog", { name: "Add from Wikipedia" });
+    expect(dialog).toHaveTextContent("Into /Philosophy/Thinkers");
+    expect(within(dialog).queryByRole("radiogroup")).not.toBeInTheDocument();
+  });
+
+  it("shows the sources as a switch where there are two, the last one used chosen", async () => {
+    second.offered = true;
+    localStorage.setItem("kumbu.addFrom.source", "zotero");
+    setup();
+    const sources = await screen.findByRole("radiogroup", { name: "Source" });
+    expect(screen.getByRole("dialog", { name: "Add from" })).toBeInTheDocument();
+    expect(within(sources).getByRole("radio", { name: "Zotero" })).toBeChecked();
+    expect(screen.getByRole("searchbox", { name: "Search Zotero" })).toBeInTheDocument();
+    await userEvent.click(within(sources).getByRole("radio", { name: "Wikipedia" }));
+    expect(await field()).toBeInTheDocument();
+    expect(localStorage.getItem("kumbu.addFrom.source")).toBe("wikipedia");
+  });
+
+  it("switches to the source a pasted link or id is of, keeping what was pasted and the focus", async () => {
+    second.offered = true;
+    localStorage.setItem("kumbu.addFrom.source", "zotero");
+    const { searched } = setup();
+    const link = "https://de.wikipedia.org/wiki/Friedrich_Schiller";
+    await userEvent.click(await screen.findByRole("searchbox", { name: "Search Zotero" }));
+    await userEvent.paste(link);
+    expect(await screen.findByRole("radio", { name: "Wikipedia" })).toBeChecked();
+    expect(await field()).toHaveValue(link);
+    expect(await field()).toHaveFocus();
+    expect(screen.getByRole("checkbox", { name: link })).toBeChecked();
+    expect(localStorage.getItem("kumbu.addFrom.source")).toBe("wikipedia");
+
+    await userEvent.clear(await field());
+    await userEvent.paste("10.1000/xyz123");
+    expect(await screen.findByRole("radio", { name: "Zotero" })).toBeChecked();
+    expect(screen.getByRole("searchbox", { name: "Search Zotero" })).toHaveValue("10.1000/xyz123");
+    expect(searched).toEqual([]);
+  });
+
+  it("stays with Wikipedia for words, and for a DOI while Zotero isn't offered", async () => {
+    setup();
+    await userEvent.click(await field());
+    await userEvent.paste("10.1000/xyz123");
+    expect(await field()).toHaveValue("10.1000/xyz123");
+  });
+
   it("searches once, 300 ms after the typing stops", async () => {
     const { searched } = setup();
     const input = await field();
@@ -128,12 +198,12 @@ describe("AddArticles", () => {
     await userEvent.click(await screen.findByRole("checkbox", { name: /Friedrich Schiller/ }));
     await userEvent.click(screen.getByRole("checkbox", { name: /Schiller \(Band\)/ }));
     await userEvent.click(screen.getByRole("button", { name: "Add 2 articles" }));
-    await screen.findByRole("link", { name: "People/Q22670" });
+    await screen.findByRole("link", { name: "/Wiki/People/Q22670" });
     expect(posted).toEqual([{ inputs: ["Q22670", "Q101"], folder: "/Wiki/People" }]);
     // Said by its title, in the status that was there all along, and the focus on it.
     const outcomes = screen.getByRole("list", { name: "What became of them" });
-    expect(outcomes).toHaveTextContent("Friedrich Schiller: Added as People/Q22670");
-    expect(outcomes).toHaveTextContent("Schiller (Band): Added as People/Q101");
+    expect(outcomes).toHaveTextContent("Friedrich Schiller: Added as /Wiki/People/Q22670");
+    expect(outcomes).toHaveTextContent("Schiller (Band): Added as /Wiki/People/Q101");
     expect(outcomes.closest("[role=status]")).toBeInTheDocument();
     expect(outcomes).toHaveFocus();
   });
@@ -181,13 +251,24 @@ describe("AddArticles", () => {
     expect(searched).toEqual([]);
   });
 
-  it("shows an article already there as not selectable, with a link to it", async () => {
-    setup({ rows: [present] });
+  it("shows an article already in this vault by its path, with a link to it and nothing to tick", async () => {
+    setup({ rows: [present], folder: "/Thinkers" });
     await userEvent.type(await field(), "Schiller");
     const row = (await screen.findByText("Friedrich Schiller")).closest("li")!;
-    expect(within(row).getByRole("checkbox")).toBeDisabled();
-    expect(within(row).getByRole("checkbox")).toHaveAccessibleDescription("Already in People/Der Dichter Schiller");
-    expect(within(row).getByRole("link", { name: "People/Der Dichter Schiller" })).toHaveAttribute("href", "/notes/Wiki/People/Der%20Dichter%20Schiller.md");
+    expect(row).toHaveTextContent("Already in /Thinkers/Friedrich Schiller");
+    expect(within(row).queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(within(row).getByRole("link", { name: "/Thinkers/Friedrich Schiller" })).toHaveAttribute("href", "/notes/Thinkers/Friedrich%20Schiller.md");
+  });
+
+  it("offers an item that is in another vault, as the server answers for this folder's vault", async () => {
+    // The server says "already" only for the vault of the folder named: Schiller is in /Thinkers, not in /Work.
+    const { posted, folders } = setup({ folder: "/Work/People", search: () => json(200, [schiller]) });
+    await userEvent.type(await field(), "Schiller");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Friedrich Schiller/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 1 article" }));
+    await vi.waitFor(() => expect(posted).toEqual([{ inputs: ["Q22670"], folder: "/Work/People" }]));
+    // Searched again after the add, for the same folder.
+    expect(new Set(folders)).toEqual(new Set(["/Work/People"]));
   });
 
   it("opens a disambiguation page's meanings in place", async () => {
@@ -223,7 +304,7 @@ describe("AddArticles", () => {
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <MemoryRouter>
-          <AddArticles folder="/Wiki" onClose={() => {}} />
+          <AddFrom folder="/Wiki" onClose={() => {}} />
         </MemoryRouter>
       </QueryClientProvider>,
     );

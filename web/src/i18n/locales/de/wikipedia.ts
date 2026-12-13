@@ -14,7 +14,6 @@ export default {
     add_other: "{{n}} Artikel hinzufügen",
     added: "Hinzugefügt als <note>{{path}}</note>",
     none: "Nichts auf Wikipedia in deinen Sprachen gefunden.",
-    into: "Nach {{folder}}",
     selected: "Ausgewählt",
     outcomes: "Was daraus wurde",
     tooMany: "Höchstens {{max}} auf einmal.",

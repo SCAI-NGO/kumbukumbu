@@ -32,6 +32,7 @@ import DiscreetPill, { DiscreetFrame, useRevealed } from "../discreet/DiscreetPi
 import PinDialog from "../discreet/PinDialog";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
+import { useOfferedSources } from "../external/sources";
 import { useWide } from "../hooks/useWide";
 import { useOpenNote } from "./openInPane";
 import { labelOf } from "../shortcuts/registry";
@@ -68,7 +69,6 @@ import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
 import { useDeviceState } from "../queries/deviceState";
 import VaultKindMark from "../vaults/VaultKindMark";
-import { useWikipediaAccount } from "../wikipedia/api";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -149,8 +149,8 @@ type FolderActions = {
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
   paste: { name: string; into(folder: string): void } | null;
-  /** Whether the server offers Wikipedia: what lets her add articles into the folder (external notes design §5.4). */
-  wikipedia: boolean;
+  /** Whether the server offers a source of external notes: what lets her add from it into the folder (external notes design §5.1). */
+  addFrom: boolean;
 };
 
 /** The board's folder: `Board` at the vault's top, holding the board. */
@@ -172,7 +172,7 @@ const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
     ? root
     : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
 
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, wikipedia }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, addFrom }: FolderActions): MenuItem[] {
   const reserved = (folder as Reserved).reserved === true;
   const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
@@ -189,7 +189,7 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
           // The vault's top has it in the vault's menu.
-          ...(wikipedia && inner ? [entry("folder.add-articles", () => useEditor.getState().setAddArticles(folder.path), { needsConnection: true })] : []),
+          ...(addFrom && inner ? [entry("folder.add-from", () => useEditor.getState().setAddFrom(folder.path), { needsConnection: true })] : []),
           ...(paste && !reserved ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
@@ -914,7 +914,7 @@ export default function TreeDrawer(props: {
         { onSuccess: (path) => copied.say(t("shell.paste.pasted", { name: shownName(path) })), onError: (error) => copied.say(errorText(error)) },
       ),
   };
-  const wikipedia = useWikipediaAccount().data?.offered === true;
+  const addFrom = useOfferedSources().sources.length > 0;
   const folderActions: FolderActions = {
     onNewNote,
     onNewFromTemplate,
@@ -933,7 +933,7 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
-    wikipedia,
+    addFrom,
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {

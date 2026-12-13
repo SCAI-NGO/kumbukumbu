@@ -383,6 +383,9 @@ export function findFolder(root: TreeFolder, path: string): TreeFolder | undefin
   return root.folders.map((f) => (path.startsWith(`${f.path}/`) || path === f.path ? findFolder(f, path) : undefined)).find(Boolean);
 }
 
+/** Whether `folder` or a folder in it holds an article its source wrote (the tree's W mark says the same). */
+export const hasArticle = (folder: TreeFolder): boolean => folder.notes.some((n) => n.source) || folder.folders.some(hasArticle);
+
 /** An empty note at `path`; one that is there already (its link was stale) is simply opened. */
 async function createEmpty(path: string) {
   if (offlineWrites()) return createOffline(path, "").catch((e: unknown) => (e instanceof HttpError && e.status === 409 ? path : Promise.reject(e)));

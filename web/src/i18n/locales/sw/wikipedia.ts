@@ -14,7 +14,6 @@ export default {
     add_other: "Ongeza makala {{n}}",
     added: "Imeongezwa kama <note>{{path}}</note>",
     none: "Hakuna kilichopatikana Wikipedia kwa lugha zako.",
-    into: "Ndani ya {{folder}}",
     selected: "Zilizochaguliwa",
     outcomes: "Kilichotokea",
     tooMany: "Zisizozidi {{max}} kwa mara moja.",

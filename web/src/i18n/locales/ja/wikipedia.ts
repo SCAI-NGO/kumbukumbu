@@ -14,7 +14,6 @@ export default {
     add_other: "{{n}} 件の記事を追加",
     added: "<note>{{path}}</note> として追加しました",
     none: "あなたの言語の Wikipedia では見つかりませんでした。",
-    into: "追加先: {{folder}}",
     selected: "選択済み",
     outcomes: "結果",
     tooMany: "一度に {{max}} 件まで。",

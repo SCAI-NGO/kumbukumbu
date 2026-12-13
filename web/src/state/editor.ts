@@ -73,8 +73,8 @@ interface EditorState {
    * without the review (a photo just taken), unless something of them is skipped.
    */
   upload: { folder: string; dropped: Picked[] | null; start?: boolean; onWritten?: (paths: string[]) => void } | null;
-  /** The folder Add articles is open for (`/Work/People`), or null (mount vaults design §7.2). */
-  addArticles: string | null;
+  /** The folder Add from… is open for (`/Work/People`), or null (external notes design §5.1). */
+  addFrom: string | null;
   /**
    * Set by the open editor: saves what is pending and answers whether Write mode may end (no conflict, no failure).
    * Afterwards the note is asked for again, unless `reread` is false: signing out, where that read would race the
@@ -163,7 +163,7 @@ interface EditorState {
   openPalette(at: "top" | "note"): void;
   /** Opens the upload sheet for `folder` (`/Work/projects`), with the files of a drop if there was one; `start`: sent at once. */
   openUpload(folder: string, dropped?: Picked[], start?: boolean, onWritten?: (paths: string[]) => void): void;
-  setAddArticles(folder: string | null): void;
+  setAddFrom(folder: string | null): void;
   toggleFolder(path: string): void;
   /** Shows a folder (`/Work/projects`) in the drawer: it and every folder above it open, and it is the one marked. */
   revealFolder(path: string): void;
@@ -233,7 +233,7 @@ const initial = {
   refused: null as { path: string; code: RefusalCode; at: number } | null,
   scrollTarget: null,
   upload: null,
-  addArticles: null as string | null,
+  addFrom: null as string | null,
   noteTool: null as NoteTool,
   templates: false,
   renaming: [] as string[],
@@ -429,7 +429,7 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
   setOverlay: (overlay) => set({ overlay, paletteAt: "top" }),
   openPalette: (paletteAt) => set({ overlay: "palette", paletteAt }),
   openUpload: (folder, dropped, start = false, onWritten) => set({ overlay: "upload", upload: { folder, dropped: dropped ?? null, start, onWritten } }),
-  setAddArticles: (addArticles) => set({ addArticles }),
+  setAddFrom: (addFrom) => set({ addFrom }),
   toggleFolder: (path) => set((s) => ({ expandedFolders: { ...s.expandedFolders, [path]: !s.expandedFolders[path] } })),
   revealFolder: (path) =>
     set((s) => ({ selectedFolder: path, revealing: true, expandedFolders: { ...s.expandedFolders, ...Object.fromEntries(chain(path).map((f) => [f, true])) } })),
@@ -514,8 +514,8 @@ function forgotten(s: EditorState, vault: string, keepDraft: boolean): Partial<E
     ...closing(s, (path) => !outside(path)),
     draft: keepDraft || outside(s.draft?.path) ? s.draft : null,
     selectedFolder: outside(s.selectedFolder) ? s.selectedFolder : null,
-    // Add articles for a folder of the vault would file them in a vault that is gone.
-    addArticles: outside(s.addArticles) ? s.addArticles : null,
+    // Add from… for a folder of the vault would file them in a vault that is gone.
+    addFrom: outside(s.addFrom) ? s.addFrom : null,
     refused: outside(s.refused?.path) ? s.refused : null,
     scrollTarget: outside(s.scrollTarget?.path) ? s.scrollTarget : null,
     live: outside(s.live?.path) ? s.live : null,
