@@ -49,7 +49,7 @@ The device keeps a **copy** of each setting under its old key, and the account i
 
 - At start the app reads the device's copy, as before: the language applies before sign-in and before the account answers, and everything works offline.
 - Once signed in, the app reads `GET /api/account/settings`. A setting the account holds wins and is written to the device's copy. A setting the account has never had, while the device holds one, is sent up (**first device wins**: the migration from 1.0.0 is this rule on the first start).
-- A change is applied at once, written to the device's copy and sent. A change that can't be sent (offline, an error) is marked **pending** on the device (`kumbu.settings.pending`) and sent at the next start; until then the device's value wins over the account's.
+- A change is applied at once, written to the device's copy and sent. A change that can't be sent (offline, an error) is marked **pending** on the device and sent at the next start; until then the device's value wins over the account's. The pending marks belong to the person (`kumbu.settings.pending.<hash of the user id>`, as the last note is kept, ADR 0045), so one person's unsent change never reaches another's account on a shared browser; a change made before sign-in only changes the device's copy. A change the server refuses (400, such as a tree order of a vault renamed meanwhile) is dropped, not tried again; tree orders go one vault per request, so a stale one holds back nothing else.
 - Discoveries seen are merged both ways: the device's hashes not on the account are sent, the account's are added to the device's.
 - A discreet vault's tree order is sent to the account (where it is sealed) but, as before, kept on the device only for the page.
 
