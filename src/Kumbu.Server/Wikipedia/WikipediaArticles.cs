@@ -482,11 +482,12 @@ public sealed class WikipediaArticles(
         }, ct);
     }
 
-    /// <summary>The articles of her Wikipedia vault relinked, after one of them went to the trash or came back
-    /// (<see cref="EncryptedNoteStore.RelinkArticles"/>). Nothing is asked of Wikipedia.</summary>
-    public async Task RelinkAsync(CancellationToken ct)
+    /// <summary>The articles of the vault <paramref name="vaultId"/> relinked, whatever its kind, after one of them went to
+    /// the trash, came back or was copied there (<see cref="EncryptedNoteStore.RelinkArticles"/>); nothing if the caller
+    /// hasn't it open. Nothing is asked of Wikipedia.</summary>
+    public async Task RelinkAsync(string vaultId, CancellationToken ct)
     {
-        if (await VaultAsync(ct) is { } vault) await RelinkAsync(vault, null, ct);
+        if ((await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Id == vaultId) is { } vault) await RelinkAsync(vault, null, ct);
     }
 
     /// <summary>Every article's content composed afresh from its canonical text, its links pointing at the articles now in

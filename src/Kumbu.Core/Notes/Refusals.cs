@@ -38,18 +38,15 @@ public static class Refusals
     public static string MountStays(string? kind) =>
         $"A {Kind(kind)} vault stays in your Kumbu²: it isn't shared, synced to Obsidian, served over WebDAV or published.";
 
-    /// <summary>The sentence of the <see cref="MountVault"/> refusal of moving or copying an article, a note of a source
-    /// of type <paramref name="type"/>, out of its vault.</summary>
-    public static string ArticleStays(string type) =>
-        $"{Article(type)} can't be moved or copied out of its {Kind(type)} vault; write your own note about it instead.";
+    /// <summary>A copy of a source's note into a vault that holds its item already (external notes design §3): one item,
+    /// one note per vault.</summary>
+    public const string SourceCopied = "source-copy";
 
-    /// <summary>The sentence of the <see cref="MountVault"/> refusal of copying an article, even within its vault: the copy
-    /// would be a plain note of hers, free to leave the vault (mount vaults design §3.2).</summary>
-    public static string ArticleCopy(string type) => $"{Article(type)} can't be copied; write your own note about it instead.";
+    /// <summary>The sentence of a <see cref="SourceCopied"/> refusal, for a note of a source of type <paramref name="type"/>.</summary>
+    public static string SourceCopy(string type) =>
+        $"{NoteSources.Name(type)} article is already in this vault; a copy here would be the same article twice.";
 
-    private static string Kind(string? type) => type == "wikipedia" ? "Wikipedia" : "mount";
-
-    private static string Article(string type) => type == "wikipedia" ? "A Wikipedia article" : "A source's note";
+    private static string Kind(string? type) => type == NoteSources.Wikipedia ? "Wikipedia" : "mount";
 
     /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
     /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>

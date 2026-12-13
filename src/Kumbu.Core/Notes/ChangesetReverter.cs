@@ -33,7 +33,8 @@ public enum RevertSkipReason
     /// <summary>It was deleted since.</summary>
     Deleted,
 
-    /// <summary>Something is at the path it would come back to.</summary>
+    /// <summary>Something is at the path it would come back to, or the vault holds the item of the article it would bring
+    /// back again (external notes design §6.1).</summary>
     Taken,
 
     /// <summary>Its state before the changeset is no longer kept (the history's limit, or the trash's).</summary>
@@ -181,6 +182,9 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
     /// <summary>A step of the revert: what it does to one file, the state it depends on, and how it goes into the batch.</summary>
     private sealed record Step(RevertChangeKind Kind, VaultPath Path, VaultPath? From, string FileKind, string State, Action<NoteBatch, string, WriterRef, DateTime> Write)
     {
+        /// <summary>The source of the article a restore brings back.</summary>
+        public NoteSource? Source { get; init; }
+
         /// <summary>The paths the step empties.</summary>
         public VaultPath? Leaves => Kind switch { RevertChangeKind.Trash => Path, RevertChangeKind.Move => From, _ => null };
 
@@ -248,6 +252,15 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
                 if (decided.Step is not null) steps.Add(decided.Step);
                 if (decided.Skip is not null) skips.Add(decided.Skip);
             }
+        }
+
+        // One item, one note per vault (external notes design §6.1): an article the vault holds again since stays in the trash.
+        foreach (var step in steps.Where(s => s.Source?.Item is not null).ToList())
+        {
+            if (await store.SourceItemAsync(root.Vault!, step.Source!.Type, step.Source.Item!, ct) is not { } held) continue;
+            steps.Remove(step);
+            var (label, reference) = vault.WriterAt(held);
+            skips.Add(new Skip(step.Path, RevertSkipReason.Taken, label, reference, step.FileKind, $"{held.Value} {Version(vault, held)}"));
         }
 
         // Moves and restores need their place free once the revert's own trashes and moves have left; one refused keeps its
@@ -362,7 +375,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
                     ? NoteWriter.Restored(note.Note, label, reference, at, null)
                     : NoteWriter.Next(note.Note, before, label, reference, at, changeset: null, keepCurrent: true) with { Restored = true };
                 b.Restores.Add((note, restored));
-            }), null);
+            }) { Source = note.Note.Source }, null);
         }
 
         var file1 = attachment!;

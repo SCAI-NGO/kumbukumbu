@@ -238,7 +238,7 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
     sp.GetRequiredService<RequestCaller>().User?.Id)
 {
     MineNotForAi = ct => NoteApi.MineNotForAiAsync(sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<NotForAiVaults>(), ct),
-    RelinkArticles = ct => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(ct),
+    RelinkArticles = (vaultId, ct) => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(vaultId, ct),
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());

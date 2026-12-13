@@ -56,6 +56,12 @@ public sealed class NoteBatch
     /// copies it when it translates a batch's paths.</summary>
     public HashSet<Paths.VaultPath> LinkRewrites { get; } = [];
 
+    /// <summary>The creates that copy a source's note (ADR 0176) into another vault, by path, each with the path of the
+    /// note it copies: the store keeps the copy's source only where that note, as stored now and readable by the caller,
+    /// has the same text and source. Any other create by anyone but the source starts without one. Only
+    /// <see cref="TreeWriter"/> adds to it, and a store copies it when it translates a batch's paths.</summary>
+    public Dictionary<Paths.VaultPath, Paths.VaultPath> SourceCopies { get; } = [];
+
     /// <summary>Whether the batch writes content, and so passes the storage quota: a note or attachment created,
     /// replaced or restored. A move's link rewrites aren't (<see cref="IsMove"/>); trashes and moves never are.</summary>
     public bool AddsData =>

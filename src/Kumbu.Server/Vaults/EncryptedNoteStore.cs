@@ -157,15 +157,21 @@ public sealed class EncryptedNoteStore(
     /// under her user key; null reads as none. Set for the request's store (Program.cs).</summary>
     internal Func<CancellationToken, Task<IReadOnlySet<string>>>? MineNotForAi { get; init; }
 
-    /// <summary>The source's relink of her articles, after an article went to the trash or came back from it by anyone but
-    /// the source (mount vaults design §5.4): the links to it turn to Wikipedia's and back. Set for the request's store
-    /// (Program.cs); called after the commit, which stands.</summary>
-    internal Func<CancellationToken, Task>? RelinkArticles { get; init; }
+    /// <summary>The source's relink of the articles of a vault, by its id, after an article went to the trash, came back
+    /// from it or was copied into it by anyone but the source (mount vaults design §5.4): the links to it turn to
+    /// Wikipedia's and back. Set for the request's store (Program.cs); called after the commit, which stands.</summary>
+    internal Func<string, CancellationToken, Task>? RelinkArticles { get; init; }
 
-    private Task RelinkIfArticlesAsync(UnlockedVault vault, WriterRef? by, IEnumerable<StoredNote?> trashedOrRestored, CancellationToken ct) =>
-        RelinkArticles is { } relink && VaultKinds.IsMount(vault.Kind) && !IsSource(by) && trashedOrRestored.Any(n => n?.Source is not null)
-            ? relink(ct)
+    private Task RelinkIfArticlesAsync(UnlockedVault vault, WriterRef? by, IEnumerable<StoredNote?> articles, CancellationToken ct) =>
+        RelinkArticles is { } relink && !IsSource(by) && articles.Any(n => n?.Source is not null)
+            ? relink(vault.Id, ct)
             : Task.CompletedTask;
+
+    public async Task<VaultPath?> SourceItemAsync(string vault, string type, string item, CancellationToken ct) =>
+        await VaultAsync(VaultPath.Root.Child(vault), ct) is { } a
+        && a.Vault.Notes.Values.FirstOrDefault(n => n.Note.Source is { } s && s.Type == type && s.Item == item).Note is { } note
+            ? a.ToCaller(note.Path)
+            : null;
 
     private readonly Dictionary<string, VaultRights> _rights = new(StringComparer.Ordinal);
 
@@ -248,7 +254,7 @@ public sealed class EncryptedNoteStore(
         if (await VaultAsync(note.Path, ct) is not { } a) return false;
         var vault = a.Vault;
         note = Stored(a, note);
-        note = note with { Authorship = Authorship.After(null, note), Protection = null, Source = SourceAfter(vault, note.Ref, null, note) };
+        note = note with { Authorship = Authorship.After(null, note), Protection = null, Source = SourceAfter(note.Ref, null, note) };
         if (HiddenIn(a, note.Path)) throw HiddenThere();
         await PutMarkerBlobAsync(a, [note.Path], ct);
         var paths = new List<VaultPath> { note.Path };
@@ -329,6 +335,7 @@ public sealed class EncryptedNoteStore(
 
         RequireUnprotected(access, batch);
         RequireSourceWrites(access, batch, byRef);
+        var origins = await OriginsAsync(batch, ct);
         await PutMarkerBlobAsync(access, Placed(batch), ct);
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
@@ -342,7 +349,7 @@ public sealed class EncryptedNoteStore(
                 // At another revision than the working set's, the record would be computed from a state it doesn't replace.
                 if (!vault.Notes.TryGetValue(current.Path, out var entry) || entry.Note.Revision != current.Revision) return Refuse(current.Path);
                 // The marks are the stored state's (ADR 0147): no caller's state changes them; nor the source's record but the source's (ADR 0176).
-                var next = given with { Authorship = Authorship.After(entry.Note, given), Protection = entry.Note.Protection, Source = SourceAfter(vault, byRef, entry.Note, given) };
+                var next = given with { Authorship = Authorship.After(entry.Note, given), Protection = entry.Note.Protection, Source = SourceAfter(byRef, entry.Note, given) };
                 if (!await ReplaceAtRevisionAsync(session, catalog.Notes, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealNote(entry.Id, next), ct))
                 {
                     return Refuse(current.Path);
@@ -431,8 +438,10 @@ public sealed class EncryptedNoteStore(
 
             foreach (var given in batch.Creates)
             {
-                // A new file starts unmarked, a copy too (ADR 0147), and is an article only if the source wrote it (ADR 0176).
-                var created = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(vault, byRef, null, given) };
+                // A new file starts unmarked, a copy too (ADR 0147), and is an article only if the source wrote it or it is a
+                // copy of one, checked here against the article as stored now (ADR 0176).
+                var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
+                var created = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(created.Ref);
                 if (!await InsertNoteAsync(session, vault, id, created, ct)) return Refuse(created.Path);
@@ -442,7 +451,7 @@ public sealed class EncryptedNoteStore(
             foreach (var (was, given) in restoring)
             {
                 // Who wrote which line carries on from the state that went to the trash.
-                var restored = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(vault, byRef, was, given) };
+                var restored = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(restored.Ref);
                 if (!await InsertNoteAsync(session, vault, id, restored, ct)) return Refuse(restored.Path);
@@ -464,7 +473,7 @@ public sealed class EncryptedNoteStore(
                 // The source is still in the working set: it leaves it only once the transaction stands.
                 // Its marks move with it (ADR 0147), and so does the source's record (ADR 0176).
                 var was = vault.Notes[current.Path].Note;
-                var target = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(vault, byRef, was, given) };
+                var target = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
                 if (!await InsertNoteAsync(session, vault, id, target, ct)) return Refuse(target.Path);
@@ -503,7 +512,7 @@ public sealed class EncryptedNoteStore(
         }, ct, adding: batch.AddsData ? Incoming(batch) : null, counted: Counted(batch, byRef));
 
         if (written) await DeleteAiLinksAsync(withdrawn);
-        if (written) await RelinkIfArticlesAsync(vault, byRef, batch.Trashes.Concat(batch.Restores.Select(r => r.Trashed.Note)), ct);
+        if (written) await RelinkIfArticlesAsync(vault, byRef, batch.Trashes.Concat(batch.Restores.Select(r => r.Trashed.Note)).Concat(batch.Creates.Where(c => origins.ContainsKey(c.Path))), ct);
 
         // After the commit, which stands: a PDF whose job isn't queued now is queued at the vault's next unlock.
         if (written && pdf is not null)
@@ -2168,18 +2177,19 @@ public sealed class EncryptedNoteStore(
     }
 
     /// <summary>
-    /// A mount vault's articles are written by their source only (ADR 0176), whatever route a write came by: a batch that
+    /// Articles, notes with a source, are written by their source only, in every vault (ADR 0176, external notes design
+    /// §3), whatever route a write came by: a batch that
     /// changes an article's text under any other writer is refused as a whole, naming each such article. That is a replace,
     /// a move whose target brings other text (a checkpoint's or a revert's older version) and a restore from the trash with
     /// other text than the trashed state's. A move's link rewrites (<see cref="NoteBatch.LinkRewrites"/>, by path for a
     /// replace and by target for a move) pass, as the source's own; plain moves, the trash and restores from it pass too.
     /// Creating an article is the source's alone as well, but no refusal is needed: any other writer's note starts
-    /// without a source (<see cref="SourceAfter"/>). Read-only marks bind the source as everyone (<see cref="RequireUnprotected"/>).
+    /// without a source, but for a copy of an article (<see cref="SourceAfter"/>). Read-only marks bind the source as everyone (<see cref="RequireUnprotected"/>).
     /// </summary>
     private static void RequireSourceWrites(VaultAccess a, NoteBatch batch, WriterRef byRef)
     {
         var vault = a.Vault;
-        if (!VaultKinds.IsMount(vault.Kind) || IsSource(byRef)) return;
+        if (IsSource(byRef)) return;
         var blocked = new List<(VaultPath Path, NoteSource Source)>();
         void Check(VaultPath path, StoredNote? stored, string? content)
         {
@@ -2210,14 +2220,42 @@ public sealed class EncryptedNoteStore(
     }
 
     /// <summary>A source's name in a sentence, by its type.</summary>
-    private static string SourceName(string type) => type == VaultKinds.Wikipedia ? "Wikipedia" : type;
+    private static string SourceName(string type) => NoteSources.Name(type);
 
     private static bool IsSource(WriterRef? by) => by is { Owner: true, Kind: WriterRef.SourceKind };
 
-    /// <summary>The source's record a note keeps after a write (ADR 0176): the one the source gives, in a mount vault; under
-    /// any other writer the <paramref name="stored"/> state's, none for a new note; and never outside a mount vault.</summary>
-    private static NoteSource? SourceAfter(UnlockedVault vault, WriterRef? by, StoredNote? stored, StoredNote given) =>
-        !VaultKinds.IsMount(vault.Kind) ? null : IsSource(by) ? given.Source : stored?.Source;
+    /// <summary>The source's record a note keeps after a write (ADR 0176): the one the source gives; under any other writer
+    /// the <paramref name="stored"/> state's, for a new note the <paramref name="copied"/> article's (<see cref="CopiedSource"/>),
+    /// else none.</summary>
+    private static NoteSource? SourceAfter(WriterRef? by, StoredNote? stored, StoredNote given, NoteSource? copied = null) =>
+        IsSource(by) ? given.Source : stored?.Source ?? copied;
+
+    /// <summary>The vaults and stored paths of the articles a batch's creates copy (<see cref="NoteBatch.SourceCopies"/>), by
+    /// the create's path; one in a vault the caller can't open is left out, and its copy starts without a source.</summary>
+    private async Task<Dictionary<VaultPath, (VaultAccess Access, VaultPath Path)>> OriginsAsync(NoteBatch batch, CancellationToken ct)
+    {
+        var origins = new Dictionary<VaultPath, (VaultAccess, VaultPath)>();
+        foreach (var (copy, origin) in batch.SourceCopies)
+        {
+            if (await VaultAsync(origin, ct) is { } a) origins[copy] = (a, a.ToVault(origin));
+        }
+
+        return origins;
+    }
+
+    /// <summary>The source of the article at <paramref name="path"/> in <paramref name="origin"/>'s vault, as stored now,
+    /// where the caller may read it and <paramref name="copy"/> has its text and source: a copy of it stays an article
+    /// (external notes design §3). Null otherwise, so a source a writer made up is never stored.</summary>
+    private NoteSource? CopiedSource(VaultAccess origin, VaultPath path, StoredNote copy) =>
+        origin.Vault.Notes.TryGetValue(path, out var entry) && !Hides(origin, entry.Note.Protection)
+        && entry.Note.Source is { } source && copy.Source is { } given && entry.Note.Content == copy.Content && Same(source, given)
+            ? source
+            : null;
+
+    private static bool Same(NoteSource one, NoteSource other) =>
+        (one.Type, one.Item, one.Shown) == (other.Type, other.Item, other.Shown)
+        && one.Languages.Count == other.Languages.Count && one.Languages.All(l => other.Languages.TryGetValue(l.Key, out var o) && o == l.Value)
+        && one.Bodies.Count == other.Bodies.Count && one.Bodies.All(b => other.Bodies.TryGetValue(b.Key, out var o) && o == b.Value);
 
     /// <summary>The refusal of an agent's write that would touch a file hidden from it (ADR 0148), naming none.</summary>
     private static VaultReadOnlyException HiddenThere() =>
@@ -2260,6 +2298,8 @@ public sealed class EncryptedNoteStore(
         if (!a.Renamed) return batch;
         var stored = new NoteBatch { Changeset = batch.Changeset, IsMove = batch.IsMove };
         stored.LinkRewrites.UnionWith(batch.LinkRewrites.Select(a.ToVault));
+        // The note a copy names is in the caller's paths, of whichever vault it is in.
+        foreach (var (copy, origin) in batch.SourceCopies) stored.SourceCopies[a.ToVault(copy)] = origin;
         stored.Replaces.AddRange(batch.Replaces.Select(r => (Stored(a, r.Current), Stored(a, r.Next))));
         stored.Moves.AddRange(batch.Moves.Select(m => (Stored(a, m.Current), Stored(a, m.Target))));
         stored.Trashes.AddRange(batch.Trashes.Select(n => Stored(a, n)));

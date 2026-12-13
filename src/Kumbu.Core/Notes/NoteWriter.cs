@@ -505,10 +505,15 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         if (existing is null)
         {
             if (await store.IsDamagedAsync(path, ct)) return ShellResult.Error(Damage.Message("restore", path));
-            if ((await store.ListTrashAsync(path, ct)).Any(t => t.Note.Path == path && (version is null || t.Note.Version == version))
-                && await RoomAsync("restore", path, ct) is { } taken)
+            var trashed = (await store.ListTrashAsync(path, ct)).Where(t => t.Note.Path == path && (version is null || t.Note.Version == version)).MaxBy(t => t.DeletedAt);
+            if (trashed is not null && await RoomAsync("restore", path, ct) is { } taken) return taken;
+
+            // One item, one note per vault (external notes design §6.1): an article the vault holds again stays in the trash.
+            if (trashed?.Note.Source is { Item: { } item } source && await store.SourceItemAsync(path.Vault!, source.Type, item, ct) is { } held)
             {
-                return taken;
+                var where = await store.GetAsync(held, ct) is null ? "" : $", at {held.Value}";
+                return ShellResult.Error($"restore: {path.Value} stays in the trash: its {NoteSources.Name(source.Type)} article is already in this vault{where}")
+                    with { Kind = ShellErrorKind.Refused, Code = Refusals.SourceCopied };
             }
 
             var restored = await store.TryRestoreFromTrashAsync(path, version, caller.WriterIn(path.Segments[0]), caller.ReferenceIn(path.Segments[0]), Now, await ChangesetAsync(path, ct), ct);

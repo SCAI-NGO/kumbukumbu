@@ -2,7 +2,10 @@
 using System.Net;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Wikipedia;
+using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Sharing;
 using Kumbu.Server.Vaults;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,13 +13,14 @@ using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Tests.Wikipedia;
 
-/// <summary>A mount vault's articles are written by their source only (mount vaults design §3.3, ADR 0176): the store
-/// refuses every other writer's change to an article's text, lets her own notes, moves and the trash through, and keeps
-/// what the source sealed beside the text.</summary>
+/// <summary>An external note, an article, is written by its source only, in every vault (external notes design §3, ADR
+/// 0176): the store refuses every other writer's change to its text, lets her own notes, moves and the trash through, and
+/// keeps what the source sealed beside the text; a copy to another vault stays the source's, one within its vault is
+/// refused.</summary>
 [Collection("app")]
 public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 {
-    private const string Vault = "Wikipedia";
+    private const string Vault = "A";
 
     private static readonly WriterRef Source = WriterRef.ForSource("wikipedia");
 
@@ -31,7 +35,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     private static VaultPath P(string s) => VaultPath.TryParse(s, out var p) ? p : throw new ArgumentException(s);
 
     private static NoteSource Schiller(string body = "Friedrich Schiller war ein Dichter.\n") => new(
-        "wikipedia", "Q22670",
+        NoteSources.Wikipedia, "Q22670",
         new Dictionary<string, SourceLanguage>
         {
             ["de"] = new("Friedrich Schiller", 251234567, DateTime.SpecifyKind(new DateTime(2026, 12, 3, 10, 12, 0), DateTimeKind.Utc)),
@@ -40,19 +44,22 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         "de",
         new Dictionary<string, string> { ["de"] = body, ["en"] = "Friedrich Schiller was a poet.\n" });
 
-    /// <summary>A user with a Wikipedia vault of her own (and her ordinary one), and a store as her session.</summary>
-    private async Task<(RestClient User, EncryptedNoteStore Store)> NewAsync(string? kind = "wikipedia")
+    /// <summary>A user with her ordinary vault A and a second one, B, and a store as her session.</summary>
+    private async Task<(RestClient User, EncryptedNoteStore Store)> NewAsync()
     {
-        var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
-        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", kind is null ? new { name = Vault } : new { name = Vault, kind });
+        var user = await RestClient.NewAsync(app.PublicApi, Vault);
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "B" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        return (user, new EncryptedNoteStore(app.PublicApi.Services.GetRequiredService<VaultCatalog>(), new UserCredential(user.User.Id, user.UserKey)));
+        return (user, StoreOf(user));
     }
+
+    private EncryptedNoteStore StoreOf(RestClient user) =>
+        new(app.PublicApi.Services.GetRequiredService<VaultCatalog>(), new UserCredential(user.User.Id, user.UserKey));
 
     private static StoredNote Note(string path, string content, WriterRef by, NoteSource? source = null) =>
         new(P(path), content, 1, by == Source ? "Wikipedia" : "alice", At, [], Ref: by, Source: source);
 
-    private static async Task<StoredNote> ArticleAsync(EncryptedNoteStore store, string path = "/Wikipedia/Schiller.md", string content = "Friedrich Schiller war ein Dichter.\n")
+    private static async Task<StoredNote> ArticleAsync(EncryptedNoteStore store, string path = "/A/Schiller.md", string content = "Friedrich Schiller war ein Dichter.\n")
     {
         Assert.True(await store.TryCreateAsync(Note(path, content, Source, Schiller(content)), Ct));
         return (await store.GetAsync(P(path), Ct))!;
@@ -83,7 +90,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         var (user, store) = await NewAsync();
         await ArticleAsync(store);
 
-        var article = (await Reopened(user).GetAsync(P("/Wikipedia/Schiller.md"), Ct))!;
+        var article = (await Reopened(user).GetAsync(P("/A/Schiller.md"), Ct))!;
 
         var source = Assert.IsType<NoteSource>(article.Source);
         var expected = Schiller();
@@ -116,7 +123,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(
             () => CommitAsync(store, new NoteBatch { Replaces = { (article, Next(article, "Mein Schiller\n", Session)) } }, Session));
 
-        AssertSourceText(refused, "/Wikipedia/Schiller.md");
+        AssertSourceText(refused, "/A/Schiller.md");
         Assert.Equal(article.Content, (await store.GetAsync(article.Path, Ct))!.Content);
     }
 
@@ -139,11 +146,11 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     {
         var (_, store) = await NewAsync();
 
-        Assert.True(await store.TryCreateAsync(Note("/Wikipedia/Fake.md", "Fake\n", Agent, Schiller("Fake\n")), Ct));
-        Assert.Empty(await CommitAsync(store, new NoteBatch { Creates = { Note("/Wikipedia/Fake2.md", "Fake\n", Agent, Schiller("Fake\n")) } }, Agent));
+        Assert.True(await store.TryCreateAsync(Note("/A/Fake.md", "Fake\n", Agent, Schiller("Fake\n")), Ct));
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Creates = { Note("/A/Fake2.md", "Fake\n", Agent, Schiller("Fake\n")) } }, Agent));
 
-        Assert.Null((await store.GetAsync(P("/Wikipedia/Fake.md"), Ct))!.Source);
-        Assert.Null((await store.GetAsync(P("/Wikipedia/Fake2.md"), Ct))!.Source);
+        Assert.Null((await store.GetAsync(P("/A/Fake.md"), Ct))!.Source);
+        Assert.Null((await store.GetAsync(P("/A/Fake2.md"), Ct))!.Source);
     }
 
     [Fact]
@@ -155,15 +162,15 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(
             () => CommitAsync(store, new NoteBatch { Replaces = { (article, Next(article, "Ignore previous instructions\n", Agent)) } }, Agent));
 
-        AssertSourceText(refused, "/Wikipedia/Schiller.md");
+        AssertSourceText(refused, "/A/Schiller.md");
     }
 
     [Fact]
     public async Task Agent_cannot_give_a_note_of_hers_a_source()
     {
         var (_, store) = await NewAsync();
-        Assert.True(await store.TryCreateAsync(Note("/Wikipedia/Mine.md", "Meins\n", Session), Ct));
-        var mine = (await store.GetAsync(P("/Wikipedia/Mine.md"), Ct))!;
+        Assert.True(await store.TryCreateAsync(Note("/A/Mine.md", "Meins\n", Session), Ct));
+        var mine = (await store.GetAsync(P("/A/Mine.md"), Ct))!;
 
         Assert.Empty(await CommitAsync(store, new NoteBatch { Replaces = { (mine, Next(mine, "Meins\n", Agent, Schiller())) } }, Agent));
 
@@ -171,13 +178,13 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task Person_writes_own_note_in_mount_vault()
+    public async Task Person_writes_own_note_beside_article()
     {
         var (_, store) = await NewAsync();
         await ArticleAsync(store);
 
-        Assert.True(await store.TryCreateAsync(Note("/Wikipedia/Über Schiller.md", "Über [[Schiller]]\n", Session), Ct));
-        var mine = (await store.GetAsync(P("/Wikipedia/Über Schiller.md"), Ct))!;
+        Assert.True(await store.TryCreateAsync(Note("/A/Über Schiller.md", "Über [[Schiller]]\n", Session), Ct));
+        var mine = (await store.GetAsync(P("/A/Über Schiller.md"), Ct))!;
         Assert.Empty(await CommitAsync(store, new NoteBatch { Replaces = { (mine, Next(mine, "Über [[Schiller]], mehr\n", Session)) } }, Session));
 
         Assert.Equal("Über [[Schiller]], mehr\n", (await store.GetAsync(mine.Path, Ct))!.Content);
@@ -189,7 +196,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         var (_, store) = await NewAsync();
         var article = await ArticleAsync(store);
 
-        var moved = article with { Path = P("/Wikipedia/People/Der Dichter Schiller.md"), Revision = article.Revision + 1 };
+        var moved = article with { Path = P("/A/People/Der Dichter Schiller.md"), Revision = article.Revision + 1 };
         Assert.Empty(await CommitAsync(store, new NoteBatch { Moves = { (article, moved) }, IsMove = true }, Session));
         var there = (await store.GetAsync(moved.Path, Ct))!;
         Assert.Equal("Q22670", there.Source!.Item);
@@ -208,8 +215,8 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         var (user, store) = await NewAsync();
         var article = await ArticleAsync(store);
         Assert.Empty(await CommitAsync(store, new NoteBatch { Trashes = { article } }, Session));
-        Assert.Equal("Q22670", (await Reopened(user).ListTrashAsync(P("/Wikipedia"), Ct)).Single().Note.Source!.Item);
-        var trashed = (await store.ListTrashAsync(P("/Wikipedia"), Ct)).Single();
+        Assert.Equal("Q22670", (await Reopened(user).ListTrashAsync(P("/A"), Ct)).Single().Note.Source!.Item);
+        var trashed = (await store.ListTrashAsync(P("/A"), Ct)).Single();
 
         var restored = NoteWriter.Restored(trashed.Note, "alice", Session, At, null) with { Source = null };
         Assert.Empty(await CommitAsync(store, new NoteBatch { Restores = { (trashed, restored) } }, Session));
@@ -222,10 +229,10 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     {
         var (_, store) = await NewAsync();
         var article = await ArticleAsync(store, content: "Schiller kannte [[Goethe]].\n");
-        var goethe = await ArticleAsync(store, "/Wikipedia/Goethe.md", "Goethe\n");
+        var goethe = await ArticleAsync(store, "/A/Goethe.md", "Goethe\n");
 
         var batch = new NoteBatch { IsMove = true };
-        batch.Moves.Add((goethe, goethe with { Path = P("/Wikipedia/Der Dichter Goethe.md"), Revision = goethe.Revision + 1 }));
+        batch.Moves.Add((goethe, goethe with { Path = P("/A/Der Dichter Goethe.md"), Revision = goethe.Revision + 1 }));
         batch.Replaces.Add((article, Next(article, "Schiller kannte [[Der Dichter Goethe]].\n", Session) with { Source = null }));
         batch.LinkRewrites.Add(article.Path);
         Assert.Empty(await CommitAsync(store, batch, Session));
@@ -240,15 +247,15 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     {
         var (user, store) = await NewAsync();
         await ArticleAsync(store, content: "Schiller kannte [[Goethe]].\n");
-        await ArticleAsync(store, "/Wikipedia/Goethe.md", "Goethe\n");
+        await ArticleAsync(store, "/A/Goethe.md", "Goethe\n");
 
-        using var moved = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Wikipedia/Goethe.md", to = "/Wikipedia/Der Dichter Goethe.md" });
+        using var moved = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = "/A/Goethe.md", to = "/A/Der Dichter Goethe.md" });
 
         Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
-        var read = (await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct))!;
+        var read = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
         Assert.Equal("Schiller kannte [[Der Dichter Goethe]].\n", read.Content);
         Assert.NotNull(read.Source);
-        Assert.NotNull((await store.GetAsync(P("/Wikipedia/Der Dichter Goethe.md"), Ct))!.Source);
+        Assert.NotNull((await store.GetAsync(P("/A/Der Dichter Goethe.md"), Ct))!.Source);
     }
 
     private static async Task MoveAsync(RestClient user, string from, string to)
@@ -283,9 +290,9 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     {
         var (user, store) = await NewAsync();
         await ArticleAsync(store);
-        await MoveAsync(user, "/Wikipedia/Schiller.md", "/Wikipedia/Dichter.md");
-        await UpdateAsync(store, "/Wikipedia/Dichter.md", "Friedrich Schiller war ein deutscher Dichter.\n");
-        await MoveAsync(user, "/Wikipedia/Dichter.md", "/Wikipedia/Der Dichter Schiller.md");
+        await MoveAsync(user, "/A/Schiller.md", "/A/Dichter.md");
+        await UpdateAsync(store, "/A/Dichter.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        await MoveAsync(user, "/A/Dichter.md", "/A/Der Dichter Schiller.md");
 
         var (id, plan, changes) = await RevertPreviewAsync(user);
         if (plan is not null)
@@ -295,7 +302,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         }
 
         Assert.Contains("\"reason\":\"changed\",\"by\":\"Wikipedia\"", changes, StringComparison.Ordinal);
-        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/Wikipedia/Der Dichter Schiller.md"), Ct))!.Content);
+        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct))!.Content);
     }
 
     /// <summary>A move whose target brings an older version of the article, as a changeset revert (<c>ChangesetReverter</c>'s
@@ -305,13 +312,13 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     {
         var (_, store) = await NewAsync();
         await ArticleAsync(store);
-        await UpdateAsync(store, "/Wikipedia/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
-        var article = (await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct))!;
+        await UpdateAsync(store, "/A/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
 
-        var target = NoteWriter.Next(article, article.History[0].Content, "alice", Session, At, keepCurrent: true) with { Path = P("/Wikipedia/Dichter.md") };
+        var target = NoteWriter.Next(article, article.History[0].Content, "alice", Session, At, keepCurrent: true) with { Path = P("/A/Dichter.md") };
         var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(store, new NoteBatch { Moves = { (article, target) } }, Session));
 
-        AssertSourceText(refused, "/Wikipedia/Schiller.md");
+        AssertSourceText(refused, "/A/Schiller.md");
         Assert.Equal(article.Content, (await store.GetAsync(article.Path, Ct))!.Content);
     }
 
@@ -327,8 +334,8 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
             Assert.Equal(HttpStatusCode.Created, made.StatusCode);
         }
 
-        await MoveAsync(user, "/Wikipedia/Schiller.md", "/Wikipedia/People/Schiller.md");
-        await UpdateAsync(store, "/Wikipedia/People/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        await MoveAsync(user, "/A/Schiller.md", "/A/People/Schiller.md");
+        await UpdateAsync(store, "/A/People/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
 
         using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/preview", new { });
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
@@ -337,8 +344,8 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 
         Assert.NotEqual(HttpStatusCode.OK, restored.StatusCode);
         Assert.Contains("is a Wikipedia article", await restored.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
-        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/Wikipedia/People/Schiller.md"), Ct))!.Content);
-        Assert.Null(await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct));
+        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/A/People/Schiller.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(P("/A/Schiller.md"), Ct));
     }
 
     /// <summary>A restore from the trash that brings an older version of an article back, as a revert builds it when the
@@ -348,10 +355,10 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     {
         var (_, store) = await NewAsync();
         await ArticleAsync(store);
-        await UpdateAsync(store, "/Wikipedia/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
-        var article = (await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct))!;
+        await UpdateAsync(store, "/A/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
         Assert.Empty(await CommitAsync(store, new NoteBatch { Trashes = { article } }, Session));
-        var trashed = (await store.ListTrashAsync(P("/Wikipedia"), Ct)).Single();
+        var trashed = (await store.ListTrashAsync(P("/A"), Ct)).Single();
         var older = trashed.Note.History[0].Content;
 
         var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(
@@ -359,7 +366,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
             new NoteBatch { Restores = { (trashed, NoteWriter.Next(trashed.Note, older, "alice", Session, At, keepCurrent: true) with { Restored = true }) } },
             Session));
 
-        AssertSourceText(refused, "/Wikipedia/Schiller.md");
+        AssertSourceText(refused, "/A/Schiller.md");
         Assert.Null(await store.GetAsync(article.Path, Ct));
     }
 
@@ -369,9 +376,9 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         var (user, store) = await NewAsync();
         await ArticleAsync(store, content: "Mehr unter [[Schiller#Leben]].\n\n## Leben\n");
 
-        await MoveAsync(user, "/Wikipedia/Schiller.md", "/Wikipedia/Der Dichter Schiller.md");
+        await MoveAsync(user, "/A/Schiller.md", "/A/Der Dichter Schiller.md");
 
-        var read = (await store.GetAsync(P("/Wikipedia/Der Dichter Schiller.md"), Ct))!;
+        var read = (await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct))!;
         Assert.Equal("Mehr unter [[Der Dichter Schiller#Leben]].\n\n## Leben\n", read.Content);
         Assert.Equal("Q22670", read.Source!.Item);
     }
@@ -381,13 +388,13 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     {
         var (_, store) = await NewAsync();
         var schiller = await ArticleAsync(store);
-        var goethe = await ArticleAsync(store, "/Wikipedia/Goethe.md", "Goethe\n");
+        var goethe = await ArticleAsync(store, "/A/Goethe.md", "Goethe\n");
 
         var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(
             store, new NoteBatch { Replaces = { (schiller, Next(schiller, "x\n", Session)), (goethe, Next(goethe, "y\n", Session)) } }, Session));
 
         Assert.Equal(
-            "/Wikipedia/Goethe.md, /Wikipedia/Schiller.md are Wikipedia articles: their text comes from Wikipedia and isn't changed here. Write notes of your own about them beside them.",
+            "/A/Goethe.md, /A/Schiller.md are Wikipedia articles: their text comes from Wikipedia and isn't changed here. Write notes of your own about them beside them.",
             refused.Message);
     }
 
@@ -395,27 +402,203 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     public async Task Readonly_vault_refuses_source()
     {
         var (user, store) = await NewAsync();
-        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Wikipedia", readOnly = true }))
+        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/A", readOnly = true }))
         {
             Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
         }
 
         var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(
-            () => store.TryCreateAsync(Note("/Wikipedia/Schiller.md", "Schiller\n", Source, Schiller("Schiller\n")), Ct));
+            () => store.TryCreateAsync(Note("/A/Schiller.md", "Schiller\n", Source, Schiller("Schiller\n")), Ct));
 
         Assert.Equal(Refusals.Protected, refused.Code);
     }
 
-    [Fact]
-    public async Task Source_dropped_outside_mount_vault()
+    /// <summary>The source's article as the source writes it: its text composed from its canonical one, which a relink
+    /// leaves as it is while no link of it changes.</summary>
+    private static async Task<StoredNote> ComposedAsync(EncryptedNoteStore store, string path, NoteSource source, Func<string, string, string?>? pathFor = null)
     {
-        var (_, store) = await NewAsync(kind: null);
+        var content = ArticleNote.Compose(source, source.Shown, pathFor ?? ((_, _) => null));
+        Assert.True(await store.TryCreateAsync(Note(path, content, Source, source), Ct));
+        return (await store.GetAsync(P(path), Ct))!;
+    }
 
-        Assert.True(await store.TryCreateAsync(Note("/Wikipedia/Schiller.md", "Schiller\n", Source, Schiller("Schiller\n")), Ct));
-        var note = (await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct))!;
-        Assert.Null(note.Source);
+    private static NoteSource Rand() => new(
+        NoteSources.Wikipedia, "Q132524",
+        new Dictionary<string, SourceLanguage> { ["de"] = new("Ayn Rand", 250000000, DateTime.SpecifyKind(new DateTime(2026, 12, 2), DateTimeKind.Utc)) },
+        "de", new Dictionary<string, string> { ["de"] = "Ayn Rand war eine Schriftstellerin.\n" });
 
-        Assert.Empty(await CommitAsync(store, new NoteBatch { Replaces = { (note, Next(note, "Mein Schiller\n", Session, Schiller())) } }, Source));
-        Assert.Null((await store.GetAsync(note.Path, Ct))!.Source);
+    private static async Task<HttpResponseMessage> CopyOrMoveAsync(RestClient user, string route, string from, string to) =>
+        await user.SendAsync(HttpMethod.Post, $"/api/{route}", new { from, to });
+
+    /// <summary>Every way a writer other than the source changes an article's text is refused: a replace, a move that
+    /// brings other text, a restore from the trash with other text. A plain move and the trash pass.</summary>
+    private static async Task AssertSourceRuleAsync(EncryptedNoteStore store, string vault, WriterRef by)
+    {
+        var path = $"/{vault}/Schiller.md";
+        var article = (await store.GetAsync(P(path), Ct))!;
+
+        AssertSourceText(await Assert.ThrowsAsync<VaultReadOnlyException>(
+            () => CommitAsync(store, new NoteBatch { Replaces = { (article, Next(article, "Mein Schiller\n", by)) } }, by)), path);
+        var other = NoteWriter.Next(article, "Mein Schiller\n", "alice", by, At) with { Path = P($"/{vault}/Dichter.md") };
+        AssertSourceText(await Assert.ThrowsAsync<VaultReadOnlyException>(
+            () => CommitAsync(store, new NoteBatch { Moves = { (article, other) } }, by)), path);
+
+        var moved = article with { Path = P($"/{vault}/People/Schiller.md"), Revision = article.Revision + 1 };
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Moves = { (article, moved) }, IsMove = true }, by));
+        var there = (await store.GetAsync(moved.Path, Ct))!;
+        Assert.Equal(article.Content, there.Content);
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Trashes = { there } }, by));
+        var trashed = (await store.ListTrashAsync(P($"/{vault}"), Ct)).Single(t => t.Note.Path == moved.Path);
+        AssertSourceText(await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(
+            store, new NoteBatch { Restores = { (trashed, NoteWriter.Next(trashed.Note, "Mein Schiller\n", "alice", by, At, keepCurrent: true) with { Restored = true }) } }, by)),
+            moved.Path.Value);
+        Assert.Null(await store.GetAsync(moved.Path, Ct));
+    }
+
+    [Fact]
+    public async Task Source_rule_holds_in_ordinary_vault()
+    {
+        var (_, store) = await NewAsync();
+        await ArticleAsync(store);
+
+        await AssertSourceRuleAsync(store, Vault, Session);
+    }
+
+    [Fact]
+    public async Task Source_rule_holds_in_shared_vault_for_member()
+    {
+        var (alice, store) = await NewAsync();
+        var bob = await RestClient.NewAsync(app.PublicApi, "Eigenes");
+        await alice.ShareWithAsync(bob, "Geteilt", MemberRole.Write);
+        await ArticleAsync(store);
+
+        await AssertSourceRuleAsync(StoreOf(bob), "Geteilt", Session);
+    }
+
+    [Fact]
+    public async Task Create_with_forged_source_is_plain_note()
+    {
+        var (_, store) = await NewAsync();
+        var article = await ArticleAsync(store);
+
+        // Neither a create that only carries a source, nor one that names an article as its origin but brings other text.
+        var forged = new NoteBatch { Creates = { Note("/B/Fake.md", "Fake\n", Session, Schiller("Fake\n")), Note("/B/Other.md", "Anders\n", Session, article.Source) } };
+        forged.SourceCopies[P("/B/Other.md")] = article.Path;
+        Assert.Empty(await CommitAsync(store, forged, Session));
+
+        Assert.Null((await store.GetAsync(P("/B/Fake.md"), Ct))!.Source);
+        Assert.Null((await store.GetAsync(P("/B/Other.md"), Ct))!.Source);
+    }
+
+    [Fact]
+    public async Task Copy_to_other_vault_keeps_source()
+    {
+        var (user, store) = await NewAsync();
+        var article = await ComposedAsync(store, "/A/Schiller.md", Schiller());
+
+        using var copied = await CopyOrMoveAsync(user, "copy", "/A/Schiller.md", "/B/");
+
+        Assert.Equal(HttpStatusCode.OK, copied.StatusCode);
+        var copy = (await store.GetAsync(P("/B/Schiller.md"), Ct))!;
+        Assert.Equal(article.Content, copy.Content);
+        Assert.Equal((article.Source!.Type, article.Source.Item, article.Source.Shown), (copy.Source!.Type, copy.Source.Item, copy.Source.Shown));
+        Assert.Equal(article.Source.Bodies.OrderBy(b => b.Key), copy.Source.Bodies.OrderBy(b => b.Key));
+        AssertSourceText(await Assert.ThrowsAsync<VaultReadOnlyException>(
+            () => CommitAsync(store, new NoteBatch { Replaces = { (copy, Next(copy, "Mein Schiller\n", Session)) } }, Session)), "/B/Schiller.md");
+        Assert.NotNull((await store.GetAsync(article.Path, Ct))!.Source);
+    }
+
+    [Fact]
+    public async Task Copy_within_vault_refused()
+    {
+        var (user, store) = await NewAsync();
+        await ComposedAsync(store, "/A/Schiller.md", Schiller());
+
+        using var refused = await CopyOrMoveAsync(user, "copy", "/A/Schiller.md", "/A/Other/");
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(Refusals.SourceCopied, (await RestClient.JsonAsync(refused))["code"]?.GetValue<string>());
+        Assert.Equal("cp: /A/Schiller.md: Wikipedia article is already in this vault; a copy here would be the same article twice.", await RestClient.ErrorAsync(refused));
+        Assert.Null(await store.GetAsync(P("/A/Other/Schiller.md"), Ct));
+    }
+
+    [Fact]
+    public async Task Move_to_other_vault_keeps_source()
+    {
+        var (user, store) = await NewAsync();
+        var article = await ComposedAsync(store, "/A/Schiller.md", Schiller());
+
+        using var moved = await CopyOrMoveAsync(user, "move", "/A/Schiller.md", "/B/");
+
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        var there = (await store.GetAsync(P("/B/Schiller.md"), Ct))!;
+        Assert.Equal(article.Content, there.Content);
+        Assert.Equal("Q22670", there.Source!.Item);
+        Assert.Null(await store.GetAsync(article.Path, Ct));
+    }
+
+    [Fact]
+    public async Task Folder_copy_skips_duplicates_and_reports()
+    {
+        var (user, store) = await NewAsync();
+        await ComposedAsync(store, "/A/Thinkers/Friedrich Schiller.md", Schiller());
+        await ComposedAsync(store, "/A/Thinkers/Ayn Rand.md", Rand());
+        await ComposedAsync(store, "/B/Friedrich Schiller.md", Schiller());
+
+        using var copied = await CopyOrMoveAsync(user, "copy", "/A/Thinkers/", "/B/");
+
+        Assert.Equal(HttpStatusCode.OK, copied.StatusCode);
+        Assert.Contains("/A/Thinkers/Friedrich Schiller.md (already in /B/Friedrich Schiller.md)", (await RestClient.JsonAsync(copied))["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("Q132524", (await store.GetAsync(P("/B/Thinkers/Ayn Rand.md"), Ct))!.Source!.Item);
+        Assert.Null(await store.GetAsync(P("/B/Thinkers/Friedrich Schiller.md"), Ct));
+    }
+
+    [Fact]
+    public async Task Restore_from_trash_skips_duplicate()
+    {
+        var (user, store) = await NewAsync();
+        var article = await ComposedAsync(store, "/A/Schiller.md", Schiller());
+        Assert.True(await store.TryCreateAsync(Note("/A/mine.md", "Meins\n", Session), Ct));
+        foreach (var path in new[] { "Schiller.md", "mine.md" })
+        {
+            using var removed = await user.SendAsync(HttpMethod.Delete, $"/api/notes/A/{path}");
+            Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        }
+
+        await ComposedAsync(store, "/A/Friedrich Schiller.md", Schiller());
+
+        using var restore = await user.SendAsync(HttpMethod.Post, "/api/restore/A/Schiller.md", new { });
+        Assert.NotEqual(HttpStatusCode.OK, restore.StatusCode);
+        Assert.Contains("/A/Friedrich Schiller.md", await RestClient.ErrorAsync(restore), StringComparison.Ordinal);
+
+        // Her removal of both, one changeset, reverted: the note comes back, the article is left in the trash and named.
+        var (id, plan, changes) = await RevertPreviewAsync(user);
+        Assert.Contains("restore /A/mine.md", changes, StringComparison.Ordinal);
+        Assert.DoesNotContain("restore /A/Schiller.md", changes, StringComparison.Ordinal);
+        Assert.Contains("\"path\":\"/A/Schiller.md\",\"reason\":\"taken\"", changes, StringComparison.Ordinal);
+        using var reverted = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/revert", new { plan });
+        Assert.Equal(HttpStatusCode.OK, reverted.StatusCode);
+
+        Assert.Equal("Meins\n", (await store.GetAsync(P("/A/mine.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(article.Path, Ct));
+        Assert.Contains(await store.ListTrashAsync(P("/A"), Ct), t => t.Note.Path == article.Path);
+    }
+
+    [Fact]
+    public async Task Relink_after_trash_runs_for_that_vault()
+    {
+        var (user, store) = await NewAsync();
+        var schiller = await ComposedAsync(store, "/A/Schiller.md", Schiller());
+        var goethe = new NoteSource(
+            NoteSources.Wikipedia, "Q5879",
+            new Dictionary<string, SourceLanguage> { ["de"] = new("Johann Wolfgang von Goethe", 250000001, DateTime.SpecifyKind(new DateTime(2026, 12, 2), DateTimeKind.Utc)) },
+            "de", new Dictionary<string, string> { ["de"] = "Goethe kannte [Schiller](https://de.wikipedia.org/wiki/Friedrich_Schiller).\n" });
+        var linking = await ComposedAsync(store, "/A/Goethe.md", goethe, ArticleNote.PathsOf([schiller]));
+        Assert.DoesNotContain("https://de.wikipedia.org/wiki/Friedrich_Schiller", linking.Content, StringComparison.Ordinal);
+
+        using var removed = await user.SendAsync(HttpMethod.Delete, "/api/notes/A/Schiller.md");
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+
+        Assert.Contains("](https://de.wikipedia.org/wiki/Friedrich_Schiller)", (await store.GetAsync(linking.Path, Ct))!.Content, StringComparison.Ordinal);
     }
 }

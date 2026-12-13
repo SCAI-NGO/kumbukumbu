@@ -151,45 +151,41 @@ public sealed class MountVaultStaysTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task An_article_isnt_copied_or_moved_to_another_vault_but_a_note_of_hers_is()
+    public async Task An_article_is_copied_and_moved_to_another_vault_keeping_its_source()
     {
         var (user, _, _) = await NewAsync();
-        foreach (var (route, sentence) in new[] { ("copy", Copied), ("move", MovedOut) })
-        {
-            using var refused = await user.SendAsync(HttpMethod.Post, $"/api/{route}", new { from = "/Wikipedia/Schiller.md", to = "/Arbeit/" });
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-            Assert.Contains(sentence, await RestClient.ErrorAsync(refused));
-        }
+        var store = new EncryptedNoteStore(app.PublicApi.Services.GetRequiredService<VaultCatalog>(), new UserCredential(user.User.Id, user.UserKey));
 
-        using var gone = await user.GetAsync("/api/notes/Arbeit/Schiller.md");
-        Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
-        using var still = await user.GetAsync("/api/notes/Wikipedia/Schiller.md");
-        Assert.Equal(HttpStatusCode.OK, still.StatusCode);
+        using var copied = await user.SendAsync(HttpMethod.Post, "/api/copy", new { from = "/Wikipedia/Schiller.md", to = "/Arbeit/" });
+        Assert.Equal(HttpStatusCode.OK, copied.StatusCode);
+        Assert.Equal("Q22670", (await store.GetAsync(P("/Arbeit/Schiller.md"), Ct))!.Source!.Item);
 
-        using var own = await user.SendAsync(HttpMethod.Post, "/api/copy", new { from = "/Wikipedia/mine.md", to = "/Arbeit/" });
-        Assert.Equal(HttpStatusCode.OK, own.StatusCode);
+        using var gone = await user.SendAsync(HttpMethod.Delete, "/api/notes/Arbeit/Schiller.md");
+        Assert.Equal(HttpStatusCode.NoContent, gone.StatusCode);
+        using var moved = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Wikipedia/Schiller.md", to = "/Arbeit/" });
+        Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        Assert.Equal("Q22670", (await store.GetAsync(P("/Arbeit/Schiller.md"), Ct))!.Source!.Item);
+        Assert.Null(await store.GetAsync(P("/Wikipedia/Schiller.md"), Ct));
     }
 
-    private const string Copied = "A Wikipedia article can't be copied; write your own note about it instead.";
-
-    private const string MovedOut = "A Wikipedia article can't be moved or copied out of its Wikipedia vault; write your own note about it instead.";
+    private const string Copied = "Wikipedia article is already in this vault; a copy here would be the same article twice.";
 
     [Fact]
-    public async Task An_article_isnt_copied_within_its_vault_nor_in_a_folder_but_a_note_of_hers_is()
+    public async Task An_article_isnt_copied_within_its_vault_and_a_folder_copy_skips_it_but_a_note_of_hers_is_copied()
     {
         var (user, _, _) = await NewAsync();
         using var single = await user.SendAsync(HttpMethod.Post, "/api/copy", new { from = "/Wikipedia/Schiller.md", to = "/Wikipedia/Copy.md" });
         Assert.Equal(HttpStatusCode.Forbidden, single.StatusCode);
         Assert.Equal($"cp: /Wikipedia/Schiller.md: {Copied}", await RestClient.ErrorAsync(single));
-        Assert.Equal("mount-vault", (await RestClient.JsonAsync(single))["code"]?.GetValue<string>());
+        Assert.Equal(Refusals.SourceCopied, (await RestClient.JsonAsync(single))["code"]?.GetValue<string>());
 
         using var moved = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Wikipedia/Schiller.md", to = "/Wikipedia/Poets/Schiller.md" });
         Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
         using var folder = await user.SendAsync(HttpMethod.Post, "/api/copy", new { from = "/Wikipedia/Poets/", to = "/Wikipedia/More/" });
-        Assert.Equal(HttpStatusCode.Forbidden, folder.StatusCode);
-        Assert.Contains(Copied, await RestClient.ErrorAsync(folder));
+        Assert.Equal(HttpStatusCode.OK, folder.StatusCode);
+        Assert.Contains("/Wikipedia/Poets/Schiller.md (already in /Wikipedia/Poets/Schiller.md)", (await RestClient.JsonAsync(folder))["message"]!.GetValue<string>(), StringComparison.Ordinal);
 
-        foreach (var path in new[] { "Copy.md", "More/Schiller.md" })
+        foreach (var path in new[] { "Copy.md", "More/Poets/Schiller.md" })
         {
             using var gone = await user.GetAsync($"/api/notes/Wikipedia/{path}");
             Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
@@ -200,7 +196,7 @@ public sealed class MountVaultStaysTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task Sh_cp_copies_no_article_within_its_vault_or_out_of_it()
+    public async Task Sh_cp_copies_no_article_within_its_vault_but_out_of_it()
     {
         var (user, _, _) = await NewAsync();
         var catalog = app.PublicApi.Services.GetRequiredService<VaultCatalog>();
@@ -208,15 +204,14 @@ public sealed class MountVaultStaysTests(KumbuAppFactory app)
         var store = new EncryptedNoteStore(catalog, caller.Credential);
         var shell = new Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller));
 
-        foreach (var target in new[] { "/Wikipedia/Copy.md", "/Arbeit/Schiller.md" })
-        {
-            var refused = await shell.RunAsync($"cp /Wikipedia/Schiller.md {target}", Ct);
-            Assert.True(refused.IsError);
-            Assert.Equal((ShellErrorKind.Refused, Refusals.MountVault), (refused.Kind, refused.Code));
-            Assert.Equal($"cp: /Wikipedia/Schiller.md: {Copied}", refused.Output);
-            Assert.Null(await store.GetAsync(P(target), Ct));
-        }
+        var refused = await shell.RunAsync("cp /Wikipedia/Schiller.md /Wikipedia/Copy.md", Ct);
+        Assert.True(refused.IsError);
+        Assert.Equal((ShellErrorKind.Refused, Refusals.SourceCopied), (refused.Kind, refused.Code));
+        Assert.Equal($"cp: /Wikipedia/Schiller.md: {Copied}", refused.Output);
+        Assert.Null(await store.GetAsync(P("/Wikipedia/Copy.md"), Ct));
 
+        Assert.False((await shell.RunAsync("cp /Wikipedia/Schiller.md /Arbeit/Schiller.md", Ct)).IsError);
+        Assert.Equal("Q22670", (await store.GetAsync(P("/Arbeit/Schiller.md"), Ct))!.Source!.Item);
         Assert.False((await shell.RunAsync("cp /Wikipedia/mine.md /Wikipedia/mine2.md", Ct)).IsError);
     }
 }
