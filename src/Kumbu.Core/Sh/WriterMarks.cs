@@ -24,7 +24,7 @@ public sealed class WriterMarks(INoteStore notes, IWriterLabels labels)
         {
             if (path.Vault is not { } vault) continue;
             if (!kinds.TryGetValue(vault, out var info)) kinds[vault] = info = await notes.VaultInfoAsync(vault, ct);
-            if (info is not ({ Shared: true } or { Mount: true })) continue;
+            if (info is not ({ Shared: true } or { Mount: true } or { Drive: true })) continue;
             // A drive's files are its server's, whoever wrote them (the WebDAV drives design §6.2): marked without a
             // read, which would go to the server.
             if (info.Drive)

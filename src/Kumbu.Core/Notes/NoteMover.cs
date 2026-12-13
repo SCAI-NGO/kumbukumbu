@@ -43,6 +43,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
     {
         if (target.Segments.Count < 2) return ShellResult.Error($"mv: {target.Value}/ is a vault; a vault can't be replaced");
         if (caller.RefuseFolder("rm", target) is { } refused) return refused;
+        // Before anything is read: the source's note would be fetched from its drive's server.
+        if (await TreeWriter.DriveRefusalAsync(store, "mv", source, target, ct) is { } drive) return drive;
         var replaced = new NoteBatch();
         if (!await TreeWriter.TrashAsync(store, replaced, target, ct)) return Changed("mv", target);
         return await store.GetAsync(source, ct) is not null || await StoreAttachments.GetAsync(store, source, ct) is not null

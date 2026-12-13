@@ -49,8 +49,11 @@ public sealed record DriveLinkTarget(string Target, int Line);
 /// resolve by.</summary>
 public sealed record DriveLinks(IReadOnlyList<DriveLinkTarget> Targets, IReadOnlyList<string> Aliases);
 
-/// <summary>What an unlocked drive holds in its working set (<see cref="Vaults.UnlockedVault.Drive"/>).</summary>
-public sealed record DriveState(DriveListing Listing, ImmutableDictionary<VaultPath, DriveLinks> Links, DriveStatus Status)
+/// <summary>What an unlocked drive holds in its working set (<see cref="Vaults.UnlockedVault.Drive"/>); with its settings'
+/// server (<see cref="Host"/>, as <see cref="Uri.Authority"/>) and <see cref="Picks"/>, which the shell names (§6.2)
+/// without opening the settings each time.</summary>
+public sealed record DriveState(
+    DriveListing Listing, ImmutableDictionary<VaultPath, DriveLinks> Links, DriveStatus Status, string? Host = null, IReadOnlyList<string>? Picks = null)
 {
     public static DriveState Empty { get; } = new(DriveListing.Empty, ImmutableDictionary<VaultPath, DriveLinks>.Empty, DriveStatus.Ok);
 }

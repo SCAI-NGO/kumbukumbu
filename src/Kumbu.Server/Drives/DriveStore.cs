@@ -67,7 +67,7 @@ public sealed class DriveStore(VaultCatalog catalog)
             if (updated.MatchedCount == 0) throw VaultBusyException.Being();
         }
 
-        v.Drive = drive with { Status = s.Status };
+        v.Drive = drive with { Status = s.Status, Host = s.Address.Authority, Picks = s.Picks };
         return [.. s.Picks.Where(p => !before.Any(o => DriveSync.IsBelow(p, o)))];
     }
 
@@ -136,9 +136,11 @@ public sealed class DriveStore(VaultCatalog catalog)
     internal static async Task<DriveState> LoadAsync(VaultCatalog catalog, UnlockedVault v, CancellationToken ct)
     {
         var status = DriveStatus.Ok;
+        DriveSettingsPayload? opened = null;
         if (await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.DriveSettingsId())).FirstOrDefaultAsync(ct) is { } settings)
         {
-            status = Open(() => v.OpenDriveSettings(settings))?.Status ?? DriveStatus.Ok;
+            opened = Open(() => v.OpenDriveSettings(settings));
+            status = opened?.Status ?? DriveStatus.Ok;
         }
 
         var listing = DriveListing.Empty;
@@ -159,7 +161,8 @@ public sealed class DriveStore(VaultCatalog catalog)
             if (Open(() => v.OpenDriveLinks(doc)) is { } l) links[Payload.Path(l.Path)] = new DriveLinks(l.Targets, l.Aliases);
         }
 
-        return new DriveState(listing, links.ToImmutable(), status);
+        var host = opened is not null && Uri.TryCreate(opened.Address, UriKind.Absolute, out var address) ? address.Authority : null;
+        return new DriveState(listing, links.ToImmutable(), status, host, opened?.Picks);
     }
 
     /// <summary>The listing in parts of at most <see cref="PartBytes"/> of JSON, its folders in part 0; never none, so

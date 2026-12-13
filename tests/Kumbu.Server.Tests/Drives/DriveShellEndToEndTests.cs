@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Immutable;
+using Kumbu.Core.Paths;
+using Kumbu.Server.Accounts;
+using Kumbu.Server.Drives;
+using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Vaults;
+using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol.Protocol;
+
+namespace Kumbu.Server.Tests.Drives;
+
+/// <summary>An agent on a drive through the MCP tools (the WebDAV drives design §6.2): <c>ls /</c> marks it, <c>cat</c>
+/// reads a file live once, and every write gets the drive's sentence before anything is fetched from the server.</summary>
+[Collection("app")]
+public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
+{
+    private const string Sentence =
+        "Cloud is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static VaultPath P(string s) => VaultPath.TryParse(s, out var p) ? p : throw new ArgumentException(s);
+
+    [Fact]
+    public async Task Write_edit_mv_rm_mkdir_on_a_drive_get_the_drive_sentence()
+    {
+        var server = new FakeWebDav();
+        string[] paths = ["/Notes/plan.md", "/Notes/data.csv", "/Board/Board.md", "/Board/Card.md"];
+        server.Put("/Notes/plan.md", "# Plan\nThe plan.\n");
+        server.Put("/Notes/data.csv", "a,b\n1,2\n");
+        server.Put("/Board/Board.md", "---\ncolumns: [Todo, Done]\n---\n");
+        server.Put("/Board/Card.md", "---\ncolumn: Todo\n---\n");
+        await using var host = app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
+            s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server)));
+        var user = await RestClient.NewAsync(host, "Arbeit");
+        var catalog = host.Services.GetRequiredService<VaultCatalog>();
+        await catalog.CreateForUserAsync("Cloud", user.User.Id, user.UserKey, Ct, kind: VaultKinds.WebDav);
+        var vaults = await catalog.OpenForUserAsync(user.User.Id, user.UserKey, Ct);
+        var drive = vaults.Single(v => v.Name == "Cloud");
+        var drives = host.Services.GetRequiredService<DriveStore>();
+        await drives.SaveSettingsAsync(drive.Vault, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, ["/Notes", "/Board"], null, DriveStatus.Ok), Ct);
+        var files = ImmutableDictionary.CreateBuilder<VaultPath, DriveFile>();
+        foreach (var path in paths) files[P("/Cloud" + path)] = new DriveFile(path, 20, DateTimeOffset.UtcNow, server.ETagOf(path), DriveFile.IsIndexable(path));
+        await drives.SaveListingAsync(drive.Vault, new DriveListing(files.ToImmutable(), [P("/Cloud/Notes"), P("/Cloud/Board")]), Ct);
+        var (key, _) = await host.Services.GetRequiredService<ApiKeys>().CreateAsync(
+            user.User, user.UserKey, DateTime.UtcNow, "agent",
+            vaults.ToDictionary(v => v.Id, _ => KeyRight.Maintain), Ct);
+        server.Requests.Clear();
+
+        var listed = await user.ShAsync("ls /", key);
+        Assert.False(listed.IsError, listed.Text);
+        Assert.Contains("Cloud/ (drive, live from dav.example.org, read-only preview)", listed.Text);
+
+        var refusals = new List<(string What, string Text)>();
+        async Task Tool(string what, string tool, Dictionary<string, object?> args)
+        {
+            var result = await user.ToolAsync(tool, args, key);
+            Assert.True(result.IsError, $"{what}: {Assert.IsType<TextContentBlock>(result.Content[0]).Text}");
+            refusals.Add((what, Assert.IsType<TextContentBlock>(result.Content[0]).Text));
+        }
+
+        async Task Sh(string command)
+        {
+            var result = await user.ShAsync(command, key);
+            Assert.True(result.IsError, $"{command}: {result.Text}");
+            refusals.Add((command, result.Text));
+        }
+
+        await Tool("write over", "write", new() { ["path"] = "/Cloud/Notes/plan.md", ["content"] = "# Mine\n" });
+        await Tool("write new", "write", new() { ["path"] = "/Cloud/Notes/new.md", ["content"] = "# New\n" });
+        await Tool("write csv", "write", new() { ["path"] = "/Cloud/Notes/data.csv", ["content"] = "c,d\n" });
+        await Tool("edit", "edit", new() { ["path"] = "/Cloud/Notes/plan.md", ["version"] = "v1", ["old_text"] = "plan", ["new_text"] = "idea" });
+        await Tool("edit csv", "edit", new() { ["path"] = "/Cloud/Notes/data.csv", ["version"] = "v1", ["new_text"] = "3,4\n" });
+        await Tool("board add", "board", new() { ["vault"] = "Cloud", ["action"] = "add", ["title"] = "Another", ["column"] = "Todo" });
+        await Tool("board rename_column", "board", new() { ["vault"] = "Cloud", ["action"] = "rename_column", ["from"] = "Todo", ["to"] = "Later" });
+        await Sh("mv /Cloud/Notes/plan.md /Cloud/Notes/moved.md");
+        await Sh("mv /Cloud/Notes/ /Cloud/Elsewhere/");
+        await Sh("rm /Cloud/Notes/plan.md");
+        await Sh("rm /Cloud/Notes/");
+        await Sh("rm /Cloud/Notes/data.csv");
+        await Sh("mkdir /Cloud/Notes/New");
+
+        Assert.All(refusals, r => Assert.Contains(Sentence, r.Text));
+        // Refused before anything was read: no file was fetched for a write that can't be made.
+        Assert.DoesNotContain(server.Requests, r => r.Method == "GET");
+
+        var read = await user.ShAsync("cat /Cloud/Notes/plan.md", key);
+        Assert.False(read.IsError, read.Text);
+        Assert.Contains("[/Cloud/Notes/plan.md: last written by another user]\n# Plan\nThe plan.\n", read.Text);
+        Assert.Single(server.Requests, r => r is { Method: "GET", Path: "/Notes/plan.md" });
+    }
+}
