@@ -2,6 +2,7 @@
 import type { ComponentType } from "react";
 import type { SourceId } from "./sources";
 import WikipediaPane from "./WikipediaPane";
+import ZoteroPane from "./ZoteroPane";
 
 /**
  * What Add from… gives a source's pane: the folder it adds to, the field's text (the dialog's, so it stays when the
@@ -18,4 +19,4 @@ export interface PaneProps {
 }
 
 /** Each source's pane: its field, its results and its Add. */
-export const panes: Partial<Record<SourceId, ComponentType<PaneProps>>> = { wikipedia: WikipediaPane };
+export const panes: Record<SourceId, ComponentType<PaneProps>> = { wikipedia: WikipediaPane, zotero: ZoteroPane };

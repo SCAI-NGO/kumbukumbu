@@ -26,3 +26,47 @@ export function useDisconnectZotero() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: accountKey }),
   });
 }
+
+/** An item a search found in her library, with where its work is in the folder's vault and whether hers would join it (§7.1). */
+export type ZoteroHit = components["schemas"]["ZoteroHitView"];
+/** A collection of a library: `parent`, the key of the collection it lies in. */
+export type ZoteroCollection = components["schemas"]["ZoteroCollection"];
+/** What became of one input of an add: the note's path, or why nothing was written. */
+export type ZoteroOutcome = components["schemas"]["ZoteroOutcome"];
+
+export interface ZoteroFilters {
+  q: string;
+  library: string | undefined;
+  collection: string | undefined;
+  annotated: boolean;
+}
+
+/** Her items in a library, for `folder`'s vault. Not retried: a 429 says when. */
+export const useZoteroSearch = ({ q, library, collection, annotated }: ZoteroFilters, folder: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["zotero-search", library, collection, annotated, folder, q],
+    queryFn: () => call(api.GET("/api/zotero/search", { params: { query: { q: q || undefined, library, collection, annotated: annotated || undefined, folder } } })),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+export const useZoteroCollections = (library: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: ["zotero-collections", library],
+    queryFn: () => call(api.GET("/api/zotero/collections", { params: { query: { library } } })),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+export function useAddZoteroItems() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ inputs, folder }: { inputs: string[]; folder: string }) => call(api.POST("/api/zotero/items", { body: { inputs, folder } })),
+    onSuccess: (_, { folder }) => {
+      void queryClient.invalidateQueries({ queryKey: ["tree", folder.split("/")[1]] });
+      void queryClient.invalidateQueries({ queryKey: ["zotero-search"] });
+    },
+  });
+}
