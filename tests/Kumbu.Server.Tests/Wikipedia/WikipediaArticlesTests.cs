@@ -197,6 +197,10 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Equal(2000, updated.Source!.Languages["de"].Revision);
         Assert.Contains(updated.History, h => h.Content.Contains("Schiller war ein Dichter", StringComparison.Ordinal));
         Assert.Single(await env.Store.ListNotesUnderAsync(P("/Wikipedia"), Ct));
+
+        var again = Assert.Single(await env.Articles.UpdateAsync("/Wikipedia/Leute/Der Dichter Schiller.md", Ct));
+        Assert.Equal(new AddOutcome("/Wikipedia/Leute/Der Dichter Schiller.md", "/Wikipedia/Leute/Der Dichter Schiller.md", null, Unchanged: true), again);
+        Assert.Equal(updated.Version, (await NoteAsync(env, "/Wikipedia/Leute/Der Dichter Schiller.md")).Version);
     }
 
     [Fact]
@@ -248,6 +252,47 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Equal(new AddOutcome("/Wikipedia/Friedrich Schiller.md", null, "Wikipedia answered 503."), outcomes[0]);
         Assert.Equal(new AddOutcome("/Wikipedia/Weimar.md", "/Wikipedia/Weimar.md", null), outcomes[1]);
         Assert.Contains("Kulturstadt", (await NoteAsync(env, "/Wikipedia/Weimar.md")).Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task An_article_whose_item_was_merged_is_updated_by_its_stored_titles()
+    {
+        var env = await NewAsync(["de"], Schiller());
+        Assert.Null(Assert.Single(await env.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)).Refusal);
+        env.World["de", "Weimar"].Item = "Q99999";
+        env.World["de", "Weimar"].Revision = 2000;
+        env.World["de", "Weimar"].Html = Html("Weimar ist eine Kulturstadt.");
+
+        var outcome = Assert.Single(await env.Articles.UpdateAsync("/Wikipedia/Weimar.md", Ct));
+
+        Assert.Equal(new AddOutcome("/Wikipedia/Weimar.md", "/Wikipedia/Weimar.md", null), outcome);
+        var weimar = await NoteAsync(env, "/Wikipedia/Weimar.md");
+        Assert.Contains("Kulturstadt", weimar.Content, StringComparison.Ordinal);
+        Assert.Equal(2000, weimar.Source!.Languages["de"].Revision);
+    }
+
+    [Fact]
+    public async Task A_large_article_keeps_only_the_history_that_fits_in_one_stored_note()
+    {
+        var env = await NewAsync(["de"], Schiller());
+        Assert.Null(Assert.Single(await env.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct)).Refusal);
+        var now = await NoteAsync(env, "/Wikipedia/Weimar.md");
+        // A million bytes of Cyrillic a state: three million once sealed, where JSON escapes each letter.
+        string Text(char c) => new(c, 500_000);
+        var at = DateTime.UtcNow;
+        var history = Enumerable.Range(0, NoteWriter.HistoryLimit).Select(i => new HistoryEntry(Text((char)('а' + i)), "Wikipedia", at, Ref: WriterRef.ForSource("wikipedia"))).ToList();
+        var source = now.Source! with { Bodies = new Dictionary<string, string> { ["de"] = Text('ж') } };
+        var next = NoteWriter.Next(now, Text('ж'), "Wikipedia", WriterRef.ForSource("wikipedia"), at) with { History = history, Source = source };
+
+        var fitted = WikipediaArticles.Fitted(now, next)!;
+
+        Assert.InRange(fitted.History.Count, 1, NoteWriter.HistoryLimit - 1);
+        Assert.Equal(history.Take(fitted.History.Count), fitted.History);
+        Assert.Empty(await env.Store.TryCommitAsync(new NoteBatch { Replaces = { (now, fitted) } }, "Wikipedia", WriterRef.ForSource("wikipedia"), at, Ct));
+        Assert.Equal(fitted.History.Count, (await NoteAsync(env, "/Wikipedia/Weimar.md")).History.Count);
+
+        var tooLarge = next with { Source = source with { Bodies = new Dictionary<string, string> { ["de"] = Text('ж'), ["en"] = Text('ж'), ["fi"] = Text('ж'), ["ru"] = Text('ж'), ["uk"] = Text('ж') } } };
+        Assert.Null(WikipediaArticles.Fitted(now, tooLarge));
     }
 
     [Fact]

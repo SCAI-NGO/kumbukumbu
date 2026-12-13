@@ -11,8 +11,9 @@ public sealed record WikiLanguage(string Language, string Title, string? Descrip
 public sealed record WikiRow(string? Item, IReadOnlyList<WikiLanguage> Languages, bool Disambiguation, string? Already);
 
 /// <summary>What became of one input of an add, or one article of an update: the article's path, and a sentence when
-/// nothing was written (the path then names the article already there, if any).</summary>
-public sealed record WikiOutcome(string Input, string? Path, string? Refusal);
+/// nothing was written (the path then names the article already there, if any). <see cref="Unchanged"/>: an update
+/// found nothing newer and wrote nothing.</summary>
+public sealed record WikiOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false);
 
 /// <summary>Why nothing was asked or written: no Wikipedia vault, a type the admin doesn't allow, an app that may not
 /// fetch (the sentence links to the switch), a path outside the vault, Wikipedia away.</summary>

@@ -120,6 +120,7 @@ public class WikipediaCommandTests
             Outcomes =
             [
                 new("/Wikipedia/People/Schiller.md", "/Wikipedia/People/Schiller.md", null),
+                new("/Wikipedia/People/Goethe.md", "/Wikipedia/People/Goethe.md", null, Unchanged: true),
                 new("/Wikipedia/Weimar.md", null, "Wikipedia asks us to wait; try again in 20 s."),
             ],
         };
@@ -127,7 +128,9 @@ public class WikipediaCommandTests
         var result = await Run(wikipedia, line);
 
         Assert.Equal(call, Assert.Single(wikipedia.Calls));
-        Assert.Equal("/Wikipedia/People/Schiller.md: up to date\n/Wikipedia/Weimar.md: Wikipedia asks us to wait; try again in 20 s.", result.Output);
+        Assert.Equal(
+            "/Wikipedia/People/Schiller.md: updated\n/Wikipedia/People/Goethe.md: up to date\n/Wikipedia/Weimar.md: Wikipedia asks us to wait; try again in 20 s.",
+            result.Output);
     }
 
     [Fact]

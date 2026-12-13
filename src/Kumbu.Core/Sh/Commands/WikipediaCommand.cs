@@ -91,7 +91,7 @@ public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
 
                     var updated = await wikipedia.UpdateAsync(path, ct);
                     if (updated.Count == 0) return ShellResult.Ok("") with { NoMatchHint = "no articles to update" };
-                    return Outcomes(updated, o => $"{o.Path}: up to date");
+                    return Outcomes(updated, o => $"{o.Path}: {(o.Unchanged ? "up to date" : "updated")}");
                 default:
                     if (rest.Count > 0) return Invalid($"{command}: takes no arguments");
                     return ShellResult.Ok(string.Join('\n', (await wikipedia.LanguagesAsync(ct)).Select(l => $"{l}  {WikipediaLanguages.Name(l)}")));

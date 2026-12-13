@@ -1229,6 +1229,9 @@ internal static class Payload
         n.CreatedAt, n.CreatedAtLeast ? true : null, AuthorshipPayload.From(n.Authorship), n.Copied ? true : null,
         ReadOnly(n.Protection), ReadOnlyBy(n.Protection), NotForAi(n.Protection), NotForAiBy(n.Protection), SourcePayload.From(n.Source));
 
+    /// <summary>The bytes the note takes sealed, but for the cipher's few of its own.</summary>
+    public static int Bytes(StoredNote n) => JsonSerializer.SerializeToUtf8Bytes(From(n)).Length;
+
     /// <summary>The owner's read-only mark as sealed: missing for none.</summary>
     public static bool? ReadOnly(Protection? p) => p is { ReadOnly: true } ? true : null;
 

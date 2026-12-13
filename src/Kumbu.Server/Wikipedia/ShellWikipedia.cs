@@ -70,7 +70,7 @@ internal sealed class ShellWikipedia(WikipediaArticles articles, MountPolicy mou
     private static WikiRow Row(SearchRow row) =>
         new(row.Item, [.. row.Languages.Select(l => new WikiLanguage(l.Language, l.Title, l.Description))], row.Disambiguation, row.Already);
 
-    private static WikiOutcome Outcome(AddOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal);
+    private static WikiOutcome Outcome(AddOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged);
 
     private static WikipediaRefusal Invalid(string sentence) => new(sentence, ShellErrorKind.Invalid);
 }

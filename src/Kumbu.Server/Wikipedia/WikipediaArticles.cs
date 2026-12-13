@@ -22,7 +22,7 @@ public sealed record SearchRow(string? Item, IReadOnlyList<RowLanguage> Language
 
 /// <summary>What became of one input of an add, or one article of an update: the article's path in the caller's view,
 /// and a sentence when nothing was written (the path then names the article already there, if any).</summary>
-public sealed record AddOutcome(string Input, string? Path, string? Refusal);
+public sealed record AddOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false);
 
 /// <summary>An article as Wikipedia has it now (mount vaults design §6): its languages in her order, those of them with a
 /// newer revision there, those of her languages the item gained since, and the shown language's address. <c>stored</c>:
@@ -71,8 +71,14 @@ public sealed class WikipediaArticles(
     /// <summary>The numbered names tried for a new article, after the plain title and the title as on Wikipedia.</summary>
     private const int MaxNames = 20;
 
-    /// <summary>The most an article's languages take together, well inside what one stored note can hold (16 MB).</summary>
+    /// <summary>The most an article's languages take together, as fetched: a first bound, before anything is composed.
+    /// What holds is <see cref="MaxSealedBytes"/>.</summary>
     private const int MaxSourceBytes = 8 * 1024 * 1024;
+
+    /// <summary>The most an article may take as sealed, its languages, history and authorship included: MongoDB keeps
+    /// at most 16 MiB a document, and the JSON sealed escapes every character outside ASCII, so a text in Cyrillic takes
+    /// three times its UTF-8 bytes there.</summary>
+    private const int MaxSealedBytes = 15 * 1024 * 1024;
 
     private bool IsAgent => caller.Kind != CallerKind.Session;
 
@@ -293,7 +299,11 @@ public sealed class WikipediaArticles(
             if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
             var now = time.GetUtcNow().UtcDateTime;
-            var note = new StoredNote(free, content, 1, Writer, now, [], Ref: Source, CreatedAt: now, Source: source);
+            if (Fitted(null, new StoredNote(free, content, 1, Writer, now, [], Ref: Source, CreatedAt: now, Source: source)) is not { } note)
+            {
+                return new AddOutcome(input, null, TooLarge(source, "added"));
+            }
+
             if ((await notes.TryCommitAsync(new NoteBatch { Creates = { note } }, Writer, Source, now, ct)).Count > 0)
             {
                 return new AddOutcome(input, null, $"{free.Value} was taken meanwhile; nothing was added.");
@@ -387,6 +397,24 @@ public sealed class WikipediaArticles(
             ? $"{source.Languages[source.Shown].Title} is longer than a note may be ({NoteWriter.MaxBytes} bytes, 1 MiB); nothing was {done}."
             : null;
 
+    private static string TooLarge(NoteSource source, string done) =>
+        $"{source.Languages[source.Shown].Title} in all your languages is more than one note can keep; nothing was {done}. Fewer languages may fit.";
+
+    /// <summary><paramref name="next"/>, the source's write after <paramref name="current"/> (null: a new note), with its
+    /// oldest earlier states left out as far as it takes to keep it within <see cref="MaxSealedBytes"/> as sealed, with the
+    /// authorship the store will give it; null if the state alone doesn't fit. Wikipedia's page history keeps them.</summary>
+    internal static StoredNote? Fitted(StoredNote? current, StoredNote next)
+    {
+        var sized = next with { Authorship = Authorship.After(current, next) };
+        while (Payload.Bytes(sized) > MaxSealedBytes)
+        {
+            if (sized.History.Count == 0) return null;
+            sized = sized with { History = [.. sized.History.SkipLast(1)] };
+        }
+
+        return next with { History = sized.History };
+    }
+
     private async Task<AddOutcome> UpdateOneAsync(StoredNote article, VaultAccess vault, IReadOnlyList<string> langs, CancellationToken ct)
     {
         var path = article.Path;
@@ -399,9 +427,10 @@ public sealed class WikipediaArticles(
         // An article without an item is joined to its item once Wikipedia has linked it (§4.2).
         var item = source.Item;
         if (item is null && (await PagesAsync(source.Shown, [shownTitle], path, ct))[0] is { Missing: false } page) item = page.Item;
-        var titles = item is not null
-            ? await SitelinksAsync(item, [.. langs.Union(source.Languages.Keys)], path, ct)
-            : source.Languages.ToDictionary(l => l.Key, l => l.Value.Title);
+        var stored = source.Languages.ToDictionary(l => l.Key, l => l.Value.Title);
+        var titles = item is not null ? await SitelinksAsync(item, [.. langs.Union(source.Languages.Keys)], path, ct) : stored;
+        // An item merged into another answers with no sitelinks under its old id: the stored titles still find the article.
+        if (titles.Count == 0) titles = stored;
 
         var there = new Dictionary<string, (string Title, long Revision)>(StringComparer.Ordinal);
         foreach (var (language, title) in titles)
@@ -424,7 +453,7 @@ public sealed class WikipediaArticles(
         var updated = new NoteSource(
             VaultKinds.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
             Pick(langs, codes, source.Shown), codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
-        if (fetched.Count == 0 && item == source.Item && updated.Shown == source.Shown && codes.Count == source.Languages.Count) return new AddOutcome(path.Value, path.Value, null);
+        if (fetched.Count == 0 && item == source.Item && updated.Shown == source.Shown && codes.Count == source.Languages.Count) return new AddOutcome(path.Value, path.Value, null, Unchanged: true);
 
         return await LockedAsync(vault, async () =>
         {
@@ -439,7 +468,11 @@ public sealed class WikipediaArticles(
             var content = ArticleNote.Compose(updated, updated.Shown, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
             if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
             var at = time.GetUtcNow().UtcDateTime;
-            var next = NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated };
+            if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated }) is not { } next)
+            {
+                return new AddOutcome(path.Value, null, TooLarge(updated, "changed"));
+            }
+
             if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (now, next) } }, Writer, Source, at, ct)).Count > 0)
             {
                 return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
@@ -485,7 +518,8 @@ public sealed class WikipediaArticles(
             var shown = langs is null ? source.Shown : Pick(langs, source.Languages.Keys, source.Shown);
             var content = ArticleNote.Compose(source with { Shown = shown }, shown, pathFor);
             if (content == article.Content && shown == source.Shown) continue;
-            batch.Replaces.Add((article, NoteWriter.Next(article, content, Writer, Source, now) with { Source = source with { Shown = shown } }));
+            // One that wouldn't fit any more stays as it is, its links as they were.
+            if (Fitted(article, NoteWriter.Next(article, content, Writer, Source, now) with { Source = source with { Shown = shown } }) is { } next) batch.Replaces.Add((article, next));
         }
 
         return batch;
