@@ -729,7 +729,20 @@ Admin › **External providers** is where an admin decides which services Kumbu�
 openssl rand -base64 32 > providers-sealing.key
 ```
 
-Set `KUMBU_PROVIDERS_SEALING_KEY` (`Kumbu:Providers:SealingKey`) to it, or `KUMBU_PROVIDERS_SEALING_KEY_FILE` (`Kumbu:Providers:SealingKeyFile`) to a file holding it, such as a Docker secret (mounted in a `compose.override.yaml` as for the curl key above, with the variable set to `/run/secrets/providers_sealing_key`). Kumbu² never makes one itself, as it does for the curl key: a key in the same volume as the database would protect nothing. Setting both, or a key that isn't 32 bytes of base64, keeps the server from starting. **Keep the key with your backups' secrets, apart from the database**: a database restored without it keeps its server keys, but they show as unopenable and serve nobody until you enter them again. Without a sealing key the page offers **people's own keys only**: no server key fields, no budgets, no default connection, no price group, and endpoint connections serve nobody; the admin only allows or forbids providers for people's own keys. Removing the key later leaves what is stored untouched and falls back to the same.
+Set `KUMBU_PROVIDERS_SEALING_KEY` (`Kumbu:Providers:SealingKey`) to it, or `KUMBU_PROVIDERS_SEALING_KEY_FILE` (`Kumbu:Providers:SealingKeyFile`) to a file holding it, such as a Docker secret, as in this `compose.override.yaml`. Kumbu² never makes one itself, as it does for the curl key: a key in the same volume as the database would protect nothing. Setting both, or a key that isn't 32 bytes of base64, keeps the server from starting. **Keep the key with your backups' secrets, apart from the database**: a database restored without it keeps its server keys, but they show as unopenable and serve nobody until you enter them again. Without a sealing key the page offers **people's own keys only**: no server key fields, no budgets, no default connection, no price group, and endpoint connections serve nobody; the admin only allows or forbids providers for people's own keys. Removing the key later leaves what is stored untouched and falls back to the same.
+
+```yaml
+services:
+  kumbu:
+    environment:
+      Kumbu__Providers__SealingKeyFile: /run/secrets/kumbu-providers-sealing-key
+    secrets:
+      - kumbu-providers-sealing-key
+
+secrets:
+  kumbu-providers-sealing-key:
+    file: ~/keys/.kumbu-providers-sealing-key   # the key alone; readable by the server's user (uid 1654, "app")
+```
 
 **Out of the box.** One keyless connection per LLM type, server keys off. People's own keys are allowed for Anthropic (Claude) only; the other types follow once their models are curated. Existing installations keep working as before. Nothing is restricted on a server key until you restrict it: no price group ceiling means every model, empty budgets mean no limit. So, once a server key serves, set a monthly budget and a lower ceiling.
 
