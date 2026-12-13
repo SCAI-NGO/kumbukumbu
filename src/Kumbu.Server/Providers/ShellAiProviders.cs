@@ -17,7 +17,9 @@ public sealed class ShellAiProviders(RequestCaller caller, AiUpstreams upstreams
     public async Task<IReadOnlyList<CapabilityLine>> ListAsync(CancellationToken ct)
     {
         var locked = ProvidersAdminApi.Locked(options.Value);
-        CapabilityLine Env(string capability, string unit) => new(capability, locked[capability], [], null, null, unit, null, []);
+        // Embeddings not set up on .env run on the internal model, which needs nothing from the person.
+        CapabilityLine Env(string capability, string unit) =>
+            new(capability, locked[capability] ?? (capability == Capabilities.Embeddings ? "the internal model" : null), [], null, null, unit, null, []);
         return [Env(Capabilities.Embeddings, "requests"), Env(Capabilities.Read, "characters"), Env(Capabilities.Dictate, "minutes"), await LlmAsync(ct)];
     }
 

@@ -194,9 +194,12 @@ public static class AiApi
 
         var maxGroup = await upstreams.MaxGroupAsync(ct);
 
+        // A key of her own that the type no longer allows is not used, so its last four characters aren't shown either.
+        var ownAllowed = views.Where(v => v.OwnKey).Select(v => v.Id).ToHashSet();
         return TypedResults.Ok(new AiView(
             views,
-            [.. (await upstreams.OrderAsync(caller.User, state, ct)).Select(u => new AiConnectedView(u.Id, u.On, state.Keys.GetValueOrDefault(u.Id)?[^4..], problems.GetValueOrDefault(u.Id)))],
+            [.. (await upstreams.OrderAsync(caller.User, state, ct)).Select(u => new AiConnectedView(
+                u.Id, u.On, ownAllowed.Contains(u.Id) ? state.Keys.GetValueOrDefault(u.Id)?[^4..] : null, problems.GetValueOrDefault(u.Id)))],
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
             ResolveAll(offers, registry, state, adult: false, vaultId: null, maxGroup),
@@ -205,7 +208,7 @@ public static class AiApi
             state.Targets,
             [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
             state.RecentPrompts,
-            views.Any(v => v.Shared) ? await usage.ViewAsync(caller.User, Capabilities.Llm, ct) : null,
+            views.Any(v => v.Shared && !AiUpstreams.IsEndpoint(v.Id)) ? await usage.ViewAsync(caller.User, Capabilities.Llm, ct) : null,
             maxGroup));
     }
 
@@ -466,8 +469,21 @@ public static class AiApi
         }
         finally
         {
-            // What the provider reported, charged even when the browser went away, as the call was paid for.
-            if (budgeted && last is not null) await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
+            // What the provider reported in its done frame is charged even when the browser went away after it, as the call was
+            // paid for; a run cancelled mid-stream, before that frame, reports nothing and is not charged. A failing charge is
+            // logged and never replaces the exception already on its way.
+            if (budgeted && last is not null)
+            {
+                try
+                {
+                    await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
+                }
+                catch (Exception e)
+                {
+                    log.LogError(e, "Charging AI action use to user {UserId} failed", userId);
+                }
+            }
+
             log.LogInformation(
                 "AI action {Action} by user {UserId}: {Provider} {Model} {Effort}, {In} in, {Out} out, {Ms} ms, {Outcome}",
                 custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, resolved.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,

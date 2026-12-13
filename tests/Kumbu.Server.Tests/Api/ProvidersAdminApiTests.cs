@@ -259,6 +259,7 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.False(before["upstreams"]![0]!["shared"]!.GetValue<bool>());
         Assert.Equal(HttpStatusCode.NoContent, picked.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, tooMuch.StatusCode);
+        Assert.Equal("budgets.llm is 0 to 1,000,000,000,000, −1 for no limit, or null for the capability's default.", await ErrorAsync(tooMuch));
         Assert.Equal(HttpStatusCode.NotFound, nobody.StatusCode);
         Assert.True(after["upstreams"]![0]!["shared"]!.GetValue<bool>());
         var usage = await api.Services.GetRequiredService<ProviderUsage>().ViewAsync(await UserAsync(api, person), Capabilities.Llm, TestContext.Current.CancellationToken);

@@ -458,12 +458,13 @@ function CapabilityRow({
                 id={`${id}-serves`}
                 aria-label={t("admin.providers.servesFor", { capability: name })}
                 value={row.serves}
-                disabled={!keyed || change.isPending}
+                disabled={change.isPending}
                 onChange={(e) => set({ serves: e.target.value as Serves })}
                 className={inputClass}
               >
                 {serveChoices.map((s) => (
-                  <option key={s} value={s}>
+                  // Without a key only "off" can be chosen, so a row left serving after its key went can still be switched off.
+                  <option key={s} value={s} disabled={!keyed && s !== "off"}>
                     {t(`admin.providers.serve.${s}`)}
                   </option>
                 ))}

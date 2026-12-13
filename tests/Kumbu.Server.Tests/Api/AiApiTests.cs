@@ -367,6 +367,57 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_ai_view_shows_no_last4_of_an_own_key_the_type_no_longer_allows()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (providers, _) =>
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await providers.ChangeAsync("c_seed_anthropic", c => c.Rows[Capabilities.Llm].Own = true, ct);
+            var user = await RestClient.NewAsync(api);
+            using (await SaveKeyAsync(user, Key)) { }
+            var allowed = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            await providers.ChangeAsync("c_seed_anthropic", c => c.Rows[Capabilities.Llm].Own = false, ct);
+            var refused = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            Assert.Equal("0042", Assert.Single(allowed["connected"]!.AsArray())!["last4"]!.GetValue<string>());
+            Assert.Null(Assert.Single(refused["connected"]!.AsArray())!["last4"]);
+            Assert.DoesNotContain(Key[^4..], refused.ToJsonString());
+        });
+    }
+
+    [Fact]
+    public async Task The_ai_view_shows_no_budget_to_a_person_served_only_by_an_endpoint()
+    {
+        var api = Api(sealing: true);
+        var ct = TestContext.Current.CancellationToken;
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        await providers.ReadAsync(ct);
+        var closed = System.Net.Sockets.TcpListener.Create(0);
+        closed.Start();
+        var number = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        var ollama = await providers.AddAsync("ollama", "Ollama at home", $"http://127.0.0.1:{number}", ct);
+        try
+        {
+            await providers.ChangeAsync(ollama.Id, c => c.Rows[Capabilities.Llm].Serves = "all", ct);
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (500, 9000), ct);
+            var user = await RestClient.NewAsync(api);
+
+            var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            Assert.Contains(info["upstreams"]!.AsArray(), u => u!["shared"]!.GetValue<bool>());
+            Assert.Null(info["budget"]);
+        }
+        finally
+        {
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (null, null), ct);
+            await providers.RemoveAsync(ollama.Id, ct);
+        }
+    }
+
+    [Fact]
     public async Task A_run_on_a_server_key_is_charged_its_tokens()
     {
         var api = Api(sealing: true);
@@ -480,11 +531,11 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
             using var run = await RunAsync(user, "Note.md", version);
             var body = await RestClient.JsonAsync(run);
 
-            var renews = new DateOnly(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1).AddMonths(1);
             Assert.Equal(HttpStatusCode.TooManyRequests, run.StatusCode);
             Assert.Equal("ai-budget", body["code"]!.GetValue<string>());
-            Assert.Equal(
-                $"Your AI budget on this server is used up until {renews.ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture)}. You can add your own key in Settings › External.",
+            // The renewal is always the 1st of a month; the test doesn't read the clock, so a month boundary can't split it from the server's.
+            Assert.Matches(
+                @"^Your AI budget on this server is used up until 1 (January|February|March|April|May|June|July|August|September|October|November|December)\. You can add your own key in Settings › External\.$",
                 body["error"]!.GetValue<string>());
             Assert.Empty(_provider.Calls);
         });

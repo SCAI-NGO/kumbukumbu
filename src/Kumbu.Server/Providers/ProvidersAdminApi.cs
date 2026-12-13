@@ -45,12 +45,12 @@ public sealed record SetProviderKeyRequest(string? Key);
 /// <summary>Replaces the capability's settings: a field left out is cleared (no default, no limit, no cap).</summary>
 public sealed record SetCapabilityRequest(string? DefaultConnection = null, long? PersonBudget = null, long? PoolBudget = null, string? MaxGroup = null);
 
-/// <summary>A person's settings (spec §10). <c>picks</c>: the capabilities she is picked for, replacing the list;
-/// <c>budgets</c>: her own monthly budget per capability, −1 for no limit, null for the capability's default; a capability
-/// left out stays as it was.</summary>
 /// <summary>A person's settings as stored: the capabilities she is picked for, and her own budgets (−1: no limit).</summary>
 public sealed record UserProvidersView(List<string> Picks, Dictionary<string, long> Budgets);
 
+/// <summary>A person's settings (spec §10). <c>picks</c>: the capabilities she is picked for, replacing the list;
+/// <c>budgets</c>: her own monthly budget per capability, −1 for no limit, null for the capability's default; a capability
+/// left out stays as it was.</summary>
 public sealed record SetUserProvidersRequest(List<string>? Picks = null, Dictionary<string, long?>? Budgets = null);
 
 /// <summary>
@@ -96,7 +96,7 @@ public static class ProvidersAdminApi
             RemoveKeyAsync(id, null, deps, caller, ct)).Errors(400, 401, 403, 404, 409);
         admin.MapDelete("/connections/{id}/rows/{cap}/key", (string id, string cap, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
             RemoveKeyAsync(id, cap, deps, caller, ct)).Errors(400, 401, 403, 404, 409);
-        admin.MapPut("/capabilities/{cap}", SetCapabilityAsync).Errors(400, 401, 403, 409);
+        admin.MapPut("/capabilities/{cap}", SetCapabilityAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 409);
         admin.MapGet("/users/{id}", UserAsync).Errors(401, 403, 404);
         admin.MapPut("/users/{id}", SetUserAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
     }
@@ -301,7 +301,7 @@ public static class ProvidersAdminApi
         foreach (var (cap, budget) in body.Budgets ?? [])
         {
             CheckCapability(cap, locked);
-            if (budget != ProviderUsage.Unlimited) CheckBudget(budget, $"budgets.{cap}");
+            if (budget != ProviderUsage.Unlimited) CheckBudget(budget, $"budgets.{cap}", "−1 for no limit, or null for the capability's default");
         }
 
         if (!(await deps.Store.ReadAsync(ct)).Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
@@ -354,9 +354,9 @@ public static class ProvidersAdminApi
         if (cap != Capabilities.Llm) throw ApiErrors.BadRequest($"{name} comes to this page in a later version; set it up in .env for now.");
     }
 
-    private static void CheckBudget(long? budget, string field)
+    private static void CheckBudget(long? budget, string field, string orElse = "or null for no limit")
     {
-        if (budget is < 0 or > MaxBudget) throw ApiErrors.BadRequest($"{field} is 0 to {MaxBudget:N0}, or null for no limit.");
+        if (budget is < 0 or > MaxBudget) throw ApiErrors.BadRequest($"{field} is 0 to {MaxBudget:N0}, {orElse}.");
     }
 
     private static ConnectionDocument Find(ProvidersView view, string id) =>

@@ -19,7 +19,7 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
 {
     // No redirects, as the server's other outbound clients follow none: a 307 or 308 would carry the note and the key to
     // wherever the answer points.
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
 
     public string Id => id;
 

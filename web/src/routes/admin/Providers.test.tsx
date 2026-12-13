@@ -227,7 +227,23 @@ describe("Admin › External providers", () => {
     expect(card.getByText("Key ending in 3f9a")).toBeInTheDocument();
     expect(card.getByText("Can't be opened any more: enter it again.")).toBeInTheDocument();
     expect(card.getByLabelText("Key of TensorX")).toBeInTheDocument();
-    expect(card.getByRole("combobox", { name: "Server key serves AI actions" })).toBeDisabled();
+    expect(card.getByRole("option", { name: "For everyone" })).toBeDisabled();
     expect(card.getByText("Needs a key first.")).toBeInTheDocument();
+  });
+
+  it("lets a row that still serves after its key went be switched off, and nothing else", async () => {
+    const keyless = connection("c2", "tensorx", "TensorX", { rows: { embeddings: row(), llm: row({ serves: "all" }) } });
+    const state = { current: view({ connections: [connection("c1", "anthropic", "Anthropic"), keyless] }) };
+    const fetch = api(state, { "PATCH /api/admin/providers/connections/c2": () => noContent() });
+    renderApp("/settings/admin/providers");
+    const card = await connectionGroup("TensorX");
+    const serves = card.getByRole("combobox", { name: "Server key serves AI actions" });
+    expect(serves).toBeEnabled();
+    expect(card.getByRole("option", { name: "Off" })).toBeEnabled();
+    expect(card.getByRole("option", { name: "For everyone" })).toBeDisabled();
+    expect(card.getByRole("option", { name: "For people I pick" })).toBeDisabled();
+    await userEvent.selectOptions(serves, "off");
+    await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c2")).toHaveLength(1));
+    expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c2")[0].json()).toEqual({ rows: { llm: { serves: "off" } } });
   });
 });

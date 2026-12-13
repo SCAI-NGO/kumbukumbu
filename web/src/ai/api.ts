@@ -104,7 +104,7 @@ export interface AiInfo {
   /** The price group the server's keys reach; null: every model. */
   maxGroup?: PriceGroup | null;
 }
-/** Tokens used and allowed this month; an allowance of null is no limit. Longs may arrive as strings. */
+/** Tokens used and allowed this month; an allowance of null is no limit. The server writes numbers; the type stays tolerant of strings. */
 export interface AiBudget {
   used: number | string;
   allowed: number | string | null;
