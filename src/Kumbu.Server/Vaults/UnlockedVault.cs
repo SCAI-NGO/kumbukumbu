@@ -969,16 +969,16 @@ internal sealed record SourcePayload(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("item")] string? Item,
     [property: JsonPropertyName("languages")] Dictionary<string, SourceLanguagePayload> Languages,
-    [property: JsonPropertyName("shown")] string Shown,
+    [property: JsonPropertyName("main")] string Main,
     [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies)
 {
     public static SourcePayload? From(NoteSource? s) => s is null ? null : new(
-        s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Shown,
+        s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Main,
         s.Bodies.ToDictionary(b => b.Key, b => b.Value));
 
     public NoteSource ToSource() => new(
         Type, Item, Languages.ToDictionary(l => l.Key, l => new SourceLanguage(l.Value.Title, l.Value.Revision, DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc))),
-        Shown, Bodies);
+        Main, Bodies);
 }
 
 internal sealed record SourceLanguagePayload(

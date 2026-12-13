@@ -168,6 +168,7 @@ builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
 builder.Services.AddWikipediaClient();
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
+builder.Services.AddSingleton<VaultLanguages>();
 // The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
 builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();
 builder.Services.TryAddScoped<Kumbu.Server.Curl.Fetcher>();

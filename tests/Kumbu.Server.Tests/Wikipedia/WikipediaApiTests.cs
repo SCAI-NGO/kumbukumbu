@@ -144,7 +144,9 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
         var view = await OkAsync(state);
-        Assert.Equal("de", view["shown"]!.GetValue<string>());
+        Assert.Equal("de", view["main"]!.GetValue<string>());
+        Assert.Equal("de", view["view"]!.GetValue<string>());
+        Assert.True(view["mayMain"]!.GetValue<bool>());
         Assert.Equal(["de", "en"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
         Assert.Equal("https://de.wikipedia.org/wiki/Friedrich_Schiller", view["url"]!.GetValue<string>());
 
@@ -177,6 +179,36 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         using var neither = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
         Assert.Equal(HttpStatusCode.BadRequest, neither.StatusCode);
         Assert.Equal("Name an article or a folder to update.", await RestClient.ErrorAsync(neither));
+        using var both = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Wikipedia/Friedrich Schiller.md", folder = "/Wikipedia" });
+        Assert.Equal(HttpStatusCode.BadRequest, both.StatusCode);
+        Assert.Equal("Name an article or a folder, not both.", await RestClient.ErrorAsync(both));
+    }
+
+    [Fact]
+    public async Task A_maintainer_sets_the_main_language()
+    {
+        var owner = await UserAsync(vault: false);
+        await AddSchillerAsync(owner, "/Arbeit");
+        var writer = await UserAsync(vault: false);
+        await owner.ShareWithAsync(writer, "Gemeinsam", MemberRole.Write);
+
+        using var refused = await writer.SendAsync(HttpMethod.Post, "/api/wikipedia/main", new { path = "/Gemeinsam/Friedrich Schiller.md", language = "en" });
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        var error = await RestClient.JsonAsync(refused);
+        Assert.Equal(("read-only", "Only maintainers set the main language."), (error["code"]!.GetValue<string>(), error["error"]!.GetValue<string>()));
+
+        using var missing = await owner.SendAsync(HttpMethod.Post, "/api/wikipedia/main", new { path = "/Arbeit/Friedrich Schiller.md", language = "fi" });
+        Assert.Equal(HttpStatusCode.BadRequest, missing.StatusCode);
+        Assert.Equal("not-stored", (await RestClient.JsonAsync(missing))["code"]!.GetValue<string>());
+        using var unknown = await owner.SendAsync(HttpMethod.Post, "/api/wikipedia/main", new { path = "/Arbeit/Friedrich Schiller.md", language = "../" });
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        using var nothing = await owner.SendAsync(HttpMethod.Post, "/api/wikipedia/main", new { path = "/Arbeit/Nothing.md", language = "en" });
+        Assert.Equal(HttpStatusCode.NotFound, nothing.StatusCode);
+
+        using var set = await owner.SendAsync(HttpMethod.Post, "/api/wikipedia/main", new { path = "/Arbeit/Friedrich Schiller.md", language = "en" });
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        using var read = await owner.GetAsync("/api/notes/Arbeit/Friedrich%20Schiller.md");
+        Assert.Contains("Schiller was a poet", (await OkAsync(read))["content"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -220,7 +252,7 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         using var away = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
 
         var view = await OkAsync(away);
-        Assert.Equal("de", view["shown"]!.GetValue<string>());
+        Assert.Equal("de", view["main"]!.GetValue<string>());
         Assert.Equal(["de", "en"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
         Assert.Empty(view["newer"]!.AsArray());
         Assert.Empty(view["gained"]!.AsArray());
@@ -414,7 +446,7 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         foreach (var (method, url) in new[]
         {
             (HttpMethod.Get, "/api/wikipedia/search?q=Schiller"), (HttpMethod.Get, "/api/wikipedia/meanings?lang=en&title=Mercury"),
-            (HttpMethod.Post, "/api/wikipedia/articles"), (HttpMethod.Post, "/api/wikipedia/update"),
+            (HttpMethod.Post, "/api/wikipedia/articles"), (HttpMethod.Post, "/api/wikipedia/update"), (HttpMethod.Post, "/api/wikipedia/main"),
             (HttpMethod.Get, "/api/wikipedia/state?path=%2FWikipedia%2Fx.md"), (HttpMethod.Get, "/api/wikipedia/text?path=%2FWikipedia%2Fx.md&lang=en"),
             (HttpMethod.Get, "/api/account/wikipedia"), (HttpMethod.Put, "/api/account/wikipedia"),
         })
@@ -576,14 +608,10 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Saving_her_languages_shows_her_articles_in_the_new_order()
+    public async Task Saving_her_languages_leaves_her_articles_as_they_are()
     {
         var user = await UserAsync();
         await AddSchillerAsync(user);
-        using (var before = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md"))
-        {
-            Assert.Contains("Schiller war ein Dichter", (await OkAsync(before))["content"]!.GetValue<string>(), StringComparison.Ordinal);
-        }
 
         using var saved = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = new[] { "en", "de" } });
 
@@ -591,22 +619,9 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(["en", "de"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
         Assert.Null(view["note"]);
         using var note = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md");
-        Assert.Contains("Schiller was a poet", (await OkAsync(note))["content"]!.GetValue<string>(), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task Her_languages_stand_when_a_read_only_vault_cannot_show_them_anew()
-    {
-        var user = await UserAsync();
-        await AddSchillerAsync(user);
-        using var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Wikipedia", readOnly = true });
-        Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
-
-        using var saved = await user.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = new[] { "en" } });
-
-        var view = await OkAsync(saved);
-        Assert.Equal(["en"], view["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
-        Assert.Contains("read-only", view["note"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Equal(["en"], (await OkAsync(await user.GetAsync("/api/account/wikipedia")))["languages"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.Contains("Schiller war ein Dichter", (await OkAsync(note))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+        using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
+        var shown = await OkAsync(state);
+        Assert.Equal(("de", "en"), (shown["main"]!.GetValue<string>(), shown["view"]!.GetValue<string>()));
     }
 }

@@ -91,17 +91,17 @@ public static class ArticleNote
     }
 
     /// <summary>
-    /// The text search finds an article by in <paramref name="language"/>, a stored language other than the shown one
+    /// The text search finds an article by in <paramref name="language"/>, a stored language other than the main one
     /// (mount vaults design §5.5): composed as that language is shown, frontmatter and all, so that it is chunked as the
-    /// shown text is; but with Wikipedia's links, so that the index and <c>semsearch</c> make the same chunks of it without
-    /// reading the vault's other articles. Null for the shown language or one not stored.
+    /// main text is; but with Wikipedia's links, so that the index and <c>semsearch</c> make the same chunks of it without
+    /// reading the vault's other articles. Null for the main language or one not stored.
     /// </summary>
     public static string? Searchable(NoteSource source, string language) =>
-        source.Type == Type && language != source.Shown && source.Bodies.ContainsKey(language) && source.Languages.ContainsKey(language) && WikipediaLanguages.IsKnown(language)
+        source.Type == Type && language != source.Main && source.Bodies.ContainsKey(language) && source.Languages.ContainsKey(language) && WikipediaLanguages.IsKnown(language)
             ? Compose(source, language, static (_, _) => null)
             : null;
 
-    /// <summary>Each stored language other than the shown one, with its <see cref="Searchable"/> text, in code order.</summary>
+    /// <summary>Each stored language other than the main one, with its <see cref="Searchable"/> text, in code order.</summary>
     public static IEnumerable<(string Language, string Text)> Alternates(NoteSource source) =>
         source.Bodies.Keys.Order(StringComparer.Ordinal).Select(l => (Language: l, Text: Searchable(source, l))).Where(a => a.Text is not null).Select(a => (a.Language, a.Text!));
 }

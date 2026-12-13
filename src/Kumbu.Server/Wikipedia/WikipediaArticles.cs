@@ -24,18 +24,22 @@ public sealed record SearchRow(string? Item, IReadOnlyList<RowLanguage> Language
 /// and a sentence when nothing was written (the path then names the article already there, if any).</summary>
 public sealed record AddOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false);
 
-/// <summary>An article as Wikipedia has it now (mount vaults design §6): its languages in her order, those of them with a
-/// newer revision there, those of her languages the item gained since, and the shown language's address. <c>stored</c>:
-/// each stored language's title, the time of its revision kept and its address, for the article's bar (§7.3).</summary>
+/// <summary>An article as Wikipedia has it now (mount vaults design §6, external notes design §4): its main language, the
+/// one she reads it in (<c>view</c>: her first stored language, else the main one), whether she may make another the main
+/// one, its languages in her order, those of them with a newer revision there, the vault's languages the item gained since
+/// (those an update would add), and the main language's address. <c>stored</c>: each stored language's title, the time of
+/// its revision kept and its address, for the article's bar (§7.3).</summary>
 public sealed record ArticleState(
-    string Shown, IReadOnlyList<string> Languages, IReadOnlyList<string> Newer, IReadOnlyList<string> Gained, string Url, IReadOnlyDictionary<string, StoredLanguage> Stored);
+    string Main, string View, bool MayMain, IReadOnlyList<string> Languages, IReadOnlyList<string> Newer, IReadOnlyList<string> Gained, string Url,
+    IReadOnlyDictionary<string, StoredLanguage> Stored);
 
 /// <summary>One stored language of an article: its title there, when the revision kept was made, and its address.</summary>
 public sealed record StoredLanguage(string Title, DateTime At, string Url);
 
 /// <summary>Why nothing was asked or written; <see cref="Code"/> tells which: an app that may not fetch (with Fetcher's
-/// sentence, which links to the switch), no folder of a vault she has, no article there, a vault she may not write, a
-/// change meanwhile, or Wikipedia switched off on the server.</summary>
+/// sentence, which links to the switch), no folder of a vault she has, no article there, a vault she may not write (or
+/// a main language she may not set), a change meanwhile, Wikipedia switched off on the server, or a language the article
+/// has no text in.</summary>
 public sealed class WikipediaRefusedException(string code, string message) : Exception(message)
 {
     public const string NotFolder = "not-a-folder";
@@ -43,6 +47,7 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
     public const string ReadOnly = "read-only";
     public const string Changed = "changed-meanwhile";
     public const string SwitchedOff = "switched-off";
+    public const string NotStored = "not-stored";
 
     /// <summary>The refusal of an add or an update while <c>KUMBU_WIKIPEDIA</c> is off (external notes design §5.4).</summary>
     public static WikipediaRefusedException Off() =>
@@ -54,14 +59,15 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
 /// <summary>
 /// Wikipedia articles, external notes in any vault (mount vaults design §4 to §6, external notes design §3 and §4): search
 /// in her languages, add by search row, link, title or id to a folder she may write as one note per Wikidata item and
-/// vault, update by hand, check for newer revisions, and relink a vault after each change. Each
+/// vault, stored in the languages of the vault's people (<see cref="VaultLanguages"/>), update by hand, set the main
+/// language, check for newer revisions, and relink a vault after each change. Each
 /// article is written by the source alone (<see cref="WriterRef.ForSource"/>), in one batch, so an article is never half
 /// written; a failure of one article leaves the others to go on, and a 429 stops the asking and tells the rest to wait.
 /// An agent asks only with "May fetch from the web", and each of its requests goes into the vault's fetch log (ADR 0060);
 /// her own session needs neither.
 /// </summary>
 public sealed class WikipediaArticles(
-    WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, Fetcher fetcher, FetchLog log,
+    WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, VaultLanguages vaultLanguages, Fetcher fetcher, FetchLog log,
     FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache)
 {
     /// <summary>How long a check (<see cref="CheckAsync"/>) of one article's state stands.</summary>
@@ -134,11 +140,12 @@ public sealed class WikipediaArticles(
         RequireWritable(vault);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(langs[0], vault, ct);
+        var union = await UnionAsync(vault, ct);
         var articles = await ArticlesAsync(vault, ct, hidden: true);
-        var outcomes = await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, langs, articles, ct));
+        var outcomes = await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, langs, union, articles, ct));
 
         // A conflict left is someone's move meanwhile; the next pass catches up, and the adds stand.
-        if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, null, ct);
+        if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, ct);
         return outcomes;
     }
 
@@ -148,6 +155,7 @@ public sealed class WikipediaArticles(
     {
         VaultAccess vault;
         VaultPath at;
+        if (path is not null && folder is not null) throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, "Name an article or a folder, not both.");
         if (path is not null) (vault, at) = await ArticleVaultAsync(path, ct);
         else if (folder is not null) (vault, at) = await FolderAsync(folder, ct);
         else throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, "Name an article or a folder to update.");
@@ -159,8 +167,9 @@ public sealed class WikipediaArticles(
         var chosen = path is null
             ? [.. articles.Where(a => Under(a.Path, at)).OrderBy(a => a.Path.Value, StringComparer.Ordinal)]
             : articles.Where(a => a.Path == at).ToList() is { Count: 1 } one ? one : throw NotArticle(path);
-        var outcomes = await EachAsync(chosen, a => a.Path.Value, article => UpdateOneAsync(article, vault, langs, ct));
-        if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, null, ct);
+        var union = await UnionAsync(vault, ct);
+        var outcomes = await EachAsync(chosen, a => a.Path.Value, article => UpdateOneAsync(article, vault, union, ct));
+        if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, ct);
         return outcomes;
     }
 
@@ -172,18 +181,22 @@ public sealed class WikipediaArticles(
     {
         var (vault, at) = await ArticleVaultAsync(path, ct);
         if (await notes.GetAsync(at, ct) is not { Source: { Type: NoteSources.Wikipedia } source } note) throw NotArticle(path);
+        var langs = await LanguagesAsync(ct);
 
-        if (!ask) return await StoredOnlyAsync(source, ct);
+        if (!ask) return State(source, vault, langs, [], []);
 
-        // By its text's version too: an update, a relink or a reshow asks afresh.
+        // By its text's version too: an update, a relink or a new main language asks afresh. What is hers (her view, her
+        // right to set the main language) is read on every call.
         var key = $"wikipedia-check:{caller.User?.Id}:{vault.Id}:{vault.ToVault(at).Value}:{note.Version}";
         var now = time.GetUtcNow();
-        if (cache.TryGetValue<(ArticleState State, DateTimeOffset At)>(key, out var known) && now - known.At < CheckFor) return known.State;
+        if (cache.TryGetValue<(List<string> Newer, List<string> Gained, DateTimeOffset At)>(key, out var known) && now - known.At < CheckFor)
+        {
+            return State(source, vault, langs, known.Newer, known.Gained);
+        }
 
-        var langs = await LanguagesAsync(ct);
-        await PermitAsync(source.Shown, vault, ct);
+        await PermitAsync(source.Main, vault, ct);
         var newer = new List<string>();
-        IEnumerable<string> gained;
+        List<string> gained;
         try
         {
             foreach (var (language, stored) in source.Languages)
@@ -192,24 +205,28 @@ public sealed class WikipediaArticles(
                 if (revisions.TryGetValue(stored.Title, out var latest) && latest.Revision > stored.Revision) newer.Add(language);
             }
 
-            gained = source.Item is { } item
-                ? (await SitelinksAsync(item, langs, at, ct)).Keys.Where(l => !source.Languages.ContainsKey(l))
-                : [];
+            // What an update would add: the vault's languages the item has now, within the cap.
+            var order = Ordered(await UnionAsync(vault, ct), source.Main);
+            var links = source.Item is { } item ? await SitelinksAsync(item, order, at, ct) : new Dictionary<string, string>();
+            gained = [.. VaultLanguages.Capped(order, l => links.ContainsKey(l) || source.Languages.ContainsKey(l)).Where(l => !source.Languages.ContainsKey(l))];
         }
         catch (Exception e) when (e is WikipediaBusyException or WikipediaUnavailableException)
         {
-            return await StoredOnlyAsync(source, ct);
+            return State(source, vault, langs, [], []);
         }
 
-        var state = new ArticleState(
-            source.Shown, InHerOrder(source.Languages.Keys, langs), InHerOrder(newer, langs), InHerOrder(gained, langs),
-            ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title), Stored(source));
-        cache.Set(key, (state, now), CheckFor);
-        return state;
+        cache.Set(key, (newer, gained, now), CheckFor);
+        return State(source, vault, langs, newer, gained);
     }
 
-    private async Task<ArticleState> StoredOnlyAsync(NoteSource source, CancellationToken ct) =>
-        new(source.Shown, InHerOrder(source.Languages.Keys, await LanguagesAsync(ct)), [], [], ArticleConverter.ArticleUrl(source.Shown, source.Languages[source.Shown].Title), Stored(source));
+    private ArticleState State(NoteSource source, VaultAccess vault, IReadOnlyList<string> langs, IEnumerable<string> newer, IEnumerable<string> gained) => new(
+        source.Main, langs.FirstOrDefault(source.Languages.ContainsKey) ?? source.Main, MayMain(vault),
+        InHerOrder(source.Languages.Keys, langs), InHerOrder(newer, langs), InHerOrder(gained, langs),
+        ArticleConverter.ArticleUrl(source.Main, source.Languages[source.Main].Title), Stored(source));
+
+    /// <summary>Whether the caller may set an article's main language in the vault: a maintainer (or its owner) who may
+    /// write there now.</summary>
+    private bool MayMain(VaultAccess vault) => vault.Level >= AccessLevel.Maintain && vault.Protected(!IsAgent).Writable;
 
     private static Dictionary<string, StoredLanguage> Stored(NoteSource source) =>
         source.Languages.ToDictionary(l => l.Key, l => new StoredLanguage(l.Value.Title, l.Value.At, ArticleConverter.ArticleUrl(l.Key, l.Value.Title)), StringComparer.Ordinal);
@@ -224,19 +241,44 @@ public sealed class WikipediaArticles(
         return ArticleNote.Compose(source, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
     }
 
-    /// <summary>The articles of her own vaults shown in her languages anew, after she reordered them.</summary>
-    public async Task ReshowAsync(CancellationToken ct)
+    /// <summary>Makes <paramref name="language"/>, one of its stored languages, the article's main language: the one its
+    /// content is in, which search snippets, <c>cat</c>, publishing and the history see (external notes design §4). A
+    /// maintainer's alone; composed from the stored bodies, nothing asked of Wikipedia, as one write of the source whose
+    /// version in the history names who asked.</summary>
+    public async Task SetMainAsync(string path, string language, CancellationToken ct)
     {
-        var langs = await LanguagesAsync(ct);
-        foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(a => a.Membership is null))
+        var (vault, at) = await ArticleVaultAsync(path, ct);
+        if (await notes.GetAsync(at, ct) is not { Source.Type: NoteSources.Wikipedia }) throw NotArticle(path);
+        if (vault.Level < AccessLevel.Maintain) throw new WikipediaRefusedException(WikipediaRefusedException.ReadOnly, "Only maintainers set the main language.");
+        RequireWritable(vault);
+
+        var written = await LockedAsync(vault, async () =>
         {
-            if ((await ArticlesAsync(vault, ct)).Count == 0) continue;
-            RequireWritable(vault);
-            if (!await RelinkAsync(vault, langs, ct))
+            if (await notes.GetAsync(at, ct) is not { Source: { Type: NoteSources.Wikipedia } source } article) throw NotArticle(path);
+            if (!source.Bodies.ContainsKey(language) || !source.Languages.ContainsKey(language))
             {
-                throw new WikipediaRefusedException(WikipediaRefusedException.Changed, "Your articles changed while they were shown in your languages anew; try again.");
+                throw new WikipediaRefusedException(WikipediaRefusedException.NotStored, $"{path} has no text in {language}.");
             }
-        }
+
+            if (article.ReadOnly.Any) throw new WikipediaRefusedException(WikipediaRefusedException.ReadOnly, $"{path} is read-only; its main language stays.");
+            if (source.Main == language) return false;
+
+            var main = source with { Main = language };
+            var content = ArticleNote.Compose(main, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+            if (TooLong(main, content, "changed") is { } tooLong) throw new WikipediaRefusedException(WikipediaRefusedException.NotStored, tooLong);
+            var now = time.GetUtcNow().UtcDateTime;
+            var message = $"Main language set to {WikipediaLanguages.Name(language)} by {(vault.Membership is null ? caller.Writer : "a member")}";
+            var next = Fitted(article, NoteWriter.Next(article, content, Writer, Source, now, message: message) with { Source = main })
+                ?? throw new WikipediaRefusedException(WikipediaRefusedException.NotStored, TooLarge(main, "changed"));
+            if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (article, next) } }, Writer, Source, now, ct)).Count > 0)
+            {
+                throw new WikipediaRefusedException(WikipediaRefusedException.Changed, $"{path} changed meanwhile; its main language stays.");
+            }
+
+            return true;
+        }, ct);
+
+        if (written) await RelinkAsync(vault, ct);
     }
 
     /// <summary>One outcome for each of <paramref name="items"/>, in order: a failure of one is its outcome alone, and once
@@ -276,19 +318,23 @@ public sealed class WikipediaArticles(
     /// <summary>What an input names, as an item with its titles in her languages, or a page without an item.</summary>
     private sealed record Target(string? Item, IReadOnlyDictionary<string, string> Titles);
 
-    private async Task<AddOutcome> AddOneAsync(string input, VaultAccess vault, VaultPath folder, IReadOnlyList<string> langs, List<StoredNote> articles, CancellationToken ct)
+    /// <summary>One input added: its main language the adder's first the item has, else the vault's first it has; stored
+    /// in the vault's languages it has, the main one first, at most <see cref="VaultLanguages.MaxStored"/>.</summary>
+    private async Task<AddOutcome> AddOneAsync(
+        string input, VaultAccess vault, VaultPath folder, IReadOnlyList<string> langs, IReadOnlyList<string> union, List<StoredNote> articles, CancellationToken ct)
     {
-        var resolved = await ResolveAsync(input, langs, articles, folder, ct);
+        var resolved = await ResolveAsync(input, langs, [.. union.Union(langs)], articles, folder, ct);
         if (resolved.Refusal is { } refusal) return new AddOutcome(input, resolved.Existing?.Path.Value, refusal);
         var target = resolved.Target!;
 
-        var shown = Pick(langs, target.Titles.Keys, target.Titles.Keys.First());
-        var title = target.Titles[shown];
+        var main = langs.FirstOrDefault(target.Titles.ContainsKey) ?? union.FirstOrDefault(target.Titles.ContainsKey) ?? target.Titles.Keys.First();
+        var title = target.Titles[main];
         if (await FreePathAsync(folder, title, ct) is not { } path) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
 
-        var fetched = await FetchAsync(target.Titles, path, ct);
+        var titles = VaultLanguages.Capped(Ordered(union, main), target.Titles.ContainsKey).ToDictionary(l => l, l => target.Titles[l]);
+        var fetched = await FetchAsync(titles, path, ct);
         var source = new NoteSource(
-            NoteSources.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), shown, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
+            NoteSources.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), main, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
 
         // Checked again under the vault's lock: another add of the item, or of the name, may have come in meanwhile.
         return await LockedAsync(vault, async () =>
@@ -301,7 +347,7 @@ public sealed class WikipediaArticles(
             }
 
             if (await FreePathAsync(folder, title, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
-            var content = ArticleNote.Compose(source, shown, ArticleNote.PathsOf(current));
+            var content = ArticleNote.Compose(source, main, ArticleNote.PathsOf(current));
             if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
             var now = time.GetUtcNow().UtcDateTime;
@@ -322,9 +368,11 @@ public sealed class WikipediaArticles(
 
     private sealed record Resolved(Target? Target, string? Refusal = null, StoredNote? Existing = null);
 
-    /// <summary>The item (or page) an input names and its titles in her languages, or why there is none. An item already
-    /// in the vault, by its id or by a title of one of its languages, is named, not asked for further.</summary>
-    private async Task<Resolved> ResolveAsync(string input, IReadOnlyList<string> langs, List<StoredNote> articles, VaultPath folder, CancellationToken ct)
+    /// <summary>The item (or page) an input names and its titles in <paramref name="wanted"/>, or why there is none; a
+    /// title is looked for in her languages. An item already in the vault, by its id or by a title of one of its
+    /// languages, is named, not asked for further.</summary>
+    private async Task<Resolved> ResolveAsync(
+        string input, IReadOnlyList<string> langs, IReadOnlyList<string> wanted, List<StoredNote> articles, VaultPath folder, CancellationToken ct)
     {
         WikiPage? page = null;
         switch (WikipediaInput.Parse(input))
@@ -333,7 +381,7 @@ public sealed class WikipediaArticles(
                 return new Resolved(null, "This isn't a link to a Wikipedia article, a title or a Wikidata id.");
             case WikipediaInput.Item { Id: var id }:
                 if (Existing(articles, id, new Dictionary<string, string>()) is { } there) return Already(there);
-                var links = await SitelinksAsync(id, langs, folder, ct);
+                var links = await SitelinksAsync(id, wanted, folder, ct);
                 return links.Count == 0 ? new Resolved(null, $"{id} has no Wikipedia article in your languages.") : new Resolved(new Target(id, links));
             case WikipediaInput.Article { Language: var language, Title: var title }:
                 page = (await PagesAsync(language, [title], folder, ct))[0];
@@ -353,7 +401,7 @@ public sealed class WikipediaArticles(
         var own = new Dictionary<string, string> { [page!.Language] = page.Title };
         if (Existing(articles, page.Item, own) is { } found) return Already(found);
         if (page.Item is not { } item) return new Resolved(new Target(null, own));
-        var titles = await SitelinksAsync(item, langs, folder, ct);
+        var titles = await SitelinksAsync(item, wanted, folder, ct);
         return new Resolved(new Target(item, titles.Count > 0 ? titles : own));
     }
 
@@ -400,11 +448,11 @@ public sealed class WikipediaArticles(
     private static string? TooLong(NoteSource source, string content, string done) =>
         Encoding.UTF8.GetByteCount(content) > NoteWriter.MaxBytes || source.Bodies.Values.Any(b => Encoding.UTF8.GetByteCount(b) > NoteWriter.MaxBytes)
             || source.Bodies.Values.Sum(b => (long)Encoding.UTF8.GetByteCount(b)) > MaxSourceBytes
-            ? $"{source.Languages[source.Shown].Title} is longer than a note may be ({NoteWriter.MaxBytes} bytes, 1 MiB); nothing was {done}."
+            ? $"{source.Languages[source.Main].Title} is longer than a note may be ({NoteWriter.MaxBytes} bytes, 1 MiB); nothing was {done}."
             : null;
 
     private static string TooLarge(NoteSource source, string done) =>
-        $"{source.Languages[source.Shown].Title} in all your languages is more than one note can keep; nothing was {done}. Fewer languages may fit.";
+        $"{source.Languages[source.Main].Title} in all its languages is more than one note can keep; nothing was {done}. Fewer languages may fit.";
 
     /// <summary><paramref name="next"/>, the source's write after <paramref name="current"/> (null: a new note), with its
     /// oldest earlier states left out as far as it takes to keep it within <see cref="MaxSealedBytes"/> as sealed, with the
@@ -421,20 +469,24 @@ public sealed class WikipediaArticles(
         return next with { History = sized.History };
     }
 
-    private async Task<AddOutcome> UpdateOneAsync(StoredNote article, VaultAccess vault, IReadOnlyList<string> langs, CancellationToken ct)
+    /// <summary>One article updated in the vault's languages (<paramref name="union"/>): its main language kept, also
+    /// when no one reads it any more, and those of the union it has, within the cap; a stored language no one reads any
+    /// more goes, one Wikipedia lost keeps its last copy.</summary>
+    private async Task<AddOutcome> UpdateOneAsync(StoredNote article, VaultAccess vault, IReadOnlyList<string> union, CancellationToken ct)
     {
         var path = article.Path;
 
         // Her read-only mark binds the source too (ADR 0147): nothing is asked for an article that can't be written.
         if (article.ReadOnly.Any) return new AddOutcome(path.Value, null, $"{path.Value} is read-only; it wasn't updated.");
         var source = article.Source!;
-        var shownTitle = source.Languages[source.Shown].Title;
+        var mainTitle = source.Languages[source.Main].Title;
 
         // An article without an item is joined to its item once Wikipedia has linked it (§4.2).
         var item = source.Item;
-        if (item is null && (await PagesAsync(source.Shown, [shownTitle], path, ct))[0] is { Missing: false } page) item = page.Item;
+        if (item is null && (await PagesAsync(source.Main, [mainTitle], path, ct))[0] is { Missing: false } page) item = page.Item;
+        var order = Ordered(union, source.Main);
         var stored = source.Languages.ToDictionary(l => l.Key, l => l.Value.Title);
-        var titles = item is not null ? await SitelinksAsync(item, [.. langs.Union(source.Languages.Keys)], path, ct) : stored;
+        var titles = item is not null ? await SitelinksAsync(item, [.. order.Union(source.Languages.Keys)], path, ct) : stored;
         // An item merged into another answers with no sitelinks under its old id: the stored titles still find the article.
         if (titles.Count == 0) titles = stored;
 
@@ -444,34 +496,32 @@ public sealed class WikipediaArticles(
             if ((await RevisionsAsync(language, title, path, ct)).TryGetValue(title, out var latest)) there[language] = (title, latest.Revision);
         }
 
-        if (there.Count == 0) return new AddOutcome(path.Value, null, $"{shownTitle} is no longer on Wikipedia; the last copy stays.");
+        if (there.Count == 0) return new AddOutcome(path.Value, null, $"{mainTitle} is no longer on Wikipedia; the last copy stays.");
 
-        // Her languages it has; a language she dropped goes, unless it is all there is. One of hers gone from Wikipedia
-        // keeps its last copy.
-        var wanted = there.Where(t => langs.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value);
-        if (wanted.Count == 0) wanted = there;
-        var stale = wanted.Where(t => source.Languages.GetValueOrDefault(t.Key) is not { } stored || (stored.Title, stored.Revision) != t.Value)
-            .ToDictionary(t => t.Key, t => t.Value.Title);
+        var codes = VaultLanguages.Capped(order, l => there.ContainsKey(l) || source.Languages.ContainsKey(l));
+        var stale = codes.Where(l => there.TryGetValue(l, out var now) && (source.Languages.GetValueOrDefault(l) is not { } kept || (kept.Title, kept.Revision) != now))
+            .ToDictionary(l => l, l => there[l].Title);
 
         var fetched = await FetchAsync(stale, path, ct);
-        var kept = source.Languages.Keys.Where(l => !fetched.ContainsKey(l) && (wanted.ContainsKey(l) || (langs.Contains(l) && !there.ContainsKey(l)))).ToList();
-        var codes = InHerOrder([.. fetched.Keys, .. kept], langs);
         var updated = new NoteSource(
             NoteSources.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
-            Pick(langs, codes, source.Shown), codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
-        if (fetched.Count == 0 && item == source.Item && updated.Shown == source.Shown && codes.Count == source.Languages.Count) return new AddOutcome(path.Value, path.Value, null, Unchanged: true);
+            source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
+        if (fetched.Count == 0 && item == source.Item && codes.Count == source.Languages.Count && codes.All(source.Languages.ContainsKey))
+        {
+            return new AddOutcome(path.Value, path.Value, null, Unchanged: true);
+        }
 
         return await LockedAsync(vault, async () =>
         {
-            // The update was built from the state read before the fetches: if another writer (an update, a reshow) changed
-            // it since, theirs stands and this one is refused, as the store would refuse it.
+            // The update was built from the state read before the fetches: if another writer (an update, a new main
+            // language) changed it since, theirs stands and this one is refused, as the store would refuse it.
             if (await notes.GetAsync(path, ct) is not { Source.Type: NoteSources.Wikipedia } now)
             {
                 return new AddOutcome(path.Value, null, $"{path.Value} was moved or removed meanwhile; nothing was updated.");
             }
 
             if (now.Version != article.Version) return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
-            var content = ArticleNote.Compose(updated, updated.Shown, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+            var content = ArticleNote.Compose(updated, updated.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
             if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
             var at = time.GetUtcNow().UtcDateTime;
             if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated }) is not { } next)
@@ -493,25 +543,25 @@ public sealed class WikipediaArticles(
     /// hasn't it open. Nothing is asked of Wikipedia.</summary>
     public async Task RelinkAsync(string vaultId, CancellationToken ct)
     {
-        if ((await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Id == vaultId) is { } vault) await RelinkAsync(vault, null, ct);
+        if ((await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Id == vaultId) is { } vault) await RelinkAsync(vault, ct);
     }
 
-    /// <summary>Every article's content composed afresh from its canonical text, its links pointing at the articles now in
-    /// the vault, and (with <paramref name="langs"/>) shown in her first language it has; only what changed is written, in
-    /// one batch, by the source. Her own notes are never touched, nor an article she marked read-only. A batch that meets
-    /// another writer's change is built afresh once; false if it still can't be written.</summary>
-    private Task<bool> RelinkAsync(VaultAccess vault, IReadOnlyList<string>? langs, CancellationToken ct) => LockedAsync(vault, async () =>
+    /// <summary>Every article's content composed afresh from its canonical text in its main language, its links pointing
+    /// at the articles now in the vault; only what changed is written, in one batch, by the source. Her own notes are never
+    /// touched, nor an article she marked read-only. A batch that meets another writer's change is built afresh once; false
+    /// if it still can't be written.</summary>
+    private Task<bool> RelinkAsync(VaultAccess vault, CancellationToken ct) => LockedAsync(vault, async () =>
     {
         for (var attempt = 0; attempt < 2; attempt++)
         {
-            var batch = await RelinkBatchAsync(vault, langs, ct);
+            var batch = await RelinkBatchAsync(vault, ct);
             if (batch.Replaces.Count == 0 || (await notes.TryCommitAsync(batch, Writer, Source, time.GetUtcNow().UtcDateTime, ct)).Count == 0) return true;
         }
 
         return false;
     }, ct);
 
-    private async Task<NoteBatch> RelinkBatchAsync(VaultAccess vault, IReadOnlyList<string>? langs, CancellationToken ct)
+    private async Task<NoteBatch> RelinkBatchAsync(VaultAccess vault, CancellationToken ct)
     {
         // Links point at every article, also one hidden from an agent, so that an agent's pass and hers agree; only what
         // the caller may write is written.
@@ -521,12 +571,10 @@ public sealed class WikipediaArticles(
         var batch = new NoteBatch();
         foreach (var article in articles.Where(a => !a.Hidden && !a.ReadOnly.Any))
         {
-            var source = article.Source!;
-            var shown = langs is null ? source.Shown : Pick(langs, source.Languages.Keys, source.Shown);
-            var content = ArticleNote.Compose(source with { Shown = shown }, shown, pathFor);
-            if (content == article.Content && shown == source.Shown) continue;
+            var content = ArticleNote.Compose(article.Source!, article.Source!.Main, pathFor);
+            if (content == article.Content) continue;
             // One that wouldn't fit any more stays as it is, its links as they were.
-            if (Fitted(article, NoteWriter.Next(article, content, Writer, Source, now) with { Source = source with { Shown = shown } }) is { } next) batch.Replaces.Add((article, next));
+            if (Fitted(article, NoteWriter.Next(article, content, Writer, Source, now)) is { } next) batch.Replaces.Add((article, next));
         }
 
         return batch;
@@ -653,12 +701,13 @@ public sealed class WikipediaArticles(
     public async Task<IReadOnlyList<string>> LanguagesAsync(CancellationToken ct) =>
         caller.User is { } user && await languages.ReadAsync(user.Id, ct) is { Count: > 0 } chosen ? chosen : ["en"];
 
-    /// <summary>Her first language among <paramref name="available"/>; else <paramref name="fallback"/> if available, else the first.</summary>
-    private static string Pick(IReadOnlyList<string> langs, IEnumerable<string> available, string fallback)
-    {
-        var codes = available.ToList();
-        return langs.FirstOrDefault(codes.Contains) ?? (codes.Contains(fallback) ? fallback : codes[0]);
-    }
+    /// <summary>The languages of the vault's people in their order (<see cref="VaultLanguages.ForAsync"/>), without a main
+    /// language: each article puts its own first (<see cref="Ordered"/>). The owner's id is the caller's for a vault
+    /// without one, the dev token's.</summary>
+    private Task<IReadOnlyList<string>> UnionAsync(VaultAccess vault, CancellationToken ct) =>
+        vaultLanguages.ForAsync(vault.Id, vault.Vault.Owner ?? caller.User?.Id ?? "", null, ct);
+
+    private static List<string> Ordered(IReadOnlyList<string> union, string main) => [.. union.Prepend(main).Distinct(StringComparer.Ordinal)];
 
     private static List<string> InHerOrder(IEnumerable<string> codes, IReadOnlyList<string> langs)
     {

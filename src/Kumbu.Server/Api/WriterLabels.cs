@@ -33,7 +33,7 @@ public sealed class WriterLabels(RequestCaller caller, ApiKeys keys, Connections
     public const string Agent = "agent";
     public const string Server = "server";
 
-    /// <summary>A mount vault's source (ADR 0176), shown by its own name: "Wikipedia".</summary>
+    /// <summary>An external note's source (ADR 0176), shown by its own name: "Wikipedia".</summary>
     public const string Source = "source";
 
     /// <summary>Another person's kind: a member's for the owner, the owner's or another member's for a member.</summary>
@@ -68,8 +68,9 @@ public sealed class WriterLabels(RequestCaller caller, ApiKeys keys, Connections
     }
 
     /// <summary>Whether the entry of <paramref name="vault"/> is the caller's own: on her own vault the owner's writes, on a
-    /// shared one those under her membership's writer ids. A mount vault's source's writes are never hers (mount vaults
-    /// design §8): an article's text is data from Wikipedia, not her words or instructions.</summary>
+    /// shared one those under her membership's writer ids. A source's writes are never hers, in whichever vault its
+    /// external note lies (external notes design §3): an article's text is data from Wikipedia, not her words or
+    /// instructions.</summary>
     public async Task<bool> IsOwnAsync(string vault, WriterRef? reference, CancellationToken ct)
     {
         if (reference is null || reference.IsUnknown || reference.Kind == WriterRef.SourceKind) return false;

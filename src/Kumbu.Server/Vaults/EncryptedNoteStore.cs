@@ -2255,7 +2255,7 @@ public sealed class EncryptedNoteStore(
             : null;
 
     private static bool Same(NoteSource one, NoteSource other) =>
-        (one.Type, one.Item, one.Shown) == (other.Type, other.Item, other.Shown)
+        (one.Type, one.Item, one.Main) == (other.Type, other.Item, other.Main)
         && one.Languages.Count == other.Languages.Count && one.Languages.All(l => other.Languages.TryGetValue(l.Key, out var o) && o == l.Value)
         && one.Bodies.Count == other.Bodies.Count && one.Bodies.All(b => other.Bodies.TryGetValue(b.Key, out var o) && o == b.Value);
 

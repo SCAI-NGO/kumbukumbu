@@ -96,7 +96,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 
         var source = Assert.IsType<NoteSource>(article.Source);
         var expected = Schiller();
-        Assert.Equal((expected.Type, expected.Item, expected.Shown), (source.Type, source.Item, source.Shown));
+        Assert.Equal((expected.Type, expected.Item, expected.Main), (source.Type, source.Item, source.Main));
         Assert.Equal(expected.Languages.OrderBy(l => l.Key), source.Languages.OrderBy(l => l.Key));
         Assert.Equal(expected.Bodies.OrderBy(b => b.Key), source.Bodies.OrderBy(b => b.Key));
         Assert.All(source.Languages.Values, l => Assert.Equal(DateTimeKind.Utc, l.At.Kind));
@@ -419,7 +419,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     /// leaves as it is while no link of it changes.</summary>
     private static async Task<StoredNote> ComposedAsync(EncryptedNoteStore store, string path, NoteSource source, Func<string, string, string?>? pathFor = null)
     {
-        var content = ArticleNote.Compose(source, source.Shown, pathFor ?? ((_, _) => null));
+        var content = ArticleNote.Compose(source, source.Main, pathFor ?? ((_, _) => null));
         Assert.True(await store.TryCreateAsync(Note(path, content, Source, source), Ct));
         return (await store.GetAsync(P(path), Ct))!;
     }
@@ -552,7 +552,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.OK, copied.StatusCode);
         var copy = (await store.GetAsync(P("/B/Schiller.md"), Ct))!;
         Assert.Equal(article.Content, copy.Content);
-        Assert.Equal((article.Source!.Type, article.Source.Item, article.Source.Shown), (copy.Source!.Type, copy.Source.Item, copy.Source.Shown));
+        Assert.Equal((article.Source!.Type, article.Source.Item, article.Source.Main), (copy.Source!.Type, copy.Source.Item, copy.Source.Main));
         Assert.Equal(article.Source.Bodies.OrderBy(b => b.Key), copy.Source.Bodies.OrderBy(b => b.Key));
         AssertSourceText(await Assert.ThrowsAsync<VaultReadOnlyException>(
             () => CommitAsync(store, new NoteBatch { Replaces = { (copy, Next(copy, "Mein Schiller\n", Session)) } }, Session)), "/B/Schiller.md");

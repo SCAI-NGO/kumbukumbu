@@ -47,7 +47,7 @@ internal static class WikipediaVault
 
     private static void Put(InMemoryNoteStore store, string path, NoteSource source)
     {
-        var content = ArticleNote.Compose(source, source.Shown, PathFor);
+        var content = ArticleNote.Compose(source, source.Main, PathFor);
         store.Put(new StoredNote(P(path), content, 1, "Wikipedia", At, [], Ref: Source, Source: source));
     }
 }
