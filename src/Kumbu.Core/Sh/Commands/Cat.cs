@@ -106,7 +106,7 @@ public sealed partial class Cat(INoteReader notes, IAttachmentPixels? pixels = n
             if (await store.GetAsync(other, ct) is { Source.Type: ArticleNote.Type } article) articles.Add(article);
         }
 
-        var text = ArticleNote.Compose(source, language, ArticleNote.PathsOf(articles));
+        var text = ArticleNote.Compose(source, language, ArticleNote.PathsOf(articles), path);
         return ShellResult.Ok(text) with { Notice = marks is null ? null : await marks.NoticeAsync([path], ct) };
     }
 

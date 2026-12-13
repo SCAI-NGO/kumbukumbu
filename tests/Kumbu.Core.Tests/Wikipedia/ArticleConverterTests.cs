@@ -2,6 +2,7 @@
 using System.Text;
 using Kumbu.Core.Board;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Core.Wikipedia;
 
 namespace Kumbu.Core.Tests.Wikipedia;
@@ -12,6 +13,8 @@ public class ArticleConverterTests
 
     private static Task<ConvertedArticle> Convert(string html, string language = "en", string title = "Test") =>
         ArticleConverter.ConvertAsync(html, language, title, TestContext.Current.CancellationToken);
+
+    private static readonly VaultPath Note = VaultPath.TryParse("/Wikipedia/Test.md", out var note) ? note : throw new InvalidOperationException();
 
     private static string Body(string inner) => $"<!DOCTYPE html><html><head></head><body><section>{inner}</section></body></html>";
 
@@ -24,9 +27,7 @@ public class ArticleConverterTests
         Assert.DoesNotContain("<", article.Body);
         Assert.Contains(article.Properties, p => p.Key == "GEBURTSDATUM" && p.Value == "10. November 1759");
         Assert.Contains("](https://de.wikipedia.org/wiki/Weimar)", article.Body);
-        Assert.Contains("[Image: ", article.Body);
-        Assert.Contains("](https://commons.wikimedia.org/wiki/File:Friedrich_Schiller_by_Ludovike_Simanowiz.jpg)", article.Body);
-        Assert.DoesNotContain("![", article.Body);
+        Assert.Contains("](kumbu-source-image:Friedrich_Schiller_by_Ludovike_Simanowiz.jpg)", article.Body);
     }
 
     [Fact]
@@ -55,7 +56,6 @@ public class ArticleConverterTests
         Assert.DoesNotContain("Occupations", article.Body);
         Assert.Contains("\n## Early life and career", article.Body);
         Assert.DoesNotContain("<", article.Body);
-        Assert.DoesNotContain("![", article.Body);
     }
 
     [Fact]
@@ -89,7 +89,7 @@ public class ArticleConverterTests
         Assert.Contains("\n  - [Transit of Mercury](https://en.wikipedia.org/wiki/Transit_of_Mercury), when Mercury passes in front of the Sun", article.Body);
         Assert.Contains("\n- *[Mercury – Act 1](https://en.wikipedia.org/wiki/Mercury_%28Imagine_Dragons_album%29)*, a 2021 album by ", article.Body);
         Assert.Contains("\n## Music\n", article.Body);
-        Assert.Contains("[Image: The planet Mercury, seen by MESSENGER](https://commons.wikimedia.org/wiki/File:Mercury_in_true_color.jpg)", article.Body);
+        Assert.Contains("![The planet Mercury, seen by MESSENGER](kumbu-source-image:Mercury_in_true_color.jpg)", article.Body);
         Assert.Contains("the United States[^1]", article.Body);
         Assert.Contains("\n[^1]: [Project Mercury](https://www.nasa.gov/mission/mercury/). NASA.", article.Body);
     }
@@ -188,6 +188,89 @@ public class ArticleConverterTests
             [new("Place of birth", "Marbach"), new("x", "odd"), new("Website", "line one; line two")],
             article.Properties);
         Assert.Equal("Text", article.Body.Trim());
+    }
+
+    private static string Figure(string file, string src, string caption = "A picture") =>
+        $"""<figure typeof="mw:File/Thumb"><a href="./File:{file}"><img resource="./File:{file}" src="{src}" alt=""></a><figcaption>{caption}</figcaption></figure>""";
+
+    private const string OnCommons = "//upload.wikimedia.org/wikipedia/commons/thumb/a/ab/x.jpg/250px-x.jpg";
+
+    [Fact]
+    public async Task Commons_images_become_placeholders()
+    {
+        var article = await Convert(Fixture("en-Friedrich_Schiller.html"));
+
+        Assert.Contains("](kumbu-source-image:", article.Body);
+        Assert.DoesNotContain("commons.wikimedia.org/wiki/File:", article.Body);
+        Assert.All(article.Body.Split('\n').Where(l => l.Contains("](kumbu-source-image:")), l => Assert.StartsWith("![", l));
+    }
+
+    [Fact]
+    public async Task Local_files_stay_links()
+    {
+        var article = await Convert(Body(Figure("Logo.png", "//upload.wikimedia.org/wikipedia/en/thumb/a/ab/Logo.png/250px-Logo.png", "The logo")));
+
+        Assert.Equal("[Image: The logo](https://en.wikipedia.org/wiki/File:Logo.png)", article.Body.Trim());
+        Assert.Empty(article.Images);
+    }
+
+    [Fact]
+    public async Task Infobox_image_first()
+    {
+        var article = await Convert(Body($"""
+            <table class="infobox"><tbody><tr><td colspan="2">{Figure("Infobox_picture.jpg", OnCommons)}</td></tr>
+            <tr><th>Born</th><td>Marbach</td></tr></tbody></table>
+            <p>First paragraph.</p>{Figure("Later.jpg", OnCommons)}
+            """));
+
+        Assert.Equal(["Infobox_picture.jpg", "Later.jpg"], article.Images);
+        Assert.StartsWith("![Infobox picture](kumbu-source-image:Infobox_picture.jpg)", article.Body);
+        Assert.True(article.Body.IndexOf("Infobox_picture", StringComparison.Ordinal) < article.Body.IndexOf("First paragraph", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Gallery_in_order()
+    {
+        var article = await Convert(Body($"""
+            <ul typeof="mw:Extension/gallery">
+            <li class="gallerybox"><figure>{Figure("B.jpg", OnCommons)}</figure><div class="gallerytext">Second letter</div></li>
+            <li class="gallerybox"><figure>{Figure("A.jpg", OnCommons)}</figure><div class="gallerytext">First letter</div></li>
+            </ul>
+            """));
+
+        Assert.Equal(["B.jpg", "A.jpg"], article.Images);
+        Assert.Equal("![Second letter](kumbu-source-image:B.jpg)\n\n![First letter](kumbu-source-image:A.jpg)", article.Body.Trim());
+    }
+
+    [Fact]
+    public async Task Same_file_twice_listed_once()
+    {
+        var article = await Convert(Body(Figure("Same.jpg", OnCommons, "One") + "<p>Between.</p>" + Figure("Same.jpg", OnCommons, "Two")));
+
+        Assert.Equal(["Same.jpg"], article.Images);
+        Assert.Equal(2, article.Body.Split("](kumbu-source-image:Same.jpg)").Length - 1);
+    }
+
+    [Fact]
+    public async Task Placeholder_keeps_odd_file_names()
+    {
+        var article = await Convert(Body(Figure("Ève_%26_%22Ö%22%3F%23%25.jpg", OnCommons)));
+
+        var name = Assert.Single(article.Images);
+        Assert.Equal("Ève_&_\"Ö\"?#%.jpg", name);
+        var line = article.Body.Trim();
+        Assert.DoesNotContain(" ", line[line.IndexOf("(kumbu", StringComparison.Ordinal)..]);
+        var encoded = line[(line.IndexOf(ArticleNote.ImageScheme, StringComparison.Ordinal) + ArticleNote.ImageScheme.Length)..^1];
+        Assert.Equal(name, Uri.UnescapeDataString(encoded));
+    }
+
+    [Fact]
+    public async Task An_image_within_a_line_of_text_stays_a_link()
+    {
+        var article = await Convert(Body($"""<p>Flag <span typeof="mw:File"><a href="./File:Flag.svg"><img resource="./File:Flag.svg" src="{OnCommons}" alt="Flag"></a></span> here.</p>"""));
+
+        Assert.Equal("Flag [Image: Flag](https://commons.wikimedia.org/wiki/File:Flag.svg) here.", article.Body.Trim());
+        Assert.Empty(article.Images);
     }
 
     [Fact]
@@ -365,12 +448,12 @@ public class ArticleConverterTests
     public void A_canonical_body_keeps_its_properties_for_a_compose_without_a_fetch()
     {
         var canonical = ArticleNote.Canonical(new ConvertedArticle(
-            "Er starb in [Weimar](https://de.wikipedia.org/wiki/Weimar).", [new("Geboren", "10. November 1759"), new("Ort", "Marbach: \"am Neckar\"")]));
+            "Er starb in [Weimar](https://de.wikipedia.org/wiki/Weimar).", [new("Geboren", "10. November 1759"), new("Ort", "Marbach: \"am Neckar\"")], []));
         var source = new NoteSource("wikipedia", "Q22670",
             new Dictionary<string, SourceLanguage> { ["de"] = new("Friedrich Schiller", 1, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
             "de", new Dictionary<string, string> { ["de"] = canonical });
 
-        var note = ArticleNote.Compose(source, "de", (l, t) => (l, t) == ("de", "Weimar") ? "/Orte/Weimar.md" : null);
+        var note = ArticleNote.Compose(source, "de", (l, t) => (l, t) == ("de", "Weimar") ? "/Orte/Weimar.md" : null, Note);
 
         var read = Frontmatter.Read(note);
         Assert.Equal("10. November 1759", read.Values["Geboren"]);
@@ -384,9 +467,9 @@ public class ArticleConverterTests
     {
         var source = new NoteSource("wikipedia", "Q1",
             new Dictionary<string, SourceLanguage> { ["en"] = new("Universe", 1, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
-            "en", new Dictionary<string, string> { ["en"] = ArticleNote.Canonical(new ConvertedArticle("---\n\nAll there is.", [])) });
+            "en", new Dictionary<string, string> { ["en"] = ArticleNote.Canonical(new ConvertedArticle("---\n\nAll there is.", [], [])) });
 
-        var note = ArticleNote.Compose(source, "en", (_, _) => null);
+        var note = ArticleNote.Compose(source, "en", (_, _) => null, Note);
 
         Assert.Equal(["wikidata", "wikipedia", "revision", "language", "licence"], Frontmatter.Read(note).Values.Keys);
         Assert.Contains("\n---\n\nAll there is.\n", note);

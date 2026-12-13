@@ -217,7 +217,7 @@ public sealed class WikipediaArticles(
                 return false;
             }
 
-            var content = ArticleNote.Compose(source, source.Main, ArticleNote.PathsOf(articles));
+            var content = ArticleNote.Compose(source, source.Main, ArticleNote.PathsOf(articles), at);
             var now = time.GetUtcNow().UtcDateTime;
             var message = $"{(current is null ? "Added" : "Updated")} by {askedBy}";
             var next = current is null
@@ -320,7 +320,7 @@ public sealed class WikipediaArticles(
         var (vault, at) = await ArticleVaultAsync(path, ct);
         if (await notes.GetAsync(at, ct) is not { Source: { Type: NoteSources.Wikipedia } source }) throw NotArticle(path);
         if (!source.Bodies.ContainsKey(language) || !source.Languages.ContainsKey(language)) throw new WikipediaRefusedException(WikipediaRefusedException.NotArticle, $"{path} has no text in {language}.");
-        return ArticleNote.Compose(source, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+        return ArticleNote.Compose(source, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)), at);
     }
 
     /// <summary>Makes <paramref name="language"/>, one of its stored languages, the article's main language: the one its
@@ -346,7 +346,7 @@ public sealed class WikipediaArticles(
             if (source.Main == language) return false;
 
             var main = source with { Main = language };
-            var content = ArticleNote.Compose(main, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+            var content = ArticleNote.Compose(main, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)), at);
             if (TooLong(main, content, "changed") is { } tooLong) throw new WikipediaRefusedException(WikipediaRefusedException.TooLarge, tooLong);
             var now = time.GetUtcNow().UtcDateTime;
             var message = $"Main language set to {WikipediaLanguages.Name(language)} by {AskedBy(vault)}";
@@ -440,7 +440,7 @@ public sealed class WikipediaArticles(
             }
 
             if (await FreePathAsync(folder, title, taken, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
-            var content = ArticleNote.Compose(source, main, ArticleNote.PathsOf(current));
+            var content = ArticleNote.Compose(source, main, ArticleNote.PathsOf(current), free);
             if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
             var now = time.GetUtcNow().UtcDateTime;
@@ -616,7 +616,7 @@ public sealed class WikipediaArticles(
         var fetched = await FetchAsync(stale, ct);
         var updated = new NoteSource(
             NoteSources.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
-            source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
+            source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]), source.Images);
         if (fetched.Count == 0 && item == source.Item && codes.Count == source.Languages.Count && codes.All(source.Languages.ContainsKey))
         {
             return new AddOutcome(path.Value, path.Value, null, Unchanged: true);
@@ -632,7 +632,7 @@ public sealed class WikipediaArticles(
             }
 
             if (now.Version != article.Version) return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
-            var content = ArticleNote.Compose(updated, updated.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
+            var content = ArticleNote.Compose(updated, updated.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)), path);
             if (TooLong(updated, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
             var at = time.GetUtcNow().UtcDateTime;
             if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at, message: $"Updated by {AskedBy(vault)}") with { Source = updated }) is not { } next)
@@ -688,7 +688,7 @@ public sealed class WikipediaArticles(
         var batch = new NoteBatch();
         foreach (var article in articles.Where(a => !a.Hidden && !a.ReadOnly.Any))
         {
-            var content = ArticleNote.Compose(article.Source!, article.Source!.Main, pathFor);
+            var content = ArticleNote.Compose(article.Source!, article.Source!.Main, pathFor, article.Path);
             if (content == article.Content) continue;
             // One that wouldn't fit any more stays as it is, its links as they were.
             if (Fitted(article, NoteWriter.Next(article, content, Writer, Source, now)) is { } next) batch.Replaces.Add((article, next));
