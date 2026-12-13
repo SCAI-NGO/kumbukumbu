@@ -197,10 +197,15 @@ Records are public. A security decision says what we do and why, never which con
 | [0184](0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) | A shipped model registry with maker-qualified ids, scores and quirks as data | Proposed |
 | [0185](0185-a-level-is-auto-by-score-or-pinned.md) | A level is Auto by score, or pinned | Proposed |
 | [0186](0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) | Adult vaults keep restricted makers out and hold a hard line on minors | Proposed |
-| [0187](0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) | Each AI upstream has a mode of its own, apart from the embeddings | Proposed |
+| [0187](0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) | Each AI upstream has a mode of its own, apart from the embeddings | Superseded by 0196 |
 | [0191](0191-a-setting-about-the-person-lives-on-the-account.md) | A setting about the person lives on the account | Accepted |
 | [0192](0192-a-zotero-item-is-one-external-note-per-work-with-everyones-annotations.md) | A Zotero item is one external note per work, with everyone's annotations | Proposed |
 | [0193](0193-zotero-is-read-with-each-persons-own-key.md) | Zotero is read with each person's own key | Proposed |
 | [0194](0194-zotero-annotations-and-notes-tagged-private-stay-out-of-shared-vaults.md) | Zotero annotations and notes tagged private stay out of shared vaults | Proposed |
+| [0195](0195-provider-keys-entered-by-an-admin-are-sealed-under-a-key-outside-the-database.md) | Provider keys entered by an admin are sealed under a key outside the database | Proposed |
+| [0196](0196-connections-deliver-capabilities-and-each-pairing-has-a-server-key-and-an-own-key-switch.md) | Connections deliver capabilities, and each pairing has a server-key and an own-key switch | Proposed |
+| [0197](0197-a-capability-configured-in-the-environment-is-locked-in-the-admin-page.md) | A capability configured in the environment is locked in the admin page | Proposed |
+| [0198](0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) | Budgets are per capability, in its own unit, for the server's keys only | Proposed |
+| [0199](0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) | Models carry hand-assigned price groups, and server keys reach up to one | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
