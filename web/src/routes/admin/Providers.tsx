@@ -194,14 +194,35 @@ function LlmSettings({
       { onSuccess: () => setSaved(true) },
     );
   };
-  const field = (suffix: string, label: string, control: ReactNode) => (
+  const field = (suffix: string, label: string, control: ReactNode, error?: string) => (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={`${id}-${suffix}`} className={labelClass}>
         {label}
       </label>
       {control}
+      {error && (
+        <p id={`${id}-${suffix}-error`} role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
     </div>
   );
+  const budgetInput = (suffix: string, value: string, set: (value: string) => void) => (
+    <input
+      id={`${id}-${suffix}`}
+      type="number"
+      min={0}
+      step={1}
+      inputMode="numeric"
+      value={value}
+      placeholder={t("admin.providers.noLimit")}
+      aria-invalid={!validBudget(value)}
+      aria-describedby={validBudget(value) ? undefined : `${id}-${suffix}-error`}
+      onChange={(e) => change(set)(e.target.value)}
+      className={inputClass}
+    />
+  );
+  const budgetError = (value: string) => (validBudget(value) ? undefined : t("admin.providers.wholeNumber"));
   const change = <T,>(set: (value: T) => void) => (value: T) => {
     setSaved(false);
     set(value);
@@ -239,12 +260,14 @@ function LlmSettings({
       {field(
         "person",
         t("admin.providers.personBudget"),
-        <input id={`${id}-person`} type="number" min={0} step={1} inputMode="numeric" value={person} placeholder={t("admin.providers.noLimit")} onChange={(e) => change(setPerson)(e.target.value)} className={inputClass} />,
+        budgetInput("person", person, setPerson),
+        budgetError(person),
       )}
       {field(
         "pool",
         t("admin.providers.poolBudget"),
-        <input id={`${id}-pool`} type="number" min={0} step={1} inputMode="numeric" value={pool} placeholder={t("admin.providers.noLimit")} onChange={(e) => change(setPool)(e.target.value)} className={inputClass} />,
+        budgetInput("pool", pool, setPool),
+        budgetError(pool),
       )}
       {save.isError && <FormError>{errorText(save.error)}</FormError>}
       <div className="flex items-center gap-3">
@@ -404,7 +427,10 @@ function KeyField({
       )}
       {(!last4 || unopenable) && (
         <form onSubmit={submit} className="flex flex-wrap items-center gap-2">
-          <input id={id} aria-label={label} placeholder={label} value={key} onChange={(e) => setKey(e.target.value)} {...keyInputProps} className={`${inputClass} min-w-0 flex-1 basis-48 font-mono`} />
+          <label htmlFor={id} className={`${labelClass} basis-full`}>
+            {label}
+          </label>
+          <input id={id} value={key} onChange={(e) => setKey(e.target.value)} {...keyInputProps} className={`${inputClass} min-w-0 flex-1 basis-48 font-mono`} />
           <button type="submit" disabled={save.isPending || !key.trim()} className={secondaryButtonClass}>
             {cap ? t("admin.providers.set") : t("admin.providers.saveKey")}
           </button>
@@ -485,7 +511,6 @@ function CapabilityRow({
             <label className="flex min-h-11 items-center gap-2 text-text">
               <input
                 type="checkbox"
-                aria-label={t("admin.providers.ownFor", { capability: name })}
                 checked={row.own}
                 disabled={change.isPending}
                 onChange={(e) => set({ own: e.target.checked })}

@@ -505,9 +505,10 @@ function AllowanceField({
   const [kind, setKind] = useState<QuotaKind>(typeof value === "number" ? "custom" : value);
   const [amount, setAmount] = useState(typeof value === "number" ? String(value) : "");
   const [applied, setApplied] = useState(amount);
+  const invalid = amount.trim() !== "" && !(Number.isInteger(Number(amount)) && Number(amount) >= 0);
   const applyAmount = () => {
     const number = Number(amount);
-    if (amount.trim() === "" || !Number.isInteger(number) || number < 0 || amount === applied) return;
+    if (amount.trim() === "" || invalid || amount === applied) return;
     setApplied(amount);
     onChange(number);
   };
@@ -539,6 +540,8 @@ function AllowanceField({
           step={1}
           inputMode="numeric"
           aria-label={amountLabel}
+          aria-invalid={invalid}
+          aria-describedby={invalid ? `${id}-error` : undefined}
           value={amount}
           onChange={(e) => setAmount(e.target.value)}
           onBlur={applyAmount}
@@ -549,6 +552,11 @@ function AllowanceField({
           }}
           className={`${inputClass} w-36`}
         />
+      )}
+      {kind === "custom" && invalid && (
+        <p id={`${id}-error`} role="alert" className="text-sm text-danger">
+          {t("admin.providers.wholeNumber")}
+        </p>
       )}
       {used && <p className="text-sm text-muted">{used}</p>}
     </fieldset>
