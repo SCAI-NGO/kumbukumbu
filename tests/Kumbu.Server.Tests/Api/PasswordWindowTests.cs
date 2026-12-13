@@ -132,6 +132,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
     ];
 
     private const string Wikipedia = "public encyclopaedia text read or added in her own vault, and her language choice: nothing account-sensitive";
+    private const string Drive = "her own server's files through her own credentials, brought into a vault of hers: no credential of Kumbu²'s, no right widened, nothing leaves";
     private const string Reading = "reading: the session reads anyway";
     private const string CleaningUp = "revoking and signing out are never guarded";
     private const string OwnPassword = "asks for the password itself, which opens the window";
@@ -224,6 +225,14 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/wikipedia/update"] = Wikipedia,
         ["GET /api/account/wikipedia"] = Wikipedia,
         ["PUT /api/account/wikipedia"] = Wikipedia,
+        // Drives (WebDAV drives design §3): what a drive reaches, the person signed in to on her server herself.
+        ["POST /api/drives/connect"] = Drive,
+        ["GET /api/drives/browse"] = Reading,
+        ["GET /api/drives/count"] = Reading,
+        ["POST /api/drives"] = Drive,
+        ["GET /api/drives/{vault}"] = Reading,
+        ["PUT /api/drives/{vault}/picks"] = Drive,
+        ["PUT /api/drives/{vault}/password"] = "a password her server took already (a probe): it widens no access in Kumbu²",
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["GET /api/watches/"] = Reading,
