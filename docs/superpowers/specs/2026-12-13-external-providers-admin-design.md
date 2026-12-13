@@ -123,8 +123,8 @@ the vault's text out; members searching it don't decide that). For voice, the de
   there) well before it moves its embeddings off `.env`; people's own keys are sealed under their own user key and never
   needed the sealing key.
 - **The starting state is today's**: on the first start of this version the page holds one keyless connection per LLM
-  provider type, "people's own keys" allowed for Claude (Anthropic) only, which is exactly ADR 0187's default (`Own`) for
-  the one upstream it registered; the other LLM types start with own keys off until the maintainer curates their models.
+  provider type, "people's own keys" allowed on each, as every type now carries a curated model (the maintainer,
+  2026-12-13, with 1.1.0's curation; before it, only Claude, ADR 0187's default for the one upstream it registered).
   Setting a sealing key later changes nothing by itself either. *Why:* 1:1, also at the moment of upgrading and of
   switching.
 - **A lost or changed sealing key**: the server stores a key id derived from it; on a mismatch the page shows each sealed

@@ -196,6 +196,11 @@ public static class ProvidersAdminApi
             }
         }, ct);
 
+        foreach (var (cap, change) in body.Rows ?? [])
+        {
+            if (change.Serves == "off") await ClearDefaultAsync(deps.Store, view, cap, id, ct);
+        }
+
         if (body.Order is { } place)
         {
             var list = view.Connections.ToList();
@@ -258,11 +263,34 @@ public static class ProvidersAdminApi
     private static async Task<NoContent> RemoveKeyAsync(string id, string? cap, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct)
     {
         var acting = await deps.RequireAdminAsync(caller, ct);
-        var c = Find(await deps.Store.ReadAsync(ct), id);
-        if (cap is not null) CheckCapability(cap, Locked(deps.Options.Value), ProviderTypes.Find(c.Type)!);
+        var view = await deps.Store.ReadAsync(ct);
+        var c = Find(view, id);
+        var type = ProviderTypes.Find(c.Type)!;
+        if (cap is not null) CheckCapability(cap, Locked(deps.Options.Value), type);
         await deps.Store.SetKeyAsync(id, cap, null, ct);
+        if (!type.Endpoint)
+        {
+            // A row that has no key left, its own or the connection's, can't serve: switch it off, and drop it as a default.
+            var left = (await deps.Store.ReadAsync(ct)).Connections.First(x => x.Id == id);
+            var keyless = left.Rows.Where(r => r.Value.Serves != "off" && r.Value.Key is null && left.Key is null).Select(r => r.Key).ToList();
+            if (keyless.Count > 0)
+            {
+                await deps.Store.ChangeAsync(id, doc =>
+                {
+                    foreach (var k in keyless) doc.Rows[k].Serves = "off";
+                }, ct);
+                foreach (var k in keyless) await ClearDefaultAsync(deps.Store, view, k, id, ct);
+            }
+        }
+
         deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>Clears the default connection of <paramref name="capability"/> if it names <paramref name="id"/>, which no longer serves it.</summary>
+    private static async Task ClearDefaultAsync(ProviderStore store, ProvidersView view, string capability, string id, CancellationToken ct)
+    {
+        if (view.Capabilities.GetValueOrDefault(capability)?.DefaultConnection == id) await store.SetCapabilityAsync(capability, d => d.DefaultConnection = null, ct);
     }
 
     private static async Task<NoContent> SetCapabilityAsync(string cap, SetCapabilityRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
@@ -365,7 +393,7 @@ public static class ProvidersAdminApi
     private static string Label(string? given)
     {
         var label = given?.Trim();
-        if (label is not { Length: >= 1 and <= 60 } || label.Any(char.IsControl)) throw ApiErrors.BadRequest(LabelSentence);
+        if (label is not { Length: >= 1 and <= 60 } || label.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)) throw ApiErrors.BadRequest(LabelSentence);
         return label;
     }
 

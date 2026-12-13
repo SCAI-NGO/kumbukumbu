@@ -638,4 +638,25 @@ describe("Admin users: external providers", () => {
     await userEvent.click(budget.getByRole("radio", { name: /^The server's default/ }));
     await vi.waitFor(() => expect(puts.at(-1)).toEqual({ budgets: { llm: null } }));
   });
+
+  it("says why a decimal allowance isn't applied", async () => {
+    const puts: unknown[] = [];
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: [], budgets: {} }),
+      "PUT /api/admin/providers/users/u2": async (r) => {
+        puts.push(await r.json());
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    const budget = within(dialog.getByRole("group", { name: "AI actions a month" }));
+    await userEvent.click(await budget.findByRole("radio", { name: "An allowance of its own" }));
+    await userEvent.type(budget.getByRole("spinbutton", { name: "Tokens a month" }), "1.5{Enter}");
+    expect(await budget.findByRole("alert")).toHaveTextContent("Enter a whole number, 0 or more.");
+    expect(puts).toEqual([]);
+  });
 });
