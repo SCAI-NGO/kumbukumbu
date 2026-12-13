@@ -220,10 +220,10 @@ embeddings  server: TensorX, no limit
 read        server: ElevenLabs, 41,200 of 90,000 characters used this month
 dictate     server: ElevenLabs, 22 of 60 minutes used this month
 llm         server: TensorX, 12,400 of 50,000 tokens used this month; models up to medium
-            Anthropic: Mia's own key, no limit
+            Anthropic: they may add their own key in Settings › External
 ```
 
-A refused call's error says the cause and the next step ("budget used up until 1 January; their own Anthropic key still
+An agent can't read a person's own keys (they are sealed under the person's own key), so the line says only that they may add one; the web app shows the keys they have. A refused call's error says the cause and the next step ("budget used up until 1 January; their own Anthropic key still
 works: ask them whether to use it"). No key, nor any part of one, ever reaches an agent. Agents cannot change the page.
 
 ## 10. Admin › Users

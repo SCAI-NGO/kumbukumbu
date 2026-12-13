@@ -325,6 +325,48 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
             .Find(u => u.Username == who.Username).SingleAsync(TestContext.Current.CancellationToken)).ToUser();
 
     [Fact]
+    public async Task The_ai_view_shows_the_budget_on_a_server_key()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (providers, usage) =>
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget, c.MaxGroup) = (500, 9000, "medium"), ct);
+            var user = await RestClient.NewAsync(api);
+            await usage.AddAsync((await UserOfAsync(api, user)).Id, Capabilities.Llm, 40, ct);
+
+            var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            var budget = info["budget"]!;
+            Assert.Equal(40, budget["used"]!.GetValue<long>());
+            Assert.Equal(500, budget["allowed"]!.GetValue<long>());
+            Assert.Equal(9000, budget["poolAllowed"]!.GetValue<long>());
+            Assert.Equal("medium", info["maxGroup"]!.GetValue<string>());
+        });
+
+        // Without a server key nothing is charged, so there is no budget to show.
+        var own = await RestClient.NewAsync(Api(sealing: true));
+        var ownInfo = await RestClient.JsonAsync(await own.GetAsync("/api/ai"));
+        Assert.Null(ownInfo["budget"]);
+    }
+
+    [Fact]
+    public async Task The_ai_view_never_shows_last4_of_a_server_key()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, _) =>
+        {
+            var user = await RestClient.NewAsync(api);
+
+            var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
+            Assert.Null(Assert.Single(info["connected"]!.AsArray())!["last4"]);
+            Assert.DoesNotContain(Key[^4..], info.ToJsonString());
+        });
+    }
+
+    [Fact]
     public async Task A_run_on_a_server_key_is_charged_its_tokens()
     {
         var api = Api(sealing: true);

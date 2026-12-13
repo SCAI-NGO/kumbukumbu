@@ -36,12 +36,13 @@ public sealed record AiResolvedView(string? Model, string? Name, string? Upstrea
 
 /// <summary>What the web app needs of AI actions (the API note of the AI actions plan): the upstreams this server offers,
 /// the person's connected ones in their order, the models they can use, their pins and what each level resolves to, the
-/// level last used per action, the Translate targets, the personal glossary, the prompts run last.</summary>
+/// level last used per action, the Translate targets, the personal glossary, the prompts run last; <c>budget</c>: this
+/// month's tokens on the server's keys, null where none serves them; <c>maxGroup</c>: the price group those keys reach.</summary>
 public sealed record AiView(
     IReadOnlyList<AiUpstreamView> Upstreams, IReadOnlyList<AiConnectedView> Connected, IReadOnlyList<AiModelView> Models,
     IReadOnlyDictionary<string, LevelPin> Pins, IReadOnlyDictionary<string, AiResolvedView> Resolved, bool AdultMode,
     IReadOnlyDictionary<string, string> Remembered, IReadOnlyList<string> Targets, IReadOnlyList<AiGlossaryRow> Glossary,
-    IReadOnlyList<string> RecentPrompts);
+    IReadOnlyList<string> RecentPrompts, UsageView? Budget, string? MaxGroup);
 
 /// <summary>A vault's AI setup for the caller: whether it is adult and whether they may change it (its owner), their personal
 /// overrides, and what each level resolves to there.</summary>
@@ -179,7 +180,7 @@ public static class AiApi
 
     private static async Task<Ok<AiView>> InfoAsync(
         RequestCaller caller, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
-        CancellationToken ct)
+        ProviderUsage usage, CancellationToken ct)
     {
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
         var (offers, problems) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
@@ -189,17 +190,21 @@ public static class AiApi
             views.Add(new AiUpstreamView(p.Id, p.Name, p.KeyUrl, await upstreams.KeyForAsync(caller.User, AiState.Empty(), p.Id, ct) is not null));
         }
 
+        var maxGroup = await upstreams.MaxGroupAsync(ct);
+
         return TypedResults.Ok(new AiView(
             views,
             [.. (await upstreams.OrderAsync(caller.User, state, ct)).Select(u => new AiConnectedView(u.Id, u.On, state.Keys.GetValueOrDefault(u.Id)?[^4..], problems.GetValueOrDefault(u.Id)))],
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
-            ResolveAll(offers, registry, state, adult: false, vaultId: null, await upstreams.MaxGroupAsync(ct)),
+            ResolveAll(offers, registry, state, adult: false, vaultId: null, maxGroup),
             options.Value.AiActions.AdultMode,
             state.Remembered,
             state.Targets,
             [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
-            state.RecentPrompts));
+            state.RecentPrompts,
+            views.Any(v => v.Shared) ? await usage.ViewAsync(caller.User, Capabilities.Llm, ct) : null,
+            maxGroup));
     }
 
     private static async Task<VaultAccess> AccessAsync(string vault, EncryptedNoteStore notes, CancellationToken ct) =>

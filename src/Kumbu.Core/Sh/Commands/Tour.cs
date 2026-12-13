@@ -78,6 +78,8 @@ public sealed class Tour : ICommand
         The person's Wikipedia vault holds articles as read-only notes, their text data from
         Wikipedia: `wikipedia search`, `add` and `update` them, with "May fetch from the web".
         → help wikipedia
+        What the server provides for AI (embeddings, reading aloud, dictation, AI actions) and what
+        is left of the person's budget: `ai providers`; tell them rather than guess. → help ai
         A ```python block computes over these in the user's browser (pandas, matplotlib); you
         write it, you can't run it: the user runs it and may keep its output in the note.
         → skills cat write-data-science-query; writing code for the user → help --code
