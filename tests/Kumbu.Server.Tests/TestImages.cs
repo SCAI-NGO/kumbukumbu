@@ -23,6 +23,9 @@ internal static class TestImages
     public static MongoDbContainer MongoContainer() => new MongoDbBuilder(Mongo)
         .WithReplicaSet()
         .WithTmpfsMount("/data/db")
+        // WiredTiger's cache takes half the machine's memory by default, beside the data already in memory above: the
+        // runner swapped with the apps of a test process on one mongod.
+        .WithCommand("--wiredTigerCacheSizeGB", "1")
         .WithCreateParameterModifier(p => p.HostConfig!.Ulimits = [new Ulimit { Name = "nofile", Soft = 64000, Hard = 64000 }])
         .Build();
 
