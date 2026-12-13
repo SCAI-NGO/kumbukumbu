@@ -219,13 +219,14 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
     /// </summary>
     internal static async Task<ShellResult?> DriveRefusalAsync(INoteStore store, string command, VaultPath source, VaultPath target, CancellationToken ct)
     {
-        if (await store.VaultInfoAsync(target.Segments[0], ct) is { Drive: true })
+        // "/" names no vault: the command's own checks answer for it.
+        if (target.Vault is { } into && await store.VaultInfoAsync(into, ct) is { Drive: true })
         {
-            return Refusals.Of(command, Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(target.Segments[0])) with { Kind = ShellErrorKind.Refused };
+            return Refusals.Of(command, Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(into)) with { Kind = ShellErrorKind.Refused };
         }
 
-        return await store.VaultInfoAsync(source.Segments[0], ct) is { Drive: true }
-            ? Refusals.Of(command, Refusals.MountVault, $"{source.Value}: {Refusals.DriveFileStays(source.Segments[0])}") with { Kind = ShellErrorKind.Refused }
+        return source.Vault is { } from && await store.VaultInfoAsync(from, ct) is { Drive: true }
+            ? Refusals.Of(command, Refusals.MountVault, $"{source.Value}: {Refusals.DriveFileStays(from)}") with { Kind = ShellErrorKind.Refused }
             : null;
     }
 
