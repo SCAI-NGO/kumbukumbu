@@ -113,7 +113,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         var item = new ZoteroItem("users/1", "ABCD2345", 7, data, [annotation]);
         var zotero = new ZoteroSource("zotero:item:users/1/ABCD2345", 0, [new ZoteroBlock("users/1", "ABCD2345", "Anna", "alice", 7, [annotation], [], ["ANNO0001"], false)],
             item, "/A/paper.pdf", null, ["Reading"], "https://www.zotero.org/anna/items/ABCD2345");
-        var source = new NoteSource(NoteSources.Zotero, zotero.Identity, new Dictionary<string, SourceLanguage>(), "", new Dictionary<string, string>(), zotero);
+        var source = new NoteSource(NoteSources.Zotero, zotero.Identity, new Dictionary<string, SourceLanguage>(), "", new Dictionary<string, string>(), Zotero: zotero);
         Assert.True(await store.TryCreateAsync(Note("/A/Paper.md", "x\n", WriterRef.ForSource(NoteSources.Zotero), source), Ct));
 
         var read = (await Reopened(user).GetAsync(P("/A/Paper.md"), Ct))!.Source!.Zotero!;
@@ -596,7 +596,7 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
     /// leaves as it is while no link of it changes.</summary>
     private static async Task<StoredNote> ComposedAsync(EncryptedNoteStore store, string path, NoteSource source, Func<string, string, string?>? pathFor = null)
     {
-        var content = ArticleNote.Compose(source, source.Main, pathFor ?? ((_, _) => null));
+        var content = ArticleNote.Compose(source, source.Main, pathFor ?? ((_, _) => null), P(path));
         Assert.True(await store.TryCreateAsync(Note(path, content, Source, source), Ct));
         return (await store.GetAsync(P(path), Ct))!;
     }

@@ -9,6 +9,7 @@ import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonC
 import { useDialog } from "../hooks/useDialog";
 import { i18n } from "../i18n/i18n";
 import { useEditor } from "../state/editor";
+import { withoutSourceFolders } from "../vaults/sourceFolders";
 import { movedPanesUrl, panesNow } from "./openInPane";
 
 /** What is being moved: a note (`/Work/plan.md`), an image or PDF (`/Work/shot.png`) or a folder (`/Work/projects`). */
@@ -58,7 +59,7 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
   const [done, setDone] = useState<string | null>(null);
 
   // A folder can't go into itself or below itself. The tree of a vault just chosen may still be the last one's.
-  const folders = tree.data && vaultOf(tree.data.root.path) === vault ? allFolders(tree.data.root).filter((f) => isFile || (f.path !== subject.path && !f.path.startsWith(`${subject.path}/`))) : [];
+  const folders = tree.data && vaultOf(tree.data.root.path) === vault ? allFolders(withoutSourceFolders(tree.data.root)).filter((f) => isFile || (f.path !== subject.path && !f.path.startsWith(`${subject.path}/`))) : [];
   // An attachment's extension typed in as well is taken as the one it keeps, not doubled.
   const stem = extension && name.trim().toLowerCase().endsWith(extension.toLowerCase()) ? name.trim().slice(0, -extension.length) : name.trim();
   const fileName = isNote && !/\.md$/i.test(name.trim()) ? `${name.trim()}.md` : stem + extension;

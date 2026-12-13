@@ -1,0 +1,17 @@
+{"batchcomplete":true,"query":{
+  "normalized":[{"fromencoded":false,"from":"File:Solar_eclipse.jpg","to":"File:Solar eclipse.jpg"}],
+  "pages":[
+    {"pageid":4711,"ns":6,"title":"File:Solar eclipse.jpg","imagerepository":"local","imageinfo":[
+      {"size":3145728,"width":4000,"height":3000,"thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Solar_eclipse.jpg/960px-Solar_eclipse.jpg","thumbwidth":960,"thumbheight":720,
+       "url":"https://upload.wikimedia.org/wikipedia/commons/a/ab/Solar_eclipse.jpg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Solar_eclipse.jpg",
+       "sha1":"5f1d3b2a9c8e7d6b4a3f2e1d0c9b8a7f6e5d4c3b","mime":"image/jpeg",
+       "extmetadata":{
+         "Artist":{"value":"<a href=\"//commons.wikimedia.org/wiki/User:Example\" title=\"User:Example\">Example Photographer</a>","source":"commons-desc-page"},
+         "Credit":{"value":"Own work","source":"commons-desc-page"},
+         "LicenseShortName":{"value":"CC BY-SA 4.0","source":"commons-desc-page","hidden":""}}}]},
+    {"pageid":4712,"ns":6,"title":"File:Small logo.svg","imagerepository":"local","imageinfo":[
+      {"size":2048,"width":200,"height":200,"thumburl":"https://upload.wikimedia.org/wikipedia/commons/thumb/c/cd/Small_logo.svg/200px-Small_logo.svg.png","thumbwidth":200,"thumbheight":200,
+       "url":"https://upload.wikimedia.org/wikipedia/commons/c/cd/Small_logo.svg","descriptionurl":"https://commons.wikimedia.org/wiki/File:Small_logo.svg",
+       "sha1":"0a1b2c3d4e5f60718293a4b5c6d7e8f901234567","mime":"image/svg+xml",
+       "extmetadata":{"Credit":{"value":"Self-made","source":"commons-desc-page"},"LicenseShortName":{"value":"Public domain","source":"commons-desc-page"}}}]},
+    {"ns":6,"title":"File:Missing picture.jpg","missing":true,"known":false,"imagerepository":""}]}}

@@ -116,6 +116,22 @@ describe("Rename or move", () => {
     expect(screen.getByLabelText("Name")).toHaveFocus();
   });
 
+  it("offers no source folder as a place to move to", async () => {
+    api(() => json(500, { error: "" }), {
+      "GET /api/vaults/Work/tree": () =>
+        json(200, {
+          ...tree,
+          root: { ...tree.root, folders: [...tree.root.folders, { name: ".wikipedia", path: "/Work/.wikipedia", folders: [{ name: "Ada", path: "/Work/.wikipedia/Ada", folders: [], notes: [] }], notes: [] }] },
+        }),
+    });
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(await screen.findByRole("button", { name: "Note actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Rename or move…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Rename or move inbox" });
+    await within(dialog).findByRole("option", { name: "Work / archive" });
+    expect(within(dialog).queryByRole("option", { name: /wikipedia/ })).not.toBeInTheDocument();
+  });
+
   it("renames the open note from its menu, says the links were rewritten, and opens it at its new place", async () => {
     const { moves } = api(() => json(200, { message: "moved /Work/inbox.md to /Work/archive/todo.md; rewrote 2 links in /Work/archive/old.md", path: "/Work/archive/todo.md", version: "v2" }));
     const router = renderApp("/notes/Work/inbox.md");

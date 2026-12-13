@@ -390,7 +390,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
     /// text only their source writes (ADR 0176), by path and source: those it changed since the checkpoint stay as and
     /// where they are, those that have left the vault since stay out, as a checkpoint keeps their text but not their
     /// source; the rest is restored (external notes design §8). An article changed only by link rewrites keeps its text
-    /// too, its links following the notes moved back.
+    /// too, its links following the notes moved back. A source's files never count on their own: they stay, move, go and
+    /// come back with their note.
     /// </summary>
     private sealed record RestoreWork(
         Dictionary<VaultPath, (StoredNote Now, string Then)> Changed,
@@ -471,6 +472,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         var files = new AttachmentWork([], [], [], []);
         foreach (var (path, state) in both.AttachmentsThen)
         {
+            if (SourceFolders.IsWithin(path)) continue;
             if (both.AttachmentsNow.TryGetValue(path, out var existing))
             {
                 if (existing.Version != state.Version) files.Changed[path] = (existing, state);
@@ -483,6 +485,15 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             else files.Back[path] = state;
         }
 
+        // An article moved back takes the files its source keeps beside it along.
+        foreach (var (to, (note, _)) in moved.Where(m => m.Value.Now.Source is not null))
+        {
+            foreach (var file in await StoreAttachments.OfSourceAsync(store, note, ct))
+            {
+                files.Moved[SourceFolders.Rebased(file.Path, note.Path, to, note.Source!.Type)!] = (file, file.Current);
+            }
+        }
+
         var leaving = moved.Values.Select(m => m.Now.Path).Concat(files.Moved.Values.Select(m => m.Now.Path)).ToHashSet();
         var withheld = checkpoint.Withheld;
         var staying = skipped.Concat(relinking).Select(n => n.Path).ToHashSet();
@@ -490,7 +501,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         // A folder an article stays in keeps its marker.
         bool Holds(VaultPath marker) => FolderMarker.Is(marker) && staying.Any(p => Checkpoint.IsBelow(p, FolderMarker.FolderOf(marker)));
         files.Trash.AddRange(both.AttachmentsNow.Values.Where(a =>
-            !both.AttachmentsThen.ContainsKey(a.Path) && !leaving.Contains(a.Path) && !withheld.Contains(a.Path) && !Holds(a.Path)));
+            !SourceFolders.IsWithin(a.Path) && !both.AttachmentsThen.ContainsKey(a.Path) && !leaving.Contains(a.Path) && !withheld.Contains(a.Path) && !Holds(a.Path)));
+        foreach (var article in trash.Where(n => n.Source is not null)) files.Trash.AddRange(await StoreAttachments.OfSourceAsync(store, article, ct));
 
         var rewrites = new Dictionary<VaultPath, List<(Links.NoteLink, string)>>();
         var broken = new List<string>();

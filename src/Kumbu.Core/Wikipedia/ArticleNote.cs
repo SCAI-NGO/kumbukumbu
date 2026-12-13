@@ -8,6 +8,7 @@ using Kumbu.Core.Calendar;
 using Kumbu.Core.Handoffs;
 using Kumbu.Core.Links;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Core.Search;
 using Kumbu.Core.Sections;
 using Kumbu.Core.Sh;
@@ -16,10 +17,24 @@ namespace Kumbu.Core.Wikipedia;
 
 /// <summary>An article's note as its source writes it (mount vaults design §5.3): the frontmatter, the relinked body and
 /// a closing line that attributes the text, as CC BY-SA asks.</summary>
-public static class ArticleNote
+public static partial class ArticleNote
 {
     /// <summary>The type of a Wikipedia article's source (<see cref="NoteSource.Type"/>).</summary>
     public const string Type = "wikipedia";
+
+    /// <summary>What a Commons image's placeholder in a canonical body points at, followed by its file name
+    /// (<see cref="ArticleConverter"/>); composing turns it into an embed of the stored picture, or a link.</summary>
+    public const string ImageScheme = "kumbu-source-image:";
+
+    // A placeholder on a line of its own, behind a blockquote's `>`s and a list item's indent and marker.
+    [GeneratedRegex(@"^(?<quote>[ \t>]*)(?<marker>(?:[-*+]|\d+[.)])[ \t]+)?!\[(?<alt>(?:[^\]\\]|\\.)*)\]\(kumbu-source-image:(?<file>[^)\s]*)\)$", RegexOptions.Multiline)]
+    private static partial Regex Placeholder();
+
+    [GeneratedRegex(@"\\(.)|&lt;|&gt;")]
+    private static partial Regex Escaped();
+
+    /// <summary>Text as <see cref="ArticleConverter.Escape"/> wrote it, read back plain.</summary>
+    private static string Unescape(string text) => Escaped().Replace(text, m => m.Groups[1].Success ? m.Groups[1].Value : m.Value == "&lt;" ? "<" : ">");
 
     /// <summary>The source's own keys and every key Kumbu² or Obsidian gives a meaning to, which an infobox label may not
     /// take: a <c>handoff</c> would hand the article to an agent, a <c>due</c> put it on the calendar, a <c>type</c> make it
@@ -86,16 +101,43 @@ public static class ArticleNote
         Frontmatter.Set("", [.. article.Properties.Select(p => (p.Key, (string?)FrontmatterWrites.Scalar(p.Value)))]) + "\n" + article.Body;
 
     /// <summary>The note's text in <paramref name="language"/> from its canonical Markdown (<see cref="Canonical"/>), with
-    /// every link to an article <paramref name="pathFor"/> knows pointed at its note (<see cref="Relinker.Apply"/>).</summary>
-    public static string Compose(NoteSource source, string language, Func<string, string, string?> pathFor)
+    /// every link to an article <paramref name="pathFor"/> knows pointed at its note (<see cref="Relinker.Apply"/>) and
+    /// every Commons image placeholder an embed of its stored picture, resolved from the note's own path
+    /// <paramref name="note"/>, so that a moved note finds its pictures; a picture not stored stays a link.</summary>
+    public static string Compose(NoteSource source, string language, Func<string, string, string?> pathFor, VaultPath note) =>
+        Composed(source, language, pathFor, note);
+
+    private static string Composed(NoteSource source, string language, Func<string, string, string?> pathFor, VaultPath? note)
     {
         var canonical = source.Bodies[language];
         var lines = Lines.Split(canonical);
         var end = Outline.FrontmatterEnd(lines);
-        if (end == 0) return Compose(source, language, Relinker.Apply(canonical, pathFor), []);
+        if (end == 0) return Compose(source, language, Images(source, Relinker.Apply(canonical, pathFor), note), []);
         var properties = Frontmatter.Read(canonical).Values.Select(v => new KeyValuePair<string, string>(v.Key, v.Value as string ?? "")).Where(p => p.Value.Length > 0).ToList();
-        return Compose(source, language, Relinker.Apply(Lines.Join(lines.Skip(end)), pathFor), properties);
+        return Compose(source, language, Images(source, Relinker.Apply(Lines.Join(lines.Skip(end)), pathFor), note), properties);
     }
+
+    /// <summary>The Commons files the placeholders of a canonical body (<see cref="Canonical"/>) name, each once, in reading
+    /// order: the <see cref="ConvertedArticle.Images"/> it was converted with, read back from what is stored.</summary>
+    public static IReadOnlyList<string> ImageFiles(string canonical) =>
+        [.. Placeholder().Matches(canonical).Select(m => Uri.UnescapeDataString(m.Groups["file"].Value)).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>The body's placeholders resolved: an embed with its attribution line where the picture is stored (and
+    /// <paramref name="note"/> says where its folder is), else the link to its Commons page, as before pictures were stored.
+    /// Without a note (what search indexes) only the alt text stays.</summary>
+    private static string Images(NoteSource source, string body, VaultPath? note) => Placeholder().Replace(body, match =>
+    {
+        var alt = match.Groups["alt"].Value;
+        var quote = match.Groups["quote"].Value;
+        var marker = match.Groups["marker"].Value;
+        if (note is null) return quote + marker + Unescape(alt);
+        var file = Uri.UnescapeDataString(match.Groups["file"].Value);
+        var page = $"https://commons.wikimedia.org/wiki/File:{ArticleConverter.Title(file)}";
+        if (source.Images?.GetValueOrDefault(file) is not { } image) return $"{quote}{marker}[Image: {alt}]({page})";
+        var path = MarkdownLink.Encode(SourceFolders.For(note, Type).Child(image.Stored));
+        // The attribution continues the item or quote the embed stands in, under the marker's width.
+        return $"{quote}{marker}![{alt}]({path})\n{quote}{new string(' ', marker.Length)}*{alt}* · {ArticleConverter.Escape(image.Author)} · [{ArticleConverter.Escape(image.Licence)}]({page})";
+    });
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the
     /// source's keys, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place or an earlier
@@ -127,7 +169,7 @@ public static class ArticleNote
     }
 
     /// <summary>Where each of <paramref name="articles"/> (notes of one vault with a source) is, by language and title,
-    /// as a path within the vault, for <see cref="Compose(NoteSource, string, Func{string, string, string?})"/>.</summary>
+    /// as a path within the vault, for <see cref="Compose(NoteSource, string, Func{string, string, string?}, VaultPath)"/>.</summary>
     public static Func<string, string, string?> PathsOf(IEnumerable<StoredNote> articles)
     {
         var paths = new Dictionary<(string, string), string>();
@@ -147,7 +189,7 @@ public static class ArticleNote
     /// </summary>
     public static string? Searchable(NoteSource source, string language) =>
         source.Type == Type && language != source.Main && source.Bodies.ContainsKey(language) && source.Languages.ContainsKey(language) && WikipediaLanguages.IsKnown(language)
-            ? Compose(source, language, static (_, _) => null)
+            ? Composed(source, language, static (_, _) => null, null)
             : null;
 
     /// <summary>Each stored language other than the main one, with its <see cref="Searchable"/> text, in code order.</summary>

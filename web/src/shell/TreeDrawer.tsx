@@ -47,6 +47,7 @@ import { copyItems, filePathText, noteNames, type NoteNames } from "./copyItems"
 import { folderTrashItem, useTrashFolder } from "./FolderTrash";
 import type { MoveSubject } from "./MoveDialog";
 import { publishingItems } from "./publishingItems";
+import { withoutSourceFolders } from "../vaults/sourceFolders";
 import { filterTree, usedFlags } from "./treeFilter";
 import { orderTree, useTreeOrder } from "./treeOrder";
 import TreeTools, { type TreeSearch } from "./TreeTools";
@@ -795,7 +796,9 @@ export default function TreeDrawer(props: {
   const removeDate = useRemoveFromCalendar(copied.say);
   const switchTask = useTaskSwitch(copied.say);
   // Counted once per tree, not once per row: what makes a bare name unique for Copy link.
-  const names = useMemo(() => tree.data && noteNames(tree.data.root), [tree.data]);
+  // An article's pictures lie in its source's folder: shown in the article, not here.
+  const visibleRoot = useMemo(() => tree.data && withoutSourceFolders(tree.data.root), [tree.data]);
+  const names = useMemo(() => visibleRoot && noteNames(visibleRoot), [visibleRoot]);
   // The tree's search and order (spec §3): the rows of what the search finds, in the order chosen. While it finds,
   // every folder on the way is open; one closed by hand stays closed until the words or the flag change.
   const [search, setSearch] = useState<TreeSearch | null>(null);
@@ -806,7 +809,7 @@ export default function TreeDrawer(props: {
   // Find by name looks in one vault: another one, or this one hidden, starts it closed.
   useEffect(() => setSearch(null), [activeVault]);
   const finding = !!search && (search.words.trim() !== "" || search.flag !== null);
-  const found = useMemo(() => (tree.data && finding ? filterTree(tree.data.root, search.words, search.flag) : null), [tree.data, finding, search?.words, search?.flag]);
+  const found = useMemo(() => (visibleRoot && finding ? filterTree(visibleRoot, search.words, search.flag) : null), [visibleRoot, finding, search?.words, search?.flag]);
   const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
   // The folders the app itself uses, at the vault's top: they stand out a little from the person's own, and stay at the
   // top of the tree in every order, in the order of the views above it (Calendar, Board), then Templates and Prompts,
@@ -818,13 +821,13 @@ export default function TreeDrawer(props: {
   const special = new Set(specialFolders);
   const shownRoot = useMemo(
     () =>
-      tree.data &&
+      visibleRoot &&
       orderTree(
-        found?.root ?? (activeVault && atLeast(level, "write") && active?.kind !== "skills" ? withPrompts(tree.data.root, activeVault) : tree.data.root),
+        found?.root ?? (activeVault && atLeast(level, "write") && active?.kind !== "skills" ? withPrompts(visibleRoot, activeVault) : visibleRoot),
         order,
         specialFolders,
       ),
-    [tree.data, found, order, specialFolders, activeVault, level, active?.kind],
+    [visibleRoot, found, order, specialFolders, activeVault, level, active?.kind],
   );
   // Folded under one row of their own, as this device last left them (ADR 0145); while finding, what is found in them
   // shows as it is. A note opened, revealed or a folder marked inside them unfolds them for now, as it opens the
@@ -849,7 +852,7 @@ export default function TreeDrawer(props: {
   const expanded = found ? Object.fromEntries([...found.open].filter((f) => !shut[f]).map((f) => [f, true])) : expandedFolders;
   const toggle = (folder: string) => (found ? setShut((s) => ({ ...s, [folder]: !s[folder] })) : toggleFolder(folder));
   const nothing = !!found && found.root.folders.length + found.root.notes.length === 0;
-  const flagsInUse = useMemo(() => (tree.data ? usedFlags(tree.data.root) : []), [tree.data]);
+  const flagsInUse = useMemo(() => (visibleRoot ? usedFlags(visibleRoot) : []), [visibleRoot]);
   // New note and New folder go into the folder marked, else the open note's folder, else the vault's root.
   const placeFor = (root: string) =>
     selectedFolder && vaultOf(selectedFolder) === activeVault ? selectedFolder : currentPath && vaultOf(currentPath) === activeVault ? folderOf(currentPath) : root;
@@ -1086,7 +1089,7 @@ export default function TreeDrawer(props: {
           ))}
         </ul>
       )}
-      {tree.data && !notKept && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
+      {visibleRoot && !notKept && !found && visibleRoot.folders.length + visibleRoot.notes.length === 0 && (
         <p className="px-2.5 py-2 text-sm text-muted">{t(atLeast(level, "write") ? "shell.treeDrawer.emptyWrite" : "shell.treeDrawer.empty")}</p>
       )}
       {!!tree.data?.damaged && !notKept && (

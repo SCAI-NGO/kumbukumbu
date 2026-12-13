@@ -30,6 +30,15 @@ public static class Refusals
     /// <summary>The note is a source's (ADR 0176): its text comes from the source and only the source writes it.</summary>
     public const string SourceText = "source-text";
 
+    /// <summary>The sentence of a <see cref="SourceText"/> refusal of a write to a file the source of the note at
+    /// <paramref name="note"/> keeps beside it (external note images design): only the source writes it, and it moves and
+    /// goes to the trash with its note alone.</summary>
+    public static string SourceAttachment(VaultPath note) => $"This picture belongs to {note.Value}: it moves and goes with its note.";
+
+    /// <summary>The sentence of a <see cref="SourceText"/> refusal of a write that would put something of its own at
+    /// <paramref name="path"/>, in a folder a source keeps beside its notes (<see cref="SourceFolders"/>).</summary>
+    public static string SourceFolder(VaultPath path) => $"{path.Value} is in a folder a source keeps for its notes' files: only the source writes there.";
+
     /// <summary>An external note into a skills location, the Skills vault or a vault's <c>_skills</c> folder (controller
     /// ruling, external notes): a skill's files are read as instructions.</summary>
     public const string NotForSkills = "not-for-skills";
