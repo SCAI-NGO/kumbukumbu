@@ -20,8 +20,8 @@ public class ArticleNoteImagesTests
         },
         "en", new Dictionary<string, string> { ["en"] = body, ["de"] = body }, images);
 
-    private static Dictionary<string, SourceImage> Stored(string author = "Ludovike Simanowiz") =>
-        new() { ["Schiller.jpg"] = new("Schiller.jpg", "ab12", author, "Public domain") };
+    private static Dictionary<string, SourceImage> Stored(string author = "Ludovike Simanowiz", string licence = "Public domain") =>
+        new() { ["Schiller.jpg"] = new("Schiller.jpg", "ab12", author, licence) };
 
     private static string Compose(NoteSource source, string note) => ArticleNote.Compose(source, "en", (_, _) => null, P(note));
 
@@ -61,6 +61,14 @@ public class ArticleNoteImagesTests
         var content = Compose(source, "/Vault/Poets/Schiller.md");
 
         Assert.Contains("![Schiller in 1793](/Poets/.wikipedia/Schiller/Schiller.jpg)", content);
+    }
+
+    [Fact]
+    public void Empty_licence_reads_licence()
+    {
+        var content = Compose(Source(Stored(licence: "")), "/Vault/Thinkers/Friedrich Schiller.md");
+
+        Assert.Contains(" · Ludovike Simanowiz · [Licence](https://commons.wikimedia.org/wiki/File:Schiller.jpg)\n", content);
     }
 
     [Fact]
