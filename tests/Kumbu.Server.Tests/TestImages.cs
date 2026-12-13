@@ -17,9 +17,12 @@ internal static class TestImages
     /// WiredTiger file kept open: a full run passes 2000 of them, and at the Docker default soft limit of 2048
     /// open files WiredTiger panics and mongod exits mid-run. 64000 is MongoDB's recommended limit.
     /// </summary>
-    /// <remarks>Testcontainers fills <c>HostConfig</c> (ports, labels) before the modifier runs, hence the <c>!</c>.</remarks>
+    /// <remarks>The data lives in memory (tmpfs): the tests wait on MongoDB's journal far more than on the CPU, and
+    /// on a CI runner's disk every commit's flush is slow. Nothing of a test's data is meant to outlive the run.
+    /// Testcontainers fills <c>HostConfig</c> (ports, labels) before the modifier runs, hence the <c>!</c>.</remarks>
     public static MongoDbContainer MongoContainer() => new MongoDbBuilder(Mongo)
         .WithReplicaSet()
+        .WithTmpfsMount("/data/db")
         .WithCreateParameterModifier(p => p.HostConfig!.Ulimits = [new Ulimit { Name = "nofile", Soft = 64000, Hard = 64000 }])
         .Build();
 
