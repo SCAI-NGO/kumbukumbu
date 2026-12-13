@@ -50,7 +50,7 @@ afterEach(() => {
   resetOfflineMode();
   // Each test is a new page: its account's settings are read again.
   forgetAccountSync();
-  localStorage.removeItem("kumbu.settings.pending");
+  for (const key of Object.keys(localStorage)) if (key.startsWith("kumbu.settings.pending.")) localStorage.removeItem(key);
   for (const key of Object.keys(localStorage)) if (key.startsWith("kumbu.lastNote.")) localStorage.removeItem(key);
 });
 

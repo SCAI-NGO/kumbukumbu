@@ -21,29 +21,43 @@ export type Scalar = "language" | "voice" | "skinTone" | "csvDelimiter" | "autoR
 /** What `PATCH /api/account/settings` takes: the settings it names; the tree orders of the vaults named; hashes to add. */
 export type SettingsChange = { [K in Scalar]?: AccountSettings[K] } & { treeOrders?: Record<string, string | null>; discoveriesSeen?: string[] };
 
-/** The changes this device couldn't send yet, by name (`treeOrders.<vault>` for a tree's order): until sent, the device's value wins. */
-const PENDING = "kumbu.settings.pending";
+/**
+ * The changes this device couldn't send yet, by name (`treeOrders.<vault>` for a tree's order): until sent, the device's
+ * value wins. Per user, under the hash of the user id (as the last note, ADR 0045), so that one person's change never
+ * goes to another's account on a shared browser and nothing in storage names them. With no one signed in, none.
+ */
+export const pendingKeyOf = (userHash: string) => `kumbu.settings.pending.${userHash}`;
+let pendingKey: string | null = null;
 
-export function pendingSettings(): string[] {
+/** Whose changes are pending from now on: `sync.ts` sets it as a session starts, before the account is read. */
+export function pendingFor(userHash: string | null) {
+  pendingKey = userHash === null ? null : pendingKeyOf(userHash);
+}
+
+export function pendingSettings(key = pendingKey): string[] {
+  if (key === null) return [];
   try {
-    const stored = JSON.parse(localStorage.getItem(PENDING) ?? "[]") as unknown;
+    const stored = JSON.parse(localStorage.getItem(key) ?? "[]") as unknown;
     return Array.isArray(stored) ? stored.filter((n): n is string => typeof n === "string") : [];
   } catch {
     return [];
   }
 }
 
-function keepPending(names: string[]) {
+/** Signed out, a change is the device copy's only: the first device's rule sends it, if the account has none. */
+function keepPending(key: string | null, names: string[]) {
+  if (key === null) return;
   try {
-    if (names.length) localStorage.setItem(PENDING, JSON.stringify(names));
-    else localStorage.removeItem(PENDING);
+    if (names.length) localStorage.setItem(key, JSON.stringify(names));
+    else localStorage.removeItem(key);
   } catch {
     // Without storage the change is lost with the page, as the setting's copy is.
   }
 }
 
-export const markPending = (names: string[]) => keepPending([...new Set([...pendingSettings(), ...names])]);
-export const unmarkPending = (names: string[]) => keepPending(pendingSettings().filter((n) => !names.includes(n)));
+/** `key`: whose, as when the change was made; a write still under way when the user changes marks the right one. */
+export const markPending = (names: string[], key = pendingKey) => keepPending(key, [...new Set([...pendingSettings(key), ...names])]);
+export const unmarkPending = (names: string[], key = pendingKey) => keepPending(key, pendingSettings(key).filter((n) => !names.includes(n)));
 
 /** The names a change marks pending. Never the discoveries: the next start sends every one the account lacks. */
 export const namesOf = (change: SettingsChange) => [
@@ -76,6 +90,7 @@ export function claimSync(userId: string): boolean {
 export function forgetAccountSync() {
   syncedFor = null;
   send = null;
+  pendingKey = null;
 }
 
 /**
@@ -98,13 +113,14 @@ const refused = (e: unknown) => (e as { status?: unknown } | null)?.status === 4
  */
 export function sendSetting(change: SettingsChange, own = false): void {
   const sending = send;
-  if (!sending) return own ? undefined : markPending(namesOf(change));
+  const key = pendingKey;
+  if (!sending) return own ? undefined : markPending(namesOf(change), key);
   for (const part of parts(change)) {
     const names = namesOf(part);
     queue = queue.then(() =>
       sending(part, own).then(
-        () => unmarkPending(names),
-        (e: unknown) => (refused(e) ? unmarkPending(names) : own ? undefined : markPending(names)),
+        () => unmarkPending(names, key),
+        (e: unknown) => (refused(e) ? unmarkPending(names, key) : own ? undefined : markPending(names, key)),
       ),
     );
   }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient } from "@tanstack/react-query";
+import { userKey } from "eidolon-core/store/mirror";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSeen } from "../callouts/choice";
@@ -13,10 +14,11 @@ import { useSession } from "../state/session";
 import { bodiesOf } from "../test/calendar";
 import { fakeApi, json, user } from "../test/app";
 import { useChosenVoice } from "../voice/api";
-import { forgetAccountSync, type AccountSettings } from "./account";
+import { forgetAccountSync, pendingKeyOf, type AccountSettings } from "./account";
 import { syncAccount } from "./sync";
 
-const PENDING = "kumbu.settings.pending";
+/** Where Ada's pending changes are kept. */
+let PENDING: string;
 
 const none: AccountSettings = { language: null, voice: null, skinTone: null, csvDelimiter: null, autoRefresh: null, treeOrders: {}, discoveriesSeen: [] };
 
@@ -40,10 +42,11 @@ const pending = () => JSON.parse(localStorage.getItem(PENDING) ?? "[]") as strin
 function sync() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   followVaults(queryClient);
-  return syncAccount(queryClient);
+  return syncAccount(queryClient, useSession.getState().user!.id);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  PENDING = pendingKeyOf(await userKey(user.id));
   localStorage.clear();
   forgetEmojiState();
   forgetAccountSync();
@@ -91,16 +94,29 @@ describe("settings on the account", () => {
     await waitFor(() => expect(pending()).toEqual([]));
   });
 
-  it("a change is sent once the account is read; one that can't be sent is pending, as is one made before", async () => {
+  it("a change made before sign-in is the device's copy only, sent as the first device's; one that can't be sent once signed in is pending", async () => {
+    forgetAccountSync();
     keepSkinTone("light");
-    expect(pending()).toEqual(["skinTone"]);
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("kumbu.settings.pending"))).toEqual([]);
     const fetch = account({}, 500);
     await sync();
-    // The pending one went with the start, and failed: still pending.
+    // The first device's rule sent it, and it failed: tried again by the same rule at the next start.
     await waitFor(async () => expect(await patches(fetch)).toEqual([{ skinTone: "light" }]));
     setAutoRefresh(true);
     await waitFor(async () => expect(await patches(fetch)).toHaveLength(2));
-    await waitFor(() => expect(pending().sort()).toEqual(["autoRefresh", "skinTone"]));
+    await waitFor(() => expect(pending()).toEqual(["autoRefresh"]));
+  });
+
+  it("one person's pending change is never sent to another's account", async () => {
+    localStorage.setItem("kumbu.csvDelimiter", ",");
+    localStorage.setItem(PENDING, JSON.stringify(["csvDelimiter"]));
+    useSession.getState().signedIn({ user: { ...user, id: "u2", username: "bea", display: "Bea" }, previousSignInAt: null });
+    const fetch = account({ csvDelimiter: "\t" });
+    await sync();
+    expect(readCsvDelimiter()).toBe("\t");
+    expect(await patches(fetch)).toEqual([]);
+    // Still Ada's, for her next start.
+    expect(pending()).toEqual(["csvDelimiter"]);
   });
 
   it("a change the server refuses is dropped, and a refused tree order holds back nothing else", async () => {

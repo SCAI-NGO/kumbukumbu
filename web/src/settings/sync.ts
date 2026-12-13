@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { userKey } from "eidolon-core/store/mirror";
 import { useEffect } from "react";
 import { api, call } from "../api/client";
 import { vaultsQuery } from "../api/notes";
@@ -12,7 +13,7 @@ import { isDelimiter, keepCsvDelimiter, readCsvDelimiter } from "../note/blocks/
 import { adoptTreeOrder, deviceTreeOrders } from "../shell/treeOrder";
 import { useSession } from "../state/session";
 import { keepVoice, storedVoice } from "../voice/api";
-import { claimSync, forgetAccountSync, namesOf, pendingSettings, sendSetting, sendSettingsWith, unmarkPending, type AccountSettings, type Scalar, type SettingsChange } from "./account";
+import { claimSync, forgetAccountSync, namesOf, pendingFor, pendingSettings, sendSetting, sendSettingsWith, unmarkPending, type AccountSettings, type Scalar, type SettingsChange } from "./account";
 
 /**
  * Each setting as this device keeps it: its copy, the value it has when never chosen, and how the account's is adopted
@@ -66,7 +67,12 @@ const patch = (change: SettingsChange, own: boolean) =>
  * Reads the account's settings, adopts them and sends what it lacks; from then on a change is sent as it is made.
  * Offline, or refused, the device's copy holds and what is pending stays so, for the next start.
  */
-export async function syncAccount(queryClient: QueryClient): Promise<void> {
+export async function syncAccount(queryClient: QueryClient, userId: string): Promise<void> {
+  // Someone else signed in meanwhile: theirs is read on its own.
+  const still = () => useSession.getState().user?.id === userId;
+  const hash = await userKey(userId);
+  if (!still()) return;
+  pendingFor(hash);
   let account: AccountSettings;
   try {
     account = await call(api.GET("/api/account/settings", { headers: background }));
@@ -75,6 +81,7 @@ export async function syncAccount(queryClient: QueryClient): Promise<void> {
   }
   // Tree orders name vaults: adopted once the list says which are discreet, whose orders the device mustn't keep.
   await queryClient.ensureQueryData(vaultsQuery).catch(() => {});
+  if (!still()) return;
   const change = reconcile(account);
   sendSettingsWith(patch);
   // The app's own write: one that fails is tried again at the next start, by the same rules.
@@ -91,6 +98,6 @@ export function useAccountSettings() {
   const userId = useSession((s) => s.user?.id ?? null);
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (userId && claimSync(userId)) void syncAccount(queryClient);
+    if (userId && claimSync(userId)) void syncAccount(queryClient, userId);
   }, [userId, queryClient]);
 }
