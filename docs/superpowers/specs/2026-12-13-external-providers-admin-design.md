@@ -185,6 +185,9 @@ people's own keys are today.
   (characters) or granted (dictation minutes, as today). A call that has started finishes; the next one is refused.
 - At the limit, the action says what happened and what helps: "Your AI budget on this server is used up until 1 January.
   You can add your own key in Settings › External." (or "… for everyone on this server …" for the pool).
+- **Out of the box nothing is restricted on server keys:** empty budgets mean no limit. The admin limits with monthly
+  token budgets. *Why:* the maintainer (2026-12-13): a restriction nobody asked for would stop a first server key from
+  working at all; the admin knows what the key may cost.
 - Per-person exceptions in Admin › Users, as voice allowances are today (§10).
 
 ## 7. Price groups and the curated models
@@ -197,6 +200,8 @@ people's own keys are today.
 - A model without a group (one an upstream lists that the registry doesn't know) is never used on a server key.
   Models of the admin's own endpoints are always allowed: the admin runs that hardware. They have no scores, so in 1.1.0
   they are pinned, never picked by Auto; mapping an endpoint's model to a registry entry comes later.
+- **Out of the box there is no ceiling:** with none set, a server key reaches every model that has a group. The admin
+  lowers it. *Why:* the maintainer (2026-12-13), as for the budgets (§6).
 - The page lists which curated models each group holds, so "up to medium" names what it means.
 - **The curated set for 1.1.0** (the maintainer, 2026-12-13): narrow, popular and well-known models, covering the range:
   Claude (Haiku, Sonnet, Opus; not Fable), Kimi, GLM (Flash and the full model), DeepSeek (Flash and the full model),
