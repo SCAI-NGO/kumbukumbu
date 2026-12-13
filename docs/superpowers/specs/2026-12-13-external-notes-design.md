@@ -169,6 +169,9 @@ API); the web app's offline copy, a session, keeps them.
 
 **WebDAV, and every other client without per-file read-only** (Chris, as a ground rule: "A in allen solchen Fällen"):
 the same. A WebDAV share of a vault leaves its external notes out of listings and refuses their paths, writes included.
+A folder that holds an external note is moved or removed from such a client not at all, as a whole (as ADR 0148's rule
+for hidden notes): in the web app or by an agent instead. That is an accepted limit: the client can't see what it would
+move, and moving only the rest would split the folder behind the person's back.
 
 **Offline in the web app** *(Claude's call)*: an external note reads offline in its main language; its content can't be
 edited, and moving, renaming or removing it waits for a connection, so the server relinks at once. This lives in the web
