@@ -14,7 +14,15 @@ using MongoDB.Driver;
 namespace Kumbu.Server.Zotero;
 
 /// <summary>Her Zotero API key and what it reaches, as Zotero answered when she connected it.</summary>
-public sealed record ZoteroConnection(string ApiKey, ZoteroKey Info);
+public sealed record ZoteroConnection(string ApiKey, ZoteroKey Info)
+{
+    /// <summary>Without the key, so that no log or exception message ever carries it.</summary>
+    private bool PrintMembers(System.Text.StringBuilder builder)
+    {
+        builder.Append("Info = ").Append(Info);
+        return true;
+    }
+}
 
 /// <summary>
 /// A person's Zotero connection at rest (Zotero items design §5.1), sealed as her fetch key seals her sites
@@ -69,9 +77,6 @@ public sealed class ZoteroKeys(IMongoDatabase db, FetchKeys fetchKeys, ILogger<Z
         await Users.UpdateOneAsync(u => u.Id == userId, Builders<UserDocument>.Update.Unset(u => u.ZoteroKey).Unset(u => u.Zotero), cancellationToken: ct);
         await UnsetSlotsAsync(userId, ct);
     }
-
-    /// <summary>Whether she has a Zotero connection, without opening it.</summary>
-    public Task<bool> ConnectedAsync(string userId, CancellationToken ct) => Users.Find(u => u.Id == userId && u.ZoteroKey != null).AnyAsync(ct);
 
     /// <summary>Her connection, opened with <paramref name="userKey"/>; null for none, or one that doesn't open (logged by the
     /// exception's type only).</summary>

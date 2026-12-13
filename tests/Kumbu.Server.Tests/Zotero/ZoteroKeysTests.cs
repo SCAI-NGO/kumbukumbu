@@ -181,5 +181,8 @@ public sealed class ZoteroKeysTests(KumbuAppFactory app)
         Assert.Equal(ZoteroKeys.OpenKey(user.User.Id, user.UserKey, stored), resealed);
     }
 
+    [Fact]
+    public void ToString_never_prints_the_key() => Assert.DoesNotContain(ApiKey, new ZoteroConnection(ApiKey, Info).ToString(), StringComparison.Ordinal);
+
     private static bool Contains(byte[] haystack, byte[] needle) => haystack.AsSpan().IndexOf(needle) >= 0;
 }
