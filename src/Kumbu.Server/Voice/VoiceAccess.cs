@@ -47,6 +47,8 @@ public sealed class VoiceAccess(ProviderStore store, SealingKey sealing, VoiceKe
 
     private Shown? _shown;
 
+    private int _policyFailureLogged;
+
     private VoiceOptions Voice => options.Value.Voice;
 
     public bool Locked => Voice.Enabled;
@@ -73,6 +75,22 @@ public sealed class VoiceAccess(ProviderStore store, SealingKey sealing, VoiceKe
         var setup = Offered(view) ? Setup(view) : null;
         Volatile.Write(ref _shown, new Shown(version, now, setup));
         return setup;
+    }
+
+    /// <summary>The host the Content Security Policy names, or null for none. Never throws for a failing read: while the database
+    /// is out, the last host it knew stands, else none (the stricter policy), so no response fails for the policy's sake.</summary>
+    public async Task<string?> PolicyHostAsync(CancellationToken ct)
+    {
+        try
+        {
+            return (await ShownAsync(ct))?.Host;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            if (Interlocked.Exchange(ref _policyFailureLogged, 1) == 0)
+                log.LogWarning(e, "Reading the voice setup for the Content Security Policy failed; the last known host stands, else none.");
+            return Volatile.Read(ref _shown)?.Setup?.Host;
+        }
     }
 
     public async Task<bool> OwnKeysAsync(CancellationToken ct) => Locked ? Voice.ByokOffered : OwnKeysOn(await store.ReadAsync(ct));

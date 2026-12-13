@@ -405,7 +405,7 @@ var publicUrl = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.
 // Voice's one host joins connect-src only while voice is offered (ADR 0099); off, the policy is the one of before. The
 // page can switch voice on or off, so each response asks.
 var voiceAccess = app.Services.GetRequiredService<Kumbu.Server.Voice.VoiceAccess>();
-app.UseSecurityHeaders(publicUrl, async ct => (await voiceAccess.ShownAsync(ct))?.Host);
+app.UseSecurityHeaders(publicUrl, voiceAccess.PolicyHostAsync);
 app.Use(ApiErrors.FaultsAsync);
 app.Use(ApiErrors.BadRequestsAsync);
 // Dot segments in an /api URL are refused as the client sent them: Kestrel resolves them before routing.

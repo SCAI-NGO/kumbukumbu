@@ -193,6 +193,35 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_policy_follows_the_page_region()
+    {
+        var api = Api();
+        var client = api.CreateClient();
+        await AllowOwnAsync(api, Capabilities.Read);
+
+        using var us = await client.GetAsync("/api/legal", Ct);
+        await RegionAsync(api, "eu");
+        using var eu = await client.GetAsync("/api/legal", Ct);
+
+        Assert.Equal(Security.WithVoice(Security.ContentSecurityPolicy, "api.elevenlabs.io"), Policy(us));
+        Assert.Equal(Security.WithVoice(Security.ContentSecurityPolicy, "api.eu.residency.elevenlabs.io"), Policy(eu));
+    }
+
+    [Fact]
+    public async Task While_the_database_is_out_the_policy_has_no_voice_host_and_the_response_is_served()
+    {
+        var api = Api().WithWebHostBuilder(b => b.ConfigureServices(services =>
+            services.RemoveAll<ProviderStore>().AddSingleton(sp => new ProviderStore(
+                new MongoClient("mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=300").GetDatabase("down"), sp.GetRequiredService<SealingKey>()))));
+        _apis.Add(api);
+
+        using var health = await api.CreateClient().GetAsync("/healthz", Ct);
+
+        Assert.Equal(HttpStatusCode.OK, health.StatusCode);
+        Assert.Equal(Security.ContentSecurityPolicy, Policy(health));
+    }
+
+    [Fact]
     public async Task The_privacy_statement_follows_the_page_region_and_retention()
     {
         var api = Api(("Kumbu:Legal:Enabled", "true"));
