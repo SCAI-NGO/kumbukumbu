@@ -480,7 +480,7 @@ public sealed partial class WikipediaArticles(
             while (true)
             {
                 var source = text with { Images = pictures.Stored };
-                var content = ArticleNote.Compose(source, main, ArticleNote.PathsOf(current), free);
+                var content = ArticleNote.Compose(Proposing(vault) ? Previewed(source, NoImages) : source, main, ArticleNote.PathsOf(current), free);
                 if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
                 var now = time.GetUtcNow().UtcDateTime;
@@ -492,7 +492,7 @@ public sealed partial class WikipediaArticles(
                 if (Proposing(vault))
                 {
                     var stored = vault.ToVault(free).Value;
-                    return Proposed(pictures, await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, null, source), notes =>
+                    return Proposed(pictures, await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, pictures.Message, source), notes =>
                         AlreadyProposed(vault, notes, target) is { } waiting ? $"Already proposed as {waiting}."
                         : notes.Any(n => n.Path == stored) ? $"{free.Value} was taken meanwhile; nothing was added."
                         : null, ct));
@@ -690,7 +690,7 @@ public sealed partial class WikipediaArticles(
             while (true)
             {
                 var written = updated with { Images = pictures.Stored };
-                var content = ArticleNote.Compose(written, written.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)), path);
+                var content = ArticleNote.Compose(Proposing(vault) ? Previewed(written, kept) : written, written.Main, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)), path);
                 if (TooLong(written, content, "changed") is { } tooLong) return new AddOutcome(path.Value, null, tooLong);
                 var at = time.GetUtcNow().UtcDateTime;
                 if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at, message: $"Updated by {AskedBy(vault)}") with { Source = written }) is not { } next)
@@ -702,7 +702,7 @@ public sealed partial class WikipediaArticles(
                 if (Proposing(vault))
                 {
                     return Proposed(pictures, await ProposeAsync(
-                        path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, null, written), _ => null, ct));
+                        path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, pictures.Message, written), _ => null, ct));
                 }
 
                 var batch = new NoteBatch { Replaces = { (now, next) } };

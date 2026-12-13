@@ -21,13 +21,21 @@ public static partial class ArticleImages
     /// <summary>The longest author an attribution line names, in characters.</summary>
     public const int MaxAuthor = 200;
 
-    /// <summary>The files an article stores, at most <see cref="WikipediaClient.MaxImages"/>: the main language's in
-    /// reading order, then each further language's not taken yet, in the order given.</summary>
-    public static IReadOnlyList<string> Select(IReadOnlyDictionary<string, IReadOnlyList<string>> byLanguage, string main) =>
+    /// <summary>The most files Commons is asked about for one article: three requests of <see cref="WikipediaClient.BatchSize"/>.</summary>
+    public const int MaxAsked = 3 * WikipediaClient.BatchSize;
+
+    /// <summary>The files Commons is asked about, at most <see cref="MaxAsked"/>: the main language's in reading order, then
+    /// each further language's not listed yet, in the order given.</summary>
+    public static IReadOnlyList<string> Candidates(IReadOnlyDictionary<string, IReadOnlyList<string>> byLanguage, string main) =>
     [
         .. (byLanguage.TryGetValue(main, out var first) ? first : []).Concat(byLanguage.Where(l => l.Key != main).SelectMany(l => l.Value))
-            .Distinct(StringComparer.Ordinal).Take(WikipediaClient.MaxImages),
+            .Distinct(StringComparer.Ordinal).Take(MaxAsked),
     ];
+
+    /// <summary>The files an article stores: the first <see cref="WikipediaClient.MaxImages"/> of the
+    /// <paramref name="candidates"/> that Commons says are pictures, so that a sound or a video takes no place.</summary>
+    public static IReadOnlyList<string> Select(IEnumerable<string> candidates, Func<string, bool> isPicture) =>
+        [.. candidates.Where(isPicture).Take(WikipediaClient.MaxImages)];
 
     /// <summary>A thumbnail checked as an upload is: its format told by its first bytes, its size read from its header
     /// within the attachments' limits (<see cref="ImageHeader"/>), its metadata stripped (<see cref="ImageMetadata"/>);

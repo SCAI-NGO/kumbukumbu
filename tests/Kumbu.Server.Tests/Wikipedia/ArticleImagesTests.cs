@@ -173,10 +173,60 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         List<string> de = [.. Enumerable.Range(1, 20).Select(i => $"De_{i}.jpg")];
         List<string> en = [.. Enumerable.Range(1, 5).Select(i => $"De_{i}.jpg"), .. Enumerable.Range(1, 20).Select(i => $"En_{i}.jpg")];
 
-        var selected = ArticleImages.Select(new Dictionary<string, IReadOnlyList<string>> { ["en"] = en, ["de"] = de, ["fr"] = ["Fr_1.jpg"] }, "de");
+        var candidates = ArticleImages.Candidates(new Dictionary<string, IReadOnlyList<string>> { ["en"] = en, ["de"] = de, ["fr"] = ["Fr_1.jpg"] }, "de");
+        var selected = ArticleImages.Select(candidates, f => f != "De_2.ogg" && f != "De_3.jpg");
 
+        Assert.Equal([.. de, .. Enumerable.Range(1, 20).Select(i => $"En_{i}.jpg"), "Fr_1.jpg"], candidates);
         Assert.Equal(WikipediaClient.MaxImages, selected.Count);
-        Assert.Equal([.. de, .. Enumerable.Range(1, 10).Select(i => $"En_{i}.jpg")], selected);
+        Assert.Equal([.. de.Where(f => f != "De_3.jpg"), .. Enumerable.Range(1, 11).Select(i => $"En_{i}.jpg")], selected);
+    }
+
+    [Fact]
+    public void At_most_150_files_are_asked()
+    {
+        var files = Enumerable.Range(1, 200).Select(i => $"Bild_{i}.jpg").ToList();
+
+        Assert.Equal(files.Take(ArticleImages.MaxAsked), ArticleImages.Candidates(new Dictionary<string, IReadOnlyList<string>> { ["de"] = files }, "de"));
+        Assert.Equal(150, ArticleImages.MaxAsked);
+    }
+
+    /// <summary>An article of <paramref name="pictures"/> pictures after <paramref name="before"/>, which aren't (audio,
+    /// video, a file Commons doesn't know).</summary>
+    private static FakeWikipediaWorld Gallery(int pictures, params (string File, string? Mime)[] before)
+    {
+        var world = new FakeWikipediaWorld();
+        var files = before.Select(b => b.File).Concat(Enumerable.Range(1, pictures).Select(i => $"Bild_{i}.jpg")).ToList();
+        world.Add("de", "Weimar", "Q3955", Article("Weimar ist eine Stadt.", files.Select(f => Figure(f, f[..^4].Replace('_', ' ')))));
+        foreach (var (file, mime) in before.Where(b => b.Mime is not null)) world.AddImage(file, Jpeg(), mime: mime!);
+        for (var i = 1; i <= pictures; i++) world.AddImage($"Bild_{i}.jpg", Jpeg(i));
+        return world;
+    }
+
+    [Fact]
+    public async Task Non_pictures_take_no_places()
+    {
+        var env = await NewAsync(Gallery(32, ("Rede.ogg", "audio/ogg"), ("Film.webm", "video/webm"), ("Fehlt.jpg", null)));
+
+        var outcome = Assert.Single(await env.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
+
+        Assert.Equal((30, 2), (outcome.Images, outcome.ImagesLeft));
+        var images = (await NoteAsync(env, "/Wikipedia/Weimar.md")).Source!.Images!;
+        Assert.Equal(Enumerable.Range(1, 30).Select(i => $"Bild_{i}.jpg").Order(StringComparer.Ordinal), images.Keys.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task More_than_thirty_pictures_leave_links_counted()
+    {
+        var env = await NewAsync(Gallery(35));
+
+        var outcome = Assert.Single(await env.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
+
+        Assert.Equal((30, 5), (outcome.Images, outcome.ImagesLeft));
+        var note = await NoteAsync(env, "/Wikipedia/Weimar.md");
+        Assert.Equal(30, note.Source!.Images!.Count);
+        Assert.Contains("![Bild 30](/.wikipedia/Weimar/Bild%2030.jpg)", note.Content, StringComparison.Ordinal);
+        Assert.Contains("[Image: Bild 31](https://commons.wikimedia.org/wiki/File:Bild_31.jpg)", note.Content, StringComparison.Ordinal);
+        Assert.Equal(30, (await env.Store.ListAttachmentsUnderAsync(P("/Wikipedia"), Ct)).Count(a => SourceFolders.IsWithin(a.Path)));
     }
 
     /// <summary>The portrait comes as <paramref name="bytes"/> where Commons says <paramref name="mime"/>: it stays a link,
@@ -415,7 +465,11 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         var proposals = api.Services.GetRequiredService<Kumbu.Server.Proposals.Proposals>();
         var doc = Assert.Single(await proposals.OpenOfUserAsync(alice.User.Id, Ct));
         var access = (await caller.OpenVaultsAsync(Ct)).Single(a => a.Id == doc.Vault);
-        var proposed = Assert.Single(Kumbu.Server.Proposals.Proposals.Open(access.Vault, doc).Notes).Source!.Images!;
+        var sealedNote = Assert.Single(Kumbu.Server.Proposals.Proposals.Open(access.Vault, doc).Notes);
+        var proposed = sealedNote.Source!.Images!;
+        // What she reviews shows no picture that isn't stored yet: the pictures come as links, and their count is said.
+        Assert.DoesNotContain(".wikipedia/", sealedNote.Content, StringComparison.Ordinal);
+        Assert.Contains("[Image: Schiller 1794](https://commons.wikimedia.org/wiki/File:Schiller_1794.jpg)", sealedNote.Content, StringComparison.Ordinal);
         Assert.Equal(world.Sha1("Schiller_1794.jpg"), proposed["Schiller_1794.jpg"].Sha1);
         Assert.Equal(world.Sha1("Signatur.svg"), proposed["Signatur.svg"].Sha1);
         Assert.Empty(await store.ListAttachmentsUnderAsync(P("/Team"), Ct));
@@ -426,6 +480,7 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         var id = Assert.Single((await RestClient.JsonAsync(listed))["proposals"]!.AsArray())!["id"]!.GetValue<string>();
         using var read = await alice.GetAsync($"/api/proposals/{id}");
         var proposal = await RestClient.JsonAsync(read);
+        Assert.Equal("2 images from Wikimedia Commons", proposal["notes"]![0]!["message"]!.GetValue<string>());
         using var approved = await alice.SendAsync(HttpMethod.Post, $"/api/proposals/{id}/approve", new
         {
             revision = proposal["revision"]!.GetValue<long>(),

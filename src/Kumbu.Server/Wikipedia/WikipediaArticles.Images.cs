@@ -18,9 +18,9 @@ public sealed partial class WikipediaArticles
     private const long NoteRoom = 64 * 1024;
 
     /// <summary>An article's pictures as the source writes them: those its note keeps, by Commons file (<see cref="Images"/>),
-    /// the bytes put for those new or changed (<see cref="Put"/>), how many Commons files its languages show in all, and
-    /// whether some didn't fit the vault owner's storage.</summary>
-    private sealed record Pictures(IReadOnlyDictionary<string, SourceImage> Images, IReadOnlyDictionary<string, AttachmentState> Put, int Listed, bool OutOfSpace)
+    /// the bytes put for those new or changed (<see cref="Put"/>), how many of its files are known to be pictures (Commons
+    /// said so, or the note stores them), and whether some didn't fit the vault owner's storage.</summary>
+    private sealed record Pictures(IReadOnlyDictionary<string, SourceImage> Images, IReadOnlyDictionary<string, AttachmentState> Put, int Known, bool OutOfSpace)
     {
         /// <summary>As <see cref="NoteSource.Images"/> keeps them: null for none.</summary>
         public IReadOnlyDictionary<string, SourceImage>? Stored => Images.Count > 0 ? Images : null;
@@ -29,14 +29,28 @@ public sealed partial class WikipediaArticles
         public Pictures Kept(IReadOnlyDictionary<string, SourceImage> stored) => new(
             Images.Where(i => !Put.ContainsKey(i.Key) || stored.ContainsKey(i.Key))
                 .ToDictionary(i => i.Key, i => Put.ContainsKey(i.Key) ? stored[i.Key] : i.Value, StringComparer.Ordinal),
-            new Dictionary<string, AttachmentState>(), Listed, true);
+            new Dictionary<string, AttachmentState>(), Known, true);
 
-        public AddOutcome Told(AddOutcome outcome) => outcome with { Images = Images.Count, ImagesLeft = Listed - Images.Count, OutOfSpace = OutOfSpace };
+        /// <summary>What a proposal tells its person of the pictures that come with it (external note images design §6).</summary>
+        public string? Message => Images.Count switch
+        {
+            0 => null,
+            1 => "1 image from Wikimedia Commons",
+            var n => $"{n} images from Wikimedia Commons",
+        };
+
+        public AddOutcome Told(AddOutcome outcome) => outcome with { Images = Images.Count, ImagesLeft = Known - Images.Count, OutOfSpace = OutOfSpace };
     }
 
+    /// <summary>The article as its proposal shows it: a picture embedded only where the note stores it already as it
+    /// will be, every other one a link until the proposal is applied and the picture fetched. Its source keeps them all.</summary>
+    private static NoteSource Previewed(NoteSource source, IReadOnlyDictionary<string, SourceImage> stored) =>
+        source with { Images = source.Images?.Where(i => stored.GetValueOrDefault(i.Key) is { } old && (old.Stored, old.Sha1) == (i.Value.Stored, i.Value.Sha1)).ToDictionary() is { Count: > 0 } shown ? shown : null };
+
     /// <summary>
-    /// The pictures of <paramref name="source"/>, the article as it is to be written: its files selected
-    /// (<see cref="ArticleImages.Select"/>), asked of Commons, and each new or changed one fetched, checked and put into the
+    /// The pictures of <paramref name="source"/>, the article as it is to be written: its files asked of Commons
+    /// (<see cref="ArticleImages.Candidates"/>), the first of them Commons says are pictures selected
+    /// (<see cref="ArticleImages.Select"/>), and each new or changed one fetched, checked and put into the
     /// vault while it fits its owner's storage; one <paramref name="stored"/> keeps whose file Commons has unchanged (the
     /// same sha1) isn't fetched again. Without <paramref name="fetch"/> (an agent's proposal) nothing is fetched: the
     /// pictures are recorded as Commons describes them. With <paramref name="sha1s"/> (a proposal applied) only those of
@@ -48,21 +62,26 @@ public sealed partial class WikipediaArticles
         IReadOnlyDictionary<string, string>? sha1s = null)
     {
         var byLanguage = source.Bodies.ToDictionary(b => b.Key, b => ArticleNote.ImageFiles(b.Value), StringComparer.Ordinal);
-        var listed = byLanguage.Values.SelectMany(f => f).Distinct(StringComparer.Ordinal).Count();
-        List<string> selected = [.. ArticleImages.Select(byLanguage, source.Main).Where(f => sha1s is null || sha1s.ContainsKey(f))];
-        Pictures Unasked() => new(selected.Where(stored.ContainsKey).ToDictionary(f => f, f => stored[f], StringComparer.Ordinal), new Dictionary<string, AttachmentState>(), listed, false);
-        if (selected.Count == 0 || !client.Enabled) return Unasked();
+        List<string> candidates = [.. ArticleImages.Candidates(byLanguage, source.Main).Where(f => sha1s is null || sha1s.ContainsKey(f))];
+        Pictures Unasked()
+        {
+            var kept = candidates.Where(stored.ContainsKey).Take(WikipediaClient.MaxImages).ToDictionary(f => f, f => stored[f], StringComparer.Ordinal);
+            return new(kept, new Dictionary<string, AttachmentState>(), kept.Count, false);
+        }
+
+        if (candidates.Count == 0 || !client.Enabled) return Unasked();
 
         Dictionary<string, CommonsImage> commons;
         try
         {
-            commons = (await LimitedAsync(() => client.ImagesAsync(selected, ct), Batches(selected))).ToDictionary(i => i.File, StringComparer.Ordinal);
+            commons = (await LimitedAsync(() => client.ImagesAsync(candidates, ct), Batches(candidates))).ToDictionary(i => i.File, StringComparer.Ordinal);
         }
         catch (Exception e) when (e is WikipediaBusyException or WikipediaUnavailableException or WikipediaRefusedException { Code: WikipediaRefusedException.RateLimited })
         {
             return Unasked();
         }
 
+        var selected = ArticleImages.Select(candidates, commons.ContainsKey);
         var room = fetch ? await RoomAsync(vault, source, ct) : null;
         var images = new Dictionary<string, SourceImage>(StringComparer.Ordinal);
         var put = new Dictionary<string, AttachmentState>(StringComparer.Ordinal);
@@ -88,7 +107,7 @@ public sealed partial class WikipediaArticles
             }
 
             if (old is not null) images[file] = old;
-            if (busy || room <= 0) continue;
+            if (busy || room <= 0 || !WikipediaClient.IsThumbnail(image.Thumb)) continue;
             byte[]? bytes = null;
             try
             {
@@ -99,7 +118,7 @@ public sealed partial class WikipediaArticles
                 // The client holds every request back now: the rest stay as they are.
                 busy = true;
             }
-            catch (Exception e) when (e is WikipediaUnavailableException or InvalidOperationException)
+            catch (WikipediaUnavailableException)
             {
             }
 
@@ -129,7 +148,7 @@ public sealed partial class WikipediaArticles
             put[file] = state;
         }
 
-        return new Pictures(images, put, listed, full);
+        return new Pictures(images, put, commons.Count, full);
     }
 
     /// <summary>What the vault's owner may still store in pictures beside the article's note, by the storage quota's

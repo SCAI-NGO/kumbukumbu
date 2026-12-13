@@ -260,14 +260,18 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
     /// <c>/wikipedia/commons/</c> is asked, as Commons answered it; any other throws unsent.</summary>
     public async Task<byte[]?> ThumbnailAsync(Uri thumb, CancellationToken ct)
     {
-        if (thumb.Scheme != Uri.UriSchemeHttps || thumb.Host != UploadHost || !thumb.IsDefaultPort || thumb.UserInfo.Length > 0
-            || !thumb.AbsolutePath.StartsWith("/wikipedia/commons/", StringComparison.Ordinal)
-            || thumb.AbsolutePath.Contains('\\') || thumb.AbsolutePath.Contains("%2f", StringComparison.OrdinalIgnoreCase)
-            || thumb.AbsolutePath.Contains("%5c", StringComparison.OrdinalIgnoreCase)
-            || Uri.UnescapeDataString(thumb.AbsolutePath).Split('/').Contains(".."))
-            throw new InvalidOperationException("Only thumbnails of Commons on upload.wikimedia.org are asked.");
+        if (!IsThumbnail(thumb)) throw new InvalidOperationException("Only thumbnails of Commons on upload.wikimedia.org are asked.");
         return await GetAsync(thumb, "image/*", MaxThumbnailBytes, ct, tooLargeIsNull: true);
     }
+
+    /// <summary>Whether <see cref="ThumbnailAsync"/> asks <paramref name="thumb"/>: https on <c>upload.wikimedia.org</c>, its
+    /// default port, no user info, under <c>/wikipedia/commons/</c>, no encoded separator and no <c>..</c>.</summary>
+    public static bool IsThumbnail(Uri thumb) =>
+        thumb.Scheme == Uri.UriSchemeHttps && thumb.Host == UploadHost && thumb.IsDefaultPort && thumb.UserInfo.Length == 0
+        && thumb.AbsolutePath.StartsWith("/wikipedia/commons/", StringComparison.Ordinal)
+        && !thumb.AbsolutePath.Contains('\\') && !thumb.AbsolutePath.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+        && !thumb.AbsolutePath.Contains("%5c", StringComparison.OrdinalIgnoreCase)
+        && !Uri.UnescapeDataString(thumb.AbsolutePath).Split('/').Contains("..");
 
     /// <summary>The origin of a language's Wikipedia; a code that isn't in the shipped list never reaches a URL.</summary>
     private static string WikipediaOrigin(string language) =>
