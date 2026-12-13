@@ -196,7 +196,6 @@ export default {
     kind: {
       sharedByMe: "Споделен от вас",
       sharedWithMe: "Споделен с вас",
-      wikipedia: "От Уикипедия",
     },
     yourName: "Вашето име за това хранилище…",
     newVault: "Ново хранилище",

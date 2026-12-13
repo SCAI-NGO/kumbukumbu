@@ -196,7 +196,6 @@ export default {
     kind: {
       sharedByMe: "由你分享",
       sharedWithMe: "與你分享",
-      wikipedia: "來自維基百科",
     },
     yourName: "你為這個筆記庫取的名稱…",
     newVault: "新增筆記庫",

@@ -5,11 +5,11 @@ import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, useLevel } from "../api/notes";
 import { vaultOf } from "../api/paths";
+import SourceMark from "../external/SourceMark";
 import { formatLocale } from "../i18n/i18n";
 import { barButtonClass } from "../note/ChangedElsewhere";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
-import VaultKindMark from "../vaults/VaultKindMark";
 import { useSetMain, useUpdateArticle, useWikipediaAccount, useWriteAbout, type ArticleState } from "./api";
 import { languageNamer } from "./LanguagePicker";
 
@@ -97,7 +97,7 @@ export default function ArticleBar({
   return (
     <section aria-label={t("wikipedia.article.label")} className="flex flex-none flex-col border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted print:hidden">
       <div className="flex min-h-11 flex-wrap items-center gap-x-1.5">
-        <VaultKindMark mark="wikipedia" size={14} />
+        <SourceMark type="wikipedia" />
         <span className="font-medium text-kind-source">{t("wikipedia.article.source")}</span>
         {state && shown && (
           <>

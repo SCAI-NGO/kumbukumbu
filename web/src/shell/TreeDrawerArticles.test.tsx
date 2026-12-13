@@ -40,11 +40,10 @@ describe("articles in the tree (mount vaults design §7.5)", () => {
     // Colour alone fails those who don't see it (WCAG 1.4.1): the W and the words say it too.
     const article = await within(drawer).findByRole("button", { name: /^Weimar\s*Wikipedia article$/ });
     expect(article).toHaveClass("text-kind-source");
-    expect(article.querySelector("[data-vault-kind=wikipedia]")).toHaveTextContent("W");
+    expect(within(article).getByRole("img", { name: "Wikipedia article" })).toHaveTextContent("W");
 
     const mine = within(drawer).getByRole("button", { name: /^Mine/ });
     expect(mine).not.toHaveClass("text-kind-source");
-    expect(mine.querySelector("[data-vault-kind]")).toBeNull();
-    expect(mine).not.toHaveTextContent("Wikipedia article");
+    expect(within(mine).queryByRole("img")).toBeNull();
   });
 });

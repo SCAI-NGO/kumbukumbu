@@ -196,7 +196,6 @@ export default {
     kind: {
       sharedByMe: "내가 공유함",
       sharedWithMe: "나와 공유됨",
-      wikipedia: "위키백과에서",
     },
     yourName: "이 보관함에 붙일 내 이름…",
     newVault: "새 보관함",

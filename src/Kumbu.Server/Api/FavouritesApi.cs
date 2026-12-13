@@ -2,6 +2,7 @@
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -17,13 +18,15 @@ public sealed record FavouriteInput(string Kind, string? Id = null, string? Vaul
 /// <summary>The whole list the session sees, in place of what it saw before; <c>version</c> as the list it was made from answered.</summary>
 public sealed record FavouritesRequest(IReadOnlyList<FavouriteInput?> Favourites, string Version);
 
-/// <summary>A favourite as <see cref="FavouriteInput"/>, with when it was <c>added</c>.</summary>
+/// <summary>A favourite as <see cref="FavouriteInput"/>, with when it was <c>added</c>; a note's <c>external</c>: its source
+/// type (<c>wikipedia</c>), absent for her own note.</summary>
 public sealed record FavouriteView(
     string Kind,
     DateTimeOffset Added,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Id = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Vault = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Path = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Path = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? External = null);
 
 /// <summary>The favourites in the order added: those of the vaults the session lists, and the commands; <c>version</c>
 /// names the list, for the next write.</summary>
@@ -42,15 +45,15 @@ public static partial class FavouritesApi
         account.MapPut("/account/favourites", ReplaceAsync).WithMetadata(new RequestSizeLimitAttribute(Favourites.MaxBody)).Errors(400, 401, 403, 409, 413);
     }
 
-    private static async Task<Ok<FavouritesView>> ReadAsync(RequestCaller caller, Favourites favourites, CancellationToken ct)
+    private static async Task<Ok<FavouritesView>> ReadAsync(RequestCaller caller, Favourites favourites, INoteStore store, CancellationToken ct)
     {
         var names = await ListedAsync(caller, ct);
         var hidden = (await caller.HiddenVaultsAsync(ct)).Select(v => v.Id).ToHashSet(StringComparer.Ordinal);
         var (entries, version) = await favourites.ReadAsync(caller.User!.Id, caller.UserKey!, hidden, ct);
-        return TypedResults.Ok(View(entries, version, names));
+        return TypedResults.Ok(await ViewAsync(entries, version, names, store, ct));
     }
 
-    private static async Task<Ok<FavouritesView>> ReplaceAsync(FavouritesRequest body, RequestCaller caller, Favourites favourites, CancellationToken ct)
+    private static async Task<Ok<FavouritesView>> ReplaceAsync(FavouritesRequest body, RequestCaller caller, Favourites favourites, INoteStore store, CancellationToken ct)
     {
         if (body.Favourites.Count > Favourites.Cap) throw ApiErrors.BadRequest(new FavouritesFullException().Message);
         var names = await ListedAsync(caller, ct);
@@ -62,7 +65,7 @@ public static partial class FavouritesApi
         {
             var (entries, version) = await favourites.ReplaceVisibleAsync(
                 caller.User!.Id, caller.UserKey!, body.Version, hidden, visible, ct);
-            return TypedResults.Ok(View(entries, version, names));
+            return TypedResults.Ok(await ViewAsync(entries, version, names, store, ct));
         }
         catch (FavouritesFullException e)
         {
@@ -105,11 +108,16 @@ public static partial class FavouritesApi
         return new StoredFavourite(Favourites.Note, null, vaultId, string.Join('/', path.Segments.Skip(1)), default);
     }
 
-    /// <summary>The favourites of the listed vaults and the commands, each vault by its name.</summary>
-    private static FavouritesView View(IReadOnlyList<StoredFavourite> stored, string version, Dictionary<string, string> names) =>
-        new([.. stored
-            .Where(s => s.VaultId is null || names.ContainsKey(s.VaultId))
-            .Select(s => new FavouriteView(s.Kind, s.Added, s.CommandId, s.VaultId is null ? null : names[s.VaultId], s.Path))], version);
+    /// <summary>The favourites of the listed vaults and the commands, each vault by its name, an article with its source.</summary>
+    private static async Task<FavouritesView> ViewAsync(IReadOnlyList<StoredFavourite> stored, string version, Dictionary<string, string> names, INoteStore store, CancellationToken ct)
+    {
+        var shown = stored.Where(s => s.VaultId is null || names.ContainsKey(s.VaultId)).ToList();
+        VaultPath? NoteOf(StoredFavourite s) =>
+            s is { Kind: Favourites.Note, VaultId: { } id, Path: { } path } && VaultPath.TryParse($"/{names[id]}/{path}", out var parsed) ? parsed : null;
+        var external = await NoteApi.ExternalsAsync(store, shown.Select(NoteOf).OfType<VaultPath>(), ct);
+        return new([.. shown.Select(s => new FavouriteView(
+            s.Kind, s.Added, s.CommandId, s.VaultId is null ? null : names[s.VaultId], s.Path, NoteOf(s) is { } note ? external.GetValueOrDefault(note) : null))], version);
+    }
 
     [GeneratedRegex(@"^[a-z][a-z0-9-]*(\.[a-z0-9-]+){0,3}$")]
     private static partial Regex CommandId();

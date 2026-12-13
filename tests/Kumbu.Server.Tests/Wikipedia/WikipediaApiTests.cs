@@ -304,6 +304,51 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Links_search_backlinks_recent_and_favourites_name_an_articles_source_and_her_own_note_none()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user);
+        using var added = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Weimar" }, folder = "/Wikipedia" });
+        Assert.Null((await OkAsync(added)).AsArray().Single()!["refusal"]);
+        using var own = await user.SendAsync(HttpMethod.Put, "/api/notes/Wikipedia/Mine.md", new { content = "# Mine\n\nOn Schiller: [[Friedrich Schiller]] and [[Weimar]].\n" });
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        string? External(JsonNode? row) => row!["external"]?.GetValue<string>();
+
+        using var links = await user.GetAsync("/api/links/Wikipedia/Mine.md");
+        var linked = (await OkAsync(links)).AsArray();
+        Assert.Equal(NoteSources.Wikipedia, External(linked.Single(l => l!["path"]?.GetValue<string>() == "/Wikipedia/Friedrich Schiller.md")));
+
+        using var search = await user.GetAsync("/api/search?q=Schiller&mode=exact&path=/Wikipedia&n=50");
+        var results = (await OkAsync(search))["results"]!.AsArray();
+        Assert.Equal(NoteSources.Wikipedia, External(results.First(r => r!["path"]!.GetValue<string>() == "/Wikipedia/Friedrich Schiller.md")));
+        Assert.Null(External(results.First(r => r!["path"]!.GetValue<string>() == "/Wikipedia/Mine.md")));
+
+        using var backlinks = await user.GetAsync("/api/backlinks/Wikipedia/Weimar.md");
+        var back = (await OkAsync(backlinks)).AsArray();
+        Assert.Equal(NoteSources.Wikipedia, External(back.First(b => b!["path"]!.GetValue<string>() == "/Wikipedia/Friedrich Schiller.md")));
+        Assert.Null(External(back.First(b => b!["path"]!.GetValue<string>() == "/Wikipedia/Mine.md")));
+
+        using var recent = await user.GetAsync("/api/recent?skip=Arbeit");
+        var items = (await OkAsync(recent))["items"]!.AsArray();
+        Assert.Equal(NoteSources.Wikipedia, External(items.Single(i => i!["path"]!.GetValue<string>() == "/Wikipedia/Friedrich Schiller.md")));
+        Assert.Null(External(items.Single(i => i!["path"]!.GetValue<string>() == "/Wikipedia/Mine.md")));
+
+        using var read = await user.GetAsync("/api/account/favourites");
+        var version = (await OkAsync(read))["version"]!.GetValue<string>();
+        using var saved = await user.SendAsync(HttpMethod.Put, "/api/account/favourites", new
+        {
+            favourites = new object[] { new { kind = "note", vault = Vault, path = "Friedrich Schiller.md" }, new { kind = "note", vault = Vault, path = "Mine.md" }, new { kind = "vault", vault = Vault } },
+            version,
+        });
+        var favourites = (await OkAsync(saved))["favourites"]!.AsArray();
+        Assert.Equal(NoteSources.Wikipedia, External(favourites[0]));
+        Assert.Null(External(favourites[1]));
+        Assert.Null(External(favourites[2]));
+        using var again = await user.GetAsync("/api/account/favourites");
+        Assert.Equal(NoteSources.Wikipedia, External((await OkAsync(again))["favourites"]![0]));
+    }
+
+    [Fact]
     public async Task Adding_to_a_folder_of_no_vault_of_hers_is_refused()
     {
         var user = await UserAsync();

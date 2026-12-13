@@ -196,7 +196,6 @@ export default {
     kind: {
       sharedByMe: "あなたが共有",
       sharedWithMe: "あなたへの共有",
-      wikipedia: "Wikipedia から",
     },
     yourName: "この保管庫に付ける自分用の名前…",
     newVault: "新規保管庫",

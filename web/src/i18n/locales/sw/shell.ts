@@ -196,7 +196,6 @@ export default {
     kind: {
       sharedByMe: "Umeshiriki wewe",
       sharedWithMe: "Umeshirikiwa",
-      wikipedia: "Kutoka Wikipedia",
     },
     yourName: "Jina lako la ghala hili…",
     newVault: "Ghala jipya",

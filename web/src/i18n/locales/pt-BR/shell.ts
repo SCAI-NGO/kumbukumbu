@@ -205,7 +205,6 @@ export default {
     kind: {
       sharedByMe: "Compartilhado por você",
       sharedWithMe: "Compartilhado com você",
-      wikipedia: "Da Wikipédia",
     },
     yourName: "Seu nome para este cofre…",
     newVault: "Novo cofre",

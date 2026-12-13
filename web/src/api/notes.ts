@@ -259,10 +259,9 @@ export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner ==
 
 /**
  * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, or her own that others
- * reach too. Her own vault, the norm, has none; nor has one the offline copy holds, which doesn't know. `wikipedia` is
- * an article's mark, in the tree and its bar: no vault has it (external notes design §3).
+ * reach too. Her own vault, the norm, has none; nor has one the offline copy holds, which doesn't know.
  */
-export type VaultMark = "sharedWithMe" | "wikipedia" | "sharedByMe";
+export type VaultMark = "sharedWithMe" | "sharedByMe";
 
 export function vaultMark(vault: ShownVault): VaultMark | null {
   if (vault.fromCopy) return null;

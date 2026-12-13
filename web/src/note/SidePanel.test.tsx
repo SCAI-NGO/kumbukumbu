@@ -18,7 +18,7 @@ afterEach(() => {
 const PLAN = "/Work/projects/plan.md";
 const text = ["# Plan", "", "Why we do it.", "## Goals", "", "- one", "## Risks", "", "None yet."].join("\n");
 
-const roadmap = [{ path: "/Work/projects/roadmap.md", line: 3, text: "See [[plan]]", ambiguous: false }];
+const roadmap: { path: string; line: number; text: string; ambiguous: boolean; external?: string }[] = [{ path: "/Work/projects/roadmap.md", line: 3, text: "See [[plan]]", ambiguous: false }];
 
 function show(props: Partial<Parameters<typeof SidePanel>[0]> = {}, backlinks = roadmap) {
   fakeApi({ "GET /api/backlinks/*": () => json(200, backlinks) });
@@ -50,6 +50,14 @@ describe("side panel", () => {
     const panel = screen.getByRole("tabpanel", { name: "Links" });
     expect(await within(panel).findByRole("region", { name: "Linked from" })).toHaveTextContent("roadmap");
     expect(within(panel).getByRole("button", { name: "Unlinked mentions" })).toBeInTheDocument();
+  });
+
+  it("marks a backlink from an article with its source's W, and one from her own note not", async () => {
+    show({}, [...roadmap, { path: "/Work/Friedrich Schiller.md", line: 5, text: "[[plan]]", ambiguous: false, external: "wikipedia" }]);
+    const region = await screen.findByRole("region", { name: "Linked from" });
+    const article = within(region).getByRole("button", { name: /Friedrich Schiller/ });
+    expect(within(article).getByRole("img", { name: "Wikipedia article" })).toHaveTextContent("W");
+    expect(within(within(region).getByRole("button", { name: /roadmap/ })).queryByRole("img")).toBeNull();
   });
 
   it("moves along the tabs with the arrow keys, the focus with it", async () => {

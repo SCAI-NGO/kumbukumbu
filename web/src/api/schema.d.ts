@@ -18487,6 +18487,7 @@ export interface components {
             line: number | string;
             text: string;
             ambiguous: boolean;
+            external?: null | string;
         };
         BlameCountView: {
             /** Format: int32 */
@@ -18926,6 +18927,7 @@ export interface components {
             id?: null | string;
             vault?: null | string;
             path?: null | string;
+            external?: null | string;
         };
         FavouritesView: {
             favourites: components["schemas"]["FavouriteView"][];
@@ -19133,6 +19135,7 @@ export interface components {
             kind: string;
             path: null | string;
             candidates: string[];
+            external?: null | string;
         };
         MarkDiscreetRequest: {
             discreet: boolean;
@@ -19751,6 +19754,7 @@ export interface components {
             /** Format: double */
             score: null | number | string;
             reason: string;
+            external?: null | string;
         };
         SearchRow: {
             item: null | string;

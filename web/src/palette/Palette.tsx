@@ -12,6 +12,7 @@ import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/pat
 import { usePublishEnabled } from "../api/publications";
 import { useVaultIcons } from "../api/vaultIcons";
 import VaultKindMark from "../vaults/VaultKindMark";
+import SourceMark from "../external/SourceMark";
 import { notesOf } from "../tabs/model";
 import { useTabs } from "../tabs/store";
 import { useMarketplaces } from "../api/skills";
@@ -378,9 +379,14 @@ export default function Palette({
     const row = entry;
     const on = !!row.favourite && favourites.has(row.favourite);
     return (
-      <li {...common} aria-label={row.place ? `${row.name}, ${row.place}` : row.name} aria-disabled={row.disabled} className={`${box} ${row.disabled ? "opacity-40" : ""}`}>
+      <li
+        {...common}
+        aria-label={[row.name, ...(row.source ? [t("wikipedia.article.label")] : []), ...(row.place ? [row.place] : [])].join(", ")}
+        aria-disabled={row.disabled}
+        className={`${box} ${row.disabled ? "opacity-40" : ""}`}
+      >
         <span className={`flex min-w-0 flex-1 ${desktop ? "items-baseline gap-3" : "flex-col py-1"}`}>
-          {row.emoji || row.mark ? (
+          {row.emoji || row.mark || row.source ? (
             <span className="flex min-w-0 items-baseline gap-2">
               {row.emoji && (
                 <span aria-hidden data-vault-icon className="flex-none leading-none">
@@ -391,6 +397,11 @@ export default function Palette({
               {row.mark && (
                 <span className="flex-none self-center">
                   <VaultKindMark mark={row.mark} size={14} />
+                </span>
+              )}
+              {row.source && (
+                <span className="flex-none self-center">
+                  <SourceMark type={row.source} />
                 </span>
               )}
             </span>

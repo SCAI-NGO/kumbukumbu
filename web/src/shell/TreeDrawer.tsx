@@ -32,6 +32,7 @@ import DiscreetPill, { DiscreetFrame, useRevealed } from "../discreet/DiscreetPi
 import PinDialog from "../discreet/PinDialog";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
+import SourceMark from "../external/SourceMark";
 import { useOfferedSources } from "../external/sources";
 import { useWikipediaAccount } from "../wikipedia/api";
 import UpdateAll from "../wikipedia/UpdateAll";
@@ -70,7 +71,6 @@ import ResizeHandle from "./ResizeHandle";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
 import { useDeviceState } from "../queries/deviceState";
-import VaultKindMark from "../vaults/VaultKindMark";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -471,12 +471,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
     >
       <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{titleOf(path)}</span>
-      {source && (
-        <>
-          <VaultKindMark mark="wikipedia" size={14} />
-          <span className="sr-only">{t("wikipedia.article.label")}</span>
-        </>
-      )}
+      {source && <SourceMark type="wikipedia" />}
       <FlagIcon flag={flag} size={14} />
       {unpublishable && <UnpublishableMark />}
       {/* Its own read-only mark (ADR 0147); the vault's shows in the vault's menu. */}

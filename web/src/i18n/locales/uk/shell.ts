@@ -214,7 +214,6 @@ export default {
     kind: {
       sharedByMe: "Ви надали доступ",
       sharedWithMe: "Надано вам",
-      wikipedia: "З Вікіпедії",
     },
     yourName: "Ваша назва для цього сховища…",
     newVault: "Нове сховище",
