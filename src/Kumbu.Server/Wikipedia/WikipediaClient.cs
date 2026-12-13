@@ -21,7 +21,8 @@ public sealed record WikiArticle(string Language, string Title, long Revision, D
 
 /// <summary>A Commons file the article may store: its thumbnail (<see cref="Width"/> pixels wide, the file's own width if it is
 /// narrower than <see cref="WikipediaClient.ThumbnailWidth"/>), and what is needed to credit it. <see cref="File"/> is the name as
-/// asked; <see cref="ArtistHtml"/> (empty if Commons has none) and <see cref="CreditHtml"/> are Commons' HTML, not yet text.</summary>
+/// asked; <see cref="Mime"/> is the original file's type (the thumbnail of an SVG or TIFF may be a PNG or JPEG, so the type to
+/// store comes from the fetched bytes); <see cref="ArtistHtml"/> (empty if Commons has none) and <see cref="CreditHtml"/> are Commons' HTML, not yet text.</summary>
 public sealed record CommonsImage(string File, string Mime, int Width, string Sha1, Uri Thumb, string ArtistHtml, string? CreditHtml, string Licence);
 
 /// <summary>Wikimedia answered 429: try again after <see cref="RetryAfter"/>.</summary>
@@ -257,7 +258,10 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
     public async Task<byte[]?> ThumbnailAsync(Uri thumb, CancellationToken ct)
     {
         if (thumb.Scheme != Uri.UriSchemeHttps || thumb.Host != UploadHost || !thumb.IsDefaultPort || thumb.UserInfo.Length > 0
-            || !thumb.AbsolutePath.StartsWith("/wikipedia/commons/", StringComparison.Ordinal))
+            || !thumb.AbsolutePath.StartsWith("/wikipedia/commons/", StringComparison.Ordinal)
+            || thumb.AbsolutePath.Contains('\\') || thumb.AbsolutePath.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+            || thumb.AbsolutePath.Contains("%5c", StringComparison.OrdinalIgnoreCase)
+            || Uri.UnescapeDataString(thumb.AbsolutePath).Split('/').Contains(".."))
             throw new InvalidOperationException("Only thumbnails of Commons on upload.wikimedia.org are asked.");
         return await GetAsync(thumb, "image/*", MaxThumbnailBytes, ct, tooLargeIsNull: true);
     }

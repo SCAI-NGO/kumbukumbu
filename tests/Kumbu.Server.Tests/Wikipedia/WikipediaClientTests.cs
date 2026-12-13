@@ -424,7 +424,9 @@ public sealed class WikipediaClientTests
         InlineData("https://upload.wikimedia.org/wikipedia/en/thumb/a/X.jpg"),
         InlineData("https://upload.wikimedia.org/wikipedia/commonsx/a/X.jpg"),
         InlineData("https://upload.wikimedia.org/x"),
-        InlineData("https://upload.wikimedia.org/wikipedia/commons/../en/X.jpg")]
+        InlineData("https://upload.wikimedia.org/wikipedia/commons/../en/X.jpg"),
+        InlineData("https://upload.wikimedia.org/wikipedia/commons/..%2Fen/x"),
+        InlineData("https://upload.wikimedia.org/wikipedia/commons/..%5Cen/x")]
     public async Task Thumbnail_outside_commons_path_throws(string url)
     {
         var (client, fake) = Make();
@@ -446,8 +448,10 @@ public sealed class WikipediaClientTests
     public async Task Thumbnail_over_2MB_without_content_length_is_null_and_stops_reading()
     {
         var (client, fake) = Make();
-        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new UnsizedContent(WikipediaClient.MaxThumbnailBytes + 1) };
+        var content = new UnsizedContent(1L << 30);
+        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
         Assert.Null(await client.ThumbnailAsync(new Uri("https://upload.wikimedia.org/wikipedia/commons/thumb/a/X.jpg"), Ct));
+        Assert.True(content.Written < WikipediaClient.MaxThumbnailBytes + 1024 * 1024, $"{content.Written} bytes produced");
     }
 
     [Fact]
@@ -617,13 +621,49 @@ public sealed class WikipediaClientTests
 
     private sealed class UnsizedContent(long length) : HttpContent
     {
+        public long Written { get; private set; }
+
         protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         {
             var chunk = new byte[64 * 1024];
-            for (var left = length; left > 0; left -= chunk.Length) await stream.WriteAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, left)));
+            for (var left = length; left > 0; left -= chunk.Length) {
+                await stream.WriteAsync(chunk.AsMemory(0, (int)Math.Min(chunk.Length, left)));
+                Written += Math.Min(chunk.Length, left);
+            }
         }
 
+        // Handed out lazily, so a body that is never read to the end is never produced.
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new CountingStream(this, length));
+
         protected override bool TryComputeLength(out long l) { l = 0; return false; }
+
+        private sealed class CountingStream(UnsizedContent owner, long length) : Stream
+        {
+            private long _left = length;
+
+            public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+            public override int Read(Span<byte> buffer)
+            {
+                var n = (int)Math.Min(buffer.Length, _left);
+                buffer[..n].Clear();
+                _left -= n;
+                owner.Written += n;
+                return n;
+            }
+
+            public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => ValueTask.FromResult(Read(buffer.Span));
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        }
     }
 
     private sealed class FakeWikipedia : HttpMessageHandler
