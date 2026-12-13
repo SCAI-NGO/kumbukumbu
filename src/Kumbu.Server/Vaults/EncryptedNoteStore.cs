@@ -85,11 +85,12 @@ public sealed class EncryptedNoteStore(
         return [.. (own is null ? below : below.Prepend(own)).Select(n => new NoteStamp(n.Path, Encoding.UTF8.GetByteCount(n.Content), n.LastWriteAt, n.ReadOnly, n.NotForAi))];
     }
 
-    /// <summary>The files of the vault hidden from the caller (ADR 0148), in her names; none for a person.</summary>
+    /// <summary>The files of the vault hidden from the caller (ADR 0148), in her names, with the external notes her client
+    /// doesn't show (ADR 0190); none for a person on any other client.</summary>
     public async Task<IReadOnlySet<VaultPath>> HiddenAsync(VaultPath vault, CancellationToken ct)
     {
-        if (Person || await VaultAsync(vault, ct) is not { } a) return new HashSet<VaultPath>();
-        return a.Vault.Notes.Where(n => Hides(a, n.Value.Note.Protection)).Select(n => a.ToCaller(n.Key))
+        if (!MayHide || await VaultAsync(vault, ct) is not { } a) return new HashSet<VaultPath>();
+        return a.Vault.Notes.Where(n => Hides(a, n.Value.Note)).Select(n => a.ToCaller(n.Key))
             .Concat(a.Vault.Attachments.Where(f => Hides(a, f.Value.Attachment.Protection)).Select(f => a.ToCaller(f.Key)))
             .ToHashSet();
     }
@@ -219,7 +220,7 @@ public sealed class EncryptedNoteStore(
         if (await VaultAsync(path, ct) is not { } a) return null;
         var (vault, stored) = (a.Vault, a.ToVault(path));
         if (!vault.Notes.ContainsKey(stored)) await RefreshDamagedAsync(vault, stored, ct);
-        return vault.Notes.TryGetValue(stored, out var n) && !Hides(a, n.Note.Protection) ? Shown(a, n.Note) : null;
+        return vault.Notes.TryGetValue(stored, out var n) && !Hides(a, n.Note) ? Shown(a, n.Note) : null;
     }
 
     /// <summary>As <see cref="GetAsync"/>, also a note hidden from the caller, for a move's link rewrite alone (ADR 0148).</summary>
@@ -228,7 +229,7 @@ public sealed class EncryptedNoteStore(
         if (await VaultAsync(path, ct) is not { } a) return null;
         var (vault, stored) = (a.Vault, a.ToVault(path));
         if (!vault.Notes.ContainsKey(stored)) await RefreshDamagedAsync(vault, stored, ct);
-        return vault.Notes.TryGetValue(stored, out var n) ? Shown(a, n.Note) with { Hidden = Hides(a, n.Note.Protection) } : null;
+        return vault.Notes.TryGetValue(stored, out var n) ? Shown(a, n.Note) with { Hidden = Hides(a, n.Note) } : null;
     }
 
     /// <summary>A note or attachment path marked damaged is read from MongoDB again (<see cref="GetAsync"/>).</summary>
@@ -255,7 +256,7 @@ public sealed class EncryptedNoteStore(
         var vault = a.Vault;
         note = Stored(a, note);
         note = note with { Authorship = Authorship.After(null, note), Protection = null, Source = SourceAfter(note.Ref, null, note) };
-        if (HiddenIn(a, note.Path)) throw HiddenThere();
+        RequireShown(a, [note.Path]);
         await PutMarkerBlobAsync(a, [note.Path], ct);
         var paths = new List<VaultPath> { note.Path };
         return await WriteAsync(vault, paths, async session =>
@@ -1188,7 +1189,7 @@ public sealed class EncryptedNoteStore(
                 var rechunk = new List<VaultPath>();
                 foreach (var (path, (_, note)) in vault.Notes)
                 {
-                    if (!InScope(within, path) || Hides(access, note.Protection)) continue;
+                    if (!InScope(within, path) || Hides(access, note)) continue;
                     if (!embeddings.TryGetValue(path, out var e) || e.Model != model) { pending++; continue; }
 
                     // Same key, other length: the provider's model changed its output (no Dimensions configured).
@@ -1470,7 +1471,7 @@ public sealed class EncryptedNoteStore(
     private Checkpoint Unhidden(VaultAccess a, StoredCheckpoint stored)
     {
         var c = stored.Checkpoint;
-        if (Person) return c;
+        if (!MayHide) return c;
         var withheld = c.Notes.Select(n => n.Path).Concat(c.Attachments.Select(f => f.Path)).Where(p => HiddenThen(a, stored, p)).ToHashSet();
         if (withheld.Count == 0) return c;
         return c with
@@ -1487,7 +1488,7 @@ public sealed class EncryptedNoteStore(
     /// before marks were sealed into it.
     /// </summary>
     private bool HiddenThen(VaultAccess a, StoredCheckpoint checkpoint, VaultPath stored) =>
-        !Person && ((checkpoint.Marks.TryGetValue(stored, out var then) && Hides(a, then)) || HiddenIn(a, stored));
+        MayHide && ((checkpoint.Marks.TryGetValue(stored, out var then) && Hides(a, then)) || HiddenIn(a, stored));
 
     /// <summary>One transaction: the checkpoint's document, and each content it holds that the vault doesn't
     /// store yet (an upsert on the content's keyed hash, so equal texts are stored once). Its attachments name blobs the
@@ -1500,7 +1501,7 @@ public sealed class EncryptedNoteStore(
         var vault = access.Vault;
         checkpoint = Stored(access, checkpoint);
         notes = [.. notes.Select(n => n with { Path = access.ToVault(n.Path) })];
-        if (checkpoint.Folder && !Person) (checkpoint, notes) = WithHidden(access, checkpoint, notes);
+        if (checkpoint.Folder && MayHide) (checkpoint, notes) = WithHidden(access, checkpoint, notes);
         var textIds = notes.ToDictionary(n => n.Path, n => vault.TextId(n.Content));
         var marks = new Dictionary<VaultPath, Protection>();
         foreach (var path in checkpoint.Notes.Select(n => n.Path).Concat(checkpoint.Attachments.Select(f => f.Path)))
@@ -1548,7 +1549,7 @@ public sealed class EncryptedNoteStore(
     /// </summary>
     private (Checkpoint, IReadOnlyList<Note>) WithHidden(VaultAccess a, Checkpoint checkpoint, IReadOnlyList<Note> notes)
     {
-        var hiddenNotes = a.Vault.Notes.Values.Select(n => n.Note).Where(n => InScope(checkpoint.Path, n.Path) && Hides(a, n.Protection)).ToList();
+        var hiddenNotes = a.Vault.Notes.Values.Select(n => n.Note).Where(n => InScope(checkpoint.Path, n.Path) && Hides(a, n)).ToList();
         var hiddenFiles = a.Vault.Attachments.Values.Select(f => f.Attachment).Where(f => InScope(checkpoint.Path, f.Path) && Hides(a, f.Protection)).ToList();
         if (hiddenNotes.Count == 0 && hiddenFiles.Count == 0) return (checkpoint, notes);
         return (checkpoint with
@@ -1645,7 +1646,7 @@ public sealed class EncryptedNoteStore(
         IEnumerable<VaultAccess> vaults = path.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(path, ct) is { } v ? [v] : [];
         var prefix = path.IsRoot ? "/" : path.Value + "/";
         return [.. vaults
-            .SelectMany(v => v.Vault.Trash.Where(t => !Hides(v, t.Trashed.Note.Protection)).Select(t => Shown(v, t.Trashed)))
+            .SelectMany(v => v.Vault.Trash.Where(t => !Hides(v, t.Trashed.Note)).Select(t => Shown(v, t.Trashed)))
             .Where(t => t.Note.Path == path || t.Note.Path.Value.StartsWith(prefix, StringComparison.Ordinal))
             .OrderByDescending(t => t.DeletedAt)];
     }
@@ -1985,7 +1986,7 @@ public sealed class EncryptedNoteStore(
     {
         IEnumerable<VaultAccess> vaults = dir.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(dir, ct) is { } v ? [v] : [];
         var prefix = dir.IsRoot ? "/" : dir.Value + "/";
-        return vaults.SelectMany(v => v.Vault.Notes.Values.Where(n => !Hides(v, n.Note.Protection)).Select(n => Shown(v, n.Note)))
+        return vaults.SelectMany(v => v.Vault.Notes.Values.Where(n => !Hides(v, n.Note)).Select(n => Shown(v, n.Note)))
             .Where(n => n.Path.Value.StartsWith(prefix, StringComparison.Ordinal));
     }
 
@@ -2094,11 +2095,60 @@ public sealed class EncryptedNoteStore(
     /// </summary>
     private bool Hides(VaultAccess a, Protection? p) => p is not null && !Person && p.HiddenFrom(MarkedAs(a));
 
-    /// <summary><see cref="Hides(VaultAccess, Protection?)"/> for the note or attachment at <paramref name="stored"/>, a
+    /// <summary>
+    /// Whether the client can't keep a single file read-only, so that external notes are hidden from it, person or agent
+    /// (ADR 0190): an API key on the REST API, Obsidian's devices among them, and a WebDAV share. Set for the request's
+    /// store (Program.cs).
+    /// </summary>
+    internal bool HidesExternal { get; init; }
+
+    /// <summary>Whether anything can be hidden from the caller: she is an agent (ADR 0148), or her client doesn't show
+    /// external notes.</summary>
+    private bool MayHide => !Person || HidesExternal;
+
+    /// <summary><see cref="Hides(VaultAccess, Protection?)"/> for a note, which an external note's source hides too
+    /// (<see cref="HidesExternal"/>).</summary>
+    private bool Hides(VaultAccess a, StoredNote n) => Hides(a, n.Protection) || (HidesExternal && n.Source is not null);
+
+    /// <summary><see cref="Hides(VaultAccess, StoredNote)"/> for the note or attachment at <paramref name="stored"/>, a
     /// path in the vault's own name.</summary>
     internal bool HiddenIn(VaultAccess a, VaultPath stored) =>
-        !Person && (a.Vault.Notes.TryGetValue(stored, out var n) ? Hides(a, n.Note.Protection)
+        MayHide && (a.Vault.Notes.TryGetValue(stored, out var n) ? Hides(a, n.Note)
             : a.Vault.Attachments.TryGetValue(stored, out var f) && Hides(a, f.Attachment.Protection));
+
+    /// <summary>Whether the file at <paramref name="stored"/>, hidden from the caller, is hidden by a Not for AI mark
+    /// (ADR 0148) rather than as an external note alone.</summary>
+    private bool HiddenByMark(VaultAccess a, VaultPath stored) =>
+        !a.Vault.Notes.TryGetValue(stored, out var n) || Hides(a, n.Note.Protection);
+
+    /// <summary>
+    /// Refuses a write that touches a file hidden from the caller (<paramref name="stored"/>, paths in the vault's own
+    /// name): an agent's by a Not for AI mark as <see cref="HiddenThere"/>, naming none; a client's that doesn't show
+    /// external notes naming the article, which it named itself (ADR 0190). Not for AI first, so that nothing hidden by a
+    /// mark is named.
+    /// </summary>
+    private void RequireShown(VaultAccess a, IEnumerable<VaultPath> stored)
+    {
+        var hidden = stored.Where(p => HiddenIn(a, p)).ToList();
+        if (hidden.Count == 0) return;
+        if (hidden.Any(p => HiddenByMark(a, p))) throw HiddenThere();
+        var article = a.Vault.Notes[hidden[0]].Note;
+        throw new VaultReadOnlyException(Refusals.ExternalHidden, Refusals.ExternalNote(a.ToCaller(article.Path), article.Source!.Type));
+    }
+
+    /// <summary>As <see cref="INoteReader.HidesAnyAsync"/>, which what moves or removes a folder, or takes a place, asks
+    /// before it writes. Where only external notes are hidden there (<see cref="HidesExternal"/>), it refuses at once,
+    /// naming the article (<see cref="RequireShown"/>), rather than letting the caller say that something is not for AI.</summary>
+    public async Task<bool> HidesAnyAsync(VaultPath path, CancellationToken ct)
+    {
+        if (path.Segments.Count < 2 || !MayHide || await VaultAsync(path, ct) is not { } a) return false;
+        var at = a.ToVault(path);
+        var hidden = a.Vault.Notes.Keys.Concat(a.Vault.Attachments.Keys)
+            .Where(p => (p == at || p.Value.StartsWith(at.Value + "/", StringComparison.Ordinal)) && HiddenIn(a, p)).ToList();
+        if (hidden.Count == 0 || hidden.Any(p => HiddenByMark(a, p))) return hidden.Count > 0;
+        RequireShown(a, hidden);
+        return true;
+    }
 
     /// <summary>The caller's membership id on the vault, by which her own read-only marks are kept (ADR 0147); null for
     /// the owner and the dev token, whose mark is the owner's.</summary>
@@ -2121,7 +2171,7 @@ public sealed class EncryptedNoteStore(
     {
         if (await VaultAsync(path, ct) is not { } a) return;
         var stored = a.ToVault(path);
-        if (!Person && HiddenIn(a, stored)) throw HiddenThere();
+        RequireShown(a, [stored]);
         if (a.Vault.Notes.TryGetValue(stored, out var entry) && entry.Note.Protection?.SeenBy(MarkedAs(a)) is { Any: true } seen)
         {
             throw Protected(a, [(stored, seen)]);
@@ -2154,8 +2204,9 @@ public sealed class EncryptedNoteStore(
             if (vault.Attachments.TryGetValue(path, out var entry)) Check(path, entry.Attachment.Protection);
         }
 
-        // Not for AI first (ADR 0148): an agent learns only that something there is hidden from it, never what.
-        if (!Person)
+        // Not for AI first (ADR 0148): an agent learns only that something there is hidden from it, never what. Then the
+        // external notes a client doesn't show (ADR 0190).
+        if (MayHide)
         {
             IEnumerable<VaultPath> touched =
             [
@@ -2166,7 +2217,7 @@ public sealed class EncryptedNoteStore(
                 .. batch.AttachmentCreates.Select(c => c.Path), .. batch.AttachmentRestores.Select(r => r.Restored.Path),
                 .. batch.AttachmentMoves.SelectMany(m => new[] { m.Current.Path, m.Target.Path }),
             ];
-            if (touched.Any(path => HiddenIn(a, path))) throw HiddenThere();
+            RequireShown(a, touched);
         }
 
         foreach (var (current, _) in batch.Replaces.Where(r => !batch.LinkRewrites.Contains(r.Current.Path))) Note(current.Path);
@@ -2249,7 +2300,7 @@ public sealed class EncryptedNoteStore(
     /// where the caller may read it and <paramref name="copy"/> has its text and source: a copy of it stays an article
     /// (external notes design §3). Null otherwise, so a source a writer made up is never stored.</summary>
     private NoteSource? CopiedSource(VaultAccess origin, VaultPath path, StoredNote copy) =>
-        origin.Vault.Notes.TryGetValue(path, out var entry) && !Hides(origin, entry.Note.Protection)
+        origin.Vault.Notes.TryGetValue(path, out var entry) && !Hides(origin, entry.Note)
         && entry.Note.Source is { } source && copy.Source is { } given && entry.Note.Content == copy.Content && Same(source, given)
             ? source
             : null;

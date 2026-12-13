@@ -40,6 +40,15 @@ public static class Refusals
     public static string SourceCopy(string type, VaultPath where) =>
         $"The {NoteSources.Name(type)} article is already in /{where.Vault}{(where.Segments.Count > 1 ? $", at {where.Value}" : "")}; a vault holds each article once.";
 
+    /// <summary>A write that touches an external note's path from a client that doesn't show external notes (ADR 0190):
+    /// an API key on the REST API or a WebDAV share, which can't keep a single file read-only.</summary>
+    public const string ExternalHidden = "external-note";
+
+    /// <summary>The sentence of an <see cref="ExternalHidden"/> refusal, for the note at <paramref name="path"/> of a source
+    /// of type <paramref name="type"/>, as the caller names it.</summary>
+    public static string ExternalNote(VaultPath path, string type) =>
+        $"{path.Value} is an external note (from {NoteSources.Name(type)}); this client doesn't show external notes, so it can't be written here.";
+
     /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
     /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>
     public const string HiddenSentence =

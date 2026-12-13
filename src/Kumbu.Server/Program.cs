@@ -239,6 +239,15 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
 {
     MineNotForAi = ct => NoteApi.MineNotForAiAsync(sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<NotForAiVaults>(), ct),
     RelinkArticles = (vaultId, ct) => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(vaultId, ct),
+    // A client that can't keep a single file read-only doesn't see external notes (ADR 0190): an API key on the REST API,
+    // whose Obsidian devices the server can't tell from agents' (agents read articles through sh on /mcp), and every
+    // WebDAV share. A session, the web app's offline copy among them, sees them.
+    HidesExternal = sp.GetRequiredService<ICredential>() switch
+    {
+        DavShareCredential => true,
+        ApiKeyCredential => sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Path.StartsWithSegments("/api") == true,
+        _ => false,
+    },
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());
