@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Attachments;
@@ -53,7 +55,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
     private sealed record World(
         WebApplicationFactory<Program> Host, RestClient User, FakeWebDav Server, Wire Wire, UnlockedVault Drive, DriveIndexer Indexer, DriveStore Store,
-        VaultCatalog Catalog, FakeTimeProvider Time, string Marker)
+        VaultCatalog Catalog, FakeTimeProvider Time, string Marker, FakePdfSidecar Sidecar)
     {
         public int Gets(string path) => Server.Requests.Count(r => r.Method == "GET" && r.Path == path);
 
@@ -69,7 +71,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     /// /Private, a user with her vault Arbeit and the drive Cloud, which picked /Notes and isn't indexed yet. Its clock
     /// starts in 2037; its PDF sidecar answers two pages holding the world's marker.
     /// </summary>
-    private async Task<World> WorldAsync()
+    private async Task<World> WorldAsync(params string[] picks)
     {
         var marker = "marker" + Guid.NewGuid().ToString("N");
         var server = new FakeWebDav();
@@ -91,10 +93,10 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
             s.AddSingleton<IPdfSidecar>(sidecar);
         }));
         var user = await RestClient.NewAsync(host, "Arbeit");
-        var drive = await DriveAsync(host, user, "Cloud", ["/Notes"]);
+        var drive = await DriveAsync(host, user, "Cloud", picks.Length == 0 ? ["/Notes"] : picks);
         server.Requests.Clear();
         return new World(host, user, server, wire, drive, host.Services.GetRequiredService<DriveIndexer>(), host.Services.GetRequiredService<DriveStore>(),
-            host.Services.GetRequiredService<VaultCatalog>(), time, marker);
+            host.Services.GetRequiredService<VaultCatalog>(), time, marker, sidecar);
     }
 
     private static async Task<UnlockedVault> DriveAsync(WebApplicationFactory<Program> host, RestClient user, string name, IReadOnlyList<string> picks)
@@ -289,9 +291,16 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         await w.Indexer.CheckAsync(w.Drive, Ct);
         Assert.Empty(w.Server.Requests);
 
-        // The password replaced (as the drive's settings do): checked again.
-        var settings = await w.Store.SettingsAsync(w.Drive, Ct);
-        await w.Store.SaveSettingsAsync(w.Drive, settings with { Password = "replaced-password", Status = DriveStatus.Ok }, Ct);
+        using (var view = await w.User.GetAsync("/api/drives/Cloud"))
+            Assert.Equal("unauthorised", (await RestClient.JsonAsync(view))["status"]!.GetValue<string>());
+
+        // The password replaced in the drive's settings: fine again, and checked again.
+        using (var replaced = await w.User.SendAsync(HttpMethod.Put, "/api/drives/Cloud/password", new { password = "replaced-password" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+            Assert.Equal("ok", (await RestClient.JsonAsync(replaced))["status"]!.GetValue<string>());
+        }
+
         await w.Indexer.TurnAsync(Ct);
         Assert.Contains(w.Server.Requests, r => r is { Method: "GET", Path: "/Notes/todo.txt" });
         Assert.Equal(DriveStatus.Ok, w.Drive.Drive.Status);
@@ -378,5 +387,176 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         w.Server.Put("/Notes/todo.txt", "changed\n");
         await w.Indexer.TurnAsync(Ct);
         Assert.Equal(w.Server.ETagOf("/Notes/todo.txt"), w.Drive.Embeddings[P("/Cloud/Notes/todo.txt")].Version);
+    }
+
+    [Fact]
+    public async Task A_picked_folder_gone_from_the_server_leaves_the_index_and_is_named()
+    {
+        var w = await WorldAsync("/Notes", "/Private");
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        var secret = P("/Cloud/Private/secret.md");
+        Assert.True(w.Drive.Embeddings.ContainsKey(secret));
+        // Renamed on the server: /Private is gone; /Notes goes on changing.
+        w.Server.Remove("/Private/secret.md");
+        w.Server.Put("/Archive/secret.md", "# Secret\n");
+        w.Server.Put("/Notes/todo.txt", "changed\n");
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.False(w.Drive.Drive!.Listing.Files.ContainsKey(secret));
+        Assert.DoesNotContain(P("/Cloud/Private"), w.Drive.Drive.Listing.Folders);
+        Assert.False(w.Drive.Embeddings.ContainsKey(secret));
+        Assert.False(w.Drive.Drive.Links.ContainsKey(secret));
+        Assert.Equal(w.Server.ETagOf("/Notes/todo.txt"), w.Drive.Embeddings[P("/Cloud/Notes/todo.txt")].Version);
+        var settings = await w.Store.SettingsAsync(w.Drive, Ct);
+        Assert.Equal(["/Notes", "/Private"], settings.Picks);
+        Assert.Equal(["/Private"], settings.Missing!);
+        Assert.Equal(DriveStatus.Ok, settings.Status);
+        using (var view = await w.User.GetAsync("/api/drives/Cloud"))
+        {
+            var json = await RestClient.JsonAsync(view);
+            Assert.Equal(["/Private"], json["missing"]!.AsArray().Select(m => m!.GetValue<string>()));
+            Assert.Equal("ok", json["status"]!.GetValue<string>());
+        }
+
+        // Back on the server: listed and indexed again, and no longer named.
+        w.Server.Put("/Private/secret.md", "# Secret\n");
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.True(w.Drive.Embeddings.ContainsKey(secret));
+        Assert.Null((await w.Store.SettingsAsync(w.Drive, Ct)).Missing);
+    }
+
+    [Fact]
+    public async Task Without_a_sidecar_pdfs_are_listed_and_never_read()
+    {
+        var w = await WorldAsync();
+        w.Sidecar.Configured = false;
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        w.Server.Put("/Notes/todo.txt", "changed\n");
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.True(w.Drive.Drive!.Listing.Files.ContainsKey(P("/Cloud/Notes/report.pdf")));
+        Assert.False(w.Drive.Embeddings.ContainsKey(P("/Cloud/Notes/report.pdf")));
+        Assert.Equal(0, w.Gets("/Notes/report.pdf"));
+        Assert.Equal(0, w.Sidecar.Analyses);
+        Assert.Equal(2, w.Gets("/Notes/todo.txt"));
+    }
+
+    [Fact]
+    public async Task A_pdf_the_sidecar_cant_take_now_waits_longer_after_each_try()
+    {
+        var w = await WorldAsync();
+        w.Sidecar.Down = true;
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.Equal(1, w.Gets("/Notes/report.pdf"));
+        Assert.Equal(3, w.Drive.Embeddings.Count);
+
+        // The next turn leaves it; after the wait it is tried again, then waits twice as long.
+        w.Time.Advance(DriveIndexer.Interval);
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.Equal(1, w.Gets("/Notes/report.pdf"));
+        w.Time.Advance(DriveIndexer.Interval);
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.Equal(2, w.Gets("/Notes/report.pdf"));
+        w.Time.Advance(DriveIndexer.Interval * 3);
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.Equal(2, w.Gets("/Notes/report.pdf"));
+
+        // The sidecar back, and the wait over: indexed.
+        w.Sidecar.Down = false;
+        w.Time.Advance(DriveIndexer.Interval);
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.Equal(3, w.Gets("/Notes/report.pdf"));
+        Assert.True(w.Drive.Embeddings.ContainsKey(P("/Cloud/Notes/report.pdf")));
+    }
+
+    [Fact]
+    public async Task Without_an_embedding_provider_no_file_is_read()
+    {
+        var w = await WorldAsync();
+        w.Drive.EmbeddingProvider = "not-configured";
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(5, w.Drive.Drive!.Listing.Files.Count);
+        Assert.Empty(w.Drive.Embeddings);
+        Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET");
+    }
+
+    [Fact]
+    public async Task The_settings_show_the_index_run_under_way()
+    {
+        var w = await WorldAsync();
+        w.Wire.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var check = w.Indexer.CheckAsync(w.Drive, Ct);
+        await w.Wire.Reached.Task.WaitAsync(Ct);
+        using (var running = await w.User.GetAsync("/api/drives/Cloud"))
+        {
+            var indexing = (await RestClient.JsonAsync(running))["indexing"]!;
+            Assert.Equal(0, indexing["done"]!.GetValue<int>());
+            Assert.Equal(4, indexing["total"]!.GetValue<int>());
+        }
+
+        w.Wire.Gate.SetResult();
+        await check;
+        using var done = await w.User.GetAsync("/api/drives/Cloud");
+        var json = await RestClient.JsonAsync(done);
+        Assert.Null(json["indexing"]);
+        Assert.Equal(4, json["indexed"]!.GetValue<int>());
+    }
+
+    [Fact]
+    public async Task Signing_in_again_lets_a_refused_drive_be_checked_again()
+    {
+        var server = new FakeNextcloud();
+        var time = new FakeTimeProvider(new DateTimeOffset(2037, 3, 2, 9, 0, 0, TimeSpan.Zero));
+        var host = app.PublicApi.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Kumbu:Mounts:WebDav", "true");
+            b.ConfigureServices(s =>
+            {
+                s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);
+                s.RemoveAll<TimeProvider>();
+                s.AddSingleton<TimeProvider>(time);
+            });
+        });
+        var user = await RestClient.NewAsync(host, "Arbeit");
+
+        async Task<JsonNode> SignInAsync(string path)
+        {
+            using var started = await user.SendAsync(HttpMethod.Post, path, new { address = "https://cloud.example.org" });
+            var flow = (await RestClient.JsonAsync(started))["flow"]!.GetValue<string>();
+            server.Grant();
+            time.Advance(TimeSpan.FromSeconds(2));
+            using var polled = await user.SendAsync(HttpMethod.Post, $"/api/drives/nextcloud/{flow}/poll");
+            Assert.Equal(HttpStatusCode.OK, polled.StatusCode);
+            return await RestClient.JsonAsync(polled);
+        }
+
+        var connection = (await SignInAsync("/api/drives/nextcloud"))["connection"]!.GetValue<string>();
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Notes" } }))
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var catalog = host.Services.GetRequiredService<VaultCatalog>();
+        var drive = (await catalog.OpenForUserAsync(user.User.Id, user.UserKey, Ct)).Single(v => v.Name == "Cloud").Vault;
+        var store = host.Services.GetRequiredService<DriveStore>();
+        var indexer = host.Services.GetRequiredService<DriveIndexer>();
+        // As a 401 during a check leaves it.
+        await store.SaveSettingsAsync(drive, (await store.SettingsAsync(drive, Ct)) with { Status = DriveStatus.Unauthorised }, Ct);
+        server.Dav.Requests.Clear();
+        await indexer.TurnAsync(Ct);
+        Assert.Empty(server.Dav.Requests);
+
+        Assert.Equal("signed-in", (await SignInAsync("/api/drives/Cloud/nextcloud"))["state"]!.GetValue<string>());
+
+        using (var view = await user.GetAsync("/api/drives/Cloud"))
+            Assert.Equal("ok", (await RestClient.JsonAsync(view))["status"]!.GetValue<string>());
+        server.Dav.Requests.Clear();
+        await indexer.TurnAsync(Ct);
+        Assert.Contains(server.Dav.Requests, r => r is { Method: "GET", Path: "/Notes/plan.md" });
+        Assert.True(drive.Embeddings.ContainsKey(P("/Cloud/Notes/plan.md")));
     }
 }

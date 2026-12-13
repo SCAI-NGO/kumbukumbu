@@ -47,7 +47,8 @@ public sealed class DriveStore(VaultCatalog catalog)
     /// <summary>Writes the settings; returns the picks that are new, below none of the stored settings' picks.</summary>
     private async Task<IReadOnlyList<string>> WriteSettingsAsync(UnlockedVault v, DriveState drive, DriveSettings s, CancellationToken ct)
     {
-        var payload = new DriveSettingsPayload(s.Address.ToString(), s.Username, s.Password, [.. s.Picks], s.SyncToken, s.Status, s.SignedInWithNextcloud);
+        var payload = new DriveSettingsPayload(
+            s.Address.ToString(), s.Username, s.Password, [.. s.Picks], s.SyncToken, s.Status, s.SignedInWithNextcloud, s.Missing is { Count: > 0 } m ? [.. m] : null);
         var pid = v.DriveSettingsId();
         var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, pid)).FirstOrDefaultAsync(ct);
         var before = doc is null ? [] : Open(() => v.OpenDriveSettings(doc))?.Picks ?? [];
@@ -76,7 +77,7 @@ public sealed class DriveStore(VaultCatalog catalog)
         var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.DriveSettingsId())).FirstOrDefaultAsync(ct)
             ?? throw new InvalidDataException($"Drive {v.Id} has no settings");
         var p = v.OpenDriveSettings(doc);
-        return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status, p.SignedInWithNextcloud);
+        return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status, p.SignedInWithNextcloud, p.Missing);
     }
 
     /// <summary>

@@ -15,6 +15,9 @@ public sealed class FakePdfSidecar : IPdfSidecar
     private int _analyses;
     private int _renders;
 
+    /// <summary>Whether it says a sidecar is configured (<see cref="IPdfSidecar.Configured"/>).</summary>
+    public bool Configured { get; set; } = true;
+
     /// <summary>Every call fails with <c>unavailable</c>, as with the sidecar stopped.</summary>
     public bool Down { get; set; }
 

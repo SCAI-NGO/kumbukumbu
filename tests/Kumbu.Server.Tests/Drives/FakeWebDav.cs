@@ -154,6 +154,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
             return refusal == 403
                 ? Xml(HttpStatusCode.Forbidden, "<d:error xmlns:d=\"DAV:\"><d:valid-sync-token/></d:error>")
                 : new HttpResponseMessage((HttpStatusCode)refusal);
+        if (!IsFolder(path)) return new HttpResponseMessage(HttpStatusCode.NotFound);
 
         var start = body.IndexOf("<d:sync-token>", StringComparison.Ordinal);
         var token = start < 0 ? "" : body[(start + "<d:sync-token>".Length)..body.IndexOf("</d:sync-token>", StringComparison.Ordinal)];

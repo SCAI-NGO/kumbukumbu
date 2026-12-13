@@ -46,6 +46,19 @@ public sealed class DriveIndexer : BackgroundService
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _checking = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Vault, VaultPath Path), byte> _queued = new();
     private readonly CancellationTokenSource _stopping = new();
+    // PDFs the sidecar couldn't take for now (away or busy), at which version, until when they wait, and after how many tries.
+    private readonly ConcurrentDictionary<(string Vault, VaultPath Path), (string Version, DateTimeOffset Until, int Tries)> _waiting = new();
+    // The index run of each drive under way: files done and in all.
+    private readonly ConcurrentDictionary<string, RunProgress> _progress = new(StringComparer.Ordinal);
+
+    /// <summary>The longest a PDF waits for a sidecar that was away or busy before it is read again.</summary>
+    public static readonly TimeSpan LongestWait = TimeSpan.FromDays(1);
+
+    private sealed class RunProgress(int total)
+    {
+        public readonly int Total = total;
+        public int Done;
+    }
 
     public DriveIndexer(
         VaultCatalog catalog, DriveStore store, DriveReader reader, WebDavClient client, SearchIndex index, PdfAnalyses analyses, StorageQuota quota,
@@ -75,8 +88,10 @@ public sealed class DriveIndexer : BackgroundService
             _queued.TryRemove((v.Id, path), out _);
             await UnderCheckAsync(v, async (settings, ct2) =>
             {
-                await IndexAsync(v, settings, [path], ct2);
+                var status = await IndexAsync(v, settings, [path], ct2);
                 await RemoveUnlistedAsync(v, ct2);
+                // Found here, a refused password or a full storage shows as a check's would; nothing else of the settings changes.
+                if (status != DriveStatus.Ok) await SaveAsync(v, settings, s => s with { Status = status }, ct2);
             }, ct);
         });
     }
@@ -92,6 +107,11 @@ public sealed class DriveIndexer : BackgroundService
         using var hold = _catalog.KeepOpen(v);
         await RunAsync(v, folders, ct);
     }
+
+    /// <summary>The index run of the drive under way, if any: the files done and those it has to do (§5, "Indexing 312
+    /// of 1,204").</summary>
+    public DriveProgress? Progress(string vaultId) =>
+        _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Total) : null;
 
     /// <summary>A turn of the timer: a check of each drive open now, one after the other; none is opened for it.</summary>
     internal async Task TurnAsync(CancellationToken ct)
@@ -156,7 +176,9 @@ public sealed class DriveIndexer : BackgroundService
         if (found.Changed) await _store.SaveListingAsync(v, found.Listing, ct2);
         var status = await IndexAsync(v, settings, null, ct2);
         await RemoveUnlistedAsync(v, ct2);
-        await SaveAsync(v, settings, s => s with { SyncToken = status == DriveStatus.Unauthorised ? s.SyncToken : found.SyncToken, Status = status }, ct2);
+        var missing = found.Missing.Count == 0 ? null : found.Missing;
+        if (missing is not null) _log.LogInformation("Drive {Vault}: {Count} picked folders aren't on the server", v.Id, missing.Count);
+        await SaveAsync(v, settings, s => s with { SyncToken = status == DriveStatus.Unauthorised ? s.SyncToken : found.SyncToken, Status = status, Missing = missing }, ct2);
     }, ct);
 
     /// <summary>
@@ -213,7 +235,10 @@ public sealed class DriveIndexer : BackgroundService
         var now = await _store.SettingsAsync(v, ct);
         if (now.Password != used.Password || !now.Picks.SequenceEqual(used.Picks, StringComparer.Ordinal)) return;
         var changed = change(now);
-        if (changed.SyncToken != now.SyncToken || changed.Status != now.Status) await _store.SaveSettingsAsync(v, changed, ct);
+        if (changed.SyncToken != now.SyncToken || changed.Status != now.Status || !(changed.Missing ?? []).SequenceEqual(now.Missing ?? [], StringComparer.Ordinal))
+        {
+            await _store.SaveSettingsAsync(v, changed, ct);
+        }
     }
 
     /// <summary>
@@ -223,10 +248,34 @@ public sealed class DriveIndexer : BackgroundService
     /// </summary>
     private async Task<DriveStatus> IndexAsync(UnlockedVault v, DriveSettings settings, IReadOnlyCollection<VaultPath>? paths, CancellationToken ct)
     {
+        // Nothing can be embedded: no file is read for it, at any check.
+        if (_index.Providers.Resolve(v) is null)
+        {
+            _log.LogWarning("Drive {Vault} uses the embedding provider {Provider}, which isn't configured; it isn't indexed", v.Id, v.EmbeddingProvider);
+            return DriveStatus.Ok;
+        }
+
         var listing = v.Drive!.Listing;
-        var todo = listing.Files.Where(f => (paths is null || paths.Contains(f.Key)) && Indexed(f.Value) && !_index.IsEmbedded(v, f.Key, Version(f.Value)))
+        var now = _time.GetUtcNow();
+        var todo = listing.Files.Where(f => (paths is null || paths.Contains(f.Key)) && Indexed(f.Value) && (!IsPdf(f.Value) || _analyses.CanAnalyse)
+                && !Waiting(v, f.Key, f.Value, now) && !_index.IsEmbedded(v, f.Key, Version(f.Value)))
             .OrderBy(f => f.Key.Value, StringComparer.Ordinal).ToList();
         if (todo.Count == 0) return DriveStatus.Ok;
+        var progress = new RunProgress(todo.Count);
+        _progress[v.Id] = progress;
+        try
+        {
+            return await IndexAsync(v, settings, todo, progress, ct);
+        }
+        finally
+        {
+            _progress.TryRemove(KeyValuePair.Create(v.Id, progress));
+        }
+    }
+
+    private async Task<DriveStatus> IndexAsync(
+        UnlockedVault v, DriveSettings settings, List<KeyValuePair<VaultPath, DriveFile>> todo, RunProgress progress, CancellationToken ct)
+    {
 
         long? room = null;
         if (v.Owner is { } owner && await _quota.LimitAsync(owner, ct) is { } limit) room = limit - (await _quota.FigureAsync(owner, ct)).Used;
@@ -239,6 +288,18 @@ public sealed class DriveIndexer : BackgroundService
         await Parallel.ForEachAsync(todo, new ParallelOptions { MaxDegreeOfParallelism = PerDrive, CancellationToken = ct }, async (entry, _) =>
         {
             var (path, file) = entry;
+            try
+            {
+                await IndexFileAsync(path, file);
+            }
+            finally
+            {
+                Interlocked.Increment(ref progress.Done);
+            }
+        });
+
+        async Task IndexFileAsync(VaultPath path, DriveFile file)
+        {
             if (stop.IsCancellationRequested) return;
             if (room is { } r && Interlocked.Read(ref spent) >= r)
             {
@@ -260,6 +321,7 @@ public sealed class DriveIndexer : BackgroundService
                 }
 
                 await _index.EmbedTextAsync(v, path, Version(file), chunks.Value.Chunks, stop.Token);
+                _waiting.TryRemove((v.Id, path), out _);
                 if (chunks.Value.Links is not null || v.Drive!.Links.ContainsKey(path)) await _store.SaveLinksAsync(v, path, chunks.Value.Links, stop.Token);
                 if (v.Owner is { } owner) _quota.Adjust(owner, bytes);
             }
@@ -279,6 +341,10 @@ public sealed class DriveIndexer : BackgroundService
             }
             catch (SidecarException e) when (e.Transient)
             {
+                // Not read again at every check: it waits twice as long after each try, at most a day.
+                var tries = _waiting.TryGetValue((v.Id, path), out var w) && w.Version == Version(file) ? w.Tries + 1 : 1;
+                var wait = TimeSpan.FromTicks(Math.Min(LongestWait.Ticks, Interval.Ticks << Math.Min(tries, 10)));
+                _waiting[(v.Id, path)] = (Version(file), _time.GetUtcNow() + wait, tries);
                 _log.LogInformation("Drive {Vault}: a PDF waits for the sidecar: {Code}", v.Id, e.Code);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested && !ct.IsCancellationRequested)
@@ -288,7 +354,7 @@ public sealed class DriveIndexer : BackgroundService
             {
                 _serverWide.Release();
             }
-        });
+        }
 
         if (!gone.IsEmpty) await _store.SaveListingAsync(v, v.Drive!.Listing with { Files = v.Drive.Listing.Files.RemoveRange(gone) }, ct);
         if (refused is { } e2)
@@ -309,7 +375,7 @@ public sealed class DriveIndexer : BackgroundService
     private async Task<(IReadOnlyList<(int StartLine, int Part, string Text)> Chunks, DriveLinks? Links)?> ReadAsync(
         UnlockedVault v, Uri address, DriveCredentials credentials, VaultPath path, DriveFile file, CancellationToken ct)
     {
-        var pdf = file.Path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+        var pdf = IsPdf(file);
         await using var read = await _client.GetAsync(address, credentials, file.Path, pdf ? AttachmentFormat.MaxBytes : NoteWriter.MaxBytes, ct);
         var bound = _index.Bound;
         if (pdf)
@@ -340,11 +406,18 @@ public sealed class DriveIndexer : BackgroundService
         bool Kept(VaultPath p) => files.TryGetValue(p, out var f) && Indexed(f);
         await _index.ForgetAsync(v, [.. v.Embeddings.Keys.Where(p => !Kept(p))], ct);
         foreach (var p in v.Drive.Links.Keys.Where(p => !Kept(p)).ToList()) await _store.SaveLinksAsync(v, p, null, ct);
+        foreach (var key in _waiting.Keys.Where(k => k.Vault == v.Id && !Kept(k.Path))) _waiting.TryRemove(key, out _);
     }
 
     /// <summary>Indexed: an indexable file (§4.2) up to the size a note may have, a PDF up to the size one is analysed at.</summary>
     private static bool Indexed(DriveFile f) =>
-        f.Indexable && f.Size <= (f.Path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) ? AttachmentFormat.MaxBytes : NoteWriter.MaxBytes);
+        f.Indexable && f.Size <= (IsPdf(f) ? AttachmentFormat.MaxBytes : NoteWriter.MaxBytes);
+
+    private static bool IsPdf(DriveFile f) => f.Path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A PDF at this version waits for the sidecar until a time not reached yet.</summary>
+    private bool Waiting(UnlockedVault v, VaultPath path, DriveFile f, DateTimeOffset now) =>
+        _waiting.TryGetValue((v.Id, path), out var w) && w.Version == Version(f) && now < w.Until;
 
     /// <summary>The version a file's embeddings are of: its ETag, or its size and time where the server gives none.</summary>
     internal static string Version(DriveFile f) => f.ETag ?? $"{f.Size}@{f.Modified?.ToUnixTimeSeconds()}";
@@ -357,3 +430,6 @@ public sealed class DriveIndexer : BackgroundService
         return 256 + chunks * (dimensions * 8L / 3 + 128) + (links is null ? 0 : 128 + links.Targets.Sum(t => t.Target.Length * 2L + 32) + links.Aliases.Sum(a => a.Length * 2L + 8));
     }
 }
+
+/// <summary>An index run of a drive under way: the files it has done and those it has to do.</summary>
+public sealed record DriveProgress(int Done, int Total);

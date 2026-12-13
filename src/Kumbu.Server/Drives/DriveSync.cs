@@ -6,9 +6,9 @@ using Kumbu.Server.Vaults;
 
 namespace Kumbu.Server.Drives;
 
-/// <summary>What a check found on the server: the listing as it is now, whether it differs from the drive's, and the
-/// sync tokens to keep (<see cref="DriveSettings.SyncToken"/>).</summary>
-internal sealed record DriveSyncResult(DriveListing Listing, bool Changed, string? SyncToken);
+/// <summary>What a check found on the server: the listing as it is now, whether it differs from the drive's, the sync
+/// tokens to keep (<see cref="DriveSettings.SyncToken"/>), and the picks it didn't find (<see cref="DriveSettings.Missing"/>).</summary>
+internal sealed record DriveSyncResult(DriveListing Listing, bool Changed, string? SyncToken, IReadOnlyList<string> Missing);
 
 /// <summary>
 /// Lists a drive's picked folders anew (the WebDAV drives design §5): by REPORT <c>sync-collection</c> with the token of
@@ -29,7 +29,9 @@ internal static class DriveSync
     /// <summary>
     /// The drive's listing as the server has it now, for the picks of <paramref name="s"/> that are among
     /// <paramref name="only"/> (all where null); the other picks keep their part of the listing and their tokens, and
-    /// what lies below no pick goes. A <see cref="DriveException"/> as the server refused or couldn't be reached.
+    /// what lies below no pick goes. A pick the server no longer has (renamed, removed) goes from the listing and is
+    /// named in <see cref="DriveSyncResult.Missing"/>; the others go on. A <see cref="DriveException"/> as the server
+    /// refused or couldn't be reached.
     /// </summary>
     public static async Task<DriveSyncResult> ListAsync(
         WebDavClient client, UnlockedVault v, DriveSettings s, IReadOnlyCollection<string>? only, ILogger log, CancellationToken ct)
@@ -42,29 +44,49 @@ internal static class DriveSync
         var files = old.Files.Values.Where(f => s.Picks.Any(p => IsBelow(f.Path, p)) && only?.Any(p => IsBelow(f.Path, p)) != true)
             .ToDictionary(f => f.Path, StringComparer.Ordinal);
         var capped = false;
+        var missing = new List<string>();
 
         foreach (var pick in s.Picks)
         {
             if (only is not null && !only.Contains(pick))
             {
                 if (known.TryGetValue(pick, out var kept)) tokens[pick] = kept;
+                if (s.Missing?.Contains(pick) == true) missing.Add(pick);
                 continue;
             }
 
             var token = known.GetValueOrDefault(pick);
-            var sync = await client.SyncAsync(s.Address, credentials, pick, token, ct);
             var full = token is null;
-            // A token the server no longer takes: everything from the start.
-            if (sync is null && token is not null)
+            SyncResult? sync;
+            try
             {
-                sync = await client.SyncAsync(s.Address, credentials, pick, null, ct);
-                full = true;
+                sync = await client.SyncAsync(s.Address, credentials, pick, token, ct);
+                // A token the server no longer takes: everything from the start.
+                if (sync is null && token is not null)
+                {
+                    sync = await client.SyncAsync(s.Address, credentials, pick, null, ct);
+                    full = true;
+                }
+            }
+            catch (DriveException e) when (e.Code == DriveException.Gone)
+            {
+                // The folder may be gone, or the server may answer a report it doesn't know so: the walk tells.
+                sync = null;
             }
 
             if (sync is null)
             {
                 Clear(files, pick);
-                capped |= await WalkAsync(client, s.Address, credentials, pick, files, ct);
+                try
+                {
+                    capped |= await WalkAsync(client, s.Address, credentials, pick, files, ct);
+                }
+                catch (DriveException e) when (e.Code == DriveException.Gone)
+                {
+                    Clear(files, pick);
+                    missing.Add(pick);
+                }
+
                 continue;
             }
 
@@ -85,10 +107,10 @@ internal static class DriveSync
         }
 
         if (capped) log.LogWarning("Drive {Vault}: the listing stopped at {Files} files or {Folders} folders", v.Id, MaxFiles, MaxFolders);
-        var listing = Listing(v, s.Picks, files.Values);
+        var listing = Listing(v, s.Picks, missing, files.Values);
         var changed = listing.Files.Count != old.Files.Count || listing.Folders.Count != old.Folders.Count
             || listing.Files.Any(f => old.Files.GetValueOrDefault(f.Key) != f.Value) || !listing.Folders.SetEquals(old.Folders);
-        return new DriveSyncResult(changed ? listing : old, changed, tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens));
+        return new DriveSyncResult(changed ? listing : old, changed, tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens), missing);
     }
 
     /// <summary>The vault path of the server path <paramref name="path"/>; null where it isn't a valid one.</summary>
@@ -154,8 +176,8 @@ internal static class DriveSync
     }
 
     /// <summary>The listing of <paramref name="files"/> by vault path, with the folders that hold them and those that lead
-    /// to each pick.</summary>
-    private static DriveListing Listing(UnlockedVault v, IReadOnlyList<string> picks, IEnumerable<DriveFile> files)
+    /// to each pick the server has.</summary>
+    private static DriveListing Listing(UnlockedVault v, IReadOnlyList<string> picks, IReadOnlyList<string> missing, IEnumerable<DriveFile> files)
     {
         var byPath = ImmutableDictionary.CreateBuilder<VaultPath, DriveFile>();
         var folders = ImmutableHashSet.CreateBuilder<VaultPath>();
@@ -174,7 +196,7 @@ internal static class DriveSync
             AddFolders(file.Path);
         }
 
-        foreach (var pick in picks.Where(p => p != "/")) AddFolders(pick + "/");
+        foreach (var pick in picks.Where(p => p != "/" && !missing.Contains(p))) AddFolders(pick + "/");
         return new DriveListing(byPath.ToImmutable(), folders.ToImmutable());
     }
 }

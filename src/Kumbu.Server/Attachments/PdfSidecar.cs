@@ -14,6 +14,9 @@ namespace Kumbu.Server.Attachments;
 /// </summary>
 public interface IPdfSidecar
 {
+    /// <summary>Whether a sidecar is configured at all; without one every call is <see cref="SidecarException.Unavailable"/>.</summary>
+    bool Configured => true;
+
     /// <summary>The analysis of at most <paramref name="maxPages"/> pages, with each page's text.</summary>
     Task<SidecarAnalysis> AnalyseAsync(ReadOnlyMemory<byte> pdf, int maxPages, CancellationToken ct);
 
@@ -119,6 +122,8 @@ public sealed class PdfSidecar(HttpClient http, IOptions<KumbuOptions> options, 
     };
 
     private PdfOptions Pdf => options.Value.Pdf;
+
+    public bool Configured => Pdf.Url != "";
 
     /// <summary>The sidecar's longest analysis (20 minutes), with a margin for its queue and the transfer.</summary>
     internal TimeSpan AnalysisTimeout => TimeSpan.FromMinutes(20) + TimeSpan.FromSeconds(Pdf.AnalysisSeconds + 35);

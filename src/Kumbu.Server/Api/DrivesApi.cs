@@ -41,9 +41,12 @@ public sealed record DrivePasswordRequest(string? Password);
 /// <summary>A drive's settings as its owner sees them: the password only by its last four characters (<c>passwordEnd</c>,
 /// none for a password shorter than eight), the files <c>indexed</c>, what the drive takes of her storage
 /// (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
-/// <c>out-of-space</c> (indexing stopped at her limit); <c>signedInWithNextcloud</c>: its password came from a sign-in (§3.4).</summary>
+/// <c>out-of-space</c> (indexing stopped at her limit); <c>signedInWithNextcloud</c>: its password came from a sign-in (§3.4);
+/// <c>missing</c>: picks the last check didn't find on the server ("The folder /X isn't on the server any more."), still
+/// picked so she can untick them; <c>indexing</c>: the index run under way, files <c>done</c> of <c>total</c> (none: no run).</summary>
 public sealed record DriveView(
-    string Address, string Username, string? PasswordEnd, IReadOnlyList<string> Picks, int Indexed, long IndexBytes, string Status, bool SignedInWithNextcloud);
+    string Address, string Username, string? PasswordEnd, IReadOnlyList<string> Picks, int Indexed, long IndexBytes, string Status, bool SignedInWithNextcloud,
+    IReadOnlyList<string> Missing, DriveProgress? Indexing);
 
 /// <summary>The Nextcloud instance to sign in to, as typed (https, a sub-path allowed).</summary>
 public sealed record NextcloudSignInRequest(string? Address);
@@ -349,10 +352,10 @@ public static class DrivesApi
             new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: false, Members: 0, Kind: VaultKinds.WebDav));
     }
 
-    private static async Task<Ok<DriveView>> SettingsAsync(string vault, RequestCaller caller, DriveStore drives, Admin admin, CancellationToken ct)
+    private static async Task<Ok<DriveView>> SettingsAsync(string vault, RequestCaller caller, DriveStore drives, Admin admin, DriveIndexer indexer, CancellationToken ct)
     {
         var v = await DriveAsync(vault, caller, ct);
-        return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, ct));
+        return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, ct));
     }
 
     /// <summary>
@@ -362,7 +365,7 @@ public static class DrivesApi
     /// </summary>
     private static async Task<Ok<DriveView>> SetPicksAsync(
         string vault, DrivePicksRequest body, RequestCaller caller, MountPolicy mounts, DriveStore drives, WebDavClient client, StorageQuota quota, SearchIndex index,
-        Admin admin, CancellationToken ct)
+        Admin admin, DriveIndexer indexer, CancellationToken ct)
     {
         var picks = Picks(body.Picks);
         await RequireAllowedAsync(caller, mounts, ct);
@@ -376,7 +379,7 @@ public static class DrivesApi
         var changed = settings with { Picks = picks, SyncToken = added.Count > 0 ? null : settings.SyncToken };
         await drives.SaveSettingsAsync(v, changed, ct);
         await DropUnpickedAsync(v, picks, drives, index, ct);
-        return TypedResults.Ok(await ViewAsync(v, changed, admin, ct));
+        return TypedResults.Ok(await ViewAsync(v, changed, admin, indexer, ct));
     }
 
     private static async Task DropUnpickedAsync(UnlockedVault v, IReadOnlyList<string> picks, DriveStore drives, SearchIndex index, CancellationToken ct)
@@ -397,7 +400,8 @@ public static class DrivesApi
     /// <summary>A new password, used only once the server took it (a probe); a drive the server refused before is fine again.
     /// One she types is hers: an app password a sign-in made before is revoked, best effort.</summary>
     private static async Task<Ok<DriveView>> SetPasswordAsync(
-        string vault, DrivePasswordRequest body, RequestCaller caller, DriveStore drives, WebDavClient client, NextcloudLogin login, Admin admin, CancellationToken ct)
+        string vault, DrivePasswordRequest body, RequestCaller caller, DriveStore drives, WebDavClient client, NextcloudLogin login, Admin admin, DriveIndexer indexer,
+        CancellationToken ct)
     {
         var password = Required(body.Password, "password", MaxPassword);
         var v = await DriveAsync(vault, caller, ct);
@@ -411,7 +415,7 @@ public static class DrivesApi
         };
         await drives.SaveSettingsAsync(v, changed, ct);
         await RevokeReplacedAsync(settings, password, login);
-        return TypedResults.Ok(await ViewAsync(v, changed, admin, ct));
+        return TypedResults.Ok(await ViewAsync(v, changed, admin, indexer, ct));
     }
 
     /// <summary>The app password of <paramref name="old"/> revoked once a new one replaced it, if a sign-in made it.</summary>
@@ -620,7 +624,7 @@ public static class DrivesApi
         return TypedResults.NoContent();
     }
 
-    private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, CancellationToken ct)
+    private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, DriveIndexer indexer, CancellationToken ct)
     {
         var bytes = await admin.BytesByVaultAsync([v.Id], ct);
         return new DriveView(s.Address.AbsoluteUri, s.Username, s.Password.Length >= 8 ? s.Password[^4..] : null, s.Picks, v.Embeddings.Count, bytes.GetValueOrDefault(v.Id),
@@ -629,6 +633,6 @@ public static class DrivesApi
                 DriveStatus.Unauthorised => "unauthorised",
                 DriveStatus.OutOfSpace => "out-of-space",
                 _ => "ok",
-            }, s.SignedInWithNextcloud);
+            }, s.SignedInWithNextcloud, [.. (s.Missing ?? []).Where(s.Picks.Contains)], indexer.Progress(v.Id));
     }
 }

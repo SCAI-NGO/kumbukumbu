@@ -98,6 +98,10 @@ public sealed class PdfAnalyses(VaultCatalog catalog, ILogger<PdfAnalyses> log, 
         return header.ToAnalysis();
     }
 
+    /// <summary>Whether <see cref="AnalyseTransientAsync"/> can ask a sidecar at all: without one, a drive's PDFs aren't
+    /// read.</summary>
+    public bool CanAnalyse => sidecar?.Configured == true;
+
     /// <summary>
     /// The text of every page analysed (index 0 = page 1) of a PDF that isn't kept, a drive's (the WebDAV drives design
     /// §4.2): the sidecar is asked, and nothing of its answer is stored. At most <see cref="AttachmentFormat.MaxBytes"/>
