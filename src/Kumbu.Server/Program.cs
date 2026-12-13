@@ -136,6 +136,8 @@ builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.ElevenLabs>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceAccess>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceUsage>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceMeter>();
+builder.Services.AddHostedService<Kumbu.Server.Voice.VoiceCarryOver>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiStore>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiRuns>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider, Kumbu.Server.Ai.AnthropicProvider>();

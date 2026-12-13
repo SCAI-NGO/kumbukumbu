@@ -118,4 +118,91 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
 
         Assert.Equal(new DateOnly(2038, 1, 1), spent.Renews);
     }
+
+    private static async Task VoiceBudgetsAsync(ProviderStore store, string capability, long? person, long? pool) =>
+        await store.SetCapabilityAsync(capability, c => (c.PersonBudget, c.PoolBudget) = (person, pool), Ct);
+
+    [Fact]
+    public async Task Dictation_minutes_compare_in_seconds()
+    {
+        var (usage, store, _) = Setup(fixture, out _);
+        await VoiceBudgetsAsync(store, Capabilities.Dictate, 3, null);
+        Assert.Equal(60, ProviderUsage.PerUnit(Capabilities.Dictate));
+        Assert.Equal(1, ProviderUsage.PerUnit(Capabilities.Read));
+        await usage.AddAsync("a", Capabilities.Dictate, 179, Ct);
+
+        await usage.CheckAsync(Person("a"), Capabilities.Dictate, Ct);
+        Assert.Equal(180, (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).Allowed);
+
+        await usage.AddAsync("a", Capabilities.Dictate, 1, Ct);
+        await Assert.ThrowsAsync<ProviderBudgetSpentException>(() => usage.CheckAsync(Person("a"), Capabilities.Dictate, Ct));
+    }
+
+    [Fact]
+    public async Task A_grant_takes_what_is_left_and_charges_person_and_pool()
+    {
+        var (usage, store, _) = Setup(fixture, out _);
+        await VoiceBudgetsAsync(store, Capabilities.Dictate, 3, 10);
+        await usage.AddAsync("a", Capabilities.Dictate, 100, Ct);
+
+        Assert.Equal(80, await usage.GrantAsync(Person("a"), Capabilities.Dictate, 120, 10, Ct));
+        Assert.Equal(120, await usage.GrantAsync(Person("b"), Capabilities.Dictate, 120, 10, Ct));
+
+        var view = await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct);
+        Assert.Equal(new UsageView(180, 180, 300, 600), view);
+    }
+
+    [Fact]
+    public async Task A_grant_with_no_limit_is_the_most_and_still_counted()
+    {
+        var (usage, _, _) = Setup(fixture, out _);
+
+        Assert.Equal(120, await usage.GrantAsync(Person("a"), Capabilities.Dictate, 120, 10, Ct));
+
+        Assert.Equal(120, (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).Used);
+        Assert.Equal(120, (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).PoolUsed);
+    }
+
+    [Fact]
+    public async Task A_grant_below_the_least_is_refused()
+    {
+        var (usage, store, _) = Setup(fixture, out _);
+        await VoiceBudgetsAsync(store, Capabilities.Dictate, 3, null);
+        await usage.AddAsync("a", Capabilities.Dictate, 175, Ct);
+
+        var spent = await Assert.ThrowsAsync<ProviderBudgetSpentException>(() => usage.GrantAsync(Person("a"), Capabilities.Dictate, 120, 10, Ct));
+
+        Assert.False(spent.Everyone);
+        Assert.Equal(new DateOnly(2037, 4, 1), spent.Renews);
+        Assert.Equal(175, (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).Used);
+    }
+
+    [Fact]
+    public async Task Two_grants_at_once_never_overdraw_the_persons_budget()
+    {
+        var (usage, store, _) = Setup(fixture, out _);
+        await VoiceBudgetsAsync(store, Capabilities.Dictate, 3, null);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 2).Select(async _ =>
+        {
+            try { return await usage.GrantAsync(Person("a"), Capabilities.Dictate, 120, 10, Ct); }
+            catch (ProviderBudgetSpentException) { return 0L; }
+        }));
+
+        Assert.True(results.Sum() <= 180);
+        Assert.Equal(results.Sum(), (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).Used);
+    }
+
+    [Fact]
+    public async Task A_pool_left_short_refuses_with_everyone()
+    {
+        var (usage, store, _) = Setup(fixture, out _);
+        await VoiceBudgetsAsync(store, Capabilities.Dictate, 60, 3);
+        await usage.AddAsync("b", Capabilities.Dictate, 175, Ct);
+
+        var spent = await Assert.ThrowsAsync<ProviderBudgetSpentException>(() => usage.GrantAsync(Person("a"), Capabilities.Dictate, 120, 10, Ct));
+
+        Assert.True(spent.Everyone);
+        Assert.Equal(0, (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).Used);
+    }
 }
