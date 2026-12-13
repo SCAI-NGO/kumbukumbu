@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
+using Kumbu.Core.AgentTasks;
 using Kumbu.Core.Board;
+using Kumbu.Core.Calendar;
+using Kumbu.Core.Handoffs;
+using Kumbu.Core.Links;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Search;
 using Kumbu.Core.Sections;
 using Kumbu.Core.Sh;
 
@@ -14,7 +19,17 @@ public static class ArticleNote
     /// <summary>The type of a Wikipedia article's source (<see cref="NoteSource.Type"/>).</summary>
     public const string Type = "wikipedia";
 
-    private static readonly HashSet<string> Own = new(["wikidata", "wikipedia", "revision", "language", "licence"], StringComparer.OrdinalIgnoreCase);
+    /// <summary>The source's own keys and every key Kumbu² or Obsidian gives a meaning to, which an infobox label may not
+    /// take: a <c>handoff</c> would hand the article to an agent, a <c>due</c> put it on the calendar, a <c>type</c> make it
+    /// a query. Compared regardless of case, as Obsidian and the calendar read them.</summary>
+    private static readonly HashSet<string> Reserved = new(
+        [
+            "wikidata", "wikipedia", "revision", "language", "licence",
+            .. HandoffKeys.Names, AgentTaskKeys.Key, AgentTaskKeys.Done, .. CalendarKeys.Names, NotRelated.Key, .. PropertyTexts.Defaults,
+            // Read where no shared constant names them: a board's card, a named query or source, Obsidian (flags are tags).
+            "due", "column", "rank", "moved", "type", "params", "meaning", "url", "target", "tags", "aliases", "cssclasses", "publish",
+        ],
+        StringComparer.OrdinalIgnoreCase);
 
     /// <summary>A language's canonical Markdown, as <see cref="NoteSource.Bodies"/> keeps it: the infobox's properties as
     /// frontmatter, then the body with Wikipedia's links. The properties are kept with the body, so that relinking and
@@ -35,8 +50,8 @@ public static class ArticleNote
     }
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the
-    /// source's keys, then the infobox's properties (one that would take a source key's place or an earlier one's, in any
-    /// case, or isn't a property name is left out), then the body and the attribution.</summary>
+    /// source's keys, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place or an earlier
+    /// one's, in any case, or isn't a property name is left out), then the body and the attribution.</summary>
     public static string Compose(NoteSource source, string language, string relinkedBody, IReadOnlyList<KeyValuePair<string, string>> properties)
     {
         if (!WikipediaLanguages.IsKnown(language)) throw new ArgumentException($"Not a Wikipedia language: '{language}'", nameof(language));
@@ -49,8 +64,7 @@ public static class ArticleNote
         keys.Add(("revision", article.Revision.ToString(CultureInfo.InvariantCulture)));
         keys.Add(("language", FrontmatterWrites.Scalar(language)));
         keys.Add(("licence", FrontmatterWrites.Scalar(ArticleConverter.Licence)));
-        // Obsidian reads property names regardless of case: Language would stand in for language.
-        var taken = new HashSet<string>(Own, StringComparer.OrdinalIgnoreCase);
+        var taken = new HashSet<string>(Reserved, StringComparer.OrdinalIgnoreCase);
         foreach (var (key, value) in properties)
         {
             if (ArticleConverter.PropertyName(key) == key && taken.Add(key)) keys.Add((key, FrontmatterWrites.Scalar(value)));

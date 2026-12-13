@@ -266,6 +266,20 @@ public class ArticleConverterTests
     }
 
     [Fact]
+    public void Compose_leaves_out_properties_that_take_a_key_kumbu_gives_a_meaning_to()
+    {
+        var source = new NoteSource("wikipedia", "Q1",
+            new Dictionary<string, SourceLanguage> { ["en"] = new("Universe", 1, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+            "en", new Dictionary<string, string> { ["en"] = "Text" });
+
+        var note = ArticleNote.Compose(source, "en", "Text\n",
+            [new("handoff", "summarise this"), new("Tags", "planet"), new("Agent_Task", "abc"), new("When", "2037-01-01"), new("due", "2037-01-01"),
+             new("Type", "query"), new("not-related", "x"), new("Description", "y"), new("Age", "13.8 billion years")]);
+
+        Assert.Equal(["wikidata", "wikipedia", "revision", "language", "licence", "Age"], Frontmatter.Read(note).Values.Keys);
+    }
+
+    [Fact]
     public void Compose_leaves_out_an_item_wikipedia_has_not_linked()
     {
         var source = new NoteSource("wikipedia", null,
