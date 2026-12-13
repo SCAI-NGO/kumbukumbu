@@ -86,4 +86,40 @@ public class ArticleNoteImagesTests
         Assert.Contains("![Odd](/Thinkers/.wikipedia/Friedrich%20Schiller/Ève%20&%20Ö.jpg)", content);
         Assert.Contains($"[CC BY 4.0](https://commons.wikimedia.org/wiki/File:{ArticleConverter.Title(file)})", content);
     }
+
+    [Theory]
+    [InlineData("> ", "> ")]
+    [InlineData("> > ", "> > ")]
+    [InlineData("- ", "  ")]
+    [InlineData("1. ", "   ")]
+    [InlineData("  - ", "    ")]
+    [InlineData("> - ", ">   ")]
+    public void Stored_image_behind_a_quote_or_list_indent_keeps_the_prefix(string first, string rest)
+    {
+        var content = Compose(Source(Stored(), $"{first}![Schiller in 1793](kumbu-source-image:Schiller.jpg)"), "/Vault/Thinkers/Friedrich Schiller.md");
+
+        Assert.Contains(
+            $"\n{first}![Schiller in 1793](/Thinkers/.wikipedia/Friedrich%20Schiller/Schiller.jpg)\n"
+            + $"{rest}*Schiller in 1793* · Ludovike Simanowiz · [Public domain](https://commons.wikimedia.org/wiki/File:Schiller.jpg)\n", content);
+        Assert.DoesNotContain("kumbu-source-image", content);
+    }
+
+    [Theory]
+    [InlineData("> ")]
+    [InlineData("- ")]
+    [InlineData("2. ")]
+    public void Unstored_image_behind_a_quote_or_list_indent_stays_link(string prefix)
+    {
+        var content = Compose(Source(null, $"{prefix}![Schiller in 1793](kumbu-source-image:Schiller.jpg)"), "/Vault/Thinkers/Friedrich Schiller.md");
+
+        Assert.Contains($"\n{prefix}[Image: Schiller in 1793](https://commons.wikimedia.org/wiki/File:Schiller.jpg)\n", content);
+    }
+
+    [Fact]
+    public void Searchable_unescapes_the_alt_text()
+    {
+        var text = ArticleNote.Searchable(Source(Stored(), @"![2 \* 3 &lt;b&gt; \[x\]](kumbu-source-image:Schiller.jpg)"), "de");
+
+        Assert.Contains("\n2 * 3 <b> [x]\n", text);
+    }
 }

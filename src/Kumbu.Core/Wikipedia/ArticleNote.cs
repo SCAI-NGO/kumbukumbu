@@ -25,8 +25,15 @@ public static partial class ArticleNote
     /// (<see cref="ArticleConverter"/>); composing turns it into an embed of the stored picture, or a link.</summary>
     public const string ImageScheme = "kumbu-source-image:";
 
-    [GeneratedRegex(@"^!\[((?:[^\]\\]|\\.)*)\]\(kumbu-source-image:([^)\s]*)\)$", RegexOptions.Multiline)]
+    // A placeholder on a line of its own, behind a blockquote's `>`s and a list item's indent and marker.
+    [GeneratedRegex(@"^(?<quote>[ \t>]*)(?<marker>(?:[-*+]|\d+[.)])[ \t]+)?!\[(?<alt>(?:[^\]\\]|\\.)*)\]\(kumbu-source-image:(?<file>[^)\s]*)\)$", RegexOptions.Multiline)]
     private static partial Regex Placeholder();
+
+    [GeneratedRegex(@"\\(.)|&lt;|&gt;")]
+    private static partial Regex Escaped();
+
+    /// <summary>Text as <see cref="ArticleConverter.Escape"/> wrote it, read back plain.</summary>
+    private static string Unescape(string text) => Escaped().Replace(text, m => m.Groups[1].Success ? m.Groups[1].Value : m.Value == "&lt;" ? "<" : ">");
 
     /// <summary>The source's own keys and every key Kumbu² or Obsidian gives a meaning to, which an infobox label may not
     /// take: a <c>handoff</c> would hand the article to an agent, a <c>due</c> put it on the calendar, a <c>type</c> make it
@@ -89,13 +96,16 @@ public static partial class ArticleNote
     /// Without a note (what search indexes) only the alt text stays.</summary>
     private static string Images(NoteSource source, string body, VaultPath? note) => Placeholder().Replace(body, match =>
     {
-        var alt = match.Groups[1].Value;
-        if (note is null) return alt;
-        var file = Uri.UnescapeDataString(match.Groups[2].Value);
+        var alt = match.Groups["alt"].Value;
+        var quote = match.Groups["quote"].Value;
+        var marker = match.Groups["marker"].Value;
+        if (note is null) return quote + marker + Unescape(alt);
+        var file = Uri.UnescapeDataString(match.Groups["file"].Value);
         var page = $"https://commons.wikimedia.org/wiki/File:{ArticleConverter.Title(file)}";
-        if (source.Images?.GetValueOrDefault(file) is not { } image) return $"[Image: {alt}]({page})";
+        if (source.Images?.GetValueOrDefault(file) is not { } image) return $"{quote}{marker}[Image: {alt}]({page})";
         var path = MarkdownLink.Encode(SourceFolders.For(note, Type).Child(image.Stored));
-        return $"![{alt}]({path})\n*{alt}* · {ArticleConverter.Escape(image.Author)} · [{ArticleConverter.Escape(image.Licence)}]({page})";
+        // The attribution continues the item or quote the embed stands in, under the marker's width.
+        return $"{quote}{marker}![{alt}]({path})\n{quote}{new string(' ', marker.Length)}*{alt}* · {ArticleConverter.Escape(image.Author)} · [{ArticleConverter.Escape(image.Licence)}]({page})";
     });
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the
