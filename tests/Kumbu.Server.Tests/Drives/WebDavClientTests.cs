@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
 using Kumbu.Server.Drives;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Kumbu.Server.Tests.Drives;
@@ -18,13 +19,13 @@ public sealed class WebDavClientTests
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
     }
 
-    private static (WebDavClient Client, FakeWebDav Server) Drive(TimeSpan? timeout = null)
+    private static (WebDavClient Client, FakeWebDav Server) Drive(TimeSpan? timeout = null, ILogger<WebDavClient>? log = null)
     {
         var server = new FakeWebDav();
         server.Put("/Notes/plan.md", "# Plan");
         server.Put("/Notes/Archive/2025.md", "old");
         server.Put("/Photos/beach.jpg", new string('x', 4000));
-        return (new WebDavClient(new Factory(server), NullLogger<WebDavClient>.Instance) { Timeout = timeout ?? WebDavClient.RequestTimeout }, server);
+        return (new WebDavClient(new Factory(server), log ?? NullLogger<WebDavClient>.Instance) { Timeout = timeout ?? WebDavClient.RequestTimeout }, server);
     }
 
     [Fact]
@@ -39,6 +40,61 @@ public sealed class WebDavClientTests
         var request = Assert.Single(server.Requests);
         Assert.Equal(("PROPFIND", "/", "0"), (request.Method, request.Path, request.Depth));
         Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("chris:app-password")), request.Authorization);
+        Assert.Equal("identity", request.AcceptEncoding);
+    }
+
+    [Fact]
+    public async Task A_compressed_answer_is_refused()
+    {
+        var (client, server) = Drive();
+        server.ContentEncoding = "gzip";
+
+        var refused = await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris, Ct));
+        Assert.Equal(DriveException.NotWebDav, refused.Code);
+        Assert.Contains("compressed", refused.Message);
+        refused = await Assert.ThrowsAsync<DriveException>(() => client.GetAsync(FakeWebDav.Base, Chris, "/Notes/plan.md", 1024, Ct));
+        Assert.Equal(DriveException.NotWebDav, refused.Code);
+    }
+
+    [Fact]
+    public void A_username_with_a_colon_is_refused()
+    {
+        var refused = Assert.Throws<ArgumentException>(() => new DriveCredentials("chris:admin", "app-password"));
+        Assert.StartsWith("A username can't contain a colon (:).", refused.Message);
+        Assert.DoesNotContain("app-password", Chris.ToString());
+    }
+
+    private sealed class CapturingLogger : ILogger<WebDavClient>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            Lines.Add(formatter(state, exception));
+            if (state is IEnumerable<KeyValuePair<string, object?>> values) Lines.AddRange(values.Select(v => $"{v.Key}={v.Value}"));
+            if (exception is not null) Lines.Add(exception.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task The_log_holds_neither_password_nor_path()
+    {
+        var log = new CapturingLogger();
+        var (client, _) = Drive(log: log);
+
+        await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris with { Password = "wrong-secret" }, Ct));
+        await client.ListAsync(FakeWebDav.Base, Chris, "/Notes", Ct);
+        await using (var file = await client.GetAsync(FakeWebDav.Base, Chris, "/Notes/plan.md", 1024, Ct))
+            await file.Content.CopyToAsync(Stream.Null, Ct);
+
+        Assert.NotEmpty(log.Lines);
+        var basic = Convert.ToBase64String(Encoding.UTF8.GetBytes("chris:app-password"));
+        foreach (var line in log.Lines)
+            foreach (var secret in new[] { "app-password", "wrong-secret", basic, "remote.php", "Notes", "plan.md", "dav.example.org" })
+                Assert.DoesNotContain(secret, line);
     }
 
     [Fact]
@@ -88,6 +144,17 @@ public sealed class WebDavClientTests
         server.RedirectTo = "/elsewhere/";
         refused = await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris, Ct));
         Assert.Contains("https://dav.example.org/elsewhere/", refused.Message);
+
+        // Only an https target is named, and no longer than an address may be.
+        server.RedirectTo = "http://cloud.example.org/dav/";
+        refused = await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris, Ct));
+        Assert.Equal(DriveException.Redirect, refused.Code);
+        Assert.Contains("without saying where", refused.Message);
+
+        server.RedirectTo = "https://cloud.example.org/" + new string('a', 5000);
+        refused = await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris, Ct));
+        Assert.Contains("https://cloud.example.org/aaa", refused.Message);
+        Assert.True(refused.Message.Length < 2200);
     }
 
     [Fact]
@@ -99,6 +166,34 @@ public sealed class WebDavClientTests
 
         var refused = await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris, Ct));
         Assert.Equal(DriveException.Timeout, refused.Code);
+    }
+
+    [Fact]
+    public async Task A_body_that_stalls_is_a_timeout()
+    {
+        var (client, server) = Drive(TimeSpan.FromMilliseconds(100));
+        server.Stall = true;
+
+        var refused = await Assert.ThrowsAsync<DriveException>(() => client.ListAsync(FakeWebDav.Base, Chris, "/", Ct));
+        Assert.Equal(DriveException.Timeout, refused.Code);
+
+        await using var file = await client.GetAsync(FakeWebDav.Base, Chris, "/Notes/plan.md", 1024, Ct);
+        refused = await Assert.ThrowsAsync<DriveException>(() => file.Content.CopyToAsync(Stream.Null, Ct));
+        Assert.Equal(DriveException.Timeout, refused.Code);
+    }
+
+    [Fact]
+    public async Task A_listing_that_trickles_is_given_up_after_three_timeouts_in_all()
+    {
+        Assert.Equal(3, WebDavClient.ListingReads);
+        var (client, server) = Drive(TimeSpan.FromMilliseconds(100));
+        // Each byte within the timeout, the whole listing far beyond three of them.
+        server.Trickle = TimeSpan.FromMilliseconds(40);
+
+        var started = DateTime.UtcNow;
+        var refused = await Assert.ThrowsAsync<DriveException>(() => client.ListAsync(FakeWebDav.Base, Chris, "/", Ct));
+        Assert.Equal(DriveException.Timeout, refused.Code);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
     }
 
     [Theory]
@@ -165,6 +260,8 @@ public sealed class WebDavClientTests
             "/remote.php/dav/files/chris/Notes/%2E%2E/%2E%2E/%2E%2E/z.md",
             "/remote.php/dav/files/chris/Notes/a%2Fb.md",
             "/remote.php/dav/files/chris/Notes/line%0Abreak.md",
+            "/remote.php/dav/files/chris/Notes/back%5Cslash.md",
+            "/remote.php/dav/files/chris/Notes/..%5C..%5Cz.md",
             "/remote.php/dav/files/chris/Notes/Archive/deeper.md",
         ]);
 
@@ -186,6 +283,8 @@ public sealed class WebDavClientTests
     [InlineData("/Notes/../../other")]
     [InlineData("Notes")]
     [InlineData("/Notes/./plan.md")]
+    [InlineData("/Notes/..\\..\\other")]
+    [InlineData("/Notes/a\\b.md")]
     public async Task A_path_that_could_leave_the_base_is_refused_unsent(string path)
     {
         var (client, server) = Drive();
@@ -264,6 +363,26 @@ public sealed class WebDavClientTests
         Assert.Null(unsized.Length);
         refused = await Assert.ThrowsAsync<DriveException>(() => unsized.Content.CopyToAsync(Stream.Null, Ct));
         Assert.Equal(DriveException.TooLarge, refused.Code);
+    }
+
+    [Fact]
+    public async Task ETags_of_a_listing_and_a_get_compare()
+    {
+        var (client, server) = Drive();
+        server.Put("/Notes/weak.md", "w", "W/\"abc\"");
+        server.Put("/Notes/strong.md", "s", "\"def\"");
+
+        foreach (var listing in new Func<string, string>[] { e => e, e => "W/" + e.Replace("W/", ""), e => e.Replace("W/", "").Trim('"') })
+        {
+            server.ListingETag = listing;
+            var notes = await client.ListAsync(FakeWebDav.Base, Chris, "/Notes", Ct);
+            foreach (var (path, expected) in new[] { ("/Notes/weak.md", "\"abc\""), ("/Notes/strong.md", "\"def\"") })
+            {
+                Assert.Equal(expected, notes.Single(e => e.Path == path).ETag);
+                await using var file = await client.GetAsync(FakeWebDav.Base, Chris, path, 1024, Ct);
+                Assert.Equal(expected, file.ETag);
+            }
+        }
     }
 
     [Fact]

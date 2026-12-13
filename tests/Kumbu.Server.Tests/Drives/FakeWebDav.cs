@@ -38,10 +38,22 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Answers without a Content-Length, so only reading tells their size.</summary>
     public bool Unsized { get; set; }
 
+    /// <summary>Set: every answer with a body says it is encoded so.</summary>
+    public string? ContentEncoding { get; set; }
+
+    /// <summary>Set: a body comes a byte at a time, each after this long.</summary>
+    public TimeSpan? Trickle { get; set; }
+
+    /// <summary>A body never comes after the headers.</summary>
+    public bool Stall { get; set; }
+
+    /// <summary>Set: how a listing writes a file's ETag, from the one GET sends.</summary>
+    public Func<string, string>? ListingETag { get; set; }
+
     /// <summary>Set: every PROPFIND answers 207 with this body.</summary>
     public string? PropfindBody { get; set; }
 
-    public List<(string Method, string Path, string? Authorization, string? Depth)> Requests { get; } = [];
+    public List<(string Method, string Path, string? Authorization, string? Depth, string? AcceptEncoding)> Requests { get; } = [];
 
     public string Token => $"t{_version}";
 
@@ -65,7 +77,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
     {
         var path = PathOf(request.RequestUri!);
         Requests.Add((request.Method.Method, path ?? request.RequestUri!.AbsolutePath, request.Headers.Authorization?.ToString(),
-            request.Headers.TryGetValues("Depth", out var depth) ? depth.Single() : null));
+            request.Headers.TryGetValues("Depth", out var depth) ? depth.Single() : null, request.Headers.AcceptEncoding.ToString()));
         if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
 
         if (RedirectTo is not null) return new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri(RedirectTo, RedirectTo.StartsWith('/') ? UriKind.Relative : UriKind.Absolute) } };
@@ -154,7 +166,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
 
     private string Entry(string path)
     {
-        if (_files.TryGetValue(path, out var file)) return FileEntry(Href(path, false), file.Content.Length.ToString(), file.ETag);
+        if (_files.TryGetValue(path, out var file)) return FileEntry(Href(path, false), file.Content.Length.ToString(), ListingETag?.Invoke(file.ETag) ?? file.ETag);
 
         var size = _files.Where(f => Under(f.Key, path)).Sum(f => (long)f.Value.Content.Length);
         var sizeProp = FolderSizes switch
@@ -180,11 +192,50 @@ internal sealed class FakeWebDav : HttpMessageHandler
 
     private HttpResponseMessage Bytes(HttpStatusCode status, byte[] bytes, string type, string? etag)
     {
-        HttpContent content = Unsized ? new UnsizedContent(bytes) : new ByteArrayContent(bytes);
+        HttpContent content = Trickle is not null || Stall ? new SlowContent(bytes, Trickle ?? Timeout.InfiniteTimeSpan)
+            : Unsized ? new UnsizedContent(bytes) : new ByteArrayContent(bytes);
         content.Headers.ContentType = new MediaTypeHeaderValue(type);
+        if (ContentEncoding is not null) content.Headers.ContentEncoding.Add(ContentEncoding);
         var response = new HttpResponseMessage(status) { Content = content };
         if (etag is not null) response.Headers.ETag = EntityTagHeaderValue.Parse(etag);
         return response;
+    }
+
+    private sealed class SlowContent(byte[] bytes, TimeSpan perByte) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => throw new NotSupportedException();
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new SlowStream(bytes, perByte));
+
+        protected override bool TryComputeLength(out long length)
+        {
+            length = bytes.Length;
+            return true;
+        }
+    }
+
+    private sealed class SlowStream(byte[] bytes, TimeSpan perByte) : Stream
+    {
+        private int _position;
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_position == bytes.Length || buffer.Length == 0) return 0;
+            await Task.Delay(perByte, cancellationToken);
+            buffer.Span[0] = bytes[_position++];
+            return 1;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => bytes.Length;
+        public override long Position { get => _position; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class UnsizedContent(byte[] bytes) : HttpContent

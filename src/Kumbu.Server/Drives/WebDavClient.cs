@@ -12,15 +12,21 @@ using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Drives;
 
-/// <summary>A drive's username and app password. Its text leaves the password out, so a record printed by mistake shows none.</summary>
+/// <summary>A drive's username and app password. A username can't hold a colon, which HTTP Basic takes as the end of the
+/// username (RFC 7617). Its text leaves the password out, so a record printed by mistake shows none.</summary>
 public sealed record DriveCredentials(string Username, string Password)
 {
+    public string Username { get; } = Username.Contains(':')
+        ? throw new ArgumentException("A username can't contain a colon (:).", nameof(Username))
+        : Username;
+
     public override string ToString() => $"DriveCredentials {{ Username = {Username} }}";
 }
 
 /// <summary>A file or folder on a drive's server. <see cref="Path"/> is relative to the drive's address, decoded, starting
 /// with <c>/</c> (the address itself is <c>/</c>), without a trailing slash. <see cref="FolderSize"/> is a folder's size as
-/// the server tells it without a walk (<c>quota-used-bytes</c>, RFC 4331, or Nextcloud's <c>oc:size</c>).</summary>
+/// the server tells it without a walk (<c>quota-used-bytes</c>, RFC 4331, or Nextcloud's <c>oc:size</c>). <see cref="ETag"/>
+/// is in the form <see cref="DavFile.ETag"/> has, so the two compare.</summary>
 public sealed record DavEntry(string Path, bool IsFolder, long? Size, DateTimeOffset? Modified, string? ETag, long? FolderSize);
 
 /// <summary>What changed below a folder since a sync token (RFC 6578), and the token to ask with next time.</summary>
@@ -80,7 +86,8 @@ public static class WebDavServices
 /// The server's only way to a drive (the WebDAV drives design §3.2, ADR 0202): PROPFIND, REPORT <c>sync-collection</c> and
 /// GET below the drive's address, with the drive's credentials as HTTP Basic on each request. Every answer is waited for
 /// at most <see cref="RequestTimeout"/>, and so is every read of its body; a listing is read to at most
-/// <see cref="MaxListingBytes"/>, a file to the caller's cap. XML is read without a document type, so no entity of the
+/// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap. Answers
+/// come uncompressed. XML is read without a document type, so no entity of the
 /// server's is expanded. An href outside the address, or one whose decoded name could leave its folder, is ignored. Every
 /// failure is a <see cref="DriveException"/> with its sentence; the server's log gets the method and the status only.
 /// </summary>
@@ -88,6 +95,11 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 {
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
     public const int MaxListingBytes = 8 * 1024 * 1024;
+
+    /// <summary>A listing's body is read within this many times the timeout in all.</summary>
+    public const int ListingReads = 3;
+
+    private const int MaxRedirectTarget = 2048;
 
     /// <summary>The tests' way to a shorter wait; the server keeps <see cref="RequestTimeout"/>.</summary>
     internal TimeSpan Timeout { get; init; } = RequestTimeout;
@@ -157,7 +169,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             var content = new DriveStream(await response.Content.ReadAsStreamAsync(ct), maxBytes, Timeout, () => FileTooLarge(maxBytes));
             return new DavFile(response, content)
             {
-                ETag = response.Headers.ETag?.ToString(),
+                ETag = Normalised(response.Headers.ETag?.Tag),
                 Length = length,
                 ContentType = response.Content.Headers.ContentType?.MediaType,
             };
@@ -185,6 +197,8 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     {
         request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{c.Username}:{c.Password}")));
         request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+        // Uncompressed only, so the caps count what is read; a server that compresses all the same is refused below.
+        request.Headers.AcceptEncoding.ParseAdd("identity");
         using var client = http.CreateClient(WebDavServices.HttpClientName);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(Timeout);
@@ -220,8 +234,10 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         log.LogInformation("WebDAV {Method}: {Status}", request.Method.Method, status);
         if (status is >= 300 and < 400)
         {
-            var target = response.Headers.Location is { } location && Uri.TryCreate(request.RequestUri, location, out var to)
-                && (to.Scheme == Uri.UriSchemeHttps || to.Scheme == Uri.UriSchemeHttp) ? to.GetComponents(UriComponents.HttpRequestUrl, UriFormat.UriEscaped) : null;
+            // Named only where it could be a drive's address, and only as long as an address may be.
+            var target = response.Headers.Location is { } location && Uri.TryCreate(request.RequestUri, location, out var to) && to.Scheme == Uri.UriSchemeHttps
+                ? to.GetComponents(UriComponents.HttpRequestUrl, UriFormat.UriEscaped) : null;
+            if (target?.Length > MaxRedirectTarget) target = target[..MaxRedirectTarget] + "…";
             response.Dispose();
             throw new DriveException(DriveException.Redirect, target is null
                 ? "The server sends this address elsewhere without saying where, and Kumbu² follows no redirects."
@@ -237,6 +253,11 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             response.Dispose();
             throw new DriveException(DriveException.Gone, "This file or folder is no longer on the server.");
         }
+        if (response.Content.Headers.ContentEncoding.Any(e => !e.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+        {
+            response.Dispose();
+            throw new DriveException(DriveException.NotWebDav, "The server sent its answer compressed, though Kumbu² asked it not to.");
+        }
         return response;
     }
 
@@ -246,15 +267,26 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         return new DriveException(code, message);
     }
 
-    /// <summary>A 207's body, read to at most <see cref="MaxListingBytes"/>, as XML without a document type.</summary>
+    /// <summary>A 207's body, read to at most <see cref="MaxListingBytes"/> and within <see cref="ListingReads"/> times the
+    /// timeout in all, as XML without a document type. The bound in all keeps a server that trickles a byte at a time from
+    /// holding a listing open for as long as it likes.</summary>
     private async Task<XDocument> MultistatusAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if ((int)response.StatusCode != 207) throw Failed((int)response.StatusCode);
         if (response.Content.Headers.ContentLength > MaxListingBytes) throw ListingTooLarge();
 
         using var buffer = new MemoryStream();
-        await using (var body = new DriveStream(await response.Content.ReadAsStreamAsync(ct), MaxListingBytes, Timeout, ListingTooLarge))
-            await body.CopyToAsync(buffer, ct);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(Timeout * ListingReads);
+        try
+        {
+            await using var body = new DriveStream(await response.Content.ReadAsStreamAsync(deadline.Token), MaxListingBytes, Timeout, ListingTooLarge);
+            await body.CopyToAsync(buffer, deadline.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new DriveException(DriveException.Timeout, TimedOut());
+        }
         buffer.Position = 0;
         try
         {
@@ -280,12 +312,21 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         var folder = Prop(Dav + "resourcetype")?.Element(Dav + "collection") is not null;
         DateTimeOffset? modified = DateTimeOffset.TryParseExact(Prop(Dav + "getlastmodified")?.Value.Trim(), "r", CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal, out var at) ? at : null;
-        var etag = Prop(Dav + "getetag")?.Value.Trim();
         return new DavEntry(path, folder,
             folder ? null : Number(Prop(Dav + "getcontentlength")),
             modified,
-            string.IsNullOrEmpty(etag) ? null : etag,
+            Normalised(Prop(Dav + "getetag")?.Value),
             folder ? Number(Prop(Dav + "quota-used-bytes")) ?? Number(Prop(OwnCloud + "size")) : null);
+    }
+
+    /// <summary>An ETag as both a listing and a GET give it: quoted, without the weak marker <c>W/</c>, which says how the
+    /// server compares, not what the file is.</summary>
+    private static string? Normalised(string? etag)
+    {
+        etag = etag?.Trim();
+        if (etag?.StartsWith("W/", StringComparison.Ordinal) == true) etag = etag[2..];
+        if (string.IsNullOrEmpty(etag)) return null;
+        return etag.Length >= 2 && etag.StartsWith('"') && etag.EndsWith('"') ? etag : $"\"{etag.Trim('"')}\"";
     }
 
     // Negative quotas (-1, -2, -3: not computed, unknown, unlimited) are no size.
@@ -313,7 +354,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
     private static string[] Decoded(string path) => [.. path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString)];
 
-    private static bool Acceptable(string name) => name is not ("." or "..") && !name.Contains('/') && !name.Any(char.IsControl);
+    private static bool Acceptable(string name) => name is not ("." or "..") && !name.Contains('/') && !name.Contains('\\') && !name.Any(char.IsControl);
 
     /// <summary>The URL of a drive path and the path as entries name it. A path must start with <c>/</c>, and no name in it
     /// may be <c>.</c> or <c>..</c>: each is escaped whole, so the URL stays below the address.</summary>
