@@ -20,6 +20,18 @@ const row = (u: typeof root, extra = {}) => ({
   ...extra,
 });
 
+const providers = (sealing: boolean) => {
+  const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null };
+  return {
+    sealing,
+    keysUnopenable: false,
+    types: [],
+    connections: [],
+    capabilities: { embeddings: none, read: none, dictate: none, llm: { ...none, personBudget: sealing ? 50000 : null } },
+    locked: { embeddings: null, read: null, dictate: null, llm: null },
+  };
+};
+
 function api(who = admin, extra: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
     "GET /api/session": () => json(200, { user: who, previousSignInAt: null }),
@@ -28,6 +40,7 @@ function api(who = admin, extra: Parameters<typeof fakeApi>[0] = {}) {
       json(200, [row(root), row(admin), row(plain, { lastActiveAt: null, bytesStored: 5 * 1024 * 1024 + 300000, vaults: 0 })]),
     "GET /api/admin/deletions": () => json(200, { configured: true, restored: [] }),
     "GET /api/admin/voice": () => json(404, { error: "This server doesn't offer voice." }),
+    "GET /api/admin/providers": () => json(200, providers(false)),
     ...extra,
   });
 }
@@ -588,5 +601,41 @@ describe("Admin users: voice allowances", () => {
     await choose("Ada", "Set voice allowances…");
     const dictation = within(within(screen.getByRole("dialog", { name: "Voice allowances of Ada" })).getByRole("group", { name: "Dictation" }));
     expect(dictation.getByRole("radio", { name: "The server's default (no limit)" })).toBeChecked();
+  });
+});
+
+describe("Admin users: external providers", () => {
+  it("offers nothing of the providers without a sealing key", async () => {
+    api();
+    renderApp("/settings/admin/users");
+    expect(within(await menuOf("Bob")).queryByRole("menuitem", { name: "External providers…" })).not.toBeInTheDocument();
+  });
+
+  it("picks a person for AI actions and sets their own budget in tokens", async () => {
+    const puts: unknown[] = [];
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: [], budgets: {} }),
+      "PUT /api/admin/providers/users/u2": async (r) => {
+        puts.push(await r.json());
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    const budget = within(dialog.getByRole("group", { name: "AI actions a month" }));
+    expect(await budget.findByRole("radio", { name: "The server's default (50,000 tokens)" })).toBeChecked();
+
+    await userEvent.click(dialog.getByRole("checkbox", { name: "The server's keys serve them for AI actions, where a connection serves people I pick" }));
+    await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm"] }]));
+    await userEvent.click(budget.getByRole("radio", { name: "An allowance of its own" }));
+    await userEvent.type(budget.getByRole("spinbutton", { name: "Tokens a month" }), "20000{Enter}");
+    await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm"] }, { budgets: { llm: 20000 } }]));
+    await userEvent.click(budget.getByRole("radio", { name: "Unlimited" }));
+    await vi.waitFor(() => expect(puts.at(-1)).toEqual({ budgets: { llm: -1 } }));
+    await userEvent.click(budget.getByRole("radio", { name: /^The server's default/ }));
+    await vi.waitFor(() => expect(puts.at(-1)).toEqual({ budgets: { llm: null } }));
   });
 });

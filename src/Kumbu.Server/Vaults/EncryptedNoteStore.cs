@@ -1496,12 +1496,13 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>
     /// Whether the file a checkpoint holds at <paramref name="stored"/> is hidden from the caller: by its marks when the
-    /// checkpoint was made (ADR 0153), or by whether it was an external note then (ADR 0190), or by the file at that path
-    /// now, which alone holds for a checkpoint made before marks and sources were sealed into it.
+    /// checkpoint was made (ADR 0153), or by whether it was an external note then (ADR 0190) or lies in a source's folder
+    /// (an article's picture, which stays hidden after its article has left the vault), or by the file at that path now,
+    /// which alone holds for a checkpoint made before marks and sources were sealed into it.
     /// </summary>
     private bool HiddenThen(VaultAccess a, StoredCheckpoint checkpoint, VaultPath stored) =>
         MayHide && ((checkpoint.Marks.TryGetValue(stored, out var then) && Hides(a, then))
-            || (HidesExternal && checkpoint.Checkpoint.Sources.ContainsKey(stored)) || HiddenIn(a, stored));
+            || (HidesExternal && (checkpoint.Checkpoint.Sources.ContainsKey(stored) || SourceFolders.IsWithin(stored))) || HiddenIn(a, stored));
 
     /// <summary>One transaction: the checkpoint's document, and each content it holds that the vault doesn't
     /// store yet (an upsert on the content's keyed hash, so equal texts are stored once). Its attachments name blobs the

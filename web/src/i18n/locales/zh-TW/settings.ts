@@ -22,7 +22,7 @@ export default {
   later: "稍後",
   currentPassword: "目前的密碼",
   account: { signIn: "登入", keys: "金鑰", privacy: "隱私權", data: "資料" },
-  admin: { users: "使用者", invitations: "邀請", accessRequests: "使用申請", accessRequestsCount: "使用申請（{{n}}）", server: "伺服器" },
+  admin: { users: "使用者", invitations: "邀請", accessRequests: "使用申請", accessRequestsCount: "使用申請（{{n}}）", server: "伺服器", providers: "外部供應商" },
   external: { semanticSearch: "語意搜尋", webFetching: "網路擷取", voice: "語音", none: "這台伺服器沒有提供外部服務。" },
   wikipedia: { title: "維基百科", lead: "維基百科文章使用的語言：文章會以其具備的第一種語言顯示。你的選擇在每台裝置上都有效。", languages: "你的語言：{{names}}", none: "尚未選擇語言。", change: "變更語言" },
   editor: {

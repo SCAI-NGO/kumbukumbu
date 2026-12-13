@@ -135,8 +135,10 @@ public static partial class ArticleNote
         var page = $"https://commons.wikimedia.org/wiki/File:{ArticleConverter.Title(file)}";
         if (source.Images?.GetValueOrDefault(file) is not { } image) return $"{quote}{marker}[Image: {alt}]({page})";
         var path = MarkdownLink.Encode(SourceFolders.For(note, Type).Child(image.Stored));
+        // A file Commons names no licence for still links to its page, where the terms are.
+        var licence = string.IsNullOrWhiteSpace(image.Licence) ? "Licence" : ArticleConverter.Escape(image.Licence);
         // The attribution continues the item or quote the embed stands in, under the marker's width.
-        return $"{quote}{marker}![{alt}]({path})\n{quote}{new string(' ', marker.Length)}*{alt}* · {ArticleConverter.Escape(image.Author)} · [{ArticleConverter.Escape(image.Licence)}]({page})";
+        return $"{quote}{marker}![{alt}]({path})\n{quote}{new string(' ', marker.Length)}*{alt}* · {ArticleConverter.Escape(image.Author)} · [{licence}]({page})";
     });
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the

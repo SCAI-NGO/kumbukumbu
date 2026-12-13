@@ -74,6 +74,8 @@ public sealed class KumbuOptions
 
     public ZoteroOptions Zotero { get; set; } = new();
 
+    public ProvidersOptions Providers { get; set; } = new();
+
     public FiltersOptions Filters { get; set; } = new();
 
     public DavOptions Dav { get; set; } = new();
@@ -106,38 +108,6 @@ public sealed class AiActionsOptions
     public int PerUser { get; set; } = 2;
 
     public int Server { get; set; } = 20;
-
-    /// <summary>Each upstream's mode for AI actions, by its id (<c>Kumbu:AiActions:Upstreams:&lt;id&gt;:…</c>); one not
-    /// named is <see cref="AiUpstreamMode.Own"/>. Apart from the embeddings: sharing a provider for search by meaning
-    /// shares nothing of it here (ADR 0187).</summary>
-    public Dictionary<string, AiUpstreamOptions> Upstreams { get; set; } = new(StringComparer.Ordinal);
-}
-
-/// <summary>How an upstream serves AI actions (ADR 0187).</summary>
-public enum AiUpstreamMode
-{
-    /// <summary>Not offered, not even with a person's own key.</summary>
-    Off,
-
-    /// <summary>Each person adds their own key.</summary>
-    Own,
-
-    /// <summary>The operator's AI key serves everyone; a person's own key, if they add one, is used instead.</summary>
-    Shared,
-}
-
-public sealed class AiUpstreamOptions
-{
-    public AiUpstreamMode Mode { get; set; } = AiUpstreamMode.Own;
-
-    /// <summary>The operator's key for AI actions on this upstream, only with <see cref="AiUpstreamMode.Shared"/>. Never
-    /// taken from the embeddings' settings. Sent to the upstream only, never logged or returned.</summary>
-    public string? Key { get; set; }
-
-    /// <summary>In place of <see cref="Key"/>: a file holding it, e.g. a Docker secret under <c>/run/secrets/</c>.</summary>
-    public string? KeyFile { get; set; }
-
-    public string? ReadKey() => !string.IsNullOrEmpty(Key) ? Key : EmbeddingProviderOptions.ReadKey(string.IsNullOrEmpty(KeyFile) ? null : KeyFile);
 }
 
 /// <summary>Dictation and read-aloud through ElevenLabs (voice spec, ADR 0099). Off by default.</summary>
@@ -330,6 +300,24 @@ public sealed class ZoteroOptions
 {
     /// <summary>Off (<c>KUMBU_ZOTERO=false</c>), nobody connects Zotero or adds and updates its items; its notes stay readable.</summary>
     public bool Enabled { get; set; } = true;
+}
+
+/// <summary>External providers (the providers admin design): the key that seals the server's provider keys in the database.</summary>
+public sealed class ProvidersOptions
+{
+    /// <summary>The sealing key (<c>KUMBU_PROVIDERS_SEALING_KEY</c>): 32 random bytes in base64. It is never generated: without
+    /// it, the page offers people's own keys only. It is not in the database.</summary>
+    public string? SealingKey { get; set; }
+
+    /// <summary>In place of <see cref="SealingKey"/>: a file holding it, e.g. a Docker secret (<c>KUMBU_PROVIDERS_SEALING_KEY_FILE</c>).</summary>
+    public string? SealingKeyFile { get; set; }
+
+    /// <summary>The key set, or the one in <see cref="SealingKeyFile"/> (read now); null for neither. Throws when it isn't 32 bytes of base64.</summary>
+    public byte[]? ReadKey()
+    {
+        var text = !string.IsNullOrEmpty(SealingKey) ? SealingKey : string.IsNullOrEmpty(SealingKeyFile) ? null : File.ReadAllText(SealingKeyFile);
+        return text is null ? null : CurlOptions.ParseKey(text);
+    }
 }
 
 /// <summary>Import filters, Python run on the server (import filters spec §7): off by default, as it runs people's code.</summary>

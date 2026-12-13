@@ -36,8 +36,8 @@ public sealed class ModelChoiceTests
     {
         var offers = Offers(("first", Opus), ("second", Open), ("second", Haiku));
 
-        var quick = LevelResolver.Resolve(offers, Registry, adult: false, "quick", null, null);
-        var thorough = LevelResolver.Resolve(offers, Registry, adult: false, "thorough", null, null);
+        var quick = LevelResolver.Resolve(offers, Registry, adult: false, "quick", null, null, null);
+        var thorough = LevelResolver.Resolve(offers, Registry, adult: false, "thorough", null, null, null);
 
         Assert.Equal(("anthropic/haiku", "low", false), (quick.Offer!.Model.Id, quick.Effort, quick.Pinned));
         Assert.Equal(("anthropic/opus", "first"), (thorough.Offer!.Model.Id, thorough.Offer.Upstream));
@@ -49,9 +49,9 @@ public sealed class ModelChoiceTests
         var offers = Offers(("a", Haiku), ("a", Opus));
         var basePin = new LevelPin("anthropic/opus", "high");
 
-        var inherited = LevelResolver.Resolve(offers, Registry, false, "quick", basePin, null);
-        var overridden = LevelResolver.Resolve(offers, Registry, false, "quick", basePin, new LevelOverride(Pin: new LevelPin("anthropic/haiku", null)));
-        var auto = LevelResolver.Resolve(offers, Registry, false, "quick", basePin, new LevelOverride(Auto: true));
+        var inherited = LevelResolver.Resolve(offers, Registry, false, "quick", basePin, null, null);
+        var overridden = LevelResolver.Resolve(offers, Registry, false, "quick", basePin, new LevelOverride(Pin: new LevelPin("anthropic/haiku", null)), null);
+        var auto = LevelResolver.Resolve(offers, Registry, false, "quick", basePin, new LevelOverride(Auto: true), null);
 
         Assert.Equal(("anthropic/opus", "high", true), (inherited.Offer!.Model.Id, inherited.Effort, inherited.Pinned));
         Assert.Equal(("anthropic/haiku", "low", true), (overridden.Offer!.Model.Id, overridden.Effort, overridden.Pinned));
@@ -63,9 +63,9 @@ public sealed class ModelChoiceTests
     {
         var pin = new LevelPin("anthropic/opus", "high");
 
-        var withOpen = LevelResolver.Resolve(Offers(("a", Opus), ("b", Open)), Registry, adult: true, "thorough", pin, null);
-        var without = LevelResolver.Resolve(Offers(("a", Opus), ("a", Haiku)), Registry, adult: true, "thorough", pin, null);
-        var none = LevelResolver.Resolve([], Registry, adult: false, "quick", null, null);
+        var withOpen = LevelResolver.Resolve(Offers(("a", Opus), ("b", Open)), Registry, adult: true, "thorough", pin, null, null);
+        var without = LevelResolver.Resolve(Offers(("a", Opus), ("a", Haiku)), Registry, adult: true, "thorough", pin, null, null);
+        var none = LevelResolver.Resolve([], Registry, adult: false, "quick", null, null, null);
 
         Assert.Equal(("deepseek/r", false), (withOpen.Offer!.Model.Id, withOpen.Pinned));
         Assert.Equal((null, LevelResolver.NoModel), (without.Offer, without.Reason));
@@ -79,8 +79,8 @@ public sealed class ModelChoiceTests
         var newer = ModelRegistry.Shipped.Match("anthropic", "claude-newer-9");
         var pin = new LevelPin(newer.Id, null);
 
-        var adult = LevelResolver.Resolve(Offers(("anthropic", newer)), Registry, adult: true, "quick", pin, null);
-        var plain = LevelResolver.Resolve(Offers(("anthropic", newer)), Registry, adult: false, "quick", pin, null);
+        var adult = LevelResolver.Resolve(Offers(("anthropic", newer)), Registry, adult: true, "quick", pin, null, null);
+        var plain = LevelResolver.Resolve(Offers(("anthropic", newer)), Registry, adult: false, "quick", pin, null, null);
 
         Assert.Equal((null, LevelResolver.NoModel), (adult.Offer, adult.Reason));
         Assert.Equal(newer.Id, plain.Offer!.Model.Id);
@@ -111,18 +111,65 @@ public sealed class ModelChoiceTests
         Assert.Equal(shown, text);
     }
 
-    [Fact]
-    public void A_shared_upstream_needs_its_own_AI_key_and_no_other_mode_takes_one()
-    {
-        static IEnumerable<string>? Failures(AiUpstreamOptions upstream) => new KumbuOptionsValidator().Validate(null, new KumbuOptions
-        {
-            Mongo = new MongoOptions { ConnectionString = "mongodb://localhost" },
-            AiActions = new AiActionsOptions { Upstreams = { ["tensorx"] = upstream } },
-        }).Failures;
+    private static Offer On(string upstream, RegistryModel m, bool server, bool endpoint = false) => new(upstream, upstream, m, m.Id, server, endpoint);
 
-        Assert.Null(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Shared, Key = "operator-key" }));
-        Assert.Null(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Off }));
-        Assert.Contains(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Shared })!, f => f.Contains("Shared needs"));
-        Assert.Contains(Failures(new AiUpstreamOptions { Mode = AiUpstreamMode.Own, Key = "operator-key" })!, f => f.Contains("only with Mode Shared"));
+    private static RegistryModel Grouped(string id, string? group, int quick) => Model(id, "deepseek", quick, quick) with { PriceGroup = group };
+
+    private static readonly RegistryModel Cheap = Grouped("d/cheap", "cheap", 5);
+    private static readonly RegistryModel Top = Grouped("d/top", "frontier", 9);
+    private static readonly RegistryModel Bare = Grouped("d/bare", null, 9);
+
+    [Fact]
+    public void Auto_on_a_server_key_skips_models_above_the_group()
+    {
+        var offers = new List<Offer> { On("s", Top, server: true), On("s", Cheap, server: true) };
+
+        var resolved = LevelResolver.Resolve(offers, Registry, adult: false, "quick", null, null, "medium");
+        var uncapped = LevelResolver.Resolve(offers, Registry, adult: false, "quick", null, null, null);
+
+        Assert.Equal("d/cheap", resolved.Offer!.Model.Id);
+        Assert.Equal("d/top", uncapped.Offer!.Model.Id);
+    }
+
+    [Fact]
+    public void A_model_without_a_group_never_runs_on_a_server_key()
+    {
+        var onServer = LevelResolver.Resolve([On("s", Bare, server: true)], Registry, false, "quick", null, null, null);
+        var onOwn = LevelResolver.Resolve([On("s", Bare, server: false)], Registry, false, "quick", null, null, "cheap");
+
+        Assert.Equal((null, LevelResolver.NoModel), (onServer.Offer, onServer.Reason));
+        Assert.Equal("d/bare", onOwn.Offer!.Model.Id);
+    }
+
+    [Fact]
+    public void Endpoint_models_run_whatever_the_group()
+    {
+        var resolved = LevelResolver.Resolve([On("ollama:1", Bare, server: true, endpoint: true)], Registry, false, "quick", null, null, "almost-free");
+
+        Assert.Equal("d/bare", resolved.Offer!.Model.Id);
+    }
+
+    [Fact]
+    public void A_pin_above_the_group_resolves_through_an_own_key_offering_it()
+    {
+        var offers = new List<Offer> { On("s", Top, server: true), On("own", Top, server: false) };
+
+        var resolved = LevelResolver.Resolve(offers, Registry, false, "quick", new LevelPin("d/top", null), null, "cheap");
+
+        Assert.Equal(("own", true), (resolved.Offer!.Upstream, resolved.Pinned));
+    }
+
+    [Fact]
+    public void A_pin_above_the_group_with_only_a_server_key_is_refused_with_the_sentence()
+    {
+        var resolved = LevelResolver.Resolve([On("s", Top, server: true), On("s", Cheap, server: true)], Registry, false, "quick", new LevelPin("d/top", null), null, "cheap");
+
+        Assert.Equal((null, LevelResolver.NotOnServerKeys), (resolved.Offer, resolved.Reason));
+    }
+
+    [Fact]
+    public void Price_groups_rank_cheapest_first()
+    {
+        Assert.Equal([-1, 0, 5, -1], new[] { PriceGroups.Rank(null), PriceGroups.Rank("almost-free"), PriceGroups.Rank("frontier"), PriceGroups.Rank("nope") });
     }
 }

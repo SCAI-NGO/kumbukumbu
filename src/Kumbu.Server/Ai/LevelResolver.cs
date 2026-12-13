@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 namespace Kumbu.Server.Ai;
 
-/// <summary>A model as an upstream offers it: the registry's model and its name there.</summary>
-public sealed record Offer(string Upstream, string UpstreamName, RegistryModel Model, string Alias);
+/// <summary>A model as an upstream offers it: the registry's model and its name there. <see cref="Server"/>: the
+/// upstream's key for this person is a server key; <see cref="Endpoint"/>: the upstream is one of the admin's own endpoints
+/// (price groups limit server keys, never endpoints).</summary>
+public sealed record Offer(string Upstream, string UpstreamName, RegistryModel Model, string Alias, bool Server = false, bool Endpoint = false);
 
 /// <summary>A level's setting: Auto, or a pinned model (canonical id) and effort.</summary>
 public sealed record LevelPin(string Model, string? Effort);
@@ -24,17 +26,21 @@ public sealed record Resolved(Offer? Offer, string? Effort, bool Pinned, string?
 public static class LevelResolver
 {
     public const string NoModel = "No allowed model for this level in this vault.";
+    public const string NotOnServerKeys = "Your server's keys don't reach this model; add your own key for it in Settings › External.";
     public const string NoUpstream = "Connect an AI provider in Settings › External › LLM first.";
 
     /// <param name="offers">Every switched-on upstream's models, in the person's upstream order.</param>
+    /// <param name="maxGroup">The highest price group the server's keys reach; null sets no cap (a model without a group
+    /// still never runs on a server key). Own keys and endpoints reach every group.</param>
     public static Resolved Resolve(
-        IReadOnlyList<Offer> offers, ModelRegistry registry, bool adult, string level, LevelPin? basePin, LevelOverride? vaultOverride)
+        IReadOnlyList<Offer> offers, ModelRegistry registry, bool adult, string level, LevelPin? basePin, LevelOverride? vaultOverride, string? maxGroup)
     {
         if (offers.Count == 0) return Resolved.None(NoUpstream);
-        var candidates = offers
+        var allowed = offers.Where(o => !adult || !registry.Restricted(o.Model)).ToList();
+        var candidates = allowed
+            .Where(o => PriceGroups.Reaches(o, maxGroup))
             .GroupBy(o => o.Model.Id)
             .Select(g => g.First())
-            .Where(o => !adult || !registry.Restricted(o.Model))
             .ToList();
 
         var pin = vaultOverride is { Auto: true } ? null : vaultOverride?.Pin ?? basePin;
@@ -43,6 +49,8 @@ public static class LevelResolver
             var effort = pinned.Model.Efforts.Count == 0 ? null : pin.Effort is { } e && pinned.Model.Efforts.Contains(e) ? e : pinned.Model.EffortFor(level);
             return new Resolved(pinned, effort, true, null);
         }
+
+        if (pin is not null && allowed.Any(o => o.Model.Id == pin.Model)) return Resolved.None(NotOnServerKeys);
 
         var order = offers.Select(o => o.Upstream).Distinct().ToList();
         var best = candidates

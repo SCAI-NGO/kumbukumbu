@@ -22,7 +22,7 @@ export default {
   later: "По-късно",
   currentPassword: "Текуща парола",
   account: { signIn: "Вход", keys: "Ключове", privacy: "Поверителност", data: "Данни" },
-  admin: { users: "Потребители", invitations: "Покани", accessRequests: "Заявки за достъп", accessRequestsCount: "Заявки за достъп ({{n}})", server: "Сървър" },
+  admin: { users: "Потребители", invitations: "Покани", accessRequests: "Заявки за достъп", accessRequestsCount: "Заявки за достъп ({{n}})", server: "Сървър", providers: "Външни доставчици" },
   external: { semanticSearch: "Семантично търсене", webFetching: "Извличане от уеб", voice: "Глас", none: "Този сървър не предлага външни услуги." },
   wikipedia: { title: "Уикипедия", lead: "Вашите езици за статиите от Уикипедия: те се показват на първия от тях, който имат. Изборът важи на всяко устройство.", languages: "Вашите езици: {{names}}", none: "Още няма избрани езици.", change: "Промяна на езиците" },
   editor: {

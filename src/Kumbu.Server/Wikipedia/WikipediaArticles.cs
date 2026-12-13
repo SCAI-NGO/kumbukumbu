@@ -222,7 +222,7 @@ public sealed partial class WikipediaArticles(
         // Its pictures are fetched now, before the lock, as the agent recorded them: one Commons has changed since stays
         // a link. One the note keeps unchanged isn't fetched again.
         var before = note.BaseVersion is null ? null : await notes.GetAsync(at, ct);
-        var stored = before?.Source?.Images ?? NoImages;
+        var stored = await StoredAsync(at, before?.Source?.Images, ct);
         var sha1s = (proposed.Images ?? NoImages).ToDictionary(i => i.Key, i => i.Value.Sha1, StringComparer.Ordinal);
         var pictures = await PicturesAsync(proposed with { Images = null }, stored, vault, fetch: true, ct, sha1s);
         var written = await LockedAsync(vault, async () =>
@@ -669,7 +669,7 @@ public sealed partial class WikipediaArticles(
         var updated = new NoteSource(
             NoteSources.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
             source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
-        var kept = source.Images ?? NoImages;
+        var kept = await StoredAsync(path, source.Images, ct);
         var pictures = await PicturesAsync(updated, kept, vault, fetch: !Proposing(vault), ct);
         if (fetched.Count == 0 && item == source.Item && codes.Count == source.Languages.Count && codes.All(source.Languages.ContainsKey) && Same(kept, pictures.Images))
         {

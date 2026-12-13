@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Admin › External providers (providers admin design §2–§5, §10): the connections, the capabilities' settings and a
+// person's picks and budgets. The types are written here by hand, as AI actions' are (ai/api.ts): schema.d.ts is
+// generated from a running server and isn't regenerated for these few endpoints.
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Client } from "openapi-fetch";
+import { api, call } from "../api/client";
+
+export type Capability = "embeddings" | "read" | "dictate" | "llm";
+export type Serves = "off" | "all" | "pick";
+
+/** In the page's order (spec §2.1). */
+export const capabilities: readonly Capability[] = ["embeddings", "read", "dictate", "llm"];
+export const priceGroups = ["almost-free", "cheap", "low", "medium", "high", "frontier"] as const;
+export type PriceGroup = (typeof priceGroups)[number];
+
+/** A provider type the admin can add; `endpoint`: an address the admin runs, no key a person could bring. */
+export interface ProviderType {
+  id: string;
+  name: string;
+  keyUrl: string;
+  capabilities: Capability[];
+  endpoint: boolean;
+}
+
+/** What one connection does for one capability; `serves` is always "off" without a sealing key. */
+export interface ProviderRow {
+  serves: Serves;
+  own: boolean;
+  keyLast4: string | null;
+  keyUnopenable: boolean;
+}
+
+export interface ProviderConnection {
+  id: string;
+  type: string;
+  label: string;
+  endpoint: string | null;
+  keyLast4: string | null;
+  keyUnopenable: boolean;
+  rows: Partial<Record<Capability, ProviderRow>>;
+}
+
+/** A capability's settings, each null without a sealing key; budgets in the capability's unit, null for no limit. */
+export interface CapabilitySettings {
+  defaultConnection: string | null;
+  personBudget: number | null;
+  poolBudget: number | null;
+  maxGroup: PriceGroup | null;
+  poolUsed: number;
+  /** For llm with a sealing key: the curated models of each price group, by name. */
+  groups: Record<PriceGroup, string[]> | null;
+}
+
+export interface ProvidersAdmin {
+  sealing: boolean;
+  keysUnopenable: boolean;
+  types: ProviderType[];
+  connections: ProviderConnection[];
+  capabilities: Record<Capability, CapabilitySettings>;
+  /** Per capability, what the environment set it up with (spec §4), or null where the page decides. */
+  locked: Partial<Record<Capability, string | null>>;
+}
+
+/** A person's settings: the capabilities she is picked for, and her own budgets (−1: no limit). */
+export interface UserProviders {
+  picks: Capability[];
+  budgets: Partial<Record<Capability, number>>;
+}
+
+export type CapabilityBody = Pick<CapabilitySettings, "defaultConnection" | "personBudget" | "poolBudget" | "maxGroup">;
+export type ConnectionChange = { label?: string; order?: number; rows?: Partial<Record<Capability, { serves?: Serves; own?: boolean }>> };
+
+type Answer<T> = { headers: Record<string, unknown>; content: { "application/json": T } };
+type NoContent = { headers: Record<string, unknown>; content?: never };
+type Refused = Answer<{ error: string }>;
+type NoParameters = { query?: never; header?: never; path?: never; cookie?: never };
+type IdParameter = { query?: never; header?: never; path: { id: string }; cookie?: never };
+type RowParameter = { query?: never; header?: never; path: { id: string; cap: string }; cookie?: never };
+type CapParameter = { query?: never; header?: never; path: { cap: string }; cookie?: never };
+type Responses<Ok> = { 200: Ok; 201: Ok; 204: NoContent; default: Refused };
+type Operation<P, Body, Ok> = { parameters: P; requestBody: { content: { "application/json": Body } }; responses: Responses<Ok> };
+type Bodiless<P, Ok> = { parameters: P; requestBody?: never; responses: Responses<Ok> };
+
+interface ProvidersPaths {
+  "/api/admin/providers": { parameters: NoParameters; get: Bodiless<NoParameters, Answer<ProvidersAdmin>> };
+  "/api/admin/providers/connections": {
+    parameters: NoParameters;
+    post: Operation<NoParameters, { type: string; label: string; endpoint?: string }, Answer<ProviderConnection>>;
+  };
+  "/api/admin/providers/connections/{id}": {
+    parameters: IdParameter;
+    patch: Operation<IdParameter, ConnectionChange, NoContent>;
+    delete: Bodiless<IdParameter, NoContent>;
+  };
+  "/api/admin/providers/connections/{id}/key": {
+    parameters: IdParameter;
+    put: Operation<IdParameter, { key: string }, NoContent>;
+    delete: Bodiless<IdParameter, NoContent>;
+  };
+  "/api/admin/providers/connections/{id}/rows/{cap}/key": {
+    parameters: RowParameter;
+    put: Operation<RowParameter, { key: string }, NoContent>;
+    delete: Bodiless<RowParameter, NoContent>;
+  };
+  "/api/admin/providers/capabilities/{cap}": { parameters: CapParameter; put: Operation<CapParameter, CapabilityBody, NoContent> };
+  "/api/admin/providers/users/{id}": {
+    parameters: IdParameter;
+    get: Bodiless<IdParameter, Answer<UserProviders>>;
+    put: Operation<IdParameter, { picks?: Capability[]; budgets?: Partial<Record<Capability, number | null>> }, NoContent>;
+  };
+}
+
+// The app's client, with its middleware: the password window asks and repeats for the guarded writes.
+const providersApi = api as unknown as Client<ProvidersPaths>;
+
+const key = ["admin", "providers"] as const;
+
+export const useProvidersAdmin = (enabled = true) =>
+  useQuery({ queryKey: key, queryFn: () => call(providersApi.GET("/api/admin/providers")), enabled });
+
+/** A write of the page; the view is asked again after it, as what serves is the server's to say. */
+function useWrite<V>(write: (variables: V) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: write, onSuccess: () => queryClient.invalidateQueries({ queryKey: key }) });
+}
+
+export const useAddConnection = () =>
+  useWrite((body: { type: string; label: string; endpoint?: string }) => call(providersApi.POST("/api/admin/providers/connections", { body })));
+
+export const useChangeConnection = () =>
+  useWrite(({ id, change }: { id: string; change: ConnectionChange }) =>
+    call(providersApi.PATCH("/api/admin/providers/connections/{id}", { params: { path: { id } }, body: change })),
+  );
+
+export const useRemoveConnection = () =>
+  useWrite((id: string) => call(providersApi.DELETE("/api/admin/providers/connections/{id}", { params: { path: { id } } })));
+
+/** Saves the connection's key, or with `cap` the row's own; the server checks it with the provider first. */
+export const useSaveProviderKey = () =>
+  useWrite(({ id, cap, key }: { id: string; cap?: Capability; key: string }) =>
+    call(
+      cap
+        ? providersApi.PUT("/api/admin/providers/connections/{id}/rows/{cap}/key", { params: { path: { id, cap } }, body: { key } })
+        : providersApi.PUT("/api/admin/providers/connections/{id}/key", { params: { path: { id } }, body: { key } }),
+    ),
+  );
+
+export const useRemoveProviderKey = () =>
+  useWrite(({ id, cap }: { id: string; cap?: Capability }) =>
+    call(
+      cap
+        ? providersApi.DELETE("/api/admin/providers/connections/{id}/rows/{cap}/key", { params: { path: { id, cap } } })
+        : providersApi.DELETE("/api/admin/providers/connections/{id}/key", { params: { path: { id } } }),
+    ),
+  );
+
+/** Replaces the capability's settings whole: a field sent as null is cleared. */
+export const useSaveCapability = () =>
+  useWrite(({ cap, body }: { cap: Capability; body: CapabilityBody }) =>
+    call(providersApi.PUT("/api/admin/providers/capabilities/{cap}", { params: { path: { cap } }, body })),
+  );
+
+export const useUserProviders = (id: string) =>
+  useQuery({ queryKey: ["admin", "providers", "users", id], queryFn: () => call(providersApi.GET("/api/admin/providers/users/{id}", { params: { path: { id } } })) });
+
+/** A person's picks (replacing the list) and budgets (null: the capability's default, −1: no limit). */
+export function useSaveUserProviders(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { picks?: Capability[]; budgets?: Partial<Record<Capability, number | null>> }) =>
+      call(providersApi.PUT("/api/admin/providers/users/{id}", { params: { path: { id } }, body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "providers", "users", id] }),
+  });
+}

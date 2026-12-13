@@ -320,6 +320,27 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(env.World.Sha1("Schiller_1794.jpg"), (await NoteAsync(env)).Source!.Images!["Schiller_1794.jpg"].Sha1);
     }
 
+    /// <summary>A picture the note records but the vault no longer holds is fetched again by the next update.</summary>
+    [Fact]
+    public async Task Update_fetches_a_missing_picture_again()
+    {
+        var env = await NewAsync(Schiller());
+        Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
+        var portrait = (await PictureAsync(env, "Schiller 1794.jpg"))!;
+        var at = env.Time.GetUtcNow().UtcDateTime;
+        Assert.Empty(await env.Store.TryCommitAsync(new NoteBatch { AttachmentTrashes = { portrait } }, "Wikipedia", Source, at, Ct));
+        var before = Thumbnails(env.World).Length;
+
+        var outcome = Assert.Single(await env.Articles.UpdateAsync(Note, null, Ct));
+
+        Assert.Equal((Note, (string?)null, false), (outcome.Path, outcome.Refusal, outcome.Unchanged));
+        var fetched = Assert.Single(Thumbnails(env.World).Skip(before));
+        Assert.Contains("Schiller_1794.jpg", fetched.AbsolutePath, StringComparison.Ordinal);
+        Assert.Equal(portrait.Version, (await PictureAsync(env, "Schiller 1794.jpg"))!.Version);
+        Assert.Equal([Folder + "/Schiller 1794.jpg", Folder + "/Signatur.png"], await SourceFilesAsync(env));
+        Assert.Equal("Schiller 1794.jpg", (await NoteAsync(env)).Source!.Images!["Schiller_1794.jpg"].Stored);
+    }
+
     [Fact]
     public async Task Update_removes_dropped_pictures()
     {
