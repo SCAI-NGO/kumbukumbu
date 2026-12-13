@@ -170,7 +170,7 @@ people's own keys are today.
 - **Embeddings default to no limit**, and both their fields, per person and everyone together, are **warning
   thresholds**, not stops: past one, Admin › Server's health list shows a warning naming the person or "everyone". *Why:*
   embeddings rarely cost much, and a stop would leave a vault's new notes unsearchable by meaning with no action on which
-  to say why, which is worse than the bill. *Pending the maintainer's confirmation.*
+  to say why, which is worse than the bill.
 - The month is the calendar month in UTC, as voice counts today (`VoiceUsage`).
 - Counted only on the server's keys, after the call, from what the provider reports (tokens) or what was sent
   (characters) or granted (dictation minutes, as today). A call that has started finishes; the next one is refused.
