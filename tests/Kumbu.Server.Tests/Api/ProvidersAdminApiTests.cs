@@ -52,14 +52,16 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         }
     }
 
-    private WebApplicationFactory<Program> Api(bool sealing = true, params (string Key, string Value)[] settings)
+    private WebApplicationFactory<Program> Api(bool sealing = true, params (string Key, string Value)[] settings) =>
+        Api(app.NewDatabase().DatabaseNamespace.DatabaseName, sealing ? SealingKeyText : null, settings);
+
+    private WebApplicationFactory<Program> Api(string database, string? sealingKey, params (string Key, string Value)[] settings)
     {
-        var database = app.NewDatabase().DatabaseNamespace.DatabaseName;
         var api = app.PublicApi.WithWebHostBuilder(b =>
         {
             b.UseSetting("Kumbu:Mongo:Database", database);
             b.UseSetting("Kumbu:AiActions:Enabled", "true");
-            if (sealing) b.UseSetting("Kumbu:Providers:SealingKey", SealingKeyText);
+            if (sealingKey is not null) b.UseSetting("Kumbu:Providers:SealingKey", sealingKey);
             foreach (var (key, value) in settings) b.UseSetting(key, value);
             b.ConfigureServices(services => services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(new FakeProvider()));
         });
@@ -261,6 +263,54 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.True(after["upstreams"]![0]!["shared"]!.GetValue<bool>());
         var usage = await api.Services.GetRequiredService<ProviderUsage>().ViewAsync(await UserAsync(api, person), Capabilities.Llm, TestContext.Current.CancellationToken);
         Assert.Equal(5000, usage.Allowed);
+    }
+
+    [Fact]
+    public async Task A_changed_sealing_key_shows_keys_unopenable_and_stops_serving()
+    {
+        var database = app.NewDatabase().DatabaseNamespace.DatabaseName;
+        var first = Api(database, SealingKeyText);
+        var admin = await AdminAsync(first);
+        using (var saved = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{Seeded}/key", new { key = Key })) Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        using (var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{Seeded}", new { rows = new { llm = new { serves = "all" } } })) Assert.Equal(HttpStatusCode.NoContent, serve.StatusCode);
+        var person = await RestClient.NewAsync(first);
+        var before = await RestClient.JsonAsync(await person.GetAsync("/api/ai"));
+
+        var second = Api(database, Convert.ToBase64String(Enumerable.Repeat((byte)6, 32).ToArray()));
+        var view = await ViewAsync(admin.On(second));
+        using var serveAgain = await admin.On(second).SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{Seeded}", new { rows = new { llm = new { serves = "all" } } });
+        var after = await RestClient.JsonAsync(await person.On(second).GetAsync("/api/ai"));
+
+        Assert.True(before["upstreams"]![0]!["shared"]!.GetValue<bool>());
+        Assert.True(view["keysUnopenable"]!.GetValue<bool>());
+        Assert.True(Connection(view, Seeded)["keyUnopenable"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.BadRequest, serveAgain.StatusCode);
+        Assert.DoesNotContain(after["upstreams"]!.AsArray(), u => u!["shared"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task An_admin_reads_a_persons_picks_and_budgets()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var person = await RestClient.NewAsync(api);
+
+        var empty = await RestClient.JsonAsync(await admin.GetAsync($"/api/admin/providers/users/{person.User.Id}"));
+        using (var set = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "llm" }, budgets = new Dictionary<string, long?> { ["llm"] = -1 } }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        }
+
+        var read = await RestClient.JsonAsync(await admin.GetAsync($"/api/admin/providers/users/{person.User.Id}"));
+        using var nobody = await admin.GetAsync("/api/admin/providers/users/no-such-user");
+        using var notAdmin = await person.GetAsync($"/api/admin/providers/users/{person.User.Id}");
+
+        Assert.Empty(empty["picks"]!.AsArray());
+        Assert.Empty(empty["budgets"]!.AsObject());
+        Assert.Equal(["llm"], read["picks"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Equal(-1, read["budgets"]!["llm"]!.GetValue<long>());
+        Assert.Equal(HttpStatusCode.NotFound, nobody.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, notAdmin.StatusCode);
     }
 
     private static async Task<User> UserAsync(WebApplicationFactory<Program> api, RestClient who) =>

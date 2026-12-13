@@ -48,6 +48,9 @@ public sealed record SetCapabilityRequest(string? DefaultConnection = null, long
 /// <summary>A person's settings (spec §10). <c>picks</c>: the capabilities she is picked for, replacing the list;
 /// <c>budgets</c>: her own monthly budget per capability, −1 for no limit, null for the capability's default; a capability
 /// left out stays as it was.</summary>
+/// <summary>A person's settings as stored: the capabilities she is picked for, and her own budgets (−1: no limit).</summary>
+public sealed record UserProvidersView(List<string> Picks, Dictionary<string, long> Budgets);
+
 public sealed record SetUserProvidersRequest(List<string>? Picks = null, Dictionary<string, long?>? Budgets = null);
 
 /// <summary>
@@ -80,8 +83,9 @@ public static class ProvidersAdminApi
     {
         var admin = app.MapGroup("/api/admin/providers").AddEndpointFilter(ApiErrors.Filter).WithMetadata(SessionOnlyMetadata.Instance);
         admin.MapGet("", ViewAsync).Errors(401, 403);
-        admin.MapPost("/connections", CreateAsync).Errors(400, 401, 403);
-        admin.MapPatch("/connections/{id}", ChangeAsync).Errors(400, 401, 403, 404, 409);
+        // An endpoint serves without a key: its address and who it serves decide where people's notes go, as a key does.
+        admin.MapPost("/connections", CreateAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403);
+        admin.MapPatch("/connections/{id}", ChangeAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
         admin.MapDelete("/connections/{id}", RemoveAsync).Errors(401, 403, 404);
         // A key decides whose account the provider bills and where notes go: a stolen remembered session must not set one.
         admin.MapPut("/connections/{id}/key", (string id, SetProviderKeyRequest body, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
@@ -93,6 +97,7 @@ public static class ProvidersAdminApi
         admin.MapDelete("/connections/{id}/rows/{cap}/key", (string id, string cap, [AsParameters] Deps deps, RequestCaller caller, CancellationToken ct) =>
             RemoveKeyAsync(id, cap, deps, caller, ct)).Errors(400, 401, 403, 404, 409);
         admin.MapPut("/capabilities/{cap}", SetCapabilityAsync).Errors(400, 401, 403, 409);
+        admin.MapGet("/users/{id}", UserAsync).Errors(401, 403, 404);
         admin.MapPut("/users/{id}", SetUserAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 409);
     }
 
@@ -279,6 +284,13 @@ public static class ProvidersAdminApi
             (d.DefaultConnection, d.PersonBudget, d.PoolBudget, d.MaxGroup) = (body.DefaultConnection, body.PersonBudget, body.PoolBudget, body.MaxGroup), ct);
         deps.Log.LogInformation("admin {AdminId} changed provider capability {Capability}", acting.Id, cap);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<Ok<UserProvidersView>> UserAsync(string id, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
+    {
+        await deps.RequireAdminAsync(caller, ct);
+        var target = await deps.Db.GetCollection<UserDocument>("users").Find(u => u.Id == id).FirstOrDefaultAsync(ct) ?? throw ApiErrors.NotFound("There is no such user.");
+        return TypedResults.Ok(new UserProvidersView(target.ProviderPicks ?? [], target.Budgets ?? []));
     }
 
     private static async Task<NoContent> SetUserAsync(string id, SetUserProvidersRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
