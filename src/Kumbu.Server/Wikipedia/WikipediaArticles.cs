@@ -38,9 +38,9 @@ public sealed record StoredLanguage(string Title, DateTime At, string Url);
 
 /// <summary>Why nothing was asked or written; <see cref="Code"/> tells which: an app that may not fetch (with Fetcher's
 /// sentence, which links to the switch), no folder of a vault she has, no article there, a vault she may not write (or
-/// a main language she may not set), a change meanwhile, Wikipedia switched off on the server, or a language the article
-/// has no text in.</summary>
-public sealed class WikipediaRefusedException(string code, string message) : Exception(message)
+/// a main language she may not set), a change meanwhile, Wikipedia switched off on the server, a language the article
+/// has no text in, or a main language that would make the note too long or too large.</summary>
+public sealed class WikipediaRefusedException(string? code, string message) : Exception(message)
 {
     public const string NotFolder = "not-a-folder";
     public const string NotArticle = "not-an-article";
@@ -53,7 +53,8 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
     public static WikipediaRefusedException Off() =>
         new(SwitchedOff, "Wikipedia is switched off on this server; articles stay readable but can't be added or updated.");
 
-    public string Code { get; } = code;
+    /// <summary>Null for a refusal the sentence alone explains, which no client branches on (a 403).</summary>
+    public string? Code { get; } = code;
 }
 
 /// <summary>
@@ -265,11 +266,11 @@ public sealed class WikipediaArticles(
 
             var main = source with { Main = language };
             var content = ArticleNote.Compose(main, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
-            if (TooLong(main, content, "changed") is { } tooLong) throw new WikipediaRefusedException(WikipediaRefusedException.NotStored, tooLong);
+            if (TooLong(main, content, "changed") is { } tooLong) throw new WikipediaRefusedException(null, tooLong);
             var now = time.GetUtcNow().UtcDateTime;
             var message = $"Main language set to {WikipediaLanguages.Name(language)} by {(vault.Membership is null ? caller.Writer : "a member")}";
             var next = Fitted(article, NoteWriter.Next(article, content, Writer, Source, now, message: message) with { Source = main })
-                ?? throw new WikipediaRefusedException(WikipediaRefusedException.NotStored, TooLarge(main, "changed"));
+                ?? throw new WikipediaRefusedException(null, TooLarge(main, "changed"));
             if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (article, next) } }, Writer, Source, now, ct)).Count > 0)
             {
                 throw new WikipediaRefusedException(WikipediaRefusedException.Changed, $"{path} changed meanwhile; its main language stays.");
@@ -486,12 +487,13 @@ public sealed class WikipediaArticles(
         if (item is null && (await PagesAsync(source.Main, [mainTitle], path, ct))[0] is { Missing: false } page) item = page.Item;
         var order = Ordered(union, source.Main);
         var stored = source.Languages.ToDictionary(l => l.Key, l => l.Value.Title);
-        var titles = item is not null ? await SitelinksAsync(item, [.. order.Union(source.Languages.Keys)], path, ct) : stored;
+        // Only the languages it may keep are asked for: a language no one reads any more costs no request.
+        var titles = item is not null ? await SitelinksAsync(item, order, path, ct) : stored;
         // An item merged into another answers with no sitelinks under its old id: the stored titles still find the article.
         if (titles.Count == 0) titles = stored;
 
         var there = new Dictionary<string, (string Title, long Revision)>(StringComparer.Ordinal);
-        foreach (var (language, title) in titles)
+        foreach (var (language, title) in titles.Where(t => order.Contains(t.Key)))
         {
             if ((await RevisionsAsync(language, title, path, ct)).TryGetValue(title, out var latest)) there[language] = (title, latest.Revision);
         }
@@ -705,7 +707,7 @@ public sealed class WikipediaArticles(
     /// language: each article puts its own first (<see cref="Ordered"/>). The owner's id is the caller's for a vault
     /// without one, the dev token's.</summary>
     private Task<IReadOnlyList<string>> UnionAsync(VaultAccess vault, CancellationToken ct) =>
-        vaultLanguages.ForAsync(vault.Id, vault.Vault.Owner ?? caller.User?.Id ?? "", null, ct);
+        vaultLanguages.ForAsync(vault.Id, vault.Vault.Owner ?? caller.User?.Id ?? "", ct);
 
     private static List<string> Ordered(IReadOnlyList<string> union, string main) => [.. union.Prepend(main).Distinct(StringComparer.Ordinal)];
 

@@ -133,11 +133,14 @@ public sealed class VaultLanguagesTests(KumbuAppFactory app)
 
         await Share.SetStatusAsync(app.Database, membership, MembershipStatus.Left);
         _world["de", "Ding de"].Revision = 2000;
+        _world.Requests.Clear();
         Assert.Null(Assert.Single(await articles.UpdateAsync(path, null, Ct)).Refusal);
 
         var source = await SourceAsync(owner, path);
         Assert.Equal(["de", "en", "fr"], source.Languages.Keys.Order());
         Assert.Equal("fr", source.Main);
+        // Nothing is asked in the leaver's language that isn't the main one.
+        Assert.DoesNotContain(_world.Requests, u => u.Host == "it.wikipedia.org" || u.Query.Contains("itwiki", StringComparison.Ordinal));
     }
 
     [Fact]

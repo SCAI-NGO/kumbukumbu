@@ -17,12 +17,12 @@ public sealed class VaultLanguages(IMongoDatabase db, WikipediaLanguagesSetting 
     private IMongoCollection<MembershipDocument> Memberships { get; } = db.GetCollection<MembershipDocument>(Sharing.Memberships.CollectionName);
 
     /// <summary>
-    /// The union of the people's languages in the order they are stored by: <paramref name="main"/> first, then each
-    /// person's first language in turn (the owner first, then the members by the date they joined), then each one's
-    /// second, and so on, each language once. Not capped here: the cap counts only the languages an item has
-    /// (<see cref="Capped"/>), so a language Wikipedia lacks for it leaves room for the next.
+    /// The union of the people's languages in the order they are stored by, without a main language, which each article
+    /// puts first itself: each person's first language in turn (the owner first, then the members by the date they
+    /// joined), then each one's second, and so on, each language once. Not capped here: the cap counts only the languages
+    /// an item has (<see cref="Capped"/>), so a language Wikipedia lacks for it leaves room for the next.
     /// </summary>
-    public async Task<IReadOnlyList<string>> ForAsync(string vaultId, string ownerId, string? main, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> ForAsync(string vaultId, string ownerId, CancellationToken ct)
     {
         var members = await Memberships
             .Find(m => m.Vault == vaultId && m.Status == MembershipStatus.Active && m.Member != null && m.Member != ownerId)
@@ -36,7 +36,6 @@ public sealed class VaultLanguages(IMongoDatabase db, WikipediaLanguagesSetting 
         }
 
         var order = new List<string>();
-        if (main is not null) order.Add(main);
         for (var i = 0; i < lists.Max(l => l.Count); i++)
         {
             foreach (var list in lists.Where(l => i < l.Count)) order.Add(list[i]);
