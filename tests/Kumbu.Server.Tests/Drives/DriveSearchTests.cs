@@ -203,21 +203,45 @@ public sealed class DriveSearchTests(KumbuAppFactory app)
     public async Task A_drive_pdf_page_is_read_live_or_unavailable()
     {
         var w = await IndexedAsync();
-        var (_, shell) = ShellOf(w, pages: true);
+        var analyses = w.Sidecar.Analyses;
+        const string Query = "report page";
+        // Each shell is one call, as a request's: what it analysed or found down goes with it.
+        var found = await ShellOf(w, pages: true).Shell.RunAsync($"semsearch -n 2 {w.Marker} {Query}", Ct);
 
-        var found = await shell.RunAsync($"semsearch -n 1 {w.Marker} report page", Ct);
-
+        // Both pages of the PDF, from one download and one analysis.
         Assert.False(found.IsError, found.Output);
         var lines = found.Output.Split('\n').SkipWhile(l => l.StartsWith('[')).ToList();
         Assert.Matches(@"^1\. /Cloud/Notes/report\.pdf p[12]  score [0-9.]+  \(drive, read live\)$", lines[0]);
         Assert.Matches($@"^   The {w.Marker} report, page [12]\.$", lines[1]);
+        Assert.Matches(@"^2\. /Cloud/Notes/report\.pdf p[12]  score [0-9.]+  \(drive, read live\)$", lines[2]);
+        Assert.Matches($@"^   The {w.Marker} report, page [12]\.$", lines[3]);
         Assert.Equal(1, w.Gets("/Notes/report.pdf"));
+        Assert.Equal(analyses + 1, w.Sidecar.Analyses);
+
+        // The sidecar away: asked once, then not again in the call.
+        w.Sidecar.Down = true;
+        var away = await ShellOf(w, pages: true).Shell.RunAsync($"semsearch -n 2 {w.Marker} {Query}", Ct);
+        Assert.Equal(2, away.Output.Split('\n').Count(l => l == "   (the text of this page can't be read right now)"));
+        Assert.Equal(analyses + 2, w.Sidecar.Analyses);
+        w.Sidecar.Down = false;
 
         w.Wire.Down = true;
-        var down = await shell.RunAsync($"semsearch -n 2 {w.Marker} report page", Ct);
+        var down = await ShellOf(w, pages: true).Shell.RunAsync($"semsearch -n 2 {w.Marker} {Query}", Ct);
         Assert.False(down.IsError, down.Output);
         Assert.Equal(2, down.Output.Split('\n').Count(l => l == "   (excerpt unavailable: the drive can't be reached)"));
         Assert.Equal(1, w.Wire.Refused);
+    }
+
+    [Fact]
+    public async Task A_refused_password_says_so_in_the_excerpt()
+    {
+        var w = await IndexedAsync();
+        w.Server.Accepts = (_, _) => false;
+
+        var found = await ShellOf(w).Shell.RunAsync($"semsearch -n 1 {w.Marker} plan", Ct);
+
+        Assert.False(found.IsError, found.Output);
+        Assert.Contains("   (excerpt unavailable: the server refused the password)", found.Output.Split('\n'));
     }
 
     private static VaultPath Path(string s) => VaultPath.TryParse(s, out var p) ? p : throw new ArgumentException(s);

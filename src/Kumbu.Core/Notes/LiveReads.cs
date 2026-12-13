@@ -17,37 +17,37 @@ public static class LiveReads
     public const int PerDrive = 2;
 
     /// <summary>The text of each of <paramref name="paths"/> (null for a file the drive no longer has), and those that
-    /// couldn't be read or were given up.</summary>
-    public static async Task<(IReadOnlyDictionary<VaultPath, string?> Texts, IReadOnlySet<VaultPath> Unavailable)> ReadAsync(
+    /// couldn't be read or were given up, each with why (<see cref="LiveReadException.Why"/>).</summary>
+    public static async Task<(IReadOnlyDictionary<VaultPath, string?> Texts, IReadOnlyDictionary<VaultPath, string> Unavailable)> ReadAsync(
         INoteReader notes, IEnumerable<VaultPath> paths, CancellationToken ct)
     {
         var texts = new ConcurrentDictionary<VaultPath, string?>();
-        var unavailable = new ConcurrentDictionary<VaultPath, bool>();
+        var unavailable = new ConcurrentDictionary<VaultPath, string>();
         await Task.WhenAll(paths.Distinct().GroupBy(p => p.Vault).Select(g => DriveAsync([.. g])));
-        return (texts, unavailable.Keys.ToHashSet());
+        return (texts, unavailable);
 
         async Task DriveAsync(List<VaultPath> files)
         {
-            var down = !await ReadAsync(files[0], ct);
+            var down = await ReadAsync(files[0], ct);
             await Parallel.ForEachAsync(files.Skip(1), new ParallelOptions { MaxDegreeOfParallelism = PerDrive, CancellationToken = ct }, async (path, token) =>
             {
-                if (down) unavailable[path] = true;
-                else if (!await ReadAsync(path, token)) down = true;
+                if (down is { } why) unavailable[path] = why;
+                else down = await ReadAsync(path, token);
             });
         }
 
-        // False once the drive is down.
-        async Task<bool> ReadAsync(VaultPath path, CancellationToken token)
+        // Why the whole drive failed; null while it answers.
+        async Task<string?> ReadAsync(VaultPath path, CancellationToken token)
         {
             try
             {
                 texts[path] = await notes.ReadAsync(path, token);
-                return true;
+                return null;
             }
             catch (LiveReadException e)
             {
-                unavailable[path] = true;
-                return !e.WholeDrive;
+                unavailable[path] = e.Why;
+                return e.WholeDrive ? e.Why : null;
             }
         }
     }

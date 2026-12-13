@@ -233,8 +233,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
 
         room -= (notice?.Length + 1 ?? 0) + headers.Take(count).Sum(h => h.Length + 1);
         var (withRolls, textless) = (options.Has("context"), options.Has("list"));
-        // The drives whose server failed a read of a PDF's page in this call.
-        var down = new HashSet<string>(StringComparer.Ordinal);
+        // The drives whose server failed a read of a PDF's page in this call, with why.
+        var down = new Dictionary<string, string>(StringComparer.Ordinal);
         var lines = new List<string>();
         int? bare = null;
         for (var i = 0; i < count; i++)
@@ -242,7 +242,7 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
             lines.Add(headers[i]);
             if (textless || bare is not null) continue;
             var (hit, c) = (listed[i], listed[i].Chunk);
-            var text = hit.ExcerptUnavailable ? ["   (excerpt unavailable: the drive can't be reached)"]
+            var text = hit.ExcerptUnavailable ? [$"   (excerpt unavailable: {hit.WhyUnavailable ?? "the file isn't on the server any more"})"]
                 : hit.Page is { } page
                 ? await PageTextAsync(c.Path, page, hit.PagePart ?? 0, bound, withRolls, down, ct)
                 : NoteText(c.Lang is { } lang ? alternates.GetValueOrDefault((c.Path, lang)) : byPath.GetValueOrDefault(c.Path), c, withRolls);
@@ -315,13 +315,12 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
     /// The page's chunk of <paramref name="part"/> as printed, split from the page's text as indexing split it (the
     /// first chunk for a part the page no longer has).
     /// </summary>
-    private async Task<List<string>> PageTextAsync(VaultPath path, int page, int part, ChunkBound bound, bool withRolls, HashSet<string> down, CancellationToken ct)
+    private async Task<List<string>> PageTextAsync(VaultPath path, int page, int part, ChunkBound bound, bool withRolls, Dictionary<string, string> down, CancellationToken ct)
     {
         List<string> unavailable = ["   (the text of this page can't be read right now)"];
         // A drive's PDF is read live (the WebDAV drives design §6.2); after one read its server failed, its other pages
         // aren't tried in this call.
-        List<string> unreachable = ["   (excerpt unavailable: the drive can't be reached)"];
-        if (path.Vault is { } vault && down.Contains(vault)) return unreachable;
+        if (path.Vault is { } vault && down.TryGetValue(vault, out var known)) return Unreachable(known);
         if (await StoreAttachments.GetAsync(notes, path, ct) is not { } attachment) return unavailable;
         IReadOnlyList<string>? text;
         try
@@ -334,8 +333,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         }
         catch (LiveReadException e)
         {
-            if (e.WholeDrive) down.Add(path.Vault!);
-            return unreachable;
+            if (e.WholeDrive) down[path.Vault!] = e.Why;
+            return Unreachable(e.Why);
         }
 
         if (text is not [var only]) return unavailable;
@@ -344,6 +343,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         if (chunks.Count == 0) return unavailable;
         var chunk = part < chunks.Count ? chunks[part] : chunks[0];
         return withRolls ? Shown(chunk.PreRoll, chunk.Core, chunk.PostRoll) : Shown("", chunk.Core, "");
+
+        static List<string> Unreachable(string why) => [$"   (excerpt unavailable: {why})"];
     }
 
     /// <summary>The core's lines indented, the rolls' marked with ┊ so they can't pass for the core.</summary>

@@ -74,7 +74,7 @@ public static class NoteLinks
                 if (text is not null) contents[source] = text;
             }
 
-            unreachable = unavailable;
+            unreachable = unavailable.Keys.ToHashSet();
         }
 
         return To(graph, contents.GetValueOrDefault, path, unreachable);

@@ -102,23 +102,36 @@ public sealed class AttachmentPixels(
         return await VaultAsync(path, state, ct) is var (vault, blobId) ? await analyses.TextAsync(vault, blobId, first, last, ct) : null;
     }
 
+    /// <summary>The pages of each drive PDF analysed in this request, by blob id and version: one download and one
+    /// analysis however many of its pages are asked for.</summary>
+    private readonly Dictionary<(string BlobId, string Version), IReadOnlyList<string>> _drivePages = [];
+
+    /// <summary>The sidecar said it was away or busy in this request: no drive PDF is sent to it again meanwhile.</summary>
+    private bool _sidecarAway;
+
     /// <summary>
-    /// The pages of a drive's PDF, read live and analysed for this call alone, nothing of it stored (the WebDAV drives design
-    /// §4.2, §6.2); null for pages it doesn't have. A drive that can't be reached throws its <see cref="Drives.DriveException"/>.
+    /// The pages of a drive's PDF, read live and analysed for this request alone, nothing of it stored (the WebDAV drives
+    /// design §4.2, §6.2), in one of the account's places at the sidecar, as its renders; null for pages it doesn't have.
+    /// A drive that can't be reached throws its <see cref="Drives.DriveException"/>.
     /// </summary>
     private async Task<IReadOnlyList<string>?> DrivePageTextAsync(VaultPath path, AttachmentState state, int first, int last, CancellationToken ct)
     {
-        if (!analyses.CanAnalyse) throw new PixelsUnavailableException("PDF analysis is unavailable on this server", PixelsProblem.Unavailable);
-        await using var pdf = await store.OpenBlobAsync(path.Segments[0], state.BlobId, ct);
-        if (pdf is null) return null;
-        IReadOnlyList<string> pages;
-        try
+        if (!_drivePages.TryGetValue((state.BlobId, state.Version), out var pages))
         {
-            pages = await analyses.AnalyseTransientAsync(pdf, ct);
-        }
-        catch (SidecarException)
-        {
-            throw new PixelsUnavailableException("PDF analysis is unavailable right now; try again later", PixelsProblem.Unavailable);
+            if (!analyses.CanAnalyse || _sidecarAway) throw new PixelsUnavailableException("PDF analysis is unavailable right now; try again later", PixelsProblem.Unavailable);
+            await using var pdf = await store.OpenBlobAsync(path.Segments[0], state.BlobId, ct);
+            if (pdf is null) return null;
+            try
+            {
+                pages = await InPlaceAsync(() => analyses.AnalyseTransientAsync(pdf, ct), ct);
+            }
+            catch (SidecarException)
+            {
+                _sidecarAway = true;
+                throw new PixelsUnavailableException("PDF analysis is unavailable right now; try again later", PixelsProblem.Unavailable);
+            }
+
+            _drivePages[(state.BlobId, state.Version)] = pages;
         }
 
         return last <= pages.Count ? [.. pages.Skip(first - 1).Take(last - first + 1)] : null;

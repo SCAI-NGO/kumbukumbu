@@ -38,6 +38,9 @@ public sealed record SectionHit(Chunk Chunk, double? Score)
     /// <summary>With <see cref="Drive"/>: the file couldn't be read live, so <see cref="Chunk"/> holds its path and start
     /// line, and no text.</summary>
     public bool ExcerptUnavailable { get; init; }
+
+    /// <summary>With <see cref="ExcerptUnavailable"/>: why, in a few words (<see cref="LiveReadException.Why"/>).</summary>
+    public string? WhyUnavailable { get; init; }
 }
 
 /// <param name="Semantic">The search by meaning, or null for <see cref="SearchMode.Words"/>.</param>
@@ -341,7 +344,7 @@ public static class SectionSearch
     /// </summary>
     private static async Task<List<SectionHit>> ReadLiveAsync(List<SectionHit> listed, INoteReader drives, ChunkBound bound, CancellationToken ct)
     {
-        var (texts, _) = await LiveReads.ReadAsync(drives, listed.Where(h => h.Drive).Select(h => h.Chunk.Path), ct);
+        var (texts, unavailable) = await LiveReads.ReadAsync(drives, listed.Where(h => h.Drive).Select(h => h.Chunk.Path), ct);
         var files = texts.ToDictionary(t => t.Key, t => t.Value is { } text ? Chunker.Split(new Note(t.Key, text), bound) : null);
         return [.. listed.Select(h =>
         {
@@ -350,7 +353,7 @@ public static class SectionSearch
             var chunk = files.GetValueOrDefault(h.Chunk.Path) is { } split
                 ? split.FirstOrDefault(c => c.StartLine == line && c.Part == part) ?? split.FirstOrDefault(c => c.StartLine <= line && line < c.EndLine)
                 : null;
-            return chunk is null ? h with { ExcerptUnavailable = true } : h with { Chunk = chunk };
+            return chunk is null ? h with { ExcerptUnavailable = true, WhyUnavailable = unavailable.GetValueOrDefault(h.Chunk.Path) } : h with { Chunk = chunk };
         })];
     }
 
