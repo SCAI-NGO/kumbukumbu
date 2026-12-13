@@ -68,6 +68,23 @@ public sealed class VoiceAccessTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task Locked_offers_from_the_environment_and_never_from_the_page()
+    {
+        var db = fixture.NewDatabase();
+        var (access, store) = await MakeAsync(db, sealing: true, v => v.Enabled = true);
+        await ServeAsync(store, ElevenLabsSeed, Capabilities.Read, "all");
+        await AllowOwnAsync(store, Capabilities.Read);
+
+        Assert.Equal(new VoiceOffer(false, false), await access.OfferAsync(Person(), Capabilities.Read, Ct));
+
+        var (operatorKey, _) = await MakeAsync(db, sealing: true, v => { v.Enabled = true; v.ElevenLabsKey = "operator-key"; v.Byok = true; });
+        Assert.Equal(new VoiceOffer(true, false), await operatorKey.OfferAsync(Person(), Capabilities.Dictate, Ct));
+
+        var (byok, _) = await MakeAsync(db, sealing: true, v => { v.Enabled = true; v.Byok = true; });
+        Assert.Equal(new VoiceOffer(false, true), await byok.OfferAsync(Person(), Capabilities.Dictate, Ct));
+    }
+
+    [Fact]
     public async Task Locked_with_byok_resolves_the_persons_own_key()
     {
         var db = fixture.NewDatabase();

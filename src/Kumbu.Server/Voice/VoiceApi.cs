@@ -5,6 +5,7 @@ using System.Text.Json;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Providers;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
@@ -14,13 +15,22 @@ namespace Kumbu.Server.Voice;
 /// <summary>
 /// What the web app needs to know of voice: <c>host</c>, the one host its dictation socket opens (the region's); the
 /// models; <c>defaultVoice</c>, null when the account's first premade voice is the default; <c>byok</c>, whether people
-/// bring their own key; <c>ready</c>, whether this person has a key to use (the operator's, or their own); <c>last4</c>,
+/// bring their own key; <c>ready</c>, whether this person has a key to use (the server's, or their own); <c>last4</c>,
 /// the last four characters of their own key, the only part ever shown again; <c>zeroRetention</c>, whether ElevenLabs is
-/// asked to keep nothing; <c>usage</c>, this month's use and allowances, null without a quota.
+/// asked to keep nothing; <c>usage</c>, this month's use and allowances under <c>KUMBU_VOICE</c>, null without a quota;
+/// <c>read</c>, <c>dictate</c>, whether a key is usable for each (under <c>KUMBU_VOICE</c> both are <c>ready</c>);
+/// <c>page</c>, what the admin's connections offer this person, null under <c>KUMBU_VOICE</c>.
 /// </summary>
 public sealed record VoiceInfo(
     string Host, string TtsModel, string SttModel, string? DefaultVoice, bool Byok, bool Ready, string? Last4, bool ZeroRetention, string Region,
-    VoiceUsageView? Usage);
+    VoiceUsageView? Usage, bool Read, bool Dictate, VoicePageView? Page);
+
+/// <summary>What the admin's connections offer a person for reading aloud and for dictation.</summary>
+public sealed record VoicePageView(VoiceCapabilityView Read, VoiceCapabilityView Dictate);
+
+/// <summary><c>server</c>, a server key serves them, with this month's <c>used</c> and <c>allowed</c> in characters (reading)
+/// or minutes (dictation), <c>allowed</c> null for no limit; <c>own</c>, they may bring a key of their own.</summary>
+public sealed record VoiceCapabilityView(bool Server, bool Own, long? Used, long? Allowed);
 
 /// <summary><c>kind</c>: <c>dictation</c>, the one kind the browser opens a socket for.</summary>
 public sealed record VoiceTokenRequest(string Kind);
@@ -67,6 +77,8 @@ public static class VoiceApi
     public const string OwnKeyRefusedSentence = "ElevenLabs refused your key; check it in Settings › External › Voice.";
     public const string OperatorKeyRefusedSentence = "ElevenLabs refused this server's key; tell its operator.";
     public const string VoiceRefusedSentence = "This voice can't be used; choose another in Settings › External › Voice.";
+    public const string ReadNotOfferedSentence = "Your server doesn't offer reading aloud to you; ask its admin.";
+    public const string DictateNotOfferedSentence = "Your server doesn't offer dictation to you; ask its admin.";
 
     public const int MaxBlock = 1000;
 
@@ -84,60 +96,96 @@ public static class VoiceApi
         voice.MapPut("/key", SetKeyAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404, 429, 503);
         voice.MapDelete("/key", RemoveKeyAsync).Errors(401, 403, 404);
 
-        var admin = app.MapGroup("/api/admin/voice").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(Offered).WithMetadata(SessionOnlyMetadata.Instance);
+        // The legacy allowances exist only under KUMBU_VOICE; the page's budgets are set on Admin › External providers.
+        var admin = app.MapGroup("/api/admin/voice").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(LockedOffered).WithMetadata(SessionOnlyMetadata.Instance);
         admin.MapGet("", AdminListAsync).Errors(401, 403, 404);
         admin.MapPut("/users/{id}", AdminSetAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(400, 401, 403, 404);
     }
 
     private static async ValueTask<object?> Offered(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var options = context.HttpContext.RequestServices.GetRequiredService<IOptions<KumbuOptions>>().Value.Voice;
-        if (!options.Offered) return TypedResults.Json(new ApiError(NotOfferedSentence), statusCode: StatusCodes.Status404NotFound);
+        var access = context.HttpContext.RequestServices.GetRequiredService<VoiceAccess>();
+        if (!await access.OfferedAsync(context.HttpContext.RequestAborted)) return NotOffered();
         return await next(context);
     }
 
-    private static async Task<Ok<VoiceInfo>> InfoAsync(RequestCaller caller, VoiceKeys keys, VoiceUsage usage, IOptions<KumbuOptions> options, CancellationToken ct)
+    private static async ValueTask<object?> LockedOffered(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var voice = options.Value.Voice;
-        var own = voice.ByokOffered ? await keys.GetAsync(caller.User!.Id, caller.UserKey!, ct) : null;
+        var options = context.HttpContext.RequestServices.GetRequiredService<IOptions<KumbuOptions>>().Value.Voice;
+        if (!options.Offered) return NotOffered();
+        return await next(context);
+    }
+
+    private static JsonHttpResult<ApiError> NotOffered() => TypedResults.Json(new ApiError(NotOfferedSentence), statusCode: StatusCodes.Status404NotFound);
+
+    private static async Task<Ok<VoiceInfo>> InfoAsync(
+        RequestCaller caller, VoiceAccess access, VoiceKeys keys, VoiceUsage usage, ProviderUsage budgets, IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        var user = caller.User!;
+        var setup = await access.SetupAsync(ct);
+        var byok = await access.OwnKeysAsync(ct);
+        var own = byok ? await keys.GetAsync(user.Id, caller.UserKey!, ct) : null;
+        if (access.Locked)
+        {
+            var ready = options.Value.Voice.HasOperatorKey || own is not null;
+            return TypedResults.Ok(new VoiceInfo(
+                setup.Host, setup.TtsModel, setup.SttModel, setup.DefaultVoice, byok, ready, own?[^4..], setup.ZeroRetention, setup.Region,
+                await usage.ViewAsync(user.Id, ct), ready, ready, null));
+        }
+
+        var read = await access.KeyForAsync(user, caller.UserKey!, Capabilities.Read, ct) is not null;
+        var dictate = await access.KeyForAsync(user, caller.UserKey!, Capabilities.Dictate, ct) is not null;
+        var page = new VoicePageView(await CapabilityAsync(Capabilities.Read), await CapabilityAsync(Capabilities.Dictate));
         return TypedResults.Ok(new VoiceInfo(
-            voice.Host, voice.TtsModel, voice.SttModel, string.IsNullOrEmpty(voice.DefaultVoice) ? null : voice.DefaultVoice, voice.ByokOffered,
-            voice.HasOperatorKey || own is not null, own?[^4..], voice.ZeroRetention, voice.Region, await usage.ViewAsync(caller.User!.Id, ct)));
+            setup.Host, setup.TtsModel, setup.SttModel, setup.DefaultVoice, byok, read || dictate, own?[^4..], setup.ZeroRetention, setup.Region,
+            null, read, dictate, page));
+
+        // Dictation is counted in seconds and shown in minutes begun: a session is charged whole, and a last few seconds
+        // too short for one show as the budget used up.
+        async Task<VoiceCapabilityView> CapabilityAsync(string capability)
+        {
+            var offer = await access.OfferAsync(user, capability, ct);
+            if (!offer.Server) return new VoiceCapabilityView(false, offer.Own, null, null);
+            var view = await budgets.ViewAsync(user, capability, ct);
+            var unit = ProviderUsage.PerUnit(capability);
+            return new VoiceCapabilityView(true, offer.Own, (view.Used + unit - 1) / unit, view.Allowed / unit);
+        }
     }
 
     private static async Task<Ok<VoiceToken>> TokenAsync(
-        VoiceTokenRequest body, RequestCaller caller, VoiceKeys keys, VoiceUsage usage, ElevenLabs elevenLabs, AccountLimits limits,
-        IOptions<KumbuOptions> options, CancellationToken ct)
+        VoiceTokenRequest body, RequestCaller caller, VoiceAccess access, VoiceMeter meter, ElevenLabs elevenLabs, AccountLimits limits, CancellationToken ct)
     {
         if (body.Kind != "dictation") throw ApiErrors.BadRequest("kind is dictation.");
-        var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
+        var key = await KeyAsync(caller, access, Capabilities.Dictate, ct);
         if (limits.VoiceToken(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many dictations started; try again in a minute.");
-        var seconds = await Charged(() => usage.GrantSecondsAsync(caller.User!.Id, ct));
-        return TypedResults.Ok(new VoiceToken(await CallAsync(() => elevenLabs.MintAsync(key, VoiceSetup.Of(options.Value.Voice), seconds, ct), own), seconds));
+        var setup = await access.SetupAsync(ct);
+        var seconds = await Charged(() => meter.GrantDictationAsync(caller.User!, key, ct));
+        return TypedResults.Ok(new VoiceToken(await CallAsync(() => elevenLabs.MintAsync(key.Key, setup, seconds, ct), key.Own), seconds));
     }
 
     /// <summary>Reads one block: the voice must be on the key's filtered list, the month's characters not spent. The cost
     /// is charged once ElevenLabs says it, before its audio streams on.</summary>
     private static async Task SpeechAsync(
-        SpeechRequest body, HttpContext http, RequestCaller caller, VoiceKeys keys, VoiceUsage usage, ElevenLabs elevenLabs, IMemoryCache cache,
-        AccountLimits limits, IOptions<KumbuOptions> options, CancellationToken ct)
+        SpeechRequest body, HttpContext http, RequestCaller caller, VoiceAccess access, VoiceMeter meter, ElevenLabs elevenLabs, IMemoryCache cache,
+        AccountLimits limits, CancellationToken ct)
     {
         var text = body.Text?.Trim() ?? "";
         if (text.Length is 0 or > MaxBlock) throw ApiErrors.BadRequest($"text is 1 to {MaxBlock} characters.");
         if (!KumbuOptionsValidator.IsVoiceName(body.Voice)) throw ApiErrors.BadRequest("voice is a voice's id.");
         if (body.Language is { } lang && !(lang.Length is 2 or 3 && lang.All(char.IsAsciiLetterLower))) throw ApiErrors.BadRequest("language is a language's code, such as en.");
-        var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
+        var key = await KeyAsync(caller, access, Capabilities.Read, ct);
         if ((limits.VoiceBlock(caller.User!.Id) ?? limits.VoiceCharacters(caller.User!.Id, text.Length)) is { } retryAfter)
             throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
+        var setup = await access.SetupAsync(ct);
         // The juvenile-voice rule holds for reading too: only a voice of the filtered list, and none while it can't be loaded.
-        var voices = await CallAsync(() => VoiceListAsync(key, VoiceSetup.Of(options.Value.Voice), elevenLabs, cache, ct), own);
+        var voices = await CallAsync(() => VoiceListAsync(key.Key, setup, elevenLabs, cache, ct), key.Own);
         if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
-        await Charged(async () => { await usage.CheckCharactersAsync(caller.User!.Id, ct); return 0; });
+        await Charged(async () => { await meter.CheckReadAsync(caller.User!, key, ct); return 0; });
 
-        var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key, VoiceSetup.Of(options.Value.Voice), body.Voice, text, body.Language, ct), own);
+        var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key.Key, setup, body.Voice, text, body.Language, ct), key.Own);
         using (response)
         {
-            await usage.AddCharactersAsync(caller.User!.Id, cost, ct);
+            await meter.AddReadAsync(caller.User!, key, cost, ct);
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = "application/x-ndjson";
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -171,23 +219,24 @@ public static class VoiceApi
     /// share the key. The same rules as reading otherwise: the filtered list, the month's characters.
     /// </summary>
     private static async Task SampleAsync(
-        SampleRequest body, HttpContext http, RequestCaller caller, VoiceKeys keys, VoiceUsage usage, ElevenLabs elevenLabs, IMemoryCache cache,
-        AccountLimits limits, IOptions<KumbuOptions> options, CancellationToken ct)
+        SampleRequest body, HttpContext http, RequestCaller caller, VoiceAccess access, VoiceMeter meter, ElevenLabs elevenLabs, IMemoryCache cache,
+        AccountLimits limits, CancellationToken ct)
     {
         if (!KumbuOptionsValidator.IsVoiceName(body.Voice)) throw ApiErrors.BadRequest("voice is a voice's id.");
         if (!Samples.TryGetValue(body.Language ?? "", out var text)) throw ApiErrors.BadRequest("language is one of the interface's languages.");
-        var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
-        var name = $"voice-sample:{KeyHash(key)}:{options.Value.Voice.TtsModel}:{body.Voice}:{body.Language}";
+        var key = await KeyAsync(caller, access, Capabilities.Read, ct);
+        var setup = await access.SetupAsync(ct);
+        var name = $"voice-sample:{KeyHash(key.Key)}:{setup.TtsModel}:{body.Voice}:{body.Language}";
         if (!cache.TryGetValue(name, out byte[]? audio) || audio is null)
         {
             if ((limits.VoiceBlock(caller.User!.Id) ?? limits.VoiceCharacters(caller.User!.Id, text.Length)) is { } retryAfter)
             throw ApiErrors.TooMany(retryAfter, "Too much read aloud at once; try again in a minute.");
-            var voices = await CallAsync(() => VoiceListAsync(key, VoiceSetup.Of(options.Value.Voice), elevenLabs, cache, ct), own);
+            var voices = await CallAsync(() => VoiceListAsync(key.Key, setup, elevenLabs, cache, ct), key.Own);
             if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
-            await Charged(async () => { await usage.CheckCharactersAsync(caller.User!.Id, ct); return 0; });
-            var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key, VoiceSetup.Of(options.Value.Voice), body.Voice, text, body.Language, ct), own);
+            await Charged(async () => { await meter.CheckReadAsync(caller.User!, key, ct); return 0; });
+            var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key.Key, setup, body.Voice, text, body.Language, ct), key.Own);
             using (response) audio = await response.Content.ReadAsByteArrayAsync(ct);
-            await usage.AddCharactersAsync(caller.User!.Id, cost, ct);
+            await meter.AddReadAsync(caller.User!, key, cost, ct);
             cache.Set(name, audio, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = SamplesKept, Size = null });
         }
 
@@ -197,17 +246,20 @@ public static class VoiceApi
     }
 
     private static async Task<Ok<VoicesView>> VoicesAsync(
-        RequestCaller caller, VoiceKeys keys, ElevenLabs elevenLabs, IMemoryCache cache, IOptions<KumbuOptions> options, CancellationToken ct)
+        RequestCaller caller, VoiceAccess access, ElevenLabs elevenLabs, IMemoryCache cache, CancellationToken ct)
     {
-        var (key, own) = await KeyAsync(caller, keys, options.Value.Voice, ct);
-        var list = await CallAsync(() => VoiceListAsync(key, VoiceSetup.Of(options.Value.Voice), elevenLabs, cache, ct), own);
+        // The list serves reading aloud: it is the voices a block can be read in.
+        var key = await KeyAsync(caller, access, Capabilities.Read, ct);
+        var setup = await access.SetupAsync(ct);
+        var list = await CallAsync(() => VoiceListAsync(key.Key, setup, elevenLabs, cache, ct), key.Own);
         return TypedResults.Ok(new VoicesView(list.Voices, list.Hidden));
     }
 
-    /// <summary>The key's filtered voices, kept for ten minutes per key (by a hash, never the key itself).</summary>
+    /// <summary>The key's filtered voices, kept for ten minutes per key (by a hash, never the key itself) and region: the
+    /// admin may move the region, and the list comes from the region's host.</summary>
     private static async Task<VoiceList> VoiceListAsync(string key, VoiceSetup setup, ElevenLabs elevenLabs, IMemoryCache cache, CancellationToken ct)
     {
-        var name = "voice-voices:" + KeyHash(key);
+        var name = $"voice-voices:{KeyHash(key)}:{setup.Region}";
         if (cache.TryGetValue(name, out VoiceList? kept) && kept is not null) return kept;
         var list = await elevenLabs.VoicesAsync(key, setup, ct);
         cache.Set(name, list, VoicesKept);
@@ -215,16 +267,16 @@ public static class VoiceApi
     }
 
     private static async Task<Ok<VoiceInfo>> SetKeyAsync(
-        SetVoiceKeyRequest body, RequestCaller caller, VoiceKeys keys, VoiceUsage usage, ElevenLabs elevenLabs, AccountLimits limits,
-        IOptions<KumbuOptions> options, CancellationToken ct)
+        SetVoiceKeyRequest body, RequestCaller caller, VoiceAccess access, VoiceKeys keys, VoiceUsage usage, ProviderUsage budgets, ElevenLabs elevenLabs,
+        AccountLimits limits, IOptions<KumbuOptions> options, CancellationToken ct)
     {
-        if (!options.Value.Voice.ByokOffered) throw ApiErrors.BadRequest("This server doesn't take keys of your own for voice.");
+        if (!await access.OwnKeysAsync(ct)) throw ApiErrors.BadRequest("This server doesn't take keys of your own for voice.");
         if (!IsKey(body.Key)) throw ApiErrors.BadRequest(MalformedSentence);
         if (limits.VoiceToken(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
         // The check is a dictation token minted and never used: free, and something the key has to be able to do.
         try
         {
-            await elevenLabs.MintAsync(body.Key, VoiceSetup.Of(options.Value.Voice), 10, ct);
+            await elevenLabs.MintAsync(body.Key, await access.SetupAsync(ct), 10, ct);
         }
         catch (VoiceKeyRefusedException)
         {
@@ -236,7 +288,7 @@ public static class VoiceApi
         }
 
         await keys.SetAsync(caller.User!.Id, caller.UserKey!, body.Key, ct);
-        return await InfoAsync(caller, keys, usage, options, ct);
+        return await InfoAsync(caller, access, keys, usage, budgets, options, ct);
     }
 
     private static async Task<NoContent> RemoveKeyAsync(RequestCaller caller, VoiceKeys keys, CancellationToken ct)
@@ -288,12 +340,13 @@ public static class VoiceApi
 
     private static string KeyHash(string key) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
-    /// <summary>The key in force for the caller: the operator's, else their own; 409 without one.</summary>
-    private static async Task<(string Key, bool Own)> KeyAsync(RequestCaller caller, VoiceKeys keys, VoiceOptions voice, CancellationToken ct)
+    /// <summary>The key in force for the caller and <paramref name="capability"/>, as <see cref="VoiceAccess"/> resolves it; 409
+    /// without one: asking for their own key where they may bring one, else saying the server doesn't offer it to them.</summary>
+    private static async Task<VoiceKey> KeyAsync(RequestCaller caller, VoiceAccess access, string capability, CancellationToken ct)
     {
-        if (voice.ReadKey() is { } operatorKey) return (operatorKey, false);
-        if (voice.ByokOffered && await keys.GetAsync(caller.User!.Id, caller.UserKey!, ct) is { } own) return (own, true);
-        throw new ApiException(StatusCodes.Status409Conflict, NoKeySentence);
+        if (await access.KeyForAsync(caller.User!, caller.UserKey!, capability, ct) is { } key) return key;
+        if (access.Locked || (await access.OfferAsync(caller.User!, capability, ct)).Own) throw new ApiException(StatusCodes.Status409Conflict, NoKeySentence);
+        throw new ApiException(StatusCodes.Status409Conflict, capability == Capabilities.Read ? ReadNotOfferedSentence : DictateNotOfferedSentence);
     }
 
     /// <summary>A spent allowance is 429, without a retry time: it comes back next month.</summary>

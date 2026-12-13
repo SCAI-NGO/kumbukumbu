@@ -72,9 +72,11 @@ public sealed class VoiceAccess(ProviderStore store, SealingKey sealing, VoiceKe
     public async Task<bool> OwnKeysAsync(CancellationToken ct) =>
         Locked ? Voice.ByokOffered : (await store.ReadAsync(ct)).Connections.Any(c => c.Type == Type && c.Rows.Values.Any(r => r.Own));
 
-    /// <summary>What the page offers <paramref name="user"/> for <paramref name="capability"/>; the unlocked path only.</summary>
+    /// <summary>What the page offers <paramref name="user"/> for <paramref name="capability"/>; locked, what <c>Kumbu:Voice</c>
+    /// offers everyone, and the page is not read.</summary>
     public async Task<VoiceOffer> OfferAsync(User user, string capability, CancellationToken ct)
     {
+        if (Locked) return new VoiceOffer(Voice.HasOperatorKey, Voice.ByokOffered);
         var view = await store.ReadAsync(ct);
         return new VoiceOffer(Serving(view, user, capability).Any(), OwnAllowed(view, capability));
     }
