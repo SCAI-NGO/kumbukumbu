@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { SkinTone } from "frimousse";
+import { sendSetting } from "../settings/account";
 
 /**
- * The emojis chosen lately and the skin tone, on this device (vault icons design §2.5), as the other states of a device:
- * nothing about them needs sealing, and nothing is sent. Without storage (a private window) they last as the page.
+ * The emojis chosen lately, on this device (vault icons design §2.5), as the other states of a device: nothing about
+ * them needs sealing, and nothing is sent. The skin tone follows the person (settings/account.ts), with its copy here.
+ * Without storage (a private window) they last as the page.
  */
 const RECENT = "kumbu.emoji.recent";
 const TONE = "kumbu.emoji.skinTone";
@@ -34,6 +36,7 @@ export function rememberEmoji(emoji: string) {
 }
 
 const tones: readonly SkinTone[] = ["none", "light", "medium-light", "medium", "medium-dark", "dark"];
+export const isSkinTone = (tone: unknown): tone is SkinTone => tones.some((t) => t === tone);
 
 export function skinTone(): SkinTone {
   if (toneNow) return toneNow;
@@ -47,6 +50,12 @@ export function skinTone(): SkinTone {
 }
 
 export function keepSkinTone(tone: SkinTone) {
+  adoptSkinTone(tone);
+  sendSetting({ skinTone: tone });
+}
+
+/** Keeps `tone` as this device's copy, without sending it: the account's choice. */
+export function adoptSkinTone(tone: SkinTone) {
   toneNow = tone;
   try {
     if (tone === "none") localStorage.removeItem(TONE);

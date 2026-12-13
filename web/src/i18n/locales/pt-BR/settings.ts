@@ -28,7 +28,7 @@ export default {
   editor: {
     title: "Alterações feitas em outro lugar",
     refresh: "Atualizar o modo de leitura automaticamente",
-    what: "Quando a nota que você está lendo é alterada por um agente, outra aba ou outro dispositivo, ela aparece na hora, com o que mudou destacado. Desativado, uma barra avisa e você atualiza quando quiser. O modo de escrita nunca substitui o seu texto sozinho. Fica salvo só neste dispositivo.",
+    what: "Quando a nota que você está lendo é alterada por um agente, outra aba ou outro dispositivo, ela aparece na hora, com o que mudou destacado. Desativado, uma barra avisa e você atualiza quando quiser. O modo de escrita nunca substitui o seu texto sozinho. Sua escolha vale em todos os dispositivos.",
   },
   about: {
     title: "Sobre",

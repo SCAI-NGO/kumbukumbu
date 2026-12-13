@@ -128,7 +128,7 @@ export default {
       hidden_one: "{{n}} voce nascosta dalla regola sulle voci giovanili.",
       hidden_many: "{{n}} voci nascoste dalla regola sulle voci giovanili.",
       hidden_other: "{{n}} voci nascoste dalla regola sulle voci giovanili.",
-      stale: "La voce scelta su questo dispositivo non è più disponibile. La lettura usa quella predefinita finché non ne scegli un'altra.",
+      stale: "La voce che hai scelto non è più disponibile. La lettura usa quella predefinita finché non ne scegli un'altra.",
       none: "Questo account non ha voci per leggere.",
       noMatch: "Nessuna voce corrisponde.",
       loading: "Caricamento delle voci…",

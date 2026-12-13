@@ -123,7 +123,7 @@ export default {
       listen: "Listen to {{name}}",
       hidden_one: "{{n}} voice hidden by the juvenile-voice rule.",
       hidden_other: "{{n}} voices hidden by the juvenile-voice rule.",
-      stale: "The voice chosen on this device is no longer available. Reading uses the default until you choose another.",
+      stale: "The voice you chose is no longer available. Reading uses the default until you choose another.",
       none: "This account has no voices to read with.",
       noMatch: "No voice matches.",
       loading: "Loading voices…",

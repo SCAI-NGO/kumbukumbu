@@ -2,6 +2,7 @@
 import i18next from "i18next";
 import { useSyncExternalStore } from "react";
 import { initReactI18next } from "react-i18next";
+import { sendSetting } from "../settings/account";
 import en from "./locales/en";
 
 /** The languages of the interface (i18n design §2), each named in itself; `locale` is what dates and numbers follow. */
@@ -55,7 +56,7 @@ void i18next.use(initReactI18next).init({
 
 export const i18n = i18next;
 
-/** The user's choice in this browser; storage may be blocked or hold anything. */
+/** The user's choice as this browser keeps it (the account's copy, settings/account.ts); storage may be blocked or hold anything. */
 export function storedLanguage(): LanguageChoice {
   try {
     const kept = localStorage.getItem(storageKey);
@@ -97,8 +98,14 @@ async function show(language: Language): Promise<void> {
   document.documentElement.lang = language;
 }
 
-/** Keeps the choice (in this browser only, as the theme) and shows the interface in it. */
+/** Keeps the choice and shows the interface in it, on every device the person signs in to. */
 export async function applyLanguage(choice: LanguageChoice): Promise<void> {
+  sendSetting({ language: choice });
+  await adoptLanguage(choice);
+}
+
+/** As `applyLanguage`, without sending: the account's choice, kept as this browser's copy. */
+export async function adoptLanguage(choice: LanguageChoice): Promise<void> {
   try {
     if (choice === "system") localStorage.removeItem(storageKey);
     else localStorage.setItem(storageKey, choice);

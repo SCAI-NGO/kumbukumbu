@@ -28,7 +28,7 @@ export default {
   editor: {
     title: "Mabadiliko yaliyofanywa kwingine",
     refresh: "Onyesha upya hali ya kusoma kiotomatiki",
-    what: "Dokezo unalosoma likibadilishwa na wakala, kichupo kingine au kifaa kingine, linaonyeshwa mara moja, na kilichobadilika kikiwa na rangi. Ikizimwa, upau unakujulisha na unaonyesha upya utakapokuwa tayari. Hali ya kuandika haibadilishi maandishi yako yenyewe kamwe. Inahifadhiwa kwenye kifaa hiki tu.",
+    what: "Dokezo unalosoma likibadilishwa na wakala, kichupo kingine au kifaa kingine, linaonyeshwa mara moja, na kilichobadilika kikiwa na rangi. Ikizimwa, upau unakujulisha na unaonyesha upya utakapokuwa tayari. Hali ya kuandika haibadilishi maandishi yako yenyewe kamwe. Chaguo lako linatumika kwenye kila kifaa.",
   },
   about: {
     title: "Kuhusu",

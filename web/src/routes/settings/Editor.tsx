@@ -13,7 +13,7 @@ export default function Editor() {
   );
 }
 
-/** Kept in this browser only, like the theme: Write mode is never refreshed by itself, whatever is chosen here. */
+/** The person's on every device (settings/account.ts): Write mode is never refreshed by itself, whatever is chosen here. */
 function ElsewhereSection() {
   const { t } = useTranslation();
   const id = useId();

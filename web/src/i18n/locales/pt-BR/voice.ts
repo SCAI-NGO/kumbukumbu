@@ -127,7 +127,7 @@ export default {
       hidden_one: "{{n}} voz oculta pela regra de vozes infantis.",
       hidden_many: "{{n}} vozes ocultas pela regra de vozes infantis.",
       hidden_other: "{{n}} vozes ocultas pela regra de vozes infantis.",
-      stale: "A voz escolhida neste dispositivo não está mais disponível. A leitura usa a padrão até você escolher outra.",
+      stale: "A voz que você escolheu não está mais disponível. A leitura usa a padrão até você escolher outra.",
       none: "Esta conta não tem vozes para leitura.",
       noMatch: "Nenhuma voz encontrada.",
       loading: "Carregando vozes…",

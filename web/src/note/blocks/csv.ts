@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { formatLocale, i18n } from "../../i18n/i18n";
+import { sendSetting } from "../../settings/account";
 
 /** CSV in and out of the table editor (block editors spec §4.6): no React, rows of plain cell text. */
 
@@ -111,7 +112,7 @@ export const writeCsv = (rows: (string | CsvFormula)[][], delimiter: Delimiter) 
 
 const csvKey = "kumbu.csvDelimiter";
 
-// To CSV's delimiter is this browser's choice (spec §4.6), semicolon unless changed.
+// To CSV's delimiter (spec §4.6), semicolon unless changed: the person's, with its copy in this browser (settings/account.ts).
 export function readCsvDelimiter(): Delimiter {
   try {
     const stored = localStorage.getItem(csvKey);
@@ -122,6 +123,14 @@ export function readCsvDelimiter(): Delimiter {
 }
 
 export function writeCsvDelimiter(d: Delimiter) {
+  keepCsvDelimiter(d);
+  sendSetting({ csvDelimiter: d });
+}
+
+export const isDelimiter = (d: unknown): d is Delimiter => delimiters.some((x) => x === d);
+
+/** Keeps `d` as this browser's copy, without sending it: the account's choice. */
+export function keepCsvDelimiter(d: Delimiter) {
   try {
     localStorage.setItem(csvKey, d);
   } catch {
