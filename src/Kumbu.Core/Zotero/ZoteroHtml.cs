@@ -133,10 +133,16 @@ public static partial class ZoteroHtml
     private static string Paragraph(string text)
     {
         var lines = text.Split('\n');
-        var paragraph = string.Join("\n", lines.Select((l, i) => l.Trim() + (i < lines.Length - 1 && l.EndsWith("  ") ? "  " : ""))).Trim();
+        var paragraph = string.Join("\n", lines.Select((l, i) => Guard(l.Trim()) + (i < lines.Length - 1 && l.EndsWith("  ") ? "  " : ""))).Trim();
         // A paragraph may not start as a list item.
         return ListStart().Replace(paragraph, m => m.Groups["digits"].Success ? m.Groups["digits"].Value + "\\" + m.Value[m.Groups["digits"].Length..] : "\\" + m.Value, 1);
     }
+
+    /// <summary>A line made only of <c>-</c> or <c>=</c> would underline the line above as a heading or draw a rule: escaped.</summary>
+    internal static string Guard(string line) => Rule().IsMatch(line) ? "\\" + line : line;
+
+    [GeneratedRegex(@"^[ \t]*(?:-[ \t]*)+$|^[ \t]*=+[ \t]*$")]
+    private static partial Regex Rule();
 
     [GeneratedRegex(@"[ \t\r\n\f]+")]
     private static partial Regex Spaces();

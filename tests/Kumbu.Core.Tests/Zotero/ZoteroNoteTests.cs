@@ -195,4 +195,49 @@ public sealed class ZoteroNoteTests
         var left = ZoteroNote.Compose(ZoteroWorld.Source(item, pdfLine: "No PDF in Zotero's storage"), shared: false);
         Assert.Contains("- No PDF in Zotero's storage\n- [Preprint", left);
     }
+
+    [Theory]
+    [InlineData("https://www.zotero.org/anna/items/ABCD2345", "(https://www.zotero.org/anna/items/ABCD2345)")]
+    [InlineData("zotero://select/library/items/ABCD2345", "(zotero://select/library/items/ABCD2345)")]
+    [InlineData("javascript:alert(1)", "(zotero://select/library/items/ABCD2345)")]
+    [InlineData("http://example.org/x", "(zotero://select/library/items/ABCD2345)")]
+    [InlineData("https://example.org/a\n---\ninjected: 1", "(zotero://select/library/items/ABCD2345)")]
+    public void Address_is_https_or_the_zotero_scheme(string address, string link)
+    {
+        var text = ZoteroNote.Compose(ZoteroWorld.Source(ZoteroWorld.Item("Paper")) with { Address = address }, shared: false);
+        Assert.Contains("[Open in Zotero ↗]" + link, text);
+        Assert.DoesNotContain("injected", text);
+        Assert.DoesNotContain("javascript", text);
+    }
+
+    [Fact]
+    public void Shared_drops_a_child_tagged_private_even_when_the_block_does_not_list_it()
+    {
+        var secret = Annotation("AAAAAAA1", "secret quote", tags: "PRIVATE");
+        var note = ZoteroWorld.Child("NNNNNNN1", "note", "ABCD2345", new { note = "<p>secret note</p>", tags = new[] { new { tag = "Private" } } });
+        var item = ZoteroWorld.Item("Paper", children: [secret, note]);
+        var source = ZoteroWorld.Source(item) with { Blocks = [ZoteroWorld.Block("Anna", [secret], [note])] };
+        Assert.DoesNotContain("secret", ZoteroNote.Compose(source, shared: true));
+        Assert.Contains("secret quote", ZoteroNote.Compose(source, shared: false));
+    }
+
+    [Fact]
+    public void Lines_that_would_make_a_heading_or_a_rule_are_escaped()
+    {
+        var a = Annotation("AAAAAAA1", "quote", "comment\n---\n===\n- - -\nplain");
+        var text = ZoteroNote.Compose(ZoteroWorld.Source(ZoteroWorld.Item("Paper", children: [a])), shared: false);
+        Assert.Contains("comment\n\\---\n\\===\n\\- - -\nplain", text);
+        Assert.Contains("a\n\\---\nb", ZoteroHtml.ToMarkdown("<p>a<br>---<br>b</p>").Replace("  \n", "\n"));
+    }
+
+    [Fact]
+    public void Every_child_attachment_has_a_line()
+    {
+        var pdf = ZoteroWorld.Child("PPPPPPP1", "attachment", "ABCD2345", new { linkMode = "imported_file", contentType = "application/pdf", title = "PDF" });
+        var second = ZoteroWorld.Child("PPPPPPP2", "attachment", "ABCD2345", new { linkMode = "imported_file", contentType = "application/pdf", title = "Supplement" });
+        var other = ZoteroWorld.Child("PPPPPPP3", "attachment", "ABCD2345", new { linkMode = "imported_url", contentType = "text/html", title = "Snapshot" });
+        var item = ZoteroWorld.Item("Paper", children: [pdf, second, other]);
+        var text = ZoteroNote.Compose(ZoteroWorld.Source(item, pdfPath: "/Papers/A.pdf"), shared: false);
+        Assert.Contains("- [PDF](/Papers/A.pdf)\n- Supplement\n- Snapshot\n", text);
+    }
 }

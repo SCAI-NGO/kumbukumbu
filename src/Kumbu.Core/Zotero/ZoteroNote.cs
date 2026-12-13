@@ -35,7 +35,7 @@ public static partial class ZoteroNote
     {
         var item = source.HomeItem;
         var title = ZoteroWork.Text(item.Data, "title") ?? item.Key;
-        var address = source.Address ?? Fallback(item);
+        var address = Address(source.Address) ?? Fallback(item);
 
         List<(string Key, string? Yaml)> keys = [("title", FrontmatterWrites.Scalar(Flat(title)))];
         var authors = Authors(item);
@@ -57,10 +57,10 @@ public static partial class ZoteroNote
 
         foreach (var block in source.Blocks)
         {
-            var hidden = shared ? block.PrivateKeys : [];
-            var annotations = block.Annotations.Where(a => !hidden.Contains(a.Key)).OrderBy(a => ZoteroWork.Text(a.Data, "annotationSortIndex"), StringComparer.Ordinal).ToList();
+            bool Hidden(ZoteroChild c) => shared && (block.PrivateKeys.Contains(c.Key) || IsPrivate(c));
+            var annotations = block.Annotations.Where(a => !Hidden(a)).OrderBy(a => ZoteroWork.Text(a.Data, "annotationSortIndex"), StringComparer.Ordinal).ToList();
             if (annotations.Count > 0) parts.Add($"## Annotations · {ArticleConverter.Escape(Flat(block.Heading))}\n\n" + string.Join("\n\n", annotations.Select(Annotation)));
-            var notes = block.Notes.Where(n => !hidden.Contains(n.Key)).Select(n => ZoteroHtml.ToMarkdown(ZoteroWork.Text(n.Data, "note") ?? "")).Where(n => n.Length > 0).ToList();
+            var notes = block.Notes.Where(n => !Hidden(n)).Select(n => ZoteroHtml.ToMarkdown(ZoteroWork.Text(n.Data, "note") ?? "")).Where(n => n.Length > 0).ToList();
             if (notes.Count > 0) parts.Add($"## Notes · {ArticleConverter.Escape(Flat(block.Heading))}\n\n" + string.Join("\n\n---\n\n", notes));
         }
 
@@ -100,15 +100,22 @@ public static partial class ZoteroNote
         return string.Join("\n\n", lines);
     }
 
+    /// <summary>A line per child attachment (Zotero items design §3.2): the stored PDF as a link or its stand-in line first,
+    /// then a linked URL as a link, and any other attachment, a second PDF or a file Zotero keeps, by its title.</summary>
     private static List<string> Attachments(ZoteroSource source)
     {
         var lines = new List<string>();
+        var attachments = source.HomeItem.Children.Where(c => c.ItemType == "attachment").ToList();
+        var pdf = attachments.FirstOrDefault(c => ZoteroWork.Text(c.Data, "contentType") == "application/pdf" && ZoteroWork.Text(c.Data, "linkMode") is "imported_file" or "imported_url");
         if (source.PdfPath is { } path) lines.Add($"[PDF]({MarkdownLink.Encode(path.Split('/', StringSplitOptions.RemoveEmptyEntries))})");
         else if (source.PdfLine is { } line) lines.Add(line);
-        foreach (var child in source.HomeItem.Children)
+        foreach (var child in attachments)
         {
-            if (child.ItemType != "attachment" || ZoteroWork.Text(child.Data, "linkMode") != "linked_url" || Link(ZoteroWork.Text(child.Data, "url")) is not { } url) continue;
-            lines.Add($"[{ArticleConverter.Escape(Flat(ZoteroWork.Text(child.Data, "title") ?? url))}]({Destination(url)})");
+            if (child == pdf && (source.PdfPath is not null || source.PdfLine is not null)) continue;
+            var title = ZoteroWork.Text(child.Data, "title") ?? ZoteroWork.Text(child.Data, "filename") ?? child.Key;
+            lines.Add(ZoteroWork.Text(child.Data, "linkMode") == "linked_url" && Link(ZoteroWork.Text(child.Data, "url")) is { } url
+                ? $"[{ArticleConverter.Escape(Flat(title))}]({Destination(url)})"
+                : ArticleConverter.Escape(Flat(title)));
         }
 
         return lines;
@@ -179,6 +186,16 @@ public static partial class ZoteroNote
     private static string Fallback(ZoteroItem item) =>
         item.Library.StartsWith("groups/", StringComparison.Ordinal) ? $"zotero://select/{item.Library}/items/{item.Key}" : $"zotero://select/library/items/{item.Key}";
 
+    /// <summary>The item's address as the API gave it: an <c>https</c> one, or Zotero's <c>zotero://select/</c>; null for anything else.</summary>
+    private static string? Address(string? address) =>
+        address is not null && !address.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
+        && (Link(address) is { } link && link.StartsWith("https://", StringComparison.Ordinal) ? link : address.StartsWith("zotero://select/", StringComparison.Ordinal) ? address : null) is { } ok ? ok : null;
+
+    /// <summary>Whether the child's own tags say it is private (any case), whatever its block lists.</summary>
+    private static bool IsPrivate(ZoteroChild child) =>
+        child.Data.TryGetValue("tags", out var tags) && tags.ValueKind == JsonValueKind.Array
+        && tags.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.Object && t.TryGetProperty("tag", out var v) && v.ValueKind == JsonValueKind.String && string.Equals(v.GetString(), "private", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The address if it is an <c>http</c> or <c>https</c> one, else null.</summary>
     private static string? Link(string? address) =>
         address is not null && Uri.TryCreate(address.Trim(), UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? uri.AbsoluteUri : null;
@@ -190,7 +207,7 @@ public static partial class ZoteroNote
 
     /// <summary>Plain text from Zotero as Markdown that reads as that text, its line breaks kept as they were.</summary>
     private static string Text(string text) =>
-        string.Join("\n", text.Replace("\r\n", "\n").Replace('\r', '\n').Trim().Split('\n').Select(l => ArticleConverter.Escape(l).TrimEnd()));
+        string.Join("\n", text.Replace("\r\n", "\n").Replace('\r', '\n').Trim().Split('\n').Select(l => ZoteroHtml.Guard(ArticleConverter.Escape(l).TrimEnd())));
 
     private static string List(IReadOnlyList<string> values) => "\n" + string.Join("\n", values.Select(v => "  - " + FrontmatterWrites.Scalar(v)));
 
