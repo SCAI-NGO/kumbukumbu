@@ -53,6 +53,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Set: every PROPFIND answers 207 with this body.</summary>
     public string? PropfindBody { get; set; }
 
+    /// <summary>Set: which username and password the server takes, in place of <see cref="Username"/> and <see cref="Password"/>.</summary>
+    public Func<string, string, bool>? Accepts { get; set; }
+
     public List<(string Method, string Path, string? Authorization, string? Depth, string? AcceptEncoding)> Requests { get; } = [];
 
     public string Token => $"t{_version}";
@@ -96,9 +99,13 @@ internal sealed class FakeWebDav : HttpMessageHandler
         };
     }
 
-    private static bool Authorised(AuthenticationHeaderValue? header) =>
-        header is { Scheme: "Basic", Parameter: { } value }
-        && Encoding.UTF8.GetString(Convert.FromBase64String(value)) == $"{Username}:{Password}";
+    private bool Authorised(AuthenticationHeaderValue? header)
+    {
+        if (header is not { Scheme: "Basic", Parameter: { } value }) return false;
+        var given = Encoding.UTF8.GetString(Convert.FromBase64String(value));
+        var colon = given.IndexOf(':');
+        return Accepts?.Invoke(given[..Math.Max(0, colon)], given[(colon + 1)..]) ?? given == $"{Username}:{Password}";
+    }
 
     /// <summary>The decoded path under <see cref="Base"/>, starting with <c>/</c>, without a trailing slash; null outside it.</summary>
     private static string? PathOf(Uri uri)

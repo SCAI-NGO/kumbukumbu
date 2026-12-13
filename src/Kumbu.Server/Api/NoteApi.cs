@@ -12,6 +12,7 @@ using Kumbu.Core.Sh.Commands;
 using Kumbu.Core.Tags;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Drives;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Search;
 using Kumbu.Server.Vaults;
@@ -587,10 +588,11 @@ public static class NoteApi
         return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0, Kind: kind));
     }
 
-    /// <summary>The vault with every note, its history, trash, checkpoints and embeddings, for good.</summary>
-    private static async Task<NoContent> DeleteVaultAsync(
+    /// <summary>The vault with every note, its history, trash, checkpoints and embeddings, for good. A drive answers whether
+    /// the app password a sign-in made for it was revoked on its server (WebDAV drives design §8).</summary>
+    private static async Task<Results<NoContent, Ok<DriveRemovalView>>> DeleteVaultAsync(
         string vault, DeleteVaultRequest body, HttpContext http, RequestCaller caller, Deletion deletion, Sessions sessions, AccountLimits limits,
-        CancellationToken ct)
+        DriveStore drives, NextcloudLogin login, CancellationToken ct)
     {
         // The same budget as the other password checks behind a session.
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
@@ -600,10 +602,15 @@ public static class NoteApi
         }
 
         var hidden = await caller.HiddenIdsAsync(ct);
+        // Read before the deletion takes them: a drive's settings hold what to revoke.
+        var drive = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault && v.IsOwner && v.Vault.Kind == VaultKinds.WebDav)?.Vault;
+        var settings = drive is null ? null : await drives.SettingsAsync(drive, ct);
         // A wrong password throws; null is a right one and no such vault (or one the session hides).
         var deleted = await deletion.DeleteVaultAsync(caller.User!, caller.UserKey!, vault, new(body.Password, body.Code), body.Confirm, hidden, ct);
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
-        return deleted is not null ? TypedResults.NoContent() : throw ApiErrors.NotFound($"You have no vault named '{vault}'.");
+        if (deleted is null) throw ApiErrors.NotFound($"You have no vault named '{vault}'.");
+        if (settings is null) return TypedResults.NoContent();
+        return TypedResults.Ok(new DriveRemovalView(await DrivesApi.RevokeRemovedAsync(settings, login)));
     }
 
     /// <summary>What re-encrypting the vault would take access from, for the owner to see before deciding, and whom

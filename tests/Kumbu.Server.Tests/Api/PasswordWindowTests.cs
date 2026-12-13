@@ -233,6 +233,11 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/drives/{vault}"] = Reading,
         ["PUT /api/drives/{vault}/picks"] = Drive,
         ["PUT /api/drives/{vault}/password"] = "a password her server took already (a probe): it widens no access in Kumbu²",
+        // Nextcloud's sign-in (§3.4): she signs in on her instance's own page; the app password stays on the server.
+        ["POST /api/drives/nextcloud"] = Drive,
+        ["POST /api/drives/nextcloud/{flow}/poll"] = Drive,
+        ["DELETE /api/drives/nextcloud/{flow}"] = CleaningUp,
+        ["POST /api/drives/{vault}/nextcloud"] = Drive,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["GET /api/watches/"] = Reading,

@@ -14,6 +14,8 @@ public sealed class DriveException(string code, string message) : Exception(mess
     public const string Certificate = "certificate";
     public const string TooLarge = "too-large";
     public const string Gone = "gone";
+    public const string ForeignOrigin = "foreign-origin";
+    public const string NotNextcloud = "not-nextcloud";
 
     public string Code { get; } = code;
 }

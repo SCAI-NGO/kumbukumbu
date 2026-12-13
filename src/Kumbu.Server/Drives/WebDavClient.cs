@@ -79,12 +79,15 @@ public static class WebDavServices
         // The whole connection, resolving included: an attempt outlives the request that started it, so it needs its own bound.
         ConnectTimeout = WebDavClient.RequestTimeout,
         ConnectCallback = (c, ct) => PublicAddresses.ConnectAsync(c.DnsEndPoint.Host, c.DnsEndPoint.Port, privateNetworks, resolve, PublicAddresses.Drive, ct),
+        // The name "Kumbu² (drive)" as UTF-8, which Nextcloud shows as the device's name; every other header stays ASCII.
+        RequestHeaderEncodingSelector = (name, _) => name.Equals("User-Agent", StringComparison.OrdinalIgnoreCase) ? Encoding.UTF8 : null,
     };
 }
 
 /// <summary>
 /// The server's only way to a drive (the WebDAV drives design §3.2, ADR 0202): PROPFIND, REPORT <c>sync-collection</c> and
-/// GET below the drive's address, with the drive's credentials as HTTP Basic on each request. Every answer is waited for
+/// GET below the drive's address, with the drive's credentials as HTTP Basic on each request, and the requests of
+/// Nextcloud's sign-in (<see cref="NextcloudLogin"/>) through the same checks. Every answer is waited for
 /// at most <see cref="RequestTimeout"/>, and so is every read of its body; a listing is read to at most
 /// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap. Answers
 /// come uncompressed. XML is read without a document type, so no entity of the
@@ -106,7 +109,8 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
     private static readonly XNamespace Dav = "DAV:", OwnCloud = "http://owncloud.org/ns";
     private static readonly HttpMethod Propfind = new("PROPFIND"), Report = new("REPORT");
-    private static readonly string UserAgent = $"Kumbu/{BuildVersion.Semver} (+drives)";
+    /// <summary>How a drive's server sees Kumbu²: Nextcloud names a signed-in device by it (ADR 0204).</summary>
+    public const string UserAgent = "Kumbu² (drive)";
 
     private const string Props =
         "<d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><d:getetag/><d:quota-used-bytes/><oc:size/></d:prop>";
@@ -181,6 +185,16 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         }
     }
 
+    /// <summary>A request of Nextcloud's sign-in (<see cref="NextcloudLogin"/>), with <paramref name="c"/> where it
+    /// authenticates: its status and its body, read as a listing is. A redirect, a 401 and a 404 are refusals as for any
+    /// drive request.</summary>
+    internal async Task<(int Status, byte[] Body)> ExchangeAsync(HttpRequestMessage request, DriveCredentials? c, CancellationToken ct)
+    {
+        using var response = await SendAsync(request, c, ct);
+        using var body = await BodyAsync(response, AnswerTooLarge, ct);
+        return ((int)response.StatusCode, body.ToArray());
+    }
+
     private async Task<List<DavEntry>> PropfindAsync(Uri address, Uri url, DriveCredentials c, string depth, CancellationToken ct)
     {
         var body = $"<?xml version=\"1.0\" encoding=\"utf-8\"?><d:propfind xmlns:d=\"DAV:\" xmlns:oc=\"http://owncloud.org/ns\">{Props}</d:propfind>";
@@ -193,9 +207,9 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
     /// <summary>Sends with the credentials and waits at most <see cref="Timeout"/> for the answer's headers. A redirect, a
     /// 401 and a 404 or 410 are refusals here; any other answer is the caller's to judge.</summary>
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, DriveCredentials c, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, DriveCredentials? c, CancellationToken ct)
     {
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{c.Username}:{c.Password}")));
+        if (c is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{c.Username}:{c.Password}")));
         request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
         // Uncompressed only, so the caps count what is read; a server that compresses all the same is refused below.
         request.Headers.AcceptEncoding.ParseAdd("identity");
@@ -273,21 +287,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     private async Task<XDocument> MultistatusAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if ((int)response.StatusCode != 207) throw Failed((int)response.StatusCode);
-        if (response.Content.Headers.ContentLength > MaxListingBytes) throw ListingTooLarge();
-
-        using var buffer = new MemoryStream();
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        deadline.CancelAfter(Timeout * ListingReads);
-        try
-        {
-            await using var body = new DriveStream(await response.Content.ReadAsStreamAsync(deadline.Token), MaxListingBytes, Timeout, ListingTooLarge);
-            await body.CopyToAsync(buffer, deadline.Token);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw new DriveException(DriveException.Timeout, TimedOut());
-        }
-        buffer.Position = 0;
+        using var buffer = await BodyAsync(response, ListingTooLarge, ct);
         try
         {
             using var reader = XmlReader.Create(buffer, XmlSettings);
@@ -298,6 +298,34 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         {
             throw NotWebDav();
         }
+    }
+
+    /// <summary>An answer's body, read to at most <see cref="MaxListingBytes"/> and within <see cref="ListingReads"/> times
+    /// the timeout in all.</summary>
+    private async Task<MemoryStream> BodyAsync(HttpResponseMessage response, Func<DriveException> tooLarge, CancellationToken ct)
+    {
+        if (response.Content.Headers.ContentLength > MaxListingBytes) throw tooLarge();
+
+        var buffer = new MemoryStream();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(Timeout * ListingReads);
+        try
+        {
+            await using var body = new DriveStream(await response.Content.ReadAsStreamAsync(deadline.Token), MaxListingBytes, Timeout, tooLarge);
+            await body.CopyToAsync(buffer, deadline.Token);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            await buffer.DisposeAsync();
+            throw new DriveException(DriveException.Timeout, TimedOut());
+        }
+        catch
+        {
+            await buffer.DisposeAsync();
+            throw;
+        }
+        buffer.Position = 0;
+        return buffer;
     }
 
     /// <summary>A <c>DAV:response</c> as an entry: its href inside the address, and the properties of its 2xx propstats.</summary>
@@ -388,6 +416,9 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
     private static DriveException ListingTooLarge() =>
         new(DriveException.TooLarge, $"The server's listing of this folder is larger than {MaxListingBytes / 1024 / 1024} MB, more than Kumbu² reads.");
+
+    private static DriveException AnswerTooLarge() =>
+        new(DriveException.TooLarge, $"The server's answer is larger than {MaxListingBytes / 1024 / 1024} MB, more than Kumbu² reads.");
 
     private static DriveException FileTooLarge(long maxBytes) =>
         new(DriveException.TooLarge, $"This file is larger than {Size(maxBytes)}, the most Kumbu² reads of a drive file.");

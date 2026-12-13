@@ -35,7 +35,7 @@ public sealed class DriveStore(VaultCatalog catalog)
 
     public Task SaveSettingsAsync(UnlockedVault v, DriveSettings s, CancellationToken ct) => UnderGateAsync(v, async drive =>
     {
-        var payload = new DriveSettingsPayload(s.Address.ToString(), s.Username, s.Password, [.. s.Picks], s.SyncToken, s.Status);
+        var payload = new DriveSettingsPayload(s.Address.ToString(), s.Username, s.Password, [.. s.Picks], s.SyncToken, s.Status, s.SignedInWithNextcloud);
         var pid = v.DriveSettingsId();
         var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, pid)).FirstOrDefaultAsync(ct);
         if (doc is null)
@@ -62,7 +62,7 @@ public sealed class DriveStore(VaultCatalog catalog)
         var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.DriveSettingsId())).FirstOrDefaultAsync(ct)
             ?? throw new InvalidDataException($"Drive {v.Id} has no settings");
         var p = v.OpenDriveSettings(doc);
-        return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status);
+        return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status, p.SignedInWithNextcloud);
     }
 
     /// <summary>

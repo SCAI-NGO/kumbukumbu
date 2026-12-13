@@ -174,6 +174,9 @@ builder.Services.AddWebDavClient();
 builder.Services.AddSingleton<DriveStore>();
 builder.Services.AddSingleton<DriveReader>();
 builder.Services.AddSingleton<PendingConnections>();
+builder.Services.AddSingleton<NextcloudLogin>();
+builder.Services.AddSingleton<PendingSweep>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PendingSweep>());
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 // The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
 builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();

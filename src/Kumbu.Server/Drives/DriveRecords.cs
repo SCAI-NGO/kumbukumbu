@@ -16,10 +16,12 @@ public enum DriveStatus
 
 /// <summary>
 /// What a drive needs to connect (the WebDAV drives design §4.1): the server's address, the credentials, the folders
-/// picked (paths relative to the address, as <see cref="DavEntry.Path"/>), the folder's sync token, and its status.
+/// picked (paths relative to the address, as <see cref="DavEntry.Path"/>), the folder's sync token, its status, and
+/// whether the password came from a sign-in with Nextcloud (§3.4), which Kumbu² revokes when the drive goes (§8).
 /// Sealed under the vault key in <c>drives</c>, the password with it.
 /// </summary>
-public sealed record DriveSettings(Uri Address, string Username, string Password, IReadOnlyList<string> Picks, string? SyncToken, DriveStatus Status);
+public sealed record DriveSettings(
+    Uri Address, string Username, string Password, IReadOnlyList<string> Picks, string? SyncToken, DriveStatus Status, bool SignedInWithNextcloud = false);
 
 /// <summary>A file of a picked folder as the server listed it; <see cref="Path"/> is the server's, relative to the
 /// address (<see cref="DavEntry.Path"/>).</summary>
@@ -51,7 +53,8 @@ public sealed record DriveState(DriveListing Listing, ImmutableDictionary<VaultP
 }
 
 /// <summary>The sealed form of the settings.</summary>
-internal sealed record DriveSettingsPayload(string Address, string Username, string Password, List<string> Picks, string? SyncToken, DriveStatus Status);
+internal sealed record DriveSettingsPayload(
+    string Address, string Username, string Password, List<string> Picks, string? SyncToken, DriveStatus Status, bool SignedInWithNextcloud = false);
 
 /// <summary>A file in a part of the listing, under its vault path (<c>V</c>).</summary>
 internal sealed record DriveFilePayload(string V, string Path, long Size, DateTimeOffset? Modified, string? ETag, bool Indexable);

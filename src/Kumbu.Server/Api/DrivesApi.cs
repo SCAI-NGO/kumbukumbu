@@ -41,8 +41,25 @@ public sealed record DrivePasswordRequest(string? Password);
 /// <summary>A drive's settings as its owner sees them: the password only by its last four characters (<c>passwordEnd</c>,
 /// none for a password shorter than eight), the files <c>indexed</c>, what the drive takes of her storage
 /// (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
-/// <c>out-of-space</c> (indexing stopped at her limit).</summary>
-public sealed record DriveView(string Address, string Username, string? PasswordEnd, IReadOnlyList<string> Picks, int Indexed, long IndexBytes, string Status);
+/// <c>out-of-space</c> (indexing stopped at her limit); <c>signedInWithNextcloud</c>: its password came from a sign-in (§3.4).</summary>
+public sealed record DriveView(
+    string Address, string Username, string? PasswordEnd, IReadOnlyList<string> Picks, int Indexed, long IndexBytes, string Status, bool SignedInWithNextcloud);
+
+/// <summary>The Nextcloud instance to sign in to, as typed (https, a sub-path allowed).</summary>
+public sealed record NextcloudSignInRequest(string? Address);
+
+/// <summary>A sign-in started: the <c>flow</c> to poll and cancel, and the <c>loginUrl</c> the browser opens. Nothing else
+/// of the flow leaves the server.</summary>
+public sealed record NextcloudSignInView(string Flow, string LoginUrl);
+
+/// <summary>A sign-in's state: <c>waiting</c>, or <c>signed-in</c> with the <c>connection</c> the picker goes on with (none
+/// where it signed a drive in again), the drive's <c>server</c> address, the <c>name</c> (the host, or the drive's) and the
+/// <c>username</c> it signs in with.</summary>
+public sealed record NextcloudPollView(string State, string? Connection = null, string? Server = null, string? Name = null, string? Username = null);
+
+/// <summary>A removed drive: whether its app password from a sign-in was <c>revoked</c> on the server (false for a password
+/// she typed, which stays hers, and where the server couldn't be reached).</summary>
+public sealed record DriveRemovalView(bool Revoked);
 
 /// <summary>What the index of a drive file takes, about: the prototype's figure, for the picker's estimate against the
 /// owner's storage limit (§4.4).</summary>
@@ -56,7 +73,8 @@ public static class DriveEstimate
 /// browse and count its folders for the picker, add the drive, change its folders or its password, read its settings.
 /// Removing one is the vault's deletion (§8). Sessions only, as <see cref="WikipediaApi"/>: a drive is a view through her
 /// credentials, which no key or connection handles. Where the admin doesn't allow her drives, connecting, picking and
-/// adding are refused (403); a drive she has stays readable and its password can be replaced.
+/// adding are refused (403); a drive she has stays readable and its password can be replaced. Nextcloud's sign-in
+/// (§3.4) runs here too: the server holds the flow (<see cref="PendingConnections"/>), the browser the login URL only.
 /// </summary>
 public static class DrivesApi
 {
@@ -72,6 +90,10 @@ public static class DrivesApi
         api.MapGet("/drives/{vault}", SettingsAsync).Errors(401, 403, 404);
         api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 413, 502);
         api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 502);
+        api.MapPost("/drives/nextcloud", StartSignInAsync).Errors(400, 401, 403, 429, 502);
+        api.MapPost("/drives/nextcloud/{flow}/poll", PollSignInAsync).Errors(400, 401, 403, 404, 502);
+        api.MapDelete("/drives/nextcloud/{flow}", CancelSignInAsync).Errors(401, 403, 404);
+        api.MapPost("/drives/{vault}/nextcloud", SignInAgainAsync).Errors(400, 401, 403, 404, 429, 502);
     }
 
     /// <summary>What a person can change about a refusal (the password, the address, the admin's networks, the server's
@@ -84,7 +106,7 @@ public static class DrivesApi
             return await next(context);
         }
         catch (DriveException e) when (e.Code is DriveException.Unauthorised or DriveException.NotWebDav or DriveException.Redirect
-            or DriveException.PrivateAddress or DriveException.Certificate)
+            or DriveException.PrivateAddress or DriveException.Certificate or DriveException.ForeignOrigin or DriveException.NotNextcloud)
         {
             throw new ApiException(StatusCodes.Status400BadRequest, e.Message, code: e.Code);
         }
@@ -312,7 +334,8 @@ public static class DrivesApi
 
         try
         {
-            await drives.SaveSettingsAsync(created, new DriveSettings(connection.Address, connection.Credentials.Username, connection.Credentials.Password, picks, null, DriveStatus.Ok), ct);
+            await drives.SaveSettingsAsync(created, new DriveSettings(
+                connection.Address, connection.Credentials.Username, connection.Credentials.Password, picks, null, DriveStatus.Ok, connection.SignedInWithNextcloud), ct);
         }
         catch
         {
@@ -371,17 +394,188 @@ public static class DrivesApi
         await index.ForgetAsync(v, [.. v.Embeddings.Keys.Where(p => !Kept(p))], ct);
     }
 
-    /// <summary>A new password, used only once the server took it (a probe); a drive the server refused before is fine again.</summary>
+    /// <summary>A new password, used only once the server took it (a probe); a drive the server refused before is fine again.
+    /// One she types is hers: an app password a sign-in made before is revoked, best effort.</summary>
     private static async Task<Ok<DriveView>> SetPasswordAsync(
-        string vault, DrivePasswordRequest body, RequestCaller caller, DriveStore drives, WebDavClient client, Admin admin, CancellationToken ct)
+        string vault, DrivePasswordRequest body, RequestCaller caller, DriveStore drives, WebDavClient client, NextcloudLogin login, Admin admin, CancellationToken ct)
     {
         var password = Required(body.Password, "password", MaxPassword);
         var v = await DriveAsync(vault, caller, ct);
         var settings = await drives.SettingsAsync(v, ct);
         await client.ProbeAsync(settings.Address, new DriveCredentials(settings.Username, password), ct);
-        var changed = settings with { Password = password, Status = settings.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : settings.Status };
+        var changed = settings with
+        {
+            Password = password,
+            Status = settings.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : settings.Status,
+            SignedInWithNextcloud = false,
+        };
         await drives.SaveSettingsAsync(v, changed, ct);
+        await RevokeReplacedAsync(settings, password, login);
         return TypedResults.Ok(await ViewAsync(v, changed, admin, ct));
+    }
+
+    /// <summary>The app password of <paramref name="old"/> revoked once a new one replaced it, if a sign-in made it.</summary>
+    private static async Task RevokeReplacedAsync(DriveSettings old, string replacement, NextcloudLogin login)
+    {
+        if (old.SignedInWithNextcloud && old.Password != replacement && NextcloudLogin.InstanceOf(old.Address) is { } instance)
+        {
+            await login.RevokeAsync(instance, new DriveCredentials(old.Username, old.Password), CancellationToken.None);
+        }
+    }
+
+    /// <summary>Removing a drive (the vault's deletion, §8): the app password a sign-in made is revoked, best effort, once
+    /// the drive is gone; the removal doesn't fail for it. A password she typed stays as it is.</summary>
+    internal static async Task<bool> RevokeRemovedAsync(DriveSettings removed, NextcloudLogin login) =>
+        removed.SignedInWithNextcloud && NextcloudLogin.InstanceOf(removed.Address) is { } instance
+        && await login.RevokeAsync(instance, new DriveCredentials(removed.Username, removed.Password), CancellationToken.None);
+
+    /// <summary>The instance to sign in to, as a drive's address is checked (§3.2).</summary>
+    private static Uri Instance(string? given) =>
+        DriveAddress.TryParse(Required(given, "address", MaxAddress), out var instance, out var error) ? instance : throw ApiErrors.BadRequest(error!);
+
+    private static ApiException SignInEnded() => ApiErrors.NotFound("This sign-in has ended. Start it again.");
+
+    private const string FinishFirst = "Finish or cancel a sign-in first.";
+
+    /// <summary>Starts Login Flow v2 at the instance (§3.4), at most <see cref="PendingConnections.SignInsPerPerson"/> waiting
+    /// per person; <paramref name="vault"/>: the id of the drive it signs in again.</summary>
+    private static async Task<Ok<NextcloudSignInView>> StartFlowAsync(
+        Uri instance, string? vault, HttpContext http, RequestCaller caller, PendingConnections pending, NextcloudLogin login, CancellationToken ct)
+    {
+        var session = Session(http);
+        var person = caller.User!.Id;
+        if (!pending.MaySignIn(person)) throw new ApiException(StatusCodes.Status429TooManyRequests, FinishFirst);
+        var start = await login.StartAsync(instance, ct);
+        var flow = pending.StartSignIn(session, person, start, vault) ?? throw new ApiException(StatusCodes.Status429TooManyRequests, FinishFirst);
+        return TypedResults.Ok(new NextcloudSignInView(flow, start.LoginUrl.AbsoluteUri));
+    }
+
+    private static async Task<Ok<NextcloudSignInView>> StartSignInAsync(
+        NextcloudSignInRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, NextcloudLogin login, CancellationToken ct)
+    {
+        await RequireAllowedAsync(caller, mounts, ct);
+        return await StartFlowAsync(Instance(body.Address), null, http, caller, pending, login, ct);
+    }
+
+    /// <summary>"Sign in again" for her drive on a Nextcloud server: the same flow, which on success replaces the drive's
+    /// password. Allowed where her admin has taken drives away, as replacing the password is.</summary>
+    private static async Task<Ok<NextcloudSignInView>> SignInAgainAsync(
+        string vault, HttpContext http, RequestCaller caller, PendingConnections pending, NextcloudLogin login, DriveStore drives, CancellationToken ct)
+    {
+        var v = await DriveAsync(vault, caller, ct);
+        var settings = await drives.SettingsAsync(v, ct);
+        var instance = NextcloudLogin.InstanceOf(settings.Address) ?? throw ApiErrors.BadRequest("This drive isn't on a Nextcloud server: replace its password instead.");
+        return await StartFlowAsync(instance, v.Id, http, caller, pending, login, ct);
+    }
+
+    /// <summary>
+    /// One ask of the web app: at most one poll at Nextcloud, and none within <see cref="PendingConnections.PollInterval"/>
+    /// of the last. On the grant: her user id, the probe of her WebDAV folder, then a pending connection (or, signing a
+    /// drive in again, its new password, and the old one revoked). A grant that goes no further is revoked. From the poll
+    /// on, the request doesn't stop for the browser: Nextcloud hands a grant out once, and one dropped half-way would be a
+    /// credential nobody can revoke.
+    /// </summary>
+    private static async Task<Ok<NextcloudPollView>> PollSignInAsync(
+        string flow, HttpContext http, RequestCaller caller, PendingConnections pending, NextcloudLogin login, WebDavClient client, DriveStore drives,
+        CancellationToken ct)
+    {
+        var session = Session(http);
+        var signIn = pending.SignInOf(session, flow) ?? throw SignInEnded();
+        if (signIn.Done is { } done) return TypedResults.Ok(View(done));
+        if (!pending.MayPoll(signIn)) return TypedResults.Ok(new NextcloudPollView("waiting"));
+
+        PendingConnections.SignedIn? signedIn = null;
+        try
+        {
+            NextcloudGrant? grant;
+            try
+            {
+                grant = await login.PollAsync(signIn.Start, CancellationToken.None);
+            }
+            catch (DriveException e) when (e.Code is DriveException.ForeignOrigin or DriveException.NotNextcloud)
+            {
+                pending.EndSignIn(session, flow);
+                throw;
+            }
+
+            if (grant is null) return TypedResults.Ok(new NextcloudPollView("waiting"));
+            try
+            {
+                signedIn = await SignedInAsync(signIn, grant, session, caller, pending, login, client, drives);
+            }
+            catch
+            {
+                pending.EndSignIn(session, flow);
+                await login.RevokeAsync(grant.Server, grant.Credentials, CancellationToken.None);
+                throw;
+            }
+
+            return TypedResults.Ok(View(signedIn));
+        }
+        finally
+        {
+            pending.Polled(signIn, signedIn);
+        }
+    }
+
+    private static NextcloudPollView View(PendingConnections.SignedIn s) =>
+        new("signed-in", s.Connection, s.Server.AbsoluteUri, s.Name, s.Username);
+
+    private static async Task<PendingConnections.SignedIn> SignedInAsync(
+        PendingConnections.SignIn signIn, NextcloudGrant grant, string session, RequestCaller caller, PendingConnections pending, NextcloudLogin login,
+        WebDavClient client, DriveStore drives)
+    {
+        var ct = CancellationToken.None;
+        var address = NextcloudLogin.DavAddress(grant.Server, await login.UserIdAsync(grant, ct));
+        var credentials = grant.Credentials;
+        await client.ProbeAsync(address, credentials, ct);
+        if (signIn.Vault is null)
+        {
+            return new(pending.Add(session, address, credentials, signedInWithNextcloud: true), address, address.Host, grant.LoginName);
+        }
+
+        var access = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Vault.Id == signIn.Vault && a.IsOwner && a.Vault.Kind == VaultKinds.WebDav)
+            ?? throw ApiErrors.NotFound("This drive is gone.");
+        var settings = await drives.SettingsAsync(access.Vault, ct);
+        if (settings.Address != address) throw ApiErrors.BadRequest($"You signed in as another account than this drive's. Sign in as {settings.Username}.");
+        var changed = settings with
+        {
+            Username = grant.LoginName,
+            Password = grant.AppPassword,
+            Status = settings.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : settings.Status,
+            SignedInWithNextcloud = true,
+        };
+        await drives.SaveSettingsAsync(access.Vault, changed, ct);
+        await RevokeReplacedAsync(settings, grant.AppPassword, login);
+        return new(null, address, access.Name, grant.LoginName);
+    }
+
+    /// <summary>Ends the sign-in. A connection it made is revoked; one still waiting is polled once more, so a grant made
+    /// meanwhile is revoked too. A connection that became a drive is the drive's.</summary>
+    private static async Task<NoContent> CancelSignInAsync(string flow, HttpContext http, PendingConnections pending, NextcloudLogin login)
+    {
+        var session = Session(http);
+        var signIn = pending.EndSignIn(session, flow) ?? throw SignInEnded();
+        if (signIn.Done is { Connection: { } connection })
+        {
+            if (pending.Take(session, connection) is { SignedInWithNextcloud: true } taken && NextcloudLogin.InstanceOf(taken.Address) is { } instance)
+            {
+                await login.RevokeAsync(instance, taken.Credentials, CancellationToken.None);
+            }
+        }
+        else if (signIn.Done is null)
+        {
+            try
+            {
+                if (await login.PollAsync(signIn.Start, CancellationToken.None) is { } grant) await login.RevokeAsync(grant.Server, grant.Credentials, CancellationToken.None);
+            }
+            catch (DriveException)
+            {
+                // Refused or out of reach: nothing to revoke that Kumbu² holds.
+            }
+        }
+
+        return TypedResults.NoContent();
     }
 
     private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, CancellationToken ct)
@@ -393,6 +587,6 @@ public static class DrivesApi
                 DriveStatus.Unauthorised => "unauthorised",
                 DriveStatus.OutOfSpace => "out-of-space",
                 _ => "ok",
-            });
+            }, s.SignedInWithNextcloud);
     }
 }
