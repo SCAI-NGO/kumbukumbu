@@ -134,14 +134,32 @@ Decided by Chris, 2026-12-13:
 - In a **group library**, a person's block holds the group's annotations on that item as her key sees them, each with
   its Zotero author's name (Zotero records who made an annotation in a group).
 
+*(Claude's calls, from the builder check:)*
+
+- **A block is per library item, not per person.** Its contributor record is the library and item key; it is headed by
+  the person who brought it ("Annotations · Anna"), or by the group for a group library ("Annotations · Reading circle").
+  A second member adding the same item of the same group library is told "Already in …": the group's block is there.
+  Any member with write whose key reaches that library updates a group's block; a personal library's block only its
+  person.
+- **The home** is the earliest-joined block whose person is still a member and whose key still reaches its item. It
+  passes on when the home's block is removed, when she leaves, or when an update finds her key gone or the item deleted
+  from her library; the server notices at the next update by anyone. A note whose last block is removed stays, with the
+  home's metadata and PDF, frozen until someone adds the work again and becomes its home.
+- **The identity is fixed when the note is made.** A DOI or ISBN that appears or changes in Zotero later goes into the
+  frontmatter, not into the identity; duplicates are never merged.
+- **An item deleted from a contributor's library**: her block stays as it was, and her update says "no longer in your
+  Zotero library" and offers to remove the block.
+- **Copies and moves to another vault** carry the note as it is: every block, the PDF, the home (external notes §3,
+  a verified copy). Who may update there follows §5 by membership in the target vault. Private parts follow §6.
+
 ## 5. Rights and keys
 
 | Action | Who |
 |---|---|
 | Add a work, join a work with her block | **write** on the vault, and her own Zotero connection |
 | Update: the home's metadata, abstract and PDF | the home person, with her key |
-| Update her own block | the person, with her key |
-| Remove her own block | the person |
+| Update her own block (a group's block: any member whose key reaches the group) | **write**, with her key |
+| Remove her own block | **write** |
 | Remove anyone's block | **maintain** |
 | Move, rename, copy, archive, remove, link the note | as for any note |
 
@@ -158,8 +176,11 @@ she may write; a contribution off the topic is a social matter, like any poor no
 - **Settings › External › Zotero** (beside the LLM tab of AI actions), account-wide (a setting about the person, ADR
   0191): she pastes an API key. The server checks it with `GET /keys/current` and shows the account name, the libraries
   it reaches and its rights. The user ID comes from the key.
-- The key is **sealed** like the AI keys (ADR 0178), used only for her own adds and updates and her agents' `external`
-  calls, and never shown again. "Disconnect" forgets it.
+- The key is **sealed like the fetch keys** (ADR 0071, 0155): under her user key and in a slot for each of her API keys
+  and connections, so her agents' `external` calls open it without her session (the AI keys of ADR 0178 are for the web
+  app only and don't reach agents). It is used only for her own adds and updates and her agents', and never shown again.
+  "Disconnect" forgets it. *(Claude's call, from the builder check: agents work with her library as she does, read
+  only; no permission of its own, as `external` needs none for Wikipedia.)*
 - A key with write access is accepted, but the page says Kumbu² never writes and suggests a read-only key; a key without
   notes access works, and the page says Zotero notes and annotations won't come. *(Claude's call.)*
 - The page links to zotero.org's key page and says which boxes to tick: library and notes access, no write access,
@@ -181,9 +202,15 @@ Zotero has no private annotation or note: visibility is per library (Chris asked
 Dec 2024, "private annotations within a group library aren't possible"). So:
 
 **An annotation or a Zotero note tagged `private` in Zotero never comes into a shared vault** (Chris, 2026-12-13). In her
-own vaults (shared with nobody) everything comes. A vault becoming shared later: its notes' private parts drop at their
-next update, and the share dialog says so when the vault holds Zotero items with private parts *(Claude's call)*.
-Whoever wants her private annotations in Kumbu² as well adds the same work to a vault of her own.
+own vaults (shared with nobody) everything comes. Whoever wants her private annotations in Kumbu² as well adds the same
+work to a vault of her own.
+
+**The moment a vault stops being hers alone, its private parts go at once** *(proposed to Chris, awaiting his answer)*:
+the source records which annotations and notes of a block were private, so the server strips them without anyone's key
+when an invitation is made (an open invitation counts: the invitee will read the vault), a WebDAV share or an API key of
+another person is given, or a copy or move brings the note into a shared vault; and it removes the source's earlier
+versions of those notes from their history, since history shows earlier text to every member. A published note never
+carries private parts. Undoing the share doesn't bring them back: the next update by their person does.
 
 The tag is matched case-insensitively and exactly (`private`, `Private`), and checked by Kumbu², not by Zotero's tag
 filter (which, tested on 2026-12-13, returns nothing for annotations).
@@ -244,7 +271,7 @@ As for every external note (ADR 0190): they don't see Zotero items, and not thei
 
 ## 10. Publishing
 
-A published vault shows a Zotero item's note (metadata, abstract, annotations with their short quotes, attribution);
+A published note shows a Zotero item's note (metadata, abstract, annotations without the private ones, attribution);
 **its PDF is never published** *(Claude's call: the PDF is a personal copy of someone else's work; publishing leaves
 PDFs out today anyway, `PublishOutcome.PdfsNotYet`, and this stays so for Zotero's when PDFs come)*.
 
@@ -264,14 +291,14 @@ PDFs out today anyway, `PublishOutcome.PdfsNotYet`, and this stays so for Zotero
 
 ## 12. Tests (for the plan)
 
-- Identity: DOI, then ISBN, then library and key; the same work from two libraries joins one note; a second add from
-  the same library refused.
+- Identity: DOI, then ISBN, then library and key; the same work from two libraries joins one note; a second add of the same
+  library item refused; a group's block updated by any member whose key reaches the group; the home passing on.
 - Content: frontmatter keys, collections as tags, reserved keys, reading order, page labels, colours, comments, notes as
   Markdown, image annotations as a line, the attribution.
 - PDF: stored read-only, moves, copies to another vault and trashes with its note; over the cap left out with its line;
   no PDF in storage.
-- Private: tagged annotations and notes stay out of a shared vault and come into an unshared one; a vault becoming shared
-  drops them at the next update.
+- Private: tagged annotations and notes stay out of a shared vault and come into an unshared one; an invitation, a share
+  or a copy into a shared vault strips them at once and from the history; publishing leaves them out.
 - Keys: add and update only with the caller's own key; no Update for a member without access; a leaving contributor's
   block stays and isn't updated; remove own block, a maintainer removes any.
 - Provider: only `api.zotero.org`; `Backoff`/`Retry-After`; a key without notes access; `KUMBU_ZOTERO` off.

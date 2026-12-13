@@ -24,5 +24,6 @@ work to a vault of her own.
 
 ## Consequences
 
-- A vault that becomes shared drops its private parts at each note's next update, and the share dialog says so.
+- A vault that becomes shared loses its private parts at once, and from the history: the source records which parts
+  were private, so no key is needed. Publishing never carries them.
 - Zotero's own tag filter can't be relied on for annotations; the server filters.
