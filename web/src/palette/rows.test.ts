@@ -81,8 +81,8 @@ describe("vaultRows", () => {
   });
 
   it("marks the vault's own row with its kind, and her own vault with none (ADR 0174)", () => {
-    const rows = vaultRows([{ name: "Work" } as VaultView, { name: "Wikipedia", kind: "wikipedia" } as VaultView, { name: "Garden", owner: "Alice" } as VaultView]);
-    expect(rows.filter((r) => r.mark).map((r) => [r.key, r.mark])).toEqual([["vault:Wikipedia", "wikipedia"], ["vault:Garden", "sharedWithMe"]]);
+    const rows = vaultRows([{ name: "Work" } as VaultView, { name: "Team", shared: true } as VaultView, { name: "Garden", owner: "Alice" } as VaultView]);
+    expect(rows.filter((r) => r.mark).map((r) => [r.key, r.mark])).toEqual([["vault:Team", "sharedByMe"], ["vault:Garden", "sharedWithMe"]]);
   });
 
   it("lists the vault, its board, calendar, gallery and History hub", () => {

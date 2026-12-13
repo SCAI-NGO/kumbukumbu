@@ -198,6 +198,9 @@ Records are public. A security decision says what we do and why, never which con
 | [0185](0185-a-level-is-auto-by-score-or-pinned.md) | A level is Auto by score, or pinned | Proposed |
 | [0186](0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) | Adult vaults keep restricted makers out and hold a hard line on minors | Proposed |
 | [0187](0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) | Each AI upstream has a mode of its own, apart from the embeddings | Proposed |
+| [0188](0188-an-article-from-a-source-is-an-external-note-in-any-vault.md) | An article from a source is an external note in any vault | Proposed |
+| [0189](0189-obsidian-is-a-migration-path-not-a-first-class-client.md) | Obsidian is a migration path, not a first-class client | Proposed |
+| [0190](0190-clients-without-per-file-read-only-dont-see-external-notes.md) | Clients without per-file read-only don't see external notes | Proposed |
 | [0191](0191-a-setting-about-the-person-lives-on-the-account.md) | A setting about the person lives on the account | Accepted |
 | [0192](0192-a-zotero-item-is-one-external-note-per-work-with-everyones-annotations.md) | A Zotero item is one external note per work, with everyone's annotations | Proposed |
 | [0193](0193-zotero-is-read-with-each-persons-own-key.md) | Zotero is read with each person's own key | Proposed |

@@ -345,6 +345,19 @@ describe("MarkdownView", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
   });
 
+  it("marks a link to an article with its source's W, and leaves a link to her own note as it is", () => {
+    show("[[Friedrich Schiller]] and [[plan]]", [
+      { ...link(1, "[[Friedrich Schiller]]", "note", "/V/Friedrich Schiller.md"), external: "wikipedia" },
+      link(1, "[[plan]]", "note", "/V/plan.md"),
+    ]);
+    const article = screen.getByRole("link", { name: /^Friedrich Schiller\s*Wikipedia article$/ });
+    expect(article).toHaveClass("link-external-note");
+    expect(within(article).getByRole("img", { name: "Wikipedia article" })).toHaveTextContent("W");
+    const mine = screen.getByRole("link", { name: "plan" });
+    expect(mine).not.toHaveClass("link-external-note");
+    expect(within(mine).queryByRole("img")).toBeNull();
+  });
+
   it("matches links whose backslash escapes Markdown took out, as in an Obsidian table", () => {
     // The server's raw keeps the backslashes; the rendered text has none.
     show("| Note | Why |\n| --- | --- |\n| [[plan\\|the plan]] | [[a\\_b]] |", [

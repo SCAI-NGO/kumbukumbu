@@ -24,6 +24,11 @@ public interface INoteStore : INoteReader
 
     Task<bool> TryCreateAsync(StoredNote note, CancellationToken ct);
 
+    /// <summary>The path of the note of source <paramref name="type"/>'s item <paramref name="item"/> in
+    /// <paramref name="vault"/>, one hidden from the caller included (one item one note per vault, external notes design
+    /// §3); null if there is none.</summary>
+    Task<VaultPath?> SourceItemAsync(string vault, string type, string item, CancellationToken ct) => Task.FromResult<VaultPath?>(null);
+
     /// <summary>Stores <paramref name="next"/> only if the stored note is still at
     /// <c>current.Revision</c>; returns false otherwise.</summary>
     Task<bool> TryReplaceAsync(StoredNote current, StoredNote next, CancellationToken ct);

@@ -155,7 +155,7 @@ export const schemes: readonly Scheme[] = [
       codeNumber: "#885712",
       codeName: "#1a59d5",
       kindShared: "#1e66f5",
-      kindSource: "#3a9027",
+      kindSource: "#2e711f",
     },
   },
   {
@@ -223,7 +223,7 @@ export const schemes: readonly Scheme[] = [
       codeNumber: "#664f2e",
       codeName: "#1e5298",
       kindShared: "#894cd9",
-      kindSource: "#587539",
+      kindSource: "#455b2c",
     },
   },
   {
@@ -291,7 +291,7 @@ export const schemes: readonly Scheme[] = [
       codeNumber: "#6f490c",
       codeName: "#065968",
       kindShared: "#8f3f71",
-      kindSource: "#076678",
+      kindSource: "#065b6b",
     },
   },
   {
@@ -427,7 +427,7 @@ export const schemes: readonly Scheme[] = [
       codeNumber: "#775a00",
       codeName: "#1b6395",
       kindShared: "#6c71c4",
-      kindSource: "#708100",
+      kindSource: "#596600",
     },
   },
   {
@@ -495,7 +495,7 @@ export const schemes: readonly Scheme[] = [
       codeNumber: "#815c00",
       codeName: "#29698c",
       kindShared: "#c05aa0",
-      kindSource: "#3485b1",
+      kindSource: "#2a6a8e",
     },
   },
   {
@@ -563,7 +563,7 @@ export const schemes: readonly Scheme[] = [
       codeNumber: "#8e5f20",
       codeName: "#286983",
       kindShared: "#286983",
-      kindSource: "#5b8a5e",
+      kindSource: "#4c734f",
     },
   },
   {
@@ -632,7 +632,7 @@ export const schemes: readonly Scheme[] = [
       codeNumber: "#885d01",
       codeName: "#3461c4",
       kindShared: "#a626a4",
-      kindSource: "#489147",
+      kindSource: "#3a7439",
     },
   },
 ];

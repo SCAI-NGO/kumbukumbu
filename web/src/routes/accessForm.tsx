@@ -72,8 +72,7 @@ export function VaultMatrix({
   const session = useQuery({ queryKey: ["session"], queryFn: () => call(api.GET("/api/session")) });
   const publishEnabled = session.data?.publishEnabled === true && onPublishChange !== undefined;
   const mixed = mixedVault(vaults.data, Object.keys(grant(chosen)));
-  // A mount vault never leaves her Kumbu² (mount vaults design §3.2): a WebDAV share can't hold it, so it isn't listed there.
-  const list = (vaults.data ?? []).filter((v) => agent || v.kind !== "wikipedia");
+  const list = vaults.data ?? [];
   const ordered = [...list.filter((v) => v.name === pinned), ...list.filter((v) => v.name !== pinned)];
   return (
     <div role="group" aria-labelledby={`${id}-label`} className="flex flex-col gap-1">
@@ -127,7 +126,7 @@ export function VaultMatrix({
                 </label>
               ))}
             </div>
-            {publishEnabled && vault.owner == null && vault.kind !== "skills" && vault.kind !== "wikipedia" && right !== "none" && (
+            {publishEnabled && vault.owner == null && vault.kind !== "skills" && right !== "none" && (
               <>
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
                   <input

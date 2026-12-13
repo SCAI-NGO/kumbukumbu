@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSession } from "../../state/session";
 import { fakeApi, json, renderApp, user } from "../../test/app";
 
-const known = ["de", "en", "fr", "sw"];
+const all = ["de", "en", "fr", "sw"];
 
-function api(account: object, puts: unknown[] = [], put?: object) {
+function api(account: object, puts: unknown[] = []) {
   return fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null, passwordWindowOpen: true }),
     "GET /api/vaults": () => json(200, []),
@@ -15,7 +15,7 @@ function api(account: object, puts: unknown[] = [], put?: object) {
     "PUT /api/account/wikipedia": async (r) => {
       const body = (await r.json()) as { languages: string[] };
       puts.push(body);
-      return json(200, put ?? { languages: body.languages, known, allowed: true });
+      return json(200, { languages: body.languages, all, offered: true });
     },
   });
 }
@@ -31,9 +31,9 @@ afterEach(() => {
 });
 
 describe("Settings › Wikipedia", () => {
-  it("is a tab where she may have Wikipedia vaults, and saves her languages", async () => {
+  it("is a tab where the server offers Wikipedia, and saves her languages", async () => {
     const puts: unknown[] = [];
-    api({ languages: ["en"], known, allowed: true }, puts);
+    api({ languages: ["en"], all, offered: true }, puts);
     renderApp("/settings/wikipedia");
     const nav = within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("navigation", { name: "Settings" });
     expect(await within(nav).findByRole("link", { name: "Wikipedia" })).toHaveAttribute("href", "/settings/wikipedia");
@@ -44,18 +44,8 @@ describe("Settings › Wikipedia", () => {
     await vi.waitFor(() => expect(puts).toEqual([{ languages: ["en", "de"] }]));
   });
 
-  it("shows the server's note when her articles weren't shown again", async () => {
-    api({ languages: ["en"], known, allowed: true }, [], { languages: ["en", "de"], known, allowed: true, note: "The vault is read-only: her articles stay as they are." });
-    renderApp("/settings/wikipedia");
-    await userEvent.click(await screen.findByRole("button", { name: "Change languages" }));
-    const dialog = screen.getByRole("dialog", { name: "Wikipedia languages" });
-    await userEvent.click(within(dialog).getByRole("checkbox", { name: "German" }));
-    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("The vault is read-only: her articles stay as they are.")).toBeInTheDocument();
-  });
-
-  it("has no tab where Wikipedia vaults aren't allowed", async () => {
-    api({ languages: null, known, allowed: false });
+  it("has no tab where the server doesn't offer Wikipedia (external notes design §5.4)", async () => {
+    api({ languages: null, all, offered: false });
     renderApp("/settings/appearance");
     const nav = within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("navigation", { name: "Settings" });
     await within(nav).findByRole("link", { name: "Appearance" });

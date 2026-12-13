@@ -95,7 +95,7 @@ public sealed record SetEmbeddingsRequest(string Provider);
 
 /// <summary><c>provider</c>: as for <c>PUT /api/vaults/{vault}/embeddings</c>; missing, TensorX with her own key when she
 /// saved one, else this server's default.
-/// <c>kind</c>: missing for an ordinary vault, <c>wikipedia</c> for the person's one Wikipedia vault; any other is refused.</summary>
+/// <c>kind</c>: missing for an ordinary vault; every kind is refused until mount vaults exist (WebDAV, mount vaults design §10.1).</summary>
 public sealed record CreateVaultRequest(string Name, string? Provider = null, string? Kind = null);
 
 /// <summary>The name the owner sees her vault under from now on; the vault's stored paths keep the name it was made with.</summary>
@@ -154,7 +154,7 @@ public sealed record TreeFolder(
 /// note's entry without <c>writtenAt</c> and <c>flag</c>. <c>readOnlyMine</c> and <c>readOnlyOwner</c>: the file's own
 /// read-only marks (ADR 0147), the caller's and, for a member, its owner's; <c>notForAiMine</c> and <c>notForAiOwner</c> its
 /// Not for AI marks alike (ADR 0148); absent when not set, and in a checkpoint's tree. <c>source</c>: a note its source
-/// wrote, a mount vault's article (ADR 0176), which the web app marks and doesn't offer to edit; absent otherwise, and in a checkpoint's tree.</summary>
+/// wrote, an external note (ADR 0176, 0188), which the web app marks and doesn't offer to edit; absent otherwise, and in a checkpoint's tree.</summary>
 public sealed record TreeNote(
     string Name,
     string Path,
@@ -224,11 +224,13 @@ public sealed record MovedView(string Message, string? Path, string? Version);
 
 /// <summary>A link as written, 1-based <c>line</c>. <c>kind</c>: <c>note</c> (<c>path</c> is where it leads), <c>self</c>
 /// (<c>[[#Heading]]</c>), <c>ambiguous</c> (<c>candidates</c>), <c>attachment</c> (<c>path</c> is the vault's attachment it
-/// leads to; null for a file the vault doesn't keep, e.g. a .docx) or <c>not_found</c>.</summary>
-public sealed record LinkView(int Line, string Raw, string Target, string Kind, string? Path, IReadOnlyList<string> Candidates);
+/// leads to; null for a file the vault doesn't keep, e.g. a .docx) or <c>not_found</c>. <c>external</c>: the source type
+/// of the note it leads to (<c>wikipedia</c>), null for her own note.</summary>
+public sealed record LinkView(int Line, string Raw, string Target, string Kind, string? Path, IReadOnlyList<string> Candidates, string? External = null);
 
-/// <summary>A line linking to the note, 1-based; <c>ambiguous</c>: its link matches several notes, this one among them.</summary>
-public sealed record BacklinkView(string Path, int Line, string Text, bool Ambiguous);
+/// <summary>A line linking to the note, 1-based; <c>ambiguous</c>: its link matches several notes, this one among them.
+/// <c>external</c>: the source type of the linking note (<c>wikipedia</c>), null for her own note.</summary>
+public sealed record BacklinkView(string Path, int Line, string Text, bool Ambiguous, string? External = null);
 
 /// <summary>A line of another note naming the note without linking to it, 1-based; <c>marks</c>: where in <c>text</c>
 /// the title stands (UTF-16 offsets).</summary>
@@ -267,8 +269,9 @@ public sealed record BlameCountView(int? Writer, string Display, int Lines, Date
 /// <summary>A section found; lines 1-based and inclusive. <c>score</c>: comparable within one search, 1.0 for every
 /// exact match, null when ranked by words only. <c>reason</c>: <c>title</c> (the query is in the note's name),
 /// <c>exact</c> (the whole query is in the section, ignoring case), <c>all words</c> (every word of it is) or
-/// <c>meaning</c>. <c>snippet</c>: the first line of the section with a word of the query, else its start.</summary>
-public sealed record SearchResultView(string Path, string Address, int StartLine, int EndLine, string Snippet, double? Score, string Reason);
+/// <c>meaning</c>. <c>snippet</c>: the first line of the section with a word of the query, else its start.
+/// <c>external</c>: the note's source type (<c>wikipedia</c>), null for her own note.</summary>
+public sealed record SearchResultView(string Path, string Address, int StartLine, int EndLine, string Snippet, double? Score, string Reason, string? External = null);
 
 /// <summary><c>notIndexed</c>: notes in the scope not indexed for meaning yet (they rank by words only, or not at
 /// all with <c>mode=meaning</c>). <c>notice</c>: a sentence when the ranking isn't what was asked for.</summary>
@@ -545,19 +548,13 @@ public static class NoteApi
     }
 
     private static async Task<Created<VaultView>> CreateVaultAsync(
-        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, MountPolicy mounts, CancellationToken ct)
+        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, CancellationToken ct)
     {
         var name = VaultNames.Check(body.Name);
-        // Only a mount kind can be asked for: Skills is made by the server, and any other name is no kind at all.
+        // Only a mount kind can be asked for, and there is none yet: Skills is made by the server, and Wikipedia articles
+        // are external notes in any vault, not a kind of vault (external notes design §3).
         var kind = body.Kind;
-        if (kind is not null)
-        {
-            if (!VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
-            if (!await mounts.AllowedAsync(caller.User!.Id, kind, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow Wikipedia vaults.");
-            // Read, then create: two concurrent creates could both pass, and the cost is only a second Wikipedia vault for that person.
-            var existing = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.IsOwner && a.Vault.Kind == kind);
-            if (existing is not null) throw new ApiException(StatusCodes.Status409Conflict, $"You have a Wikipedia vault already: {existing.Name}.");
-        }
+        if (kind is not null && !VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
 
         // The provider before the vault, so that one refused leaves no vault. Only a provider named puts a vault on
         // TensorX (BYOK spec, "Decisions"): the dialog names it when its box is ticked; any other create stays on the
@@ -1017,16 +1014,36 @@ public static class NoteApi
         return TypedResults.Ok(await LinkViewsAsync(store, notePath, content, ct));
     }
 
-    /// <summary>The links of a note, resolved against <paramref name="notes"/>: the vault, or a checkpoint's view of it.</summary>
-    internal static async Task<LinkView[]> LinkViewsAsync(INoteReader notes, VaultPath path, string content, CancellationToken ct) =>
-        (await NoteLinks.OfAsync(notes, path, content, ct)).Select(l => new LinkView(
+    /// <summary>The links of a note, resolved against <paramref name="notes"/>: the vault, or a checkpoint's view of it.
+    /// A checkpoint keeps no sources: its links name none.</summary>
+    internal static async Task<LinkView[]> LinkViewsAsync(INoteReader notes, VaultPath path, string content, CancellationToken ct)
+    {
+        var links = await NoteLinks.OfAsync(notes, path, content, ct);
+        var external = notes is INoteStore store
+            ? await ExternalsAsync(store, links.Where(l => l.Resolution.Kind == LinkKind.Note && l.Resolution.Target is not null).Select(l => l.Resolution.Target!), ct)
+            : [];
+        return [.. links.Select(l => new LinkView(
             l.Link.Line + 1,
             l.Link.Raw,
             l.Link.Target,
             KindText(l.Resolution.Kind),
             l.Resolution.Target?.Value,
-            l.Resolution.Kind == LinkKind.Ambiguous ? [.. l.Resolution.Candidates.Select(c => c.Value).Order(TextOrder.Default)] : []))
-            .ToArray();
+            l.Resolution.Kind == LinkKind.Ambiguous ? [.. l.Resolution.Candidates.Select(c => c.Value).Order(TextOrder.Default)] : [],
+            l.Resolution.Kind == LinkKind.Note && l.Resolution.Target is { } target ? external.GetValueOrDefault(target) : null))];
+    }
+
+    /// <summary>The source type of each note of <paramref name="paths"/> that has one (an article's <c>wikipedia</c>), each
+    /// read once; her own notes, and those gone in between, aren't in it.</summary>
+    internal static async Task<Dictionary<VaultPath, string>> ExternalsAsync(INoteStore store, IEnumerable<VaultPath> paths, CancellationToken ct)
+    {
+        var types = new Dictionary<VaultPath, string>();
+        foreach (var path in paths.Distinct())
+        {
+            if (await store.GetAsync(path, ct) is { Source: { } source }) types[path] = source.Type;
+        }
+
+        return types;
+    }
 
     private static string KindText(LinkKind kind) => kind switch
     {
@@ -1043,8 +1060,10 @@ public static class NoteApi
         var notePath = ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment);
         var exists = notePath.IsAttachment ? await StoreAttachments.GetAsync(store, notePath, ct) is not null : await store.GetAsync(notePath, ct) is not null;
         if (!exists) throw await MissingAsync(store, notePath, ct);
-        return TypedResults.Ok((await NoteLinks.ToAsync(store, notePath, ct))
-            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text, b.Ambiguous))
+        var backlinks = await NoteLinks.ToAsync(store, notePath, ct);
+        var external = await ExternalsAsync(store, backlinks.Select(b => b.Source), ct);
+        return TypedResults.Ok(backlinks
+            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text, b.Ambiguous, external.GetValueOrDefault(b.Source)))
             .ToArray());
     }
 
@@ -1107,7 +1126,7 @@ public static class NoteApi
         var notePath = ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment);
         if (notePath.IsAttachment) throw ApiErrors.BadRequest($"{notePath.Value} is an attachment: only notes have lines.");
         var note = await store.GetAsync(notePath, ct) ?? throw await MissingAsync(store, notePath, ct);
-        var record = Authorship.Of(note);
+        var record = Authorship.Shown(note);
 
         // Writers by identity and kind as shown, so that two writers shown alike are one; each line's index and shown name.
         // The identity is the label's without the tool's mark, rendered: a rendered name may hold brackets of its own.
@@ -1229,8 +1248,10 @@ public static class NoteApi
 
         if (exact)
         {
+            var found = SectionSearch.Exact(notes, query, max);
+            var externals = await ExternalsAsync(store, found.Select(m => m.Chunk.Path), ct);
             return TypedResults.Ok(new SearchView(
-                [.. SectionSearch.Exact(notes, query, max).Select(m => Result(m.Chunk, SectionSearch.Snippet(m.Chunk, query), 1.0, InTitle(query, m.Chunk) ? "title" : "exact"))],
+                [.. found.Select(m => Result(m.Chunk, SectionSearch.Snippet(m.Chunk, query), 1.0, InTitle(query, m.Chunk) ? "title" : "exact", externals))],
                 0,
                 null));
         }
@@ -1248,14 +1269,16 @@ public static class NoteApi
                 $"Search by meaning isn't available for some vaults, so their notes are ranked by words ({partial}).",
             _ => null,
         };
+        // The pieces of one long line share their start line, by which the web app tells results apart: the best one stays.
+        var hits = ranked.Hits.DistinctBy(h => (h.Chunk.Path, h.Chunk.StartLine)).ToList();
+        var external = await ExternalsAsync(store, hits.Select(h => h.Chunk.Path), ct);
         return TypedResults.Ok(new SearchView(
-            // The pieces of one long line share their start line, by which the web app tells results apart: the best one stays.
-            [.. ranked.Hits.DistinctBy(h => (h.Chunk.Path, h.Chunk.StartLine)).Select(h => Result(h.Chunk, SectionSearch.Snippet(h.Chunk, query), h.Score, Reason(query, h.Chunk)))],
+            [.. hits.Select(h => Result(h.Chunk, SectionSearch.Snippet(h.Chunk, query), h.Score, Reason(query, h.Chunk), external))],
             ranked.Semantic?.Pending ?? 0,
             notice));
 
-        static SearchResultView Result(Chunk c, string snippet, double? score, string reason) =>
-            new(c.Path.Value, c.Address, c.StartLine + 1, c.EndLine, snippet, score, reason);
+        static SearchResultView Result(Chunk c, string snippet, double? score, string reason, Dictionary<VaultPath, string> external) =>
+            new(c.Path.Value, c.Address, c.StartLine + 1, c.EndLine, snippet, score, reason, external.GetValueOrDefault(c.Path));
     }
 
     /// <summary>The notes a search or a tag listing reads: below <paramref name="path"/> (a vault, folder or note), or of

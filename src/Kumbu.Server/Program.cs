@@ -29,7 +29,6 @@ using Kumbu.Server.Sharing;
 using Kumbu.Server.Sync;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.HttpOverrides;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
 using MongoDB.Driver;
@@ -82,7 +81,6 @@ builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<IMongoClient>().GetDatabase(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Mongo.Database));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VaultCatalog>();
-builder.Services.AddSingleton<MountPolicy>();
 builder.Services.AddSingleton<Memberships>();
 builder.Services.AddSingleton<Plans.Store>();
 // Each account's own: a plan token is no good to any other account.
@@ -170,9 +168,11 @@ builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
 builder.Services.AddWikipediaClient();
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
-// The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
-builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();
-builder.Services.TryAddScoped<Kumbu.Server.Curl.Fetcher>();
+builder.Services.AddSingleton<VaultLanguages>();
+// An agent's requests to external sources count against limits of their own, curl's defaults, whatever curl's
+// switches say (external notes design §7).
+builder.Services.AddKeyedSingleton(WikipediaArticles.Limits, (sp, _) =>
+    new Kumbu.Server.Curl.FetchLimits(Options.Create(new KumbuOptions()), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<WikipediaArticles>();
 builder.Services.AddSingleton<MarketplaceFetcher>();
 builder.Services.AddSingleton<OAuthClients>();
@@ -239,7 +239,16 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
     sp.GetRequiredService<RequestCaller>().User?.Id)
 {
     MineNotForAi = ct => NoteApi.MineNotForAiAsync(sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<NotForAiVaults>(), ct),
-    RelinkArticles = ct => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(ct),
+    RelinkArticles = (vaultId, ct) => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(vaultId, ct),
+    // A client that can't keep a single file read-only doesn't see external notes (ADR 0190): an API key on the REST API,
+    // whose Obsidian devices the server can't tell from agents' (agents read articles through sh on /mcp), and every
+    // WebDAV share. A session, the web app's offline copy among them, sees them.
+    HidesExternal = sp.GetRequiredService<ICredential>() switch
+    {
+        DavShareCredential => true,
+        ApiKeyCredential => sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Path.StartsWithSegments("/api") == true,
+        _ => false,
+    },
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());
@@ -264,7 +273,7 @@ builder.Services.AddSingleton<Kumbu.Server.Api.HeavyCallGate>();
 builder.Services.AddScoped(sp => sp.GetRequiredService<Kumbu.Server.Api.HeavyCallGate>().For(sp.GetRequiredService<RequestCaller>().User?.Id ?? ""));
 builder.Services.AddScoped<IAttachmentPixels, AttachmentPixels>();
 builder.Services.AddScoped<IPublisher, ShellPublisher>();
-builder.Services.AddScoped<Kumbu.Core.Wikipedia.IWikipedia, ShellWikipedia>();
+builder.Services.AddScoped<Kumbu.Core.External.IExternalSources, ShellExternal>();
 builder.Services.AddScoped<IStorageFigures, ShellStorageFigures>();
 builder.Services.AddScoped<ISkillUpdates, RecordedSkillUpdates>();
 // The shell takes it through ActivatorUtilities: sh calendar's today is the caller's.

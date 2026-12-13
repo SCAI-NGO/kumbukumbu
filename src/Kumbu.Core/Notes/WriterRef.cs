@@ -15,7 +15,7 @@ public sealed record WriterRef(bool Owner, string Kind, string? Id, string? Writ
     public const string Agent = "agent";
     public const string ServerKind = "server";
 
-    /// <summary>A mount vault's source (ADR 0176), the one writer of its notes' text; its id names the source's type.</summary>
+    /// <summary>A source (ADR 0176, 0188), the one writer of its external notes' text; its id names the source's type.</summary>
     public const string SourceKind = "source";
 
     /// <summary>An entry written before 0.3.0 (its payload has no <c>v</c>): read as the owner's, as every write was.</summary>
@@ -28,7 +28,7 @@ public sealed record WriterRef(bool Owner, string Kind, string? Id, string? Writ
 
     public static WriterRef ForMember(string writerId, string kind = Agent) => new(false, kind, null, writerId);
 
-    /// <summary>The writes of a mount vault's source of <paramref name="type"/> (<c>wikipedia</c>), on the owner's side.</summary>
+    /// <summary>The writes of a source of <paramref name="type"/> (<c>wikipedia</c>), on the owner's side.</summary>
     public static WriterRef ForSource(string type) => ForOwner(SourceKind, type);
 
     /// <summary>The server's own writes: the dev token, the seed, an import, the welcome vault.</summary>

@@ -229,6 +229,15 @@ describe("the search sheet", () => {
     expect(within(other).getByText("title")).toBeInTheDocument();
   });
 
+  it("marks a result in an article with its source's W, and one in her own note not", async () => {
+    api(() => view([hit("/Work/Friedrich Schiller.md", { external: "wikipedia" }), hit("/Work/plan.md")]));
+    await openSheet();
+    await userEvent.type(input(), "Schiller");
+    const article = await within(sheet()).findByRole("button", { name: /Friedrich Schiller/ });
+    expect(within(article).getByRole("img", { name: "Wikipedia article" })).toHaveTextContent("W");
+    expect(within(within(sheet()).getByRole("button", { name: /plan/ })).queryByRole("img", { name: "Wikipedia article" })).toBeNull();
+  });
+
   it("shows no score or bar for a result ranked by words only (score null), but keeps its reason", async () => {
     api(() => view([hit("/Work/plan.md", { score: null, reason: "all words" })]));
     await openSheet();

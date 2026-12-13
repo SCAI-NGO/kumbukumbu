@@ -113,7 +113,6 @@ export default {
   },
   users: {
     setLimit: "Définir la limite de stockage…",
-    setWikipedia: "Coffres Wikipédia…",
     makeAdminItem: "Nommer administrateur…",
     makeUser: "Repasser utilisateur",
     deactivateItem: "Désactiver…",
@@ -155,7 +154,6 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
-  wikipedia: { title: "Coffres Wikipédia de {{name}}", legend: "Coffres Wikipédia", default: "Comme le serveur", allowed: "Autorisés", denied: "Non autorisés" },
   limit: {
     title: "Limite de stockage de {{name}}",
     legend: "Limite de stockage",

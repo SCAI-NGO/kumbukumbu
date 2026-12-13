@@ -412,7 +412,7 @@ public sealed class Fetcher(
 /// How much is fetched (design §8.3): per person at most <see cref="CurlOptions.PerHour"/> fetches in any hour (a sliding
 /// window: each fetch counts for the hour after it started) and <see cref="CurlOptions.PerUser"/> at once; on the server
 /// <see cref="CurlOptions.Server"/> at once. Beyond, a fetch is refused at once rather than queued: an agent can try again.
-/// An agent's requests to Wikipedia count too, each request one fetch (mount vaults design §8).
+/// An agent's requests to external sources count in an instance of their own (<see cref="Wikipedia.WikipediaArticles.Limits"/>).
 /// </summary>
 public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider time)
 {

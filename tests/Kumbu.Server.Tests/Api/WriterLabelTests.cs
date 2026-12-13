@@ -269,12 +269,12 @@ public sealed class WriterLabelTests(KumbuAppFactory app)
         catalog.Forget(vault, new InvalidOperationException("rewritten by a test"));
     }
 
-    /// <summary>A mount vault's source writes as itself (ADR 0176): "Wikipedia", of kind source, whatever label it carries.</summary>
+    /// <summary>A source writes as itself (ADR 0176): "Wikipedia", of kind source, whatever label it carries.</summary>
     [Fact]
     public async Task Source_writer_renders_Wikipedia()
     {
         var user = await NewAsync(Api);
-        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia", kind = "wikipedia" }))
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia" }))
         {
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         }
@@ -290,6 +290,61 @@ public sealed class WriterLabelTests(KumbuAppFactory app)
         using var note = await user.GetAsync("/api/notes/Wikipedia/Schiller.md");
         var read = await JsonAsync(note);
         Assert.Equal(("Wikipedia", "source"), (read["lastWriter"]!.GetValue<string>(), read["lastWriterKind"]!.GetValue<string>()));
+    }
+
+    /// <summary>
+    /// History and blame name an article's writer "Wikipedia" in every view (external notes design §3), for the owner and
+    /// for a member: the history, the version poll, blame, the activity and the shell's history and blame. Its text is
+    /// Wikipedia's, so blame names Wikipedia for its lines also where another member's rename rewrote a link in it.
+    /// </summary>
+    [Fact]
+    public async Task Blame_names_wikipedia()
+    {
+        var alice = await NewAsync(Api, "Lesen");
+        var bob = await NewAsync(Api, "Eigen");
+        var carol = await NewAsync(Api, "Eigen");
+        await Sharing.Share.ShareWithAsync(alice, bob, "Team");
+        await Sharing.Share.ShareWithAsync(alice, carol, "Team");
+        var store = new EncryptedNoteStore(Api.Services.GetRequiredService<VaultCatalog>(), new UserCredential(alice.User.Id, alice.UserKey));
+        var wikipedia = WriterRef.ForSource("wikipedia");
+        NoteSource Source(string body) => new("wikipedia", null, new Dictionary<string, SourceLanguage> { ["de"] = new("Schiller", 1, DateTime.UtcNow) }, "de", new Dictionary<string, string> { ["de"] = body });
+        var at = DateTime.UtcNow;
+        Assert.True(await store.TryCreateAsync(new StoredNote(VaultPath.Root.Child("Lesen").Child("Schiller.md"), "Schiller\n\nkannte [[Goethe]].\n", 1, "Wikipedia", at, [], Ref: wikipedia, Source: Source("a")), Ct));
+        Assert.True(await store.TryCreateAsync(new StoredNote(VaultPath.Root.Child("Lesen").Child("Goethe.md"), "Goethe\n", 1, "Wikipedia", at, [], Ref: wikipedia, Source: Source("b") with { Item = "Q5879" }), Ct));
+        using (var moved = await bob.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Team/Goethe.md", to = "/Team/Der Dichter Goethe.md" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        }
+
+        foreach (var (viewer, vault) in new[] { (alice, "Lesen"), (carol, "Team") })
+        {
+            using var blame = await viewer.GetAsync($"/api/blame/{vault}/Schiller.md");
+            Assert.Equal(HttpStatusCode.OK, blame.StatusCode);
+            var read = await JsonAsync(blame);
+            Assert.Equal(["Wikipedia source"], read["writers"]!.AsArray().Select(w => $"{w!["display"]} {w["kind"]}"));
+            Assert.All(read["sections"]!.AsArray().SelectMany(s => s!["counts"]!.AsArray()), c => Assert.Equal("Wikipedia", c!["display"]!.GetValue<string>()));
+
+            using var history = await viewer.GetAsync($"/api/history/{vault}/Der%20Dichter%20Goethe.md");
+            Assert.Equal(["Wikipedia source"], (await JsonAsync(history)).AsArray().Select(e => $"{e!["writer"]} {e["writerKind"]}"));
+            // The rename's link rewrite in Schiller is the source's own version (§3), not Bob's.
+            using var rewritten = await viewer.GetAsync($"/api/history/{vault}/Schiller.md");
+            Assert.Equal(
+                ["Wikipedia source", "Wikipedia source"], (await JsonAsync(rewritten)).AsArray().Select(e => $"{e!["writer"]} {e["writerKind"]}"));
+            using var version = await viewer.GetAsync($"/api/version/{vault}/Der%20Dichter%20Goethe.md");
+            var polled = await JsonAsync(version);
+            Assert.Equal("Wikipedia source", $"{polled["lastWriter"]} {polled["lastWriterKind"]}");
+            using var activity = await viewer.GetAsync($"/api/vaults/{vault}/activity");
+            Assert.Contains((await JsonAsync(activity))["rows"]!.AsArray(), r => $"{r!["writer"]} {r["writerKind"]}" == "Wikipedia source");
+
+            foreach (var command in new[] { $"blame /{vault}/Schiller.md", $"history '/{vault}/Der Dichter Goethe.md'" })
+            {
+                using var shell = await viewer.SendAsync(HttpMethod.Post, "/api/console", new { call = "sh", command });
+                var text = await shell.Content.ReadAsStringAsync(Ct);
+                Assert.Contains("Wikipedia", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("another user", text, StringComparison.Ordinal);
+                Assert.DoesNotContain(bob.Username, text, StringComparison.Ordinal);
+            }
+        }
     }
 
     [Fact]

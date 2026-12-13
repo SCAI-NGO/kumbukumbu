@@ -266,20 +266,25 @@ export default function NoteView({
   const preview = useEditor((s) => previewSide(s) === side);
   const propertiesHidden = usePropertiesHidden();
   // An article's bar (§7.3): its state asked once as it opens, and another of its languages shown for this view only.
+  // The view starts in her first stored language (external notes design §4), `view`, until she chooses another.
   const offline = useOffline();
   const articleState = useArticleState(path, isArticle && !offline).data;
   const [language, setLanguage] = useState<string | null>(null);
-  const alternateText = useArticleText(path, isArticle ? language : null, note.data?.version);
+  const viewing = language ?? articleState?.view ?? null;
+  // The main language is the note itself, never asked for.
+  const other = viewing !== null && viewing !== articleState?.main ? viewing : null;
+  const alternateText = useArticleText(path, isArticle ? other : null, note.data?.version);
   const alternate = alternateText.data?.markdown;
-  // Until its text is in, the stored language is what is shown, and the bar says so.
-  const shownLanguage = alternate === undefined ? null : language;
-  // A text that didn't come says why, and the stored one stays.
+  // Until its text is in, the main language is what is shown, and the bar says so.
+  const shownLanguage = alternate === undefined ? null : other;
+  // A text that didn't come says why, and the main one stays.
   const [textError, setTextError] = useState<string | null>(null);
+  const mainLanguage = articleState?.main ?? null;
   useEffect(() => {
     if (!alternateText.error) return;
     setTextError(errorText(alternateText.error));
-    setLanguage(null);
-  }, [alternateText.error]);
+    setLanguage(mainLanguage);
+  }, [alternateText.error, mainLanguage]);
   const chooseLanguage = useCallback((chosen: string | null) => {
     setTextError(null);
     setLanguage(chosen);
@@ -956,7 +961,7 @@ export default function NoteView({
       {note.data && card && !zen && <BoardLine column={card.column} since={card.since} />}
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
       {vault && !zen && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
-      {isArticle && !zen && <ArticleBar path={path} state={articleState} chosen={language} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
+      {isArticle && !zen && <ArticleBar path={path} state={articleState} chosen={viewing} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
       {!zen && (
         <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
           {bannerHasIt && failedText}

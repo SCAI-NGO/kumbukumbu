@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { CalendarClock, Ellipsis, FilePlus, Folder, FolderPlus, Plus, Search, Upload } from "lucide-react";
+import { BookPlus, CalendarClock, Ellipsis, FilePlus, Folder, FolderPlus, Plus, Search, Upload } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -14,10 +14,17 @@ const badgeId = "dock-calendar-badge";
 /**
  * The bottom of Read mode: files, search (showing its mode), the open note's actions and "+", all in the thumb's
  * reach; on a phone (`phone`) also the calendar, What's on with its count. `newNote`, `newFolder` and `upload` are null
- * while there is no vault, `noteActions` while no note is open.
+ * while there is no vault, `noteActions` while no note is open, `addFrom` where she can't add external notes here.
  */
-export default function Dock(props: { phone: boolean; newNote: (() => void) | null; newFolder: (() => void) | null; upload: (() => void) | null; noteActions: MenuItem[] | null }) {
-  const { phone, newNote, newFolder, upload, noteActions } = props;
+export default function Dock(props: {
+  phone: boolean;
+  newNote: (() => void) | null;
+  newFolder: (() => void) | null;
+  upload: (() => void) | null;
+  addFrom: (() => void) | null;
+  noteActions: MenuItem[] | null;
+}) {
+  const { phone, newNote, newFolder, upload, addFrom, noteActions } = props;
   const { t } = useTranslation();
   const navigate = useNavigate();
   const badge = useBadge();
@@ -30,6 +37,8 @@ export default function Dock(props: { phone: boolean; newNote: (() => void) | nu
     // Offline, the copy makes notes only (offline mode design §3).
     { label: t("commands.folder.new-folder"), icon: FolderPlus, onSelect: () => newFolder?.(), disabled: !newFolder, needsConnection: true },
     { label: t("shell.dock.upload"), icon: Upload, onSelect: () => upload?.(), disabled: !upload, needsConnection: true },
+    // Only where there is a source to add from (external notes design §5.1).
+    ...(addFrom ? [{ label: t("commands.folder.add-from"), icon: BookPlus, onSelect: addFrom, needsConnection: true }] : []),
   ];
 
   return (

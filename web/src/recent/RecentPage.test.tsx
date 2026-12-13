@@ -136,6 +136,16 @@ describe("Recent changes", () => {
     expect(document.body).not.toHaveTextContent(/writerKind|writtenAt|self/);
   });
 
+  it("marks an article with its source's W, and her own note not", async () => {
+    api(() => view([item("/Work/Friedrich Schiller.md", { external: "wikipedia" }), certificate]));
+    renderApp("/recent");
+    await page();
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    const [article, mine] = rows();
+    expect(within(article).getByRole("img", { name: "Wikipedia article" })).toHaveTextContent("W");
+    expect(within(mine).queryByRole("img", { name: "Wikipedia article" })).toBeNull();
+  });
+
   it("All vaults first, chosen; one vault at a time, the others switched off", async () => {
     const { last } = api((q) => view([certificate, sketch, garden].filter((i) => !q.getAll("skip").includes(i.vault))));
     renderApp("/recent");

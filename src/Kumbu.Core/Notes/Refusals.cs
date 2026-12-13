@@ -30,26 +30,40 @@ public static class Refusals
     /// <summary>The note is a source's (ADR 0176): its text comes from the source and only the source writes it.</summary>
     public const string SourceText = "source-text";
 
-    /// <summary>A mount vault never leaves its owner's Kumbu²: not shared, synced to Obsidian, served over WebDAV or
-    /// published, and its articles not moved or copied out (mount vaults design §3.2).</summary>
-    public const string MountVault = "mount-vault";
+    /// <summary>An external note into a skills location, the Skills vault or a vault's <c>_skills</c> folder (controller
+    /// ruling, external notes): a skill's files are read as instructions.</summary>
+    public const string NotForSkills = "not-for-skills";
 
-    /// <summary>The sentence of a <see cref="MountVault"/> refusal, for the mount kind (or source type) <paramref name="kind"/>.</summary>
-    public static string MountStays(string? kind) =>
-        $"A {Kind(kind)} vault stays in your Kumbu²: it isn't shared, synced to Obsidian, served over WebDAV or published.";
+    /// <summary>The sentence of a <see cref="NotForSkills"/> refusal.</summary>
+    public const string ArticleInSkills = "Articles can't go into skills: a skill's files are read as instructions, and an article's text is Wikipedia's.";
 
-    /// <summary>The sentence of the <see cref="MountVault"/> refusal of moving or copying an article, a note of a source
-    /// of type <paramref name="type"/>, out of its vault.</summary>
-    public static string ArticleStays(string type) =>
-        $"{Article(type)} can't be moved or copied out of its {Kind(type)} vault; write your own note about it instead.";
+    /// <summary>The refusal of <paramref name="command"/> that would put an external note into a skills location.</summary>
+    public static ShellResult ArticleIntoSkills(string command) => Of(command, NotForSkills, ArticleInSkills) with { Kind = ShellErrorKind.Refused };
 
-    /// <summary>The sentence of the <see cref="MountVault"/> refusal of copying an article, even within its vault: the copy
-    /// would be a plain note of hers, free to leave the vault (mount vaults design §3.2).</summary>
-    public static string ArticleCopy(string type) => $"{Article(type)} can't be copied; write your own note about it instead.";
+    /// <summary>A copy of a source's note into a vault that holds its item already (external notes design §3): one item,
+    /// one note per vault.</summary>
+    public const string SourceCopied = "source-copy";
 
-    private static string Kind(string? type) => type == "wikipedia" ? "Wikipedia" : "mount";
+    /// <summary>The sentence of a <see cref="SourceCopied"/> refusal, for a note of a source of type <paramref name="type"/>
+    /// that the vault holds at <paramref name="where"/>, as the caller is shown it; the vault alone is named when the note
+    /// there is hidden from her (ADR 0148).</summary>
+    public static string SourceCopy(string type, VaultPath where) =>
+        $"The {NoteSources.Name(type)} article is already in /{where.Vault}{(where.Segments.Count > 1 ? $", at {where.Value}" : "")}; a vault holds each article once.";
 
-    private static string Article(string type) => type == "wikipedia" ? "A Wikipedia article" : "A source's note";
+    /// <summary>A write that touches an external note's path from a client that doesn't show external notes (ADR 0190):
+    /// an API key on the REST API or a WebDAV share, which can't keep a single file read-only.</summary>
+    public const string ExternalHidden = "external-note";
+
+    /// <summary>The sentence of an <see cref="ExternalHidden"/> refusal, for the note at <paramref name="path"/> of a source
+    /// of type <paramref name="type"/>, as the caller names it.</summary>
+    public static string ExternalNote(VaultPath path, string type) =>
+        $"{path.Value} is an external note (from {NoteSources.Name(type)}); this client doesn't show external notes, so it can't be written here.";
+
+    /// <summary>The sentence of an <see cref="ExternalHidden"/> refusal of a move or removal of the folder at
+    /// <paramref name="folder"/>, which holds external notes of a source of type <paramref name="type"/>; it names no
+    /// note in it.</summary>
+    public static string ExternalFolder(VaultPath folder, string type) =>
+        $"{folder.Value} holds external notes (from {NoteSources.Name(type)}); this client doesn't show external notes, so it can't move or remove it here.";
 
     /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
     /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>
