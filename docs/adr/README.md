@@ -207,5 +207,9 @@ Records are public. A security decision says what we do and why, never which con
 | [0197](0197-a-capability-configured-in-the-environment-is-locked-in-the-admin-page.md) | A capability configured in the environment is locked in the admin page | Proposed |
 | [0198](0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) | Budgets are per capability, in its own unit, for the server's keys only | Proposed |
 | [0199](0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) | Models carry hand-assigned price groups, and server keys reach up to one | Proposed |
+| [0200](0200-a-wikipedia-articles-free-images-are-stored-with-it-as-the-sources-attachments.md) | A Wikipedia article's free images are stored with it, as the source's attachments | Proposed |
+| [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Proposed |
+| [0202](0202-a-drive-connects-over-https-to-public-addresses-unless-the-admin-names-a-private-network.md) | A drive connects over HTTPS to public addresses, unless the admin names a private network | Proposed |
+| [0203](0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md) | A drive is its person's alone and never leaves her Kumbu² | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
