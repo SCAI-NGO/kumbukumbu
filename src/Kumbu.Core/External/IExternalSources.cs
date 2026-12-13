@@ -12,8 +12,9 @@ public sealed record ExternalRow(string? Item, IReadOnlyList<ExternalLanguage> L
 
 /// <summary>What became of one input of an add, or one note of an update: the note's path, and a sentence when nothing
 /// was written (the path then names the note already there, if any), with its code where it has one (<c>rate_limited</c>).
-/// <see cref="Unchanged"/>: an update found nothing newer and wrote nothing.</summary>
-public sealed record ExternalOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false, string? Code = null);
+/// <see cref="Unchanged"/>: an update found nothing newer and wrote nothing. <see cref="Proposal"/>: an agent's change in
+/// a shared vault, fetched and waiting for its person's approval in that proposal (ADR 0171), nothing written yet.</summary>
+public sealed record ExternalOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false, string? Code = null, string? Proposal = null);
 
 /// <summary>Why nothing was asked or written: a folder of no vault of hers, a vault she may not write, a source switched
 /// off, the agents' limit reached, the source away.</summary>

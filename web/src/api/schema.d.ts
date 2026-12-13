@@ -18024,6 +18024,13 @@ export interface components {
             blocked: null | string;
             links: string[];
             message: null | string;
+            source?: null | components["schemas"]["ProposalSourceView"];
+        };
+        ProposalSourceView: {
+            type: string;
+            title: string;
+            languages: string[];
+            folder: string;
         };
         ProposalSummaryView: {
             id: string;

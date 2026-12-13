@@ -8,6 +8,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
+using Kumbu.Server.Proposals;
 using Kumbu.Server.Vaults;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,11 +25,15 @@ public sealed record SearchRow(string? Item, IReadOnlyList<RowLanguage> Language
 
 /// <summary>What became of one input of an add, or one article of an update: the article's path in the caller's view,
 /// and a sentence when nothing was written (the path then names the article already there, if any). <see cref="Code"/>:
-/// <c>rate_limited</c> for an agent's input its limit stopped, for the shell alone.</summary>
+/// <c>rate_limited</c> for an agent's input its limit stopped; <see cref="Proposal"/>, the agent's proposal the article
+/// waits in for its person's approval (ADR 0171), nothing written yet, the path where it would go. Both for the shell alone.</summary>
 public sealed record AddOutcome(string Input, string? Path, string? Refusal, bool Unchanged = false)
 {
     [JsonIgnore]
     public string? Code { get; init; }
+
+    [JsonIgnore]
+    public string? Proposal { get; init; }
 }
 
 /// <summary>An article as Wikipedia has it now (mount vaults design §6, external notes design §4): its main language, the
@@ -73,11 +78,14 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
 /// article is written by the source alone (<see cref="WriterRef.ForSource"/>), in one batch, so an article is never half
 /// written; a failure of one article leaves the others to go on, and a 429 stops the asking and tells the rest to wait.
 /// An agent may do here what it may write in the vault, with no "May fetch from the web" and no fetch log; its requests
-/// count against a limit of their own, apart from curl's (external notes design §7). Her own session has none.
+/// count against a limit of their own, apart from curl's (external notes design §7). Her own session has none. Where its
+/// change needs a person's approval (a shared vault she doesn't trust, ADR 0171), an add or update is fetched at once and
+/// waits in the agent's proposal; approved, the source writes it (<see cref="ApplyProposedAsync"/>).
 /// </summary>
 public sealed class WikipediaArticles(
     WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, VaultLanguages vaultLanguages,
-    [FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache)
+    [FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache,
+    Proposals.Proposals proposals)
 {
     /// <summary>The key of the agents' own <see cref="FetchLimits"/>: curl's defaults, its own counters.</summary>
     public const string Limits = "external";
@@ -147,14 +155,15 @@ public sealed class WikipediaArticles(
     public async Task<IReadOnlyList<AddOutcome>> AddAsync(IReadOnlyList<string> inputs, string folder, CancellationToken ct)
     {
         var (vault, at) = await FolderAsync(folder, ct);
-        RequireWritable(vault);
+        RequireWritable(vault, proposable: true);
         var langs = await LanguagesAsync(ct);
         var union = await UnionAsync(vault, ct);
         var articles = await ArticlesAsync(vault, ct, hidden: true);
-        var outcomes = await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, langs, union, articles, ct));
+        var pending = Proposing(vault) ? await AgentProposals.PendingAsync(proposals, caller, vault, ct) : [];
+        var outcomes = await EachAsync(inputs, i => i, input => AddOneAsync(input, vault, at, langs, union, articles, pending, ct));
 
         // A conflict left is someone's move meanwhile; the next pass catches up, and the adds stand.
-        if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, ct);
+        if (outcomes.Any(Written)) await RelinkAsync(vault, ct);
         return outcomes;
     }
 
@@ -169,15 +178,80 @@ public sealed class WikipediaArticles(
         else if (folder is not null) (vault, at) = await FolderAsync(folder, ct);
         else throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, "Name an article or a folder to update.");
 
-        RequireWritable(vault);
+        RequireWritable(vault, proposable: true);
         var articles = await ArticlesAsync(vault, ct);
         var chosen = path is null
             ? [.. articles.Where(a => Under(a.Path, at)).OrderBy(a => a.Path.Value, StringComparer.Ordinal)]
             : articles.Where(a => a.Path == at).ToList() is { Count: 1 } one ? one : throw NotArticle(path);
         var union = await UnionAsync(vault, ct);
         var outcomes = await EachAsync(chosen, a => a.Path.Value, article => UpdateOneAsync(article, vault, union, ct));
-        if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, ct);
+        if (outcomes.Any(Written)) await RelinkAsync(vault, ct);
         return outcomes;
+    }
+
+    private static bool Written(AddOutcome outcome) => outcome.Refusal is null && outcome.Proposal is null;
+
+    /// <summary>
+    /// Writes an article an agent's approved proposal holds (ADR 0171, external notes design §7), as the source, its
+    /// history naming who asked (<paramref name="askedBy"/>): a new one only while its path is free and the vault hasn't
+    /// its item yet, an update only onto the version it was fetched for. Its links are composed afresh, nothing is asked
+    /// of Wikipedia. False if it can't be written so; whoever applies the proposal says so.
+    /// </summary>
+    public async Task<bool> ApplyProposedAsync(VaultAccess vault, SealedProposalNote note, string askedBy, CancellationToken ct)
+    {
+        var source = note.Source ?? throw new ArgumentException("Not an external note's proposal", nameof(note));
+        var at = vault.ToCaller(AgentProposals.ParsePath(note.Path));
+        var written = await LockedAsync(vault, async () =>
+        {
+            var articles = await ArticlesAsync(vault, ct, hidden: true);
+            StoredNote? current = null;
+            if (note.BaseVersion is null)
+            {
+                if (Existing(articles, source.Item, Titles(source)) is not null) return false;
+                if (await notes.GetForUpkeepAsync(at, ct) is not null || (await notes.ListNotesUnderAsync(at, ct)).Count > 0) return false;
+            }
+            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Type: NoteSources.Wikipedia } || current.Version != note.BaseVersion || current.ReadOnly.Any)
+            {
+                return false;
+            }
+
+            var content = ArticleNote.Compose(source, source.Main, ArticleNote.PathsOf(articles));
+            var now = time.GetUtcNow().UtcDateTime;
+            var message = $"{(current is null ? "Added" : "Updated")} by {askedBy}";
+            var next = current is null
+                ? Fitted(null, new StoredNote(at, content, 1, Writer, now, [], Ref: Source, Message: message, CreatedAt: now, Source: source))
+                : Fitted(current, NoteWriter.Next(current, content, Writer, Source, now, message: message) with { Source = source });
+            if (next is null) return false;
+            var batch = new NoteBatch();
+            if (current is null) batch.Creates.Add(next);
+            else batch.Replaces.Add((current, next));
+            return (await notes.TryCommitAsync(batch, Writer, Source, now, ct)).Count == 0;
+        }, ct);
+
+        if (written) await RelinkAsync(vault, ct);
+        return written;
+    }
+
+    /// <summary>Whether the vault has, as it is now, an article of the item a source's record is of, by its id or by a
+    /// title of one of its languages: a proposed new one can't be added there any more.</summary>
+    internal async Task<Func<NoteSource, bool>> HoldsAsync(VaultAccess vault, CancellationToken ct)
+    {
+        var articles = await ArticlesAsync(vault, ct, hidden: true);
+        return source => Existing(articles, source.Item, Titles(source)) is not null;
+    }
+
+    private static Dictionary<string, string> Titles(NoteSource source) => source.Languages.ToDictionary(l => l.Key, l => l.Value.Title, StringComparer.Ordinal);
+
+    /// <summary>Whether an agent's change in the vault waits for its person's approval (ADR 0171), as a note's write does:
+    /// a shared vault whose people she doesn't trust.</summary>
+    private bool Proposing(VaultAccess vault) => caller.IsAgent && vault.ReadOnlyCode == Refusals.NeedsApproval;
+
+    /// <summary>An article fetched for an agent whose change needs approval, put into its proposal for the vault.</summary>
+    private async Task<AddOutcome> ProposeAsync(
+        string input, VaultAccess vault, VaultPath path, SealedProposalNote note, Func<IReadOnlyList<SealedProposalNote>, string?> refuse, CancellationToken ct)
+    {
+        var (id, refusal) = await AgentProposals.ProposeSourceAsync(proposals, caller, vault, note, refuse, ct);
+        return refusal is not null ? new AddOutcome(input, null, refusal) : new AddOutcome(input, path.Value, null) { Proposal = id };
     }
 
     /// <summary>The article's languages and address, and with <paramref name="ask"/> what Wikipedia has newer; without it
@@ -330,15 +404,19 @@ public sealed class WikipediaArticles(
     /// <summary>One input added: its main language the adder's first the item has, else the vault's first it has; stored
     /// in the vault's languages it has, the main one first, at most <see cref="VaultLanguages.MaxStored"/>.</summary>
     private async Task<AddOutcome> AddOneAsync(
-        string input, VaultAccess vault, VaultPath folder, IReadOnlyList<string> langs, IReadOnlyList<string> union, List<StoredNote> articles, CancellationToken ct)
+        string input, VaultAccess vault, VaultPath folder, IReadOnlyList<string> langs, IReadOnlyList<string> union, List<StoredNote> articles,
+        IReadOnlyList<SealedProposalNote> pending, CancellationToken ct)
     {
         var resolved = await ResolveAsync(input, langs, [.. union.Union(langs)], articles, ct);
         if (resolved.Refusal is { } refusal) return new AddOutcome(input, resolved.Existing?.Path.Value, refusal);
         var target = resolved.Target!;
+        if (AlreadyProposed(vault, pending, target) is { } waiting) return new AddOutcome(input, waiting, $"Already proposed as {waiting}.");
 
+        // Paths the agent's proposal holds are taken too: approved, it creates them.
+        var taken = pending.Select(n => vault.ToCaller(AgentProposals.ParsePath(n.Path)).Value).ToHashSet(StringComparer.Ordinal);
         var main = langs.FirstOrDefault(target.Titles.ContainsKey) ?? union.FirstOrDefault(target.Titles.ContainsKey) ?? target.Titles.Keys.First();
         var title = target.Titles[main];
-        if (await FreePathAsync(folder, title, ct) is not { } path) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
+        if (await FreePathAsync(folder, title, taken, ct) is not { } path) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
 
         var titles = VaultLanguages.Capped(Ordered(union, main), target.Titles.ContainsKey).ToDictionary(l => l, l => target.Titles[l]);
         var fetched = await FetchAsync(titles, ct);
@@ -355,7 +433,7 @@ public sealed class WikipediaArticles(
                 return there.Hidden ? new AddOutcome(input, null, HiddenAlready) : new AddOutcome(input, there.Path.Value, $"Already in {there.Path.Value}.");
             }
 
-            if (await FreePathAsync(folder, title, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
+            if (await FreePathAsync(folder, title, taken, ct) is not { } free) return new AddOutcome(input, null, $"No name is free for {title} in {folder.Value}.");
             var content = ArticleNote.Compose(source, main, ArticleNote.PathsOf(current));
             if (TooLong(source, content, "added") is { } tooLong) return new AddOutcome(input, null, tooLong);
 
@@ -363,6 +441,15 @@ public sealed class WikipediaArticles(
             if (Fitted(null, new StoredNote(free, content, 1, Writer, now, [], Ref: Source, CreatedAt: now, Source: source)) is not { } note)
             {
                 return new AddOutcome(input, null, TooLarge(source, "added"));
+            }
+
+            if (Proposing(vault))
+            {
+                var stored = vault.ToVault(free).Value;
+                return await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, null, source), notes =>
+                    AlreadyProposed(vault, notes, target) is { } waiting ? $"Already proposed as {waiting}."
+                    : notes.Any(n => n.Path == stored) ? $"{free.Value} was taken meanwhile; nothing was added."
+                    : null, ct);
             }
 
             if ((await notes.TryCommitAsync(new NoteBatch { Creates = { note } }, Writer, Source, now, ct)).Count > 0)
@@ -420,6 +507,14 @@ public sealed class WikipediaArticles(
 
     private const string HiddenAlready = "This article is already in the vault.";
 
+    /// <summary>The path, in the caller's view, of the article of <paramref name="target"/> the agent's proposal holds
+    /// already: one item, one note, also while it waits.</summary>
+    private static string? AlreadyProposed(VaultAccess vault, IReadOnlyList<SealedProposalNote> pending, Target target) =>
+        pending.FirstOrDefault(n => n.Source is { } s
+            && ((target.Item is not null && s.Item == target.Item) || target.Titles.Any(t => s.Languages.TryGetValue(t.Key, out var stored) && stored.Title == t.Value))) is { } note
+            ? vault.ToCaller(AgentProposals.ParsePath(note.Path)).Value
+            : null;
+
     /// <summary>The article of <paramref name="item"/>, or of one of <paramref name="titles"/>: one item, one note.</summary>
     private static StoredNote? Existing(List<StoredNote> articles, string? item, IReadOnlyDictionary<string, string> titles) =>
         articles.FirstOrDefault(a => (item is not null && a.Source!.Item == item)
@@ -441,14 +536,14 @@ public sealed class WikipediaArticles(
 
     /// <summary>The first free note path in <paramref name="folder"/> for <paramref name="title"/>: the plain title, then
     /// the title as on Wikipedia, then numbered.</summary>
-    private async Task<VaultPath?> FreePathAsync(VaultPath folder, string title, CancellationToken ct)
+    private async Task<VaultPath?> FreePathAsync(VaultPath folder, string title, IReadOnlySet<string> taken, CancellationToken ct)
     {
         var names = new List<string> { ArticleText.Plain(title), title };
         names.AddRange(Enumerable.Range(2, MaxNames).Select(n => $"{title} ({n})"));
         foreach (var name in names.Distinct(StringComparer.Ordinal))
         {
             var path = folder.Child(ArticleText.FileName(name) + ".md");
-            if (NoteNames.Problem(path) is null && await notes.GetForUpkeepAsync(path, ct) is null && (await notes.ListNotesUnderAsync(path, ct)).Count == 0) return path;
+            if (NoteNames.Problem(path) is null && !taken.Contains(path.Value) && await notes.GetForUpkeepAsync(path, ct) is null && (await notes.ListNotesUnderAsync(path, ct)).Count == 0) return path;
         }
 
         return null;
@@ -537,6 +632,12 @@ public sealed class WikipediaArticles(
             if (Fitted(now, NoteWriter.Next(now, content, Writer, Source, at) with { Source = updated }) is not { } next)
             {
                 return new AddOutcome(path.Value, null, TooLarge(updated, "changed"));
+            }
+
+            // In place of an update of it the proposal holds already: this one is built on the vault's version too.
+            if (Proposing(vault))
+            {
+                return await ProposeAsync(path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, null, updated), _ => null, ct);
             }
 
             if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (now, next) } }, Writer, Source, at, ct)).Count > 0)
@@ -671,10 +772,11 @@ public sealed class WikipediaArticles(
     private static bool Under(VaultPath path, VaultPath folder) => path.Value.StartsWith(folder.Value + "/", StringComparison.Ordinal);
 
     /// <summary>A vault she (or its state) made read-only refuses before anything is asked: an agent's requests aren't
-    /// spent on what can't be written.</summary>
-    private void RequireWritable(VaultAccess vault)
+    /// spent on what can't be written. With <paramref name="proposable"/>, an agent's change that waits for approval
+    /// passes (<see cref="Proposing"/>), bound by the vault's read-only mark still.</summary>
+    private void RequireWritable(VaultAccess vault, bool proposable = false)
     {
-        var access = vault.Protected(!IsAgent);
+        var access = (proposable && Proposing(vault) ? vault with { ReadOnlyCode = null } : vault).Protected(!IsAgent);
         if (access.Writable) return;
         throw new WikipediaRefusedException(
             WikipediaRefusedException.ReadOnly, $"Nothing was changed: {VaultAccess.ReadOnlySentence(access.ReadOnlyCode ?? "", access.Name, access.ProtectedBy)}.");

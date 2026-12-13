@@ -53,7 +53,8 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         var options = services.GetRequiredService<IOptions<KumbuOptions>>();
         var client = new WikipediaClient(new FakeWikipediaFactory(world), options, time, NullLogger<WikipediaClient>.Instance);
         var store = new EncryptedNoteStore(Catalog, caller.Credential);
-        var articles = new WikipediaArticles(client, store, Setting, new VaultLanguages(app.Database, Setting), limits ?? new FetchLimits(options, time), caller, time, cache);
+        var articles = new WikipediaArticles(client, store, Setting, new VaultLanguages(app.Database, Setting), limits ?? new FetchLimits(options, time), caller, time, cache,
+            services.GetRequiredService<Kumbu.Server.Proposals.Proposals>());
         return new Env(articles, store, world, user, time, cache, caller);
     }
 

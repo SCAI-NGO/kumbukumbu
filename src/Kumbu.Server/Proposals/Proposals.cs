@@ -66,8 +66,10 @@ public sealed class ProposalDocument
     public byte[]? Blob { get; set; }
 }
 
-/// <summary>One note of a proposal as it is sealed: its path as the vault stores it (never a member's alias).</summary>
-public sealed record SealedProposalNote(string Path, string? BaseVersion, string? BaseContent, string Content, string? Message);
+/// <summary>One note of a proposal as it is sealed: its path as the vault stores it (never a member's alias). With
+/// <see cref="Source"/>, an external note the agent added or updated (external notes design §7): fetched when proposed,
+/// its content composed from it, and written by the source when approved.</summary>
+public sealed record SealedProposalNote(string Path, string? BaseVersion, string? BaseContent, string Content, string? Message, NoteSource? Source = null);
 
 /// <summary>
 /// What a proposal seals: the agent's name, as its person knows it; the writer label and reference its writes carry in
@@ -97,6 +99,10 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
 
     /// <summary>The most notes one proposal holds: a person reviews each, and a sealed document stays well below MongoDB's 16 MB.</summary>
     public const int MaxNotes = 50;
+
+    /// <summary>The most a proposal's content takes, as serialised before sealing: an external note brings its text in
+    /// every stored language, and a sealed document stays below MongoDB's 16 MB.</summary>
+    public const int MaxBytes = 12 * 1024 * 1024;
 
     /// <summary>The most open proposals one credential has at once: an agent that runs away fills nobody's database.</summary>
     public const int MaxOpen = 20;

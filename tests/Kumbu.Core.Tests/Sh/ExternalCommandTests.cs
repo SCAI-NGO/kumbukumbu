@@ -232,6 +232,17 @@ public class ExternalCommandTests
     }
 
     [Fact]
+    public async Task A_proposed_add_says_it_waits_for_approval()
+    {
+        var sources = new FakeSources { Outcomes = [new("Q22670", "/Team/Friedrich Schiller.md", null, Proposal: "6750a1b2c3d4e5f601234567")] };
+
+        var result = await Run(sources, "external add Q22670 --to /Team");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Equal("Q22670: proposed: waits for the person's approval (untrusted ls)", result.Output);
+    }
+
+    [Fact]
     public async Task Nothing_added_is_an_error()
     {
         var sources = new FakeSources { Outcomes = [new("Q22670", "/Work/Friedrich Schiller.md", "Already in /Work/Friedrich Schiller.md.")] };

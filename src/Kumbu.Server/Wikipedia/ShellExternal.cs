@@ -29,13 +29,15 @@ internal sealed class ShellExternal(WikipediaArticles articles, RequestCaller ca
         return AskAsync<IReadOnlyList<ExternalOutcome>>(source, async () => [.. (await articles.AddAsync(inputs, folder, ct)).Select(Outcome)]);
     }
 
-    /// <summary>One note, every note under a folder, or (both null) every note in each vault the caller may write.</summary>
+    /// <summary>One note, every note under a folder, or (both null) every note in each vault the caller may write, or an
+    /// agent's change there would wait for approval in.</summary>
     public Task<IReadOnlyList<ExternalOutcome>> UpdateAsync(string? note, string? folder, CancellationToken ct) =>
         AskAsync<IReadOnlyList<ExternalOutcome>>(NoteSources.Wikipedia, async () =>
         {
             if (note is not null || folder is not null) return [.. (await articles.UpdateAsync(note, folder, ct)).Select(Outcome)];
             var outcomes = new List<ExternalOutcome>();
-            foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(v => v.Protected(caller.Kind == CallerKind.Session).Writable))
+            foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(v =>
+                         (caller.IsAgent && v.ReadOnlyCode == Refusals.NeedsApproval ? v with { ReadOnlyCode = null } : v).Protected(caller.Kind == CallerKind.Session).Writable))
             {
                 outcomes.AddRange((await articles.UpdateAsync(null, "/" + vault.Name, ct)).Select(Outcome));
             }
@@ -94,7 +96,7 @@ internal sealed class ShellExternal(WikipediaArticles articles, RequestCaller ca
     private static ExternalRow Row(SearchRow row) =>
         new(row.Item, [.. row.Languages.Select(l => new ExternalLanguage(l.Language, l.Title, l.Description))], row.Disambiguation, row.Already);
 
-    private static ExternalOutcome Outcome(AddOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code);
+    private static ExternalOutcome Outcome(AddOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code, outcome.Proposal);
 
     private static ExternalRefusal Invalid(string sentence) => new(sentence, ShellErrorKind.Invalid);
 }
