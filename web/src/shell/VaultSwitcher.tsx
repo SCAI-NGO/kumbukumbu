@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ChevronsUpDown, Ellipsis, LayoutList, PenLine, Plus } from "lucide-react";
+import { ChevronsUpDown, Ellipsis, LayoutList, PenLine, Plus, Settings } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { useDrivesAllowed } from "../api/drives";
 import { useFavourites } from "../api/favourites";
 import { groupVaults, useShownVaults, vaultMark, type ShownVault, type VaultView } from "../api/notes";
 import Badge from "../calendar/Badge";
 import { useBadge, type Share } from "../calendar/useBadge";
+import AddDriveDialog from "../drives/AddDriveDialog";
+import DriveSettings from "../drives/DriveSettings";
 import { useDialog } from "../hooks/useDialog";
 import { useTruncated } from "../hooks/useTruncated";
 import { useOfflineCopy } from "../offline/copy";
@@ -80,7 +83,19 @@ function Action({ icon, onSelect, children }: { icon: ReactNode; onSelect(): voi
  * beside it closes it, and the focus goes back to the switcher. After an offline start, the vaults the copy holds, in
  * one list: it doesn't know whose they are.
  */
-function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): void; onNewVault(): void; onRename?(): void; onMoreVaults(): void }) {
+function Popout({
+  onClose,
+  onNewVault,
+  onAddDrive,
+  onRename,
+  onMoreVaults,
+}: {
+  onClose(): void;
+  onNewVault(): void;
+  onAddDrive(): void;
+  onRename?(): void;
+  onMoreVaults(): void;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -91,7 +106,9 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
   const favourites = useFavourites();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? (vaults.data?.filter((v) => v.name === f.vault) ?? []) : []));
   const rest = vaults.data?.filter((v) => !starred.includes(v)) ?? [];
-  const { own, sources, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
+  const { own, drives, sources, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
+  // Adding a drive only where her admin allows it (WebDAV drives design §3.1); a drive she has stays listed either way.
+  const drivesAllowed = useDrivesAllowed().data === true;
   const kept = rest.filter((v) => v.fromCopy);
   const current = vaults.data?.find((v) => v.name === active);
   // Each vault's share of What's on; a vault the session doesn't show has none in the answer.
@@ -151,6 +168,26 @@ function Popout({ onClose, onNewVault, onRename, onMoreVaults }: { onClose(): vo
                 {t(kept.length > 0 ? "shell.vaultSwitcher.onDevice" : "shell.vaultSwitcher.yours")}
               </h3>
               <ul aria-labelledby={`${id}-own`}>{[...own, ...kept].map(entry)}</ul>
+            </>
+          )}
+          {(drives.length > 0 || drivesAllowed) && (
+            <>
+              <h3 id={`${id}-drives`} className={`${groupTitle} mt-2 flex items-center gap-2 border-t border-line pt-3`}>
+                <span aria-hidden className="size-2 flex-none rounded-full bg-kind-drive" />
+                {t("shell.vaultSwitcher.drives")}
+              </h3>
+              {drives.length > 0 && <ul aria-labelledby={`${id}-drives`}>{drives.map(entry)}</ul>}
+              {drivesAllowed && drives.length === 0 && <p className="px-3 pb-1 text-[0.8125rem] text-muted">{t("drives.empty")}</p>}
+              {drivesAllowed && (
+                <button
+                  type="button"
+                  onClick={then(onAddDrive)}
+                  className={`${entryClass} mt-1 border border-dashed border-kind-drive/50 text-kind-drive hover:bg-surface`}
+                >
+                  <Plus size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
+                  {t("shell.vaultSwitcher.addDrive")}
+                </button>
+              )}
             </>
           )}
           {sources.length > 0 && (
@@ -227,6 +264,9 @@ export default function VaultSwitcher({
   const toOverview = useToOverview();
   const active = useEditor((s) => s.activeVault);
   const [open, setOpen] = useState(false);
+  const [addingDrive, setAddingDrive] = useState(false);
+  const [driveSettings, setDriveSettings] = useState<string | null>(null);
+  const openHome = useOpenHome();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(active ?? "");
   const vaults = useShownVaults();
   const current = vaults.data?.find((v) => v.name === active);
@@ -262,6 +302,18 @@ export default function VaultSwitcher({
         </button>
       </h2>
       <OfflineMark />
+      {/* A drive's settings, its owner's (WebDAV drives design §10): a gear at the drive above its tree. */}
+      {current && mark === "drive" && active && (
+        <button
+          type="button"
+          aria-label={t("drives.settings.open")}
+          title={t("drives.settings.open")}
+          onClick={() => setDriveSettings(active)}
+          className="flex size-11 flex-none items-center justify-center rounded-[10px] text-muted hover:bg-surface hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <Settings size={18} strokeWidth={1.8} aria-hidden />
+        </button>
+      )}
       <button
         type="button"
         aria-label={t("shell.vaultSwitcher.allVaults")}
@@ -273,7 +325,18 @@ export default function VaultSwitcher({
       </button>
       {/* The kind's colour below the title, for a vault not her own (vault kinds design, finding 10). */}
       {line && <div data-testid="vault-kind-line" aria-hidden className={`order-last mx-2 h-[3px] basis-full rounded-full ${line}`} />}
-      {open && <Popout onClose={() => setOpen(false)} onNewVault={onNewVault} onRename={onRename} onMoreVaults={onMoreVaults} />}
+      {open && <Popout onClose={() => setOpen(false)} onNewVault={onNewVault} onAddDrive={() => setAddingDrive(true)} onRename={onRename} onMoreVaults={onMoreVaults} />}
+      {addingDrive && (
+        <AddDriveDialog
+          onClose={() => setAddingDrive(false)}
+          onAdded={(name) => {
+            setAddingDrive(false);
+            openHome(name);
+            useEditor.getState().setActiveVault(name);
+          }}
+        />
+      )}
+      {driveSettings && <DriveSettings vault={driveSettings} onClose={() => setDriveSettings(null)} />}
     </div>
   );
 }

@@ -38,6 +38,9 @@ export interface Tokens {
    * vaults have none. */
   kindShared: string;
   kindSource: string;
+  /** A drive's (WebDAV drives design §10): a warm pink, the palette's own where it reads at 3:1 and stands 30° from the
+   * accent and the other kinds; else one near it, shifted towards purple where the palette's shared kind is pink already. */
+  kindDrive: string;
 }
 
 export interface Scheme {
@@ -89,6 +92,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#6aa8f0",
       kindShared: "#6aa8f0",
       kindSource: "#6cc070",
+      kindDrive: "#f08cb4",
     },
   },
   {
@@ -123,6 +127,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#89b4fa",
       kindShared: "#89b4fa",
       kindSource: "#a6e3a1",
+      kindDrive: "#f5c2e7",
     },
   },
   {
@@ -156,6 +161,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#1a59d5",
       kindShared: "#1e66f5",
       kindSource: "#3a9027",
+      kindDrive: "#d9266e",
     },
   },
   {
@@ -190,6 +196,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#7aa2f7",
       kindShared: "#bb9af7",
       kindSource: "#9ece6a",
+      kindDrive: "#ff007c",
     },
   },
   {
@@ -224,6 +231,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#1e5298",
       kindShared: "#894cd9",
       kindSource: "#587539",
+      kindDrive: "#d02569",
     },
   },
   {
@@ -258,6 +266,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#a9c1b8",
       kindShared: "#d3869b",
       kindSource: "#83a598",
+      kindDrive: "#ea89d4",
     },
   },
   {
@@ -292,6 +301,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#065968",
       kindShared: "#8f3f71",
       kindSource: "#076678",
+      kindDrive: "#b324ca",
     },
   },
   {
@@ -326,6 +336,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#abc0d5",
       kindShared: "#b690af",
       kindSource: "#a3be8c",
+      kindDrive: "#e87fa0",
     },
   },
   {
@@ -360,6 +371,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#81a9ff",
       kindShared: "#7ea7ff",
       kindSource: "#50fa7b",
+      kindDrive: "#ff79c6",
     },
   },
   {
@@ -394,6 +406,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#75b5e3",
       kindShared: "#8488cd",
       kindSource: "#859900",
+      kindDrive: "#e87da8",
     },
   },
   {
@@ -428,6 +441,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#1b6395",
       kindShared: "#6c71c4",
       kindSource: "#708100",
+      kindDrive: "#d33682",
     },
   },
   {
@@ -462,6 +476,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#88c0b8",
       kindShared: "#d699b6",
       kindSource: "#7fbbb3",
+      kindDrive: "#f2b8f1",
     },
   },
   {
@@ -496,6 +511,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#29698c",
       kindShared: "#c05aa0",
       kindSource: "#3485b1",
+      kindDrive: "#b626d7",
     },
   },
   {
@@ -530,6 +546,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#6e9fd8",
       kindShared: "#6e9fd8",
       kindSource: "#95c99a",
+      kindDrive: "#e87da8",
     },
   },
   {
@@ -564,6 +581,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#286983",
       kindShared: "#286983",
       kindSource: "#5b8a5e",
+      kindDrive: "#d9266e",
     },
   },
   {
@@ -599,6 +617,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#67b2f0",
       kindShared: "#c678dd",
       kindSource: "#98c379",
+      kindDrive: "#e87da8",
     },
   },
   {
@@ -633,6 +652,7 @@ export const schemes: readonly Scheme[] = [
       codeName: "#3461c4",
       kindShared: "#a626a4",
       kindSource: "#489147",
+      kindDrive: "#d9266e",
     },
   },
 ];

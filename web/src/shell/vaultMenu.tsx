@@ -21,6 +21,7 @@ import { useEditor } from "../state/editor";
 import UpdateAll from "../wikipedia/UpdateAll";
 import AccessList from "./AccessList";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
+import DriveSettings from "../drives/DriveSettings";
 import DeleteVaultDialog from "./DeleteVaultDialog";
 import { canChangeModel, VaultModelDialog } from "./EmbeddingsDialog";
 import MemberPanel, { LeaveVaultDialog } from "./MemberPanel";
@@ -71,14 +72,16 @@ export function useVaultMenu(
   const membership = active?.membership;
   // A mount vault never leaves her Kumbu² (mount vaults design §3.2): no sharing and no Obsidian pairing. The server
   // refuses both anyway; the menu doesn't offer what can't be done. The WebDAV share's vault list leaves it out as well.
-  const mount = active?.kind === "wikipedia";
+  // A drive is one too (WebDAV drives design §1).
+  const wikipedia = active?.kind === "wikipedia";
+  const mount = wikipedia || active?.kind === "webdav";
   // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
   const items: MenuItem[] = vault
     ? [
         ...(root && atLeast(level, "write")
           ? [
               // Her Wikipedia vault takes articles from Wikipedia, into its top here (mount vaults design §7.2).
-              ...(mount
+              ...(wikipedia
                 ? [
                     entry("vault.add-articles", () => useEditor.getState().setAddArticles(root), { needsConnection: true }),
                     // Every article asked for what changed, only when she says so (§6).
@@ -158,7 +161,8 @@ export function useVaultMenu(
       {dialog.kind === "connect" && <ConnectObsidianDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "export" && <ExportConfirm title={t("shell.vaultMenu.exportTitle", { vault: dialog.vault })} href={exportUrl([dialog.vault])} onClose={close} />}
       {dialog.kind === "rename" && <RenameVaultDialog vault={dialog.vault} onClose={close} />}
-      {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
+      {/* A drive's removal asks less and says more: nothing is lost that the server doesn't keep (§8). */}
+      {dialog.kind === "delete" && (of?.kind === "webdav" ? <DriveSettings vault={dialog.vault} removing onClose={close} /> : <DeleteVaultDialog vault={dialog.vault} onClose={close} />)}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
       {dialog.kind === "embeddings" && of && <VaultModelDialog vault={of} onClose={close} />}
       {dialog.kind === "update-articles" && <UpdateAll vault={dialog.vault} onClose={close} />}

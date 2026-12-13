@@ -203,10 +203,13 @@ export default {
     yours: "Vos coffres",
     sharedWithMe: "Partagés avec moi",
     sources: "Sources",
+    drives: "Lecteurs",
+    addDrive: "Ajouter un lecteur (WebDAV)",
     kind: {
       sharedByMe: "Partagé par vous",
       sharedWithMe: "Partagé avec vous",
       wikipedia: "Depuis Wikipédia",
+      drive: "Un lecteur, lu en direct depuis son serveur (aperçu)",
     },
     yourName: "Votre nom pour ce coffre…",
     newVault: "Nouveau coffre",
@@ -226,6 +229,8 @@ export default {
     wikipedia: "Un coffre Wikipédia",
     wikipediaNote: "Les articles que vous choisissez, conservés tels qu’ils sont sur Wikipédia",
     openWikipedia: "Ouvrir votre coffre Wikipédia",
+    drive: "Un lecteur (WebDAV)",
+    driveNote: "Les fichiers d'un serveur comme Nextcloud, lus en direct",
   },
   deleteVault: {
     notes_one: "{{n}} note",

@@ -27,9 +27,13 @@ const shared = (name: string, owner: string, ownerUsername: string) => ({
 });
 const longName = "Gartenarbeit im Frühjahr, im Sommer, im Herbst und im Winter, mit allen Beeten und Bäumen";
 
-/** With the vaults read already, as in the drawer, which has read them for its tree by then. */
-function renderSwitcher(vaults: unknown[] = [own("Work"), own("Gartenarbeit"), shared("garten", '"Alice"', "alice"), shared("Beete", '"Alice"', "alice"), shared("Rezepte", '"Carol"', "carol")]) {
-  fakeApi({ "GET /api/vaults": () => json(200, vaults) });
+/** With the vaults read already, as in the drawer, which has read them for its tree by then. `drives`: whether her admin
+ * allows drives; left out, the server isn't asked (the request fails), as in the tests before drives. */
+function renderSwitcher(
+  vaults: unknown[] = [own("Work"), own("Gartenarbeit"), shared("garten", '"Alice"', "alice"), shared("Beete", '"Alice"', "alice"), shared("Rezepte", '"Carol"', "carol")],
+  drives?: boolean,
+) {
+  fakeApi({ "GET /api/vaults": () => json(200, vaults), ...(drives === undefined ? {} : { "GET /api/account/drives": () => json(200, { allowed: drives }) }) });
   const onNewVault = vi.fn();
   const onRename = vi.fn();
   const onMoreVaults = vi.fn();
@@ -113,6 +117,40 @@ describe("VaultSwitcher", () => {
     const wikipedia = within(dialog).getByRole("button", { name: "Wikipedia" });
     expect(wikipedia).toHaveAccessibleDescription("From Wikipedia");
     expect(wikipedia.querySelector("[data-vault-kind]")).toHaveClass("text-kind-source");
+  });
+
+  it("Drives_group_sits_between_yours_and_sources_and_shows_the_preview_pill", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    renderSwitcher([own("Work"), { ...own("Wikipedia"), kind: "wikipedia" }, { ...own("Cloud"), kind: "webdav", canWrite: false }], true);
+    await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    const dialog = popout();
+    expect(within(dialog).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Your vaults", "Drives", "Sources"]);
+    expect(labels(within(dialog).getByRole("list", { name: "Drives" }))).toEqual(["Cloudpreview"]);
+    const cloud = within(dialog).getByRole("button", { name: "Cloud" });
+    expect(cloud).toHaveAccessibleDescription("A drive, read live from its server (preview)");
+    expect(cloud.querySelector("[data-vault-kind]")).toHaveClass("text-kind-drive");
+    expect(labels(dialog).slice(0, 4)).toEqual(["Work", "Cloudpreview", "Add a drive (WebDAV)", "WikipediaW"]);
+  });
+
+  it("Add_is_hidden_when_the_admin_hasnt_allowed_drives", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    renderSwitcher([own("Work"), { ...own("Cloud"), kind: "webdav", canWrite: false }], false);
+    await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    // Her drive stays in its group; adding one isn't offered.
+    await vi.waitFor(() => expect(labels(within(popout()).getByRole("list", { name: "Drives" }))).toEqual(["Cloudpreview"]));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(within(popout()).queryByRole("button", { name: "Add a drive (WebDAV)" })).not.toBeInTheDocument();
+  });
+
+  it("offers a drive where allowed, even before she has one, with what a drive is", async () => {
+    useEditor.setState({ activeVault: "Work" });
+    renderSwitcher([own("Work")], true);
+    await userEvent.click(await screen.findByRole("button", { name: "Switch vault: Work" }));
+    const add = await within(popout()).findByRole("button", { name: "Add a drive (WebDAV)" });
+    expect(within(popout()).getByText(/A drive shows the files of a WebDAV server, such as Nextcloud, beside your vaults/)).toBeInTheDocument();
+    await userEvent.click(add);
+    expect(await screen.findByRole("dialog", { name: "Add a drive" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Vaults" })).not.toBeInTheDocument();
   });
 
   it("the switcher's title shows the current vault's kind and a line in its colour; her own vault has neither", async () => {

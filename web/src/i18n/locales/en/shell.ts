@@ -191,10 +191,13 @@ export default {
     yours: "Your vaults",
     sharedWithMe: "Shared with me",
     sources: "Sources",
+    drives: "Drives",
+    addDrive: "Add a drive (WebDAV)",
     kind: {
       sharedByMe: "Shared by you",
       sharedWithMe: "Shared with you",
       wikipedia: "From Wikipedia",
+      drive: "A drive, read live from its server (preview)",
     },
     yourName: "Your name for this vault…",
     newVault: "New vault",
@@ -214,6 +217,8 @@ export default {
     wikipedia: "A Wikipedia vault",
     wikipediaNote: "Articles you pick, kept as they are on Wikipedia",
     openWikipedia: "Open your Wikipedia vault",
+    drive: "A drive (WebDAV)",
+    driveNote: "The files of a server such as Nextcloud, read live",
   },
   deleteVault: {
     notes_one: "{{n}} note",

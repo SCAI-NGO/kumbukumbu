@@ -8,6 +8,8 @@ import { byokProvider, useByok, useVaults } from "../api/notes";
 import { useDialog } from "../hooks/useDialog";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass, TextField } from "../components/form";
 import VaultKindMark from "../vaults/VaultKindMark";
+import { useDrivesAllowed } from "../api/drives";
+import AddDriveDialog from "../drives/AddDriveDialog";
 
 // Only when chosen: the import and its ZIP reader stay out of the shell's bundle.
 const ImportDialog = lazy(() => import("../data/ImportDialog"));
@@ -18,24 +20,27 @@ const ImportDialog = lazy(() => import("../data/ImportDialog"));
  * the vault stays on this server. The kind is a list of choices (mount vaults design §7.1): an empty vault; a Wikipedia
  * vault, only where the admin allows it and while she has none, else "Open your Wikipedia vault"; and, last, Campy Data
  * Science, which adds the example through the import of the ZIP the app ships (UX package spec §11.9), its preview
- * first. A new Wikipedia vault tells `onCreated` to go on to Add articles.
+ * first. Where her admin allows drives, a drive too, which goes on to Add a drive (WebDAV drives design §10). A new
+ * Wikipedia vault tells `onCreated` to go on to Add articles.
  */
 export type Created = (name: string, then?: { addArticles: true }) => void;
 
 export default function NewVaultDialog(props: { onClose(): void; onCreated: Created }) {
   const [example, setExample] = useState(false);
+  const [drive, setDrive] = useState(false);
+  if (drive) return <AddDriveDialog onClose={props.onClose} onAdded={(name) => props.onCreated(name)} />;
   if (example)
     return (
       <Suspense>
         <ImportDialog example={__EXAMPLE_VAULT__} onClose={props.onClose} />
       </Suspense>
     );
-  return <NameDialog {...props} onExample={() => setExample(true)} />;
+  return <NameDialog {...props} onExample={() => setExample(true)} onDrive={() => setDrive(true)} />;
 }
 
-type Choice = "empty" | "wikipedia" | "open" | "example";
+type Choice = "empty" | "wikipedia" | "open" | "drive" | "example";
 
-function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCreated: Created; onExample(): void }) {
+function NameDialog({ onClose, onCreated, onExample, onDrive }: { onClose(): void; onCreated: Created; onExample(): void; onDrive(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState("");
@@ -45,6 +50,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
   const byok = useByok();
   // Until the server has said, the Wikipedia choice stays out: a refusal after choosing it would be the worse surprise.
   const wikipedia = useQuery({ queryKey: ["wikipedia-account"], queryFn: () => call(api.GET("/api/account/wikipedia")), staleTime: 60_000 });
+  const drives = useDrivesAllowed();
   const vaults = useVaults();
   const hers = vaults.data?.find((v) => v.kind === "wikipedia" && v.owner == null);
   const withKey = byok.data?.offered === true && byok.data.keySaved;
@@ -64,6 +70,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
     e.preventDefault();
     if (choice === "open" && hers) onCreated(hers.name);
     else if (choice === "example") onExample();
+    else if (choice === "drive") onDrive();
     else create.mutate();
   };
 
@@ -89,6 +96,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
               : wikipedia.data?.allowed
                 ? [{ value: "wikipedia", label: t("shell.newVault.wikipedia"), note: t("shell.newVault.wikipediaNote"), mark: "wikipedia" as const }]
                 : []),
+            ...(drives.data ? [{ value: "drive", label: t("shell.newVault.drive"), note: t("shell.newVault.driveNote"), mark: "drive" as const }] : []),
             { value: "example", label: "Campy Data Science", note: null, mark: null },
           ].map((c) => (
             <label key={c.value} className="flex min-h-11 items-start gap-3 text-text">
@@ -128,7 +136,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
             {t("common.cancel")}
           </button>
           <button type="submit" disabled={create.isPending || ((choice === "empty" || choice === "wikipedia") && !name.trim())} className={primaryButtonClass}>
-            {choice === "open" ? t("shell.newVault.openWikipedia") : choice === "example" ? t("shell.newVault.example", { name: "Campy Data Science" }) : t("shell.newVault.create")}
+            {choice === "open" ? t("shell.newVault.openWikipedia") : choice === "drive" ? t("common.continue") : choice === "example" ? t("shell.newVault.example", { name: "Campy Data Science" }) : t("shell.newVault.create")}
           </button>
         </div>
       </form>

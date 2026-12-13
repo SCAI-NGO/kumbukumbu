@@ -203,10 +203,13 @@ export default {
     yours: "Seus cofres",
     sharedWithMe: "Compartilhados comigo",
     sources: "Fontes",
+    drives: "Unidades",
+    addDrive: "Adicionar uma unidade (WebDAV)",
     kind: {
       sharedByMe: "Compartilhado por você",
       sharedWithMe: "Compartilhado com você",
       wikipedia: "Da Wikipédia",
+      drive: "Uma unidade, lida ao vivo do seu servidor (prévia)",
     },
     yourName: "Seu nome para este cofre…",
     newVault: "Novo cofre",
@@ -226,6 +229,8 @@ export default {
     wikipedia: "Um cofre da Wikipédia",
     wikipediaNote: "Artigos que você escolhe, guardados como estão na Wikipédia",
     openWikipedia: "Abrir seu cofre da Wikipédia",
+    drive: "Uma unidade (WebDAV)",
+    driveNote: "Os arquivos de um servidor como o Nextcloud, lidos ao vivo",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

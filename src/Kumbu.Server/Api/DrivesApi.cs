@@ -60,6 +60,9 @@ public sealed record NextcloudSignInView(string Flow, string LoginUrl);
 /// <c>username</c> it signs in with.</summary>
 public sealed record NextcloudPollView(string State, string? Connection = null, string? Server = null, string? Name = null, string? Username = null);
 
+/// <summary>Whether her admin <c>allowed</c> her drives (§3.1): the web app offers "Add a drive" only then.</summary>
+public sealed record DrivesAccountView(bool Allowed);
+
 /// <summary>A removed drive: whether its app password from a sign-in was <c>revoked</c> on the server (false for a password
 /// she typed, which stays hers, and where the server couldn't be reached).</summary>
 public sealed record DriveRemovalView(bool Revoked);
@@ -86,6 +89,7 @@ public static class DrivesApi
     public static void MapDrivesApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(DriveRefusals).WithMetadata(SessionOnlyMetadata.Instance);
+        api.MapGet("/account/drives", AccountAsync).Errors(401, 403);
         api.MapPost("/drives/connect", ConnectAsync).Errors(400, 401, 403, 502);
         api.MapGet("/drives/browse", BrowseAsync).Errors(400, 401, 403, 404, 502);
         api.MapGet("/drives/count", CountAsync).Errors(400, 401, 403, 404, 502);
@@ -178,6 +182,9 @@ public static class DrivesApi
         var s = await drives.SettingsAsync(await DriveAsync(vault, caller, ct), ct);
         return (s.Address, new DriveCredentials(s.Username, s.Password), s.Picks);
     }
+
+    private static async Task<Ok<DrivesAccountView>> AccountAsync(RequestCaller caller, MountPolicy mounts, CancellationToken ct) =>
+        TypedResults.Ok(new DrivesAccountView(await mounts.AllowedAsync(caller.User!.Id, VaultKinds.WebDav, ct)));
 
     private static async Task<Ok<DriveConnectionView>> ConnectAsync(
         ConnectDriveRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, WebDavClient client, CancellationToken ct)

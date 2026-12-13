@@ -203,10 +203,13 @@ export default {
     yours: "I tuoi vault",
     sharedWithMe: "Condivisi con me",
     sources: "Fonti",
+    drives: "Unità",
+    addDrive: "Aggiungi un'unità (WebDAV)",
     kind: {
       sharedByMe: "Condivisa da te",
       sharedWithMe: "Condivisa con te",
       wikipedia: "Da Wikipedia",
+      drive: "Un'unità, letta dal vivo dal suo server (anteprima)",
     },
     yourName: "Il tuo nome per questo vault…",
     newVault: "Nuovo vault",
@@ -226,6 +229,8 @@ export default {
     wikipedia: "Un vault di Wikipedia",
     wikipediaNote: "Gli articoli che scegli, conservati come sono su Wikipedia",
     openWikipedia: "Apri il tuo vault di Wikipedia",
+    drive: "Un'unità (WebDAV)",
+    driveNote: "I file di un server come Nextcloud, letti dal vivo",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

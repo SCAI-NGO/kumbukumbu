@@ -227,6 +227,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/account/wikipedia"] = Wikipedia,
         ["PUT /api/account/wikipedia"] = Wikipedia,
         // Drives (WebDAV drives design §3): what a drive reaches, the person signed in to on her server herself.
+        ["GET /api/account/drives"] = Reading,
         ["POST /api/drives/connect"] = Drive,
         ["GET /api/drives/browse"] = Reading,
         ["GET /api/drives/count"] = Reading,

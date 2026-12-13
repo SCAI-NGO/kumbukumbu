@@ -203,10 +203,13 @@ export default {
     yours: "Tus bóvedas",
     sharedWithMe: "Compartidas conmigo",
     sources: "Fuentes",
+    drives: "Unidades",
+    addDrive: "Añadir una unidad (WebDAV)",
     kind: {
       sharedByMe: "Compartida por ti",
       sharedWithMe: "Compartida contigo",
       wikipedia: "De Wikipedia",
+      drive: "Una unidad, leída en directo desde su servidor (vista previa)",
     },
     yourName: "Tu nombre para esta bóveda…",
     newVault: "Nueva bóveda",
@@ -226,6 +229,8 @@ export default {
     wikipedia: "Una bóveda de Wikipedia",
     wikipediaNote: "Artículos que eliges, guardados tal como están en Wikipedia",
     openWikipedia: "Abrir tu bóveda de Wikipedia",
+    drive: "Una unidad (WebDAV)",
+    driveNote: "Los archivos de un servidor como Nextcloud, leídos en directo",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

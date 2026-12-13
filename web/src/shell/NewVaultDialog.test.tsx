@@ -14,12 +14,19 @@ afterEach(() => {
 const own = { name: "Work", notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner", shared: false };
 const mount = { ...own, name: "Wiki", kind: "wikipedia" };
 
-function setup({ vaults = [own] as unknown[], allowed = true, created = { name: "Ideas", notes: 0 } as unknown, create }: { vaults?: unknown[]; allowed?: boolean; created?: unknown; create?: () => Response } = {}) {
+function setup({
+  vaults = [own] as unknown[],
+  allowed = true,
+  drives,
+  created = { name: "Ideas", notes: 0 } as unknown,
+  create,
+}: { vaults?: unknown[]; allowed?: boolean; drives?: boolean; created?: unknown; create?: () => Response } = {}) {
   const posted: unknown[] = [];
   fakeApi({
     "GET /api/vaults": () => json(200, vaults),
     "GET /api/account/embeddings-key": () => json(200, { offered: false, keySaved: false, last4: null, refusedAt: null }),
     "GET /api/account/wikipedia": () => json(200, { languages: null, known: ["en", "de"], allowed }),
+    ...(drives === undefined ? {} : { "GET /api/account/drives": () => json(200, { allowed: drives }) }),
     "POST /api/vaults": async (r) => {
       posted.push(await r.json());
       return create ? create() : json(201, created);
@@ -90,6 +97,21 @@ describe("NewVaultDialog", () => {
     await userEvent.type(screen.getByLabelText("Name"), "Wiki");
     await userEvent.click(screen.getByRole("button", { name: "Create vault" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Your admin doesn't allow Wikipedia vaults.");
+  });
+
+  it("offers a drive where the admin allows drives, and goes on to adding one", async () => {
+    setup({ drives: true });
+    await userEvent.click(await screen.findByRole("radio", { name: /A drive \(WebDAV\)/ }));
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("dialog", { name: "Add a drive" })).toBeInTheDocument();
+  });
+
+  it("leaves the drive out where the admin doesn't allow drives", async () => {
+    setup({ drives: false });
+    await screen.findByRole("radio", { name: /A Wikipedia vault/ });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("radio", { name: /drive/ })).not.toBeInTheDocument();
   });
 
   it("moves between the choices with the arrow keys", async () => {

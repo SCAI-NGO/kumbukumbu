@@ -212,10 +212,13 @@ export default {
     yours: "Ваші сховища",
     sharedWithMe: "Надані мені",
     sources: "Джерела",
+    drives: "Диски",
+    addDrive: "Додати диск (WebDAV)",
     kind: {
       sharedByMe: "Ви надали доступ",
       sharedWithMe: "Надано вам",
       wikipedia: "З Вікіпедії",
+      drive: "Диск, що читається наживо з його сервера (попередній перегляд)",
     },
     yourName: "Ваша назва для цього сховища…",
     newVault: "Нове сховище",
@@ -235,6 +238,8 @@ export default {
     wikipedia: "Сховище Вікіпедії",
     wikipediaNote: "Статті на ваш вибір, збережені такими, як вони у Вікіпедії",
     openWikipedia: "Відкрити ваше сховище Вікіпедії",
+    drive: "Диск (WebDAV)",
+    driveNote: "Файли сервера, як-от Nextcloud, що читаються наживо",
   },
   deleteVault: {
     notes_one: "{{n}} нотатка",

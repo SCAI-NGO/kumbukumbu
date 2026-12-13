@@ -194,10 +194,13 @@ export default {
     yours: "Вашите хранилища",
     sharedWithMe: "Споделени с мен",
     sources: "Източници",
+    drives: "Дискове",
+    addDrive: "Добавяне на диск (WebDAV)",
     kind: {
       sharedByMe: "Споделен от вас",
       sharedWithMe: "Споделен с вас",
       wikipedia: "От Уикипедия",
+      drive: "Диск, четен на живо от сървъра си (преглед)",
     },
     yourName: "Вашето име за това хранилище…",
     newVault: "Ново хранилище",
@@ -217,6 +220,8 @@ export default {
     wikipedia: "Хранилище на Уикипедия",
     wikipediaNote: "Статии по ваш избор, запазени така, както са в Уикипедия",
     openWikipedia: "Отваряне на вашето хранилище на Уикипедия",
+    drive: "Диск (WebDAV)",
+    driveNote: "Файловете на сървър като Nextcloud, четени на живо",
   },
   deleteVault: {
     notes_one: "{{n}} бележка",

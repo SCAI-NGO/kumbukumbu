@@ -258,24 +258,28 @@ export const goneOwner = "the owner";
 export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner === goneOwner ? i18n.t("api.owner.gone") : (vault.owner ?? ""));
 
 /**
- * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, a web source's, or her
- * own that others reach too. Her own vault, the norm, has none; nor has one the offline copy holds, which doesn't know.
+ * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, a web source's, a drive
+ * (WebDAV drives design §10), or her own that others reach too. Her own vault, the norm, has none; nor has one the
+ * offline copy holds, which doesn't know.
  */
-export type VaultMark = "sharedWithMe" | "wikipedia" | "sharedByMe";
+export type VaultMark = "sharedWithMe" | "wikipedia" | "drive" | "sharedByMe";
 
 export function vaultMark(vault: ShownVault): VaultMark | null {
   if (vault.fromCopy) return null;
   if (vault.owner != null) return "sharedWithMe";
   if (vault.kind === "wikipedia") return "wikipedia";
+  if (vault.kind === "webdav") return "drive";
   return vault.shared ? "sharedByMe" : null;
 }
 
 /**
- * The caller's own vaults, her web sources (a Wikipedia vault), and those shared with her grouped by owner: by the
- * owner's username, never by her display name, which anyone may choose; in text order of what is shown.
+ * The caller's own vaults, her drives (a WebDAV server's), her web sources (a Wikipedia vault), and those shared with
+ * her grouped by owner: by the owner's username, never by her display name, which anyone may choose; in text order of
+ * what is shown.
  */
 export function groupVaults(vaults: VaultView[]) {
-  const own = vaults.filter((v) => v.owner == null && v.kind !== "wikipedia");
+  const own = vaults.filter((v) => v.owner == null && v.kind !== "wikipedia" && v.kind !== "webdav");
+  const drives = vaults.filter((v) => v.owner == null && v.kind === "webdav");
   const sources = vaults.filter((v) => v.owner == null && v.kind === "wikipedia");
   const byOwner = new Map<string, VaultView[]>();
   for (const v of vaults) {
@@ -286,7 +290,7 @@ export function groupVaults(vaults: VaultView[]) {
   const shared = [...byOwner]
     .map(([key, list]) => ({ key, owner: ownerLabel(list[0]), vaults: list }))
     .sort((a, b) => textOrder(a.owner, b.owner));
-  return { own, sources, shared };
+  return { own, drives, sources, shared };
 }
 
 /** `{ vault, path }` of the `/api/…/{vault}/{path}` endpoints for a note path (`/Work/plan.md`). */

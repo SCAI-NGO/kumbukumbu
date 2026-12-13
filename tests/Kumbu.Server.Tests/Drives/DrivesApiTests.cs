@@ -122,6 +122,19 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Empty(server.Requests);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task The_account_says_whether_drives_are_allowed(bool allowed)
+    {
+        var (user, server) = await UserAsync(allowed);
+
+        using var response = await user.SendAsync(HttpMethod.Get, "/api/account/drives");
+
+        Assert.Equal(allowed, (await OkAsync(response))["allowed"]!.GetValue<bool>());
+        Assert.Empty(server.Requests);
+    }
+
     [Fact]
     public async Task Connect_probes_and_returns_a_pending_connection()
     {

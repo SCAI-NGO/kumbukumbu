@@ -194,10 +194,13 @@ export default {
     yours: "あなたの保管庫",
     sharedWithMe: "自分への共有",
     sources: "ソース",
+    drives: "ドライブ",
+    addDrive: "ドライブを追加 (WebDAV)",
     kind: {
       sharedByMe: "あなたが共有",
       sharedWithMe: "あなたへの共有",
       wikipedia: "Wikipedia から",
+      drive: "サーバーからライブで読むドライブ（プレビュー）",
     },
     yourName: "この保管庫に付ける自分用の名前…",
     newVault: "新規保管庫",
@@ -217,6 +220,8 @@ export default {
     wikipedia: "Wikipedia の保管庫",
     wikipediaNote: "選んだ記事を、Wikipedia にあるままの形で保存します",
     openWikipedia: "Wikipedia の保管庫を開く",
+    drive: "ドライブ (WebDAV)",
+    driveNote: "Nextcloud などのサーバーのファイルをライブで読み込みます",
   },
   deleteVault: {
     notes_one: "{{n}}件のノート",

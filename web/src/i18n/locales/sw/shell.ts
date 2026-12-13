@@ -194,10 +194,13 @@ export default {
     yours: "Maghala yako",
     sharedWithMe: "Yaliyoshirikiwa nami",
     sources: "Vyanzo",
+    drives: "Diski",
+    addDrive: "Ongeza diski (WebDAV)",
     kind: {
       sharedByMe: "Umeshiriki wewe",
       sharedWithMe: "Umeshirikiwa",
       wikipedia: "Kutoka Wikipedia",
+      drive: "Diski, inayosomwa moja kwa moja kutoka seva yake (onyesho la awali)",
     },
     yourName: "Jina lako la ghala hili…",
     newVault: "Ghala jipya",
@@ -217,6 +220,8 @@ export default {
     wikipedia: "Ghala la Wikipedia",
     wikipediaNote: "Makala unazochagua, zikihifadhiwa kama zilivyo kwenye Wikipedia",
     openWikipedia: "Fungua ghala lako la Wikipedia",
+    drive: "Diski (WebDAV)",
+    driveNote: "Faili za seva kama Nextcloud, zinazosomwa moja kwa moja",
   },
   deleteVault: {
     notes_one: "dokezo {{n}}",

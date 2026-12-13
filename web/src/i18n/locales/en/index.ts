@@ -18,6 +18,7 @@ import components from "./components";
 import console from "./console";
 import data from "./data";
 import discreet from "./discreet";
+import drives from "./drives";
 import editor from "./editor";
 import emoji from "./emoji";
 import fetches from "./fetches";
@@ -64,4 +65,4 @@ import windows from "./windows";
 import twoFactor from "./twoFactor";
 import wikipedia from "./wikipedia";
 
-export default { common, app, appearance, activity, ai, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, proposals, watch, windows, twoFactor, wikipedia } as const;
+export default { common, app, appearance, activity, ai, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, drives, editor, emoji, fetches, find, flags, graph, handoff, history, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, proposals, watch, windows, twoFactor, wikipedia } as const;

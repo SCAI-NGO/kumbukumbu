@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider } from "react-router-dom";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useEditor } from "../state/editor";
+import { fakeApi, json } from "../test/app";
+import DriveSettings from "./DriveSettings";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  useEditor.getState().reset();
+});
+
+const MB = 1024 ** 2;
+const view = (more: object = {}) => ({
+  address: "https://cloud.example.org/remote.php/dav/files/chris/",
+  username: "chris",
+  passwordEnd: "4f2a",
+  picks: ["/Documents/Notes"],
+  indexed: 612,
+  indexBytes: 18 * MB,
+  status: "ok",
+  signedInWithNextcloud: false,
+  missing: [],
+  indexing: null,
+  ...more,
+});
+const folder = (path: string, hasChildren = true) => ({ name: path.slice(path.lastIndexOf("/") + 1), path, folder: true, size: null, folderSize: MB, hasChildren, picked: false });
+
+type Handlers = Parameters<typeof fakeApi>[0];
+
+function setup(drive: object = view(), handlers: Handlers = {}, allowed = true) {
+  const fetch = fakeApi({
+    "GET /api/account/drives": () => json(200, { allowed }),
+    "GET /api/drives/Cloud": () => json(200, drive),
+    "GET /api/vaults": () => json(200, [{ id: "v9", name: "Cloud", notes: 0, kind: "webdav", canWrite: false, level: "owner" }]),
+    "GET /api/drives/browse": (r) =>
+      json(200, new URL(r.url).searchParams.get("folder") === "/Documents" ? [folder("/Documents/Notes", false), folder("/Documents/Papers", false)] : [folder("/Documents")]),
+    "GET /api/drives/count": () => json(200, { files: 1, indexable: 1, capped: false }),
+    ...handlers,
+  });
+  const onClose = vi.fn();
+  const router = createMemoryRouter([{ path: "*", element: <DriveSettings vault="Cloud" onClose={onClose} /> }], { initialEntries: ["/notes/Cloud/Documents/Notes/a.md"] });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  const calls = (key: string) => fetch.mock.calls.map(([r]) => r as Request).filter((r) => `${r.method} ${new URL(r.url).pathname}` === key);
+  return { onClose, calls };
+}
+
+const settings = () => screen.findByRole("dialog", { name: "Cloud" });
+
+describe("DriveSettings", () => {
+  it("shows the server, the password by its last four, the folders, the index and how changes are checked", async () => {
+    setup();
+    const d = await settings();
+    expect(await within(d).findByText("https://cloud.example.org/remote.php/dav/files/chris/")).toBeInTheDocument();
+    expect(within(d).getByText("chris, app password ending 4f2a, sealed under your key")).toBeInTheDocument();
+    expect(within(d).getByText("/Documents/Notes")).toBeInTheDocument();
+    expect(within(d).getByText("612 files, 18 MB of embeddings and link targets, sealed under your key. No text.")).toBeInTheDocument();
+    expect(within(d).getByText(/Checked every 15 minutes/)).toBeInTheDocument();
+    expect(within(d).getByRole("button", { name: "Replace password" })).toBeInTheDocument();
+    expect(within(d).queryByRole("button", { name: "Sign in again" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the folders as they are where her admin has taken drives away", async () => {
+    setup(view(), {}, false);
+    const d = await settings();
+    await within(d).findByRole("button", { name: "Replace password" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(within(d).queryByRole("button", { name: "Change folders" })).not.toBeInTheDocument();
+  });
+
+  it("names a picked folder the server no longer has", async () => {
+    setup(view({ missing: ["/Documents/Notes"] }));
+    expect(await within(await settings()).findByText("The folder /Documents/Notes isn't on the server any more.")).toBeInTheDocument();
+  });
+
+  it("Settings_change_folders_reopens_the_picker_with_current_picks", async () => {
+    const { calls } = setup(view(), { "PUT /api/drives/Cloud/picks": () => json(200, view({ picks: ["/Documents/Notes", "/Documents/Papers"] })) });
+    await userEvent.click(await within(await settings()).findByRole("button", { name: "Change folders" }));
+    expect(await screen.findByRole("checkbox", { name: "Notes" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("checkbox", { name: "Documents" })).toHaveAttribute("aria-checked", "mixed");
+    expect(new URL(calls("GET /api/drives/browse")[0].url).searchParams.get("vault")).toBe("Cloud");
+    await userEvent.click(screen.getByRole("checkbox", { name: "Papers" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save folders" }));
+    await vi.waitFor(() => expect(calls("PUT /api/drives/Cloud/picks")).toHaveLength(1));
+    expect(await calls("PUT /api/drives/Cloud/picks")[0].json()).toEqual({ picks: ["/Documents/Notes", "/Documents/Papers"] });
+    // Back in the settings, with the folders as saved.
+    expect(await within(await settings()).findByText("/Documents/Notes, /Documents/Papers")).toBeInTheDocument();
+  });
+
+  it("replaces the password, probed by the server first", async () => {
+    const { calls } = setup(view(), { "PUT /api/drives/Cloud/password": () => json(200, view({ passwordEnd: "9z9z" })) });
+    await userEvent.click(await within(await settings()).findByRole("button", { name: "Replace password" }));
+    await userEvent.type(screen.getByLabelText("New app password"), "yyyyy-yyyyy-yyyyy-9z9z");
+    await userEvent.click(screen.getByRole("button", { name: "Save password" }));
+    expect(await screen.findByText("chris, app password ending 9z9z, sealed under your key")).toBeInTheDocument();
+    expect(await calls("PUT /api/drives/Cloud/password")[0].json()).toEqual({ password: "yyyyy-yyyyy-yyyyy-9z9z" });
+  });
+
+  it("Remove_says_nothing_on_the_server_changes", async () => {
+    const { calls } = setup(view(), { "POST /api/vaults/Cloud/delete": () => json(200, { revoked: false }) });
+    const d = await settings();
+    expect(await within(d).findByText("Removing the drive deletes its index and the sealed password here. Nothing on the server changes.")).toBeInTheDocument();
+    await userEvent.click(within(d).getByRole("button", { name: "Remove drive" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove Cloud?" });
+    expect(within(confirm).getByText(/Nothing on the server changes\./)).toBeInTheDocument();
+    expect(within(confirm).getByText(/The app password you typed stays valid on the server until you revoke it there/)).toBeInTheDocument();
+    await userEvent.type(within(confirm).getByLabelText("Your password"), "secret");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Remove Cloud" }));
+    expect(await screen.findByText("Cloud was removed. Nothing on the server changed.")).toBeInTheDocument();
+    expect(await calls("POST /api/vaults/Cloud/delete")[0].json()).toEqual({ password: "secret", confirm: "Cloud" });
+  });
+
+  it("Settings_of_a_signed_in_drive_offer_sign_in_again", async () => {
+    const open = vi.fn(() => null);
+    vi.stubGlobal("open", open);
+    const { calls } = setup(view({ signedInWithNextcloud: true }), {
+      "POST /api/drives/Cloud/nextcloud": () => json(200, { flow: "f2", loginUrl: "https://cloud.example.org/login/v2/flow/xyz" }),
+      "POST /api/drives/nextcloud/f2/poll": () => json(200, { state: "signed-in", server: "https://cloud.example.org/remote.php/dav/files/chris/", name: "Cloud", username: "chris" }),
+    });
+    const d = await settings();
+    expect(await within(d).findByText("Signed in with Nextcloud as chris")).toBeInTheDocument();
+    expect(within(d).queryByRole("button", { name: "Replace password" })).not.toBeInTheDocument();
+    await userEvent.click(within(d).getByRole("button", { name: "Sign in again" }));
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("https://cloud.example.org/login/v2/flow/xyz", "_blank", "noopener"));
+    expect(within(d).getByText("Finish signing in in the Nextcloud tab.")).toBeInTheDocument();
+    expect(await within(d).findByText("Signed in again.", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(calls("POST /api/drives/Cloud/nextcloud")).toHaveLength(1);
+  });
+
+  it.each([
+    [true, "Cloud was removed, and its app password was revoked on the server."],
+    [
+      false,
+      "Cloud was removed. Its server couldn't be reached to revoke the app password Kumbu² made: revoke it by hand in Nextcloud under Settings › Security › Devices & sessions.",
+    ],
+  ])("Removing_a_signed_in_drive_says_it_is_revoked_or_where_to_revoke_by_hand (revoked: %s)", async (revoked, said) => {
+    setup(view({ signedInWithNextcloud: true }), { "POST /api/vaults/Cloud/delete": () => json(200, { revoked }) });
+    await userEvent.click(await within(await settings()).findByRole("button", { name: "Remove drive" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Remove Cloud?" });
+    expect(within(confirm).getByText(/Kumbu² revokes the app password it made when you signed in with Nextcloud\./)).toBeInTheDocument();
+    await userEvent.type(within(confirm).getByLabelText("Your password"), "secret");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Remove Cloud" }));
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+});

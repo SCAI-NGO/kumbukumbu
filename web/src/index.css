@@ -48,6 +48,7 @@
   --code-name: #6aa8f0;
   --kind-shared: #6aa8f0;
   --kind-source: #6cc070;
+  --kind-drive: #f08cb4;
 }
 
 [data-scheme="catppuccin-mocha"] {
@@ -80,6 +81,7 @@
   --code-name: #89b4fa;
   --kind-shared: #89b4fa;
   --kind-source: #a6e3a1;
+  --kind-drive: #f5c2e7;
 }
 
 [data-scheme="catppuccin-latte"] {
@@ -112,6 +114,7 @@
   --code-name: #1a59d5;
   --kind-shared: #1e66f5;
   --kind-source: #3a9027;
+  --kind-drive: #d9266e;
 }
 
 [data-scheme="tokyo-night"] {
@@ -144,6 +147,7 @@
   --code-name: #7aa2f7;
   --kind-shared: #bb9af7;
   --kind-source: #9ece6a;
+  --kind-drive: #ff007c;
 }
 
 [data-scheme="tokyo-night-day"] {
@@ -176,6 +180,7 @@
   --code-name: #1e5298;
   --kind-shared: #894cd9;
   --kind-source: #587539;
+  --kind-drive: #d02569;
 }
 
 [data-scheme="gruvbox-dark"] {
@@ -208,6 +213,7 @@
   --code-name: #a9c1b8;
   --kind-shared: #d3869b;
   --kind-source: #83a598;
+  --kind-drive: #ea89d4;
 }
 
 [data-scheme="gruvbox-light"] {
@@ -240,6 +246,7 @@
   --code-name: #065968;
   --kind-shared: #8f3f71;
   --kind-source: #076678;
+  --kind-drive: #b324ca;
 }
 
 [data-scheme="nord"] {
@@ -272,6 +279,7 @@
   --code-name: #abc0d5;
   --kind-shared: #b690af;
   --kind-source: #a3be8c;
+  --kind-drive: #e87fa0;
 }
 
 [data-scheme="dracula"] {
@@ -304,6 +312,7 @@
   --code-name: #81a9ff;
   --kind-shared: #7ea7ff;
   --kind-source: #50fa7b;
+  --kind-drive: #ff79c6;
 }
 
 [data-scheme="solarized-dark"] {
@@ -336,6 +345,7 @@
   --code-name: #75b5e3;
   --kind-shared: #8488cd;
   --kind-source: #859900;
+  --kind-drive: #e87da8;
 }
 
 [data-scheme="solarized-light"] {
@@ -368,6 +378,7 @@
   --code-name: #1b6395;
   --kind-shared: #6c71c4;
   --kind-source: #708100;
+  --kind-drive: #d33682;
 }
 
 [data-scheme="everforest-dark"] {
@@ -400,6 +411,7 @@
   --code-name: #88c0b8;
   --kind-shared: #d699b6;
   --kind-source: #7fbbb3;
+  --kind-drive: #f2b8f1;
 }
 
 [data-scheme="everforest-light"] {
@@ -432,6 +444,7 @@
   --code-name: #29698c;
   --kind-shared: #c05aa0;
   --kind-source: #3485b1;
+  --kind-drive: #b626d7;
 }
 
 [data-scheme="rose-pine"] {
@@ -464,6 +477,7 @@
   --code-name: #6e9fd8;
   --kind-shared: #6e9fd8;
   --kind-source: #95c99a;
+  --kind-drive: #e87da8;
 }
 
 [data-scheme="rose-pine-dawn"] {
@@ -496,6 +510,7 @@
   --code-name: #286983;
   --kind-shared: #286983;
   --kind-source: #5b8a5e;
+  --kind-drive: #d9266e;
 }
 
 [data-scheme="one-dark"] {
@@ -528,6 +543,7 @@
   --code-name: #67b2f0;
   --kind-shared: #c678dd;
   --kind-source: #98c379;
+  --kind-drive: #e87da8;
 }
 
 [data-scheme="one-light"] {
@@ -560,6 +576,7 @@
   --code-name: #3461c4;
   --kind-shared: #a626a4;
   --kind-source: #489147;
+  --kind-drive: #d9266e;
 }
 
 @theme inline {
@@ -588,6 +605,7 @@
   --color-flag-yellow: var(--flag-yellow);
   --color-kind-shared: var(--kind-shared);
   --color-kind-source: var(--kind-source);
+  --color-kind-drive: var(--kind-drive);
   /* What can't be undone (UX package spec §0.2): each scheme's red, never the accent. Its solid form carries white text. */
   --color-danger: var(--flag-red);
   --color-danger-solid: #d13f3f;
