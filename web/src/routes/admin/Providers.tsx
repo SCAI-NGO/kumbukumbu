@@ -470,7 +470,9 @@ function CapabilityRow({
   const set = (rows: { serves?: Serves; own?: boolean }) => change.mutate({ id: c.id, change: { rows: { [cap]: rows } } });
   return (
     <li className="flex flex-col gap-2 border-t border-line py-3 last:pb-0">
-      <p className="font-medium text-text">{name}</p>
+      <p id={`${id}-name`} className="font-medium text-text">
+        {name}
+      </p>
       {notHere ? (
         <p className="text-[0.875rem] text-text-body">{notHere}</p>
       ) : (
@@ -511,6 +513,7 @@ function CapabilityRow({
             <label className="flex min-h-11 items-center gap-2 text-text">
               <input
                 type="checkbox"
+                aria-describedby={`${id}-name`}
                 checked={row.own}
                 disabled={change.isPending}
                 onChange={(e) => set({ own: e.target.checked })}

@@ -243,11 +243,32 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Null(view["capabilities"]!["llm"]!["defaultConnection"]);
     }
 
+    [Fact]
+    public async Task Removing_the_token_of_an_endpoint_leaves_its_row_serving()
+    {
+        var admin = await AdminAsync(Api());
+        using var created = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var id = (await RestClient.JsonAsync(created))["id"]!.GetValue<string>();
+        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { rows = new { llm = new { serves = "all" } } });
+        using var defaults = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { defaultConnection = id });
+
+        using var removed = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{id}/key");
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, serve.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, defaults.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal("all", Connection(view, id)["rows"]!["llm"]!["serves"]!.GetValue<string>());
+        Assert.Equal(id, view["capabilities"]!["llm"]!["defaultConnection"]!.GetValue<string>());
+    }
+
     [Theory]
     [InlineData("\u202EClaude")]
     [InlineData("Cla\u2066ude")]
     [InlineData("Cla\u200Dude")]
     [InlineData("Cla\u0007ude")]
+    [InlineData("Cla\u2028ude")]
+    [InlineData("Cla\u2029ude")]
     public async Task A_label_with_an_invisible_or_control_character_is_refused(string label)
     {
         var admin = await AdminAsync(Api());

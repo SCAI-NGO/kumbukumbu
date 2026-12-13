@@ -393,7 +393,7 @@ public static class ProvidersAdminApi
     private static string Label(string? given)
     {
         var label = given?.Trim();
-        if (label is not { Length: >= 1 and <= 60 } || label.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) == System.Globalization.UnicodeCategory.Format)) throw ApiErrors.BadRequest(LabelSentence);
+        if (label is not { Length: >= 1 and <= 60 } || label.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)) throw ApiErrors.BadRequest(LabelSentence);
         return label;
     }
 
