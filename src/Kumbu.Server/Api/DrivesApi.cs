@@ -26,7 +26,8 @@ public sealed record DriveConnectionView(string Connection, string Server, strin
 public sealed record DriveEntryView(string Name, string Path, bool Folder, long? Size, long? FolderSize, bool HasChildren, bool Picked);
 
 /// <summary>A folder's files and the ones Kumbu² would index (§4.2), counted to at most <see cref="DrivesApi.MaxCount"/>
-/// files; <c>capped</c>: the count stopped there ("10,000+").</summary>
+/// files and <see cref="DrivesApi.MaxWalk"/> folders; <c>capped</c>: the count stopped at either, so <c>files</c> is a floor ("10,000+", or
+/// fewer files and "n+" where the folders ran out first).</summary>
 public sealed record DriveCountView(int Files, int Indexable, bool Capped);
 
 /// <summary>A drive from a <c>connection</c>: its <c>name</c> (the vault's; left out, the server's host) and the folders it
@@ -190,15 +191,23 @@ public static class DrivesApi
         return TypedResults.Ok(await WalkAsync(client, address, credentials, path, ct));
     }
 
-    /// <summary>The folder's files, by a walk of Depth-1 requests (never <c>Depth: infinity</c>, §5), stopping at
-    /// <see cref="MaxCount"/> files or <see cref="MaxWalk"/> folders.</summary>
-    private static async Task<DriveCountView> WalkAsync(WebDavClient client, Uri address, DriveCredentials credentials, string folder, CancellationToken ct)
+    /// <summary>What a walk has counted, and its budget: at most <see cref="MaxCount"/> files and <see cref="MaxWalk"/>
+    /// folders in all, however many folders it walks.</summary>
+    private sealed class Walk
     {
-        var (files, indexable, walked) = (0, 0, 0);
+        public int Files, Indexable, Folders;
+    }
+
+    /// <summary>The folder's files into <paramref name="walk"/>, by Depth-1 requests (never <c>Depth: infinity</c>, §5);
+    /// true where it stopped early: the budget is spent, or <paramref name="enough"/> says so.</summary>
+    private static async Task<bool> WalkAsync(
+        WebDavClient client, Uri address, DriveCredentials credentials, string folder, Walk walk, Func<bool> enough, CancellationToken ct)
+    {
         var folders = new Queue<string>([folder]);
         while (folders.TryDequeue(out var next))
         {
-            if (walked++ == MaxWalk) return new DriveCountView(files, indexable, Capped: true);
+            if (walk.Folders == MaxWalk || enough()) return true;
+            walk.Folders++;
             foreach (var entry in await client.ListAsync(address, credentials, next, ct))
             {
                 if (entry.IsFolder)
@@ -207,27 +216,66 @@ public static class DrivesApi
                     continue;
                 }
 
-                if (files == MaxCount) return new DriveCountView(files, indexable, Capped: true);
-                files++;
-                if (DriveFile.IsIndexable(entry.Path)) indexable++;
+                if (walk.Files == MaxCount) return true;
+                walk.Files++;
+                if (DriveFile.IsIndexable(entry.Path)) walk.Indexable++;
             }
         }
 
-        return new DriveCountView(files, indexable, Capped: false);
+        return false;
     }
 
-    /// <summary>The index the folders would take by the estimate, refused (413) where it doesn't fit her limit beside what
-    /// she has; her figure is counted now, as a drive is added rarely and must not pass the limit by a stale count.</summary>
-    private static async Task RequireSpaceAsync(
-        WebDavClient client, Uri address, DriveCredentials credentials, IEnumerable<string> folders, StorageQuota quota, string userId, CancellationToken ct)
+    /// <summary>A folder's count for the picker; <c>capped</c> where the walk stopped at <see cref="MaxCount"/> files or
+    /// <see cref="MaxWalk"/> folders (then with fewer files: the picker shows "n+").</summary>
+    private static async Task<DriveCountView> WalkAsync(WebDavClient client, Uri address, DriveCredentials credentials, string folder, CancellationToken ct)
     {
-        var estimate = 0L;
-        foreach (var folder in folders) estimate += (await WalkAsync(client, address, credentials, folder, ct)).Indexable * DriveEstimate.BytesPerFile;
-        if (estimate == 0 || await quota.LimitAsync(userId, ct) is not { } limit) return;
-        if ((await quota.FigureAsync(userId, ct)).Used + estimate > limit)
+        var walk = new Walk();
+        var capped = await WalkAsync(client, address, credentials, folder, walk, () => false, ct);
+        return new DriveCountView(walk.Files, walk.Indexable, capped);
+    }
+
+    /// <summary>Each pick a folder on the server, by one Depth-1 request per distinct parent: a pick that isn't is refused
+    /// with a sentence (400), not the 404 of a file gone.</summary>
+    private static async Task RequireFoldersAsync(WebDavClient client, Uri address, DriveCredentials credentials, IReadOnlyList<string> picks, CancellationToken ct)
+    {
+        foreach (var group in picks.Where(p => p != "/").GroupBy(p => p[..Math.Max(1, p.LastIndexOf('/'))], StringComparer.Ordinal))
         {
-            throw new ApiException(StatusCodes.Status413PayloadTooLarge, QuotaExceededException.Sentence, code: Refusals.Quota);
+            IReadOnlyList<DavEntry> entries;
+            try
+            {
+                entries = await client.ListAsync(address, credentials, group.Key, ct);
+            }
+            catch (DriveException e) when (e.Code == DriveException.Gone)
+            {
+                entries = [];
+            }
+
+            if (group.FirstOrDefault(p => !entries.Any(e => e.IsFolder && e.Path == p)) is { } missing)
+            {
+                throw new ApiException(StatusCodes.Status400BadRequest, $"The folder {missing} isn't on the server any more.", code: DriveException.Gone);
+            }
         }
+    }
+
+    /// <summary>
+    /// The index the folders would take by the estimate, refused (413) where it doesn't fit her limit beside what she has.
+    /// Without a limit nothing is walked. With one, her figure is counted now (a drive is added rarely and must not pass
+    /// the limit by a stale count), and one walk over all the folders shares one budget and stops as soon as the estimate
+    /// passes the limit. A walk that spent its budget counts what it saw: the indexer stops at the limit anyway (§4.4).
+    /// </summary>
+    private static async Task RequireSpaceAsync(
+        WebDavClient client, Uri address, DriveCredentials credentials, IReadOnlyList<string> folders, StorageQuota quota, string userId, CancellationToken ct)
+    {
+        if (folders.Count == 0 || await quota.LimitAsync(userId, ct) is not { } limit) return;
+        var room = limit - (await quota.FigureAsync(userId, ct)).Used;
+        var walk = new Walk();
+        bool Over() => walk.Indexable * DriveEstimate.BytesPerFile > room;
+        foreach (var folder in folders)
+        {
+            if (await WalkAsync(client, address, credentials, folder, walk, Over, ct)) break;
+        }
+
+        if (Over()) throw new ApiException(StatusCodes.Status413PayloadTooLarge, QuotaExceededException.Sentence, code: Refusals.Quota);
     }
 
     private static async Task<Created<VaultView>> CreateAsync(
@@ -248,6 +296,7 @@ public static class DrivesApi
             }
         }
 
+        await RequireFoldersAsync(client, connection.Address, connection.Credentials, picks, ct);
         await RequireSpaceAsync(client, connection.Address, connection.Credentials, picks, quota, caller.User!.Id, ct);
 
         UnlockedVault created;
@@ -297,7 +346,9 @@ public static class DrivesApi
         var v = await DriveAsync(vault, caller, ct);
         var settings = await drives.SettingsAsync(v, ct);
         var added = picks.Where(p => !settings.Picks.Any(o => Under(p, o))).ToList();
-        await RequireSpaceAsync(client, settings.Address, new DriveCredentials(settings.Username, settings.Password), added, quota, caller.User!.Id, ct);
+        var credentials = new DriveCredentials(settings.Username, settings.Password);
+        await RequireFoldersAsync(client, settings.Address, credentials, added, ct);
+        await RequireSpaceAsync(client, settings.Address, credentials, added, quota, caller.User!.Id, ct);
 
         var changed = settings with { Picks = picks, SyncToken = added.Count > 0 ? null : settings.SyncToken };
         await drives.SaveSettingsAsync(v, changed, ct);

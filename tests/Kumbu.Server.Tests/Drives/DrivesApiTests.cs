@@ -242,27 +242,97 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("You have a drive on this address already: Cloud.", await RestClient.ErrorAsync(twice));
     }
 
+    /// <summary>Gives the user a storage limit of what she has now and <paramref name="room"/> bytes more.</summary>
+    private async Task LimitAsync(RestClient user, long room)
+    {
+        var used = (await user.Api.Services.GetRequiredService<StorageQuota>().FigureAsync(user.User.Id, Ct)).Used;
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == user.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, used + room), cancellationToken: Ct);
+    }
+
     [Fact]
     public async Task Create_refuses_past_the_storage_limit()
     {
-        var (user, _) = await UserAsync();
-        var quota = user.Api.Services.GetRequiredService<StorageQuota>();
-        var used = (await quota.FigureAsync(user.User.Id, Ct)).Used;
+        var (user, server) = await UserAsync();
         // /Notes holds two files to index: 60,000 bytes by the estimate; /Private one.
-        await app.Database.GetCollection<UserDocument>("users")
-            .UpdateOneAsync(u => u.Id == user.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, used + 50_000), cancellationToken: Ct);
+        await LimitAsync(user, 50_000);
         var connection = await ConnectionAsync(user);
+        server.Requests.Clear();
 
-        using var refused = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Notes" } });
+        using var refused = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Notes", "/Private" } });
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, refused.StatusCode);
         Assert.Equal("This vault is out of space.", await RestClient.ErrorAsync(refused));
+        Assert.Equal("quota", (await RestClient.JsonAsync(refused))["code"]!.GetValue<string>());
+        // The walk stopped once /Notes passed the limit.
+        Assert.DoesNotContain(server.Requests, r => r.Path == "/Private");
         using var vaults = await user.GetAsync("/api/vaults");
         Assert.DoesNotContain((await RestClient.JsonAsync(vaults)).AsArray(), v => v!["name"]!.GetValue<string>() == "Cloud");
 
         // A pick within the limit goes.
         using var fits = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Private" } });
         Assert.Equal(HttpStatusCode.Created, fits.StatusCode);
+
+        // So does a change of picks: an added folder past the limit is refused.
+        using var more = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/picks", new { picks = new[] { "/Notes", "/Private" } });
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, more.StatusCode);
+    }
+
+    [Fact]
+    public async Task Without_a_storage_limit_adding_a_drive_walks_nothing()
+    {
+        var (user, server) = await UserAsync();
+        var connection = await ConnectionAsync(user);
+        server.Requests.Clear();
+
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Notes", "/Private" } });
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        // One listing of the picks' parent, to see that they are folders there; no walk.
+        Assert.Equal([("PROPFIND", "/", "1")], server.Requests.Select(r => (r.Method, r.Path, r.Depth)));
+    }
+
+    [Fact]
+    public async Task The_storage_walk_over_several_picks_shares_one_budget()
+    {
+        var (user, server) = await UserAsync();
+        for (var i = 0; i < 6_000; i++)
+        {
+            server.Put($"/A/{i}.jpg", "x");
+            server.Put($"/B/{i}.jpg", "x");
+        }
+
+        server.Put("/C/last.md", "x");
+        await LimitAsync(user, 1L << 40);
+        var connection = await ConnectionAsync(user);
+        server.Requests.Clear();
+
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/A", "/B", "/C" } });
+
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        // The picks' parent, /A whole, /B until the 10,000th file; /C never.
+        Assert.Equal(["/", "/A", "/B"], server.Requests.Select(r => r.Path));
+    }
+
+    [Fact]
+    public async Task A_pick_not_on_the_server_is_refused_with_a_sentence()
+    {
+        var (user, _) = await UserAsync();
+        var connection = await ConnectionAsync(user);
+
+        foreach (var (pick, picks) in new[] { ("/Gone", new[] { "/Notes", "/Gone" }), ("/top.md", ["/top.md"]), ("/Gone/Deeper", ["/Gone/Deeper"]) })
+        {
+            using var refused = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+            Assert.Equal($"The folder {pick} isn't on the server any more.", await RestClient.ErrorAsync(refused));
+            Assert.Equal("gone", (await RestClient.JsonAsync(refused))["code"]!.GetValue<string>());
+        }
+
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Notes" } });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        using var changed = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/picks", new { picks = new[] { "/Notes", "/Gone" } });
+        Assert.Equal(HttpStatusCode.BadRequest, changed.StatusCode);
+        Assert.Equal("The folder /Gone isn't on the server any more.", await RestClient.ErrorAsync(changed));
     }
 
     [Fact]
