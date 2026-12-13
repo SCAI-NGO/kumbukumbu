@@ -12,6 +12,7 @@ import { useLegal } from "../../legal/legal";
 import { useVoice } from "../../voice/api";
 import { useCurlEnabled } from "../MayFetch";
 import { useWikipediaAccount } from "../../wikipedia/api";
+import { useZoteroAccount } from "../../zotero/api";
 
 /**
  * The maintainer's order (windows design, "Settings"; UX package spec §11.1): Kumbu² is built around agents, so Access
@@ -45,6 +46,7 @@ export default function SettingsWindow() {
   const voice = useVoice().data != null;
   const fetching = useCurlEnabled();
   const ai = useAi().data != null;
+  const zotero = useZoteroAccount().data?.offered === true;
   const admin = useIsAdmin() === true;
   // Only where the server offers Wikipedia (external notes design §5.4): switched off, her articles stay readable, but
   // there is nothing left to set.
@@ -52,7 +54,7 @@ export default function SettingsWindow() {
   // The imprint and the privacy statement, last, where the server shows them (ADR 0092).
   const legal = useLegal() != null;
   const { pathname } = useLocation();
-  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || ai || fetching) && (e.match !== "/settings/wikipedia" || wikipedia) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
+  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || ai || fetching || zotero) && (e.match !== "/settings/wikipedia" || wikipedia) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
   return (
     <TabbedWindow title={t("common.settings")} entries={shown}>
       {/* Offline, This device is the one page that works (offline mode design §3a). */}

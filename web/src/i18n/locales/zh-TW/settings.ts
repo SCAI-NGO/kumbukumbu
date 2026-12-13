@@ -23,8 +23,9 @@ export default {
   currentPassword: "目前的密碼",
   account: { signIn: "登入", keys: "金鑰", privacy: "隱私權", data: "資料" },
   admin: { users: "使用者", invitations: "邀請", accessRequests: "使用申請", accessRequestsCount: "使用申請（{{n}}）", server: "伺服器", providers: "外部供應商" },
-  external: { semanticSearch: "語意搜尋", webFetching: "網路擷取", voice: "語音", none: "這台伺服器沒有提供外部服務。" },
+  external: { semanticSearch: "語意搜尋", webFetching: "網路擷取", voice: "語音", zotero: "Zotero", none: "這台伺服器沒有提供外部服務。" },
   wikipedia: { title: "維基百科", lead: "維基百科文章使用的語言：文章會以其具備的第一種語言顯示。你的選擇在每台裝置上都有效。", languages: "你的語言：{{names}}", none: "尚未選擇語言。", change: "變更語言" },
+  zotero: { title: "Zotero", intro: "將 Zotero 文獻庫中的項目加入任何保險庫。Kumbu² 只讀取：請在 zotero.org › Settings › Security 建立一把可存取文獻庫與筆記、但沒有寫入權限的金鑰。", keyPage: "開啟 zotero.org › Settings › Security", key: "Zotero 金鑰", connect: "連線", connected: "已連線為 {{username}}", libraries: "文獻庫：{{names}}", accessNotes: "存取：文獻庫與筆記", accessLibrary: "存取：僅文獻庫", writes: "此金鑰也能寫入。Kumbu² 從不寫入，唯讀金鑰就已足夠。", noNotes: "沒有筆記存取權限時，不會帶入 Zotero 的筆記與註解。", disconnect: "中斷連線" },
   editor: {
     title: "在其他地方所做的變更",
     refresh: "自動重新整理閱讀模式",
