@@ -22,7 +22,8 @@ public sealed class ArticleTooComplexException(string message) : Exception(messa
 /// refers to is fetched, no attribute and no tag of it reaches the Markdown, and its text is escaped so that it reads as
 /// text, never as Markdown or HTML. Images stay out, linked. Parsing and converting stop at <see cref="Budget"/>, as
 /// <c>html</c> does (<see cref="Sh.Commands.Html"/>), and at <see cref="MaxDepth"/> levels of nesting, as the walk is
-/// recursive.
+/// recursive. A table over <see cref="MaxColumns"/> or <see cref="MaxCells"/> is left out alone, with a line that links to
+/// it on Wikipedia (<see cref="LeftOut"/>); the rest of the article comes (external notes design §5.2).
 /// </summary>
 public static partial class ArticleConverter
 {
@@ -41,7 +42,13 @@ public static partial class ArticleConverter
 
     internal const string Licence = "CC BY-SA 4.0";
 
-    public static async Task<ConvertedArticle> ConvertAsync(string html, string language, CancellationToken ct)
+    /// <summary>The line in place of a table too large for a note, linking to its section on Wikipedia (the article where no
+    /// heading is above it).</summary>
+    internal static string LeftOut(string url) => $"> Table left out: too large for a note. [See it on Wikipedia ↗]({url})";
+
+    /// <summary>The article <paramref name="title"/> of the Wikipedia in <paramref name="language"/>, as Markdown; the title
+    /// names the article in the links of what is left out.</summary>
+    public static async Task<ConvertedArticle> ConvertAsync(string html, string language, string title, CancellationToken ct)
     {
         if (!WikipediaLanguages.IsKnown(language)) throw new ArgumentException($"Not a Wikipedia language: '{language}'", nameof(language));
 
@@ -51,7 +58,7 @@ public static partial class ArticleConverter
         {
             // No context given: the parser's default has neither a loader nor scripting, so nothing is fetched or run.
             using var document = await new HtmlParser().ParseDocumentAsync(html, budget.Token);
-            return new Writer(language, budget.Token).Convert(document);
+            return new Writer(language, title, budget.Token).Convert(document);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -156,11 +163,14 @@ public static partial class ArticleConverter
     ];
 
     /// <summary>One conversion: the walk over the document, the footnotes it found and the properties it took.</summary>
-    private sealed class Writer(string language, CancellationToken ct)
+    private sealed class Writer(string language, string title, CancellationToken ct)
     {
         private readonly Dictionary<string, IElement> notes = new(StringComparer.Ordinal);
         private readonly List<KeyValuePair<string, string>> properties = [];
         private readonly HashSet<string> names = new(StringComparer.Ordinal);
+
+        // The text of the last heading read, which a table left out links to.
+        private string? heading;
 
         public ConvertedArticle Convert(IHtmlDocument document)
         {
@@ -227,8 +237,9 @@ public static partial class ArticleConverter
             switch (element.LocalName)
             {
                 case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
-                    var heading = Line(element, depth);
-                    if (heading.Length > 0) output.Add($"{new string('#', element.LocalName[1] - '0')} {heading}");
+                    var line = Line(element, depth);
+                    if (line.Length > 0) output.Add($"{new string('#', element.LocalName[1] - '0')} {line}");
+                    heading = Plain(element, depth, " ") is { Length: > 0 } text ? text : heading;
                     return;
                 case "ul" or "ol":
                     if (List(element, depth) is { Length: > 0 } list) output.Add(list);
@@ -415,17 +426,23 @@ public static partial class ArticleConverter
 
         private string? Table(IHtmlTableElement table, int depth)
         {
-            var rows = new List<List<string>>();
+            // Measured before a cell is converted: a table too large costs no conversion.
             var width = 1;
+            var count = 0L;
             foreach (var row in table.Rows)
             {
                 ct.ThrowIfCancellationRequested();
                 width = Math.Max(width, row.Cells.Length);
-                if (width > MaxColumns || (long)width * (rows.Count + 1) > MaxCells)
+                if (width > MaxColumns || (long)width * ++count > MaxCells)
                 {
-                    throw new ArticleTooComplexException($"The article has a table wider than {MaxColumns} columns or larger than {MaxCells:N0} cells.");
+                    return LeftOut(ArticleUrl(language, title) + (heading is null ? "" : "#" + Title(heading)));
                 }
+            }
 
+            var rows = new List<List<string>>();
+            foreach (var row in table.Rows)
+            {
+                ct.ThrowIfCancellationRequested();
                 rows.Add(row.Cells.Select(cell =>
                 {
                     var blocks = new List<string>();

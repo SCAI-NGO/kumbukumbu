@@ -1101,7 +1101,7 @@ public static class NoteApi
         var notePath = ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment);
         if (notePath.IsAttachment) throw ApiErrors.BadRequest($"{notePath.Value} is an attachment: only notes have lines.");
         var note = await store.GetAsync(notePath, ct) ?? throw await MissingAsync(store, notePath, ct);
-        var record = Authorship.Of(note);
+        var record = Authorship.Shown(note);
 
         // Writers by identity and kind as shown, so that two writers shown alike are one; each line's index and shown name.
         // The identity is the label's without the tool's mark, rendered: a rendered name may hold brackets of its own.

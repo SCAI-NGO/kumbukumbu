@@ -307,6 +307,34 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct))!.Content);
     }
 
+    /// <summary>Her rename rewrote links in two articles, the renamed one's own and another's, and in a note of hers: its undo
+    /// replays the move's link rewrites, as the source's own (external notes design §8), and her note gets its text back.</summary>
+    [Fact]
+    public async Task Undo_of_link_rewriting_rename_replays_move()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store, content: "Schiller kannte [[Goethe]].\n");
+        await ArticleAsync(store, "/A/Goethe.md", "Mehr unter [[Goethe#Leben]].\n\n## Leben\n");
+        Assert.True(await store.TryCreateAsync(Note("/A/Notiz.md", "Siehe [[Goethe]].\n", Session), Ct));
+        await MoveAsync(user, "/A/Goethe.md", "/A/Der Dichter Goethe.md");
+        Assert.Equal("Schiller kannte [[Der Dichter Goethe]].\n", (await store.GetAsync(P("/A/Schiller.md"), Ct))!.Content);
+
+        var (id, plan, changes) = await RevertPreviewAsync(user);
+        Assert.NotNull(plan);
+        using var reverted = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/revert", new { plan });
+
+        Assert.Equal(HttpStatusCode.OK, reverted.StatusCode);
+        Assert.Null(await store.GetAsync(P("/A/Der Dichter Goethe.md"), Ct));
+        var goethe = (await store.GetAsync(P("/A/Goethe.md"), Ct))!;
+        Assert.Equal("Mehr unter [[Goethe#Leben]].\n\n## Leben\n", goethe.Content);
+        Assert.Equal("Q22670", goethe.Source!.Item);
+        var schiller = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
+        Assert.Equal("Schiller kannte [[Goethe]].\n", schiller.Content);
+        Assert.NotNull(schiller.Source);
+        Assert.Equal("Siehe [[Goethe]].\n", (await store.GetAsync(P("/A/Notiz.md"), Ct))!.Content);
+        Assert.Contains("move /A/Goethe.md", changes, StringComparison.Ordinal);
+    }
+
     /// <summary>A move whose target brings an older version of the article, as a changeset revert (<c>ChangesetReverter</c>'s
     /// move with a state from the history) builds it, is refused; the article stays where it is, with its text.</summary>
     [Fact]
@@ -324,13 +352,16 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Equal(article.Content, (await store.GetAsync(article.Path, Ct))!.Content);
     }
 
-    /// <summary>A checkpoint holds the article's older text at its old path: restoring it would move the article back
-    /// with that text, so the restore is refused.</summary>
+    /// <summary>A checkpoint holds two articles' older text: one moved since, one in place, both updated by Wikipedia since.
+    /// The restore leaves both as they are and says so; the rest of the vault (her note, a note made since) is restored.</summary>
     [Fact]
-    public async Task A_checkpoint_restore_of_a_moved_article_the_source_changed_since_is_refused()
+    public async Task Checkpoint_restore_skips_changed_articles_and_reports()
     {
         var (user, store) = await NewAsync();
         await ArticleAsync(store);
+        await ArticleAsync(store, "/A/Goethe.md", "Goethe\n");
+        await ArticleAsync(store, "/A/Weimar.md", "Weimar\n");
+        Assert.True(await store.TryCreateAsync(Note("/A/Notiz.md", "Erst\n", Session), Ct));
         using (var made = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints", new { name = "before" }))
         {
             Assert.Equal(HttpStatusCode.Created, made.StatusCode);
@@ -338,16 +369,29 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
 
         await MoveAsync(user, "/A/Schiller.md", "/A/People/Schiller.md");
         await UpdateAsync(store, "/A/People/Schiller.md", "Friedrich Schiller war ein deutscher Dichter.\n");
+        await UpdateAsync(store, "/A/Goethe.md", "Johann Wolfgang Goethe\n");
+        var notiz = (await store.GetAsync(P("/A/Notiz.md"), Ct))!;
+        Assert.True(await store.TryReplaceAsync(notiz, NoteWriter.Next(notiz, "Dann\n", "alice", Session, At), Ct));
+        Assert.True(await store.TryCreateAsync(Note("/A/Neu.md", "Neu\n", Session), Ct));
 
         using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/preview", new { });
         Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
-        var plan = (await RestClient.JsonAsync(preview))["plan"]!.GetValue<string>();
-        using var restored = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/restore", new { plan });
+        var previewed = await RestClient.JsonAsync(preview);
+        Assert.Equal(["/A/Goethe.md", "/A/People/Schiller.md"], previewed["skipped"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Equal(
+            ["/A/Neu.md", "/A/Notiz.md"],
+            previewed["changes"]!.AsArray().Where(c => c!["fileKind"]!.GetValue<string>() == "note").Select(c => c!["path"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+        using var restored = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/restore", new { plan = previewed["plan"]!.GetValue<string>() });
 
-        Assert.NotEqual(HttpStatusCode.OK, restored.StatusCode);
-        Assert.Contains("is a Wikipedia article", await restored.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+        Assert.Contains(
+            "left 2 articles as they are, as Wikipedia changed them since: /A/Goethe.md, /A/People/Schiller.md",
+            (await RestClient.JsonAsync(restored))["message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/A/People/Schiller.md"), Ct))!.Content);
         Assert.Null(await store.GetAsync(P("/A/Schiller.md"), Ct));
+        Assert.Equal("Johann Wolfgang Goethe\n", (await store.GetAsync(P("/A/Goethe.md"), Ct))!.Content);
+        Assert.Equal("Erst\n", (await store.GetAsync(P("/A/Notiz.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(P("/A/Neu.md"), Ct));
     }
 
     /// <summary>A restore from the trash that brings an older version of an article back, as a revert builds it when the

@@ -19609,6 +19609,7 @@ export interface components {
             rewrittenIn: string[];
             broken: string[];
             plan: null | string;
+            skipped: string[];
         };
         RestoreRequest: {
             version?: null | string;

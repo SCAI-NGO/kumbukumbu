@@ -528,8 +528,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     public async Task An_article_too_complex_or_too_long_is_refused_alone()
     {
         var world = Schiller();
-        world.Add("de", "Verschachtelt", "Q5", "<html><body><table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3)) + "<tr>"
-            + string.Concat(Enumerable.Repeat("<td>b</td>", 1_000)) + "</tr></table></body></html>");
+        world.Add("de", "Verschachtelt", "Q5", "<html><body>" + string.Concat(Enumerable.Repeat("<div>", 50_000)) + "tief</body></html>");
         world.Add("de", "Lang", "Q6", Html(string.Concat(Enumerable.Repeat("Sehr lang. ", 100_000))));
         var env = await NewAsync(["de"], world);
 

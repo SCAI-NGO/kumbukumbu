@@ -10,8 +10,8 @@ public class ArticleConverterTests
 {
     private static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Wikipedia", "Fixtures", name));
 
-    private static Task<ConvertedArticle> Convert(string html, string language = "en") =>
-        ArticleConverter.ConvertAsync(html, language, TestContext.Current.CancellationToken);
+    private static Task<ConvertedArticle> Convert(string html, string language = "en", string title = "Test") =>
+        ArticleConverter.ConvertAsync(html, language, title, TestContext.Current.CancellationToken);
 
     private static string Body(string inner) => $"<!DOCTYPE html><html><head></head><body><section>{inner}</section></body></html>";
 
@@ -199,19 +199,37 @@ public class ArticleConverterTests
     }
 
     [Fact]
-    public async Task A_table_with_one_very_wide_row_is_refused()
+    public async Task Oversized_table_left_out_rest_kept_with_section_link()
     {
-        var html = Body("<table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3)) + "<tr>" + string.Concat(Enumerable.Repeat("<td>b</td>", 1_000)) + "</tr></table>");
+        var article = await Convert(Fixture("de-Werkverzeichnis.html"), "de", "Werkverzeichnis (Beispiel)");
 
-        await Assert.ThrowsAsync<ArticleTooComplexException>(() => Convert(html));
+        Assert.Contains(
+            "\n\n> Table left out: too large for a note. [See it on Wikipedia ↗](https://de.wikipedia.org/wiki/Werkverzeichnis_%28Beispiel%29#Werke)\n\n",
+            article.Body);
+        Assert.Contains("Eine Liste aller Werke, nach Jahren:\n\n> Table left out", article.Body);
+        Assert.Contains("Nach der Liste geht der Text weiter.\n\n## Rezeption\n\nDie Werke wurden viel gelesen.", article.Body);
+        Assert.DoesNotContain("Werk 1", article.Body);
+        Assert.DoesNotContain("|", article.Body);
     }
 
     [Fact]
-    public async Task A_long_table_padded_to_a_wide_row_is_refused()
+    public async Task A_table_with_one_very_wide_row_is_left_out_with_a_link_to_the_article()
     {
-        var html = Body("<table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3_000)) + "<tr>" + string.Concat(Enumerable.Repeat("<td>b</td>", 60)) + "</tr></table>");
+        var html = Body("<p>Before</p><table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3)) + "<tr>" + string.Concat(Enumerable.Repeat("<td>b</td>", 1_000)) + "</tr></table><p>After</p>");
 
-        await Assert.ThrowsAsync<ArticleTooComplexException>(() => Convert(html));
+        var article = await Convert(html, "en", "Mercury (planet)");
+
+        Assert.Equal("Before\n\n> Table left out: too large for a note. [See it on Wikipedia ↗](https://en.wikipedia.org/wiki/Mercury_%28planet%29)\n\nAfter", article.Body);
+    }
+
+    [Fact]
+    public async Task A_long_table_padded_to_a_wide_row_is_left_out_under_its_heading()
+    {
+        var html = Body("<h2>Orbit and rotation</h2><table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3_000)) + "<tr>" + string.Concat(Enumerable.Repeat("<td>b</td>", 60)) + "</tr></table>");
+
+        var article = await Convert(html);
+
+        Assert.Equal("## Orbit and rotation\n\n> Table left out: too large for a note. [See it on Wikipedia ↗](https://en.wikipedia.org/wiki/Test#Orbit_and_rotation)", article.Body);
     }
 
     [Fact]
@@ -248,9 +266,43 @@ public class ArticleConverterTests
         Assert.Contains("\nSchiller war ein Dichter.\n", note);
         var last = note.TrimEnd().Split('\n')[^1];
         Assert.Contains("https://de.wikipedia.org/w/index.php?title=Friedrich_Schiller&action=history", last);
-        Assert.Contains("Wikipedia contributors", last);
+        Assert.Contains("Wikipedia-Autoren", last);
         Assert.Contains("](https://de.wikipedia.org/wiki/Friedrich_Schiller)", last);
         Assert.Contains("CC BY-SA 4.0", last);
+    }
+
+    [Theory]
+    [InlineData("de", "Text aus dem Wikipedia-Artikel [Friedrich Schiller](https://de.wikipedia.org/wiki/Friedrich_Schiller) von den Wikipedia-Autoren ([Versionsgeschichte](https://de.wikipedia.org/w/index.php?title=Friedrich_Schiller&action=history)), Version 272196567, unter [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).")]
+    [InlineData("fr", "Texte de l’article Wikipédia [Friedrich Schiller](https://fr.wikipedia.org/wiki/Friedrich_Schiller) par les contributeurs de Wikipédia ([historique](https://fr.wikipedia.org/w/index.php?title=Friedrich_Schiller&action=history)), version 272196567, sous licence [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).")]
+    [InlineData("nl", "Text from the Wikipedia article [Friedrich Schiller](https://nl.wikipedia.org/wiki/Friedrich_Schiller) by the Wikipedia contributors ([history](https://nl.wikipedia.org/w/index.php?title=Friedrich_Schiller&action=history)), revision 272196567, under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).")]
+    public void Attribution_in_article_language(string language, string expected)
+    {
+        var source = new NoteSource("wikipedia", "Q22670",
+            new Dictionary<string, SourceLanguage> { [language] = new("Friedrich Schiller", 272196567, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+            language, new Dictionary<string, string> { [language] = "Text" });
+
+        var note = ArticleNote.Compose(source, language, "Text\n", []);
+
+        Assert.Equal(expected, note.TrimEnd().Split('\n')[^1]);
+    }
+
+    [Fact]
+    public void Attribution_is_translated_for_every_language_of_the_app()
+    {
+        foreach (var language in new[] { "bg", "de", "en", "es", "fr", "it", "ja", "ko", "pt", "sw", "uk", "zh" })
+        {
+            var source = new NoteSource("wikipedia", "Q1",
+                new Dictionary<string, SourceLanguage> { [language] = new("A_[b]", 7, new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc)) },
+                language, new Dictionary<string, string> { [language] = "Text" });
+
+            var last = ArticleNote.Compose(source, language, "Text\n", []).TrimEnd().Split('\n')[^1];
+
+            Assert.Contains($"[A\\_\\[b\\]](https://{language}.wikipedia.org/wiki/A_%5Bb%5D)", last);
+            Assert.Contains($"(https://{language}.wikipedia.org/w/index.php?title=A_%5Bb%5D&action=history)", last);
+            Assert.Contains(" 7", last);
+            Assert.Contains("[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)", last);
+            if (language != "en") Assert.DoesNotContain("Text from the Wikipedia article", last);
+        }
     }
 
     [Fact]

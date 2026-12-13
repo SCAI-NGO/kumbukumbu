@@ -80,10 +80,12 @@ public sealed record RestoreChangeView(string Kind, string Path, string? From, i
 /// <summary>
 /// What restoring the checkpoint would do. <c>rewrittenLinks</c>: links in <c>rewrittenIn</c> (outside what it
 /// covers) that follow notes moved back; <c>broken</c>: links outside that would lead nowhere afterwards.
-/// <c>plan</c> applies exactly this, for an hour; null when there is nothing to restore.
+/// <c>plan</c> applies exactly this, for an hour; null when there is nothing to restore. <c>skipped</c>: the articles it
+/// leaves as they are, as their source changed them since (external notes design §8).
 /// </summary>
 public sealed record RestorePreviewView(
-    string Scope, IReadOnlyList<RestoreChangeView> Changes, int RewrittenLinks, IReadOnlyList<string> RewrittenIn, IReadOnlyList<string> Broken, string? Plan);
+    string Scope, IReadOnlyList<RestoreChangeView> Changes, int RewrittenLinks, IReadOnlyList<string> RewrittenIn, IReadOnlyList<string> Broken, string? Plan,
+    IReadOnlyList<string> Skipped);
 
 public sealed record RestoreCheckpointRequest(string Plan);
 
@@ -671,7 +673,8 @@ public static class HistoryApi
             preview.RewrittenLinks,
             [.. preview.RewrittenIn.Select(p => p.Value)],
             preview.Broken,
-            preview.Plan));
+            preview.Plan,
+            [.. preview.Skipped.Select(s => s.Path.Value)]));
     }
 
     /// <summary>Applies a preview's plan: the notes it covers match the checkpoint, all at once, or nothing changes.</summary>

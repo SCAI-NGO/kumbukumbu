@@ -37,7 +37,8 @@ public sealed record RestoreChange(RestoreChangeKind Kind, VaultPath Path, Vault
 /// <summary>
 /// What a restore to a checkpoint would do, before it does it: the notes it changes (in text order), the links
 /// outside that follow notes moved back, and the links outside that would lead nowhere. <paramref name="Plan"/>
-/// applies it, null when there is nothing to restore.
+/// applies it, null when there is nothing to restore. <paramref name="Skipped"/>: the articles it leaves as they are, as
+/// their source changed their text since (external notes design §8), where they are now and their source's type, in text order.
 /// </summary>
 public sealed record RestorePreview(
     Checkpoint Checkpoint,
@@ -46,7 +47,8 @@ public sealed record RestorePreview(
     int RewrittenLinks,
     IReadOnlyList<VaultPath> RewrittenIn,
     IReadOnlyList<string> Broken,
-    string? Plan);
+    string? Plan,
+    IReadOnlyList<(VaultPath Path, string Source)> Skipped);
 
 /// <summary>
 /// Named checkpoints (concept §4): <c>mkcp</c>, <c>lscp</c>, <c>rmcp</c>, and what <c>diff</c> and
@@ -376,7 +378,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
     /// by their checkpoint path; they move back, keeping their history, and the links the move rewrote follow
     /// them back (<see cref="Rewrites"/>, in notes outside the scope; notes inside get their content then).
     /// <see cref="Attachments"/>: the same for the attachments. <see cref="Broken"/>: links outside the scope that
-    /// would lead nowhere afterwards.
+    /// would lead nowhere afterwards. <see cref="Skipped"/>: articles whose text differs from the checkpoint's, which only
+    /// their source writes (ADR 0176): they stay as and where they are, and the rest is restored (external notes design §8).
     /// </summary>
     private sealed record RestoreWork(
         Dictionary<VaultPath, (StoredNote Now, string Then)> Changed,
@@ -385,7 +388,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         List<StoredNote> Trash,
         AttachmentWork Attachments,
         Dictionary<VaultPath, List<(Links.NoteLink Link, string Replacement)>> Rewrites,
-        List<string> Broken)
+        List<string> Broken,
+        List<StoredNote> Skipped)
     {
         public bool IsEmpty => Changed.Count == 0 && Back.Count == 0 && Moved.Count == 0 && Trash.Count == 0 && Attachments.IsEmpty;
 
@@ -424,13 +428,20 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         var changed = new Dictionary<VaultPath, (StoredNote, string)>();
         var back = new Dictionary<VaultPath, string>();
         var moved = new Dictionary<VaultPath, (StoredNote Now, string Then)>();
+        var skipped = new List<StoredNote>();
         foreach (var (path, content) in then)
         {
             if (now.TryGetValue(path, out var existing))
             {
-                if (existing.Content != content) changed[path] = (existing, content);
+                if (existing.Content == content) continue;
+                if (existing.Source is not null) skipped.Add(existing);
+                else changed[path] = (existing, content);
             }
-            else if (await MovedToAsync(path, checkpoint, then.ContainsKey, p => store.GetAsync(p, ct), ct) is { } note && moved.Values.All(m => m.Now.Path != note.Path)) moved[path] = (note, content);
+            else if (await MovedToAsync(path, checkpoint, then.ContainsKey, p => store.GetAsync(p, ct), ct) is { } note && moved.Values.All(m => m.Now.Path != note.Path))
+            {
+                if (note.Source is not null && note.Content != content) skipped.Add(note);
+                else moved[path] = (note, content);
+            }
             else back[path] = content;
         }
 
@@ -451,7 +462,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
 
         var leaving = moved.Values.Select(m => m.Now.Path).Concat(files.Moved.Values.Select(m => m.Now.Path)).ToHashSet();
         var withheld = checkpoint.Withheld;
-        var trash = now.Values.Where(n => !then.ContainsKey(n.Path) && !leaving.Contains(n.Path) && !withheld.Contains(n.Path)).ToList();
+        var staying = skipped.Select(n => n.Path).ToHashSet();
+        var trash = now.Values.Where(n => !then.ContainsKey(n.Path) && !leaving.Contains(n.Path) && !withheld.Contains(n.Path) && !staying.Contains(n.Path)).ToList();
         files.Trash.AddRange(both.AttachmentsNow.Values.Where(a => !both.AttachmentsThen.ContainsKey(a.Path) && !leaving.Contains(a.Path) && !withheld.Contains(a.Path)));
 
         var rewrites = new Dictionary<VaultPath, List<(Links.NoteLink, string)>>();
@@ -495,7 +507,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             }
         }
 
-        return new RestoreWork(changed, back, moved, trash, files, rewrites, broken);
+        return new RestoreWork(changed, back, moved, trash, files, rewrites, broken, skipped);
     }
 
     /// <summary>Whether a link leads to one note or attachment.</summary>
@@ -581,7 +593,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             work.Rewrites.Values.Sum(l => l.Count),
             [.. work.Rewrites.Keys.OrderBy(p => p.Value, StringComparer.Ordinal)],
             [.. work.Broken.Select(b => b[2..])],
-            token);
+            token,
+            [.. work.Skipped.Select(n => (n.Path, n.Source!.Type)).OrderBy(n => n.Path.Value, TextOrder.Default)]);
         return (preview, current, null);
     }
 
@@ -591,7 +604,12 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         var (preview, current, refused) = await PreviewOfAsync(view, scope, ct);
         if (preview is null) return refused!;
         var where = preview.Where;
-        if (preview.Plan is not { } token) return ShellResult.Ok($"{where} already matches checkpoint '{checkpoint.Name}'; nothing to restore");
+        if (preview.Plan is not { } token)
+        {
+            return ShellResult.Ok(Left(preview.Skipped) is { } left
+                ? $"{where}: nothing to restore to checkpoint '{checkpoint.Name}'; {left}"
+                : $"{where} already matches checkpoint '{checkpoint.Name}'; nothing to restore");
+        }
 
         var lines = new List<string>
         {
@@ -609,6 +627,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             lines.Add($"Links follow the notes moved back: {Count(preview.RewrittenLinks, "link")} rewritten in {string.Join(", ", preview.RewrittenIn.Select(p => p.Value))}.");
         }
 
+        if (Left(preview.Skipped) is { } skipped) lines.Add(char.ToUpperInvariant(skipped[0]) + skipped[1..] + ".");
         if (preview.Broken.Count > 0)
         {
             lines.Add($"After the restore, {Count(preview.Broken.Count, "link")} outside {where} would lead nowhere:");
@@ -667,6 +686,8 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         {
             if (await store.GetAsync(path, ct) is not { } linking || NoteMover.Apply(linking.Content, list) is not { } content) return Failed(token, path.Value, at);
             batch.Replaces.Add((linking, NoteWriter.Next(linking, content, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true)));
+            // Only link targets change in an article (ADR 0176): the store lets the rewrite pass, as a move's.
+            if (linking.Source is not null) batch.LinkRewrites.Add(path);
         }
 
         batch.Trashes.AddRange(work.Trash);
@@ -705,9 +726,21 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             message += $"; rewrote {Count(work.Rewrites.Values.Sum(l => l.Count), "link")} in {string.Join(", ", work.Rewrites.Keys.Select(p => p.Value).Order(StringComparer.Ordinal))}";
         }
 
+        if (Left([.. work.Skipped.Select(n => (n.Path, n.Source!.Type)).OrderBy(n => n.Path.Value, TextOrder.Default)]) is { } left) message += "; " + left;
+
         plans.Applied(token, message, at);
         return ShellResult.Ok(message);
     }
+
+    /// <summary>What a restore says of the articles it leaves as they are, e.g. "left 1 article as it is, as Wikipedia changed
+    /// it since: /Work/Schiller.md"; null for none.</summary>
+    private static string? Left(IReadOnlyList<(VaultPath Path, string Source)> skipped) => skipped.Count switch
+    {
+        0 => null,
+        1 => $"left 1 article as it is, as {NoteSources.Name(skipped[0].Source)} changed it since: {skipped[0].Path.Value}",
+        _ => $"left {skipped.Count} articles as they are, as {string.Join(" and ", skipped.Select(s => NoteSources.Name(s.Source)).Distinct())} changed them since: "
+            + string.Join(", ", skipped.Select(s => s.Path.Value)),
+    };
 
     private ShellResult Failed(string token, string paths, DateTime at)
     {

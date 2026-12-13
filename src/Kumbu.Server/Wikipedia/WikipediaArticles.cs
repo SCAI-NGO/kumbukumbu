@@ -146,7 +146,7 @@ public sealed class WikipediaArticles(
         var page = (await PagesAsync(language, [disambiguationTitle], ct))[0];
         if (page.Missing) return [];
         var article = await ArticleAsync(language, page.Title, ct);
-        var converted = await ArticleConverter.ConvertAsync(article.Html, language, ct);
+        var converted = await ArticleConverter.ConvertAsync(article.Html, language, article.Title, ct);
         var meanings = ArticleText.Meanings(converted.Body, language).Take(MaxMeanings).Select(m => (language, m.Title, m.Description)).ToList();
         return await RowsAsync(meanings, vault, langs, ct);
     }
@@ -527,7 +527,7 @@ public sealed class WikipediaArticles(
         foreach (var (language, title) in titles)
         {
             var article = await ArticleAsync(language, title, ct);
-            var converted = await ArticleConverter.ConvertAsync(article.Html, language, ct);
+            var converted = await ArticleConverter.ConvertAsync(article.Html, language, article.Title, ct);
             fetched[language] = (new SourceLanguage(article.Title, article.Revision, article.At), ArticleNote.Canonical(converted));
         }
 
