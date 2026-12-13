@@ -22,7 +22,7 @@ export default {
   later: "Пізніше",
   currentPassword: "Поточний пароль",
   account: { signIn: "Вхід", keys: "Ключі", privacy: "Приватність", data: "Дані" },
-  admin: { users: "Користувачі", invitations: "Запрошення", accessRequests: "Запити на доступ", accessRequestsCount: "Запити на доступ ({{n}})", server: "Сервер" },
+  admin: { users: "Користувачі", invitations: "Запрошення", accessRequests: "Запити на доступ", accessRequestsCount: "Запити на доступ ({{n}})", server: "Сервер", providers: "Зовнішні провайдери" },
   external: { semanticSearch: "Семантичний пошук", webFetching: "Завантаження з вебу", voice: "Голос", none: "Цей сервер не пропонує зовнішніх сервісів." },
   wikipedia: { title: "Вікіпедія", lead: "Ваші мови для сховищ Вікіпедії: статті показуються першою з них, яку мають. Ваш вибір діє на кожному пристрої.", languages: "Ваші мови: {{names}}", none: "Мови ще не вибрано.", change: "Змінити мови" },
   editor: {

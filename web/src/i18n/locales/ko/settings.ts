@@ -22,7 +22,7 @@ export default {
   later: "나중에",
   currentPassword: "현재 비밀번호",
   account: { signIn: "로그인", keys: "키", privacy: "개인정보", data: "데이터" },
-  admin: { users: "사용자", invitations: "초대", accessRequests: "사용 신청", accessRequestsCount: "사용 신청 ({{n}})", server: "서버" },
+  admin: { users: "사용자", invitations: "초대", accessRequests: "사용 신청", accessRequestsCount: "사용 신청 ({{n}})", server: "서버", providers: "외부 제공자" },
   external: { semanticSearch: "의미 검색", webFetching: "웹에서 가져오기", voice: "음성", none: "이 서버는 외부 서비스를 제공하지 않아요." },
   wikipedia: { title: "위키백과", lead: "위키백과 보관함에 쓸 언어입니다. 문서는 그 문서가 가진 첫 번째 언어로 표시됩니다. 선택은 모든 기기에 적용됩니다.", languages: "내 언어: {{names}}", none: "아직 선택한 언어가 없습니다.", change: "언어 변경" },
   editor: {

@@ -8,7 +8,7 @@ import { errorText } from "../../api/error-text";
 import { storageText } from "../../api/storage";
 import type { components } from "../../api/schema";
 import ConfirmTyped from "../../components/ConfirmTyped";
-import { AudioLines, BookOpen, HardDrive, ShieldCheck, ShieldOff, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
+import { AudioLines, BookOpen, Cpu, HardDrive, ShieldCheck, ShieldOff, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
 import { FormError, inputClass, secondaryButtonClass } from "../../components/form";
 import type { DataItem } from "../../components/list/items";
 import ListView, { type Column } from "../../components/list/ListView";
@@ -18,6 +18,7 @@ import { formatLocale } from "../../i18n/i18n";
 import { date } from "../dates";
 import SharedVaultsChoiceField, { defaultSharedVaultsChoice, type SharedVaultsChoice } from "../../components/SharedVaultsChoice";
 import { useSession } from "../../state/session";
+import { useProvidersAdmin, useSaveUserProviders, useUserProviders } from "../../providers/api";
 import { useRemoveTwoFactor } from "../../twoFactor/api";
 import { useStepUp } from "../../twoFactor/stepUp";
 import { useIsAdmin } from "./AdminOnly";
@@ -31,7 +32,7 @@ const roles = new Set(["user", "admin", "primary_admin"]);
 
 const GB = 1024 ** 3;
 
-type Dialog = { kind: "toggle" | "delete" | "promote" | "limit" | "voice" | "wikipedia" | "twoFactor"; user: AdminUser };
+type Dialog = { kind: "toggle" | "delete" | "promote" | "limit" | "voice" | "providers" | "wikipedia" | "twoFactor"; user: AdminUser };
 
 /**
  * Everyone on the server, as metadata only: no note, no vault name. A table (UX package spec §10.5), as admins compare
@@ -68,6 +69,9 @@ export default function Users() {
     retry: false,
   });
   const quotas = new Map((voice.data?.users ?? []).map((q) => [q.id, q]));
+  // A person's picks and budget for AI actions, once server keys can serve (providers admin design §10).
+  const providers = useProvidersAdmin(isAdmin);
+  const providersOpen = providers.data?.sealing === true && !providers.data.locked.llm;
 
   const itemOf = (user: AdminUser): DataItem => {
     const self = user.id === me;
@@ -79,6 +83,7 @@ export default function Users() {
       ...(!primary || self ? [{ label: t("admin.users.setLimit"), icon: HardDrive, group: "organise", onSelect: open("limit") }] : []),
       // The same rule for voice allowances.
       ...(voice.data && quotas.has(user.id) && (!primary || self) ? [{ label: t("admin.users.setVoice"), icon: AudioLines, group: "organise", onSelect: open("voice") }] : []),
+      ...(providersOpen && (!primary || self) ? [{ label: t("admin.users.setProviders"), icon: Cpu, group: "organise", onSelect: open("providers") }] : []),
       // Whether she may make a Wikipedia vault, over the server's default (mount vaults design §5.1).
       ...(!primary || self ? [{ label: t("admin.users.setWikipedia"), icon: BookOpen, group: "organise", onSelect: open("wikipedia") }] : []),
       // Another admin can demote you; doing it to yourself by one click would lock you out of this page.
@@ -187,6 +192,9 @@ export default function Users() {
       {dialog?.kind === "wikipedia" && <WikipediaDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "voice" && voice.data && quotas.has(dialog.user.id) && (
         <VoiceAllowanceDialog user={dialog.user} quota={quotas.get(dialog.user.id)!} defaults={voice.data} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === "providers" && providersOpen && (
+        <ProvidersDialog user={dialog.user} defaultBudget={providers.data!.capabilities.llm.personBudget} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "delete" && (
         <DeleteDialog
@@ -471,7 +479,64 @@ function VoiceAllowanceDialog({ user, quota, defaults, onClose }: { user: AdminU
   );
 }
 
-/** One allowance: the server's default, unlimited, or a whole number of its own, with this month's use beneath. */
+/**
+ * A person's external providers (providers admin design §10): whether the server's keys serve them for AI actions where
+ * a connection serves people the admin picks, and their own monthly budget in tokens over the server's default. Each
+ * change applies at once, as voice allowances do; only AI actions are set up on the page in this version.
+ */
+function ProvidersDialog({ user, defaultBudget, onClose }: { user: AdminUser; defaultBudget: number | null; onClose(): void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const dialog = useDialog<HTMLDivElement>(onClose);
+  const stored = useUserProviders(user.id);
+  const save = useSaveUserProviders(user.id);
+  const n = (value: number) => value.toLocaleString(formatLocale());
+  const budget = stored.data?.budgets.llm;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
+      <div
+        ref={dialog}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={`${id}-title`}
+        className="flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-auto rounded-[14px] border border-line bg-surface-2 p-5"
+      >
+        <h2 id={`${id}-title`} className="text-lg font-bold text-text">
+          {t("admin.userProviders.title", { name: user.display })}
+        </h2>
+        {stored.isError && <FormError>{errorText(stored.error)}</FormError>}
+        {stored.data && (
+          <>
+            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
+              <input
+                type="checkbox"
+                defaultChecked={stored.data.picks.includes("llm")}
+                onChange={(e) => save.mutate({ picks: e.target.checked ? ["llm"] : [] })}
+                className="size-5 shrink-0 accent-accent"
+              />
+              {t("admin.userProviders.picked")}
+            </label>
+            <AllowanceField
+              legend={t("admin.userProviders.budget")}
+              defaultLabel={t("admin.voice.default", {
+                amount: defaultBudget == null ? t("admin.voice.noLimit") : t("admin.userProviders.amountTokens", { n: n(defaultBudget) }),
+              })}
+              amountLabel={t("admin.userProviders.tokens")}
+              value={budget == null ? "default" : budget === -1 ? "unlimited" : budget}
+              onChange={(value) => save.mutate({ budgets: { llm: value === "default" ? null : value === "unlimited" ? -1 : value } })}
+            />
+          </>
+        )}
+        {save.isError && <FormError>{errorText(save.error)}</FormError>}
+        <button type="button" onClick={onClose} className={`${secondaryButtonClass} self-end`}>
+          {t("common.done")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** One allowance: the server's default, unlimited, or a whole number of its own, with this month's use beneath if known. */
 function AllowanceField({
   legend,
   defaultLabel,
@@ -483,7 +548,7 @@ function AllowanceField({
   legend: string;
   defaultLabel: string;
   amountLabel: string;
-  used: string;
+  used?: string;
   value: Allowance;
   onChange(value: Allowance): void;
 }) {
@@ -537,7 +602,7 @@ function AllowanceField({
           className={`${inputClass} w-36`}
         />
       )}
-      <p className="text-sm text-muted">{used}</p>
+      {used && <p className="text-sm text-muted">{used}</p>}
     </fieldset>
   );
 }
