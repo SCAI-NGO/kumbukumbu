@@ -108,6 +108,20 @@ describe("the History hub's Trash tab", () => {
     expect(list).toHaveTextContent("3 files · 2.0 KB");
   });
 
+  it("leaves out the pictures of a removed article, which come back with it", async () => {
+    fakeApi({
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, passwordWindowOpen: true, publishEnabled: false }),
+      "GET /api/vaults": () => json(200, [{ name: "Work", notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner" }]),
+      "GET /api/vaults/Work/trash": () =>
+        json(200, { retentionDays: 30, notes: [entry("/Work/Schiller.md", "t1"), entry("/Work/.wikipedia/Schiller/Portrait.jpg", "t2")] }),
+      "GET /api/account/storage": () => json(200, { used: 1, limit: null }),
+    });
+    renderSheet();
+    const region = await screen.findByRole("region", { name: "Trash" });
+    expect(within(region).getByRole("listitem", { name: "Schiller" })).toBeInTheDocument();
+    expect(within(region).getAllByRole("listitem")).toHaveLength(1);
+  });
+
   it("shows each entry as a row: where it was, who removed it and when it goes, with Restore", async () => {
     const restores: unknown[] = [];
     fakeApi({
