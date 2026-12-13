@@ -13,6 +13,9 @@ public sealed class ProviderUsageDocument
     [BsonId]
     public string Id { get; set; } = "";
 
+    [BsonElement("scope")]
+    public string Scope { get; set; } = "instance";
+
     [BsonElement("amount")]
     public long Amount { get; set; }
 }
@@ -70,7 +73,7 @@ public sealed class ProviderUsage(IMongoDatabase db, ProviderStore store, TimePr
         foreach (var who in new[] { userId, Pool })
         {
             await Usage.UpdateOneAsync(
-                u => u.Id == Id(who, capability), Builders<ProviderUsageDocument>.Update.Inc(u => u.Amount, amount),
+                u => u.Id == Id(who, capability), Builders<ProviderUsageDocument>.Update.SetOnInsert(u => u.Scope, "instance").Inc(u => u.Amount, amount),
                 new UpdateOptions { IsUpsert = true }, ct);
         }
     }

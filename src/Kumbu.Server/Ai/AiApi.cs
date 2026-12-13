@@ -384,8 +384,10 @@ public static class AiApi
             throw new ApiException(StatusCodes.Status409Conflict, LevelResolver.NoUpstream);
         }
 
-        // Only the server's keys are budgeted: the operator pays for them, never a person's own.
-        if (onServerKey)
+        // Only the server's keys are budgeted: the operator pays for them, never a person's own. The admin's own endpoints
+        // run on their hardware and are not (spec §7).
+        var budgeted = onServerKey && !AiUpstreams.IsEndpoint(offer.Upstream);
+        if (budgeted)
         {
             try
             {
@@ -458,7 +460,7 @@ public static class AiApi
         finally
         {
             // What the provider reported, charged even when the browser went away, as the call was paid for.
-            if (onServerKey && last is not null) await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
+            if (budgeted && last is not null) await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
             log.LogInformation(
                 "AI action {Action} by user {UserId}: {Provider} {Model} {Effort}, {In} in, {Out} out, {Ms} ms, {Outcome}",
                 custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, resolved.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,

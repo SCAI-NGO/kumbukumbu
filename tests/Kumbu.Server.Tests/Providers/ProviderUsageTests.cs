@@ -19,9 +19,9 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     private static User Person(string id, Dictionary<string, long>? budgets = null) =>
         new(id, id, id, Roles.User, true, DateTime.UtcNow, null, null, Budgets: budgets);
 
-    private static (ProviderUsage Usage, ProviderStore Store, FakeTimeProvider Time) Setup(MongoFixture fixture, long? person = null, long? pool = null)
+    private static (ProviderUsage Usage, ProviderStore Store, FakeTimeProvider Time) Setup(MongoFixture fixture, out IMongoDatabase db, long? person = null, long? pool = null)
     {
-        var db = fixture.NewDatabase();
+        db = fixture.NewDatabase();
         var store = new ProviderStore(db, new SealingKey(Options.Create(new KumbuOptions())));
         var time = new FakeTimeProvider(Start);
         store.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (person, pool), Ct).GetAwaiter().GetResult();
@@ -31,7 +31,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     [Fact]
     public async Task Usage_adds_to_the_person_and_the_pool()
     {
-        var (usage, _, _) = Setup(fixture, person: 1000, pool: 5000);
+        var (usage, _, _) = Setup(fixture, out var db, person: 1000, pool: 5000);
 
         await usage.AddAsync("a", Capabilities.Llm, 100, Ct);
         await usage.AddAsync("a", Capabilities.Llm, 50, Ct);
@@ -39,12 +39,13 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
 
         Assert.Equal(new UsageView(150, 1000, 157, 5000), await usage.ViewAsync(Person("a"), Capabilities.Llm, Ct));
         Assert.Equal(new UsageView(7, 1000, 157, 5000), await usage.ViewAsync(Person("b"), Capabilities.Llm, Ct));
+        Assert.All(await db.GetCollection<ProviderUsageDocument>("providerUsage").Find(FilterDefinition<ProviderUsageDocument>.Empty).ToListAsync(Ct), d => Assert.Equal("instance", d.Scope));
     }
 
     [Fact]
     public async Task A_new_month_starts_at_zero()
     {
-        var (usage, _, time) = Setup(fixture, person: 100);
+        var (usage, _, time) = Setup(fixture, out _, person: 100);
         await usage.AddAsync("a", Capabilities.Llm, 100, Ct);
         await Assert.ThrowsAsync<ProviderBudgetSpentException>(() => usage.CheckAsync(Person("a"), Capabilities.Llm, Ct));
 
@@ -57,7 +58,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     [Fact]
     public async Task The_persons_override_beats_the_default()
     {
-        var (usage, _, _) = Setup(fixture, person: 100);
+        var (usage, _, _) = Setup(fixture, out _, person: 100);
         await usage.AddAsync("a", Capabilities.Llm, 100, Ct);
 
         await usage.CheckAsync(Person("a", new() { [Capabilities.Llm] = 500 }), Capabilities.Llm, Ct);
@@ -69,7 +70,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     [Fact]
     public async Task Minus_one_means_no_limit()
     {
-        var (usage, _, _) = Setup(fixture, person: 100);
+        var (usage, _, _) = Setup(fixture, out _, person: 100);
         await usage.AddAsync("a", Capabilities.Llm, 1_000_000, Ct);
         var unlimited = Person("a", new() { [Capabilities.Llm] = -1 });
 
@@ -81,7 +82,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     [Fact]
     public async Task Check_refuses_at_the_persons_budget()
     {
-        var (usage, _, _) = Setup(fixture, person: 100, pool: 100_000);
+        var (usage, _, _) = Setup(fixture, out _, person: 100, pool: 100_000);
         await usage.AddAsync("a", Capabilities.Llm, 99, Ct);
         await usage.CheckAsync(Person("a"), Capabilities.Llm, Ct);
         await usage.AddAsync("a", Capabilities.Llm, 1, Ct);
@@ -96,7 +97,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     [Fact]
     public async Task Check_refuses_at_the_pool_with_everyone()
     {
-        var (usage, _, _) = Setup(fixture, person: 1000, pool: 100);
+        var (usage, _, _) = Setup(fixture, out _, person: 1000, pool: 100);
         await usage.AddAsync("a", Capabilities.Llm, 60, Ct);
         await usage.AddAsync("b", Capabilities.Llm, 40, Ct);
 
@@ -109,7 +110,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     [Fact]
     public async Task Renewal_after_December_is_the_first_of_January()
     {
-        var (usage, _, time) = Setup(fixture, person: 1);
+        var (usage, _, time) = Setup(fixture, out _, person: 1);
         time.SetUtcNow(new DateTimeOffset(2037, 12, 31, 23, 0, 0, TimeSpan.Zero));
         await usage.AddAsync("a", Capabilities.Llm, 1, Ct);
 

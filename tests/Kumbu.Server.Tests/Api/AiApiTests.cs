@@ -369,6 +369,61 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_run_on_the_admins_endpoint_is_neither_checked_nor_charged()
+    {
+        var api = Api(sealing: true);
+        var ct = TestContext.Current.CancellationToken;
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        await providers.ReadAsync(ct);
+        var port = System.Net.Sockets.TcpListener.Create(0);
+        port.Start();
+        var number = ((IPEndPoint)port.LocalEndpoint).Port;
+        port.Stop();
+        using var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{number}/");
+        listener.Start();
+        var serving = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                var context = await listener.GetContextAsync();
+                var models = context.Request.Url!.AbsolutePath.EndsWith("/models", StringComparison.Ordinal);
+                var text = models
+                    ? """{"data":[{"id":"llama3"}]}"""
+                    : "data: {\"choices\":[{\"delta\":{\"content\":\"Fixed.\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n";
+                context.Response.ContentType = models ? "application/json" : "text/event-stream";
+                await context.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), ct);
+                context.Response.Close();
+            }
+        }, ct);
+        var ollama = await providers.AddAsync("ollama", "Ollama at home", $"http://127.0.0.1:{number}", ct);
+        try
+        {
+            await providers.ChangeAsync(ollama.Id, c => c.Rows[Capabilities.Llm].Serves = "all", ct);
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (0, 0), ct);
+            var user = await RestClient.NewAsync(api);
+            using var pin = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { pins = new { quick = new { model = $"ollama:{ollama.Id}/llama3", effort = (string?)null } } });
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            Assert.Equal(HttpStatusCode.NoContent, pin.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+            Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(0, (await api.Services.GetRequiredService<ProviderUsage>().ViewAsync(me, Capabilities.Llm, ct)).Used);
+        }
+        finally
+        {
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (null, null), ct);
+            await providers.RemoveAsync(ollama.Id, ct);
+            listener.Stop();
+            await serving.ContinueWith(_ => { }, CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task A_run_past_the_budget_gets_429_ai_budget()
     {
         var api = Api(sealing: true);
