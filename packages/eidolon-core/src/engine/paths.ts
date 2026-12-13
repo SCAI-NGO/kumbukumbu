@@ -55,13 +55,27 @@ export function isMarker(path: string): boolean {
 /** The vault's declared property types, as Obsidian keeps them: the one dot path a host may sync (ADR 0053). */
 export const TYPES_FILE = ".obsidian/types.json";
 
+/** The folders in which a source keeps the files of its notes, as the server's SourceFolders. */
+const SOURCE_FOLDERS = new Set([".wikipedia", ".zotero"]);
+
+/**
+ * A picture or PDF a source keeps beside one of its notes (`<folder>/.wikipedia/<note>/…`, external note images
+ * design): one dot segment, a source's folder. Only the source writes them.
+ */
+export function isSourceFile(path: string): boolean {
+  const dots = path.split("/").slice(0, -1).filter((s) => s.startsWith("."));
+  return dots.length === 1 && SOURCE_FOLDERS.has(dots[0]!) && !path.split("/").pop()!.startsWith(".") && attachmentKind(path) !== null;
+}
+
 /**
  * `attachments`: the server keeps PDFs and images, so they sync as notes do. "attachment" is any other file outside
  * dot folders, which stays on the "not synced" list. `typesFile`: the host asks for TYPES_FILE, which then syncs (on a
- * server with attachments, which keeps it as a file).
+ * server with attachments, which keeps it as a file). `sourceFiles`: the host asks for the files sources keep beside
+ * their notes (isSourceFile), which then sync too.
  */
-export function eligibility(path: string, attachments = false, typesFile = false): "sync" | "attachment" | "ignored" {
+export function eligibility(path: string, attachments = false, typesFile = false, sourceFiles = false): "sync" | "attachment" | "ignored" {
   if (path === TYPES_FILE) return typesFile && attachments ? "sync" : "ignored";
+  if (sourceFiles && attachments && isSourceFile(path)) return "sync";
   const segments = path.split("/");
   // Tested before the dot-segment rule: the marker itself is a dot file, and only its folders must be free of dots.
   if (isMarker(path)) return attachments && !segments.slice(0, -1).some((s) => s.startsWith(".")) ? "sync" : "ignored";
