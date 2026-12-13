@@ -142,18 +142,15 @@ public sealed record CreatedDavShareView(string Password, DavShareView Share);
 /// session, the latest visit (its first request after 30 minutes without one); not the last request. <c>sharedVaults</c>:
 /// how many of their vaults have an active member (a count, never a name). <c>quota</c>: <c>default</c>, <c>unlimited</c> or
 /// <c>custom</c>, the override the admin set (WebDAV design §3.10); <c>limitBytes</c>: the limit that applies, the default's
-/// or the override's, null for none. <c>wikipedia</c>: whether she may make a Wikipedia vault; <c>wikipediaOverride</c>: the
-/// admin's word for her (the mount vaults design, §9), null while the server's setting applies.</summary>
+/// or the override's, null for none.</summary>
 public sealed record AdminUserView(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastActiveAt, int Vaults, long BytesStored, int SharedVaults,
-    string Quota, long? LimitBytes, bool TwoFactor = false, bool Wikipedia = true, bool? WikipediaOverride = null);
+    string Quota, long? LimitBytes, bool TwoFactor = false);
 
 /// <summary>Any of them; the role is <c>user</c> or <c>admin</c>. Making someone an admin needs <c>password</c>, the
 /// acting admin's own, or <c>code</c>, a current one of the admin's second factor. <c>quota</c>: <c>"default"</c>, <c>"unlimited"</c> or a number of bytes, 0 or more (0: no write
-/// that adds data). <c>mounts</c>: the kinds of mount vault she may make, now <c>wikipedia</c> alone: <c>true</c>, <c>false</c>, or null
-/// for the server's setting.</summary>
-public sealed record UpdateUserRequest(
-    bool? Active = null, string? Role = null, string? Password = null, System.Text.Json.JsonElement? Quota = null, string? Code = null, Dictionary<string, bool?>? Mounts = null);
+/// that adds data).</summary>
+public sealed record UpdateUserRequest(bool? Active = null, string? Role = null, string? Password = null, System.Text.Json.JsonElement? Quota = null, string? Code = null);
 
 /// <summary>What the session's own vaults take in the database, in bytes, and the limit that applies to them (null: none).
 /// <c>archive</c>: what the archives of her own vaults hold, in bytes as <c>du</c> counts them (a part of what <c>used</c>
@@ -679,15 +676,11 @@ public static class AccountApi
     private static async Task<NoContent> RevokeDavShareAsync(string id, RequestCaller caller, DavShares shares, CancellationToken ct) =>
         await shares.RevokeAsync(caller.User!, id, ct) ? TypedResults.NoContent() : throw ApiErrors.NotFound("You have no such WebDAV share that isn't revoked.");
 
-    private static async Task<Ok<AdminUserView[]>> ListUsersAsync(RequestCaller caller, Admin admin, StorageQuota quota, IOptions<KumbuOptions> options, CancellationToken ct) =>
+    private static async Task<Ok<AdminUserView[]>> ListUsersAsync(RequestCaller caller, Admin admin, StorageQuota quota, CancellationToken ct) =>
         TypedResults.Ok((await admin.ListUsersAsync(caller.User!, ct))
-            .Select(u =>
-            {
-                bool? wikipedia = u.Mounts is not null && u.Mounts.TryGetValue(VaultKinds.Wikipedia, out var allowed) ? allowed : null;
-                return new AdminUserView(
-                    u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastActiveAt, u.Vaults, u.BytesStored, u.SharedVaults,
-                    StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor, Wikipedia.MountPolicy.Effective(VaultKinds.Wikipedia, u.Mounts, options.Value), wikipedia);
-            })
+            .Select(u => new AdminUserView(
+                u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastActiveAt, u.Vaults, u.BytesStored, u.SharedVaults,
+                StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor))
             .ToArray());
 
     /// <summary>The session's own storage (Settings shows it; the shell's notice asks once a minute, and only when the
@@ -728,9 +721,7 @@ public static class AccountApi
         string id, UpdateUserRequest body, HttpContext http, RequestCaller caller, Admin admin, StorageQuota quota, Pairings pairings, UserCatalog users,
         Sessions sessions, AccountLimits limits, CancellationToken ct)
     {
-        if (body is { Active: null, Role: null, Quota: null, Mounts: null }) throw ApiErrors.BadRequest("Give 'active', 'role', 'quota', 'mounts' or more of them.");
-        // Before anything is written, as the quota: Wikipedia is the one kind there is to switch.
-        if (body.Mounts is { } mounts && (mounts.Count == 0 || mounts.Keys.Any(k => k != VaultKinds.Wikipedia))) throw ApiErrors.BadRequest("'mounts' switches 'wikipedia' alone.");
+        if (body is { Active: null, Role: null, Quota: null }) throw ApiErrors.BadRequest("Give 'active', 'role', 'quota' or more of them.");
         // Before anything is written: a quota that doesn't read refuses the whole request.
         var newQuota = body.Quota is { } given ? QuotaOf(given) : null;
         // Every change to another account needs the window: deactivating or demoting destroys that account's
@@ -745,7 +736,6 @@ public static class AccountApi
         // makes herself a user in the same request).
         if (body.Active is false && id == caller.User!.Id) throw new NotPermittedException("You can't deactivate yourself.");
         var quotaChange = body.Quota is null ? null : await admin.PrepareQuotaAsync(caller.User!, id, ct) ?? throw NoSuchUser();
-        var mountChange = body.Mounts is null ? null : await admin.PrepareQuotaAsync(caller.User!, id, ct, "mounts") ?? throw NoSuchUser();
         if (body.Role is { } role && !await admin.SetRoleAsync(caller.User!, id, role, ct)) throw NoSuchUser();
         if (body.Active is { } active && !await admin.SetActiveAsync(caller.User!, id, active, ct)) throw NoSuchUser();
         if (body.Active is false) pairings.DropAll(id);
@@ -754,14 +744,6 @@ public static class AccountApi
             if (!await admin.SetQuotaAsync(quotaChange!, newQuota, ct)) throw NoSuchUser();
             // At once in this process: the next write of hers is checked against the new limit.
             await quota.RecountAsync(id);
-        }
-
-        if (body.Mounts is { } switches)
-        {
-            foreach (var (kind, allowed) in switches)
-            {
-                if (!await admin.SetMountAsync(mountChange!, kind, allowed, ct)) throw NoSuchUser();
-            }
         }
 
         return TypedResults.NoContent();

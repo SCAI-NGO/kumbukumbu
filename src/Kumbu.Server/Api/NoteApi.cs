@@ -95,7 +95,7 @@ public sealed record SetEmbeddingsRequest(string Provider);
 
 /// <summary><c>provider</c>: as for <c>PUT /api/vaults/{vault}/embeddings</c>; missing, TensorX with her own key when she
 /// saved one, else this server's default.
-/// <c>kind</c>: missing for an ordinary vault, <c>wikipedia</c> for the person's one Wikipedia vault; any other is refused.</summary>
+/// <c>kind</c>: missing for an ordinary vault; every kind is refused until mount vaults exist (WebDAV, mount vaults design §10.1).</summary>
 public sealed record CreateVaultRequest(string Name, string? Provider = null, string? Kind = null);
 
 /// <summary>The name the owner sees her vault under from now on; the vault's stored paths keep the name it was made with.</summary>
@@ -545,19 +545,13 @@ public static class NoteApi
     }
 
     private static async Task<Created<VaultView>> CreateVaultAsync(
-        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, MountPolicy mounts, CancellationToken ct)
+        CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, CancellationToken ct)
     {
         var name = VaultNames.Check(body.Name);
-        // Only a mount kind can be asked for: Skills is made by the server, and any other name is no kind at all.
+        // Only a mount kind can be asked for, and there is none yet: Skills is made by the server, and Wikipedia articles
+        // are external notes in any vault, not a kind of vault (external notes design §3).
         var kind = body.Kind;
-        if (kind is not null)
-        {
-            if (!VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
-            if (!await mounts.AllowedAsync(caller.User!.Id, kind, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow Wikipedia vaults.");
-            // Read, then create: two concurrent creates could both pass, and the cost is only a second Wikipedia vault for that person.
-            var existing = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.IsOwner && a.Vault.Kind == kind);
-            if (existing is not null) throw new ApiException(StatusCodes.Status409Conflict, $"You have a Wikipedia vault already: {existing.Name}.");
-        }
+        if (kind is not null && !VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
 
         // The provider before the vault, so that one refused leaves no vault. Only a provider named puts a vault on
         // TensorX (BYOK spec, "Decisions"): the dialog names it when its box is ticked; any other create stays on the

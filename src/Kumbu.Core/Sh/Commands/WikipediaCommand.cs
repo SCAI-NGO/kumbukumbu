@@ -5,29 +5,30 @@ using Kumbu.Core.Wikipedia;
 namespace Kumbu.Core.Sh.Commands;
 
 /// <summary>
-/// <c>wikipedia search|add|update|languages</c> (mount vaults design §8): the person's Wikipedia vault for an agent. The
-/// server decides everything (her vault, the admin's switch, "May fetch from the web", the fetch log); this prints its
+/// <c>wikipedia search|add|update|languages</c> (mount vaults design §8): Wikipedia articles for an agent, in any vault. The
+/// server decides everything (the folder's vault, the server's switch, "May fetch from the web", the fetch log); this prints its
 /// answers. Without a port (a shell outside the server) it says so.
 /// </summary>
 public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
 {
     public string Name => "wikipedia";
 
-    public string Usage => "wikipedia search <words> | add <link|title|Q-id>... [--to <folder>] | update <note>|--all | languages";
+    public string Usage => "wikipedia search <words> | add <link|title|Q-id>... --to <folder> | update <note>|--all | languages";
 
-    public string Summary => "search Wikipedia, add articles to the person's Wikipedia vault and update them";
+    public string Summary => "search Wikipedia, add articles to a folder and update them";
 
     public string Help => """
-        wikipedia search <words> | add <link|title|Q-id>... [--to <folder>] | update <note>|--all | languages
+        wikipedia search <words> | add <link|title|Q-id>... --to <folder> | update <note>|--all | languages
         wikipedia search <words>   search Wikipedia in the person's languages: one line per item,
-                                   with its id, title, the languages it has among hers (DE · EN),
-                                   Wikipedia's short description, and where it already is
-        wikipedia add <link|title|Q-id>... [--to <folder>]
-                                   add articles to her Wikipedia vault, one note per Wikidata item,
-                                   in each of her languages the item has; --to names a folder in that
-                                   vault (default: its top). An item already there is not added again
+                                   with its id, title, the languages it has among hers (DE · EN)
+                                   and Wikipedia's short description
+        wikipedia add <link|title|Q-id>... --to <folder>
+                                   add articles to a folder (or the top) of a vault you may write, one
+                                   note per Wikidata item and vault, in each of her languages the item
+                                   has. An item already in that vault is not added again
         wikipedia update <note>|--all
-                                   fetch the article's newer revisions, or with --all every article's
+                                   fetch the article's newer revisions, or with --all those of every
+                                   article in the vaults you may write
         wikipedia languages        her languages, in her order; she sets them in the web app
         Articles are read-only: their text comes from Wikipedia. To add to one, write a note of your
         own beside it. cat <note> shows the article in its shown language, cat <note> --lang en in
@@ -78,6 +79,7 @@ public sealed class WikipediaCommand(IWikipedia? wikipedia) : ICommand
                     }
 
                     if (inputs.Count == 0) return Invalid($"{command}: give a link, a title or a Q-id ({command} Q22670)");
+                    if (folder is null) return Invalid($"{command}: say where: add --to /Vault/Folder");
                     return Outcomes(await wikipedia.AddAsync(inputs, folder, ct), o => $"{o.Input}: added as {o.Path}");
                 case "update":
                     // Every article only when asked for by name: each is a request to Wikipedia.

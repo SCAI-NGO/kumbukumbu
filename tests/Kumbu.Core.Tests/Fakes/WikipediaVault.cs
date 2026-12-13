@@ -5,8 +5,8 @@ using Kumbu.Core.Wikipedia;
 
 namespace Kumbu.Core.Tests.Fakes;
 
-/// <summary>A Wikipedia vault as its source wrote it: Schiller shown in German, stored in English too, and Weimar, which
-/// his articles link to; beside them a note of her own.</summary>
+/// <summary>An ordinary vault, Wikipedia, with articles as their source wrote them: Schiller shown in German, stored in
+/// English too, and Weimar, which his articles link to; beside them a note of her own.</summary>
 internal static class WikipediaVault
 {
     private static VaultPath P(string path) => VaultPath.TryParse(path, out var p) ? p : throw new ArgumentException(path);
@@ -41,7 +41,7 @@ internal static class WikipediaVault
         Put(store, "/Wikipedia/Weimar.md", Weimar);
         store.Put(new StoredNote(P("/Wikipedia/People/Mine.md"), "My own thoughts on Schiller.\n", 1, "alice", At, [], Ref: WriterRef.ForOwner(WriterRef.Session, null)));
         store.Put(new StoredNote(P("/Work/a.md"), "Plain.\n", 1, "alice", At, [], Ref: WriterRef.ForOwner(WriterRef.Session, null)));
-        store.Infos["Wikipedia"] = new VaultInfo(null, AccessLevel.Owner, false, Mount: true);
+        store.Infos["Wikipedia"] = new VaultInfo(null, AccessLevel.Owner, false);
         return store;
     }
 

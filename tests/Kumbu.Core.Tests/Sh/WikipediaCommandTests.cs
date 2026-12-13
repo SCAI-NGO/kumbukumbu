@@ -26,9 +26,9 @@ public class WikipediaCommandTests
             return Refusal is null ? Task.FromResult(Rows) : throw Refusal;
         }
 
-        public Task<IReadOnlyList<WikiOutcome>> AddAsync(IReadOnlyList<string> inputs, string? folder, CancellationToken ct)
+        public Task<IReadOnlyList<WikiOutcome>> AddAsync(IReadOnlyList<string> inputs, string folder, CancellationToken ct)
         {
-            Calls.Add($"add {string.Join(", ", inputs)} to {folder ?? "(top)"}");
+            Calls.Add($"add {string.Join(", ", inputs)} to {folder}");
             return Refusal is null ? Task.FromResult(Outcomes) : throw Refusal;
         }
 
@@ -99,13 +99,26 @@ public class WikipediaCommandTests
     }
 
     [Fact]
-    public async Task Add_without_a_folder_adds_to_the_vaults_top_and_nothing_added_is_an_error()
+    public async Task Add_without_a_folder_asks_where_and_asks_nothing()
     {
-        var wikipedia = new FakeWikipedia { Outcomes = [new("Q22670", "/Wikipedia/Friedrich Schiller.md", "Already in /Wikipedia/Friedrich Schiller.md.")] };
+        var wikipedia = new FakeWikipedia();
 
         var result = await Run(wikipedia, "wikipedia add Q22670");
 
-        Assert.Equal("add Q22670 to (top)", Assert.Single(wikipedia.Calls));
+        Assert.True(result.IsError);
+        Assert.Equal(ShellErrorKind.Invalid, result.Kind);
+        Assert.Equal("wikipedia add: say where: add --to /Vault/Folder", result.Output);
+        Assert.Empty(wikipedia.Calls);
+    }
+
+    [Fact]
+    public async Task Nothing_added_is_an_error()
+    {
+        var wikipedia = new FakeWikipedia { Outcomes = [new("Q22670", "/Wikipedia/Friedrich Schiller.md", "Already in /Wikipedia/Friedrich Schiller.md.")] };
+
+        var result = await Run(wikipedia, "wikipedia add Q22670 --to /Wikipedia");
+
+        Assert.Equal("add Q22670 to /Wikipedia", Assert.Single(wikipedia.Calls));
         Assert.True(result.IsError);
         Assert.Equal("Q22670: Already in /Wikipedia/Friedrich Schiller.md.", result.Output);
     }
@@ -134,15 +147,15 @@ public class WikipediaCommandTests
     }
 
     [Fact]
-    public async Task Without_a_Wikipedia_vault_it_says_so()
+    public async Task A_folder_of_no_vault_it_says_so()
     {
-        var wikipedia = new FakeWikipedia { Refusal = new("You have no Wikipedia vault yet; make one first.", ShellErrorKind.NotFound) };
+        var wikipedia = new FakeWikipedia { Refusal = new("/Nowhere isn't a folder of a vault you have.", ShellErrorKind.Invalid) };
 
-        var result = await Run(wikipedia, "wikipedia add Q22670");
+        var result = await Run(wikipedia, "wikipedia add Q22670 --to /Nowhere");
 
         Assert.True(result.IsError);
-        Assert.Equal(ShellErrorKind.NotFound, result.Kind);
-        Assert.Equal("wikipedia add: You have no Wikipedia vault yet; make one first.", result.Output);
+        Assert.Equal(ShellErrorKind.Invalid, result.Kind);
+        Assert.Equal("wikipedia add: /Nowhere isn't a folder of a vault you have.", result.Output);
     }
 
     [Fact]
@@ -197,7 +210,7 @@ public class WikipediaCommandTests
     {
         var help = (await TestShell.Of().RunAsync("help wikipedia", CancellationToken.None)).Output;
 
-        Assert.Contains("wikipedia search <words> | add <link|title|Q-id>... [--to <folder>] | update <note>|--all | languages", help);
+        Assert.Contains("wikipedia search <words> | add <link|title|Q-id>... --to <folder> | update <note>|--all | languages", help);
         Assert.Contains("Articles are read-only", help);
         Assert.Contains("write a note of your", help);
         Assert.Contains("\"May fetch from the web\"", help);

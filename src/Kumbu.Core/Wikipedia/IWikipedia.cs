@@ -33,8 +33,8 @@ public interface IWikipedia
     /// <summary>Search in each of her languages, the hits joined by item.</summary>
     Task<IReadOnlyList<WikiRow>> SearchAsync(string query, CancellationToken ct);
 
-    /// <summary>Adds each input (a link, a title or a Q-id) to <paramref name="folder"/>, null for the vault's top.</summary>
-    Task<IReadOnlyList<WikiOutcome>> AddAsync(IReadOnlyList<string> inputs, string? folder, CancellationToken ct);
+    /// <summary>Adds each input (a link, a title or a Q-id) to <paramref name="folder"/>, a folder or the top of a vault.</summary>
+    Task<IReadOnlyList<WikiOutcome>> AddAsync(IReadOnlyList<string> inputs, string folder, CancellationToken ct);
 
     /// <summary>Updates the article at <paramref name="path"/>, or every article for null.</summary>
     Task<IReadOnlyList<WikiOutcome>> UpdateAsync(string? path, CancellationToken ct);

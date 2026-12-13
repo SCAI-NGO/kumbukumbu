@@ -82,7 +82,6 @@ builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<IMongoClient>().GetDatabase(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Mongo.Database));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VaultCatalog>();
-builder.Services.AddSingleton<MountPolicy>();
 builder.Services.AddSingleton<Memberships>();
 builder.Services.AddSingleton<Plans.Store>();
 // Each account's own: a plan token is no good to any other account.

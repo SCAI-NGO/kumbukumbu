@@ -17,7 +17,7 @@ namespace Kumbu.Server.Wikipedia;
 public sealed record RowLanguage(string Language, string Title, string? Description);
 
 /// <summary>One item found (or one page without an item), in her languages first. <see cref="Already"/>: the path, in the
-/// caller's view, of the article of it already in her vault.</summary>
+/// caller's view, of the article of it already in the vault of the folder searched for.</summary>
 public sealed record SearchRow(string? Item, IReadOnlyList<RowLanguage> Languages, bool Disambiguation, string? Already);
 
 /// <summary>What became of one input of an add, or one article of an update: the article's path in the caller's view,
@@ -34,21 +34,27 @@ public sealed record ArticleState(
 public sealed record StoredLanguage(string Title, DateTime At, string Url);
 
 /// <summary>Why nothing was asked or written; <see cref="Code"/> tells which: an app that may not fetch (with Fetcher's
-/// sentence, which links to the switch), no Wikipedia vault, a folder or note outside it, or no article there.</summary>
+/// sentence, which links to the switch), no folder of a vault she has, no article there, a vault she may not write, a
+/// change meanwhile, or Wikipedia switched off on the server.</summary>
 public sealed class WikipediaRefusedException(string code, string message) : Exception(message)
 {
-    public const string NoVault = "no-wikipedia-vault";
-    public const string NotHere = "not-in-wikipedia-vault";
+    public const string NotFolder = "not-a-folder";
     public const string NotArticle = "not-an-article";
     public const string ReadOnly = "read-only";
     public const string Changed = "changed-meanwhile";
+    public const string SwitchedOff = "switched-off";
+
+    /// <summary>The refusal of an add or an update while <c>KUMBU_WIKIPEDIA</c> is off (external notes design §5.4).</summary>
+    public static WikipediaRefusedException Off() =>
+        new(SwitchedOff, "Wikipedia is switched off on this server; articles stay readable but can't be added or updated.");
 
     public string Code { get; } = code;
 }
 
 /// <summary>
-/// A person's Wikipedia articles (mount vaults design §4 to §6): search in her languages, add by search row, link, title
-/// or id as one note per Wikidata item, update by hand, check for newer revisions, and relink after each change. Each
+/// Wikipedia articles, external notes in any vault (mount vaults design §4 to §6, external notes design §3 and §4): search
+/// in her languages, add by search row, link, title or id to a folder she may write as one note per Wikidata item and
+/// vault, update by hand, check for newer revisions, and relink a vault after each change. Each
 /// article is written by the source alone (<see cref="WriterRef.ForSource"/>), in one batch, so an article is never half
 /// written; a failure of one article leaves the others to go on, and a 429 stops the asking and tells the rest to wait.
 /// An agent asks only with "May fetch from the web", and each of its requests goes into the vault's fetch log (ADR 0060);
@@ -63,7 +69,7 @@ public sealed class WikipediaArticles(
 
     private const string Writer = "Wikipedia";
 
-    private static readonly WriterRef Source = WriterRef.ForSource(VaultKinds.Wikipedia);
+    private static readonly WriterRef Source = WriterRef.ForSource(NoteSources.Wikipedia);
 
     /// <summary>The meanings a disambiguation page gives at most: Wikipedia asks for 50 titles a request.</summary>
     private const int MaxMeanings = WikipediaClient.BatchSize;
@@ -87,9 +93,10 @@ public sealed class WikipediaArticles(
     /// run outside it.</summary>
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Writing = new(StringComparer.Ordinal);
 
-    public async Task<IReadOnlyList<SearchRow>> SearchAsync(string query, CancellationToken ct)
+    /// <summary>The rows found; with <paramref name="folder"/>, each names the article of it already in that folder's vault.</summary>
+    public async Task<IReadOnlyList<SearchRow>> SearchAsync(string query, string? folder, CancellationToken ct)
     {
-        var vault = await VaultAsync(ct);
+        var vault = await SearchedAsync(folder, ct);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(langs[0], vault, ct);
         query = query.Trim();
@@ -105,10 +112,10 @@ public sealed class WikipediaArticles(
         return await RowsAsync(hits, vault, langs, ct);
     }
 
-    public async Task<IReadOnlyList<SearchRow>> MeaningsAsync(string language, string disambiguationTitle, CancellationToken ct)
+    public async Task<IReadOnlyList<SearchRow>> MeaningsAsync(string language, string disambiguationTitle, string? folder, CancellationToken ct)
     {
         if (!WikipediaLanguages.IsKnown(language)) throw new ArgumentException("Not a Wikipedia language.", nameof(language));
-        var vault = await VaultAsync(ct);
+        var vault = await SearchedAsync(folder, ct);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(language, vault, ct);
 
@@ -120,21 +127,10 @@ public sealed class WikipediaArticles(
         return await RowsAsync(meanings, vault, langs, ct);
     }
 
-    /// <summary>Adds each input to <paramref name="folder"/> of her Wikipedia vault; null: its top.</summary>
-    public async Task<IReadOnlyList<AddOutcome>> AddAsync(IReadOnlyList<string> inputs, string? folder, CancellationToken ct)
+    /// <summary>Adds each input to <paramref name="folder"/>, a folder or the top of a vault she may write.</summary>
+    public async Task<IReadOnlyList<AddOutcome>> AddAsync(IReadOnlyList<string> inputs, string folder, CancellationToken ct)
     {
-        var vault = await RequireVaultAsync(ct);
-        folder ??= "/" + vault.Name;
-        if (!VaultPath.TryParse(folder, out var at) || at.Vault != vault.Name)
-        {
-            throw new WikipediaRefusedException(WikipediaRefusedException.NotHere, $"Articles are added to your Wikipedia vault, /{vault.Name}; {folder} isn't in it.");
-        }
-
-        if (await notes.GetForUpkeepAsync(at, ct) is not null)
-        {
-            throw new WikipediaRefusedException(WikipediaRefusedException.NotHere, $"{at.Value} is a note, not a folder; articles are added to a folder.");
-        }
-
+        var (vault, at) = await FolderAsync(folder, ct);
         RequireWritable(vault);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(langs[0], vault, ct);
@@ -146,18 +142,23 @@ public sealed class WikipediaArticles(
         return outcomes;
     }
 
-    public async Task<IReadOnlyList<AddOutcome>> UpdateAsync(string? path, CancellationToken ct)
+    /// <summary>Updates the article at <paramref name="path"/>, or every article under <paramref name="folder"/>; in a
+    /// vault she may write.</summary>
+    public async Task<IReadOnlyList<AddOutcome>> UpdateAsync(string? path, string? folder, CancellationToken ct)
     {
-        var vault = await RequireVaultAsync(ct);
-        VaultPath? at = null;
-        if (path is not null && (!VaultPath.TryParse(path, out at) || at.Vault != vault.Name)) throw NotArticle(path);
+        VaultAccess vault;
+        VaultPath at;
+        if (path is not null) (vault, at) = await ArticleVaultAsync(path, ct);
+        else if (folder is not null) (vault, at) = await FolderAsync(folder, ct);
+        else throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, "Name an article or a folder to update.");
+
         RequireWritable(vault);
         var langs = await LanguagesAsync(ct);
         await PermitAsync(langs[0], vault, ct);
         var articles = await ArticlesAsync(vault, ct);
-        var chosen = at is null
-            ? [.. articles.OrderBy(a => a.Path.Value, StringComparer.Ordinal)]
-            : articles.Where(a => a.Path == at).ToList() is { Count: 1 } one ? one : throw NotArticle(path!);
+        var chosen = path is null
+            ? [.. articles.Where(a => Under(a.Path, at)).OrderBy(a => a.Path.Value, StringComparer.Ordinal)]
+            : articles.Where(a => a.Path == at).ToList() is { Count: 1 } one ? one : throw NotArticle(path);
         var outcomes = await EachAsync(chosen, a => a.Path.Value, article => UpdateOneAsync(article, vault, langs, ct));
         if (outcomes.Any(o => o.Refusal is null)) await RelinkAsync(vault, null, ct);
         return outcomes;
@@ -169,8 +170,8 @@ public sealed class WikipediaArticles(
     /// attribution the licence asks for never hang on Wikipedia being reachable.</summary>
     public async Task<ArticleState> CheckAsync(string path, CancellationToken ct, bool ask = true)
     {
-        var vault = await RequireVaultAsync(ct);
-        if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { Type: VaultKinds.Wikipedia } source } note) throw NotArticle(path);
+        var (vault, at) = await ArticleVaultAsync(path, ct);
+        if (await notes.GetAsync(at, ct) is not { Source: { Type: NoteSources.Wikipedia } source } note) throw NotArticle(path);
 
         if (!ask) return await StoredOnlyAsync(source, ct);
 
@@ -217,19 +218,24 @@ public sealed class WikipediaArticles(
     /// body, which carries the infobox's properties apart from the frontmatter that shows them. Nothing is asked of Wikipedia.</summary>
     public async Task<string> TextAsync(string path, string language, CancellationToken ct)
     {
-        var vault = await RequireVaultAsync(ct);
-        if (!VaultPath.TryParse(path, out var at) || at.Vault != vault.Name || await notes.GetAsync(at, ct) is not { Source: { Type: VaultKinds.Wikipedia } source }) throw NotArticle(path);
+        var (vault, at) = await ArticleVaultAsync(path, ct);
+        if (await notes.GetAsync(at, ct) is not { Source: { Type: NoteSources.Wikipedia } source }) throw NotArticle(path);
         if (!source.Bodies.ContainsKey(language) || !source.Languages.ContainsKey(language)) throw new WikipediaRefusedException(WikipediaRefusedException.NotArticle, $"{path} has no text in {language}.");
         return ArticleNote.Compose(source, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
     }
 
+    /// <summary>The articles of her own vaults shown in her languages anew, after she reordered them.</summary>
     public async Task ReshowAsync(CancellationToken ct)
     {
-        if (await VaultAsync(ct) is not { } vault) return;
-        RequireWritable(vault);
-        if (!await RelinkAsync(vault, await LanguagesAsync(ct), ct))
+        var langs = await LanguagesAsync(ct);
+        foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(a => a.Membership is null))
         {
-            throw new WikipediaRefusedException(WikipediaRefusedException.Changed, "Your articles changed while they were shown in your languages anew; try again.");
+            if ((await ArticlesAsync(vault, ct)).Count == 0) continue;
+            RequireWritable(vault);
+            if (!await RelinkAsync(vault, langs, ct))
+            {
+                throw new WikipediaRefusedException(WikipediaRefusedException.Changed, "Your articles changed while they were shown in your languages anew; try again.");
+            }
         }
     }
 
@@ -282,7 +288,7 @@ public sealed class WikipediaArticles(
 
         var fetched = await FetchAsync(target.Titles, path, ct);
         var source = new NoteSource(
-            VaultKinds.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), shown, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
+            NoteSources.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), shown, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
 
         // Checked again under the vault's lock: another add of the item, or of the name, may have come in meanwhile.
         return await LockedAsync(vault, async () =>
@@ -451,7 +457,7 @@ public sealed class WikipediaArticles(
         var kept = source.Languages.Keys.Where(l => !fetched.ContainsKey(l) && (wanted.ContainsKey(l) || (langs.Contains(l) && !there.ContainsKey(l)))).ToList();
         var codes = InHerOrder([.. fetched.Keys, .. kept], langs);
         var updated = new NoteSource(
-            VaultKinds.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
+            NoteSources.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
             Pick(langs, codes, source.Shown), codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
         if (fetched.Count == 0 && item == source.Item && updated.Shown == source.Shown && codes.Count == source.Languages.Count) return new AddOutcome(path.Value, path.Value, null, Unchanged: true);
 
@@ -459,7 +465,7 @@ public sealed class WikipediaArticles(
         {
             // The update was built from the state read before the fetches: if another writer (an update, a reshow) changed
             // it since, theirs stands and this one is refused, as the store would refuse it.
-            if (await notes.GetAsync(path, ct) is not { Source.Type: VaultKinds.Wikipedia } now)
+            if (await notes.GetAsync(path, ct) is not { Source.Type: NoteSources.Wikipedia } now)
             {
                 return new AddOutcome(path.Value, null, $"{path.Value} was moved or removed meanwhile; nothing was updated.");
             }
@@ -572,14 +578,40 @@ public sealed class WikipediaArticles(
         return rows;
     }
 
-    // ----- Her vault and her languages
+    // ----- The vault of a folder or an article, and her languages
 
-    /// <summary>Her own Wikipedia vault, under her name for it; at most one (§3.1), never one shared with her.</summary>
-    private async Task<VaultAccess?> VaultAsync(CancellationToken ct) =>
-        (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Vault.Kind == VaultKinds.Wikipedia && a.Membership is null);
+    /// <summary>The vault <paramref name="path"/> lies in, as the caller has it open, and the path; null if it names none.</summary>
+    private async Task<(VaultAccess Vault, VaultPath At)?> LocateAsync(string path, CancellationToken ct) =>
+        VaultPath.TryParse(path, out var at) && !at.IsRoot && (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Name == at.Vault) is { } vault
+            ? (vault, at)
+            : null;
 
-    private async Task<VaultAccess> RequireVaultAsync(CancellationToken ct) =>
-        await VaultAsync(ct) ?? throw new WikipediaRefusedException(WikipediaRefusedException.NoVault, "You have no Wikipedia vault yet; make one first.");
+    /// <summary>The vault a search names "already in" for and logs an agent's requests in: the folder's; an agent's without
+    /// one, the first vault it has, since without curl's key a fetch log entry needs a vault.</summary>
+    private async Task<VaultAccess?> SearchedAsync(string? folder, CancellationToken ct) =>
+        folder is not null ? (await FolderAsync(folder, ct)).Vault : IsAgent ? (await caller.OpenVaultsAsync(ct)).FirstOrDefault() : null;
+
+    /// <summary>A folder, or the top, of a vault she has; never a note.</summary>
+    private async Task<(VaultAccess Vault, VaultPath At)> FolderAsync(string folder, CancellationToken ct)
+    {
+        if (await LocateAsync(folder, ct) is not { } found)
+        {
+            throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, $"{folder} isn't a folder of a vault you have.");
+        }
+
+        if (await notes.GetForUpkeepAsync(found.At, ct) is not null)
+        {
+            throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, $"{found.At.Value} is a note, not a folder; articles are added to a folder.");
+        }
+
+        return found;
+    }
+
+    private async Task<(VaultAccess Vault, VaultPath At)> ArticleVaultAsync(string path, CancellationToken ct) =>
+        await LocateAsync(path, ct) ?? throw NotArticle(path);
+
+    /// <summary>Whether <paramref name="path"/> lies under <paramref name="folder"/>, at any depth.</summary>
+    private static bool Under(VaultPath path, VaultPath folder) => path.Value.StartsWith(folder.Value + "/", StringComparison.Ordinal);
 
     /// <summary>A vault she (or its state) made read-only refuses before anything is asked: an agent's requests and log
     /// entries aren't spent on what can't be written.</summary>
@@ -594,7 +626,7 @@ public sealed class WikipediaArticles(
     private static VaultPath? Root(VaultAccess? vault) => vault is null ? null : VaultPath.Root.Child(vault.Name);
 
     private static WikipediaRefusedException NotArticle(string path) =>
-        new(WikipediaRefusedException.NotArticle, $"{path} isn't a Wikipedia article in your Wikipedia vault.");
+        new(WikipediaRefusedException.NotArticle, $"{path} isn't a Wikipedia article.");
 
     /// <summary>The articles of the vault, the notes with a source; her own notes aren't among them. With
     /// <paramref name="hidden"/>, also those hidden from an agent (ADR 0148), read as the system's upkeep and marked
@@ -605,13 +637,13 @@ public sealed class WikipediaArticles(
         var articles = new List<StoredNote>();
         foreach (var path in await notes.ListNotesUnderAsync(root, ct))
         {
-            if (await notes.GetAsync(path, ct) is { Source.Type: VaultKinds.Wikipedia } article) articles.Add(article);
+            if (await notes.GetAsync(path, ct) is { Source.Type: NoteSources.Wikipedia } article) articles.Add(article);
         }
 
         if (!hidden) return articles;
         foreach (var path in await notes.HiddenAsync(root, ct))
         {
-            if (await notes.GetForUpkeepAsync(path, ct) is { Source.Type: VaultKinds.Wikipedia } article) articles.Add(article);
+            if (await notes.GetForUpkeepAsync(path, ct) is { Source.Type: NoteSources.Wikipedia } article) articles.Add(article);
         }
 
         return articles;

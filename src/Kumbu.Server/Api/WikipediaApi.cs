@@ -2,33 +2,34 @@
 using Kumbu.Core.Paths;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Auth;
-using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Api;
 
-/// <summary><c>inputs</c>: 1 to <see cref="WikipediaApi.MaxInputs"/> links, titles or Wikidata ids, as typed; <c>folder</c>
-/// of her Wikipedia vault they are filed in.</summary>
+/// <summary><c>inputs</c>: 1 to <see cref="WikipediaApi.MaxInputs"/> links, titles or Wikidata ids, as typed; <c>folder</c>:
+/// the folder, or the top of a vault, they are filed in, where she may write.</summary>
 public sealed record AddArticlesRequest(IReadOnlyList<string?>? Inputs, string? Folder);
 
-/// <summary>The article to update; left out, all of them.</summary>
-public sealed record UpdateArticlesRequest(string? Path = null);
+/// <summary>The article to update, or the folder (or vault) whose articles are all updated; one of them.</summary>
+public sealed record UpdateArticlesRequest(string? Path = null, string? Folder = null);
 
 /// <summary>An article's text in one stored language, relinked to her notes.</summary>
 public sealed record ArticleTextView(string Markdown);
 
-/// <summary>Her Wikipedia languages in her order (null until she chooses), every one there is to choose from, and whether she
-/// may use Wikipedia vaults at all (the admin's say, §9): the choice is hidden where she may not. After a save <c>note</c>
+/// <summary>Her Wikipedia languages in her order (null until she chooses), every one there is to choose from, and whether
+/// the server offers Wikipedia (<c>KUMBU_WIKIPEDIA</c>): the choice is hidden where it doesn't. After a save <c>note</c>
 /// says why her articles were not shown in the new order, which doesn't undo the save.</summary>
-public sealed record WikipediaLanguagesView(string[]? Languages, IReadOnlyList<string> Known, bool Allowed, string? Note = null);
+public sealed record WikipediaLanguagesView(string[]? Languages, IReadOnlyList<string> All, bool Offered, string? Note = null);
 
 public sealed record SetWikipediaLanguagesRequest(IReadOnlyList<string?>? Languages);
 
 /// <summary>
-/// The web app's way to her Wikipedia articles (the mount vaults design, §7): search, meanings, add, update, state and
-/// text, and her languages. Sessions only: agents have <c>sh wikipedia</c>, under ADR 0060's rules. Where the admin
-/// doesn't allow her Wikipedia vaults, what asks Wikipedia is refused (403) and what reads her articles stays.
+/// The web app's way to Wikipedia articles in any vault (the mount vaults design, §7; external notes design §5): search,
+/// meanings, add, update, state and text, and her languages. Sessions only: agents have <c>sh wikipedia</c>, under ADR
+/// 0060's rules. With Wikipedia switched off on the server, what asks Wikipedia is refused (403, <c>switched-off</c>) and
+/// what reads the articles stays.
 /// </summary>
 public static class WikipediaApi
 {
@@ -47,9 +48,9 @@ public static class WikipediaApi
         api.MapPut("/account/wikipedia", SetLanguagesAsync).Errors(400, 401, 403);
     }
 
-    /// <summary>Wikipedia's refusals and its waiting as the statuses of this API: a vault she hasn't (409), a folder or note
-    /// that isn't hers to use (400, 404), a read-only vault (403, with its code, as every refused write), her articles changed
-    /// meanwhile (409), Wikipedia asking us to wait (429 with <c>Retry-After</c>) or not answering (502).</summary>
+    /// <summary>Wikipedia's refusals and its waiting as the statuses of this API: no folder of hers (400), no article (404), a
+    /// vault she may not write (403, with its code, as every refused write), Wikipedia switched off (403, with its code), her
+    /// articles changed meanwhile (409), Wikipedia asking us to wait (429 with <c>Retry-After</c>) or not answering (502).</summary>
     private static async ValueTask<object?> Refusals(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         try
@@ -61,12 +62,12 @@ public static class WikipediaApi
             throw new ApiException(
                 e.Code switch
                 {
-                    WikipediaRefusedException.NoVault or WikipediaRefusedException.Changed => StatusCodes.Status409Conflict,
-                    WikipediaRefusedException.NotHere => StatusCodes.Status400BadRequest,
+                    WikipediaRefusedException.Changed => StatusCodes.Status409Conflict,
+                    WikipediaRefusedException.NotFolder => StatusCodes.Status400BadRequest,
                     WikipediaRefusedException.NotArticle => StatusCodes.Status404NotFound,
                     _ => StatusCodes.Status403Forbidden,
                 },
-                e.Message, code: e.Code is WikipediaRefusedException.ReadOnly or WikipediaRefusedException.Changed ? e.Code : null);
+                e.Message, code: e.Code is WikipediaRefusedException.ReadOnly or WikipediaRefusedException.Changed or WikipediaRefusedException.SwitchedOff ? e.Code : null);
         }
         catch (WikipediaBusyException e)
         {
@@ -78,10 +79,10 @@ public static class WikipediaApi
         }
     }
 
-    /// <summary>What asks Wikipedia needs her Wikipedia vaults allowed; a vault she has when the type is taken away stays readable.</summary>
-    private static async Task RequireAllowedAsync(RequestCaller caller, MountPolicy mounts, CancellationToken ct)
+    /// <summary>What asks Wikipedia needs it switched on for the server; articles stored stay readable while it is off.</summary>
+    private static void RequireOffered(IOptions<KumbuOptions> options)
     {
-        if (!await mounts.AllowedAsync(caller.User!.Id, VaultKinds.Wikipedia, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow Wikipedia vaults.");
+        if (!options.Value.Wikipedia.Enabled) throw WikipediaRefusedException.Off();
     }
 
     private static string Required(string? value, string name, int max)
@@ -91,46 +92,54 @@ public static class WikipediaApi
         return value;
     }
 
+    private static string? Optional(string? value, string name, int max) => value is null ? null : Required(value, name, max);
+
     private static string Language(string? lang) =>
         lang is not null && WikipediaLanguages.IsKnown(lang) ? lang : throw ApiErrors.BadRequest("'lang' is the code of a Wikipedia language, such as 'en'.");
 
-    private static async Task<Ok<IReadOnlyList<SearchRow>>> SearchAsync(string? q, RequestCaller caller, MountPolicy mounts, WikipediaArticles articles, CancellationToken ct)
+    /// <summary><c>folder</c>, if given, decides where a row's item is "already in": that folder's vault.</summary>
+    private static async Task<Ok<IReadOnlyList<SearchRow>>> SearchAsync(string? q, string? folder, IOptions<KumbuOptions> options, WikipediaArticles articles, CancellationToken ct)
     {
         if (q is null) throw ApiErrors.BadRequest("Give 'q'.");
         if (q.Length > MaxQuery) throw ApiErrors.BadRequest($"'q' is at most {MaxQuery} characters.");
-        await RequireAllowedAsync(caller, mounts, ct);
-        return TypedResults.Ok(await articles.SearchAsync(q, ct));
+        var at = Optional(folder, "folder", MaxPath);
+        RequireOffered(options);
+        return TypedResults.Ok(await articles.SearchAsync(q, at, ct));
     }
 
-    private static async Task<Ok<IReadOnlyList<SearchRow>>> MeaningsAsync(string? lang, string? title, RequestCaller caller, MountPolicy mounts, WikipediaArticles articles, CancellationToken ct)
+    private static async Task<Ok<IReadOnlyList<SearchRow>>> MeaningsAsync(
+        string? lang, string? title, string? folder, IOptions<KumbuOptions> options, WikipediaArticles articles, CancellationToken ct)
     {
         var language = Language(lang);
         var page = Required(title, "title", MaxQuery);
-        await RequireAllowedAsync(caller, mounts, ct);
-        return TypedResults.Ok(await articles.MeaningsAsync(language, page, ct));
+        var at = Optional(folder, "folder", MaxPath);
+        RequireOffered(options);
+        return TypedResults.Ok(await articles.MeaningsAsync(language, page, at, ct));
     }
 
-    private static async Task<Ok<IReadOnlyList<AddOutcome>>> AddAsync(AddArticlesRequest body, RequestCaller caller, MountPolicy mounts, WikipediaArticles articles, CancellationToken ct)
+    private static async Task<Ok<IReadOnlyList<AddOutcome>>> AddAsync(AddArticlesRequest body, IOptions<KumbuOptions> options, WikipediaArticles articles, CancellationToken ct)
     {
         if (body.Inputs is not { Count: > 0 and <= MaxInputs } inputs) throw ApiErrors.BadRequest($"Give 1 to {MaxInputs} 'inputs'.");
         var typed = inputs.Select(i => Required(i, "inputs", MaxInput)).ToList();
         var folder = Required(body.Folder, "folder", MaxPath);
-        await RequireAllowedAsync(caller, mounts, ct);
+        RequireOffered(options);
         return TypedResults.Ok(await articles.AddAsync(typed, folder, ct));
     }
 
-    private static async Task<Ok<IReadOnlyList<AddOutcome>>> UpdateAsync(UpdateArticlesRequest? body, RequestCaller caller, MountPolicy mounts, WikipediaArticles articles, CancellationToken ct)
+    private static async Task<Ok<IReadOnlyList<AddOutcome>>> UpdateAsync(UpdateArticlesRequest? body, IOptions<KumbuOptions> options, WikipediaArticles articles, CancellationToken ct)
     {
-        var path = body?.Path is null ? null : Required(body.Path, "path", MaxPath);
-        await RequireAllowedAsync(caller, mounts, ct);
-        return TypedResults.Ok(await articles.UpdateAsync(path, ct));
+        var path = Optional(body?.Path, "path", MaxPath);
+        var folder = Optional(body?.Folder, "folder", MaxPath);
+        if (path is null && folder is null) throw ApiErrors.BadRequest("Name an article or a folder to update.");
+        RequireOffered(options);
+        return TypedResults.Ok(await articles.UpdateAsync(path, folder, ct));
     }
 
-    private static async Task<Ok<ArticleState>> StateAsync(string? path, RequestCaller caller, MountPolicy mounts, WikipediaArticles articles, CancellationToken ct)
+    private static async Task<Ok<ArticleState>> StateAsync(string? path, IOptions<KumbuOptions> options, WikipediaArticles articles, CancellationToken ct)
     {
         var given = Required(path, "path", MaxPath);
-        // A vault she has when the type is taken away stays readable: its state answers from the stored article, asking nothing.
-        return TypedResults.Ok(await articles.CheckAsync(given, ct, ask: await mounts.AllowedAsync(caller.User!.Id, VaultKinds.Wikipedia, ct)));
+        // Switched off, the state answers from the stored article, asking nothing.
+        return TypedResults.Ok(await articles.CheckAsync(given, ct, ask: options.Value.Wikipedia.Enabled));
     }
 
     private static async Task<Ok<ArticleTextView>> TextAsync(string? path, string? lang, WikipediaArticles articles, CancellationToken ct)
@@ -139,13 +148,13 @@ public static class WikipediaApi
         return TypedResults.Ok(new ArticleTextView(await articles.TextAsync(given, Language(lang), ct)));
     }
 
-    private static async Task<Ok<WikipediaLanguagesView>> LanguagesAsync(RequestCaller caller, WikipediaLanguagesSetting setting, MountPolicy mounts, CancellationToken ct) =>
-        TypedResults.Ok(await ViewAsync(caller, setting, mounts, null, ct));
+    private static async Task<Ok<WikipediaLanguagesView>> LanguagesAsync(RequestCaller caller, WikipediaLanguagesSetting setting, IOptions<KumbuOptions> options, CancellationToken ct) =>
+        TypedResults.Ok(await ViewAsync(caller, setting, options, null, ct));
 
     /// <summary>Saves her languages, then shows her articles in them anew; where that can't be done (a read-only vault, her
     /// articles changed meanwhile) the save stands and <c>note</c> says so.</summary>
     private static async Task<Ok<WikipediaLanguagesView>> SetLanguagesAsync(
-        SetWikipediaLanguagesRequest body, RequestCaller caller, WikipediaLanguagesSetting setting, MountPolicy mounts, WikipediaArticles articles, CancellationToken ct)
+        SetWikipediaLanguagesRequest body, RequestCaller caller, WikipediaLanguagesSetting setting, IOptions<KumbuOptions> options, WikipediaArticles articles, CancellationToken ct)
     {
         if (body.Languages is not { Count: > 0 and <= WikipediaLanguagesSetting.MaxLanguages } codes || codes.Any(c => c is null)
             || codes.Distinct(StringComparer.Ordinal).Count() != codes.Count || !codes.All(c => WikipediaLanguages.IsKnown(c!)))
@@ -153,7 +162,6 @@ public static class WikipediaApi
             throw ApiErrors.BadRequest($"Give 1 to {WikipediaLanguagesSetting.MaxLanguages} Wikipedia languages, each once, by their codes.");
         }
 
-        await RequireAllowedAsync(caller, mounts, ct);
         await setting.SetAsync(caller.User!.Id, [.. codes.Select(c => c!)], ct);
         string? note = null;
         try
@@ -165,9 +173,9 @@ public static class WikipediaApi
             note = e.Message;
         }
 
-        return TypedResults.Ok(await ViewAsync(caller, setting, mounts, note, ct));
+        return TypedResults.Ok(await ViewAsync(caller, setting, options, note, ct));
     }
 
-    private static async Task<WikipediaLanguagesView> ViewAsync(RequestCaller caller, WikipediaLanguagesSetting setting, MountPolicy mounts, string? note, CancellationToken ct) =>
-        new((await setting.ReadAsync(caller.User!.Id, ct))?.ToArray(), WikipediaLanguages.All, await mounts.AllowedAsync(caller.User!.Id, VaultKinds.Wikipedia, ct), note);
+    private static async Task<WikipediaLanguagesView> ViewAsync(RequestCaller caller, WikipediaLanguagesSetting setting, IOptions<KumbuOptions> options, string? note, CancellationToken ct) =>
+        new((await setting.ReadAsync(caller.User!.Id, ct))?.ToArray(), WikipediaLanguages.All, options.Value.Wikipedia.Enabled, note);
 }

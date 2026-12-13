@@ -269,12 +269,12 @@ public sealed class WriterLabelTests(KumbuAppFactory app)
         catalog.Forget(vault, new InvalidOperationException("rewritten by a test"));
     }
 
-    /// <summary>A mount vault's source writes as itself (ADR 0176): "Wikipedia", of kind source, whatever label it carries.</summary>
+    /// <summary>A source writes as itself (ADR 0176): "Wikipedia", of kind source, whatever label it carries.</summary>
     [Fact]
     public async Task Source_writer_renders_Wikipedia()
     {
         var user = await NewAsync(Api);
-        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia", kind = "wikipedia" }))
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia" }))
         {
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         }

@@ -30,25 +30,15 @@ public static class Refusals
     /// <summary>The note is a source's (ADR 0176): its text comes from the source and only the source writes it.</summary>
     public const string SourceText = "source-text";
 
-    /// <summary>A mount vault never leaves its owner's Kumbu²: not shared, synced to Obsidian, served over WebDAV or
-    /// published, and its articles not moved or copied out (mount vaults design §3.2).</summary>
-    public const string MountVault = "mount-vault";
-
-    /// <summary>The sentence of a <see cref="MountVault"/> refusal, for the mount kind (or source type) <paramref name="kind"/>.</summary>
-    public static string MountStays(string? kind) =>
-        $"A {Kind(kind)} vault stays in your Kumbu²: it isn't shared, synced to Obsidian, served over WebDAV or published.";
-
     /// <summary>A copy of a source's note into a vault that holds its item already (external notes design §3): one item,
     /// one note per vault.</summary>
     public const string SourceCopied = "source-copy";
 
     /// <summary>The sentence of a <see cref="SourceCopied"/> refusal, for a note of a source of type <paramref name="type"/>
-    /// that the vault holds at <paramref name="where"/>, as the caller is shown it; only the vault where the note there is
-    /// hidden from her (ADR 0148).</summary>
+    /// that the vault holds at <paramref name="where"/>, as the caller is shown it; the vault alone is named when the note
+    /// there is hidden from her (ADR 0148).</summary>
     public static string SourceCopy(string type, VaultPath where) =>
         $"The {NoteSources.Name(type)} article is already in /{where.Vault}{(where.Segments.Count > 1 ? $", at {where.Value}" : "")}; a vault holds each article once.";
-
-    private static string Kind(string? type) => type == NoteSources.Wikipedia ? "Wikipedia" : "mount";
 
     /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
     /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>

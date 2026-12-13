@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text.RegularExpressions;
-using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
@@ -47,7 +46,6 @@ public static partial class PairingApi
     {
         var found = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) ?? throw ApiErrors.NotFound($"You have no vault named '{vault}'.");
         if (found.Vault.Pending) throw VaultBusyException.Being();
-        if (VaultKinds.IsMount(found.Vault.Kind)) throw new ApiException(StatusCodes.Status409Conflict, Refusals.MountStays(found.Vault.Kind), code: Refusals.MountVault);
         // A shared vault's code is made like any other: the plugin's version is checked when it is redeemed, which
         // also covers a code made before the vault was shared.
         // Session-only, so the cookie is there and resolved to this caller.

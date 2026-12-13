@@ -2,34 +2,42 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Sharing;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using MongoDB.Driver;
 using static Kumbu.Server.Tests.Wikipedia.FakeWikipediaWorld;
 
 namespace Kumbu.Server.Tests.Wikipedia;
 
-/// <summary>The web app's routes to her Wikipedia articles and languages (the mount vaults design, §7 and §9), against a
-/// fake Wikipedia: sessions only, input bounded at the boundary, and each refusal its own status.</summary>
+/// <summary>The web app's routes to Wikipedia articles in any vault and her languages (the mount vaults design §7, the
+/// external notes design §4 and §5.4), against a fake Wikipedia: sessions only, input bounded at the boundary, write
+/// needed to add or update, and each refusal its own status.</summary>
 [Collection("app")]
 public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
 {
     private const string Vault = "Wikipedia";
 
-    private WebApplicationFactory<Program>? _api;
+    private WebApplicationFactory<Program>? _api, _off;
 
     private FakeWikipediaWorld World { get; } = Schiller();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private WebApplicationFactory<Program> Api => _api ??= app.PublicApi.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
+    private WebApplicationFactory<Program> Api => _api ??= WithWorld(app.PublicApi);
+
+    /// <summary>The same server with <c>KUMBU_WIKIPEDIA</c> off.</summary>
+    private WebApplicationFactory<Program> Off => _off ??= WithWorld(app.PublicApi.WithWebHostBuilder(b => b.UseSetting("Kumbu:Wikipedia:Enabled", "false")));
+
+    private WebApplicationFactory<Program> WithWorld(WebApplicationFactory<Program> api) => api.WithWebHostBuilder(b => b.ConfigureTestServices(services =>
         services.AddHttpClient(Kumbu.Server.Wikipedia.WikipediaServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => World)));
 
     public async ValueTask DisposeAsync()
     {
         if (_api is not null) await _api.DisposeAsync();
+        if (_off is not null) await _off.DisposeAsync();
     }
 
     private static FakeWikipediaWorld Schiller()
@@ -44,13 +52,13 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         return world;
     }
 
-    /// <summary>A user with her languages, and a Wikipedia vault unless <paramref name="vault"/> is false.</summary>
+    /// <summary>A user with her languages, her vault Arbeit, and an ordinary vault for articles unless <paramref name="vault"/> is false.</summary>
     private async Task<RestClient> UserAsync(bool vault = true, string[]? languages = null)
     {
         var user = (await RestClient.NewAsync(app.PublicApi, "Arbeit")).On(Api);
         if (vault)
         {
-            using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = Vault, kind = "wikipedia" });
+            using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = Vault });
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         }
 
@@ -65,16 +73,13 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         return await RestClient.JsonAsync(response);
     }
 
-    private static async Task AddSchillerAsync(RestClient user)
+    private static async Task AddSchillerAsync(RestClient user, string folder = "/Wikipedia")
     {
-        using var added = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder = "/Wikipedia" });
+        using var added = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder });
         var outcome = (await OkAsync(added)).AsArray().Single()!;
-        Assert.Equal("/Wikipedia/Friedrich Schiller.md", outcome["path"]!.GetValue<string>());
+        Assert.Null(outcome["refusal"]);
+        Assert.Equal($"{folder}/Friedrich Schiller.md", outcome["path"]!.GetValue<string>());
     }
-
-    private Task SetOverrideAsync(string userId, bool allowed) =>
-        app.Database.GetCollection<UserDocument>("users").UpdateOneAsync(
-            u => u.Id == userId, Builders<UserDocument>.Update.Set(u => u.Mounts, new Dictionary<string, bool> { ["wikipedia"] = allowed }), cancellationToken: Ct);
 
     // ----- Search and meanings
 
@@ -162,13 +167,16 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         var user = await UserAsync();
         await AddSchillerAsync(user);
 
-        using var all = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+        using var all = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { folder = "/Wikipedia" });
         Assert.Equal("/Wikipedia/Friedrich Schiller.md", (await OkAsync(all)).AsArray().Single()!["path"]!.GetValue<string>());
         using var one = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Wikipedia/Friedrich Schiller.md" });
         Assert.Single((await OkAsync(one)).AsArray());
 
         using var notAnArticle = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Wikipedia/Nothing.md" });
         Assert.Equal(HttpStatusCode.NotFound, notAnArticle.StatusCode);
+        using var neither = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+        Assert.Equal(HttpStatusCode.BadRequest, neither.StatusCode);
+        Assert.Equal("Name an article or a folder to update.", await RestClient.ErrorAsync(neither));
     }
 
     [Fact]
@@ -250,13 +258,15 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Adding_a_folder_outside_the_vault_is_refused()
+    public async Task Adding_to_a_folder_of_no_vault_of_hers_is_refused()
     {
         var user = await UserAsync();
 
-        using var response = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder = "/Arbeit" });
+        using var response = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder = "/Nowhere" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("/Nowhere isn't a folder of a vault you have.", await RestClient.ErrorAsync(response));
+        Assert.Empty(World.Requests);
     }
 
     [Fact]
@@ -284,17 +294,22 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Without_a_wikipedia_vault_adding_updating_state_and_text_are_409()
+    public async Task Another_persons_vault_is_no_folder_and_holds_no_article_for_her()
     {
-        var user = await UserAsync(vault: false);
+        var owner = await UserAsync();
+        await AddSchillerAsync(owner);
+        var stranger = await UserAsync(vault: false);
+        var requests = World.Requests.Count;
 
-        using var add = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "x" }, folder = "/Wikipedia" });
-        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
-        using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2Fx.md");
-        using var text = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2Fx.md&lang=en");
+        using var add = await stranger.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Weimar" }, folder = "/Wikipedia" });
+        using var update = await stranger.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { folder = "/Wikipedia" });
+        using var updateOne = await stranger.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Wikipedia/Friedrich Schiller.md" });
+        using var state = await stranger.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
+        using var text = await stranger.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=en");
 
-        Assert.All([add, update, state, text], r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
-        Assert.Contains("no Wikipedia vault", await RestClient.ErrorAsync(add), StringComparison.Ordinal);
+        Assert.All([add, update], r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
+        Assert.All([updateOne, state, text], r => Assert.Equal(HttpStatusCode.NotFound, r.StatusCode));
+        Assert.Equal(requests, World.Requests.Count);
     }
 
     [Fact]
@@ -305,28 +320,35 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
 
         using var add = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Friedrich Schiller" }, folder = "/Wikipedia" });
-        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { folder = "/Wikipedia" });
 
         Assert.All([add, update], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
         Assert.Equal("read-only", (await RestClient.JsonAsync(add))["code"]!.GetValue<string>());
     }
 
     [Fact]
-    public async Task A_type_the_admin_took_away_refuses_what_asks_wikipedia_and_leaves_reading()
+    public async Task Switched_off_refuses_add_and_update_but_text_and_state_read()
     {
         var user = await UserAsync();
         await AddSchillerAsync(user);
-        await SetOverrideAsync(user.User.Id, false);
+        user = user.On(Off);
         var requests = World.Requests.Count;
 
         using var search = await user.GetAsync("/api/wikipedia/search?q=Schiller");
         using var meanings = await user.GetAsync("/api/wikipedia/meanings?lang=en&title=Mercury");
         using var add = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Weimar" }, folder = "/Wikipedia" });
-        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { });
+        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { folder = "/Wikipedia" });
         using var state = await user.GetAsync("/api/wikipedia/state?path=%2FWikipedia%2FFriedrich%20Schiller.md");
         using var text = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=en");
 
-        Assert.All([search, meanings, add, update], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        foreach (var refused in new[] { search, meanings, add, update })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            var error = await RestClient.JsonAsync(refused);
+            Assert.Equal("switched-off", error["code"]!.GetValue<string>());
+            Assert.Equal("Wikipedia is switched off on this server; articles stay readable but can't be added or updated.", error["error"]!.GetValue<string>());
+        }
+
         Assert.Equal(HttpStatusCode.OK, text.StatusCode);
         Assert.Equal(HttpStatusCode.OK, state.StatusCode);
         var view = await RestClient.JsonAsync(state);
@@ -404,21 +426,126 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Empty(World.Requests);
     }
 
+    // ----- Any vault she may write (external notes design §3 and §4)
+
+    [Fact]
+    public async Task Adds_to_folder_of_ordinary_vault()
+    {
+        var user = await UserAsync(vault: false);
+
+        await AddSchillerAsync(user, "/Arbeit/Dichter");
+
+        using var note = await user.GetAsync("/api/notes/Arbeit/Dichter/Friedrich%20Schiller.md");
+        var view = await OkAsync(note);
+        Assert.True(view["source"]!.GetValue<bool>());
+        Assert.Contains("Schiller war ein Dichter", view["content"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Adds_to_shared_vault_as_member_with_write()
+    {
+        var owner = await UserAsync(vault: false);
+        var member = await UserAsync(vault: false);
+        await owner.ShareWithAsync(member, "Gemeinsam", MemberRole.Write);
+
+        await AddSchillerAsync(member, "/Gemeinsam");
+
+        using var read = await owner.GetAsync("/api/notes/Arbeit/Friedrich%20Schiller.md");
+        Assert.True((await OkAsync(read))["source"]!.GetValue<bool>());
+        using var updated = await member.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Gemeinsam/Friedrich Schiller.md" });
+        Assert.Null((await OkAsync(updated)).AsArray().Single()!["refusal"]);
+    }
+
+    [Fact]
+    public async Task Reader_cannot_add()
+    {
+        var owner = await UserAsync(vault: false);
+        await AddSchillerAsync(owner, "/Arbeit");
+        var reader = await UserAsync(vault: false);
+        await owner.ShareWithAsync(reader, "Gelesen", MemberRole.Read);
+        var requests = World.Requests.Count;
+
+        using var add = await reader.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Weimar" }, folder = "/Gelesen" });
+        using var update = await reader.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Gelesen/Friedrich Schiller.md" });
+
+        Assert.All([add, update], r => Assert.Equal(HttpStatusCode.Forbidden, r.StatusCode));
+        Assert.Equal("read-only", (await RestClient.JsonAsync(add))["code"]!.GetValue<string>());
+        Assert.Equal(requests, World.Requests.Count);
+        using var text = await reader.GetAsync("/api/wikipedia/text?path=%2FGelesen%2FFriedrich%20Schiller.md&lang=de");
+        Assert.Equal(HttpStatusCode.OK, text.StatusCode);
+    }
+
+    [Fact]
+    public async Task Same_item_in_two_vaults_is_allowed()
+    {
+        var user = await UserAsync();
+
+        await AddSchillerAsync(user, "/Wikipedia");
+        await AddSchillerAsync(user, "/Arbeit");
+
+        using var again = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Q22670" }, folder = "/Arbeit/Leute" });
+        var outcome = (await OkAsync(again)).AsArray().Single()!;
+        Assert.Equal("Already in /Arbeit/Friedrich Schiller.md.", outcome["refusal"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Already_in_names_path_in_that_vault()
+    {
+        var user = await UserAsync();
+        await AddSchillerAsync(user, "/Wikipedia/Leute");
+
+        async Task<JsonNode?> AlreadyAsync(string query)
+        {
+            using var response = await user.GetAsync(query);
+            return (await OkAsync(response)).AsArray().Single(r => r!["item"]!.GetValue<string>() == "Q22670")!["already"];
+        }
+
+        Assert.Equal("/Wikipedia/Leute/Friedrich Schiller.md", (await AlreadyAsync("/api/wikipedia/search?q=Friedrich%20Schiller&folder=%2FWikipedia"))!.GetValue<string>());
+        Assert.Null(await AlreadyAsync("/api/wikipedia/search?q=Friedrich%20Schiller&folder=%2FArbeit"));
+        Assert.Null(await AlreadyAsync("/api/wikipedia/search?q=Friedrich%20Schiller"));
+    }
+
+    [Fact]
+    public async Task Curl_off_changes_nothing_for_sessions()
+    {
+        var user = await UserAsync();
+        await using var curlOff = Api.WithWebHostBuilder(b => b.UseSetting("Kumbu:Curl:Enabled", "false"));
+        user = user.On(curlOff);
+
+        using var search = await user.GetAsync("/api/wikipedia/search?q=Schiller");
+        Assert.Equal(HttpStatusCode.OK, search.StatusCode);
+        await AddSchillerAsync(user);
+        using var update = await user.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { folder = "/Wikipedia" });
+        Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_vault_with_kind_wikipedia_is_400()
+    {
+        var user = await UserAsync(vault: false);
+
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wiki", kind = "wikipedia" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        Assert.Equal("'wikipedia' is not a kind of vault you can make.", await RestClient.ErrorAsync(created));
+        using var vaults = await user.GetAsync("/api/vaults");
+        Assert.DoesNotContain((await OkAsync(vaults)).AsArray(), v => v!["name"]!.GetValue<string>() == "Wiki");
+    }
+
     // ----- Her languages
 
     [Fact]
-    public async Task Her_languages_are_null_until_chosen_and_come_with_the_known_ones_and_whether_she_may()
+    public async Task Her_languages_are_null_until_chosen_and_come_with_all_there_are_and_whether_the_server_offers_wikipedia()
     {
         var user = (await RestClient.NewAsync(app.PublicApi)).On(Api);
 
         var view = await OkAsync(await user.GetAsync("/api/account/wikipedia"));
 
         Assert.Null(view["languages"]);
-        Assert.Contains("de", view["known"]!.AsArray().Select(l => l!.GetValue<string>()));
-        Assert.True(view["allowed"]!.GetValue<bool>());
+        Assert.Contains("de", view["all"]!.AsArray().Select(l => l!.GetValue<string>()));
+        Assert.True(view["offered"]!.GetValue<bool>());
 
-        await SetOverrideAsync(user.User.Id, false);
-        Assert.False((await OkAsync(await user.GetAsync("/api/account/wikipedia")))["allowed"]!.GetValue<bool>());
+        Assert.False((await OkAsync(await user.On(Off).GetAsync("/api/account/wikipedia")))["offered"]!.GetValue<bool>());
     }
 
     [Theory]

@@ -59,7 +59,7 @@ public sealed class WriterLabels(RequestCaller caller, ApiKeys keys, Connections
     {
         if (reference is null || reference.IsUnknown) return (PlainWriterLabels.UnknownWriter, null);
         // The source's name, not the label it wrote with: its type alone says who it is.
-        if (reference is { Owner: true, Kind: WriterRef.SourceKind }) return (reference.Id == VaultKinds.Wikipedia ? "Wikipedia" : label, Kinded(Source));
+        if (reference is { Owner: true, Kind: WriterRef.SourceKind }) return (reference.Id == NoteSources.Wikipedia ? "Wikipedia" : label, Kinded(Source));
         var access = (caller.Credential as IRightsCredential)?.Access(vault);
         if (access?.Membership is { } membership) return await ForMemberAsync(access, membership, label, reference, ct);
         if (reference.Owner) return (label, await KindAsync(label, ct));
