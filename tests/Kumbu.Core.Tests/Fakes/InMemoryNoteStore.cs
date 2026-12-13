@@ -138,10 +138,17 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     /// <summary>A drive's files are read live one by one, never all at once (the WebDAV drives design §6.4).</summary>
     private bool InDrive(VaultPath path) => path.Vault is { } vault && Infos.GetValueOrDefault(vault) is { Drive: true };
 
+    /// <summary>For a drive's file: the failure its read throws, as the server's for that one file (too large, say); null reads it.</summary>
+    public Func<VaultPath, LiveReadException?>? ReadFails { get; set; }
+
+    /// <summary>A listing of every vault leaves drives out, as the server's store does: what lists them all reads each next.</summary>
+    private bool Listed(VaultPath path, VaultPath dir) => IsBelow(path, dir) && !(dir.IsRoot && InDrive(path));
+
     public Task<string?> ReadAsync(VaultPath path, CancellationToken ct)
     {
         OnRead?.Invoke(path);
         if (DrivesDown && InDrive(path)) throw new LiveReadException($"{path.Vault} can't be reached right now.");
+        if (InDrive(path) && ReadFails?.Invoke(path) is { } fails) throw fails;
         return Task.FromResult(_notes.TryGetValue(path, out var note) ? note.Content : null);
     }
 
@@ -151,7 +158,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     public Task<IReadOnlyList<VaultPath>> ListNotesUnderAsync(VaultPath dir, CancellationToken ct)
     {
         Listings++;
-        IReadOnlyList<VaultPath> result = [.. _notes.Keys.Where(p => IsBelow(p, dir))];
+        IReadOnlyList<VaultPath> result = [.. _notes.Keys.Where(p => Listed(p, dir))];
         return Task.FromResult(result);
     }
 
@@ -166,7 +173,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     public Task<IReadOnlyList<NoteStamp>> ListNoteStampsAsync(VaultPath dir, CancellationToken ct)
     {
         IReadOnlyList<NoteStamp> result =
-            [.. _notes.Where(n => n.Key == dir || IsBelow(n.Key, dir)).Select(n => new NoteStamp(n.Key, Encoding.UTF8.GetByteCount(n.Value.Content), n.Value.LastWriteAt, n.Value.ReadOnly, n.Value.NotForAi))];
+            [.. _notes.Where(n => n.Key == dir || Listed(n.Key, dir)).Select(n => new NoteStamp(n.Key, Encoding.UTF8.GetByteCount(n.Value.Content), n.Value.LastWriteAt, n.Value.ReadOnly, n.Value.NotForAi))];
         return Task.FromResult(result);
     }
 
@@ -351,7 +358,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         Task.FromResult(_attachments.GetValueOrDefault(path));
 
     public Task<IReadOnlyList<StoredAttachment>> ListAttachmentsUnderAsync(VaultPath folder, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<StoredAttachment>>([.. _attachments.Values.Where(a => IsBelow(a.Path, folder))]);
+        Task.FromResult<IReadOnlyList<StoredAttachment>>([.. _attachments.Values.Where(a => Listed(a.Path, folder))]);
 
     /// <summary>How often a blob was opened: what a test asserts to see that bytes were not read.</summary>
     public int BlobOpens { get; private set; }

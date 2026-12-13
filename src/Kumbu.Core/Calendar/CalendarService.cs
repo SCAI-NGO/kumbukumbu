@@ -206,7 +206,7 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
         }
 
         if (!TryNote(path, out var notePath, out var error)) return error;
-        if (Refuse(notePath) is { } refused) return refused;
+        if (await RefuseAsync(notePath, ct) is { } refused) return refused;
         if (await store.GetAsync(notePath, ct) is { } note && Frontmatter.Read(note.Content) is { Problem: null } read && EntryReader.IsCard(notePath, read.Values))
             return await LaterCardAsync(notePath, read.Values, part, step, picked, ct);
 
@@ -288,7 +288,7 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
         var folder = root.Child("Calendar");
         var first = folder.Child(title + ".md");
         if (NoteNames.Problem(first) is { } problem) return Error($"{first.Value}: {problem}");
-        if (Refuse(first) is { } refused) return refused;
+        if (await RefuseAsync(first, ct) is { } refused) return refused;
 
         var taken = (await store.ListNotesUnderAsync(folder, ct)).Where(p => p.Segments.Count == folder.Segments.Count + 1).Select(p => p.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -323,7 +323,7 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
         if (found is not null) return Written($"{found.Path.Value} is {what}", found);
 
         var path = root.Child("Calendar").Child(name);
-        if (Refuse(path) is { } refused) return refused;
+        if (await RefuseAsync(path, ct) is { } refused) return refused;
         var result = await writer.WriteAsync(path.Value, heading, null, ct);
         return result.IsError ? AsCalendar(result) : ShellResult.Ok($"{Tool}: created {path.Value}, {what}") with { Version = result.Version };
     }
@@ -429,7 +429,7 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
     private async Task<ShellResult> WriteAsync(string pathText, bool check, Func<Current, Plan> plan, CancellationToken ct)
     {
         if (!TryNote(pathText, out var path, out var error)) return error;
-        if (Refuse(path) is { } refused) return refused;
+        if (await RefuseAsync(path, ct) is { } refused) return refused;
         var callerZone = await zone.ZoneAsync(ct);
         var today = Zones.ToLocal(now(), callerZone).Day;
         var vault = path.Segments[0];
@@ -542,7 +542,11 @@ public sealed class CalendarService(INoteStore store, NoteWriter writer, BoardSe
 
     private static string Day(DateOnly day) => day.ToString("yyyy-MM-dd", Invariant);
 
-    private ShellResult? Refuse(VaultPath path) => Caller.Refuse(Tool, path) is { } refused ? refused with { Kind = ShellErrorKind.Refused } : null;
+    /// <summary>The caller's refusal of a calendar write at <paramref name="path"/>; a drive's first, before its note would
+    /// be read from its server (the WebDAV drives design §6.2).</summary>
+    private async Task<ShellResult?> RefuseAsync(VaultPath path, CancellationToken ct) =>
+        await TreeWriter.DriveRefusalAsync(store, Tool, path, path, ct)
+        ?? (Caller.Refuse(Tool, path) is { } refused ? refused with { Kind = ShellErrorKind.Refused } : null);
 
     /// <summary>An answer of the note writer or the board, in the calendar's name.</summary>
     private static ShellResult AsCalendar(ShellResult result)

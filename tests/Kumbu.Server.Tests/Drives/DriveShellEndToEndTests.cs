@@ -43,6 +43,7 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         var files = ImmutableDictionary.CreateBuilder<VaultPath, DriveFile>();
         foreach (var path in paths) files[P("/Cloud" + path)] = new DriveFile(path, 20, DateTimeOffset.UtcNow, server.ETagOf(path), DriveFile.IsIndexable(path));
         await drives.SaveListingAsync(drive.Vault, new DriveListing(files.ToImmutable(), [P("/Cloud/Notes"), P("/Cloud/Board")]), Ct);
+        await user.CreateAsync("mine.md", "my plan\n");
         var (key, _) = await host.Services.GetRequiredService<ApiKeys>().CreateAsync(
             user.User, user.UserKey, DateTime.UtcNow, "agent",
             vaults.ToDictionary(v => v.Id, _ => KeyRight.Maintain), Ct);
@@ -58,13 +59,19 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
             var result = await user.ToolAsync(tool, args, key);
             Assert.True(result.IsError, $"{what}: {Assert.IsType<TextContentBlock>(result.Content[0]).Text}");
             refusals.Add((what, Assert.IsType<TextContentBlock>(result.Content[0]).Text));
+            Fetched(what);
         }
+
+        // Refused before anything was read: no file is fetched for a write that can't be made.
+        void Fetched(string what) =>
+            Assert.True(!server.Requests.Any(r => r.Method == "GET"), $"{what} fetched {string.Join(", ", server.Requests.Where(r => r.Method == "GET").Select(r => r.Path))}");
 
         async Task Sh(string command)
         {
             var result = await user.ShAsync(command, key);
             Assert.True(result.IsError, $"{command}: {result.Text}");
             refusals.Add((command, result.Text));
+            Fetched(command);
         }
 
         await Tool("write over", "write", new() { ["path"] = "/Cloud/Notes/plan.md", ["content"] = "# Mine\n" });
@@ -80,10 +87,25 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         await Sh("rm /Cloud/Notes/");
         await Sh("rm /Cloud/Notes/data.csv");
         await Sh("mkdir /Cloud/Notes/New");
+        await Tool("replace", "replace", new() { ["path"] = "/Cloud/Notes", ["old_text"] = "plan", ["new_text"] = "idea" });
+        await Tool("upload", "upload", new() { ["path"] = "/Cloud/Notes/picture.png" });
+        await Sh("archive /Cloud/Notes/plan.md");
+        await Sh("calendar set /Cloud/Notes/plan.md --when 2026-12-24");
+        await Sh("cp /Arbeit/mine.md /Cloud/Notes/");
 
         Assert.All(refusals, r => Assert.Contains(Sentence, r.Text));
-        // Refused before anything was read: no file was fetched for a write that can't be made.
-        Assert.DoesNotContain(server.Requests, r => r.Method == "GET");
+        // Out of a drive into a vault: its files stay on its server.
+        var copied = await user.ShAsync("cp /Cloud/Notes/plan.md /Arbeit/", key);
+        Assert.True(copied.IsError, copied.Text);
+        Assert.Contains("Cloud is a drive: its files stay on its server", copied.Text);
+
+        // rg without a path searches the vaults, leaves the drive out and says so: the real store lists no drive under /.
+        var searched = await user.ShAsync("rg -n plan", key);
+        Assert.False(searched.IsError, searched.Text);
+        Assert.Contains("rg: the drive Cloud is left out", searched.Text);
+        Assert.Contains("/Arbeit/mine.md:1:", searched.Text);
+        Assert.DoesNotContain("/Cloud/Notes/", searched.Text);
+        Fetched("rg without a path");
 
         var read = await user.ShAsync("cat /Cloud/Notes/plan.md", key);
         Assert.False(read.IsError, read.Text);

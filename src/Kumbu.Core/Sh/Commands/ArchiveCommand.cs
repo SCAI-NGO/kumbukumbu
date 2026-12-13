@@ -60,6 +60,8 @@ public sealed class ArchiveCommand(INoteReader notes, NoteMover mover, TimeProvi
                 : $"archive: {source.Value}/ is a vault; a vault can't be archived, only what is in it");
         }
 
+        // Before the checks below, which would read a drive's file from its server.
+        if (await TreeWriter.DriveRefusalAsync(notes, Name, source, source, ct) is { } drive) return drive;
         if (ArchiveFolder.Contains(source)) return ShellResult.Error($"archive: {shown} is already in the archive{RmHint}");
         if (SkillPaths.LocationOf(source, await notes.SkillsVaultAsync(ct)) is { } location)
         {

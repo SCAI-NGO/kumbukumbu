@@ -131,6 +131,8 @@ public sealed class Replacer(INoteStore store, TimeProvider time, Plans plans, I
         if (await StoreAttachments.GetAsync(store, path, ct) is not null && NoteWriter.NotText(Tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return (null, attachment);
         // A find without a replacement writes nothing, so it needs no write access; the store already limits what is read.
         if (replacement is not null && caller.Refuse(Tool, path) is { } refused) return (null, refused);
+        // A drive holds no notes to replace in here: it says it is read-only, not that the path isn't there.
+        if (replacement is not null && await TreeWriter.DriveRefusalAsync(store, Tool, path, path, ct) is { } drive) return (null, drive);
         if (path.IsRoot) return (null, ShellResult.Error("replace: works within one vault; give a vault, a folder or a note, e.g. /Work"));
         find = Normalize(find);
         replacement = replacement is null ? null : Normalize(replacement);

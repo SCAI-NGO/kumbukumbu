@@ -5,6 +5,7 @@ using System.Text.RegularExpressions;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Search;
 using Kumbu.Core.Sections;
 using Kumbu.Core.Tags;
 
@@ -226,6 +227,7 @@ public sealed class Rg(INoteReader notes, IAttachmentPixels? pixels = null, Writ
         var live = new HashSet<VaultPath>();
         var drive = new DriveReading();
         var everyVault = false;
+        var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (var operand in operands.Count == 0 ? ["/"] : operands)
         {
             if (SectionAddress.Split(operand).Fragment is not null)
@@ -236,6 +238,7 @@ public sealed class Rg(INoteReader notes, IAttachmentPixels? pixels = null, Writ
             if (!CommandArgs.TryParsePath(Name, operand, out var path, out var pathError)) return pathError!;
             if (operands.Count == 1) scope = path;
             everyVault |= path.IsRoot;
+            if (path.Vault is { } vault) named.Add(vault);
             if (await DrivePaths.OutsideAsync(Name, notes, path, ct) is { } outside) return outside;
             if (await DrivePaths.DriveAsync(notes, path, ct) is not null)
             {
@@ -300,9 +303,12 @@ public sealed class Rg(INoteReader notes, IAttachmentPixels? pixels = null, Writ
 
         // A drive's notes are read live, and only once the whole search is known to stay within the cap.
         if (drive.Refusal() is { } tooMuch) return tooMuch;
-        foreach (var path in live.OrderBy(p => p.Value, TextOrder.Default))
+        // As semsearch reads its excerpts: a few at a time per drive, and a drive that fails as a whole is given up after
+        // one read. A file that can't be read is left out and named, so the rest of the search stands.
+        var (liveTexts, unread) = await LiveReads.ReadAsync(notes, live, ct);
+        foreach (var (path, content) in liveTexts)
         {
-            if (await notes.ReadAsync(path, ct) is { } content) found.TryAdd(path, new Note(path, content));
+            if (content is not null) found.TryAdd(path, new Note(path, content));
         }
 
         IReadOnlyList<Note> searched = [.. found.Values];
@@ -322,7 +328,8 @@ public sealed class Rg(INoteReader notes, IAttachmentPixels? pixels = null, Writ
         var notices = new List<string>();
         if (tags.Count == 0) await AddPdfLinesAsync(search, options, documents, lines, pictured, notices, ct);
         var result = ShellResult.Ok(Lines.Join(lines));
-        if (everyVault && await DrivesLeftOutAsync(ct) is { } leftOut) notices.Add(leftOut);
+        if (everyVault && await DrivesLeftOutAsync(named, ct) is { } leftOut) notices.Add(leftOut);
+        notices.AddRange(Unread(unread));
         if (marks is not null && !options.Has("invert-match") && await marks.NoticeAsync(matched, ct) is { } written) notices.Insert(0, written);
         if (result.Output.Length > 0 || options.Has("invert-match")) return Noticed(result);
 
@@ -834,10 +841,12 @@ public sealed class Rg(INoteReader notes, IAttachmentPixels? pixels = null, Writ
 
         var found = new HashSet<string>(StringComparer.Ordinal);
         var everyVault = false;
+        var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (var operand in operands.Count == 0 ? ["/"] : operands)
         {
             if (!CommandArgs.TryParsePath(Name, operand, out var path, out var pathError)) return pathError!;
             everyVault |= path.IsRoot;
+            if (path.Vault is { } vault) named.Add(vault);
             if (await DrivePaths.OutsideAsync(Name, notes, path, ct) is { } outside) return outside;
 
             // The text files rg searches are listed with the notes.
@@ -856,18 +865,25 @@ public sealed class Rg(INoteReader notes, IAttachmentPixels? pixels = null, Writ
         }
 
         var listed = ShellResult.Ok(Lines.Join(found.Order(TextOrder.Default)));
-        return everyVault && await DrivesLeftOutAsync(ct) is { } leftOut ? listed with { Notice = leftOut } : listed;
+        return everyVault && await DrivesLeftOutAsync(named, ct) is { } leftOut ? listed with { Notice = leftOut } : listed;
     }
 
-    /// <summary>For a search of every vault: the line that says it left the drives out, or null if there are none.</summary>
-    private async Task<string?> DrivesLeftOutAsync(CancellationToken ct)
+    /// <summary>For a search of every vault: the line that says it left out the drives not <paramref name="named"/> among
+    /// its paths, or null if there are none.</summary>
+    private async Task<string?> DrivesLeftOutAsync(IReadOnlySet<string> named, CancellationToken ct)
     {
-        var drives = await global::Kumbu.Core.Search.SectionSearch.DrivesInAsync(notes, VaultPath.Root, ct);
+        var drives = (await SectionSearch.DrivesInAsync(notes, VaultPath.Root, ct)).Where(d => !named.Contains(d)).ToList();
         if (drives.Count == 0) return null;
         var which = drives.Count == 1 ? $"the drive {drives[0]} is" : $"the drives {string.Join(", ", drives)} are";
         return $"rg: {which} left out: rg reads a drive's files live, so it searches a drive only when named (rg … /{drives[0]}); "
             + "semsearch finds its files by meaning";
     }
+
+    /// <summary>The lines for drive files that couldn't be read, by drive and reason: a file alone by its path, more by count.</summary>
+    private static IEnumerable<string> Unread(IReadOnlyDictionary<VaultPath, string> unread) =>
+        unread.GroupBy(u => (Drive: u.Key.Segments[0], Why: u.Value)).OrderBy(g => g.Key.Drive, StringComparer.Ordinal).Select(g => g.Count() == 1
+            ? $"rg: {g.Single().Key.Value} not searched: {g.Key.Why}"
+            : $"rg: {g.Count()} files of the drive {g.Key.Drive} not searched: {g.Key.Why}");
 
     /// <summary>
     /// The drive paths of one search (the WebDAV drives design §6.2), from their listings: the notes to read live and the

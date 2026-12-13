@@ -217,7 +217,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
     /// moved into one, nor out of one into a vault, where its text would be kept. Refused before anything is read, so no
     /// file is fetched for a copy that can't be made.
     /// </summary>
-    internal static async Task<ShellResult?> DriveRefusalAsync(INoteStore store, string command, VaultPath source, VaultPath target, CancellationToken ct)
+    internal static async Task<ShellResult?> DriveRefusalAsync(INoteReader store, string command, VaultPath source, VaultPath target, CancellationToken ct)
     {
         // "/" names no vault: the command's own checks answer for it.
         if (target.Vault is { } into && await store.VaultInfoAsync(into, ct) is { Drive: true })

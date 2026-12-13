@@ -126,9 +126,44 @@ public class DriveShellTests
             "rg: the drive Cloud is left out: rg reads a drive's files live, so it searches a drive only when named (rg … /Cloud); "
             + "semsearch finds its files by meaning\n/Work/plan.md:2:The budget for spring.",
             result.Output);
-        Assert.DoesNotContain("/Cloud/", files.Output.Split('\n').Skip(1));
+        Assert.DoesNotContain(files.Output.Split('\n'), l => l.StartsWith("/Cloud/", StringComparison.Ordinal));
+        Assert.Contains("/Work/plan.md", files.Output.Split('\n'));
         Assert.StartsWith("rg: the drive Cloud is left out", files.Output);
         Assert.DoesNotContain(read, p => p.Vault == "Cloud");
+        // Named among the paths, a drive is searched, and not said to be left out.
+        var both = await Run(store, "rg -n spring / /Cloud/Notes");
+        Assert.DoesNotContain("left out", both.Output);
+        Assert.Contains("/Cloud/Notes/garden.md:2:", both.Output);
+    }
+
+    [Fact]
+    public async Task Rg_on_a_drive_leaves_out_what_it_cant_read_and_gives_up_a_drive_that_is_down()
+    {
+        var store = Store();
+        store.Put(new StoredNote(P("/Cloud/Notes/huge.md"), "spring\n", 1, "", InMemoryNoteStore.Seeded, []));
+        for (var i = 0; i < 6; i++) store.Put(new StoredNote(P($"/Cloud/Notes/n{i}.md"), "spring\n", 1, "", InMemoryNoteStore.Seeded, []));
+        var read = new List<VaultPath>();
+        store.OnRead = p => { lock (read) read.Add(p); };
+        store.ReadFails = p => p.Name == "huge.md" ? new LiveReadException("Too large.", wholeDrive: false, why: "larger than Kumbu² reads") : null;
+
+        var one = await Run(store, "rg -l spring /Cloud/Notes");
+
+        // One file that can't be read is named; the rest of the search stands.
+        Assert.False(one.IsError, one.Output);
+        Assert.Contains("rg: /Cloud/Notes/huge.md not searched: larger than Kumbu² reads", one.Output);
+        Assert.Contains("/Cloud/Notes/garden.md", one.Output.Split('\n'));
+        Assert.Contains("/Cloud/Notes/n5.md", one.Output.Split('\n'));
+
+        store.ReadFails = null;
+        store.DrivesDown = true;
+        read.Clear();
+
+        var down = await Run(store, "rg -l spring /Cloud/Notes");
+
+        // A drive that is down costs one read, not one per file, and says so in one line.
+        Assert.False(down.IsError, down.Output);
+        Assert.Single(read);
+        Assert.Equal("rg: 8 files of the drive Cloud not searched: the drive can't be reached", down.Output);
     }
 
     [Fact]
