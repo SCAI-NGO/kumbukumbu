@@ -120,7 +120,8 @@ the other uses it.
 - **Nothing else lies there** *(Claude's call, while building)*: nobody but the source creates a note or a file in a
   `.{source}` folder, and the store keeps no folder markers there (ADR 0072). Such a folder belongs to its note: it is
   there while it holds the note's files and goes with the last of them, so a moved or trashed article leaves no empty
-  `.wikipedia/{note name}/` behind.
+  `.wikipedia/{note name}/` behind. Copying a picture out of its source folder (`cp`) makes a file of her own, without
+  the attribution line, which she then owes wherever she uses it.
 - **Search**: they carry no text, so nothing changes; their captions are in the note.
 - **History**: each version of the article names the pictures it embeds; a picture removed by an update stays in the
   history as any attachment does.

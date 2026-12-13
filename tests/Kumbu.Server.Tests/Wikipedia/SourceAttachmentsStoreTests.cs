@@ -355,6 +355,137 @@ public sealed class SourceAttachmentsStoreTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Note_move_with_picture_elsewhere_refused()
+    {
+        var (_, store, _) = await NewAsync();
+        await ArticleAsync(store);
+        var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
+        var picture = await PictureAsync(store, "/A/Schiller.md");
+
+        var batch = new NoteBatch { IsMove = true };
+        batch.Moves.Add((article, article with { Path = P("/A/People/Schiller.md"), Revision = article.Revision + 1 }));
+        batch.AttachmentMoves.Add((picture, picture with { Path = P("/A/People/.wikipedia/Goethe/" + Picture), Revision = picture.Revision + 1 }));
+
+        AssertBelongs(await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(store, batch, Session)), "/A/Schiller.md");
+        Assert.NotNull(await store.GetAsync(article.Path, Ct));
+        Assert.NotNull(await store.GetAttachmentAsync(picture.Path, Ct));
+    }
+
+    [Fact]
+    public async Task Leftover_picture_under_a_note_of_hers_may_be_trashed()
+    {
+        var (_, store, _) = await NewAsync();
+        await ArticleAsync(store);
+        var picture = await PictureAsync(store, "/A/Schiller.md");
+        // The source's file stays behind, as an interrupted write could leave it, and a note of hers takes the article's place.
+        var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Trashes = { article } }, Source));
+        Assert.True(await store.TryCreateAsync(new StoredNote(P("/A/Schiller.md"), "Mine\n", 1, "alice", At, [], Ref: Session), Ct));
+
+        Assert.Empty(await CommitAsync(store, new NoteBatch { AttachmentTrashes = { picture } }, Session));
+
+        Assert.Null(await store.GetAttachmentAsync(picture.Path, Ct));
+    }
+
+    /// <summary>A checkpoint named "before", made now through the API.</summary>
+    private static async Task CheckpointAsync(RestClient user)
+    {
+        using var made = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints", new { name = "before" });
+        Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+    }
+
+    /// <summary>The restore to "before", previewed and applied: its message.</summary>
+    private static async Task<string> RestoreCheckpointAsync(RestClient user)
+    {
+        using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/preview", new { });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var plan = (await RestClient.JsonAsync(preview))["plan"]!.GetValue<string>();
+        using var restored = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/restore", new { plan });
+        var body = await RestClient.JsonAsync(restored);
+        Assert.True(restored.StatusCode == HttpStatusCode.OK, body.ToJsonString());
+        return body["message"]!.GetValue<string>();
+    }
+
+    /// <summary>Wikipedia changed the article and its pictures since the checkpoint: one added, one replaced, one dropped.
+    /// The restore leaves the article and all its pictures as they are, names it, and restores her note.</summary>
+    [Fact]
+    public async Task Checkpoint_restore_skips_article_whose_pictures_changed()
+    {
+        var (user, store, _) = await NewAsync();
+        var source = await ArticleAsync(store);
+        var note = P("/A/Schiller.md");
+        var folder = SourceFolders.For(note, NoteSources.Wikipedia);
+        var state = new AttachmentState("image/jpeg", Bytes.Length, 1, 1, VersionToken.Of(Bytes), await store.PutBlobAsync(Vault, Bytes, Ct));
+        Assert.Empty(await CommitAsync(store, new NoteBatch { AttachmentCreates = { new StoredAttachment(folder.Child("Old.jpg"), state, 1, "Wikipedia", At, [], null, Source, SourceOf: note) } }, Source));
+        Assert.True(await store.TryCreateAsync(new StoredNote(P("/A/mine.md"), "Erst\n", 1, "alice", At, [], Ref: Session), Ct));
+        await CheckpointAsync(user);
+
+        var now = DateTime.UtcNow;
+        var other = "newer bytes"u8.ToArray();
+        var newer = new AttachmentState("image/jpeg", other.Length, 1, 1, VersionToken.Of(other), await store.PutBlobAsync(Vault, other, Ct));
+        var picture = await PictureAsync(store, "/A/Schiller.md");
+        var article = (await store.GetAsync(note, Ct))!;
+        var updated = source with { Bodies = new Dictionary<string, string> { ["de"] = "Schiller war ein deutscher Dichter.\n" } };
+        var update = new NoteBatch
+        {
+            Replaces = { (article, NoteWriter.Next(article, Composed(updated, note.Value), "Wikipedia", Source, now) with { Source = updated }) },
+            AttachmentReplaces = { (picture, AttachmentWriter.Next(picture, newer, "Wikipedia", Source, now, null)) },
+            AttachmentTrashes = { (await store.GetAttachmentAsync(folder.Child("Old.jpg"), Ct))! },
+            AttachmentCreates = { new StoredAttachment(folder.Child("New.jpg"), newer, 1, "Wikipedia", now, [], null, Source, SourceOf: note) },
+        };
+        Assert.Empty(await store.TryCommitAsync(update, "Wikipedia", Source, now, Ct));
+        var mine = (await store.GetAsync(P("/A/mine.md"), Ct))!;
+        Assert.True(await store.TryReplaceAsync(mine, NoteWriter.Next(mine, "Dann\n", "alice", Session, now), Ct));
+
+        var message = await RestoreCheckpointAsync(user);
+
+        Assert.Contains("left 1 article as it is, as only Wikipedia writes its text: /A/Schiller.md", message, StringComparison.Ordinal);
+        Assert.Equal("Erst\n", (await store.GetAsync(P("/A/mine.md"), Ct))!.Content);
+        Assert.Equal(Composed(updated, note.Value), (await store.GetAsync(note, Ct))!.Content);
+        Assert.Equal(
+            [folder.Child("New.jpg"), folder.Child(Picture)],
+            (await store.ListAttachmentsUnderAsync(folder, Ct)).Select(a => a.Path).OrderBy(p => p.Value, StringComparer.Ordinal));
+        Assert.Equal(newer.Version, (await PictureAsync(store, "/A/Schiller.md")).Version);
+    }
+
+    [Fact]
+    public async Task Checkpoint_restore_moves_article_back_with_pictures()
+    {
+        var (user, store, shell) = await NewAsync();
+        var source = await ArticleAsync(store);
+        await CheckpointAsync(user);
+        Assert.False((await shell.RunAsync("mv /A/Schiller.md \"/A/People/Friedrich Schiller.md\"", Ct)).IsError);
+
+        await RestoreCheckpointAsync(user);
+
+        await AssertCarriedAsync(store, "/A/Schiller.md", source, gone: "/A/People/Friedrich Schiller.md");
+        Assert.Null(await store.GetAsync(P("/A/People/Friedrich Schiller.md"), Ct));
+    }
+
+    /// <summary>An article trashed since the checkpoint stays out of the restore, as a checkpoint keeps its text but not
+    /// its source: it is named, its pictures stay in the trash with it, and the rest is restored.</summary>
+    [Fact]
+    public async Task Checkpoint_restore_of_trashed_article_with_pictures()
+    {
+        var (user, store, shell) = await NewAsync();
+        await ArticleAsync(store);
+        Assert.True(await store.TryCreateAsync(new StoredNote(P("/A/mine.md"), "Erst\n", 1, "alice", At, [], Ref: Session), Ct));
+        await CheckpointAsync(user);
+        Assert.False((await shell.RunAsync("rm /A/Schiller.md", Ct)).IsError);
+        var mine = (await store.GetAsync(P("/A/mine.md"), Ct))!;
+        Assert.True(await store.TryReplaceAsync(mine, NoteWriter.Next(mine, "Dann\n", "alice", Session, DateTime.UtcNow), Ct));
+
+        var message = await RestoreCheckpointAsync(user);
+
+        Assert.Contains("left 1 article as it is, as only Wikipedia writes its text: /A/Schiller.md", message, StringComparison.Ordinal);
+        Assert.Equal("Erst\n", (await store.GetAsync(P("/A/mine.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(P("/A/Schiller.md"), Ct));
+        Assert.Null(await store.GetAttachmentAsync(PictureOf("/A/Schiller.md"), Ct));
+        Assert.Contains(await store.ListTrashAsync(P("/A"), Ct), t => t.Note.Path == P("/A/Schiller.md"));
+        Assert.Contains(await store.ListAttachmentTrashAsync(P("/A"), Ct), t => t.Attachment.Path == PictureOf("/A/Schiller.md"));
+    }
+
+    [Fact]
     public async Task Api_key_lists_leave_out_pictures()
     {
         var (user, store, _) = await NewAsync();

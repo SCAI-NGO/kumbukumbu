@@ -1729,7 +1729,7 @@ public sealed class EncryptedNoteStore(
         // (external note images design).
         List<(ObjectId Id, TrashedAttachment Trashed)> Files(TrashedNote note) => note.Note.Source is null ? [] :
         [
-            .. vault.AttachmentTrash.Where(t => t.Trashed.Attachment.SourceOf == path && t.Trashed.DeletedAt == note.DeletedAt)
+            .. vault.AttachmentTrash.Where(t => t.Trashed.Attachment.SourceOf == path && t.Trashed.DeletedAt == note.DeletedAt && !Hides(access, t.Trashed.Attachment))
                 .GroupBy(t => t.Trashed.Attachment.Path).Select(g => g.First()),
         ];
     }
@@ -2341,8 +2341,8 @@ public sealed class EncryptedNoteStore(
     /// note lies in that note's folder (<see cref="SourceFolders.For"/>) and is the source's, as the note's text is (ADR
     /// 0176), whatever route a write came by. Under any other writer a batch is refused as a whole if it replaces such a
     /// file, or moves, trashes or restores one without its note: the change rides with its note, to the same place in the
-    /// folder of the note's target (as a move's <see cref="NoteBatch.LinkRewrites"/> ride with it). One whose note is gone
-    /// goes to the trash on its own. A create of one passes only as the copy of a copied article's file, which its vault
+    /// folder of the note's target (as a move's <see cref="NoteBatch.LinkRewrites"/> ride with it). One left behind, its
+    /// note gone or no article any more, goes to the trash on its own. A create of one passes only as the copy of a copied article's file, which its vault
     /// holds with the same state (<see cref="NoteBatch.SourceCopies"/>, <see cref="CopiedFile"/>); any other create starts
     /// as a file of her own, and nothing else, note or file, is placed in a source's folder. Returns the note each file the
     /// batch places belongs to afterwards, by its path in the vault: as the source gives it, else as the rule finds it; a
@@ -2398,7 +2398,7 @@ public sealed class EncryptedNoteStore(
 
         foreach (var current in batch.AttachmentTrashes)
         {
-            if (Stored(current.Path)?.SourceOf is { } of && !trashes.Contains(of) && vault.Notes.ContainsKey(of)) note ??= of;
+            if (Stored(current.Path)?.SourceOf is { } of && !trashes.Contains(of) && vault.Notes.TryGetValue(of, out var its) && its.Note.Source is not null) note ??= of;
         }
 
         foreach (var (current, target) in batch.AttachmentMoves) Follow(Stored(current.Path)?.SourceOf, current.Path, target.Path, moved);
