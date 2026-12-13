@@ -578,6 +578,40 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Copy_racing_an_invitation_brings_nothing_private()
+    {
+        var anna = await AnnaAsync();
+        using (var made = await anna.Client.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Group" })) Assert.True(made.IsSuccessStatusCode);
+        var groupId = (await Catalog.FindForUserAsync(anna.Client.User.Id, anna.Client.UserKey, "Group", Ct))!;
+        anna = await PersonAsync(anna.Client);
+        // Group is hers alone when the copy asks; she invites someone before the copy is written. Where the copy holds the
+        // Zotero items' lock, the invitation's strip waits for it and strips the copy; where it doesn't, the invitation is
+        // made, stripped (nothing yet) and done before the copy lands.
+        Task<string>? invite = null;
+        PrivateStrip.CopyAsked = async id =>
+        {
+            if (id != groupId || invite is not null) return;
+            invite = InviteAsync(anna.Client, "Group");
+            if (!ZoteroItems.Held(groupId)) await invite;
+        };
+
+        try
+        {
+            var cp = await anna.Shell.RunAsync($"cp \"{Paper}\" \"/Group/{Title}.md\"", Ct);
+            Assert.False(cp.IsError, cp.Output);
+        }
+        finally
+        {
+            PrivateStrip.CopyAsked = null;
+        }
+
+        Assert.NotNull(invite);
+        await invite;
+        Assert.True(await PrivateStrip.SharedAsync(app.Database, groupId, Ct));
+        Assert.DoesNotContain(await EverywhereAsync(anna, "Group"), f => Leaks(f.Text));
+    }
+
+    [Fact]
     public async Task Publish_never_carries_private()
     {
         var anna = await AnnaAsync();

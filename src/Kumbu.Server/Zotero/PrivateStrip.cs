@@ -66,6 +66,10 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
     /// it precedes is refused.</summary>
     private const int Attempts = 3;
 
+    /// <summary>For tests: called with the vault's id when a copy of a Zotero item into it has asked whether it is shared,
+    /// before the copy is written; a test shares the vault there.</summary>
+    internal static Func<string, Task>? CopyAsked { get; set; }
+
     /// <summary>For tests: called with each note as its strip is worked out, before the write; a test makes a race there.</summary>
     internal static Action<StoredNote>? Computing { get; set; }
 

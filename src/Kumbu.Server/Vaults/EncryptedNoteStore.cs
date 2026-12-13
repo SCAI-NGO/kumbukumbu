@@ -346,191 +346,15 @@ public sealed class EncryptedNoteStore(
         ]);
         await PutMarkerBlobAsync(access, Placed(batch), ct);
         // A Zotero item copied into a shared vault comes without its private parts, in this same commit (Zotero items design
-        // §6): asked before the write, and a failure to ask refuses the copy. A share made after the question strips again.
-        var strippedCopies = origins.Count > 0 && batch.Creates.Any(c => origins.ContainsKey(c.Path) && c.Source?.Type == NoteSources.Zotero)
-            && await Zotero.PrivateStrip.SharedAsync(catalog.Database, vault.Id, ct);
+        // §6). The question and the commit are made under the Zotero items' write lock of the vault, which the strip of a
+        // share takes too: a share made before the question is seen by it, one made after it strips once the copy is in. A
+        // failure to ask refuses the copy.
+        var zoteroCopies = origins.Count > 0 && batch.Creates.Any(c => origins.ContainsKey(c.Path) && c.Source?.Type == NoteSources.Zotero);
+        var strippedCopies = false;
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
         var createdNotes = new List<StoredNote>();
-        var written = await WriteAsync(vault, paths, async session =>
-        {
-            withdrawn = [];
-            createdNotes.Clear();
-            var apply = new List<Action>();
-            foreach (var (current, given) in batch.Replaces)
-            {
-                WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
-                // At another revision than the working set's, the record would be computed from a state it doesn't replace.
-                if (!vault.Notes.TryGetValue(current.Path, out var entry) || entry.Note.Revision != current.Revision) return Refuse(current.Path);
-                // The marks are the stored state's (ADR 0147): no caller's state changes them; nor the source's record but the source's (ADR 0176).
-                var next = given with { Authorship = Authorship.After(entry.Note, given), Protection = entry.Note.Protection, Source = SourceAfter(byRef, entry.Note, given) };
-                if (!await ReplaceAtRevisionAsync(session, catalog.Notes, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealNote(entry.Id, next), ct))
-                {
-                    return Refuse(current.Path);
-                }
-
-                apply.Add(() => vault.Notes = vault.Notes.SetItem(current.Path, (entry.Id, next)));
-            }
-
-            foreach (var (current, given) in batch.AttachmentReplaces)
-            {
-                WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
-                if (!vault.Attachments.TryGetValue(current.Path, out var entry)
-                    || given with { Protection = entry.Attachment.Protection, SourceOf = owners.GetValueOrDefault(given.Path) } is var next
-                    && !await ReplaceAtRevisionAsync(session, catalog.Attachments, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealAttachment(entry.Id, next), ct))
-                {
-                    return Refuse(current.Path);
-                }
-
-                apply.Add(() => vault.Attachments = vault.Attachments.SetItem(current.Path, (entry.Id, next)));
-            }
-
-            foreach (var current in batch.Trashes)
-            {
-                if (await TrashInAsync(session, vault, current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
-                apply.Add(trashed);
-            }
-
-            foreach (var current in batch.AttachmentTrashes)
-            {
-                if (!vault.Attachments.TryGetValue(current.Path, out var entry)) return Refuse(current.Path);
-                var deleted = await catalog.Attachments.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
-                if (deleted.DeletedCount == 0) return Refuse(current.Path);
-
-                var trashed = new TrashedAttachment(current, by, at, batch.Changeset, byRef);
-                WriterRef.RequireStorable(trashed.Ref);
-                var trashId = ObjectId.GenerateNewId();
-                await catalog.AttachmentTrash.InsertOneAsync(
-                    session,
-                    new SealedDocument { Id = trashId, Vault = vault.Id, PathId = vault.PathId(current.Path), DeletedAt = at, Blob = vault.SealAttachmentTrash(trashId, trashed) },
-                    cancellationToken: ct);
-                apply.Add(() =>
-                {
-                    vault.Attachments = vault.Attachments.Remove(current.Path);
-                    vault.AttachmentTrash = vault.AttachmentTrash.Add((trashId, trashed));
-                });
-            }
-
-            var restoring = new List<(StoredNote Was, StoredNote Restored)>();
-            foreach (var (trashed, restored) in batch.Restores)
-            {
-                var entry = vault.Trash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed));
-                if (entry.Trashed is null) return Refuse(restored.Path);
-                var removed = await catalog.Trash.DeleteOneAsync(
-                    session, F.Eq(d => d.Id, entry.Id) & F.Eq(d => d.PathId, vault.PathId(trashed.Note.Path)), cancellationToken: ct);
-                if (removed.DeletedCount == 0) return Refuse(restored.Path);
-                restoring.Add((entry.Trashed.Note, restored));
-                apply.Add(() => vault.Trash = vault.Trash.Remove(entry));
-            }
-
-            foreach (var (trashed, restored) in batch.AttachmentRestores)
-            {
-                var entry = vault.AttachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed));
-                if (entry.Trashed is null) return Refuse(restored.Path);
-                var removed = await catalog.AttachmentTrash.DeleteOneAsync(
-                    session, F.Eq(d => d.Id, entry.Id) & F.Eq(d => d.PathId, vault.PathId(trashed.Attachment.Path)), cancellationToken: ct);
-                if (removed.DeletedCount == 0) return Refuse(restored.Path);
-                apply.Add(() => vault.AttachmentTrash = vault.AttachmentTrash.Remove(entry));
-            }
-
-            foreach (var (current, _) in batch.Moves)
-            {
-                // As for replaces: the target's record is computed from this entry.
-                if (!vault.Notes.TryGetValue(current.Path, out var entry) || entry.Note.Revision != current.Revision) return Refuse(current.Path);
-                var deleted = await catalog.Notes.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
-                if (deleted.DeletedCount == 0) return Refuse(current.Path);
-                apply.Add(() => vault.Notes = vault.Notes.Remove(current.Path));
-            }
-
-            foreach (var (current, _) in batch.AttachmentMoves)
-            {
-                if (!vault.Attachments.TryGetValue(current.Path, out var entry)) return Refuse(current.Path);
-                var deleted = await catalog.Attachments.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
-                if (deleted.DeletedCount == 0) return Refuse(current.Path);
-                apply.Add(() => vault.Attachments = vault.Attachments.Remove(current.Path));
-            }
-
-            foreach (var create in batch.Creates)
-            {
-                // A new file starts unmarked, a copy too (ADR 0147), and is an article only if the source wrote it or it is a
-                // copy of one, checked here against the article as stored now (ADR 0176).
-                var given = create;
-                var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
-                if (strippedCopies && copied?.Zotero is not null) (given, copied) = Zotero.PrivateStrip.CopyStripped(given, copied);
-                var note = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
-                var id = ObjectId.GenerateNewId();
-                WriterRef.RequireStorable(note.Ref);
-                if (!await InsertNoteAsync(session, vault, id, note, ct)) return Refuse(note.Path);
-                createdNotes.Add(note);
-                apply.Add(() => vault.Notes = vault.Notes.SetItem(note.Path, (id, note)));
-            }
-
-            foreach (var (was, given) in restoring)
-            {
-                // Who wrote which line carries on from the state that went to the trash.
-                var restored = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
-                var id = ObjectId.GenerateNewId();
-                WriterRef.RequireStorable(restored.Ref);
-                if (!await InsertNoteAsync(session, vault, id, restored, ct)) return Refuse(restored.Path);
-                apply.Add(() => vault.Notes = vault.Notes.SetItem(restored.Path, (id, restored)));
-            }
-
-            var attachmentTrash = vault.AttachmentTrash;
-            foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = null, SourceOf = owners.GetValueOrDefault(c.Path) })
-                .Concat(batch.AttachmentRestores.Select(r => r.Restored with
-                {
-                    Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection,
-                    SourceOf = owners.GetValueOrDefault(r.Restored.Path),
-                })))
-            {
-                var id = ObjectId.GenerateNewId();
-                WriterRef.RequireStorable(created.Ref);
-                if (!await InsertAttachmentAsync(session, vault, id, created, ct)) return Refuse(created.Path);
-                apply.Add(() => vault.Attachments = vault.Attachments.SetItem(created.Path, (id, created)));
-            }
-
-            foreach (var (current, given) in batch.Moves)
-            {
-                // The source is still in the working set: it leaves it only once the transaction stands.
-                // Its marks move with it (ADR 0147), and so does the source's record (ADR 0176).
-                var was = vault.Notes[current.Path].Note;
-                var target = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
-                var id = ObjectId.GenerateNewId();
-                WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
-                if (!await InsertNoteAsync(session, vault, id, target, ct)) return Refuse(target.Path);
-                var move = await RecordMoveAsync(session, current.Path, target.Path);
-                apply.Add(() =>
-                {
-                    vault.Notes = vault.Notes.SetItem(target.Path, (id, target));
-                    vault.Moves = vault.Moves.Add(move);
-                });
-            }
-
-            foreach (var (current, given) in batch.AttachmentMoves)
-            {
-                var target = given with { Protection = vault.Attachments[current.Path].Attachment.Protection, SourceOf = owners.GetValueOrDefault(given.Path) };
-                var id = ObjectId.GenerateNewId();
-                WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
-                if (!await InsertAttachmentAsync(session, vault, id, target, ct)) return Refuse(target.Path);
-                var move = await RecordMoveAsync(session, current.Path, target.Path);
-                apply.Add(() =>
-                {
-                    vault.Attachments = vault.Attachments.SetItem(target.Path, (id, target));
-                    vault.Moves = vault.Moves.Add(move);
-                });
-            }
-
-            var placed = Placed(batch);
-            var leaving = batch.Trashes.Select(t => t.Path).Concat(batch.AttachmentTrashes.Select(t => t.Path))
-                .Concat(batch.Moves.Select(m => m.Current.Path)).Concat(batch.AttachmentMoves.Select(m => m.Current.Path)).ToList();
-            if (Clash(vault, leaving, placed) is { } clash) return Refuse(clash);
-            if (await InsertMarkersAsync(session, vault, leaving, placed, by, byRef, at, batch.Changeset, paths, ct) is not { } marked) return Refuse(placed[0]);
-            apply.Add(marked);
-
-            await RequireBlobsAsync(session, vault, NamedBlobs(batch), ct);
-            withdrawn = await FollowAsync(session, access, batch, by, byRef, at, ct);
-            return () => apply.ForEach(a => a());
-        }, ct, adding: batch.AddsData ? Incoming(batch) : null, counted: Counted(batch, byRef));
+        var written = zoteroCopies ? await Zotero.ZoteroItems.LockedAsync(access, CommitAsync, ct) : await CommitAsync();
 
         if (written) await DeleteAiLinksAsync(withdrawn);
         if (written) await RelinkIfArticlesAsync(vault, byRef, batch.Trashes.Concat(batch.Restores.Select(r => r.Trashed.Note)).Concat(createdNotes), ct);
@@ -545,6 +369,195 @@ public sealed class EncryptedNoteStore(
         }
 
         return written ? [] : [access.ToCaller(conflict ?? paths[0])];
+
+        async Task<bool> CommitAsync()
+        {
+            if (zoteroCopies)
+            {
+                strippedCopies = await Zotero.PrivateStrip.SharedAsync(catalog.Database, vault.Id, ct);
+                if (Zotero.PrivateStrip.CopyAsked is { } asked) await asked(vault.Id);
+            }
+
+            return await WriteAsync(vault, paths, async session =>
+            {
+                withdrawn = [];
+                createdNotes.Clear();
+                var apply = new List<Action>();
+                foreach (var (current, given) in batch.Replaces)
+                {
+                    WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
+                    // At another revision than the working set's, the record would be computed from a state it doesn't replace.
+                    if (!vault.Notes.TryGetValue(current.Path, out var entry) || entry.Note.Revision != current.Revision) return Refuse(current.Path);
+                    // The marks are the stored state's (ADR 0147): no caller's state changes them; nor the source's record but the source's (ADR 0176).
+                    var next = given with { Authorship = Authorship.After(entry.Note, given), Protection = entry.Note.Protection, Source = SourceAfter(byRef, entry.Note, given) };
+                    if (!await ReplaceAtRevisionAsync(session, catalog.Notes, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealNote(entry.Id, next), ct))
+                    {
+                        return Refuse(current.Path);
+                    }
+
+                    apply.Add(() => vault.Notes = vault.Notes.SetItem(current.Path, (entry.Id, next)));
+                }
+
+                foreach (var (current, given) in batch.AttachmentReplaces)
+                {
+                    WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
+                    if (!vault.Attachments.TryGetValue(current.Path, out var entry)
+                        || given with { Protection = entry.Attachment.Protection, SourceOf = owners.GetValueOrDefault(given.Path) } is var next
+                        && !await ReplaceAtRevisionAsync(session, catalog.Attachments, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealAttachment(entry.Id, next), ct))
+                    {
+                        return Refuse(current.Path);
+                    }
+
+                    apply.Add(() => vault.Attachments = vault.Attachments.SetItem(current.Path, (entry.Id, next)));
+                }
+
+                foreach (var current in batch.Trashes)
+                {
+                    if (await TrashInAsync(session, vault, current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
+                    apply.Add(trashed);
+                }
+
+                foreach (var current in batch.AttachmentTrashes)
+                {
+                    if (!vault.Attachments.TryGetValue(current.Path, out var entry)) return Refuse(current.Path);
+                    var deleted = await catalog.Attachments.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
+                    if (deleted.DeletedCount == 0) return Refuse(current.Path);
+
+                    var trashed = new TrashedAttachment(current, by, at, batch.Changeset, byRef);
+                    WriterRef.RequireStorable(trashed.Ref);
+                    var trashId = ObjectId.GenerateNewId();
+                    await catalog.AttachmentTrash.InsertOneAsync(
+                        session,
+                        new SealedDocument { Id = trashId, Vault = vault.Id, PathId = vault.PathId(current.Path), DeletedAt = at, Blob = vault.SealAttachmentTrash(trashId, trashed) },
+                        cancellationToken: ct);
+                    apply.Add(() =>
+                    {
+                        vault.Attachments = vault.Attachments.Remove(current.Path);
+                        vault.AttachmentTrash = vault.AttachmentTrash.Add((trashId, trashed));
+                    });
+                }
+
+                var restoring = new List<(StoredNote Was, StoredNote Restored)>();
+                foreach (var (trashed, restored) in batch.Restores)
+                {
+                    var entry = vault.Trash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed));
+                    if (entry.Trashed is null) return Refuse(restored.Path);
+                    var removed = await catalog.Trash.DeleteOneAsync(
+                        session, F.Eq(d => d.Id, entry.Id) & F.Eq(d => d.PathId, vault.PathId(trashed.Note.Path)), cancellationToken: ct);
+                    if (removed.DeletedCount == 0) return Refuse(restored.Path);
+                    restoring.Add((entry.Trashed.Note, restored));
+                    apply.Add(() => vault.Trash = vault.Trash.Remove(entry));
+                }
+
+                foreach (var (trashed, restored) in batch.AttachmentRestores)
+                {
+                    var entry = vault.AttachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed));
+                    if (entry.Trashed is null) return Refuse(restored.Path);
+                    var removed = await catalog.AttachmentTrash.DeleteOneAsync(
+                        session, F.Eq(d => d.Id, entry.Id) & F.Eq(d => d.PathId, vault.PathId(trashed.Attachment.Path)), cancellationToken: ct);
+                    if (removed.DeletedCount == 0) return Refuse(restored.Path);
+                    apply.Add(() => vault.AttachmentTrash = vault.AttachmentTrash.Remove(entry));
+                }
+
+                foreach (var (current, _) in batch.Moves)
+                {
+                    // As for replaces: the target's record is computed from this entry.
+                    if (!vault.Notes.TryGetValue(current.Path, out var entry) || entry.Note.Revision != current.Revision) return Refuse(current.Path);
+                    var deleted = await catalog.Notes.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
+                    if (deleted.DeletedCount == 0) return Refuse(current.Path);
+                    apply.Add(() => vault.Notes = vault.Notes.Remove(current.Path));
+                }
+
+                foreach (var (current, _) in batch.AttachmentMoves)
+                {
+                    if (!vault.Attachments.TryGetValue(current.Path, out var entry)) return Refuse(current.Path);
+                    var deleted = await catalog.Attachments.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
+                    if (deleted.DeletedCount == 0) return Refuse(current.Path);
+                    apply.Add(() => vault.Attachments = vault.Attachments.Remove(current.Path));
+                }
+
+                foreach (var create in batch.Creates)
+                {
+                    // A new file starts unmarked, a copy too (ADR 0147), and is an article only if the source wrote it or it is a
+                    // copy of one, checked here against the article as stored now (ADR 0176).
+                    var given = create;
+                    var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
+                    if (strippedCopies && copied?.Zotero is not null) (given, copied) = Zotero.PrivateStrip.CopyStripped(given, copied);
+                    var note = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
+                    var id = ObjectId.GenerateNewId();
+                    WriterRef.RequireStorable(note.Ref);
+                    if (!await InsertNoteAsync(session, vault, id, note, ct)) return Refuse(note.Path);
+                    createdNotes.Add(note);
+                    apply.Add(() => vault.Notes = vault.Notes.SetItem(note.Path, (id, note)));
+                }
+
+                foreach (var (was, given) in restoring)
+                {
+                    // Who wrote which line carries on from the state that went to the trash.
+                    var restored = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
+                    var id = ObjectId.GenerateNewId();
+                    WriterRef.RequireStorable(restored.Ref);
+                    if (!await InsertNoteAsync(session, vault, id, restored, ct)) return Refuse(restored.Path);
+                    apply.Add(() => vault.Notes = vault.Notes.SetItem(restored.Path, (id, restored)));
+                }
+
+                var attachmentTrash = vault.AttachmentTrash;
+                foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = null, SourceOf = owners.GetValueOrDefault(c.Path) })
+                    .Concat(batch.AttachmentRestores.Select(r => r.Restored with
+                    {
+                        Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection,
+                        SourceOf = owners.GetValueOrDefault(r.Restored.Path),
+                    })))
+                {
+                    var id = ObjectId.GenerateNewId();
+                    WriterRef.RequireStorable(created.Ref);
+                    if (!await InsertAttachmentAsync(session, vault, id, created, ct)) return Refuse(created.Path);
+                    apply.Add(() => vault.Attachments = vault.Attachments.SetItem(created.Path, (id, created)));
+                }
+
+                foreach (var (current, given) in batch.Moves)
+                {
+                    // The source is still in the working set: it leaves it only once the transaction stands.
+                    // Its marks move with it (ADR 0147), and so does the source's record (ADR 0176).
+                    var was = vault.Notes[current.Path].Note;
+                    var target = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
+                    var id = ObjectId.GenerateNewId();
+                    WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
+                    if (!await InsertNoteAsync(session, vault, id, target, ct)) return Refuse(target.Path);
+                    var move = await RecordMoveAsync(session, current.Path, target.Path);
+                    apply.Add(() =>
+                    {
+                        vault.Notes = vault.Notes.SetItem(target.Path, (id, target));
+                        vault.Moves = vault.Moves.Add(move);
+                    });
+                }
+
+                foreach (var (current, given) in batch.AttachmentMoves)
+                {
+                    var target = given with { Protection = vault.Attachments[current.Path].Attachment.Protection, SourceOf = owners.GetValueOrDefault(given.Path) };
+                    var id = ObjectId.GenerateNewId();
+                    WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
+                    if (!await InsertAttachmentAsync(session, vault, id, target, ct)) return Refuse(target.Path);
+                    var move = await RecordMoveAsync(session, current.Path, target.Path);
+                    apply.Add(() =>
+                    {
+                        vault.Attachments = vault.Attachments.SetItem(target.Path, (id, target));
+                        vault.Moves = vault.Moves.Add(move);
+                    });
+                }
+
+                var placed = Placed(batch);
+                var leaving = batch.Trashes.Select(t => t.Path).Concat(batch.AttachmentTrashes.Select(t => t.Path))
+                    .Concat(batch.Moves.Select(m => m.Current.Path)).Concat(batch.AttachmentMoves.Select(m => m.Current.Path)).ToList();
+                if (Clash(vault, leaving, placed) is { } clash) return Refuse(clash);
+                if (await InsertMarkersAsync(session, vault, leaving, placed, by, byRef, at, batch.Changeset, paths, ct) is not { } marked) return Refuse(placed[0]);
+                apply.Add(marked);
+
+                await RequireBlobsAsync(session, vault, NamedBlobs(batch), ct);
+                withdrawn = await FollowAsync(session, access, batch, by, byRef, at, ct);
+                return () => apply.ForEach(a => a());
+            }, ct, adding: batch.AddsData ? Incoming(batch) : null, counted: Counted(batch, byRef));
+        }
 
         Action? Refuse(VaultPath path)
         {

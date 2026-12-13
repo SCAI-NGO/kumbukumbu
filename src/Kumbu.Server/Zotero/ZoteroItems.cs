@@ -929,6 +929,9 @@ public sealed partial class ZoteroItems(
         return outcomes;
     }
 
+    /// <summary>For tests: whether the vault's write lock is held now.</summary>
+    internal static bool Held(string vaultId) => Writing.TryGetValue(vaultId, out var gate) && gate.CurrentCount == 0;
+
     internal static async Task<T> LockedAsync<T>(VaultAccess vault, Func<Task<T>> write, CancellationToken ct)
     {
         var gate = Writing.GetOrAdd(vault.Id, _ => new SemaphoreSlim(1, 1));
