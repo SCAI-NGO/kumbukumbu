@@ -49,6 +49,12 @@ public static class Refusals
     public static string ExternalNote(VaultPath path, string type) =>
         $"{path.Value} is an external note (from {NoteSources.Name(type)}); this client doesn't show external notes, so it can't be written here.";
 
+    /// <summary>The sentence of an <see cref="ExternalHidden"/> refusal of a move or removal of the folder at
+    /// <paramref name="folder"/>, which holds external notes of a source of type <paramref name="type"/>; it names no
+    /// note in it.</summary>
+    public static string ExternalFolder(VaultPath folder, string type) =>
+        $"{folder.Value} holds external notes (from {NoteSources.Name(type)}); this client doesn't show external notes, so it can't move or remove it here.";
+
     /// <summary>The sentence of a refusal, coded <see cref="Protected"/>, of an agent's change that would touch a file
     /// hidden from it by a Not for AI mark (ADR 0148): it says that something there is hidden, never what.</summary>
     public const string HiddenSentence =

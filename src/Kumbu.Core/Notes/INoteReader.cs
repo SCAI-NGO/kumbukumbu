@@ -93,7 +93,8 @@ public interface INoteReader
     Task<IReadOnlySet<VaultPath>> HiddenAsync(VaultPath vault, CancellationToken ct) => Task.FromResult<IReadOnlySet<VaultPath>>(new HashSet<VaultPath>());
 
     /// <summary>Whether a file hidden from the reader (<see cref="HiddenAsync"/>) is at <paramref name="path"/> or below it:
-    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out.</summary>
+    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out. The
+    /// server's store throws its refusal instead where only external notes a client doesn't show are there (ADR 0190).</summary>
     async Task<bool> HidesAnyAsync(VaultPath path, CancellationToken ct)
     {
         if (path.Segments.Count < 2) return false;

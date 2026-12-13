@@ -1658,14 +1658,15 @@ public sealed class EncryptedNoteStore(
         path = access.ToVault(path);
         StoredNote? restored = null;
         // The entry's size as the working set has it now, for the quota's check; the transaction reads it again.
-        var adding = vault.Trash.Where(t => t.Trashed.Note.Path == path && (version is null || t.Trashed.Note.Version == version))
+        // An entry hidden from the caller reads as absent, as in the trash's listing: nothing is restored.
+        var adding = vault.Trash.Where(t => t.Trashed.Note.Path == path && (version is null || t.Trashed.Note.Version == version) && !Hides(access, t.Trashed.Note))
             .Select(t => Bytes(t.Trashed.Note.Content)).DefaultIfEmpty(0).Max();
         await PutMarkerBlobAsync(access, [path], ct);
         var paths = new List<VaultPath> { path };
         var written = await WriteAsync(vault, paths, async session =>
         {
             var latest = vault.Trash
-                .Where(t => t.Trashed.Note.Path == path && (version is null || t.Trashed.Note.Version == version))
+                .Where(t => t.Trashed.Note.Path == path && (version is null || t.Trashed.Note.Version == version) && !Hides(access, t.Trashed.Note))
                 .OrderByDescending(t => t.Trashed.DeletedAt)
                 .FirstOrDefault();
             if (latest.Trashed is null) return null;
@@ -2123,9 +2124,9 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>
     /// Refuses a write that touches a file hidden from the caller (<paramref name="stored"/>, paths in the vault's own
-    /// name): an agent's by a Not for AI mark as <see cref="HiddenThere"/>, naming none; a client's that doesn't show
-    /// external notes naming the article, which it named itself (ADR 0190). Not for AI first, so that nothing hidden by a
-    /// mark is named.
+    /// name, each one the write names): an agent's by a Not for AI mark as <see cref="HiddenThere"/>, naming none; a
+    /// client's that doesn't show external notes naming the article, whose path the write gave (ADR 0190). Not for AI
+    /// first, so that nothing hidden by a mark is named.
     /// </summary>
     private void RequireShown(VaultAccess a, IEnumerable<VaultPath> stored)
     {
@@ -2138,7 +2139,8 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>As <see cref="INoteReader.HidesAnyAsync"/>, which what moves or removes a folder, or takes a place, asks
     /// before it writes. Where only external notes are hidden there (<see cref="HidesExternal"/>), it refuses at once,
-    /// naming the article (<see cref="RequireShown"/>), rather than letting the caller say that something is not for AI.</summary>
+    /// naming <paramref name="path"/> alone, which the caller gave, rather than letting the caller say that something is
+    /// not for AI: the article itself (<see cref="RequireShown"/>), or the folder that holds articles.</summary>
     public async Task<bool> HidesAnyAsync(VaultPath path, CancellationToken ct)
     {
         if (path.Segments.Count < 2 || !MayHide || await VaultAsync(path, ct) is not { } a) return false;
@@ -2146,8 +2148,8 @@ public sealed class EncryptedNoteStore(
         var hidden = a.Vault.Notes.Keys.Concat(a.Vault.Attachments.Keys)
             .Where(p => (p == at || p.Value.StartsWith(at.Value + "/", StringComparison.Ordinal)) && HiddenIn(a, p)).ToList();
         if (hidden.Count == 0 || hidden.Any(p => HiddenByMark(a, p))) return hidden.Count > 0;
-        RequireShown(a, hidden);
-        return true;
+        if (hidden.Contains(at)) RequireShown(a, [at]);
+        throw new VaultReadOnlyException(Refusals.ExternalHidden, Refusals.ExternalFolder(path, a.Vault.Notes[hidden[0]].Note.Source!.Type));
     }
 
     /// <summary>The caller's membership id on the vault, by which her own read-only marks are kept (ADR 0147); null for

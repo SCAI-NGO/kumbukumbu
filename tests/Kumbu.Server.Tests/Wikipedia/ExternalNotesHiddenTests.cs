@@ -159,6 +159,57 @@ public sealed class ExternalNotesHiddenTests(KumbuAppFactory app) : IAsyncDispos
     }
 
     [Fact]
+    public async Task Api_key_restore_of_trashed_article_is_404()
+    {
+        var user = await NewAsync();
+        var key = await DeviceAsync(user);
+        using (var trashed = await user.SendAsync(HttpMethod.Delete, ArticleUrl)) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+
+        using var restore = await user.SendAsync(HttpMethod.Post, "/api/restore/Arbeit/Friedrich%20Schiller.md", new { }, bearer: key);
+
+        Assert.Equal(HttpStatusCode.NotFound, restore.StatusCode);
+        var store = Store(user);
+        Assert.Null(await store.GetAsync(P(Article), Ct));
+        Assert.Contains(await store.ListTrashAsync(P(Article), Ct), t => t.Note.Path.Value == Article);
+    }
+
+    [Fact]
+    public async Task Api_key_folder_rename_holding_an_article_refused()
+    {
+        var user = await NewAsync();
+        using (var moved = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = Article, to = "/Arbeit/Dichter/Friedrich Schiller.md" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        }
+
+        using (var own = await user.SendAsync(HttpMethod.Put, "/api/notes/Arbeit/Dichter/notes.md", new { content = "Mine.\n" })) Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        var key = await DeviceAsync(user);
+
+        using var rename = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Arbeit/Dichter/", to = "/Arbeit/Poets/" }, bearer: key);
+
+        Assert.Equal(HttpStatusCode.Forbidden, rename.StatusCode);
+        var body = await RestClient.JsonAsync(rename);
+        Assert.Equal(Refusals.ExternalHidden, body["code"]?.GetValue<string>());
+        Assert.Equal(
+            "/Arbeit/Dichter holds external notes (from Wikipedia); this client doesn't show external notes, so it can't move or remove it here.",
+            body["error"]!.GetValue<string>());
+        var paths = (await Store(user).ListNotesUnderAsync(P("/Arbeit"), Ct)).Select(p => p.Value).Order(StringComparer.Ordinal);
+        Assert.Equal(["/Arbeit/Dichter/Friedrich Schiller.md", "/Arbeit/Dichter/notes.md", "/Arbeit/mine.md"], paths);
+    }
+
+    [Fact]
+    public async Task Agent_key_on_api_does_not_see_articles()
+    {
+        var user = await NewAsync();
+        var key = await user.KeyAsync("Claude", KeyRight.Write);
+
+        using var read = await user.GetAsync(ArticleUrl, bearer: key);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+        using var put = await user.SendAsync(HttpMethod.Put, ArticleUrl, new { content = "" }, bearer: key);
+        await AssertExternalRefusalAsync(put);
+    }
+
+    [Fact]
     public async Task Dav_propfind_leaves_out_and_put_refused()
     {
         var user = await NewAsync();
@@ -180,6 +231,7 @@ public sealed class ExternalNotesHiddenTests(KumbuAppFactory app) : IAsyncDispos
         using (var move = await dav.SendAsync(DavClient.Move, "/dav/Arbeit/mine.md", headers: new Dictionary<string, string> { ["Destination"] = "https://localhost/dav/Arbeit/Friedrich%20Schiller.md" }))
         {
             Assert.Equal(HttpStatusCode.Forbidden, move.StatusCode);
+            Assert.Contains(Refusal, await move.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
         }
 
         await AssertUntouchedAsync(user, before);

@@ -39,6 +39,19 @@ public sealed class NotForAiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task An_agent_cannot_restore_a_hidden_note_from_the_trash()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        using (var trashed = await alice.SendAsync(HttpMethod.Delete, "/api/notes/Work/Tagebuch.md")) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+
+        using var restore = await alice.SendAsync(HttpMethod.Post, "/api/restore/Work/Tagebuch.md", new { }, bearer: key);
+
+        Assert.Equal(HttpStatusCode.NotFound, restore.StatusCode);
+        using var read = await alice.GetAsync("/api/notes/Work/Tagebuch.md");
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    [Fact]
     public async Task The_owner_marks_a_note_and_the_views_say_so()
     {
         var (alice, _) = await HiddenNoteAsync();

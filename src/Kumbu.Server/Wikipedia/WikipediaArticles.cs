@@ -40,7 +40,7 @@ public sealed record StoredLanguage(string Title, DateTime At, string Url);
 /// sentence, which links to the switch), no folder of a vault she has, no article there, a vault she may not write (or
 /// a main language she may not set), a change meanwhile, Wikipedia switched off on the server, a language the article
 /// has no text in, or a main language that would make the note too long or too large.</summary>
-public sealed class WikipediaRefusedException(string? code, string message) : Exception(message)
+public sealed class WikipediaRefusedException(string code, string message) : Exception(message)
 {
     public const string NotFolder = "not-a-folder";
     public const string NotArticle = "not-an-article";
@@ -48,13 +48,13 @@ public sealed class WikipediaRefusedException(string? code, string message) : Ex
     public const string Changed = "changed-meanwhile";
     public const string SwitchedOff = "switched-off";
     public const string NotStored = "not-stored";
+    public const string TooLarge = "too-large";
 
     /// <summary>The refusal of an add or an update while <c>KUMBU_WIKIPEDIA</c> is off (external notes design §5.4).</summary>
     public static WikipediaRefusedException Off() =>
         new(SwitchedOff, "Wikipedia is switched off on this server; articles stay readable but can't be added or updated.");
 
-    /// <summary>Null for a refusal the sentence alone explains, which no client branches on (a 403).</summary>
-    public string? Code { get; } = code;
+    public string Code { get; } = code;
 }
 
 /// <summary>
@@ -266,11 +266,11 @@ public sealed class WikipediaArticles(
 
             var main = source with { Main = language };
             var content = ArticleNote.Compose(main, language, ArticleNote.PathsOf(await ArticlesAsync(vault, ct, hidden: true)));
-            if (TooLong(main, content, "changed") is { } tooLong) throw new WikipediaRefusedException(null, tooLong);
+            if (TooLong(main, content, "changed") is { } tooLong) throw new WikipediaRefusedException(WikipediaRefusedException.TooLarge, tooLong);
             var now = time.GetUtcNow().UtcDateTime;
             var message = $"Main language set to {WikipediaLanguages.Name(language)} by {(vault.Membership is null ? caller.Writer : "a member")}";
             var next = Fitted(article, NoteWriter.Next(article, content, Writer, Source, now, message: message) with { Source = main })
-                ?? throw new WikipediaRefusedException(null, TooLarge(main, "changed"));
+                ?? throw new WikipediaRefusedException(WikipediaRefusedException.TooLarge, TooLarge(main, "changed"));
             if ((await notes.TryCommitAsync(new NoteBatch { Replaces = { (article, next) } }, Writer, Source, now, ct)).Count > 0)
             {
                 throw new WikipediaRefusedException(WikipediaRefusedException.Changed, $"{path} changed meanwhile; its main language stays.");

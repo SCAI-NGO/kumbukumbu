@@ -52,7 +52,7 @@ public static class WikipediaApi
     }
 
     /// <summary>Wikipedia's refusals and its waiting as the statuses of this API: no folder of hers (400), a language the
-    /// article has no text in (400, with its code), no article (404), a vault she may not write or a main language she may
+    /// article has no text in or a main language that would make it too long or too large (400, with its code), no article (404), a vault she may not write or a main language she may
     /// not set (403, with its code, as every refused write), Wikipedia switched off (403, with its code), her articles
     /// changed meanwhile (409), Wikipedia asking us to wait (429 with <c>Retry-After</c>) or not answering (502).</summary>
     private static async ValueTask<object?> Refusals(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
@@ -67,11 +67,12 @@ public static class WikipediaApi
                 e.Code switch
                 {
                     WikipediaRefusedException.Changed => StatusCodes.Status409Conflict,
-                    WikipediaRefusedException.NotFolder or WikipediaRefusedException.NotStored => StatusCodes.Status400BadRequest,
+                    WikipediaRefusedException.NotFolder or WikipediaRefusedException.NotStored or WikipediaRefusedException.TooLarge => StatusCodes.Status400BadRequest,
                     WikipediaRefusedException.NotArticle => StatusCodes.Status404NotFound,
                     _ => StatusCodes.Status403Forbidden,
                 },
                 e.Message, code: e.Code is WikipediaRefusedException.ReadOnly or WikipediaRefusedException.Changed or WikipediaRefusedException.SwitchedOff or WikipediaRefusedException.NotStored
+                    or WikipediaRefusedException.TooLarge
                     ? e.Code
                     : null);
         }
