@@ -47,6 +47,21 @@ public sealed partial class WikipediaArticles
     private static NoteSource Previewed(NoteSource source, IReadOnlyDictionary<string, SourceImage> stored) =>
         source with { Images = source.Images?.Where(i => stored.GetValueOrDefault(i.Key) is { } old && (old.Stored, old.Sha1) == (i.Value.Stored, i.Value.Sha1)).ToDictionary() is { Count: > 0 } shown ? shown : null };
 
+    /// <summary>The pictures the note at <paramref name="note"/> records (<paramref name="images"/>) that its folder still
+    /// holds: one gone since counts as not stored, so it is fetched again.</summary>
+    private async Task<IReadOnlyDictionary<string, SourceImage>> StoredAsync(VaultPath note, IReadOnlyDictionary<string, SourceImage>? images, CancellationToken ct)
+    {
+        if (images is null) return NoImages;
+        var folder = SourceFolders.For(note, NoteSources.Wikipedia);
+        var held = new Dictionary<string, SourceImage>(StringComparer.Ordinal);
+        foreach (var (file, image) in images)
+        {
+            if (await notes.GetAttachmentAsync(folder.Child(image.Stored), ct) is not null) held[file] = image;
+        }
+
+        return held;
+    }
+
     /// <summary>
     /// The pictures of <paramref name="source"/>, the article as it is to be written: its files asked of Commons
     /// (<see cref="ArticleImages.Candidates"/>), the first of them Commons says are pictures selected
