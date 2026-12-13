@@ -182,6 +182,29 @@ public class ExternalCommandTests
         Assert.Empty(sources.Calls);
     }
 
+    [Theory]
+    [InlineData("NAPOLEON")]
+    [InlineData("20261213")]
+    public async Task A_word_like_a_zotero_key_is_a_title_where_only_wikipedia_is_offered(string word)
+    {
+        var sources = new FakeSources { Outcomes = [new(word, "/Work/x.md", null)] };
+
+        var result = await Run(sources, $"external add {word} --to /Work");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Equal($"add wikipedia {word} to /Work", Assert.Single(sources.Calls));
+    }
+
+    [Fact]
+    public async Task A_zotero_key_is_zoteros_where_zotero_is_offered()
+    {
+        var sources = new FakeSources { Offered = Both, Outcomes = [new("ABCD2345", "/Work/x.md", null)] };
+
+        await Run(sources, "external add ABCD2345 --to /Work");
+
+        Assert.Equal("add zotero ABCD2345 to /Work", Assert.Single(sources.Calls));
+    }
+
     [Fact]
     public async Task Source_zotero_isnt_offered_yet()
     {

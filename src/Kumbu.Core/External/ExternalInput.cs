@@ -6,14 +6,15 @@ namespace Kumbu.Core.External;
 
 /// <summary>
 /// Which source an input of <c>external add</c> or <c>search</c> is of (external notes design §7): a Wikipedia or
-/// Wikidata link or a Q-id is Wikipedia's; a Zotero link, an 8-character Zotero key or a DOI (bare or as a doi.org link)
-/// is Zotero's. Words, titles and every other link tell nothing.
+/// Wikidata link or a Q-id is Wikipedia's; a Zotero link or a DOI (bare or as a doi.org link) is Zotero's. Words, titles
+/// and every other link tell nothing; nor does a bare Zotero key (<see cref="IsZoteroKey"/>), which only the caller, who
+/// knows the sources offered, can tell from a word in capitals.
 /// </summary>
 public static class ExternalInput
 {
     public const string Zotero = "zotero";
 
-    private static readonly Regex ItemId = new("^[Qq][0-9]{1,12}$", RegexOptions.CultureInvariant);
+    private static readonly Regex ItemId = new("^Q[0-9]{1,12}$", RegexOptions.CultureInvariant);
 
     private static readonly Regex ItemPath = new("^/wiki/Q[0-9]{1,12}$", RegexOptions.CultureInvariant);
 
@@ -25,7 +26,7 @@ public static class ExternalInput
     {
         var text = input.Trim();
         if (ItemId.IsMatch(text)) return NoteSources.Wikipedia;
-        if (Doi.IsMatch(text) || ZoteroKey.IsMatch(text)) return Zotero;
+        if (Doi.IsMatch(text)) return Zotero;
         if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http")) return null;
 
         var host = url.IdnHost.ToLowerInvariant();
@@ -35,6 +36,9 @@ public static class ExternalInput
         if (Within(host, "doi.org") && Doi.IsMatch(Uri.UnescapeDataString(url.AbsolutePath.TrimStart('/')))) return Zotero;
         return null;
     }
+
+    /// <summary>Whether the input could be a Zotero key: eight capitals or digits, as "NAPOLEON" or a date may be too.</summary>
+    public static bool IsZoteroKey(string input) => ZoteroKey.IsMatch(input.Trim());
 
     /// <summary>A source's name as people know it.</summary>
     public static string Name(string source) => source == Zotero ? "Zotero" : NoteSources.Name(source);

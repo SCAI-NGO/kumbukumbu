@@ -194,7 +194,8 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
 
         foreach (var input in inputs)
         {
-            var source = ExternalInput.Detect(input);
+            // A bare key is Zotero's only where Zotero is offered: elsewhere it is a word, such as NAPOLEON.
+            var source = ExternalInput.Detect(input) ?? (offered.Contains(ExternalInput.Zotero) && ExternalInput.IsZoteroKey(input) ? ExternalInput.Zotero : null);
             if (source is not null && !offered.Contains(source))
             {
                 var name = ExternalInput.Name(source);
