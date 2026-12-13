@@ -153,6 +153,8 @@ export const commandTable: Record<string, CommandEntry> = {
   // Df.cs: without a vault, every vault of one's own; Du.cs: without a path, every vault, so the working directory goes in.
   df: { values: [], find: (o) => ({ paths: first(o) }) },
   du: { values: ["-d", "--max-depth"], find: (o) => ({ paths: first(o), missing: "cwd" }) },
+  // AiCommand.cs: `ai providers`, no path.
+  ai: { values: [], find: () => ({ paths: [] }) },
   uname: { values: [], find: () => ({ paths: [] }) },
   tour: { values: [], find: () => ({ paths: [] }) },
   help: { values: [], find: () => ({ paths: [] }) },

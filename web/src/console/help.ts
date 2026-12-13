@@ -16,7 +16,7 @@ export const consoleCommands = ["cd", "pwd", "clear", "exit", "l", "la", "lsa", 
 
 /** The shell's commands the console runs (the writing ones are refused here), for completion; `paths.ts` has the same names. */
 export const shCommands = [
-  "agent-task", "backlinks", "blame", "board", "calendar", "callouts", "cat", "csv", "df", "diff", "du", "graph", "handoff", "head", "help", "history", "html", "img",
+  "agent-task", "ai", "backlinks", "blame", "board", "calendar", "callouts", "cat", "csv", "df", "diff", "du", "graph", "handoff", "head", "help", "history", "html", "img",
   "links", "ls", "lscp", "outline", "pdf", "publish", "query", "rg", "semsearch", "similar", "skills", "sort", "tags", "tail", "tasks", "tour", "trash", "uname", "wc",
   "xml",
 ];
