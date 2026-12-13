@@ -159,6 +159,23 @@ public sealed class ExternalNotesHiddenTests(KumbuAppFactory app) : IAsyncDispos
     }
 
     [Fact]
+    public async Task Api_key_purge_of_whole_trash_leaves_trashed_article()
+    {
+        var user = await NewAsync();
+        using (var trashed = await user.SendAsync(HttpMethod.Delete, ArticleUrl)) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        using (var trashed = await user.SendAsync(HttpMethod.Delete, "/api/notes/Arbeit/mine.md")) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        var key = await DeviceAsync(user);
+        var catalog = Api.Services.GetRequiredService<VaultCatalog>();
+        var caller = await RequestCaller.ForApiKeyAsync((await Api.Services.GetRequiredService<ApiKeys>().ResolveAsync(key, Ct))!, key, catalog, Ct);
+        var asKey = new EncryptedNoteStore(catalog, caller.Credential) { HidesExternal = true };
+
+        Assert.Equal(1, await asKey.PurgeTrashAsync("Arbeit", null, Ct));
+
+        var trash = await Store(user).ListTrashAsync(P("/Arbeit"), Ct);
+        Assert.Equal([Article], trash.Select(t => t.Note.Path.Value));
+    }
+
+    [Fact]
     public async Task Api_key_restore_of_trashed_article_is_404()
     {
         var user = await NewAsync();

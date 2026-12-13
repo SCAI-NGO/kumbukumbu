@@ -1707,11 +1707,14 @@ public sealed class EncryptedNoteStore(
         await WriteAsync(v, [], async session =>
         {
             var wanted = entries?.Select(e => (Path: access.ToVault(e.Path), e.Version)).ToList();
-            var notes = wanted is null ? [.. v.Trash] : wanted.Where(e => e.Path.IsNote)
-                .Select(e => v.Trash.Where(t => t.Trashed.Note.Path == e.Path && t.Trashed.Note.Version == e.Version).OrderByDescending(t => t.Trashed.DeletedAt).FirstOrDefault())
+            // What is hidden from the caller is neither listed nor restored for it, so it isn't purged either.
+            var trash = v.Trash.Where(t => !Hides(access, t.Trashed.Note)).ToList();
+            var fileTrash = v.AttachmentTrash.Where(t => !Hides(access, t.Trashed.Attachment.Protection)).ToList();
+            var notes = wanted is null ? trash : wanted.Where(e => e.Path.IsNote)
+                .Select(e => trash.Where(t => t.Trashed.Note.Path == e.Path && t.Trashed.Note.Version == e.Version).OrderByDescending(t => t.Trashed.DeletedAt).FirstOrDefault())
                 .Where(t => t.Trashed is not null).Distinct().ToList();
-            var files = wanted is null ? [.. v.AttachmentTrash] : wanted.Where(e => !e.Path.IsNote)
-                .Select(e => v.AttachmentTrash.Where(t => t.Trashed.Attachment.Path == e.Path && t.Trashed.Attachment.Version == e.Version).OrderByDescending(t => t.Trashed.DeletedAt).FirstOrDefault())
+            var files = wanted is null ? fileTrash : wanted.Where(e => !e.Path.IsNote)
+                .Select(e => fileTrash.Where(t => t.Trashed.Attachment.Path == e.Path && t.Trashed.Attachment.Version == e.Version).OrderByDescending(t => t.Trashed.DeletedAt).FirstOrDefault())
                 .Where(t => t.Trashed is not null).Distinct().ToList();
             if (notes.Count + files.Count == 0) return null;
 

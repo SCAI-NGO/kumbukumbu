@@ -2,9 +2,12 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Auth;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Sharing;
+using Kumbu.Server.Vaults;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 
@@ -49,6 +52,21 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.NotFound, restore.StatusCode);
         using var read = await alice.GetAsync("/api/notes/Work/Tagebuch.md");
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_agent_purging_the_whole_trash_leaves_a_hidden_note_in_it()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        using (var trashed = await alice.SendAsync(HttpMethod.Delete, "/api/notes/Work/Tagebuch.md")) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        using (var trashed = await alice.SendAsync(HttpMethod.Delete, "/api/notes/Work/index.md")) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        var catalog = app.PublicApi.Services.GetRequiredService<VaultCatalog>();
+        var agent = await RequestCaller.ForApiKeyAsync((await app.PublicApi.Services.GetRequiredService<ApiKeys>().ResolveAsync(key, Ct))!, key, catalog, Ct);
+
+        Assert.Equal(1, await new EncryptedNoteStore(catalog, agent.Credential).PurgeTrashAsync("Work", null, Ct));
+
+        var trash = await new EncryptedNoteStore(catalog, new UserCredential(alice.User.Id, alice.UserKey)).ListTrashAsync(VaultPath.Root.Child("Work"), Ct);
+        Assert.Equal(["/Work/Tagebuch.md"], trash.Select(t => t.Note.Path.Value));
     }
 
     [Fact]
