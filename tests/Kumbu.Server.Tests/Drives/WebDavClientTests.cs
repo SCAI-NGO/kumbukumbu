@@ -278,6 +278,21 @@ public sealed class WebDavClientTests
         Assert.Equal(DriveException.TooLarge, refused.Code);
     }
 
+    [Fact]
+    public void A_file_too_large_or_gone_fails_alone_with_its_own_reason()
+    {
+        // The drive answers: what lists its files reads the others on (LiveReads), and says why this one has no text.
+        var large = new DriveException(DriveException.TooLarge, "This file is too large.");
+        Assert.Equal((false, "the file is too large to read here"), (large.WholeDrive, large.Why));
+        var gone = new DriveException(DriveException.Gone, "This file or folder is no longer on the server.");
+        Assert.Equal((false, "the file is no longer on the server"), (gone.WholeDrive, gone.Why));
+
+        var down = new DriveException(DriveException.Unreachable, "The server can't be reached.");
+        Assert.Equal((true, "the drive can't be reached"), (down.WholeDrive, down.Why));
+        var refused = new DriveException(DriveException.Unauthorised, "The server refused the password.");
+        Assert.Equal((true, "the server refused the password"), (refused.WholeDrive, refused.Why));
+    }
+
     [Theory]
     [InlineData("/../other")]
     [InlineData("/Notes/../../other")]

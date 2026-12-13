@@ -184,5 +184,26 @@ public class DriveShellTests
         Assert.DoesNotContain(read, p => p.Vault == "Cloud");
     }
 
+    [Theory]
+    [InlineData("/Cloud/Notes/garden.md")]
+    [InlineData("/Cloud/Notes")]
+    [InlineData("/Cloud")]
+    public async Task A_find_without_a_replacement_leaves_a_drive_out_in_one_line(string path)
+    {
+        var store = Store();
+        var read = new List<VaultPath>();
+        store.OnRead = read.Add;
+        var replacer = new Replacer(store, new FakeTimeProvider(InMemoryNoteStore.Seeded.AddDays(1)), new Plans(), new FixedCaller(Writers.Dev));
+
+        var (preview, error) = await replacer.PreviewAsync(path, "beans", null, new ReplaceOptions(false, false, false), CancellationToken.None);
+
+        // Kumbu² keeps no text of a drive's files (the WebDAV drives design §6.4): a find says so rather than reading them live.
+        Assert.Null(preview);
+        Assert.Equal(
+            "replace: the drive Cloud is left out: Kumbu² keeps no text or tags of a drive's files, so a find can't search them; search finds them by meaning",
+            error!.Output);
+        Assert.Empty(read);
+    }
+
     private static VaultPath P(string s) => VaultPath.TryParse(s, out var p) ? p : throw new ArgumentException(s);
 }
