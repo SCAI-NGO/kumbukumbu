@@ -42,6 +42,11 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
     public const int MaxInFlight = 2, PageSize = 100, ItemKeysPerRequest = 50, MaxPages = 200, MaxJsonBytes = 8 * 1024 * 1024;
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30), DefaultRetryAfter = TimeSpan.FromSeconds(30), FindCacheTime = TimeSpan.FromMinutes(5);
 
+    // The one host a file's 302 may lead to: Zotero's file storage (an S3 bucket, seen live on 2026-12-13 as
+    // zoterofilestorage.s3.us-east-1.amazonaws.com). Pinned so a redirect can't send the server to a host of someone's choosing.
+    [GeneratedRegex(@"^zoterofilestorage\.s3(\.[a-z0-9-]+)?\.amazonaws\.com\z")]
+    private static partial Regex StorageHostPattern();
+
     private readonly SemaphoreSlim _slots = new(MaxInFlight);
     private readonly ConcurrentDictionary<(string Key, string Library), Scan> _scans = new();
 
@@ -148,6 +153,7 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
                 var page = await PageAsync($"{library}/items/top?limit={PageSize}&start={scan.Next}", apiKey, ct);
                 scan.Hits.AddRange(Read(() => page.Where(IsReference).Select(item => ToHit(library, item, 0)).ToList()));
                 scan.Next += page.Count;
+                // A library of more than 20,000 top-level items is not paged further.
                 scan.Complete = page.Count < PageSize || scan.Next >= PageSize * MaxPages;
             }
         }
@@ -163,6 +169,8 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
         CheckKey(key);
         using var json = await GetJsonAsync($"{library}/items/{key}", apiKey, ct);
         if (json is null) return null;
+        // Only a top-level reference is an item; a child is read with its parent.
+        if (Read(() => !IsReference(json.RootElement) || StringOrNull(json.RootElement.GetProperty("data"), "parentItem") is not null)) return null;
         var item = Read(() => (Version: json.RootElement.GetProperty("version").GetInt32(), Data: DataOf(json.RootElement)));
 
         var children = new List<ZoteroChild>();
@@ -200,7 +208,10 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
         {
             if (!mayRedirect || response.Headers.Location is not { } location)
                 throw Unavailable("Zotero answered with a redirect that isn't followed.");
-            return new(location.IsAbsoluteUri ? location : new Uri(from, location), null);
+            var target = location.IsAbsoluteUri ? location : new Uri(from, location);
+            if (target.Scheme != Uri.UriSchemeHttps || !target.IsDefaultPort || target.UserInfo.Length > 0 || !StorageHostPattern().IsMatch(target.Host))
+                throw Unavailable("Zotero sent the file to a place that isn't asked.");
+            return new(target, null);
         }
         if (response.Content.Headers.ContentLength > maxBytes) return new(null, null);
         return new(null, await ReadBoundedAsync(response, maxBytes, false, ct));
@@ -256,6 +267,7 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
     private async Task<T> RequestAsync<T>(Uri uri, string? apiKey, Func<HttpResponseMessage, CancellationToken, Task<T>> read, CancellationToken ct)
     {
         var zotero = uri.Host == Host;
+        if (!zotero && !StorageHostPattern().IsMatch(uri.Host)) throw new InvalidOperationException("Only Zotero and its file storage are asked.");
         if (uri.Scheme != Uri.UriSchemeHttps || !uri.IsDefaultPort || uri.UserInfo.Length > 0 || (apiKey is not null && !zotero))
             throw new InvalidOperationException("Only Zotero is asked, over https, and only it gets the key.");
         if (apiKey is not null && !KeyPattern().IsMatch(apiKey)) throw new ZoteroKeyRejectedException();
@@ -385,7 +397,8 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
         {
             var hit = Read(() => ToHit(library, item, 0));
             hit = hit with { Annotations = perItem[hit.Key] };
-            if (!string.IsNullOrEmpty(words) && !$"{hit.Title} {hit.Creators} {hit.Year}".Contains(words, StringComparison.OrdinalIgnoreCase)) continue;
+            var text = $"{hit.Title} {hit.Creators} {hit.Year}";
+            if (words is { Length: > 0 } && !words.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(w => text.Contains(w, StringComparison.OrdinalIgnoreCase))) continue;
             if (collection is not null && !Read(() => InCollection(item, collection))) continue;
             hits.Add(hit);
         }

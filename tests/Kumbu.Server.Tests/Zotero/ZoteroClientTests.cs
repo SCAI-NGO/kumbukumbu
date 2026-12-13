@@ -84,6 +84,17 @@ public sealed class ZoteroClientTests
     }
 
     [Fact]
+    public async Task A_child_is_no_item()
+    {
+        var (client, fake, _) = Make();
+        fake.Answer = _ => Json(Child("MFADRPAS").ToJsonString());
+        Assert.Null(await client.ItemAsync(ApiKey, Library, "MFADRPAS", Ct));
+        fake.Answer = _ => Json(Child("8WK3BXDK").ToJsonString());
+        Assert.Null(await client.ItemAsync(ApiKey, Library, "8WK3BXDK", Ct));
+        Assert.Equal(2, fake.Requests.Count);
+    }
+
+    [Fact]
     public async Task Missing_item_is_null()
     {
         var (client, _, _) = Make();
@@ -109,6 +120,8 @@ public sealed class ZoteroClientTests
 
         Assert.Empty(await client.SearchAsync(ApiKey, Library, "no such words", null, true, Ct));
         Assert.Single(await client.SearchAsync(ApiKey, Library, "attention", null, true, Ct));
+        Assert.Single(await client.SearchAsync(ApiKey, Library, "need  VASWANI 2023", null, true, Ct));
+        Assert.Empty(await client.SearchAsync(ApiKey, Library, "attention bananas", null, true, Ct));
         // Zotero's tag filters don't reach annotations, so none is ever sent.
         Assert.DoesNotContain(fake.Requests, r => r.Path.Contains("tag="));
     }
@@ -195,12 +208,27 @@ public sealed class ZoteroClientTests
     {
         var (client, fake, _) = Make();
         fake.Answer = r => r.RequestUri!.Host == "api.zotero.org"
-            ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://files.example.test/storage/abc?sig=1") } }
+            ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://zoterofilestorage.s3.us-east-1.amazonaws.com/abc?sig=1") } }
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1, 2, 3]) };
 
         Assert.Equal([1, 2, 3], await client.FileAsync(ApiKey, Library, "MFADRPAS", 1024, Ct));
         Assert.Equal([ApiKey, null], fake.Requests.Select(r => r.ApiKey));
-        Assert.Equal("files.example.test", fake.Requests.Last().Host);
+        Assert.Equal("zoterofilestorage.s3.us-east-1.amazonaws.com", fake.Requests.Last().Host);
+    }
+
+    [Theory]
+    [InlineData("https://files.example.test/x")]
+    [InlineData("https://zoterofilestorage.s3.us-east-1.amazonaws.com.evil.test/x")]
+    [InlineData("https://evil.test/zoterofilestorage.s3.amazonaws.com")]
+    [InlineData("http://zoterofilestorage.s3.us-east-1.amazonaws.com/x")]
+    [InlineData("https://127.0.0.1/x")]
+    public async Task File_redirect_to_another_host_is_refused(string location)
+    {
+        var (client, fake, _) = Make();
+        fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri(location) } };
+
+        await Assert.ThrowsAsync<ZoteroUnavailableException>(() => client.FileAsync(ApiKey, Library, "MFADRPAS", 1024, Ct));
+        Assert.Single(fake.Requests);
     }
 
     [Fact]
@@ -211,7 +239,7 @@ public sealed class ZoteroClientTests
         fake.Answer = r =>
         {
             if (r.RequestUri!.Host == "api.zotero.org")
-                return new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://files.example.test/big") } };
+                return new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://zoterofilestorage.s3.us-east-1.amazonaws.com/big") } };
             var content = new StreamContent(body);
             content.Headers.ContentLength = 3L * 1024 * 1024 * 1024;
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
@@ -298,9 +326,15 @@ public sealed class ZoteroClientTests
         await client.SearchAsync(ApiKey, Library, "a b", "COLLKEY1", false, Ct);
         await client.SearchAsync(ApiKey, Library, null, null, true, Ct);
         await client.FindAsync(ApiKey, Library, "10.1/x", Ct);
+        fake.Answer = r => r.RequestUri!.Host == "api.zotero.org" && r.RequestUri.AbsolutePath.EndsWith("/file")
+            ? new HttpResponseMessage(HttpStatusCode.Found) { Headers = { Location = new Uri("https://zoterofilestorage.s3.us-east-1.amazonaws.com/f") } }
+            : r.RequestUri.Host == "api.zotero.org" ? Json(r.RequestUri.AbsolutePath.EndsWith("/children") ? "[]" : Fixture("item.json")) : new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent([1]) };
+        await client.ItemAsync(ApiKey, Library, "WQVG5X4X", Ct);
+        await client.FileAsync(ApiKey, Library, "MFADRPAS", 1024, Ct);
 
         Assert.NotEmpty(fake.Requests);
-        Assert.All(fake.Requests, r => Assert.StartsWith("https://api.zotero.org/", r.Uri.AbsoluteUri));
+        Assert.All(fake.Requests, r => Assert.Matches(@"^https://(api\.zotero\.org|zoterofilestorage\.s3\.us-east-1\.amazonaws\.com)/", r.Uri.AbsoluteUri));
+        Assert.All(fake.Requests.Where(r => r.Host != "api.zotero.org"), r => Assert.Null(r.ApiKey));
     }
 
     [Theory]

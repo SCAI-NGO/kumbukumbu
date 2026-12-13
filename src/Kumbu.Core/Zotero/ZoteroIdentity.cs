@@ -16,22 +16,29 @@ public static partial class ZoteroIdentity
     }
 
     /// <summary>The first ISBN in the text (Zotero keeps several in one field), as an ISBN-13 of digits; an ISBN-10 is
-    /// converted. Null when there is none. The check digit isn't verified: books carry typos, and the identity only has to be stable.</summary>
+    /// converted. Hyphens and spaces inside one are ignored. Null when there is none. The check digit isn't verified: books
+    /// carry typos, and the identity only has to be stable.</summary>
     public static string? Isbn13(string? text)
     {
-        foreach (var token in (text ?? "").Split([' ', ',', ';', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries))
+        foreach (var entry in (text ?? "").Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
-            var plain = token.Replace("-", "");
-            if (Isbn13Pattern().IsMatch(plain)) return plain;
-            if (Isbn10Pattern().IsMatch(plain))
-            {
-                var body = "978" + plain[..9];
-                var sum = 0;
-                for (var i = 0; i < 12; i++) sum += (body[i] - '0') * (i % 2 == 0 ? 1 : 3);
-                return body + ((10 - sum % 10) % 10);
-            }
+            // "978 0 306 40615 7" is one ISBN, "0306406152 0306406152" are two.
+            if (Normalised(entry.Replace(" ", "")) is { } whole) return whole;
+            foreach (var token in entry.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries))
+                if (Normalised(token) is { } one) return one;
         }
         return null;
+    }
+
+    private static string? Normalised(string text)
+    {
+        var plain = text.Replace("-", "").Trim();
+        if (Isbn13Pattern().IsMatch(plain)) return plain;
+        if (!Isbn10Pattern().IsMatch(plain)) return null;
+        var body = "978" + plain[..9];
+        var sum = 0;
+        for (var i = 0; i < 12; i++) sum += (body[i] - '0') * (i % 2 == 0 ? 1 : 3);
+        return body + ((10 - sum % 10) % 10);
     }
 
     [GeneratedRegex(@"^97[89][0-9]{10}\z")]
