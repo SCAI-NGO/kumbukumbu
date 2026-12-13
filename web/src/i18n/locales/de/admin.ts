@@ -150,7 +150,7 @@ export default {
     rename: "Umbenennen",
     labelOf: "Bezeichnung von {{connection}}",
     removeTitle: "{{connection}} entfernen?",
-    removeText: "Seine Schlüssel werden gelöscht, und was sie bedient, hört sofort auf. Schlüssel, die Leute selbst gespeichert haben, bleiben ihre.",
+    removeText: "Die Schlüssel der Verbindung werden gelöscht, und was sie bedient, hört sofort auf. Schlüssel, die Leute selbst gespeichert haben, bleiben ihre.",
     remove: "Entfernen",
     serves: "Server-Schlüssel bedient",
     servesFor: "Server-Schlüssel bedient {{capability}}",
