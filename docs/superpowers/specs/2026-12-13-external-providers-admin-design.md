@@ -5,7 +5,8 @@ for **search by meaning** (embeddings), **reading aloud**, **dictation** and **A
 **connection** that may deliver one or more of these **capabilities**; per connection and capability the admin decides
 whether the server's key serves people and whether people may add a key of their own. Per capability the admin sets a
 monthly **budget** in that capability's own unit, for the server's keys only. Keys entered there are sealed under a
-**sealing key** the database never holds, and the page exists only once one is configured: an installation without one
+**sealing key** the database never holds, and server keys can be entered only once one is configured; without one the
+page still decides which providers people may use with their own keys, and an installation that leaves the page alone
 works exactly as before, from its `.env`.
 
 Designed by the maintainer with Claude on 2026-12-13 in a design round with a click prototype
@@ -114,10 +115,16 @@ the vault's text out; members searching it don't decide that). For voice, the de
   that isn't 32 bytes, keeps the server from starting, as with the curl key.
 - **Never generated** by the server. *Why:* the maintainer: a good instance admin sets it on purpose; an installation that
   doesn't is a legacy installation and stays one.
-- **Without it**, Admin › External providers says how to set one (the variable, a link to the README) and nothing else.
-  Everything comes from `.env` as before; AI actions use people's own keys only (the 1.1.0 default of ADR 0187, `Own`).
-- **Setting it changes nothing by itself**: the page starts with one keyless connection per LLM provider type, own keys
-  allowed, which is exactly the state before. *Why:* 1:1, also at the moment of switching.
+- **Without it, the page offers people's own keys only.** The admin can add keyless connections and tick or untick
+  "people's own keys" per capability; every field for a server key, "server key serves", the budgets, the default
+  connections and the price group are absent, with a line saying how to set a sealing key (the variable, a link to the
+  README). An endpoint connection (Ollama) serves people without a key of theirs, so it too waits for the sealing key.
+  *Why:* the maintainer, 2026-12-13: an organisation will let its people connect their own Claude (each has a budget
+  there) well before it moves its embeddings off `.env`; people's own keys are sealed under their own user key and never
+  needed the sealing key.
+- **The starting state is today's**: on the first start of this version the page holds one keyless connection per LLM
+  provider type, "people's own keys" allowed, which is exactly ADR 0187's default (`Own`). Setting a sealing key later
+  changes nothing by itself either. *Why:* 1:1, also at the moment of upgrading and of switching.
 - **A lost or changed sealing key**: the server stores a key id derived from it; on a mismatch the page shows each sealed
   key as "can't be opened any more, enter it again", the connections that need one stop serving, and nothing else breaks.
   Rotation is that same path, done on purpose. *Why:* the curl key's preview sites set the precedent.
