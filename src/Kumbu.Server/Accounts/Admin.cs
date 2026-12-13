@@ -215,7 +215,7 @@ public sealed class Admin(
 
     /// <summary>
     /// Allows or denies a person a kind of mount vault (the mount vaults design, §9), or with null clears the override so
-    /// that the server's setting applies again; false if there is no such user. Only Wikipedia is a kind so far. The
+    /// that the server's setting applies again; false if there is no such user. Wikipedia and WebDAV drives are the kinds so far. The
     /// checks are the storage override's: nobody acts on the primary admin but the primary admin herself.
     /// </summary>
     public async Task<bool> SetMountAsync(User actor, string userId, string kind, bool? allowed, CancellationToken ct) =>
@@ -225,7 +225,7 @@ public sealed class Admin(
     /// user is gone meanwhile.</summary>
     internal async Task<bool> SetMountAsync(QuotaChange change, string kind, bool? allowed, CancellationToken ct)
     {
-        if (kind != VaultKinds.Wikipedia) throw new ArgumentException($"'{kind}' is not a kind of vault you can switch.", nameof(kind));
+        if (kind is not (VaultKinds.Wikipedia or VaultKinds.WebDav)) throw new ArgumentException($"'{kind}' is not a kind of vault you can switch.", nameof(kind));
         var (acting, target) = (change.Acting, change.Target);
         var field = $"mounts.{kind}";
         var update = allowed is { } value ? Builders<UserDocument>.Update.Set(field, value) : Builders<UserDocument>.Update.Unset(field);

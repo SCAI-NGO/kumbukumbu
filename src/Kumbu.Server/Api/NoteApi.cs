@@ -552,6 +552,8 @@ public static class NoteApi
         var kind = body.Kind;
         if (kind is not null)
         {
+            // A drive needs its server first: the endpoint of the sidebar's "Add a drive" makes it.
+            if (kind == VaultKinds.WebDav) throw ApiErrors.BadRequest("Add a drive from the sidebar: a drive needs its server first.");
             if (!VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
             if (!await mounts.AllowedAsync(caller.User!.Id, kind, ct)) throw new ApiException(StatusCodes.Status403Forbidden, "Your admin doesn't allow Wikipedia vaults.");
             // Read, then create: two concurrent creates could both pass, and the cost is only a second Wikipedia vault for that person.

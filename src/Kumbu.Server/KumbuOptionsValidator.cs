@@ -64,6 +64,10 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
 
     public const string FiltersPathMessage = "Kumbu:Filters:Deno and Pyodide must be absolute paths";
 
+    /// <summary>Loopback and link-local (the cloud metadata addresses among them): no drive reaches them, whatever the list says.</summary>
+    private static readonly System.Net.IPNetwork[] NeverReachable =
+        [System.Net.IPNetwork.Parse("127.0.0.0/8"), System.Net.IPNetwork.Parse("::1/128"), System.Net.IPNetwork.Parse("169.254.0.0/16"), System.Net.IPNetwork.Parse("fe80::/10")];
+
     public ValidateOptionsResult Validate(string? name, KumbuOptions options)
     {
         var failures = new List<string>();
@@ -177,6 +181,18 @@ public sealed partial class KumbuOptionsValidator(IHostEnvironment? environment 
         catch (FormatException)
         {
             failures.Add(QuotaDefaultMessage);
+        }
+
+        foreach (var entry in options.Drives.Entries)
+        {
+            if (!System.Net.IPNetwork.TryParse(entry, out var network))
+            {
+                failures.Add($"Kumbu:Drives:PrivateNetworks (KUMBU_DRIVES_PRIVATE_NETWORKS): '{entry}' is not a CIDR range such as 192.168.1.0/24");
+            }
+            else if (NeverReachable.Any(never => never.Contains(network.BaseAddress) || network.Contains(never.BaseAddress)))
+            {
+                failures.Add($"Kumbu:Drives:PrivateNetworks (KUMBU_DRIVES_PRIVATE_NETWORKS): '{entry}' reaches loopback or link-local addresses, which drives never may");
+            }
         }
 
         if (options.Vaults.CheckpointLimit < 0)

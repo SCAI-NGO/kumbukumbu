@@ -149,14 +149,14 @@ public static class MirrorSlotsApi
     /// <summary>
     /// The vaults the browser may mirror: those the session opens, but never a discreet one (§4.3), shown or not, nor any
     /// while the discreet list doesn't open (every vault but Skills counts as discreet then). A vault the session hides
-    /// isn't opened, so it isn't among them either.
+    /// isn't opened, so it isn't among them either. A drive is never among them: there is nothing of it to copy.
     /// </summary>
     private static async Task<IReadOnlyList<MirrorVaultView>> VaultsAsync(RequestCaller caller, byte[] token, CancellationToken ct)
     {
         var open = await caller.OpenVaultsAsync(ct);
         var session = caller.Session!;
         return [.. open
-            .Where(v => !session.IsDiscreet(v.Id) && !v.Vault.Discreet)
+            .Where(v => !session.IsDiscreet(v.Id) && !v.Vault.Discreet && v.Vault.Kind != VaultKinds.WebDav)
             .Select(v => new MirrorVaultView(v.Id, MirrorSlots.VaultTag(token, v.Id, v.Vault.KeyId), v.Writable && !VaultKinds.IsMount(v.Vault.Kind), v.Vault.Pending))];
     }
 

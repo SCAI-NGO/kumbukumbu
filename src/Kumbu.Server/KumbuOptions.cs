@@ -57,6 +57,8 @@ public sealed class KumbuOptions
 
     public MountsOptions Mounts { get; set; } = new();
 
+    public DrivesOptions Drives { get; set; } = new();
+
     public LegalOptions Legal { get; set; } = new();
 
     public TwoFactorOptions TwoFactor { get; set; } = new();
@@ -387,6 +389,25 @@ public sealed class MountsOptions
 {
     /// <summary><c>KUMBU_MOUNTS_WIKIPEDIA</c>: may people make a Wikipedia vault; default true.</summary>
     public bool Wikipedia { get; set; } = true;
+
+    /// <summary><c>KUMBU_MOUNTS_WEBDAV</c>: may people add WebDAV drives; default false, as a drive makes the server fetch from an
+    /// address a person chose (the WebDAV drives design, §3.1).</summary>
+    public bool WebDav { get; set; }
+}
+
+/// <summary>What the server lets a WebDAV drive reach (the WebDAV drives design, §3.2).</summary>
+public sealed class DrivesOptions
+{
+    /// <summary>The address ranges on private networks that drives may reach, as CIDR notation separated by commas or spaces
+    /// (<c>KUMBU_DRIVES_PRIVATE_NETWORKS</c>, e.g. <c>192.168.1.0/24, fd00:1::/64</c>); empty by default. Loopback and
+    /// link-local ranges are refused at startup, so that no list opens them.</summary>
+    public string PrivateNetworks { get; set; } = "";
+
+    /// <summary>The entries of <see cref="PrivateNetworks"/>, as written.</summary>
+    internal IEnumerable<string> Entries => PrivateNetworks.Split([',', ' ', ';', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>The ranges <see cref="PrivateNetworks"/> names; an entry that doesn't read is left out (the validator refuses it).</summary>
+    public IReadOnlyList<System.Net.IPNetwork> Networks => [.. Entries.Select(e => System.Net.IPNetwork.TryParse(e, out var n) ? (System.Net.IPNetwork?)n : null).OfType<System.Net.IPNetwork>()];
 }
 
 /// <summary>What the deletion receipt's reply to a privacy request is signed with.</summary>

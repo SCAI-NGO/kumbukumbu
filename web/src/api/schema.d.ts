@@ -18449,6 +18449,9 @@ export interface components {
             /** @default true */
             wikipedia: boolean;
             wikipediaOverride?: null | boolean;
+            /** @default false */
+            webdav: boolean;
+            webdavOverride?: null | boolean;
         };
         ApiError: {
             error: string;

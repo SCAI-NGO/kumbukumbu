@@ -47,7 +47,14 @@ public static class Refusals
     /// would be a plain note of hers, free to leave the vault (mount vaults design §3.2).</summary>
     public static string ArticleCopy(string type) => $"{Article(type)} can't be copied; write your own note about it instead.";
 
-    private static string Kind(string? type) => type == "wikipedia" ? "Wikipedia" : "mount";
+    /// <summary>A drive is read-only in this preview: every write to it is refused in the store (the WebDAV drives design, §6.2).</summary>
+    public const string DriveReadOnly = "drive-read-only";
+
+    /// <summary>The sentence of a <see cref="DriveReadOnly"/> refusal of a write to the drive <paramref name="driveName"/>.</summary>
+    public static string DriveIsReadOnly(string driveName) =>
+        $"{driveName} is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.";
+
+    private static string Kind(string? type) => type switch { "wikipedia" => "Wikipedia", "webdav" => "drive", _ => "mount" };
 
     private static string Article(string type) => type == "wikipedia" ? "A Wikipedia article" : "A source's note";
 

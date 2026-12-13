@@ -60,14 +60,14 @@ public sealed class AdminMountsTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task Only_wikipedia_is_a_kind_to_switch()
+    public async Task Only_wikipedia_and_webdav_are_kinds_to_switch()
     {
         var admin = await RestClient.NewAsync(app.PublicApi, "Admin", role: Roles.Admin);
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
 
         foreach (var body in new object[]
         {
-            new { mounts = new Dictionary<string, bool?> { ["webdav"] = true } },
+            new { mounts = new Dictionary<string, bool?> { ["zotero"] = true } },
             new { mounts = new Dictionary<string, bool?> { ["wikipedia"] = true, ["zotero"] = false } },
             new { mounts = new Dictionary<string, bool?>() },
         })
