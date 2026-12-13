@@ -109,7 +109,32 @@ public sealed class EncryptedNoteStore(
     public async Task<LinkGraph> GraphAsync(VaultPath vault, CancellationToken ct)
     {
         if (await VaultAsync(vault, ct) is not { } a) return LinkGraph.Build(vault.Segments[0], new Dictionary<VaultPath, LinkExtract>(), []);
-        return await a.Vault.GraphAsync(a.Name, ct);
+        return a.Vault.Drive is { } drive ? DriveGraph(a, drive, ct) : await a.Vault.GraphAsync(a.Name, ct);
+    }
+
+    /// <summary>
+    /// A drive's graph, from what its indexer keeps (the WebDAV drives design §4.1, §6.2): its Markdown files with their
+    /// links' targets and lines and their aliases, its other files as attachments. A kept target doesn't say whether it
+    /// was a wikilink or a Markdown link; it resolves as a wikilink, which differs only in that a bare name may be an alias.
+    /// </summary>
+    private static LinkGraph DriveGraph(VaultAccess a, Drives.DriveState drive, CancellationToken ct)
+    {
+        var notes = new Dictionary<VaultPath, LinkExtract>();
+        var attachments = new List<VaultPath>();
+        foreach (var path in drive.Listing.Files.Keys)
+        {
+            if (!path.IsNote)
+            {
+                attachments.Add(a.ToCaller(path));
+                continue;
+            }
+
+            var links = drive.Links.GetValueOrDefault(path);
+            notes[a.ToCaller(path)] = new LinkExtract(
+                [.. (links?.Targets ?? []).Select(t => new Kumbu.Core.Links.WikiLink(t.Line, 0, $"[[{t.Target}]]", false, t.Target, "", ""))], links?.Aliases ?? [], [], null, null);
+        }
+
+        return LinkGraph.Build(a.Name, notes, attachments, ct);
     }
 
     public async Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct)
@@ -1250,6 +1275,24 @@ public sealed class EncryptedNoteStore(
                     foreach (var chunk in e.Chunks)
                     {
                         hits.Add(new(access.ToCaller(path), chunk.StartLine, Search.Vectors.Dot(vector, chunk.Vector)) { Part = current ? chunk.Part : 0 });
+                    }
+                }
+
+                // A drive's indexed files, as embedded for the listing's current version of each (the WebDAV drives design
+                // §6.3): by their cosine alone, as PDF pages, since their text isn't kept. Its indexer keeps them current,
+                // so none is queued here, and none counts as pending.
+                if (vault.Drive is { } drive)
+                {
+                    foreach (var (path, file) in drive.Listing.Files)
+                    {
+                        if (!file.Indexable || !InScope(within, path)) continue;
+                        if (!embeddings.TryGetValue(path, out var e) || e.Model != model || e.Version != Drives.DriveIndexer.Version(file)) continue;
+                        if (e.Chunks.Any(c => c.Vector.Length != vector.Length)) continue;
+                        var current = e.Scheme == scheme;
+                        foreach (var chunk in e.Chunks)
+                        {
+                            hits.Add(new(access.ToCaller(path), chunk.StartLine, Search.Vectors.Dot(vector, chunk.Vector)) { Part = current ? chunk.Part : 0 });
+                        }
                     }
                 }
 

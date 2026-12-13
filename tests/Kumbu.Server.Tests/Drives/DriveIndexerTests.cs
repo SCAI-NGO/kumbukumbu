@@ -31,7 +31,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
     /// <summary>Between the client and the fake server: a switch for a server that can't be reached, and a gate GETs can
     /// be held at.</summary>
-    private sealed class Wire(FakeWebDav server) : DelegatingHandler(server)
+    internal sealed class Wire(FakeWebDav server) : DelegatingHandler(server)
     {
         public bool Down { get; set; }
 
@@ -53,7 +53,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         }
     }
 
-    private sealed record World(
+    internal sealed record World(
         WebApplicationFactory<Program> Host, RestClient User, FakeWebDav Server, Wire Wire, UnlockedVault Drive, DriveIndexer Indexer, DriveStore Store,
         VaultCatalog Catalog, FakeTimeProvider Time, string Marker, FakePdfSidecar Sidecar)
     {
@@ -71,7 +71,10 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     /// /Private, a user with her vault Arbeit and the drive Cloud, which picked /Notes and isn't indexed yet. Its clock
     /// starts in 2037; its PDF sidecar answers two pages holding the world's marker.
     /// </summary>
-    private async Task<World> WorldAsync(params string[] picks)
+    private Task<World> WorldAsync(params string[] picks) => NewWorldAsync(app, picks);
+
+    /// <inheritdoc cref="WorldAsync"/>
+    internal static async Task<World> NewWorldAsync(KumbuAppFactory app, params string[] picks)
     {
         var marker = "marker" + Guid.NewGuid().ToString("N");
         var server = new FakeWebDav();

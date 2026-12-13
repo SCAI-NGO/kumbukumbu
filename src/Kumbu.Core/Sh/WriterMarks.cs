@@ -25,6 +25,14 @@ public sealed class WriterMarks(INoteStore notes, IWriterLabels labels)
             if (path.Vault is not { } vault) continue;
             if (!kinds.TryGetValue(vault, out var info)) kinds[vault] = info = await notes.VaultInfoAsync(vault, ct);
             if (info is not ({ Shared: true } or { Mount: true })) continue;
+            // A drive's files are its server's, whoever wrote them (the WebDAV drives design §6.2): marked without a
+            // read, which would go to the server.
+            if (info.Drive)
+            {
+                marked.Add(path);
+                continue;
+            }
+
             // A note, or a text file in a skill (an attachment): both carry the writer's reference.
             var note = await notes.GetAsync(path, ct);
             // A mount vault's article is its source's text whoever wrote it last: a restore or a move by her keeps it

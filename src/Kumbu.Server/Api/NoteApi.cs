@@ -268,8 +268,11 @@ public sealed record BlameCountView(int? Writer, string Display, int Lines, Date
 /// <summary>A section found; lines 1-based and inclusive. <c>score</c>: comparable within one search, 1.0 for every
 /// exact match, null when ranked by words only. <c>reason</c>: <c>title</c> (the query is in the note's name),
 /// <c>exact</c> (the whole query is in the section, ignoring case), <c>all words</c> (every word of it is) or
-/// <c>meaning</c>. <c>snippet</c>: the first line of the section with a word of the query, else its start.</summary>
-public sealed record SearchResultView(string Path, string Address, int StartLine, int EndLine, string Snippet, double? Score, string Reason);
+/// <c>meaning</c>. <c>snippet</c>: the first line of the section with a word of the query, else its start. <c>drive</c>:
+/// a section of a drive's file, found by meaning and read live (the WebDAV drives design §6.3); <c>excerptUnavailable</c>:
+/// its server couldn't be reached, so the snippet is empty and the lines are its start line alone.</summary>
+public sealed record SearchResultView(
+    string Path, string Address, int StartLine, int EndLine, string Snippet, double? Score, string Reason, bool Drive = false, bool ExcerptUnavailable = false);
 
 /// <summary><c>notIndexed</c>: notes in the scope not indexed for meaning yet (they rank by words only, or not at
 /// all with <c>mode=meaning</c>). <c>notice</c>: a sentence when the ranking isn't what was asked for.</summary>
@@ -1072,7 +1075,7 @@ public static class NoteApi
         var exists = notePath.IsAttachment ? await StoreAttachments.GetAsync(store, notePath, ct) is not null : await store.GetAsync(notePath, ct) is not null;
         if (!exists) throw await MissingAsync(store, notePath, ct);
         return TypedResults.Ok((await NoteLinks.ToAsync(store, notePath, ct))
-            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text, b.Ambiguous))
+            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text ?? "", b.Ambiguous))
             .ToArray());
     }
 
@@ -1257,15 +1260,20 @@ public static class NoteApi
         var withArchive = archive ?? false;
         if (!ArchiveFolder.Shown(scope, withArchive)) notes = [.. notes.Where(note => !ArchiveFolder.Contains(note.Path))];
 
+        // Exact search and tags read text and tags, which Kumbu² doesn't keep of a drive's files (the WebDAV drives design §6.3).
+        var by = exact ? "exact search" : tag is { Length: > 0 } ? "a search by tag" : null;
+        var drivesLeftOut = by is not null && await SectionSearch.DrivesInAsync(store, scope, ct) is { Count: > 0 } drives
+            ? Sentence(SectionSearch.DrivesLeftOut(drives, by, exact ? "hybrid search" : "a search without tags"))
+            : null;
         if (exact)
         {
             return TypedResults.Ok(new SearchView(
                 [.. SectionSearch.Exact(notes, query, max).Select(m => Result(m.Chunk, SectionSearch.Snippet(m.Chunk, query), 1.0, InTitle(query, m.Chunk) ? "title" : "exact"))],
                 0,
-                null));
+                drivesLeftOut));
         }
 
-        var ranked = await SectionSearch.RankAsync(notes, scope, query, searchMode, max, index, ct, archive: withArchive);
+        var ranked = await SectionSearch.RankAsync(notes, scope, query, searchMode, max, index, ct, archive: withArchive, drives: tag is { Length: > 0 } ? null : store);
         var reason = ranked.Semantic?.Reason ?? "search by meaning isn't available";
         var notice = ranked switch
         {
@@ -1280,12 +1288,16 @@ public static class NoteApi
         };
         return TypedResults.Ok(new SearchView(
             // The pieces of one long line share their start line, by which the web app tells results apart: the best one stays.
-            [.. ranked.Hits.DistinctBy(h => (h.Chunk.Path, h.Chunk.StartLine)).Select(h => Result(h.Chunk, SectionSearch.Snippet(h.Chunk, query), h.Score, Reason(query, h.Chunk)))],
+            [.. ranked.Hits.DistinctBy(h => (h.Chunk.Path, h.Chunk.StartLine)).Select(h => h.ExcerptUnavailable
+                ? Result(h.Chunk, "", h.Score, InTitle(query, h.Chunk) ? "title" : "meaning") with { Drive = true, ExcerptUnavailable = true }
+                : Result(h.Chunk, SectionSearch.Snippet(h.Chunk, query), h.Score, Reason(query, h.Chunk)) with { Drive = h.Drive })],
             ranked.Semantic?.Pending ?? 0,
-            notice));
+            notice is null ? drivesLeftOut : drivesLeftOut is null ? notice : $"{notice} {drivesLeftOut}"));
 
         static SearchResultView Result(Chunk c, string snippet, double? score, string reason) =>
             new(c.Path.Value, c.Address, c.StartLine + 1, c.EndLine, snippet, score, reason);
+
+        static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..] + ".";
     }
 
     /// <summary>The notes a search or a tag listing reads: below <paramref name="path"/> (a vault, folder or note), or of

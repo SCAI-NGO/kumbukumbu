@@ -131,9 +131,17 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     /// <summary>Called with the path of every <see cref="ReadAsync"/>, before it answers.</summary>
     public Action<VaultPath>? OnRead { get; set; }
 
+    /// <summary>While set, every read of a drive's file (a vault <see cref="Infos"/> marks a drive) fails as an unreachable
+    /// server's does.</summary>
+    public bool DrivesDown { get; set; }
+
+    /// <summary>A drive's files are read live one by one, never all at once (the WebDAV drives design §6.4).</summary>
+    private bool InDrive(VaultPath path) => path.Vault is { } vault && Infos.GetValueOrDefault(vault) is { Drive: true };
+
     public Task<string?> ReadAsync(VaultPath path, CancellationToken ct)
     {
         OnRead?.Invoke(path);
+        if (DrivesDown && InDrive(path)) throw new LiveReadException($"{path.Vault} can't be reached right now.");
         return Task.FromResult(_notes.TryGetValue(path, out var note) ? note.Content : null);
     }
 
@@ -151,7 +159,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     public Task<IReadOnlyList<Note>> ReadNotesUnderAsync(VaultPath dir, CancellationToken ct)
     {
         IReadOnlyList<Note> result =
-            [.. _notes.Where(n => IsBelow(n.Key, dir)).Select(n => new Note(n.Key, n.Value.Content)).Reverse()];
+            [.. _notes.Where(n => IsBelow(n.Key, dir) && !InDrive(n.Key)).Select(n => new Note(n.Key, n.Value.Content)).Reverse()];
         return Task.FromResult(result);
     }
 

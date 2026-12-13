@@ -51,6 +51,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
           not with --tag: a hit prints as path p7 with its score and the part of the page that matches
           best, and pdf path 7 reads the page; a PDF as the path ranks its own pages.
           Pages without a text layer (scans), images and other files are not searched.
+          A drive's files are found by meaning and by their file name, not with --words or --tag, as
+          Kumbu² keeps none of their text: a hit says (drive, read live), its text read from the server.
           A Wikipedia article is found by meaning in each of its stored languages: a hit in another than the
           one it is shown in names that language, path (English) with its lines, which cat path --lang en
           reads; its text keeps Wikipedia's own links, where cat --lang points them at the vault's articles.
@@ -107,7 +109,7 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
             return ShellResult.Error($"semsearch: missing query; {query} is the path (semsearch <query> {query})");
         }
 
-        // A PDF carries no tags, so a search by tag leaves them out.
+        // A PDF carries no tags, so a search by tag leaves them out; a drive's files too, whose tags Kumbu² doesn't keep.
         var pages = pixels is not null && !options.Has("tag");
         IReadOnlyList<Note> found;
         IReadOnlyList<Note> archived = [];
@@ -122,8 +124,9 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         {
             found = await notes.ReadNotesUnderAsync(scope, ct);
             var isVault = scope.Segments.Count == 1 && (await notes.ListVaultsAsync(ct)).Contains(scope.Segments[0]);
-            // A folder of PDFs only has pages to find.
-            if (found.Count == 0 && !scope.IsRoot && !isVault && !(pages && (await StoreAttachments.UnderAsync(notes, scope, ct)).Any(a => AttachmentFormat.IsPdf(a.Current))))
+            // A folder of PDFs only has pages to find, a drive's folder only what the index found of its files.
+            if (found.Count == 0 && !scope.IsRoot && !isVault && !(pages && (await StoreAttachments.UnderAsync(notes, scope, ct)).Any(a => AttachmentFormat.IsPdf(a.Current)))
+                && await notes.VaultInfoAsync(scope.Segments[0], ct) is not { Drive: true })
             {
                 return await CommandArgs.ReadNoteAsync(Name, notes, scope, ct);
             }
@@ -156,7 +159,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         var mode = options.Has("words") ? SearchMode.Words : options.Has("meaning") ? SearchMode.Meaning : SearchMode.Hybrid;
         var alternates = new Dictionary<(VaultPath, string), Note?>();
         var (listed, semantic, notIndexed) = await SectionSearch.RankAsync(
-            found, scope, query, mode, max, index, ct, pages, options.Has("archive"), exclusions.LeavesOut, (path, lang, token) => AlternateAsync(path, lang, alternates, token)) switch
+            found, scope, query, mode, max, index, ct, pages, options.Has("archive"), exclusions.LeavesOut, (path, lang, token) => AlternateAsync(path, lang, alternates, token),
+            drives: options.Has("tag") ? null : notes) switch
         {
             { MeaningUnavailable: true } r => (null, r.Semantic, false),
             var r => (r.Hits, r.Semantic, r.FellBackToWords),
@@ -175,6 +179,14 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
 
         var (shown, notice) = await HitsAsync(listed, lines.Sum(l => l.Length + 1), options, byPath, alternates, bound, ct);
         lines.AddRange(shown);
+        // By words or tags a drive isn't searched: Kumbu² keeps neither of its files (the WebDAV drives design §6.3).
+        string[] textual = [.. new[] { "words", "tag" }.Where(options.Has).Select(o => "--" + o)];
+        if (textual.Length > 0 && await SectionSearch.DrivesInAsync(notes, scope, ct) is { Count: > 0 } drives)
+        {
+            var by = string.Join(" and ", textual);
+            lines.Add($"({SectionSearch.DrivesLeftOut(drives, by, $"semsearch without {by}")})");
+        }
+
         lines.Add(Footer(semantic, options.Has("words"), options.Has("meaning"), notIndexed, listed.Count > 0, listed.Any(h => h.Page is not null)));
         return ShellResult.Ok(Lines.Join(lines)) with { Notice = notice };
     }
@@ -228,7 +240,8 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
             lines.Add(headers[i]);
             if (textless || bare is not null) continue;
             var (hit, c) = (listed[i], listed[i].Chunk);
-            var text = hit.Page is { } page
+            var text = hit.ExcerptUnavailable ? ["   (excerpt unavailable: the drive can't be reached)"]
+                : hit.Page is { } page
                 ? await PageTextAsync(c.Path, page, hit.PagePart ?? 0, bound, withRolls, ct)
                 : NoteText(c.Lang is { } lang ? alternates.GetValueOrDefault((c.Path, lang)) : byPath.GetValueOrDefault(c.Path), c, withRolls);
             var size = text.Sum(l => l.Length + 1);
@@ -263,6 +276,14 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
     {
         var score = hit.Score is { } s ? string.Create(CultureInfo.InvariantCulture, $"  score {s:0.00}") : "";
         var c = hit.Chunk;
+        // A drive's section read live; without its text, only the line it starts on is known.
+        if (hit.Drive)
+        {
+            return hit.ExcerptUnavailable
+                ? $"{i + 1}. {c.Path.Value}  line {c.StartLine + 1}{score}  (drive, read live)"
+                : $"{i + 1}. {c.Path.Value}{c.Address}  lines {c.StartLine + 1}-{c.EndLine}{score}  (drive, read live)";
+        }
+
         return hit.Page is { } page
             ? $"{i + 1}. {c.Path.Value} p{page}{score}"
             // A hit in an article's other language names the language, not a section: cat reads that language whole (--lang).
