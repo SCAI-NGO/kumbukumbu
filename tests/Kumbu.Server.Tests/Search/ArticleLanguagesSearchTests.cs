@@ -40,13 +40,13 @@ public sealed class ArticleLanguagesSearchTests(KumbuAppFactory app)
     public async Task An_article_is_found_in_its_other_stored_language_and_the_hit_names_it()
     {
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
-        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia", kind = "wikipedia" });
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var services = app.PublicApi.Services;
         var catalog = services.GetRequiredService<VaultCatalog>();
         var store = new EncryptedNoteStore(catalog, new UserCredential(user.User.Id, user.UserKey), services.GetRequiredService<SearchIndex>());
         var source = Schiller();
-        var content = Kumbu.Core.Wikipedia.ArticleNote.Compose(source, "de", (_, _) => null);
+        var content = Kumbu.Core.Wikipedia.ArticleNote.Compose(source, "de", (_, _) => null, P("/Wikipedia/Schiller.md"));
         Assert.True(await store.TryCreateAsync(new StoredNote(P("/Wikipedia/Schiller.md"), content, 1, "Wikipedia", DateTime.UtcNow, [], Ref: Source, Source: source), Ct));
         await app.IndexedAsync();
 

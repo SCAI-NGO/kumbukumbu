@@ -18,5 +18,5 @@ public sealed class MountPolicy(IMongoDatabase db, IOptions<KumbuOptions> option
 
     /// <summary>Her override of the kind if she has one, else the server's setting.</summary>
     public static bool Effective(string kind, IReadOnlyDictionary<string, bool>? overrides, KumbuOptions options) =>
-        overrides is not null && overrides.TryGetValue(kind, out var allowed) ? allowed : kind switch { VaultKinds.Wikipedia => options.Mounts.Wikipedia, VaultKinds.WebDav => options.Mounts.WebDav, _ => false };
+        overrides is not null && overrides.TryGetValue(kind, out var allowed) ? allowed : kind == VaultKinds.WebDav && options.Mounts.WebDav;
 }

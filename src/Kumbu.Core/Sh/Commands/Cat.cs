@@ -97,7 +97,7 @@ public sealed partial class Cat(INoteReader notes, IAttachmentPixels? pixels = n
 
         if (!source.Bodies.ContainsKey(language) || !source.Languages.ContainsKey(language))
         {
-            var languages = source.Languages.Keys.OrderBy(l => l == source.Shown ? 0 : 1).ThenBy(l => l, StringComparer.Ordinal);
+            var languages = source.Languages.Keys.OrderBy(l => l == source.Main ? 0 : 1).ThenBy(l => l, StringComparer.Ordinal);
             return ShellResult.Error($"cat: {path.Value} has no text in {language}; its languages: {string.Join(", ", languages)}");
         }
 
@@ -107,7 +107,7 @@ public sealed partial class Cat(INoteReader notes, IAttachmentPixels? pixels = n
             if (await store.GetAsync(other, ct) is { Source.Type: ArticleNote.Type } article) articles.Add(article);
         }
 
-        var text = ArticleNote.Compose(source, language, ArticleNote.PathsOf(articles));
+        var text = ArticleNote.Compose(source, language, ArticleNote.PathsOf(articles), path);
         return ShellResult.Ok(text) with { Notice = marks is null ? null : await marks.NoticeAsync([path], ct) };
     }
 

@@ -22,9 +22,9 @@ export default {
   later: "Später",
   currentPassword: "Aktuelles Passwort",
   account: { signIn: "Anmeldung", keys: "Schlüssel", privacy: "Datenschutz", data: "Daten" },
-  admin: { users: "Benutzer", invitations: "Einladungen", accessRequests: "Zugangsanfragen", accessRequestsCount: "Zugangsanfragen ({{n}})", server: "Server" },
+  admin: { users: "Benutzer", invitations: "Einladungen", accessRequests: "Zugangsanfragen", accessRequestsCount: "Zugangsanfragen ({{n}})", server: "Server", providers: "Externe Anbieter" },
   external: { semanticSearch: "Semantische Suche", webFetching: "Abruf aus dem Web", voice: "Stimme", none: "Dieser Server bietet keine externen Dienste an." },
-  wikipedia: { title: "Wikipedia", lead: "Deine Sprachen für Wikipedia-Vaults: Artikel erscheinen in der ersten davon, die sie haben. Deine Wahl gilt auf jedem Gerät.", languages: "Deine Sprachen: {{names}}", none: "Noch keine Sprachen gewählt.", change: "Sprachen ändern" },
+  wikipedia: { title: "Wikipedia", lead: "Deine Sprachen für Wikipedia-Artikel: Sie erscheinen in der ersten davon, die sie haben. Deine Wahl gilt auf jedem Gerät.", languages: "Deine Sprachen: {{names}}", none: "Noch keine Sprachen gewählt.", change: "Sprachen ändern" },
   editor: {
     title: "Änderungen von anderswo",
     refresh: "Lesemodus automatisch aktualisieren",

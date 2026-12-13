@@ -14,10 +14,10 @@ afterEach(() => {
 const own = (name: string, more: object = {}) => ({ id: `v-${name}`, name, notes: 1, embeddings: "internal", level: "owner", canWrite: true, shared: false, pending: false, ...more });
 
 describe("VaultsList", () => {
-  it("lists her drives between her own vaults and her sources, each with the preview pill", async () => {
+  it("lists her drives after her own vaults, each with the preview pill", async () => {
     fakeApi({
       "GET /api/vaults": () =>
-        json(200, [own("Work"), own("Wikipedia", { kind: "wikipedia" }), own("Cloud", { kind: "webdav", canWrite: false }), own("Diary")]),
+        json(200, [own("Work"), own("Cloud", { kind: "webdav", canWrite: false }), own("Diary")]),
       "GET /api/embeddings": () => json(200, []),
       "GET /api/account/storage": () => json(200, { used: 0, limit: null, vaults: {} }),
       "GET /api/account/favourites": () => json(200, { favourites: [] }),
@@ -31,6 +31,6 @@ describe("VaultsList", () => {
     );
     await screen.findByRole("row", { name: /Cloud/ });
     const names = screen.getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("cell")[0].textContent);
-    expect(names).toEqual(["Work", "Diary", "CloudpreviewA drive, read live from its server (preview)", "WikipediaWFrom Wikipedia"]);
+    expect(names).toEqual(["Work", "Diary", "CloudpreviewA drive, read live from its server (preview)"]);
   });
 });

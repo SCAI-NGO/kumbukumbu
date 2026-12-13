@@ -21,8 +21,7 @@ public sealed record RenameMirrorSlotRequest(string? Label);
 public sealed record MirrorContactRequest(string? Token, int? Waiting = null);
 
 /// <summary>A vault the browser may mirror now. <c>tag</c> changes when the vault is re-keyed: the browser purges a
-/// vault it mirrored under another tag. <c>canWrite</c>: false for a read-only member, whose mirror queues no write, and
-/// for a mount vault, whose copy isn't written offline (mount vaults design §7.7): moves and renames wait for a connection.
+/// vault it mirrored under another tag. <c>canWrite</c>: false for a read-only member, whose mirror queues no write.
 /// <c>pending</c>: being re-keyed now; nothing syncs until it ends.</summary>
 public sealed record MirrorVaultView(string Id, string Tag, bool CanWrite, bool Pending);
 
@@ -157,7 +156,7 @@ public static class MirrorSlotsApi
         var session = caller.Session!;
         return [.. open
             .Where(v => !session.IsDiscreet(v.Id) && !v.Vault.Discreet && v.Vault.Kind != VaultKinds.WebDav)
-            .Select(v => new MirrorVaultView(v.Id, MirrorSlots.VaultTag(token, v.Id, v.Vault.KeyId), v.Writable && !VaultKinds.IsMount(v.Vault.Kind), v.Vault.Pending))];
+            .Select(v => new MirrorVaultView(v.Id, MirrorSlots.VaultTag(token, v.Id, v.Vault.KeyId), v.Writable, v.Vault.Pending))];
     }
 
     /// <summary>A slot's label, trimmed: one line of 1 to <see cref="MirrorSlots.MaxLabelLength"/> characters, else a 400.</summary>

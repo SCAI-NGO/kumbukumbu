@@ -31,7 +31,7 @@ public static class Manual
           query ls|inspect|execute|check  named queries over the notes' typed properties, Obsidian Bases in a note with parameters; query properties [path]: which properties notes have (help query)
           curl <source|url> [-o <path>]   fetch from the web into a file of the vault, the data never passing through you; curl ls, inspect, log (help curl)
           filter ls|inspect|run           import filters, Python scripts that thin data (spikes, plateaus, downsampling): on a file, or as curl --filter (help filter)
-          wikipedia search|add|update     the person's Wikipedia vault: search Wikipedia, add articles as read-only notes, update them (help wikipedia)
+          external search|add|update      notes from sources outside, Wikipedia for now: search, add to a folder as read-only notes, update them (help external)
           head [-n N] [path]              first lines (default 10)
           tail [-n N|+N] [path]           last lines (default 10), or from line N on
           wc [-l|-w|-m|-c] [path]         count lines, words, characters, bytes
@@ -54,6 +54,7 @@ public static class Manual
           rmcp <path> <name>              remove a checkpoint (only when the user asks)
           publish ls|add|update|rm <note> share a note, with --depth N the notes it links to, as a read-only copy behind a secret link; show the person the list it prints before publishing more than one note
           skills ls|find|cat|copy|check   the user's skills: find one for the task, read and follow it (help skills)
+          ai providers                    what the server provides for embeddings, reading aloud, dictation and AI actions, and what is left of the person's budget
           uname [-a|-r]                   the system: Kumbukumbu, and the server's version
           tour                            how Kumbu² fits together: read it when new to this Kumbu² or asked what it can do
           help [command]                  options and examples of a command; help --code: how to program in Kumbu² (tables, queries, Python, filters)

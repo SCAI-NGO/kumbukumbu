@@ -41,6 +41,8 @@ public sealed partial class TreeWriter
         if (!await TrashAsync(leave, source, ct)) stayed = Moved(source);
         else
         {
+            // What the copy skipped stays where it is (external notes design §6.1).
+            Keep(leave, copied.Skipped.ToHashSet());
             try
             {
                 if (await CommitAsync(leave, source, ct) is { } conflict) stayed = Moved(conflict);
@@ -130,7 +132,8 @@ public sealed partial class TreeWriter
             {
                 var was = before.Resolve(from.Path, link);
                 if (was is not { Kind: LinkKind.Attachment, Target: { } file } || map.ContainsKey(file) || FolderMarker.Is(file)) continue;
-                if (await StoreAttachments.GetAsync(store, file, ct) is not { } stored) continue;
+                // A source's file goes only with its note.
+                if (await StoreAttachments.GetAsync(store, file, ct) is not { SourceOf: null } stored) continue;
                 var at = file.WithVault(targetVault);
                 if (await StoreAttachments.GetAsync(store, at, ct) is { } present && present.Current.Version == stored.Current.Version
                     && await SameBytesAsync(stored, present, ct))
@@ -156,6 +159,8 @@ public sealed partial class TreeWriter
         var (rewritten, leftBehind) = (0, 0);
         foreach (var (from, to) in notes)
         {
+            // An article's text is its source's, to be copied as it is; the source's relink points its links in the other vault.
+            if (from.Source is not null) continue;
             var list = new List<(NoteLink Link, string Replacement)>();
             foreach (var link in here.Extracts.GetValueOrDefault(from.Path)?.Links ?? [])
             {

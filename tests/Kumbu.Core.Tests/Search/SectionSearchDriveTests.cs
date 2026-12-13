@@ -24,7 +24,7 @@ public class SectionSearchDriveTests
             ("/Work/tagged.md", "#seed spring\n"),
             ("/Cloud/Notes/garden.md", "# Beds\nTomatoes and beans.\n"),
             ("/Cloud/Notes/ideas.md", "# Ideas\nA garden for spring, maybe.\n"));
-        store.Infos["Cloud"] = new VaultInfo(null, AccessLevel.Owner, false, Mount: true, Drive: true);
+        store.Infos["Cloud"] = new VaultInfo(null, AccessLevel.Owner, false, Drive: true);
         return store;
     }
 

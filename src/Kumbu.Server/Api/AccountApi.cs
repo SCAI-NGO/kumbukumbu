@@ -143,17 +143,16 @@ public sealed record CreatedDavShareView(string Password, DavShareView Share);
 /// session, the latest visit (its first request after 30 minutes without one); not the last request. <c>sharedVaults</c>:
 /// how many of their vaults have an active member (a count, never a name). <c>quota</c>: <c>default</c>, <c>unlimited</c> or
 /// <c>custom</c>, the override the admin set (WebDAV design §3.10); <c>limitBytes</c>: the limit that applies, the default's
-/// or the override's, null for none. <c>wikipedia</c>: whether she may make a Wikipedia vault; <c>wikipediaOverride</c>: the
-/// admin's word for her (the mount vaults design, §9), null while the server's setting applies; <c>webdav</c> and
-/// <c>webdavOverride</c> likewise for WebDAV drives (the WebDAV drives design, §9).</summary>
+/// or the override's, null for none. <c>webdav</c>: whether she may add WebDAV drives; <c>webdavOverride</c>: the admin's
+/// word for her (the WebDAV drives design, §9), null while the server's setting applies.</summary>
 public sealed record AdminUserView(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastActiveAt, int Vaults, long BytesStored, int SharedVaults,
-    string Quota, long? LimitBytes, bool TwoFactor = false, bool Wikipedia = true, bool? WikipediaOverride = null, [property: System.Text.Json.Serialization.JsonPropertyName("webdav")] bool WebDav = false,
+    string Quota, long? LimitBytes, bool TwoFactor = false, [property: System.Text.Json.Serialization.JsonPropertyName("webdav")] bool WebDav = false,
     [property: System.Text.Json.Serialization.JsonPropertyName("webdavOverride")] bool? WebDavOverride = null);
 
 /// <summary>Any of them; the role is <c>user</c> or <c>admin</c>. Making someone an admin needs <c>password</c>, the
 /// acting admin's own, or <c>code</c>, a current one of the admin's second factor. <c>quota</c>: <c>"default"</c>, <c>"unlimited"</c> or a number of bytes, 0 or more (0: no write
-/// that adds data). <c>mounts</c>: the kinds of mount vault she may make, <c>wikipedia</c> or <c>webdav</c>: <c>true</c>, <c>false</c>, or null
+/// that adds data). <c>mounts</c>: the kinds of mount vault she may make, now <c>webdav</c> alone: <c>true</c>, <c>false</c>, or null
 /// for the server's setting.</summary>
 public sealed record UpdateUserRequest(
     bool? Active = null, string? Role = null, string? Password = null, System.Text.Json.JsonElement? Quota = null, string? Code = null, Dictionary<string, bool?>? Mounts = null);
@@ -691,12 +690,10 @@ public static class AccountApi
         TypedResults.Ok((await admin.ListUsersAsync(caller.User!, ct))
             .Select(u =>
             {
-                bool? wikipedia = u.Mounts is not null && u.Mounts.TryGetValue(VaultKinds.Wikipedia, out var allowed) ? allowed : null;
                 bool? webdav = u.Mounts is not null && u.Mounts.TryGetValue(VaultKinds.WebDav, out var drives) ? drives : null;
                 return new AdminUserView(
                     u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastActiveAt, u.Vaults, u.BytesStored, u.SharedVaults,
-                    StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor, Wikipedia.MountPolicy.Effective(VaultKinds.Wikipedia, u.Mounts, options.Value), wikipedia,
-                    Wikipedia.MountPolicy.Effective(VaultKinds.WebDav, u.Mounts, options.Value), webdav);
+                    StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor, Wikipedia.MountPolicy.Effective(VaultKinds.WebDav, u.Mounts, options.Value), webdav);
             })
             .ToArray());
 
@@ -739,8 +736,8 @@ public static class AccountApi
         Sessions sessions, AccountLimits limits, CancellationToken ct)
     {
         if (body is { Active: null, Role: null, Quota: null, Mounts: null }) throw ApiErrors.BadRequest("Give 'active', 'role', 'quota', 'mounts' or more of them.");
-        // Before anything is written, as the quota: Wikipedia and drives are the kinds there are to switch.
-        if (body.Mounts is { } mounts && (mounts.Count == 0 || mounts.Keys.Any(k => k is not (VaultKinds.Wikipedia or VaultKinds.WebDav)))) throw ApiErrors.BadRequest("'mounts' switches 'wikipedia' and 'webdav' alone.");
+        // Before anything is written, as the quota: drives are the one kind there is to switch.
+        if (body.Mounts is { } mounts && (mounts.Count == 0 || mounts.Keys.Any(k => k != VaultKinds.WebDav))) throw ApiErrors.BadRequest("'mounts' switches 'webdav' alone.");
         // Before anything is written: a quota that doesn't read refuses the whole request.
         var newQuota = body.Quota is { } given ? QuotaOf(given) : null;
         // Every change to another account needs the window: deactivating or demoting destroys that account's

@@ -3,7 +3,7 @@
 import { conflictCopyText } from "./conflict";
 import { decide, type Action } from "./decide";
 import { makePlan, type Choice, type FirstSyncSummary, type MergePlan } from "./firstSync";
-import { attachmentKind, conflictCopyPath, eligibility, isMarker, MARKER, TYPES_FILE } from "./paths";
+import { attachmentKind, conflictCopyPath, eligibility, isMarker, isSourceFile, MARKER, TYPES_FILE } from "./paths";
 import {
   AuthError, OfflineError, RejectedError, VaultChangedError, VaultGoneError,
   type CameBack, type Clock, type FetchPolicy, type FileStat, type MoveResult, type VersionsAnswer, type ConnectionMode, type LocalFiles, type NotSynced, type RemoteApi,
@@ -35,6 +35,12 @@ export interface EngineOptions {
    * copy asks for it; the Obsidian plugin doesn't, as Obsidian keeps its own.
    */
   typesFile?: boolean;
+  /**
+   * The files sources keep beside their notes (isSourceFile) come down too, so an article shows its pictures offline.
+   * Only ever downloaded, as the types file: only the source writes them. The web app's copy asks for them; the Obsidian
+   * plugin doesn't, as it doesn't see external notes (ADR 0190).
+   */
+  sourceFiles?: boolean;
 }
 
 /** 15 MB per PDF or image, as the server takes them; notes keep their 1 MiB (MAX_BYTES). */
@@ -236,7 +242,12 @@ export class SyncEngine {
   }
 
   private eligibility(path: string): ReturnType<typeof eligibility> {
-    return eligibility(path, this.supportsAttachments, this.o.typesFile === true);
+    return eligibility(path, this.supportsAttachments, this.o.typesFile === true, this.o.sourceFiles === true);
+  }
+
+  /** Kumbu²'s copy wins, whatever happened here: the types file, and a source's files. */
+  private comesDownOnly(key: string): boolean {
+    return key === TYPES_FILE || (this.o.sourceFiles === true && isSourceFile(key));
   }
 
   localChanged(path: string): void {
@@ -579,7 +590,7 @@ export class SyncEngine {
     const sides = new Map<string, { local: Version | null; remote: Version | null }>();
     for (const key of keys) {
       // A marker is never shown, nor asked about (both sides' is the same): the normal decision below syncs it.
-      if (this.state.bases[key] !== undefined || isMarker(key) || key === TYPES_FILE) continue;
+      if (this.state.bases[key] !== undefined || isMarker(key) || this.comesDownOnly(key)) continue;
       if (this.leftInKumbu(key, remote.get(key) ?? null)) continue;
       const local = await this.localVersion(key, this.localPathOf.get(key) ?? key);
       // Stays as it is whatever the choice, so it is no part of the question: syncPath lists it.
@@ -682,7 +693,12 @@ export class SyncEngine {
     const markers = full && this.supportsAttachments ? await this.o.local.listMarkers() : [];
     // A dot file too, in no list: looked at by its path.
     const types = this.eligibility(TYPES_FILE) === "sync" && (await this.o.local.stat(TYPES_FILE)) !== null ? [TYPES_FILE] : [];
-    for (const path of [...(await this.o.local.list()), ...markers, ...types]) {
+    // In dot folders, so in no list either: only ever downloaded, so the ones here are the ones synced.
+    const sources = [];
+    if (this.o.sourceFiles === true) {
+      for (const key of Object.keys(this.state.bases)) if (isSourceFile(key) && (await this.o.local.stat(key)) !== null) sources.push(key);
+    }
+    for (const path of [...(await this.o.local.list()), ...markers, ...types, ...sources]) {
       const kind = this.eligibility(path);
       if (kind === "attachment") this.attachments.add(path);
       if (kind !== "sync") continue;
@@ -729,7 +745,7 @@ export class SyncEngine {
       // Gone here: nothing left that could be too large.
       if (local === null) this.tooLarge.delete(key);
       const base = this.state.bases[key] ?? null;
-      const action = key === TYPES_FILE ? comeDown(local, remote) : decide({ local, remote, base, remoteDamagedPossible: damagedPossible });
+      const action = this.comesDownOnly(key) ? comeDown(local, remote) : decide({ local, remote, base, remoteDamagedPossible: damagedPossible });
       // A change of this device's the server refused is not sent again until the file changes again, the rights change
       // (retryRefused) or the retry's timer comes round.
       const outgoing = action.kind === "upload" || action.kind === "reupload" || action.kind === "deleteRemote";

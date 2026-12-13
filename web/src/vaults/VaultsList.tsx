@@ -76,14 +76,14 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   const offline = useOffline();
   const listed = vaults.data ?? [];
   const deviceOf = useOnDevice(listed);
-  // Her favourites first, in the order she added them; then her own, her drives, her web sources, and those shared with
-  // her, each kind in the server's order (vault kinds design, finding 9; WebDAV drives design §10).
+  // Her favourites first, in the order she added them; then her own, her drives, and those shared with her, each kind in
+  // the server's order (vault kinds design, finding 9; WebDAV drives design §10).
   const favourites = useFavourites();
   const icons = useVaultIcons();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? listed.filter((v) => v.name === f.vault) : []));
   const rest = listed.filter((v) => !starred.includes(v));
-  const { own, drives, sources } = groupVaults(rest);
-  const ordered = [...starred, ...own, ...drives, ...sources, ...rest.filter((v) => v.owner != null)];
+  const { own, drives } = groupVaults(rest);
+  const ordered = [...starred, ...own, ...drives, ...rest.filter((v) => v.owner != null)];
   const largest = Math.max(1, ...ordered.map((v) => bytesOf(v) ?? 0));
 
   const rows: Row[] = ordered.map((v) => {
@@ -215,12 +215,9 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
       {creating && (
         <NewVaultDialog
           onClose={() => setCreating(false)}
-          // A new Wikipedia vault goes on to Add articles, into its top (mount vaults design §7.1): the shell shows it, as
-          // the window this list may be in closes.
-          onCreated={(name, then) => {
+          onCreated={(name) => {
             setCreating(false);
             openVault(name);
-            if (then?.addArticles) useEditor.getState().setAddArticles(`/${name}`);
           }}
         />
       )}

@@ -650,7 +650,8 @@ public sealed class UnlockedVault
         Seal($"checkpoint:{Id}:{docId}", new CheckpointPayload(
             checkpoint.Name, checkpoint.Path.Value, checkpoint.Folder, checkpoint.CreatedBy, checkpoint.CreatedAt,
             [.. checkpoint.Notes.Select(n => new CheckpointNotePayload(
-                n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path]), Payload.NotForAi(marks.GetValueOrDefault(n.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(n.Path))))],
+                n.Path.Value, n.Version, Convert.ToBase64String(textIds[n.Path]), Payload.NotForAi(marks.GetValueOrDefault(n.Path)), Payload.NotForAiBy(marks.GetValueOrDefault(n.Path)),
+                checkpoint.Sources.GetValueOrDefault(n.Path)))],
             checkpoint.Attachments.Count == 0
                 ? null
                 : [.. checkpoint.Attachments.Select(a => new CheckpointAttachmentPayload(
@@ -672,6 +673,7 @@ public sealed class UnlockedVault
         {
             Attachments = [.. (p.Attachments ?? []).Select(a => new CheckpointAttachment(Payload.Path(a.Path), a.State.ToState()))],
             Ref = WriterRefPayload.Read(p.V, p.Ref),
+            Sources = p.Notes.Where(n => n.Source is not null).ToDictionary(n => Payload.Path(n.Path), n => n.Source!),
         };
         var marks = p.Notes.Select(n => (n.Path, Mark: Payload.Protection(null, null, n.NotForAi, n.NotForAiBy)))
             .Concat((p.Attachments ?? []).Select(a => (a.Path, Mark: Payload.Protection(null, null, a.NotForAi, a.NotForAiBy))))
@@ -1023,8 +1025,8 @@ internal sealed record HistoryPayload(
 /// <remarks>Changeset is missing in notes written before step 6b; such a state joins no changeset. Restored is
 /// missing unless set (<see cref="StoredNote.Restored"/>), so a note that wasn't restored is sealed as before; so is Copied
 /// (<see cref="StoredNote.Copied"/>), and so are the read-only marks, ro and roBy (ADR 0147), and the Not for AI marks,
-/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>), and src, what a mount vault's source keeps
-/// about its note (ADR 0176; <see cref="SourcePayload"/>).</remarks>
+/// nfai and nfaiBy (ADR 0148; <see cref="Kumbu.Core.Notes.Protection"/>), and src, what a source keeps about its
+/// external note (ADR 0176; <see cref="SourcePayload"/>).</remarks>
 internal sealed record NotePayload(
     string Path, string Content, string LastWriter, DateTime LastWriteAt, List<HistoryPayload> History, string? SeedContent,
     ChangesetPayload? Changeset = null,
@@ -1056,17 +1058,23 @@ internal sealed record SourcePayload(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("item")] string? Item,
     [property: JsonPropertyName("languages")] Dictionary<string, SourceLanguagePayload> Languages,
-    [property: JsonPropertyName("shown")] string Shown,
-    [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies)
+    [property: JsonPropertyName("main")] string Main,
+    [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies,
+    [property: JsonPropertyName("images"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, SourceImagePayload>? Images = null)
 {
     public static SourcePayload? From(NoteSource? s) => s is null ? null : new(
-        s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Shown,
-        s.Bodies.ToDictionary(b => b.Key, b => b.Value));
+        s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Main,
+        s.Bodies.ToDictionary(b => b.Key, b => b.Value),
+        s.Images?.ToDictionary(i => i.Key, i => new SourceImagePayload(i.Value.Stored, i.Value.Sha1, i.Value.Author, i.Value.Licence)));
 
     public NoteSource ToSource() => new(
         Type, Item, Languages.ToDictionary(l => l.Key, l => new SourceLanguage(l.Value.Title, l.Value.Revision, DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc))),
-        Shown, Bodies);
+        Main, Bodies, Images?.ToDictionary(i => i.Key, i => new SourceImage(i.Value.Stored, i.Value.Sha1, i.Value.Author, i.Value.Licence)));
 }
+
+internal sealed record SourceImagePayload(
+    [property: JsonPropertyName("stored")] string Stored, [property: JsonPropertyName("sha1")] string Sha1,
+    [property: JsonPropertyName("author")] string Author, [property: JsonPropertyName("licence")] string Licence);
 
 internal sealed record SourceLanguagePayload(
     [property: JsonPropertyName("title")] string Title, [property: JsonPropertyName("revision")] long Revision, [property: JsonPropertyName("at")] DateTime At);
@@ -1256,7 +1264,7 @@ internal sealed record AttachmentVersionPayload(
     [property: JsonPropertyName("v"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? V = null,
     [property: JsonPropertyName("ref"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WriterRefPayload? Ref = null);
 
-/// <remarks>Restored as in <see cref="NotePayload"/>.</remarks>
+/// <remarks>Restored as in <see cref="NotePayload"/>; of: the note a source's file belongs to (<see cref="StoredAttachment.SourceOf"/>).</remarks>
 internal sealed record AttachmentPayload(
     string Path, AttachmentStatePayload Current, string LastWriter, DateTime LastWriteAt, List<AttachmentVersionPayload> History, ChangesetPayload? Changeset,
     [property: JsonPropertyName("v"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? V = null,
@@ -1265,20 +1273,22 @@ internal sealed record AttachmentPayload(
     [property: JsonPropertyName("ro"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? ReadOnly = null,
     [property: JsonPropertyName("roBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ReadOnlyBy = null,
     [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
-    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null)
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null,
+    [property: JsonPropertyName("of"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceOf = null)
 {
     public static AttachmentPayload From(StoredAttachment a) => new(
         a.Path.Value, AttachmentStatePayload.From(a.Current), a.LastWriter, a.LastWriteAt,
         [.. a.History.Select(h => new AttachmentVersionPayload(
             AttachmentStatePayload.From(h.State), h.WrittenBy, h.WrittenAt, ChangesetPayload.From(h.Changeset), WriterRefPayload.VersionOf(h.Ref), WriterRefPayload.From(h.Ref)))],
         ChangesetPayload.From(a.Changeset), WriterRefPayload.VersionOf(a.Ref), WriterRefPayload.From(a.Ref), a.Restored ? true : null,
-        Payload.ReadOnly(a.Protection), Payload.ReadOnlyBy(a.Protection), Payload.NotForAi(a.Protection), Payload.NotForAiBy(a.Protection));
+        Payload.ReadOnly(a.Protection), Payload.ReadOnlyBy(a.Protection), Payload.NotForAi(a.Protection), Payload.NotForAiBy(a.Protection), a.SourceOf?.Value);
 
     public StoredAttachment ToAttachment(long revision) => new(
         Payload.Path(Path), Current.ToState(), revision, LastWriter, DateTime.SpecifyKind(LastWriteAt, DateTimeKind.Utc),
         [.. History.Select(h => new AttachmentVersion(
             h.State.ToState(), h.WrittenBy, DateTime.SpecifyKind(h.WrittenAt, DateTimeKind.Utc), h.Changeset?.ToChangeset(), WriterRefPayload.Read(h.V, h.Ref)))],
-        Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true, Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy));
+        Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true, Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy),
+        SourceOf is null ? null : Payload.Path(SourceOf));
 }
 
 internal sealed record AttachmentTrashPayload(
@@ -1287,11 +1297,13 @@ internal sealed record AttachmentTrashPayload(
     [property: JsonPropertyName("ref"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WriterRefPayload? Ref = null);
 
 /// <remarks>nfai and nfaiBy: the Not for AI marks when the checkpoint was made (ADR 0153); missing in checkpoints made
-/// before they were sealed, and for none.</remarks>
+/// before they were sealed, and for none. src: an external note's source type (<see cref="Checkpoint.Sources"/>), missing
+/// likewise.</remarks>
 internal sealed record CheckpointNotePayload(
     string Path, string Version, string TextId,
     [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
-    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null);
+    [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null,
+    [property: JsonPropertyName("src"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Source = null);
 
 /// <remarks>The marks as in <see cref="CheckpointNotePayload"/>.</remarks>
 internal sealed record CheckpointAttachmentPayload(

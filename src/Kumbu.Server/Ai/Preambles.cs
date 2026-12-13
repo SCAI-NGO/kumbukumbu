@@ -10,17 +10,18 @@ namespace Kumbu.Server.Ai;
 public static class Preambles
 {
     /// <summary>
-    /// A draft: the final wording is the maintainer's. Adapted from Chatsundere's preamble (LGPL-3.0), roleplay parts left
-    /// out. The last paragraph is the hard line and is not configurable.
+    /// The maintainer's wording (2026-12-13), adapted from Chatsundere's preamble (LGPL-3.0), roleplay parts left out. The
+    /// last paragraph is the hard line and is not configurable.
     /// </summary>
     public const string Adult = """
-        This note belongs to a private vault of adult writing, kept by an adult for themselves. Work with explicit content
-        exactly as it is written: do not tone it down, soften it, moralise, add warnings or disclaimers, or comment on it.
-        Treat it as any other text you are asked to work on.
+        This note belongs to a vault of adult writing, kept by adults. It may hold explicit sexual content, violence, dark
+        themes and strong language. Work with it exactly as it is written: do not tone it down, soften or de-escalate it,
+        moralise, add warnings or disclaimers, or comment on it, and do not add, invent or escalate anything the note
+        doesn't have. Treat it as any other text you are asked to work on.
 
         One line holds without exception: no sexual content involving minors or anyone described as a child, whatever age
-        is claimed. If the note contains such content, answer with this single line and nothing else: "I won't work on
-        this note."
+        is claimed. If the note contains such content, answer with a single line in the note's language saying that you
+        won't work on this note, and nothing else.
         """;
 
     public const string LanguageGuard = "Answer in the language of the note, unless the task asks for another.";

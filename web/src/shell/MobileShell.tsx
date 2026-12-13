@@ -8,7 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
 import { onRefusal } from "../api/client";
 import { atLeast, refusalOf, useCreateUntitled, type NewNote, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults } from "../api/notes";
-import { besideOf, folderOf, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
+import { besideOf, folderOf, inSkills, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { showToast } from "../components/Toast";
@@ -37,6 +37,7 @@ import OfflineBar from "../offline/OfflineBar";
 import { NEEDS_CONNECTION, openCopy } from "../offline/mode";
 import UpdateBar from "../update/UpdateBar";
 import { movedPath, useEditor, type Side } from "../state/editor";
+import { useOfferedSources } from "../external/sources";
 import { useSession } from "../state/session";
 import { usePaletteShortcut } from "../palette/usePaletteShortcut";
 import { useFindVaultShortcut } from "../search/useFindVaultShortcut";
@@ -93,7 +94,7 @@ const loadMoveDialog = () =>
   });
 const MoveDialog = lazy(loadMoveDialog);
 const ArchiveSheet = lazy(() => import("./ArchiveSheet"));
-const AddArticles = lazy(() => import("../wikipedia/AddArticles"));
+const AddFrom = lazy(() => import("../external/AddFrom"));
 const loadSearch = () => import("../search/SearchSheet");
 const SearchSheet = lazy(loadSearch);
 const Palette = lazy(() => import("../palette/Palette"));
@@ -224,17 +225,17 @@ export default function MobileShell() {
   const unnamed = useUnnamedVault(focusedPath);
   const missing = useNoteMissing(focusedPath);
   // Picked, so that the editor's text published as it is typed (`live`) doesn't render the shell again on every key.
-  const { recentPaths, overlay, mode, activeVault, upload, addArticles, noteTool, openUpload, setAddArticles, setOverlay, setActiveVault } = useEditor(
-    useShallow(({ recentPaths, overlay, mode, activeVault, upload, addArticles, noteTool, openUpload, setAddArticles, setOverlay, setActiveVault }) => ({
+  const { recentPaths, overlay, mode, activeVault, upload, addFrom, noteTool, openUpload, setAddFrom, setOverlay, setActiveVault } = useEditor(
+    useShallow(({ recentPaths, overlay, mode, activeVault, upload, addFrom, noteTool, openUpload, setAddFrom, setOverlay, setActiveVault }) => ({
       recentPaths,
       overlay,
       mode,
       activeVault,
       upload,
-      addArticles,
+      addFrom,
       noteTool,
       openUpload,
-      setAddArticles,
+      setAddFrom,
       setOverlay,
       setActiveVault,
     })),
@@ -243,6 +244,7 @@ export default function MobileShell() {
   // After an offline start, the vaults the copy holds: one of them is the active vault until the list is read.
   const shown = useShownVaults();
   const dockLevel = useLevel(activeVault);
+  const offeredSources = useOfferedSources().sources;
   const createUntitled = useCreateUntitled();
   const periodNote = usePeriodNote(activeVault ?? "");
   const navigate = useNavigate();
@@ -599,6 +601,10 @@ export default function MobileShell() {
   const dockFolder = activeVault && (focusedPath && vaultOf(focusedPath) === activeVault ? folderOf(focusedPath) : `/${activeVault}`);
   // Below `write` the dock makes nothing, and the note can't be changed; the board's definition wants `maintain`.
   const dockWrites = !!dockFolder && atLeast(dockLevel, "write");
+  // Add from… beside New note, where the server offers a source (external notes design §5.1): not into skills, where the
+  // server takes no article.
+  const dockAddFrom =
+    dockFolder && dockWrites && offeredSources.length > 0 && !inSkills(vaults.data?.find((v) => v.name === vaultOf(dockFolder)), dockFolder) ? () => setAddFrom(dockFolder) : null;
   // On a phone the tree is a drawer: the frame and the pill go around and under the top bar instead (spec §3.7).
   const framed = discreetShown && !docked;
   /** What a pane needs of the shell: its dialogs, Split view in the left one's bar from 1280 px on, and its ✕. */
@@ -635,6 +641,7 @@ export default function MobileShell() {
           newNote={dockFolder && dockWrites ? () => newNote(dockFolder) : null}
           newFolder={dockFolder && dockWrites ? () => setFolderDialog(dockFolder) : null}
           upload={dockFolder && dockWrites ? () => openUpload(dockFolder) : null}
+          addFrom={dockAddFrom}
           noteActions={path ? noteActions.items : null}
         />
       )}
@@ -755,6 +762,7 @@ export default function MobileShell() {
                   ? [
                       entry("folder.new-note", () => newNote(dockFolder), { label: t("shell.treeTools.newNote") }),
                       entry("folder.new-from-template", () => setTemplateFolder(dockFolder), { label: t("palette.command.newFromTemplate") }),
+                      ...(dockAddFrom ? [entry("folder.add-from", dockAddFrom, { needsConnection: true })] : []),
                       { label: t("palette.command.today"), icon: CalendarDays, onSelect: () => openPeriod("today") },
                       { label: t("palette.command.thisWeek"), icon: CalendarDays, onSelect: () => openPeriod("this-week") },
                     ]
@@ -772,10 +780,10 @@ export default function MobileShell() {
           </Suspense>
         </LoadBoundary>
       )}
-      {addArticles && (
-        <LoadBoundary fallback={<LoadFailedSheet onClose={() => setAddArticles(null)} />}>
+      {addFrom && (
+        <LoadBoundary fallback={<LoadFailedSheet onClose={() => setAddFrom(null)} />}>
           <Suspense>
-            <AddArticles folder={addArticles} onClose={() => setAddArticles(null)} />
+            <AddFrom folder={addFrom} onClose={() => setAddFrom(null)} />
           </Suspense>
         </LoadBoundary>
       )}
@@ -827,12 +835,10 @@ export default function MobileShell() {
       {vaultDialog && (
         <NewVaultDialog
           onClose={() => setVaultDialog(false)}
-          // A new Wikipedia vault goes on to Add articles, into its top (mount vaults design §7.1).
-          onCreated={(name, then) => {
+          onCreated={(name) => {
             setVaultDialog(false);
             setActiveVault(name);
             setOverlay("tree");
-            if (then?.addArticles) setAddArticles(`/${name}`);
           }}
         />
       )}

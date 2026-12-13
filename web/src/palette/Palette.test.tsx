@@ -239,6 +239,19 @@ describe("the empty palette", () => {
     }
   });
 
+  it("marks a favourite article with its source's W and says so, and her own note not", async () => {
+    const article = { ...note("/Work/Friedrich Schiller.md"), source: true };
+    signedInApi({
+      favourites: [{ kind: "note", vault: "Work", path: "Friedrich Schiller.md" }, { kind: "note", vault: "Work", path: "plan.md" }],
+      workTree: () => json(200, { damaged: 0, root: { name: "Work", path: "/Work", folders: [], notes: [article, note("/Work/plan.md")] } }),
+    });
+    await openPalette();
+    await waitFor(() => expect(inGroup("Favourites")).toEqual(["Friedrich Schiller, Wikipedia article, Work", "plan, Work"]));
+    const [schiller, plan] = within(within(palette()).getByRole("group", { name: "Favourites" })).getAllByRole("option");
+    expect(within(schiller).getByText("W")).toHaveClass("text-kind-source");
+    expect(within(plan).queryByText("W")).toBeNull();
+  });
+
   it("with favourites, no hint while the trees are still on their way", async () => {
     let send = (_: Response) => {};
     let first = true;

@@ -19,6 +19,12 @@ public sealed record WikiPage(string Language, string Requested, string Title, s
 /// <summary>An article's HTML as Wikipedia's REST API serves it, and the revision (with its time, UTC) it is.</summary>
 public sealed record WikiArticle(string Language, string Title, long Revision, DateTime At, string Html);
 
+/// <summary>A Commons file the article may store: its thumbnail (<see cref="Width"/> pixels wide, the file's own width if it is
+/// narrower than <see cref="WikipediaClient.ThumbnailWidth"/>), and what is needed to credit it. <see cref="File"/> is the name as
+/// asked; <see cref="Mime"/> is the original file's type (the thumbnail of an SVG or TIFF may be a PNG or JPEG, so the type to
+/// store comes from the fetched bytes); <see cref="ArtistHtml"/> (empty if Commons has none) and <see cref="CreditHtml"/> are Commons' HTML, not yet text.</summary>
+public sealed record CommonsImage(string File, string Mime, int Width, string Sha1, Uri Thumb, string ArtistHtml, string? CreditHtml, string Licence);
+
 /// <summary>Wikimedia answered 429: try again after <see cref="RetryAfter"/>.</summary>
 public sealed class WikipediaBusyException(TimeSpan retryAfter) : Exception($"Wikipedia is busy; try again in {(int)Math.Ceiling(retryAfter.TotalSeconds)} seconds.")
 {
@@ -51,18 +57,23 @@ public static class WikipediaServices
 }
 
 /// <summary>The server's only way to Wikipedia and Wikidata: <c>{language}.wikipedia.org</c> for the languages of
-/// <see cref="WikipediaLanguages"/> and <c>www.wikidata.org</c>, over https, with every title and query value escaped. At most
+/// <see cref="WikipediaLanguages"/>, <c>www.wikidata.org</c>, and for pictures <c>commons.wikimedia.org</c> (API) and
+/// <c>upload.wikimedia.org</c> (thumbnails), over https, with every title and query value escaped. At most
 /// <see cref="MaxInFlight"/> requests run at once; each, body included, is given up after <see cref="RequestTimeout"/>.
 /// Nothing is cached and nothing is retried. A 429 holds the whole server back: until its Retry-After (or
 /// <see cref="DefaultRetryAfter"/>) has passed, every request fails with <see cref="WikipediaBusyException"/> unsent.</summary>
 public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<KumbuOptions> options, TimeProvider time, ILogger<WikipediaClient> log)
 {
-    public const string WikidataHost = "www.wikidata.org";
+    public const string WikidataHost = "www.wikidata.org", CommonsHost = "commons.wikimedia.org", UploadHost = "upload.wikimedia.org";
     public const int MaxInFlight = 2, BatchSize = 50;
-    public const int MaxJsonBytes = 2 * 1024 * 1024, MaxHtmlBytes = 8 * 1024 * 1024;
+    public const int MaxJsonBytes = 2 * 1024 * 1024, MaxHtmlBytes = 8 * 1024 * 1024, MaxThumbnailBytes = 2 * 1024 * 1024;
+    public const int ThumbnailWidth = 960, MaxImages = 30;
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10), DefaultRetryAfter = TimeSpan.FromSeconds(30);
 
     private const string Repository = "https://github.com/SCAI-NGO/kumbukumbu";
+
+    /// <summary><c>KUMBU_WIKIPEDIA</c>: off, nothing is added or updated, so no picture is fetched either.</summary>
+    public bool Enabled => options.Value.Wikipedia.Enabled;
 
     private readonly SemaphoreSlim _slots = new(MaxInFlight);
 
@@ -161,7 +172,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         if (!revisions.TryGetValue(title, out var revision)) throw new WikipediaUnavailableException("Wikipedia has no such article.");
 
         var uri = new Uri($"{origin}/w/rest.php/v1/page/{Uri.EscapeDataString(title.Replace(' ', '_'))}/html");
-        var html = Encoding.UTF8.GetString(await GetAsync(uri, "text/html", MaxHtmlBytes, ct));
+        var html = Encoding.UTF8.GetString((await GetAsync(uri, "text/html", MaxHtmlBytes, ct))!);
         return new WikiArticle(language, title, revision.Revision, revision.At, html);
     }
 
@@ -194,6 +205,73 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         }
         return result;
     }
+
+    private static readonly HashSet<string> ImageMimes = new(StringComparer.Ordinal)
+    {
+        "image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml", "image/tiff",
+    };
+
+    /// <summary>What Commons knows of each file (names without <c>File:</c>, underscores or spaces), as asked, in the order asked,
+    /// thumbnail <see cref="ThumbnailWidth"/> pixels wide. A file Commons doesn't know, one without a thumbnail address or a
+    /// checksum, and one of another type than <see cref="ImageMimes"/> is left out.</summary>
+    public async Task<IReadOnlyList<CommonsImage>> ImagesAsync(IReadOnlyList<string> files, CancellationToken ct)
+    {
+        var found = new Dictionary<string, CommonsImage>(StringComparer.Ordinal);
+        foreach (var batch in files.Where(IsAskable).Distinct(StringComparer.Ordinal).Chunk(BatchSize))
+        {
+            var uri = new Uri($"https://{CommonsHost}/w/api.php?action=query&format=json&formatversion=2&prop=imageinfo&iiprop=url%7Cmime%7Csize%7Csha1%7Cextmetadata&iiurlwidth={ThumbnailWidth}&iiextmetadatafilter=Artist%7CCredit%7CLicenseShortName&titles={EscapeTitles(batch.Select(f => "File:" + f))}");
+            using var json = await GetJsonAsync(uri, ct);
+            Read(() =>
+            {
+                var query = json.RootElement.GetProperty("query");
+                var steps = Moves(query, "normalized").ToList();
+                var pages = new Dictionary<string, CommonsImage>(StringComparer.Ordinal);
+                if (query.ValueKind == JsonValueKind.Object && query.TryGetProperty("pages", out var list))
+                    foreach (var page in list.EnumerateArray())
+                        if (page.TryGetProperty("title", out var t) && t.GetString() is { } title && ImageOf(page) is { } image) pages[title] = image;
+
+                foreach (var requested in batch)
+                    if (pages.TryGetValue(Follow("File:" + requested, steps), out var image)) found[requested] = image with { File = requested };
+                return 0;
+            });
+        }
+        return files.Where(found.ContainsKey).Distinct(StringComparer.Ordinal).Select(f => found[f]).ToList();
+    }
+
+    private static CommonsImage? ImageOf(JsonElement page)
+    {
+        if (Flag(page, "missing") || Flag(page, "invalid") || !page.TryGetProperty("imageinfo", out var infos) || infos.GetArrayLength() == 0) return null;
+        var info = infos[0];
+        if (StringOrNull(info, "mime") is not { } mime || !ImageMimes.Contains(mime)) return null;
+        if (StringOrNull(info, "sha1") is not { Length: > 0 } sha1) return null;
+        if (StringOrNull(info, "thumburl") is not { } thumb || !Uri.TryCreate(thumb, UriKind.Absolute, out var thumbUri)) return null;
+
+        var width = info.TryGetProperty("thumbwidth", out var tw) && tw.ValueKind == JsonValueKind.Number ? tw.GetInt32()
+            : info.TryGetProperty("width", out var w) && w.ValueKind == JsonValueKind.Number ? w.GetInt32() : 0;
+        if (width <= 0) return null;
+
+        var meta = info.TryGetProperty("extmetadata", out var m) && m.ValueKind == JsonValueKind.Object ? m : default;
+        string? Meta(string name) => meta.ValueKind == JsonValueKind.Object && meta.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object ? StringOrNull(v, "value") : null;
+        return new CommonsImage("", mime, Math.Min(width, ThumbnailWidth), sha1, thumbUri, Meta("Artist") ?? "", Meta("Credit"), Meta("LicenseShortName") ?? "");
+    }
+
+    /// <summary>A thumbnail's bytes, or null when it is over <see cref="MaxThumbnailBytes"/> (by its <c>Content-Length</c>, without
+    /// reading it, or while reading, which stops at the limit). Only a https address of <c>upload.wikimedia.org</c> under
+    /// <c>/wikipedia/commons/</c> is asked, as Commons answered it; any other throws unsent.</summary>
+    public async Task<byte[]?> ThumbnailAsync(Uri thumb, CancellationToken ct)
+    {
+        if (!IsThumbnail(thumb)) throw new InvalidOperationException("Only thumbnails of Commons on upload.wikimedia.org are asked.");
+        return await GetAsync(thumb, "image/*", MaxThumbnailBytes, ct, tooLargeIsNull: true);
+    }
+
+    /// <summary>Whether <see cref="ThumbnailAsync"/> asks <paramref name="thumb"/>: https on <c>upload.wikimedia.org</c>, its
+    /// default port, no user info, under <c>/wikipedia/commons/</c>, no encoded separator and no <c>..</c>.</summary>
+    public static bool IsThumbnail(Uri thumb) =>
+        thumb.Scheme == Uri.UriSchemeHttps && thumb.Host == UploadHost && thumb.IsDefaultPort && thumb.UserInfo.Length == 0
+        && thumb.AbsolutePath.StartsWith("/wikipedia/commons/", StringComparison.Ordinal)
+        && !thumb.AbsolutePath.Contains('\\') && !thumb.AbsolutePath.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+        && !thumb.AbsolutePath.Contains("%5c", StringComparison.OrdinalIgnoreCase)
+        && !Uri.UnescapeDataString(thumb.AbsolutePath).Split('/').Contains("..");
 
     /// <summary>The origin of a language's Wikipedia; a code that isn't in the shipped list never reaches a URL.</summary>
     private static string WikipediaOrigin(string language) =>
@@ -251,7 +329,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
 
     private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken ct)
     {
-        var body = await GetAsync(uri, "application/json", MaxJsonBytes, ct);
+        var body = (await GetAsync(uri, "application/json", MaxJsonBytes, ct))!;
         try
         {
             var json = JsonDocument.Parse(body);
@@ -264,12 +342,13 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         throw new WikipediaUnavailableException("Wikipedia's answer couldn't be read.");
     }
 
-    /// <summary>The one way out: only <c>https://{known language}.wikipedia.org/…</c> and <c>https://www.wikidata.org/…</c>, a 2xx
-    /// answer or an exception, and the body read to at most <paramref name="maxBytes"/>.</summary>
-    private async Task<byte[]> GetAsync(Uri uri, string accept, int maxBytes, CancellationToken ct)
+    /// <summary>The one way out: only <c>https://{known language}.wikipedia.org/…</c>, <c>https://www.wikidata.org/…</c> and the two
+    /// Commons hosts, a 2xx answer or an exception, and the body read to at most <paramref name="maxBytes"/>; past that it is
+    /// unavailable, or null with <paramref name="tooLargeIsNull"/> (never read beyond the limit).</summary>
+    private async Task<byte[]?> GetAsync(Uri uri, string accept, int maxBytes, CancellationToken ct, bool tooLargeIsNull = false)
     {
         if (uri.Scheme != Uri.UriSchemeHttps || !HostAllowed(uri.Host) || !uri.IsDefaultPort || uri.UserInfo.Length > 0)
-            throw new InvalidOperationException("Only Wikipedia's and Wikidata's hosts are asked.");
+            throw new InvalidOperationException("Only Wikipedia's, Wikidata's and Commons' hosts are asked.");
 
         ThrowIfBusy();
         await _slots.WaitAsync(ct);
@@ -291,7 +370,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
                 if (status == 429) throw Busy(RetryAfter(response));
                 if (status is >= 300 and < 400) throw Unavailable("Wikipedia answered with a redirect, which isn't followed.");
                 if (status is < 200 or >= 300) throw Unavailable($"Wikipedia answered {status}.");
-                if (response.Content.Headers.ContentLength > maxBytes) throw Unavailable("Wikipedia's answer is too large.");
+                if (response.Content.Headers.ContentLength > maxBytes) return tooLargeIsNull ? null : throw Unavailable("Wikipedia's answer is too large.");
 
                 await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
                 using var body = new MemoryStream();
@@ -299,7 +378,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
                 int read;
                 while ((read = await stream.ReadAsync(chunk, timeout.Token)) > 0)
                 {
-                    if (body.Length + read > maxBytes) throw Unavailable("Wikipedia's answer is too large.");
+                    if (body.Length + read > maxBytes) return tooLargeIsNull ? null : throw Unavailable("Wikipedia's answer is too large.");
                     body.Write(chunk, 0, read);
                 }
                 return body.ToArray();
@@ -351,7 +430,7 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
 
     private static bool HostAllowed(string host)
     {
-        if (host == WikidataHost) return true;
+        if (host is WikidataHost or CommonsHost or UploadHost) return true;
         const string suffix = ".wikipedia.org";
         return host.EndsWith(suffix, StringComparison.Ordinal) && WikipediaLanguages.IsKnown(host[..^suffix.Length]);
     }

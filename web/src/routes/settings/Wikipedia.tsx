@@ -7,7 +7,10 @@ import LanguagePicker, { languageNamer } from "../../wikipedia/LanguagePicker";
 import { useWikipediaAccount } from "../../wikipedia/api";
 import { Section } from "./Section";
 
-/** Settings › Wikipedia (mount vaults design §4.2): her languages, which hold for every Wikipedia vault action on every device. */
+/**
+ * Settings › Wikipedia (external notes design §5.4): her languages, in her order, on every device. The first stored one is
+ * the language she reads each article in; the vaults she is in store them at their next update.
+ */
 export default function Wikipedia() {
   const { t } = useTranslation();
   const account = useWikipediaAccount();
@@ -21,18 +24,12 @@ export default function Wikipedia() {
         <>
           <p className="text-sm text-text-body">{t("settings.wikipedia.lead")}</p>
           <p className="text-text">{languages?.length ? t("settings.wikipedia.languages", { names: languages.map(name).join(", ") }) : t("settings.wikipedia.none")}</p>
-          {/* What the server said of showing her articles again: the vault is read-only, or changed meanwhile. */}
-          {account.data.note && (
-            <p role="status" className="text-text">
-              {account.data.note}
-            </p>
-          )}
           <div>
             <button type="button" onClick={() => setPicking(true)} className={secondaryButtonClass}>
               {t("settings.wikipedia.change")}
             </button>
           </div>
-          {picking && <LanguagePicker languages={languages ?? []} known={account.data.known} onClose={() => setPicking(false)} />}
+          {picking && <LanguagePicker languages={languages ?? []} known={account.data.all} onClose={() => setPicking(false)} />}
         </>
       )}
     </Section>

@@ -55,6 +55,8 @@ itself or each operator needs a registration.
 
 ### 2.4 Who pays: each upstream's mode
 
+*Replaced on 2026-12-13 by [External providers in the admin page](2026-12-13-external-providers-admin-design.md) §2 (ADR 0196); §2.1's set of upstreams likewise.*
+
 Added by the maintainer on 2026-12-12, 22:57: an operator who shares TensorX with everyone for embeddings has not
 thereby shared it for LLM functions, which cost far more. So each upstream has a mode for AI actions of its own,
 `Kumbu:AiActions:Upstreams:<id>:Mode`, set apart from the embeddings:
@@ -136,11 +138,12 @@ the one place for defaults.
 ### 6.2 In an adult vault
 
 1. **Adult preamble** in the system text of every call, built-ins and custom prompts alike: the vault is private adult
-   writing; work with explicit content as it is written; don't tone it down, moralise or add warnings. Adapted from
-   Chatsundere's preamble (LGPL-3.0), roleplay parts left out. *The wording in the code is a draft; the final wording is
-   the maintainer's.*
+   writing, kept by adults, which may hold explicit sex, violence, dark themes and strong language; work with it as it is
+   written; don't tone it down, de-escalate, moralise or add warnings, and don't add or escalate either. Adapted from
+   Chatsundere's preamble (LGPL-3.0), roleplay parts left out. The wording in `Ai/Preambles.cs` is the maintainer's
+   (2026-12-13). *Why de-escalate is named:* some models quietly defuse a scene instead of refusing.
 2. **Hard line, not configurable, part of the preamble:** no sexual content involving minors or anyone described as a
-   child, whatever age is claimed; for such a note the model returns a one-line refusal instead of a result.
+   child, whatever age is claimed; for such a note the model returns a one-line refusal in the note's language instead of a result.
 3. **Restricted makers:** models by `anthropic` or `openai` are never used, through any upstream. The list lives in the
    registry.
 4. **Embeddings:** an external embedding model by a restricted maker is not used for an adult vault's search by

@@ -11,7 +11,8 @@ namespace Kumbu.Server.Tests.Wikipedia;
 /// <summary>
 /// A small Wikipedia and Wikidata behind an <see cref="HttpMessageHandler"/>, answering the calls of
 /// <see cref="Server.Wikipedia.WikipediaClient"/> in the shapes its tests pin (<see cref="WikipediaClientTests"/>): search,
-/// pages with redirects and page props, revisions, sitelinks and the Parsoid HTML of each page.
+/// pages with redirects and page props, revisions, sitelinks and the Parsoid HTML of each page, and Commons: image info
+/// (<c>commons.wikimedia.org</c>) and the thumbnails (<c>upload.wikimedia.org</c>).
 /// </summary>
 internal sealed class FakeWikipediaWorld : HttpMessageHandler
 {
@@ -27,6 +28,29 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
 
     private readonly ConcurrentDictionary<(string Language, string Title), Page> _pages = new();
     private readonly ConcurrentDictionary<(string Language, string Title), string> _redirects = new();
+    private readonly ConcurrentDictionary<string, CommonsFile> _files = new();
+    private readonly ConcurrentDictionary<string, byte[]> _thumbnails = new();
+
+    /// <summary>A file on Commons: <see cref="Thumbnail"/> is what its thumbnail address answers with.</summary>
+    public sealed record CommonsFile(string Name, string Mime, int Width, string Sha1, byte[] Thumbnail, string? Artist, string? Credit, string? Licence)
+    {
+        public string ThumbPath => $"/wikipedia/commons/thumb/{Sha1[..1]}/{Sha1[..2]}/{Name.Replace(' ', '_')}/960px-{Name.Replace(' ', '_')}";
+    }
+
+    /// <summary>A file Commons knows, by its name without <c>File:</c> (spaces, as Commons normalises it).</summary>
+    public CommonsFile AddImage(string name, byte[] thumbnail, string mime = "image/jpeg", int width = 960, string? sha1 = null,
+        string? artist = "An Author", string? credit = null, string? licence = "CC BY-SA 4.0")
+    {
+        var file = new CommonsFile(name.Replace('_', ' '), mime, width, sha1 ?? Convert.ToHexStringLower(System.Security.Cryptography.SHA1.HashData(thumbnail)), thumbnail, artist, credit, licence);
+        _files[file.Name] = file;
+        _thumbnails[file.ThumbPath] = thumbnail;
+        return file;
+    }
+
+    public void RemoveImage(string name) => _files.TryRemove(name.Replace('_', ' '), out _);
+
+    /// <summary>The checksum Commons answers for a file now.</summary>
+    public string Sha1(string name) => _files[name.Replace('_', ' ')].Sha1;
 
     public ConcurrentQueue<Uri> Requests { get; } = new();
 
@@ -65,7 +89,16 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
         return html.Append("<p>").Append(linked).Append("</p></section></body></html>").ToString();
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    /// <summary>Runs before a request is answered: what another writer does while the server waits for Wikimedia.</summary>
+    public Func<Uri, Task> Meanwhile { get; set; } = _ => Task.CompletedTask;
+
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        await Meanwhile(request.RequestUri!);
+        return await AnswerAsync(request);
+    }
+
+    private Task<HttpResponseMessage> AnswerAsync(HttpRequestMessage request)
     {
         var uri = request.RequestUri!;
         Requests.Enqueue(uri);
@@ -79,6 +112,11 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
         if (Down(uri)) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
 
         var query = QueryHelpers.ParseQuery(uri.Query);
+        if (uri.Host == "commons.wikimedia.org") return Task.FromResult(Json(Images(Titles(query))));
+        if (uri.Host == "upload.wikimedia.org")
+            return Task.FromResult(_thumbnails.TryGetValue(uri.AbsolutePath, out var bytes)
+                ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
         if (uri.Host == "www.wikidata.org") return Task.FromResult(Json(Sitelinks(query)));
 
         var language = uri.Host[..^".wikipedia.org".Length];
@@ -132,6 +170,31 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
                 : new { ns = 0, title = t, missing = true }),
         },
     };
+
+    private object Images(string[] titles)
+    {
+        var normalized = titles.Where(t => t.Contains('_')).Select(t => new { from = t, to = t.Replace('_', ' ') }).ToList();
+        var pages = titles.Select(t => t.Replace('_', ' ')).Distinct().Select(t => t.StartsWith("File:", StringComparison.Ordinal) && _files.TryGetValue(t["File:".Length..], out var f)
+            ? (object)new
+            {
+                pageid = 1, ns = 6, title = t,
+                imageinfo = new[]
+                {
+                    new
+                    {
+                        size = f.Thumbnail.Length, width = f.Width, thumbwidth = Math.Min(f.Width, 960),
+                        thumburl = $"https://upload.wikimedia.org{f.ThumbPath}", url = $"https://upload.wikimedia.org/wikipedia/commons/{f.Sha1[..1]}/{f.Sha1[..2]}/{f.Name.Replace(' ', '_')}",
+                        descriptionurl = $"https://commons.wikimedia.org/wiki/File:{f.Name.Replace(' ', '_')}", sha1 = f.Sha1, mime = f.Mime,
+                        extmetadata = new Dictionary<string, object>(new[]
+                        {
+                            ("Artist", f.Artist), ("Credit", f.Credit), ("LicenseShortName", f.Licence),
+                        }.Where(m => m.Item2 is not null).Select(m => new KeyValuePair<string, object>(m.Item1, new { value = m.Item2 }))),
+                    },
+                },
+            }
+            : new { ns = 6, title = t, missing = true });
+        return new { batchcomplete = true, query = new { normalized, pages } };
+    }
 
     private object Sitelinks(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> query)
     {

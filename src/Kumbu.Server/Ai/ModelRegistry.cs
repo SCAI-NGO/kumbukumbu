@@ -23,11 +23,26 @@ public sealed record RegistryModel(
     List<string> Efforts,
     Dictionary<string, string> DefaultEffort,
     ModelQuirks? Quirks = null,
-    bool OpenWeights = false)
+    bool OpenWeights = false,
+    string? PriceGroup = null)
 {
     public int Score(string level) => Scores.GetValueOrDefault(level);
 
     public string? EffortFor(string level) => Efforts.Count == 0 ? null : DefaultEffort.GetValueOrDefault(level) ?? Efforts[0];
+}
+
+/// <summary>The price groups, cheapest first (providers admin spec §7): hand-assigned, no prices stored.</summary>
+public static class PriceGroups
+{
+    public static IReadOnlyList<string> All { get; } = ["almost-free", "cheap", "low", "medium", "high", "frontier"];
+
+    /// <summary>The group's place, cheapest 0; -1 for none or an unknown name.</summary>
+    public static int Rank(string? group) => group is null ? -1 : All.ToList().IndexOf(group);
+
+    /// <summary>Whether the offer may run: a server key reaches only models with a group up to <paramref name="maxGroup"/>
+    /// (null: no cap); an own key or an endpoint reaches every model.</summary>
+    internal static bool Reaches(Offer offer, string? maxGroup) =>
+        !offer.Server || offer.Endpoint || (offer.Model.PriceGroup is { } g && (maxGroup is null || (Rank(g) >= 0 && Rank(g) <= Rank(maxGroup))));
 }
 
 /// <summary>

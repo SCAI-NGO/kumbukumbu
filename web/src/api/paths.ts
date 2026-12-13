@@ -40,12 +40,14 @@ export const boardUrl = (vault: string, checkpoint?: string) =>
 /** The app's URL of a vault's calendar, at a week (`2026-W46`) or, without one, at this week. */
 export const calendarUrl = (vault: string, week?: string) => `/calendar/${encodeURIComponent(vault)}` + (week ? `?week=${encodeURIComponent(week)}` : "");
 
+/** Whether `path` is in a skills location: the vault Skills, or a vault's `_skills` folder. */
+export const inSkills = (vault: VaultView | undefined, path: string) => vault?.kind === "skills" || /^\/[^/]+\/_skills(\/|$)/.test(path);
+
 /**
- * Whether a note can be published as a note: not one of the vault Skills, nor in a Wikipedia vault or a drive (nothing of a mount vault leaves her Kumbu²), nor one in a vault's `_skills` folder; a skill
- * is shared as a whole, by link, from the Skills screen.
+ * Whether a note can be published as a note: not one in a skills location, nor one of a drive (nothing of a drive leaves
+ * her Kumbu²); a skill is shared as a whole, by link, from the Skills screen.
  */
-export const publishableAsNote = (vault: VaultView | undefined, path: string) =>
-  vault?.kind !== "skills" && vault?.kind !== "wikipedia" && vault?.kind !== "webdav" && !/^\/[^/]+\/_skills(\/|$)/.test(path);
+export const publishableAsNote = (vault: VaultView | undefined, path: string) => !inSkills(vault, path) && vault?.kind !== "webdav";
 
 /** The app's URL of a vault's gallery: its images and PDFs. */
 export const galleryUrl = (vault: string) => `/gallery/${encodeURIComponent(vault)}`;

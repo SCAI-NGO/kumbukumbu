@@ -25,7 +25,7 @@ public sealed class DriveKindTests(KumbuAppFactory app)
     {
         Assert.Equal("webdav", VaultKinds.WebDav);
         Assert.True(VaultKinds.IsMount(VaultKinds.WebDav));
-        Assert.True(VaultKinds.IsMount(VaultKinds.Wikipedia));
+        Assert.False(VaultKinds.IsMount("wikipedia"));
         Assert.False(VaultKinds.IsMount(VaultKinds.Skills));
         Assert.False(VaultKinds.IsMount(null));
     }
@@ -40,8 +40,7 @@ public sealed class DriveKindTests(KumbuAppFactory app)
         Assert.False(MountPolicy.Effective("webdav", new Dictionary<string, bool> { ["wikipedia"] = true }, options));
         Assert.True(MountPolicy.Effective("webdav", null, new KumbuOptions { Mounts = new MountsOptions { WebDav = true } }));
         Assert.False(MountPolicy.Effective("webdav", new Dictionary<string, bool> { ["webdav"] = false }, new KumbuOptions { Mounts = new MountsOptions { WebDav = true } }));
-        // Wikipedia stays as it was.
-        Assert.True(MountPolicy.Effective("wikipedia", null, options));
+        Assert.False(MountPolicy.Effective("wikipedia", null, options));
         Assert.False(MountPolicy.Effective("zotero", null, options));
     }
 
@@ -86,8 +85,6 @@ public sealed class DriveKindTests(KumbuAppFactory app)
         var after = await ViewAsync();
         Assert.True(after["webdav"]!.GetValue<bool>());
         Assert.True(after["webdavOverride"]!.GetValue<bool>());
-        Assert.True(after["wikipedia"]!.GetValue<bool>());
-        Assert.Null(after["wikipediaOverride"]);
 
         using (var cleared = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/users/{user.User.Id}", new { mounts = new Dictionary<string, bool?> { ["webdav"] = null } }))
         {

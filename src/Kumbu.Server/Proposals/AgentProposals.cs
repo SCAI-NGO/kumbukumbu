@@ -59,6 +59,15 @@ public sealed class AgentProposals(
             }
 
             var content = doc is null ? null : Proposals.Open(access.Vault, doc);
+
+            // An external note waiting here is the source's text, as one in the vault is: never the agent's to change.
+            if (content?.Notes.FirstOrDefault(n => n.Source is not null && n.Path == access.ToVault(path).Value) is { Source: { } waiting })
+            {
+                var name = NoteSources.Name(waiting.Type);
+                return ShellResult.Error($"{tool}: {path.Value} is a {name} article waiting for your user's approval: its text comes from {name}. Write a note of your own about it beside it.")
+                    with { Kind = ShellErrorKind.Refused, Code = Refusals.SourceText };
+            }
+
             var overlay = new ProposalStore(store, content?.Notes.Select(n => Note(access, n)) ?? []);
             var result = await write(new NoteWriter(overlay, time, new ProposingCaller(caller)));
             if (result.IsError || !overlay.Changed) return result;
@@ -70,7 +79,12 @@ public sealed class AgentProposals(
             var reference = caller.ReferenceIn(vaultName);
             var next = new ProposalContent(
                 caller.Writer, caller.WriterIn(vaultName), reference.Owner, reference.Kind, reference.Id, reference.Writer,
-                [.. overlay.Notes.Select(n => new SealedProposalNote(access.ToVault(n.Path).Value, n.BaseVersion, n.BaseContent, n.Content, n.Message))]);
+                [.. overlay.Notes.Select(n => Sealed(access.ToVault(n.Path).Value, n, content))]);
+            if (Proposals.Serialised(next).Length > Proposals.MaxBytes)
+            {
+                return refused with { Output = refused.Output + ". This is more than your proposal can hold beside what waits there: ask your user to look at it first (sh untrusted ls)" };
+            }
+
             try
             {
                 var saved = await proposals.SaveAsync(doc, person, credential, access.Vault, next, ct);
@@ -82,6 +96,65 @@ public sealed class AgentProposals(
             catch (ProposalConflictException)
             {
                 return ShellResult.Error($"{tool}: your proposal changed while this ran; run it again") with { Kind = ShellErrorKind.Conflict };
+            }
+        }
+    }
+
+    /// <summary>A note of the overlay as sealed, an external note waiting there with its source as it was.</summary>
+    private static SealedProposalNote Sealed(string path, ProposedNote note, ProposalContent? before) =>
+        new(path, note.BaseVersion, note.BaseContent, note.Content, note.Message, before?.Notes.FirstOrDefault(n => n.Path == path)?.Source);
+
+    /// <summary>The notes of the agent's open proposal for the vault that a change of it joins now; none if one would start.</summary>
+    internal static async Task<IReadOnlyList<SealedProposalNote>> PendingAsync(Proposals proposals, RequestCaller caller, VaultAccess access, CancellationToken ct) =>
+        CredentialOf(caller) is { } credential && await proposals.JoinableAsync(credential, access.Id, ct) is { } doc ? Proposals.Open(access.Vault, doc).Notes : [];
+
+    /// <summary>
+    /// An external note an agent added or updated where its change needs approval (external notes design §7): fetched
+    /// already, and put into the agent's open proposal for the vault, in place of what that held at its path.
+    /// <paramref name="refuse"/> sees the proposal's notes as they are when it is saved, and may refuse. Gives the
+    /// proposal's id, or why it can't wait there.
+    /// </summary>
+    internal static async Task<(string? Id, string? Refusal)> ProposeSourceAsync(
+        Proposals proposals, RequestCaller caller, VaultAccess access, SealedProposalNote note, Func<IReadOnlyList<SealedProposalNote>, string?> refuse, CancellationToken ct)
+    {
+        if (CredentialOf(caller) is not { } credential || (VaultCatalog.PersonOf(access) ?? caller.User?.Id) is not { } person)
+        {
+            throw new InvalidOperationException("Only an agent's change waits as a proposal");
+        }
+
+        for (var attempt = 0; ; attempt++)
+        {
+            var doc = await proposals.JoinableAsync(credential, access.Id, ct);
+            if (doc is null && await proposals.OpenCountAsync(credential, ct) >= Proposals.MaxOpen)
+            {
+                return (null, $"You have {Proposals.MaxOpen} proposals waiting already: ask your user to look at them first (sh untrusted ls).");
+            }
+
+            var notes = doc is null ? [] : Proposals.Open(access.Vault, doc).Notes;
+            if (refuse(notes) is { } refusal) return (null, refusal);
+            List<SealedProposalNote> next = [.. notes.Where(n => n.Path != note.Path), note];
+            if (next.Count > Proposals.MaxNotes)
+            {
+                return (null, $"One proposal holds at most {Proposals.MaxNotes} notes: ask your user to look at this one first (sh untrusted ls).");
+            }
+
+            var reference = caller.ReferenceIn(access.Name);
+            var content = new ProposalContent(caller.Writer, caller.WriterIn(access.Name), reference.Owner, reference.Kind, reference.Id, reference.Writer, next);
+            if (Proposals.Serialised(content).Length > Proposals.MaxBytes)
+            {
+                return (null, "This is more than your proposal can hold beside what waits there: ask your user to look at it first (sh untrusted ls).");
+            }
+
+            try
+            {
+                return ((await proposals.SaveAsync(doc, person, credential, access.Vault, content, ct)).Id.ToString(), null);
+            }
+            catch (ProposalConflictException) when (attempt < 2)
+            {
+            }
+            catch (ProposalConflictException)
+            {
+                return (null, "Your proposal changed while this ran; run it again.");
             }
         }
     }

@@ -4,8 +4,9 @@ using Kumbu.Server.Accounts;
 
 namespace Kumbu.Server.Tests.Api;
 
-/// <summary>The admin's switch for which mount vaults a person may make (the mount vaults design, §9): an override on the
-/// user, patched like the storage quota and shown in the user list.</summary>
+/// <summary>The admin's switch for which mount vaults a person may make (the mount vaults design, §9), now drives alone:
+/// an override on the user, patched like the storage quota and shown in the user list. Allowing and clearing it are in
+/// <c>DriveKindTests</c>.</summary>
 [Collection("app")]
 public sealed class AdminMountsTests(KumbuAppFactory app)
 {
@@ -13,62 +14,19 @@ public sealed class AdminMountsTests(KumbuAppFactory app)
     {
         using var list = await admin.GetAsync("/api/admin/users");
         var user = (await RestClient.JsonAsync(list)).AsArray().Single(u => u!["id"]!.GetValue<string>() == userId)!;
-        return user["wikipediaOverride"]?.GetValue<bool>();
-    }
-
-    private static async Task<bool> AllowedAsync(RestClient admin, string userId)
-    {
-        using var list = await admin.GetAsync("/api/admin/users");
-        return (await RestClient.JsonAsync(list)).AsArray().Single(u => u!["id"]!.GetValue<string>() == userId)!["wikipedia"]!.GetValue<bool>();
+        return user["webdavOverride"]?.GetValue<bool>();
     }
 
     [Fact]
-    public async Task The_admin_denies_allows_and_clears_a_person_s_wikipedia_vault()
-    {
-        var admin = await RestClient.NewAsync(app.PublicApi, "Admin", role: Roles.Admin);
-        var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
-        Assert.True(await AllowedAsync(admin, user.User.Id));
-        Assert.Null(await OverrideOfAsync(admin, user.User.Id));
-
-        using (var denied = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/users/{user.User.Id}", new { mounts = new Dictionary<string, bool?> { ["wikipedia"] = false } }))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, denied.StatusCode);
-        }
-
-        Assert.False(await AllowedAsync(admin, user.User.Id));
-        Assert.False(await OverrideOfAsync(admin, user.User.Id));
-        using (var create = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia", kind = "wikipedia" }))
-        {
-            Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
-        }
-
-        using (var allowed = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/users/{user.User.Id}", new { mounts = new Dictionary<string, bool?> { ["wikipedia"] = true } }))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, allowed.StatusCode);
-        }
-
-        Assert.True(await OverrideOfAsync(admin, user.User.Id));
-        using (var cleared = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/users/{user.User.Id}", new { mounts = new Dictionary<string, bool?> { ["wikipedia"] = null } }))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
-        }
-
-        Assert.Null(await OverrideOfAsync(admin, user.User.Id));
-        Assert.True(await AllowedAsync(admin, user.User.Id));
-        using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Wikipedia", kind = "wikipedia" });
-        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-    }
-
-    [Fact]
-    public async Task Only_wikipedia_and_webdav_are_kinds_to_switch()
+    public async Task Only_webdav_is_a_kind_to_switch()
     {
         var admin = await RestClient.NewAsync(app.PublicApi, "Admin", role: Roles.Admin);
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
 
         foreach (var body in new object[]
         {
-            new { mounts = new Dictionary<string, bool?> { ["zotero"] = true } },
-            new { mounts = new Dictionary<string, bool?> { ["wikipedia"] = true, ["zotero"] = false } },
+            new { mounts = new Dictionary<string, bool?> { ["wikipedia"] = true } },
+            new { mounts = new Dictionary<string, bool?> { ["webdav"] = true, ["zotero"] = false } },
             new { mounts = new Dictionary<string, bool?>() },
         })
         {
@@ -85,7 +43,7 @@ public sealed class AdminMountsTests(KumbuAppFactory app)
         var admin = await RestClient.NewAsync(app.PublicApi, "Admin", role: Roles.Admin);
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
 
-        using var response = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/users/{user.User.Id}", new { quota = "lots", mounts = new Dictionary<string, bool?> { ["wikipedia"] = false } });
+        using var response = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/users/{user.User.Id}", new { quota = "lots", mounts = new Dictionary<string, bool?> { ["webdav"] = true } });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null(await OverrideOfAsync(admin, user.User.Id));
@@ -97,7 +55,7 @@ public sealed class AdminMountsTests(KumbuAppFactory app)
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
         var other = await RestClient.NewAsync(app.PublicApi, "Other");
 
-        using var response = await user.SendAsync(HttpMethod.Patch, $"/api/admin/users/{other.User.Id}", new { mounts = new Dictionary<string, bool?> { ["wikipedia"] = false } });
+        using var response = await user.SendAsync(HttpMethod.Patch, $"/api/admin/users/{other.User.Id}", new { mounts = new Dictionary<string, bool?> { ["webdav"] = true } });
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }

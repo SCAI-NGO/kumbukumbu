@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { useBoardAction } from "../api/board";
 import { useFavourites } from "../api/favourites";
 import { useSetVaultIcon, useVaultIcons } from "../api/vaultIcons";
-import { atLeast, findFolder, roleOf, useEmbeddingProviders, useLevel, useSetReadOnly, useTree, useVaults } from "../api/notes";
+import { atLeast, findFolder, hasArticle, roleOf, useEmbeddingProviders, useLevel, useSetReadOnly, useTree, useVaults } from "../api/notes";
 import { agentAccess, boardUrl, galleryUrl, historyUrl } from "../api/paths";
 import { entry } from "../commands/registry";
 import type { MenuItem } from "../components/Menu";
@@ -18,6 +18,8 @@ import { useRevealed } from "../discreet/DiscreetPill";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useKeepOffline } from "../offline/keepOffline";
 import { useEditor } from "../state/editor";
+import { useOfferedSources } from "../external/sources";
+import { useWikipediaAccount } from "../wikipedia/api";
 import UpdateAll from "../wikipedia/UpdateAll";
 import AccessList from "./AccessList";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
@@ -70,24 +72,23 @@ export function useVaultMenu(
   // device with a vault shared with her, which comes later, it is the owner's alone; making a board wants `maintain`.
   const owner = roleOf(active) === "owner";
   const membership = active?.membership;
-  // A mount vault never leaves her Kumbu² (mount vaults design §3.2): no sharing and no Obsidian pairing. The server
-  // refuses both anyway; the menu doesn't offer what can't be done. The WebDAV share's vault list leaves it out as well.
-  // A drive is one too (WebDAV drives design §1).
-  const wikipedia = active?.kind === "wikipedia";
-  const mount = wikipedia || active?.kind === "webdav";
+  // A drive never leaves her Kumbu² (WebDAV drives design §7): no sharing and no Obsidian pairing. The server refuses
+  // both anyway; the menu doesn't offer what can't be done. The WebDAV share's vault list leaves it out as well.
+  const drive = active?.kind === "webdav";
+  // External notes come into any vault she may write, where the server offers a source (external notes design §5.1).
+  // Not in the vault Skills: the server takes no article into skills; nor in a drive, which is read-only.
+  const addFrom = useOfferedSources().sources.length > 0 && active?.kind !== "skills" && !drive;
+  // Update all articles… where there is one to update, and Wikipedia is offered to update it from (§5.4).
+  const updates = useWikipediaAccount().data?.offered === true && !!tree.data && hasArticle(tree.data.root);
   // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
   const items: MenuItem[] = vault
     ? [
         ...(root && atLeast(level, "write")
           ? [
-              // Her Wikipedia vault takes articles from Wikipedia, into its top here (mount vaults design §7.2).
-              ...(wikipedia
-                ? [
-                    entry("vault.add-articles", () => useEditor.getState().setAddArticles(root), { needsConnection: true }),
-                    // Every article asked for what changed, only when she says so (§6).
-                    entry("vault.update-articles", () => setDialog({ kind: "update-articles", vault }), { needsConnection: true }),
-                  ]
-                : []),
+              // External notes, into its top here (external notes design §5.1).
+              ...(addFrom ? [entry("vault.add-from", () => useEditor.getState().setAddFrom(root), { needsConnection: true })] : []),
+              // Every article of the vault asked for what changed, only when she says so (mount vaults design §6).
+              ...(updates ? [entry("vault.update-articles", () => setDialog({ kind: "update-articles", vault }), { needsConnection: true })] : []),
               entry("vault.upload", () => useEditor.getState().openUpload(root), { needsConnection: true }),
               ...(photo ? [entry("folder.photo", () => photo(root), { group: "open", needsConnection: true })] : []),
             ]
@@ -100,12 +101,12 @@ export function useVaultMenu(
         ...(!hasBoard && atLeast(level, "maintain")
           ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => leave(boardUrl(vault)) }), { needsConnection: true })]
           : []),
-        ...(owner && !mount ? [entry("vault.share", () => setDialog({ kind: "share", vault }), { needsConnection: true })] : []),
+        ...(owner && !drive ? [entry("vault.share", () => setDialog({ kind: "share", vault }), { needsConnection: true })] : []),
         // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
         ...(membership ? [entry("vault.shared-with-you", () => setDialog({ kind: "member", vault }), { needsConnection: true })] : []),
         // For her own vault and one shared with her alike: a credential's right on it is capped at her role.
         entry("vault.agent-access", () => leave(agentAccess(vault).to, agentAccess(vault).state), { needsConnection: true }),
-        ...(mount ? [] : [entry("vault.connect-obsidian", () => setDialog({ kind: "connect", vault }), { needsConnection: true })]),
+        ...(drive ? [] : [entry("vault.connect-obsidian", () => setDialog({ kind: "connect", vault }), { needsConnection: true })]),
         ...keepOffline("").map((item) => ({ ...item, group: "share" })),
         // Only in the mode, as the switch in Settings: outside it the menu tells nothing.
         ...(revealed && active && active.kind !== "skills"
@@ -165,7 +166,7 @@ export function useVaultMenu(
       {dialog.kind === "delete" && (of?.kind === "webdav" ? <DriveSettings vault={dialog.vault} removing onClose={close} /> : <DeleteVaultDialog vault={dialog.vault} onClose={close} />)}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
       {dialog.kind === "embeddings" && of && <VaultModelDialog vault={of} onClose={close} />}
-      {dialog.kind === "update-articles" && <UpdateAll vault={dialog.vault} onClose={close} />}
+      {dialog.kind === "update-articles" && <UpdateAll folder={`/${dialog.vault}`} onClose={close} />}
       {dialog.kind === "icon" && (
         <EmojiPicker
           title={t("emoji.vaultIcon", { vault: dialog.vault })}

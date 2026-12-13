@@ -106,7 +106,7 @@ function Popout({
   const favourites = useFavourites();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? (vaults.data?.filter((v) => v.name === f.vault) ?? []) : []));
   const rest = vaults.data?.filter((v) => !starred.includes(v)) ?? [];
-  const { own, drives, sources, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
+  const { own, drives, shared } = groupVaults(rest.filter((v): v is VaultView => !v.fromCopy));
   // Adding a drive only where her admin allows it (WebDAV drives design §3.1); a drive she has stays listed either way.
   const drivesAllowed = useDrivesAllowed().data === true;
   const kept = rest.filter((v) => v.fromCopy);
@@ -188,15 +188,6 @@ function Popout({
                   {t("shell.vaultSwitcher.addDrive")}
                 </button>
               )}
-            </>
-          )}
-          {sources.length > 0 && (
-            <>
-              <h3 id={`${id}-sources`} className={`${groupTitle} mt-2 flex items-center gap-2 border-t border-line pt-3`}>
-                <span aria-hidden className="size-2 flex-none rounded-full bg-kind-source" />
-                {t("shell.vaultSwitcher.sources")}
-              </h3>
-              <ul aria-labelledby={`${id}-sources`}>{sources.map(entry)}</ul>
             </>
           )}
           {shared.length > 0 && (

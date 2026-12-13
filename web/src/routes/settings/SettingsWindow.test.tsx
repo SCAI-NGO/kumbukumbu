@@ -172,13 +172,13 @@ describe("the settings window", () => {
     expect(within(nav).queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
   });
 
-  it("Admin has Users, Invitations and Server as neutral tabs that replace inside the window", async () => {
+  it("Admin has Users, Invitations, External providers and Server as neutral tabs that replace inside the window", async () => {
     api(false, { ...user, role: "admin" });
     const router = renderApp(["/", "/settings/admin/users"]);
     const window = await settings();
     expect(within(within(window).getByRole("navigation", { name: "Settings" })).getByRole("link", { name: "Admin" })).toHaveAttribute("aria-current", "page");
     const tabs = await within(window).findByRole("tablist", { name: "Admin" });
-    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Users", "Invitations", "Server"]);
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Users", "Invitations", "External providers", "Server"]);
     // Coral stays the navigation's identity only (UX package spec §11.10): the selected tab is raised and neutral.
     const selected = within(tabs).getByRole("tab", { name: "Users" });
     expect(selected).toHaveAttribute("aria-selected", "true");

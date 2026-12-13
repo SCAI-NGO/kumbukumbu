@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // A note's links resolved in the mirror, as `GET /api/links` answers them (offline mode design §3: wiki links and
 // embeds resolved locally, by the server's rules ported to links/).
+import { isSourceFile } from "../engine/paths";
 import type { SealedMirror } from "../store/mirror";
 import type { VaultMirror } from "../store/vault";
 import { aliasesOf } from "../links/aliases";
@@ -29,7 +30,8 @@ export class MirrorLinks {
   }
 
   private async resolver(vault: VaultMirror, name: string): Promise<LinkResolver> {
-    const entries = vault.list().filter((e) => !vault.removedHere(e.path) && !e.path.split("/").some((s) => s.startsWith(".")));
+    // A source's files are dot paths too, but its note embeds them (external note images design).
+    const entries = vault.list().filter((e) => !vault.removedHere(e.path) && (isSourceFile(e.path) || !e.path.split("/").some((s) => s.startsWith("."))));
     const signature = entries.map((e) => `${e.path}\0${e.local?.version ?? ""}\0${e.remote?.version ?? ""}`).sort().join("\n");
     const held = this.built.get(vault.id);
     if (held !== undefined && held.vault === vault && held.name === name && held.signature === signature) return held.resolver;

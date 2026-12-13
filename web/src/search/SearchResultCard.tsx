@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useTranslation } from "react-i18next";
 import { crumbOf, titleOf } from "../api/paths";
+import SourceMark from "../external/SourceMark";
 import type { SearchResult } from "./useSearch";
 
 /** The snippet as plain text: the server sends the matching line with its Markdown syntax. */
@@ -27,7 +28,10 @@ export default function SearchResultCard({ result, onOpen }: { result: SearchRes
       onClick={onOpen}
       className="flex min-h-11 w-full flex-col gap-1.5 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <span className="truncate font-medium text-text">{titleOf(result.path)}</span>
+      <span className="flex min-w-0 items-center gap-2">
+        <span className="truncate font-medium text-text">{titleOf(result.path)}</span>
+        {result.external && <SourceMark type={result.external} />}
+      </span>
       <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(result.path)}</span>
       {/* A drive's file is read live for its excerpt (WebDAV drives design §6.3): with its server out of reach, the hit stays. */}
       {result.excerptUnavailable ? (

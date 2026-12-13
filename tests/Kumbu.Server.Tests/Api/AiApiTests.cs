@@ -3,6 +3,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Ai;
+using Kumbu.Server.Providers;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -56,12 +57,13 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         }
     }
 
-    private WebApplicationFactory<Program> Api(bool enabled = true, bool adultMode = true, string? anthropicMode = null)
+    private static readonly string SealingKeyText = Convert.ToBase64String(Enumerable.Repeat((byte)9, 32).ToArray());
+
+    private WebApplicationFactory<Program> Api(bool enabled = true, bool adultMode = true, bool sealing = false)
     {
         var api = app.PublicApi.WithWebHostBuilder(b =>
         {
-            if (anthropicMode is not null) b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Mode", anthropicMode);
-            if (anthropicMode == "Shared") b.UseSetting("Kumbu:AiActions:Upstreams:anthropic:Key", Key);
+            if (sealing) b.UseSetting("Kumbu:Providers:SealingKey", SealingKeyText);
             b.UseSetting("Kumbu:AiActions:Enabled", enabled ? "true" : "false");
             b.UseSetting("Kumbu:AiActions:AdultMode", adultMode ? "true" : "false");
             b.ConfigureServices(services => services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(_provider));
@@ -258,27 +260,285 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_shared_upstream_serves_everyone_on_the_operators_key_and_an_upstream_off_is_not_offered()
+    public async Task A_server_key_serves_everyone_and_a_type_without_own_keys_is_not_offered()
     {
-        var shared = await RestClient.NewAsync(Api(anthropicMode: "Shared"));
-        var version = await WriteAsync(shared, "Note.md", "Text.");
+        var api = Api(sealing: true);
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        const string seeded = "c_seed_anthropic";
+        await providers.ReadAsync(TestContext.Current.CancellationToken);
+        try
+        {
+            await providers.SetKeyAsync(seeded, null, Key, TestContext.Current.CancellationToken);
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm].Serves = "all", TestContext.Current.CancellationToken);
+            var shared = await RestClient.NewAsync(api);
+            var version = await WriteAsync(shared, "Note.md", "Text.");
 
-        var info = await RestClient.JsonAsync(await shared.GetAsync("/api/ai"));
-        using var run = await RunAsync(shared, "Note.md", version);
-        var frames = await FramesAsync(run);
+            var info = await RestClient.JsonAsync(await shared.GetAsync("/api/ai"));
+            using var run = await RunAsync(shared, "Note.md", version);
+            var frames = await FramesAsync(run);
 
-        Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
-        var connected = Assert.Single(info["connected"]!.AsArray())!;
-        Assert.Null(connected["last4"]);
-        Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
-        Assert.DoesNotContain(Key, info.ToJsonString());
+            Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
+            var connected = Assert.Single(info["connected"]!.AsArray())!;
+            Assert.Null(connected["last4"]);
+            Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+            Assert.DoesNotContain(Key, info.ToJsonString());
 
-        var off = await RestClient.NewAsync(Api(anthropicMode: "Off"));
-        using var saved = await SaveKeyAsync(off, Key);
-        var offInfo = await RestClient.JsonAsync(await off.GetAsync("/api/ai"));
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument { Serves = "off", Own = false }, TestContext.Current.CancellationToken);
+            var off = await RestClient.NewAsync(api);
+            using var saved = await SaveKeyAsync(off, Key);
+            var offInfo = await RestClient.JsonAsync(await off.GetAsync("/api/ai"));
 
-        Assert.Equal(HttpStatusCode.NotFound, saved.StatusCode);
-        Assert.Empty(offInfo["upstreams"]!.AsArray());
+            Assert.Equal(HttpStatusCode.NotFound, saved.StatusCode);
+            Assert.Equal("This server doesn't let people add their own key for 'anthropic'.", (await RestClient.JsonAsync(saved))["error"]!.GetValue<string>());
+            Assert.Empty(offInfo["upstreams"]!.AsArray());
+        }
+        finally
+        {
+            await providers.SetKeyAsync(seeded, null, null, TestContext.Current.CancellationToken);
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument(), TestContext.Current.CancellationToken);
+        }
+    }
+
+    /// <summary>A server key serving everyone for the length of <paramref name="test"/>, as the seeded Anthropic connection.</summary>
+    private static async Task WithServerKeyAsync(WebApplicationFactory<Program> api, Func<ProviderStore, ProviderUsage, Task> test)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        const string seeded = "c_seed_anthropic";
+        await providers.ReadAsync(ct);
+        try
+        {
+            await providers.SetKeyAsync(seeded, null, Key, ct);
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm].Serves = "all", ct);
+            await test(providers, api.Services.GetRequiredService<ProviderUsage>());
+        }
+        finally
+        {
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (null, null), ct);
+            await providers.SetKeyAsync(seeded, null, null, ct);
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument(), ct);
+        }
+    }
+
+    private static async Task<Kumbu.Server.Accounts.User> UserOfAsync(WebApplicationFactory<Program> api, RestClient who) =>
+        (await api.Services.GetRequiredService<IMongoDatabase>().GetCollection<Kumbu.Server.Accounts.UserDocument>("users")
+            .Find(u => u.Username == who.Username).SingleAsync(TestContext.Current.CancellationToken)).ToUser();
+
+    [Fact]
+    public async Task The_ai_view_shows_the_budget_on_a_server_key()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (providers, usage) =>
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget, c.MaxGroup) = (500, 9000, "medium"), ct);
+            var user = await RestClient.NewAsync(api);
+            await usage.AddAsync((await UserOfAsync(api, user)).Id, Capabilities.Llm, 40, ct);
+
+            var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            var budget = info["budget"]!;
+            Assert.Equal(40, budget["used"]!.GetValue<long>());
+            Assert.Equal(500, budget["allowed"]!.GetValue<long>());
+            Assert.Equal(9000, budget["poolAllowed"]!.GetValue<long>());
+            Assert.Equal("medium", info["maxGroup"]!.GetValue<string>());
+        });
+
+        // Without a server key nothing is charged, so there is no budget to show.
+        var own = await RestClient.NewAsync(Api(sealing: true));
+        var ownInfo = await RestClient.JsonAsync(await own.GetAsync("/api/ai"));
+        Assert.Null(ownInfo["budget"]);
+    }
+
+    [Fact]
+    public async Task The_ai_view_never_shows_last4_of_a_server_key()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, _) =>
+        {
+            var user = await RestClient.NewAsync(api);
+
+            var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            Assert.True(info["upstreams"]![0]!["shared"]!.GetValue<bool>());
+            Assert.Null(Assert.Single(info["connected"]!.AsArray())!["last4"]);
+            Assert.DoesNotContain(Key[^4..], info.ToJsonString());
+        });
+    }
+
+    [Fact]
+    public async Task The_ai_view_shows_no_last4_of_an_own_key_the_type_no_longer_allows()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (providers, _) =>
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await providers.ChangeAsync("c_seed_anthropic", c => c.Rows[Capabilities.Llm].Own = true, ct);
+            var user = await RestClient.NewAsync(api);
+            using (await SaveKeyAsync(user, Key)) { }
+            var allowed = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            await providers.ChangeAsync("c_seed_anthropic", c => c.Rows[Capabilities.Llm].Own = false, ct);
+            var refused = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            Assert.Equal("0042", Assert.Single(allowed["connected"]!.AsArray())!["last4"]!.GetValue<string>());
+            Assert.Null(Assert.Single(refused["connected"]!.AsArray())!["last4"]);
+            Assert.DoesNotContain(Key[^4..], refused.ToJsonString());
+        });
+    }
+
+    [Fact]
+    public async Task The_ai_view_shows_no_budget_to_a_person_served_only_by_an_endpoint()
+    {
+        var api = Api(sealing: true);
+        var ct = TestContext.Current.CancellationToken;
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        await providers.ReadAsync(ct);
+        var closed = System.Net.Sockets.TcpListener.Create(0);
+        closed.Start();
+        var number = ((IPEndPoint)closed.LocalEndpoint).Port;
+        closed.Stop();
+        var ollama = await providers.AddAsync("ollama", "Ollama at home", $"http://127.0.0.1:{number}", ct);
+        try
+        {
+            await providers.ChangeAsync(ollama.Id, c => c.Rows[Capabilities.Llm].Serves = "all", ct);
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (500, 9000), ct);
+            var user = await RestClient.NewAsync(api);
+
+            var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
+
+            Assert.Contains(info["upstreams"]!.AsArray(), u => u!["shared"]!.GetValue<bool>());
+            Assert.Null(info["budget"]);
+        }
+        finally
+        {
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (null, null), ct);
+            await providers.RemoveAsync(ollama.Id, ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_run_on_a_server_key_is_charged_its_tokens()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, usage) =>
+        {
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+            var before = await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            var after = await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken);
+            Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(13, after.Used);
+            Assert.Equal(before.PoolUsed + 13, after.PoolUsed);
+        });
+    }
+
+    [Fact]
+    public async Task A_run_on_an_own_key_is_never_charged()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (providers, usage) =>
+        {
+            // A server key serves everyone and she has her own for the same type: her own wins, nothing is counted.
+            await providers.ChangeAsync("c_seed_anthropic", c => c.Rows[Capabilities.Llm].Own = true, TestContext.Current.CancellationToken);
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => c.PersonBudget = 0, TestContext.Current.CancellationToken);
+            var user = await RestClient.NewAsync(api);
+            using (await SaveKeyAsync(user, Key)) { }
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+            Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(0, (await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken)).Used);
+        });
+    }
+
+    [Fact]
+    public async Task A_run_on_the_admins_endpoint_is_neither_checked_nor_charged()
+    {
+        var api = Api(sealing: true);
+        var ct = TestContext.Current.CancellationToken;
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        await providers.ReadAsync(ct);
+        var port = System.Net.Sockets.TcpListener.Create(0);
+        port.Start();
+        var number = ((IPEndPoint)port.LocalEndpoint).Port;
+        port.Stop();
+        using var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{number}/");
+        listener.Start();
+        var serving = Task.Run(async () =>
+        {
+            while (listener.IsListening)
+            {
+                var context = await listener.GetContextAsync();
+                var models = context.Request.Url!.AbsolutePath.EndsWith("/models", StringComparison.Ordinal);
+                var text = models
+                    ? """{"data":[{"id":"llama3"}]}"""
+                    : "data: {\"choices\":[{\"delta\":{\"content\":\"Fixed.\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":3}}\n\ndata: [DONE]\n\n";
+                context.Response.ContentType = models ? "application/json" : "text/event-stream";
+                await context.Response.OutputStream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(text), ct);
+                context.Response.Close();
+            }
+        }, ct);
+        var ollama = await providers.AddAsync("ollama", "Ollama at home", $"http://127.0.0.1:{number}", ct);
+        try
+        {
+            await providers.ChangeAsync(ollama.Id, c => c.Rows[Capabilities.Llm].Serves = "all", ct);
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (0, 0), ct);
+            var user = await RestClient.NewAsync(api);
+            using var pin = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { pins = new { quick = new { model = $"ollama:{ollama.Id}/llama3", effort = (string?)null } } });
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            Assert.Equal(HttpStatusCode.NoContent, pin.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+            Assert.Equal("done", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(0, (await api.Services.GetRequiredService<ProviderUsage>().ViewAsync(me, Capabilities.Llm, ct)).Used);
+        }
+        finally
+        {
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (null, null), ct);
+            await providers.RemoveAsync(ollama.Id, ct);
+            listener.Stop();
+            await serving.ContinueWith(_ => { }, CancellationToken.None);
+        }
+    }
+
+    [Fact]
+    public async Task A_run_past_the_budget_gets_429_ai_budget()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (providers, usage) =>
+        {
+            var ct = TestContext.Current.CancellationToken;
+            await providers.SetCapabilityAsync(Capabilities.Llm, c => c.PersonBudget = 20, ct);
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            await usage.AddAsync((await UserOfAsync(api, user)).Id, Capabilities.Llm, 20, ct);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var body = await RestClient.JsonAsync(run);
+
+            Assert.Equal(HttpStatusCode.TooManyRequests, run.StatusCode);
+            Assert.Equal("ai-budget", body["code"]!.GetValue<string>());
+            // The renewal is always the 1st of a month; the test doesn't read the clock, so a month boundary can't split it from the server's.
+            Assert.Matches(
+                @"^Your AI budget on this server is used up until 1 (January|February|March|April|May|June|July|August|September|October|November|December)\. You can add your own key in Settings › External\.$",
+                body["error"]!.GetValue<string>());
+            Assert.Empty(_provider.Calls);
+        });
     }
 
     [Fact]

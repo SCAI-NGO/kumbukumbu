@@ -16,7 +16,7 @@ import { callerZone } from "../calendar/preferences";
 import { createOffline, createUntitledOffline, offlineWrites, saveOffline, trashOffline, useKeptWritable } from "../offline/writing";
 import type { FlagName } from "../flags/api";
 import type { components } from "./schema";
-import { offlineSource } from "../offline/source";
+import { keepArticles, offlineSource } from "../offline/source";
 import { useOfflineCopy } from "../offline/copy";
 import { useOfflineMode } from "../offline/mode";
 import { mediaTypeOf } from "eidolon-core/links/formats";
@@ -226,8 +226,8 @@ export const isPrivate = (vault: VaultView) => vault.owner == null && !vault.sha
  * The caller's level in the vault named `vault`, from the vault list. Offline before the list was read (a reload), a
  * vault kept here takes what the copy knows: `write` where it may write, else `read`; never more, so the board's
  * structure and the owner's actions wait for the list. A list read without the vault (removed, or discreet and hidden)
- * gives nothing more. Offline, a copy that may not write the vault (a read-only member's, a mount vault's, mount vaults
- * design §7.7) holds it at `read` whatever the list read before said: what is done to it waits for a connection.
+ * gives nothing more. Offline, a copy that may not write the vault (a read-only member's) holds it at `read` whatever
+ * the list read before said: what is done to it waits for a connection.
  */
 export function useLevel(vault: string | null): Level {
   const vaults = useVaults();
@@ -263,29 +263,26 @@ export const goneOwner = "the owner";
 export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner === goneOwner ? i18n.t("api.owner.gone") : (vault.owner ?? ""));
 
 /**
- * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, a web source's, a drive
- * (WebDAV drives design §10), or her own that others reach too. Her own vault, the norm, has none; nor has one the
- * offline copy holds, which doesn't know.
+ * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, a drive (WebDAV drives
+ * design §10), or her own that others reach too. Her own vault, the norm, has none; nor has one the offline copy holds,
+ * which doesn't know.
  */
-export type VaultMark = "sharedWithMe" | "wikipedia" | "drive" | "sharedByMe";
+export type VaultMark = "sharedWithMe" | "drive" | "sharedByMe";
 
 export function vaultMark(vault: ShownVault): VaultMark | null {
   if (vault.fromCopy) return null;
   if (vault.owner != null) return "sharedWithMe";
-  if (vault.kind === "wikipedia") return "wikipedia";
   if (vault.kind === "webdav") return "drive";
   return vault.shared ? "sharedByMe" : null;
 }
 
 /**
- * The caller's own vaults, her drives (a WebDAV server's), her web sources (a Wikipedia vault), and those shared with
- * her grouped by owner: by the owner's username, never by her display name, which anyone may choose; in text order of
- * what is shown.
+ * The caller's own vaults, her drives (a WebDAV server's), and those shared with her grouped by owner: by the owner's
+ * username, never by her display name, which anyone may choose; in text order of what is shown.
  */
 export function groupVaults(vaults: VaultView[]) {
-  const own = vaults.filter((v) => v.owner == null && v.kind !== "wikipedia" && v.kind !== "webdav");
+  const own = vaults.filter((v) => v.owner == null && v.kind !== "webdav");
   const drives = vaults.filter((v) => v.owner == null && v.kind === "webdav");
-  const sources = vaults.filter((v) => v.owner == null && v.kind === "wikipedia");
   const byOwner = new Map<string, VaultView[]>();
   for (const v of vaults) {
     if (v.owner == null) continue;
@@ -295,7 +292,7 @@ export function groupVaults(vaults: VaultView[]) {
   const shared = [...byOwner]
     .map(([key, list]) => ({ key, owner: ownerLabel(list[0]), vaults: list }))
     .sort((a, b) => textOrder(a.owner, b.owner));
-  return { own, drives, sources, shared };
+  return { own, drives, shared };
 }
 
 /** `{ vault, path }` of the `/api/…/{vault}/{path}` endpoints for a note path (`/Work/plan.md`). */
@@ -375,7 +372,12 @@ export const treeQuery = (vault: string | null) => ({
   queryKey: ["tree", vault],
   queryFn: (): Promise<TreeView> => {
     const offline = offlineSource();
-    return offline ? Promise.resolve().then(() => offline.tree(vault!)) : call(api.GET("/api/vaults/{vault}/tree", { params: { path: { vault: vault! } } }));
+    if (offline) return Promise.resolve().then(() => offline.tree(vault!));
+    // Which of its notes are articles, the copy keeps for offline (external notes design §6).
+    return call(api.GET("/api/vaults/{vault}/tree", { params: { path: { vault: vault! } } })).then((tree) => {
+      void keepArticles(vault!, tree).catch(() => {});
+      return tree;
+    });
   },
   enabled: vault !== null,
   refetchInterval: whileBusy,
@@ -392,6 +394,9 @@ export function findFolder(root: TreeFolder, path: string): TreeFolder | undefin
   if (root.path === path) return root;
   return root.folders.map((f) => (path.startsWith(`${f.path}/`) || path === f.path ? findFolder(f, path) : undefined)).find(Boolean);
 }
+
+/** Whether `folder` or a folder in it holds an article its source wrote (the tree's W mark says the same). */
+export const hasArticle = (folder: TreeFolder): boolean => folder.notes.some((n) => n.source) || folder.folders.some(hasArticle);
 
 /** An empty note at `path`; one that is there already (its link was stale) is simply opened. */
 async function createEmpty(path: string) {

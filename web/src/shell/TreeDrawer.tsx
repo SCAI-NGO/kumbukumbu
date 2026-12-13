@@ -8,8 +8,8 @@ import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, isDrive, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
-import { boardUrl, calendarUrl, folderOf, historyUrl, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
+import { atLeast, fileKindOfEntry, findFolder, hasArticle, isDrive, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { boardUrl, calendarUrl, folderOf, historyUrl, inSkills, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
@@ -32,6 +32,10 @@ import DiscreetPill, { DiscreetFrame, useRevealed } from "../discreet/DiscreetPi
 import PinDialog from "../discreet/PinDialog";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
+import SourceMark from "../external/SourceMark";
+import { useOfferedSources } from "../external/sources";
+import { useWikipediaAccount } from "../wikipedia/api";
+import UpdateAll from "../wikipedia/UpdateAll";
 import { useWide } from "../hooks/useWide";
 import { useOpenNote } from "./openInPane";
 import { labelOf } from "../shortcuts/registry";
@@ -43,6 +47,7 @@ import { copyItems, filePathText, noteNames, type NoteNames } from "./copyItems"
 import { folderTrashItem, useTrashFolder } from "./FolderTrash";
 import type { MoveSubject } from "./MoveDialog";
 import { publishingItems } from "./publishingItems";
+import { withoutSourceFolders } from "../vaults/sourceFolders";
 import { filterTree, usedFlags } from "./treeFilter";
 import { orderTree, useTreeOrder } from "./treeOrder";
 import TreeTools, { type TreeSearch } from "./TreeTools";
@@ -68,7 +73,6 @@ import ResizeHandle from "./ResizeHandle";
 import { useVaultMenu, type VaultSheet } from "./vaultMenu";
 import { templatesFolder } from "../note/templates";
 import { useDeviceState } from "../queries/deviceState";
-import VaultKindMark from "../vaults/VaultKindMark";
 
 const PublishDialog = lazy(() => import("./PublishDialog"));
 
@@ -149,8 +153,13 @@ type FolderActions = {
   onCopyItem(item: CopiedItem): void;
   /** Paste: what the tree's clipboard holds, copied into `folder`; null while it holds nothing. */
   paste: { name: string; into(folder: string): void } | null;
-  /** A Wikipedia vault's: what lets her add articles into the folder (mount vaults design §7.2). */
-  wikipedia: boolean;
+  /**
+   * Whether she may add external notes into the folder: the server offers a source (external notes design §5.1), and
+   * the folder is no skills location, where the server takes no article.
+   */
+  addFrom(folder: string): boolean;
+  /** Update articles in this folder…, where the server offers Wikipedia to update them from; null where it doesn't. */
+  onUpdateArticles: ((folder: string) => void) | null;
 };
 
 /** The board's folder: `Board` at the vault's top, holding the board. */
@@ -172,7 +181,7 @@ const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
     ? root
     : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
 
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, wikipedia }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, addFrom, onUpdateArticles }: FolderActions): MenuItem[] {
   const reserved = (folder as Reserved).reserved === true;
   const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
@@ -189,7 +198,9 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           // Only where the browser opens a camera: on a desktop it would open the file chooser, as Upload here… does.
           ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
           // The vault's top has it in the vault's menu.
-          ...(wikipedia && inner ? [entry("folder.add-articles", () => useEditor.getState().setAddArticles(folder.path), { needsConnection: true })] : []),
+          ...(inner && addFrom(folder.path) ? [entry("folder.add-from", () => useEditor.getState().setAddFrom(folder.path), { needsConnection: true })] : []),
+          // Its articles, below it too, asked for what changed (mount vaults design §6); the vault's menu has it for the vault.
+          ...(inner && onUpdateArticles && hasArticle(folder) ? [entry("folder.update-articles", () => onUpdateArticles(folder.path), { needsConnection: true })] : []),
           ...(paste && !reserved ? [pasteItem(paste, folder.path)] : []),
         ]
       : []),
@@ -375,6 +386,8 @@ function FileMenu({
   const guarded = (items: MenuItem[]) => (marked ? items.map((item) => ({ ...item, disabled: true, title: marked })) : items);
   // An article's text is its source's (mount vaults design §3.3): nothing that writes into it, a flag or a date say.
   const writes = changes && !marked && !row.source;
+  // Offline, it isn't moved, renamed or trashed: the server relinks it at once when it is (external notes design §6).
+  const moves = row.source ? t("external.movesNeedConnection") : true;
   const setReadOnly = useSetReadOnly();
   const notForAi = notForAiOf(row);
   const hidden = notForAi.mine || notForAi.owner;
@@ -391,7 +404,7 @@ function FileMenu({
     ...(note && onGraph ? [entry("note.graph", () => onGraph(path))] : []),
     entry("file.copy", () => onCopyItem({ kind: note ? "note" : "attachment", path })),
     ...copyItems(path, names, note, copy),
-    ...(changes && !renaming ? guarded([entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: true })]) : []),
+    ...(changes && !renaming ? guarded([entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: moves })]) : []),
     ...(writes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
     ...(writes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),
     ...(writes && note && handoffable(path) ? [entry("note.handoff", () => openHandoff(path), { needsConnection: true })] : []),
@@ -422,7 +435,7 @@ function FileMenu({
     ...(!changes
       ? []
       : note
-        ? guarded([trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }), "tree")])
+        ? guarded([{ ...trashItem(!!publishing?.published?.includes(path), () => onDelete({ kind: "note", path }), "tree"), ...(row.source ? { needsConnection: moves } : {}) }])
         : guarded([{ ...trashItem(false, () => version && onDelete({ kind: "attachment", path, version }), "tree"), disabled: !version, needsConnection: true }])),
   ];
   return (
@@ -462,12 +475,7 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
     >
       <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{titleOf(path)}</span>
-      {source && (
-        <>
-          <VaultKindMark mark="wikipedia" size={14} />
-          <span className="sr-only">{t("wikipedia.article.label")}</span>
-        </>
-      )}
+      {source && <SourceMark type="wikipedia" />}
       <FlagIcon flag={flag} size={14} />
       {unpublishable && <UnpublishableMark />}
       {/* Its own read-only mark (ADR 0147); the vault's shows in the vault's menu. */}
@@ -790,7 +798,9 @@ export default function TreeDrawer(props: {
   const removeDate = useRemoveFromCalendar(copied.say);
   const switchTask = useTaskSwitch(copied.say);
   // Counted once per tree, not once per row: what makes a bare name unique for Copy link.
-  const names = useMemo(() => tree.data && noteNames(tree.data.root), [tree.data]);
+  // An article's pictures lie in its source's folder: shown in the article, not here.
+  const visibleRoot = useMemo(() => tree.data && withoutSourceFolders(tree.data.root), [tree.data]);
+  const names = useMemo(() => visibleRoot && noteNames(visibleRoot), [visibleRoot]);
   // The tree's search and order (spec §3): the rows of what the search finds, in the order chosen. While it finds,
   // every folder on the way is open; one closed by hand stays closed until the words or the flag change.
   const [search, setSearch] = useState<TreeSearch | null>(null);
@@ -801,7 +811,7 @@ export default function TreeDrawer(props: {
   // Find by name looks in one vault: another one, or this one hidden, starts it closed.
   useEffect(() => setSearch(null), [activeVault]);
   const finding = !!search && (search.words.trim() !== "" || search.flag !== null);
-  const found = useMemo(() => (tree.data && finding ? filterTree(tree.data.root, search.words, search.flag) : null), [tree.data, finding, search?.words, search?.flag]);
+  const found = useMemo(() => (visibleRoot && finding ? filterTree(visibleRoot, search.words, search.flag) : null), [visibleRoot, finding, search?.words, search?.flag]);
   const hasBoard = !!(activeVault && tree.data && findFolder(tree.data.root, `/${activeVault}/Board`)?.notes.some((n) => n.name === "Board.md"));
   // The folders the app itself uses, at the vault's top: they stand out a little from the person's own, and stay at the
   // top of the tree in every order, in the order of the views above it (Calendar, Board), then Templates and Prompts,
@@ -813,13 +823,13 @@ export default function TreeDrawer(props: {
   const special = new Set(specialFolders);
   const shownRoot = useMemo(
     () =>
-      tree.data &&
+      visibleRoot &&
       orderTree(
-        found?.root ?? (activeVault && atLeast(level, "write") && active?.kind !== "skills" ? withPrompts(tree.data.root, activeVault) : tree.data.root),
+        found?.root ?? (activeVault && atLeast(level, "write") && active?.kind !== "skills" ? withPrompts(visibleRoot, activeVault) : visibleRoot),
         order,
         specialFolders,
       ),
-    [tree.data, found, order, specialFolders, activeVault, level, active?.kind],
+    [visibleRoot, found, order, specialFolders, activeVault, level, active?.kind],
   );
   // Folded under one row of their own, as this device last left them (ADR 0145); while finding, what is found in them
   // shows as it is. A note opened, revealed or a folder marked inside them unfolds them for now, as it opens the
@@ -844,7 +854,7 @@ export default function TreeDrawer(props: {
   const expanded = found ? Object.fromEntries([...found.open].filter((f) => !shut[f]).map((f) => [f, true])) : expandedFolders;
   const toggle = (folder: string) => (found ? setShut((s) => ({ ...s, [folder]: !s[folder] })) : toggleFolder(folder));
   const nothing = !!found && found.root.folders.length + found.root.notes.length === 0;
-  const flagsInUse = useMemo(() => (tree.data ? usedFlags(tree.data.root) : []), [tree.data]);
+  const flagsInUse = useMemo(() => (visibleRoot ? usedFlags(visibleRoot) : []), [visibleRoot]);
   // New note and New folder go into the folder marked, else the open note's folder, else the vault's root.
   const placeFor = (root: string) =>
     selectedFolder && vaultOf(selectedFolder) === activeVault ? selectedFolder : currentPath && vaultOf(currentPath) === activeVault ? folderOf(currentPath) : root;
@@ -915,6 +925,9 @@ export default function TreeDrawer(props: {
         { onSuccess: (path) => copied.say(t("shell.paste.pasted", { name: shownName(path) })), onError: (error) => copied.say(errorText(error)) },
       ),
   };
+  const offersSource = useOfferedSources().sources.length > 0;
+  const offersWikipedia = useWikipediaAccount().data?.offered === true;
+  const [updating, setUpdating] = useState<string | null>(null);
   const folderActions: FolderActions = {
     onNewNote,
     onNewFromTemplate,
@@ -933,7 +946,8 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
-    wikipedia: vaults.data?.find((v) => v.name === activeVault)?.kind === "wikipedia",
+    addFrom: (folder) => offersSource && !inSkills(active, folder) && !isDrive(active),
+    onUpdateArticles: offersWikipedia ? setUpdating : null,
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
   const openView = (to: string) => {
@@ -973,7 +987,7 @@ export default function TreeDrawer(props: {
   const fileKeys = (e: React.KeyboardEvent<HTMLLIElement>, row: Extract<Row, { kind: "note" }>) => {
     if ((e.key !== "F2" && e.key !== "Delete") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !(e.target as HTMLElement).hasAttribute("data-tree-row")) return;
     const note = row.fileKind === "note";
-    if (!mayChange(level, row.path) || (offline && (e.key === "F2" || !note))) return;
+    if (!mayChange(level, row.path) || (offline && (e.key === "F2" || !note || row.source))) return;
     e.preventDefault();
     if (e.key === "F2") {
       if (!useEditor.getState().renaming.includes(row.path)) onMove({ kind: note ? "note" : "attachment", path: row.path });
@@ -1080,7 +1094,7 @@ export default function TreeDrawer(props: {
           ))}
         </ul>
       )}
-      {tree.data && !notKept && !found && tree.data.root.folders.length + tree.data.root.notes.length === 0 && (
+      {visibleRoot && !notKept && !found && visibleRoot.folders.length + visibleRoot.notes.length === 0 && (
         <p className="px-2.5 py-2 text-sm text-muted">{t(atLeast(level, "write") ? "shell.treeDrawer.emptyWrite" : "shell.treeDrawer.empty")}</p>
       )}
       {!!tree.data?.damaged && !notKept && (
@@ -1201,6 +1215,7 @@ export default function TreeDrawer(props: {
         />
       )}
       {marking.question}
+      {updating && <UpdateAll folder={updating} onClose={() => setUpdating(null)} />}
       {publishing && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setPublishing(null)} />}>
           <Suspense>

@@ -134,9 +134,8 @@ describe("tree entries", () => {
 
 describe("publishableAsNote", () => {
   const vault = (kind?: string) => ({ name: "V", kind }) as Parameters<typeof publishableAsNote>[0];
-  it("is true for a note of her own vault, false for skills and Wikipedia vaults, which never leave her Kumbu²", () => {
+  it("is true for a note of her own vault, false for the vault Skills", () => {
     expect(publishableAsNote(vault(), "/V/a.md")).toBe(true);
     expect(publishableAsNote(vault("skills"), "/V/a.md")).toBe(false);
-    expect(publishableAsNote(vault("wikipedia"), "/V/a.md")).toBe(false);
   });
 });

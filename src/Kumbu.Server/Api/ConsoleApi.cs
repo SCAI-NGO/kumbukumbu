@@ -40,11 +40,11 @@ public static class ConsoleApi
     internal static readonly FrozenSet<string> Allowed = FrozenSet.Create(
         StringComparer.Ordinal,
         "ls", "cat", "outline", "rg", "semsearch", "similar", "img", "pdf", "links", "backlinks", "graph", "tags", "callouts", "board", "calendar", "tasks", "query", "head", "tail", "wc", "sort",
-        "csv", "html", "xml", "handoff", "agent-task", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "uname", "tour", "help");
+        "csv", "html", "xml", "handoff", "agent-task", "history", "blame", "diff", "trash", "df", "du", "lscp", "publish", "skills", "ai", "uname", "tour", "help");
 
     /// <summary>The commands that write. Not what the check reads (that is <see cref="Allowed"/>): it is for the test
     /// that every command of the shell has been decided on, and for the web app's help.</summary>
-    internal static readonly FrozenSet<string> Refused = FrozenSet.Create(StringComparer.Ordinal, "pdfimages", "curl", "wikipedia", "filter", "restore", "mv", "cp", "archive", "mkdir", "rm", "mkcp", "rmcp", "untrusted");
+    internal static readonly FrozenSet<string> Refused = FrozenSet.Create(StringComparer.Ordinal, "pdfimages", "curl", "external", "filter", "restore", "mv", "cp", "archive", "mkdir", "rm", "mkcp", "rmcp", "untrusted");
 
     public static void MapConsoleApi(this IEndpointRouteBuilder app)
     {

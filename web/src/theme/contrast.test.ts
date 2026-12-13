@@ -129,6 +129,11 @@ describe("colour schemes", () => {
       expect(hueApart(hue(t.kindDrive), hue(t.kindShared))).toBeGreaterThanOrEqual(30);
       expect(hueApart(hue(t.kindDrive), hue(t.kindSource))).toBeGreaterThanOrEqual(30);
     });
+
+    // An article's title and the W are text at 14 px (external notes design §6): 4.5:1 where a light scheme draws them.
+    it.runIf(scheme.light).each(grounds)("kindSource reads as text at 4.5:1 on %s", (ground) => {
+      expect(contrast(t.kindSource, t[ground])).toBeGreaterThanOrEqual(4.5);
+    });
   });
 
   it("draws the light frame brighter than the light text", () => {

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Sh.Commands;
 using Kumbu.Core.Tests.Fakes;
@@ -268,7 +269,7 @@ public class CatTests
         var result = await new Cat(WikipediaVault.Store()).RunAsync(["/Wikipedia/People/Schiller.md", "--lang", "en"], null, CancellationToken.None);
 
         Assert.False(result.IsError, result.Output);
-        Assert.Equal(ArticleNote.Compose(WikipediaVault.Schiller, "en", WikipediaVault.PathFor), result.Output);
+        Assert.Equal(ArticleNote.Compose(WikipediaVault.Schiller, "en", WikipediaVault.PathFor, VaultPath.TryParse("/Wikipedia/People/Schiller.md", out var schiller) ? schiller : throw new InvalidOperationException()), result.Output);
         Assert.Contains("language: en", result.Output);
         Assert.Contains("Born: Marbach am Neckar", result.Output);
         Assert.Contains("[Weimar](/Weimar.md)", result.Output);

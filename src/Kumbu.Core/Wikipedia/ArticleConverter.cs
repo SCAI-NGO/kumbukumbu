@@ -11,8 +11,10 @@ using Kumbu.Core.Links;
 namespace Kumbu.Core.Wikipedia;
 
 /// <summary>An article as Markdown with Wikipedia's links (the canonical body, <see cref="Notes.NoteSource.Bodies"/>)
-/// and its infobox as properties, in the infobox's order.</summary>
-public sealed record ConvertedArticle(string Body, IReadOnlyList<KeyValuePair<string, string>> Properties);
+/// and its infobox as properties, in the infobox's order. A Commons image stands in the body as a placeholder
+/// (<see cref="ArticleNote.ImageScheme"/>); <paramref name="Images"/> lists their files, each once, in reading order,
+/// without the namespace and with underscores for spaces.</summary>
+public sealed record ConvertedArticle(string Body, IReadOnlyList<KeyValuePair<string, string>> Properties, IReadOnlyList<string> Images);
 
 /// <summary>An article whose HTML is nested too deeply, or takes too long to read, to be converted.</summary>
 public sealed class ArticleTooComplexException(string message) : Exception(message);
@@ -20,9 +22,11 @@ public sealed class ArticleTooComplexException(string message) : Exception(messa
 /// <summary>
 /// Turns an article's Parsoid HTML into Markdown (mount vaults design §5.3). The HTML is data: no script runs, nothing it
 /// refers to is fetched, no attribute and no tag of it reaches the Markdown, and its text is escaped so that it reads as
-/// text, never as Markdown or HTML. Images stay out, linked. Parsing and converting stop at <see cref="Budget"/>, as
+/// text, never as Markdown or HTML. A Commons image is left as a placeholder, which composing the note turns into an
+/// embed where the picture is stored, else a link; any other image stays a link. Parsing and converting stop at <see cref="Budget"/>, as
 /// <c>html</c> does (<see cref="Sh.Commands.Html"/>), and at <see cref="MaxDepth"/> levels of nesting, as the walk is
-/// recursive.
+/// recursive. A table over <see cref="MaxColumns"/> or <see cref="MaxCells"/> is left out alone, with a line that links to
+/// it on Wikipedia (<see cref="LeftOut"/>); the rest of the article comes (external notes design §5.2).
 /// </summary>
 public static partial class ArticleConverter
 {
@@ -41,7 +45,13 @@ public static partial class ArticleConverter
 
     internal const string Licence = "CC BY-SA 4.0";
 
-    public static async Task<ConvertedArticle> ConvertAsync(string html, string language, CancellationToken ct)
+    /// <summary>The line in place of a table too large for a note, linking to its section on Wikipedia (the article where no
+    /// heading is above it).</summary>
+    internal static string LeftOut(string url) => $"> Table left out: too large for a note. [See it on Wikipedia ↗]({url})";
+
+    /// <summary>The article <paramref name="title"/> of the Wikipedia in <paramref name="language"/>, as Markdown; the title
+    /// names the article in the links of what is left out.</summary>
+    public static async Task<ConvertedArticle> ConvertAsync(string html, string language, string title, CancellationToken ct)
     {
         if (!WikipediaLanguages.IsKnown(language)) throw new ArgumentException($"Not a Wikipedia language: '{language}'", nameof(language));
 
@@ -51,7 +61,7 @@ public static partial class ArticleConverter
         {
             // No context given: the parser's default has neither a loader nor scripting, so nothing is fetched or run.
             using var document = await new HtmlParser().ParseDocumentAsync(html, budget.Token);
-            return new Writer(language, budget.Token).Convert(document);
+            return new Writer(language, title, budget.Token).Convert(document);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -156,17 +166,23 @@ public static partial class ArticleConverter
     ];
 
     /// <summary>One conversion: the walk over the document, the footnotes it found and the properties it took.</summary>
-    private sealed class Writer(string language, CancellationToken ct)
+    private sealed class Writer(string language, string title, CancellationToken ct)
     {
         private readonly Dictionary<string, IElement> notes = new(StringComparer.Ordinal);
         private readonly List<KeyValuePair<string, string>> properties = [];
         private readonly HashSet<string> names = new(StringComparer.Ordinal);
 
+        // The Commons files of the placeholders, in reading order, each once.
+        private readonly List<string> images = [];
+
+        // The anchor of the last section's heading, which a table left out links to.
+        private string? heading;
+
         public ConvertedArticle Convert(IHtmlDocument document)
         {
             var blocks = new List<string>();
             if (document.Body is { } body) Blocks(body, 0, blocks);
-            return new ConvertedArticle(Footnotes(string.Join("\n\n", blocks)), properties);
+            return new ConvertedArticle(Footnotes(string.Join("\n\n", blocks)), properties, images);
         }
 
         private void Blocks(INode parent, int depth, List<string> output)
@@ -227,8 +243,10 @@ public static partial class ArticleConverter
             switch (element.LocalName)
             {
                 case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
-                    var heading = Line(element, depth);
-                    if (heading.Length > 0) output.Add($"{new string('#', element.LocalName[1] - '0')} {heading}");
+                    var line = Line(element, depth);
+                    if (line.Length > 0) output.Add($"{new string('#', element.LocalName[1] - '0')} {line}");
+                    // A section's anchor is the heading's id, as Parsoid writes it, else its text; a heading in a table is no section.
+                    if (element.Closest("table") is null) heading = element.Id is { Length: > 0 } id ? id : Plain(element, depth, " ") is { Length: > 0 } text ? text : heading;
                     return;
                 case "ul" or "ol":
                     if (List(element, depth) is { Length: > 0 } list) output.Add(list);
@@ -268,7 +286,7 @@ public static partial class ArticleConverter
             if (node is not IElement element || Dropped(element)) return;
             if (IsFile(element))
             {
-                if (Image(element, null, depth) is { } link) Append(output, link);
+                if (Image(element, null, depth, block: false) is { } link) Append(output, link);
                 return;
             }
 
@@ -370,9 +388,10 @@ public static partial class ArticleConverter
             return result.ToString();
         }
 
-        /// <summary>An image or a gallery's picture as a link to its file page, never an embed: on Commons, or on the
-        /// article's Wikipedia where the file is local to it (a non-free logo).</summary>
-        private string? Image(IElement file, string? caption, int depth)
+        /// <summary>An image or a gallery's picture: a placeholder, on a line of its own, where the file is on Commons, else a
+        /// link to its file page (on the article's Wikipedia for a non-free logo, local to it). An image within a line of
+        /// text or a table cell (<paramref name="block"/> false) stays a link to its file page: a picture can't stand there.</summary>
+        private string? Image(IElement file, string? caption, int depth, bool block = true)
         {
             if (Dropped(file)) return null;
             var image = file.LocalName == "img" ? file : Descendants(file, depth).FirstOrDefault(e => e.LocalName == "img");
@@ -386,11 +405,13 @@ public static partial class ArticleConverter
             if (name.Trim().Length == 0) return null;
 
             var commons = (image.GetAttribute("src") ?? "").Contains("/wikipedia/commons/", StringComparison.Ordinal);
-            var host = commons ? "commons.wikimedia.org" : $"{language}.wikipedia.org";
             var text = caption is { Length: > 0 } ? caption
                 : image.GetAttribute("alt") is { Length: > 0 } alt ? Spaces().Replace(alt, " ").Trim()
                 : Path.GetFileNameWithoutExtension(name).Replace('_', ' ');
-            return $"[Image: {Escape(text)}](https://{host}/wiki/File:{Title(name)})";
+            if (!commons || !block) return $"[Image: {Escape(text)}](https://{(commons ? "commons.wikimedia.org" : language + ".wikipedia.org")}/wiki/File:{Title(name)})";
+            var commonsFile = name.Replace(' ', '_');
+            if (!images.Contains(commonsFile)) images.Add(commonsFile);
+            return $"![{Escape(text)}]({ArticleNote.ImageScheme}{Title(commonsFile)})";
         }
 
         private void Properties(IHtmlTableElement table, int depth, List<string> output)
@@ -405,7 +426,7 @@ public static partial class ArticleConverter
                 if (name is not null && value.Length > 0 && names.Add(name)) properties.Add(new(name, value));
             }
 
-            // The infobox's pictures stay, as links where the infobox stood.
+            // The infobox's pictures stay, where the infobox stood.
             foreach (var file in Descendants(table, depth).Where(IsFile))
             {
                 var caption = file.Closest("td, th") is { } cell ? Descendants(cell, depth).FirstOrDefault(e => e.ClassList.Contains("infobox-caption")) : null;
@@ -415,17 +436,23 @@ public static partial class ArticleConverter
 
         private string? Table(IHtmlTableElement table, int depth)
         {
-            var rows = new List<List<string>>();
+            // Measured before a cell is converted: a table too large costs no conversion.
             var width = 1;
+            var count = 0L;
             foreach (var row in table.Rows)
             {
                 ct.ThrowIfCancellationRequested();
                 width = Math.Max(width, row.Cells.Length);
-                if (width > MaxColumns || (long)width * (rows.Count + 1) > MaxCells)
+                if (width > MaxColumns || (long)width * ++count > MaxCells)
                 {
-                    throw new ArticleTooComplexException($"The article has a table wider than {MaxColumns} columns or larger than {MaxCells:N0} cells.");
+                    return LeftOut(ArticleUrl(language, title) + (heading is null ? "" : "#" + Title(heading)));
                 }
+            }
 
+            var rows = new List<List<string>>();
+            foreach (var row in table.Rows)
+            {
+                ct.ThrowIfCancellationRequested();
                 rows.Add(row.Cells.Select(cell =>
                 {
                     var blocks = new List<string>();

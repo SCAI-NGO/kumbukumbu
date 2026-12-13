@@ -8,7 +8,7 @@ namespace Kumbu.Core.Sh.Commands;
 
 /// <summary>
 /// Who wrote what (blame spec §6): the writer who last changed each run of lines of a note, from its record
-/// (<see cref="Authorship.Of"/>), or the lines per writer of each note below a folder. Writers are shown through the
+/// (<see cref="Authorship.Shown"/>), or the lines per writer of each note below a folder. Writers are shown through the
 /// labels as <c>history</c> shows them, and runs are formed after that, so two writers shown alike make one run.
 /// </summary>
 /// <param name="labels">How writers are shown to the caller (collab design §8.2); the labels as they are by default.</param>
@@ -94,7 +94,7 @@ public sealed class Blame(INoteStore notes, IWriterLabels? labels = null) : ICom
             }
         }
 
-        var record = Authorship.Of(note);
+        var record = Authorship.Shown(note);
         var shown = await ShownAsync(path, record, ct);
         var byLine = options.Has("lines");
         var (rows, after) = byLine ? (ByLine(lines, shown, record, from, to), new List<string>()) : ByRun(lines, shown, record, from, to);
@@ -216,7 +216,7 @@ public sealed class Blame(INoteStore notes, IWriterLabels? labels = null) : ICom
             }
 
             var lines = Lines.Split(note.Content);
-            rows.Add((path.Value, Count(lines, await ShownAsync(path, Authorship.Of(note), ct), 0, lines.Count)));
+            rows.Add((path.Value, Count(lines, await ShownAsync(path, Authorship.Shown(note), ct), 0, lines.Count)));
         }
 
         if (rows.Count == 0) return ShellResult.Ok($"(no notes below {dir.Value})");

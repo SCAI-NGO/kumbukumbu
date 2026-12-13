@@ -33,7 +33,8 @@ public enum RevertSkipReason
     /// <summary>It was deleted since.</summary>
     Deleted,
 
-    /// <summary>Something is at the path it would come back to.</summary>
+    /// <summary>Something is at the path it would come back to, or the vault holds the item of the article it would bring
+    /// back again (external notes design §6.1).</summary>
     Taken,
 
     /// <summary>Its state before the changeset is no longer kept (the history's limit, or the trash's).</summary>
@@ -136,6 +137,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         // In no changeset, as every restore: the revert is a row of its own, and each note keeps the state it replaced.
         var batch = new NoteBatch();
         foreach (var step in work.Steps) step.Write(batch, label, reference, at);
+        if (await ReplayLinkRewritesAsync(root, batch, at, ct) is { } gone) return Failed(token, [gone.Value], at);
         IReadOnlyList<VaultPath> conflicts;
         try
         {
@@ -153,6 +155,49 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
             + (work.Skips.Count > 0 ? $", {Count(work.Skips.Count, "file")} left as {(work.Skips.Count == 1 ? "it is" : "they are")}" : "");
         plans.Applied(token, message, at);
         return new(ShellResult.Ok(message), work.Steps.Count, []);
+    }
+
+    /// <summary>
+    /// The revert's moves replayed through <see cref="NoteMover"/>'s link rewrites in the articles of the vault (external
+    /// notes design §8): only the source changes an article's text, so an article the revert moves back takes its text now
+    /// with the links the reverse move rewrites rather than its state before, and an article that links to a note moved
+    /// back has that link rewritten, both as the source's own (<see cref="NoteBatch.LinkRewrites"/>, as a move's). Every
+    /// other note keeps its state from before the changeset. The path of an article that changed meanwhile, else null.
+    /// </summary>
+    private async Task<VaultPath?> ReplayLinkRewritesAsync(VaultPath root, NoteBatch batch, DateTime at, CancellationToken ct)
+    {
+        var map = batch.Moves.Select(m => (From: m.Current.Path, To: m.Target.Path))
+            .Concat(batch.AttachmentMoves.Select(m => (From: m.Current.Path, To: m.Target.Path)))
+            .ToDictionary(m => m.From, m => m.To);
+        if (map.Count == 0) return null;
+        // What the revert trashes is gone: links to it aren't followed, as a move over it leaves them (NoteMover.MoveOverAsync).
+        var trashed = batch.Trashes.Select(t => t.Path).Concat(batch.AttachmentTrashes.Select(t => t.Path)).ToHashSet();
+        var graph = await store.GraphAsync(root, ct);
+        var rewrites = NoteMover.Rewrites(
+            graph.Extracts.Where(e => !trashed.Contains(e.Key)).ToDictionary(), map, [.. graph.Attachments.Where(p => !trashed.Contains(p))]);
+
+        for (var i = 0; i < batch.Moves.Count; i++)
+        {
+            var (current, target) = batch.Moves[i];
+            if (current.Source is null) continue;
+            var content = rewrites.TryGetValue(target.Path, out var own) ? NoteMover.Apply(current.Content, own) : current.Content;
+            if (content is null) return current.Path;
+            batch.Moves[i] = (current, content == current.Content
+                ? current with { Path = target.Path, Revision = current.Revision + 1 }
+                : NoteMover.Relinked(current, content, at) with { Path = target.Path });
+            if (content != current.Content) batch.LinkRewrites.Add(target.Path);
+        }
+
+        var written = batch.Replaces.Select(r => r.Current.Path).Concat(batch.Trashes.Select(t => t.Path)).ToHashSet();
+        foreach (var (path, list) in rewrites.Where(r => !map.ContainsValue(r.Key) && !written.Contains(r.Key)))
+        {
+            if (await store.GetForUpkeepAsync(path, ct) is not { Source: not null } article) continue;
+            if (NoteMover.Apply(article.Content, list) is not { } content) return path;
+            batch.Replaces.Add((article, NoteMover.Relinked(article, content, at)));
+            batch.LinkRewrites.Add(path);
+        }
+
+        return null;
     }
 
     private RevertResult Failed(string token, IReadOnlyList<string> changed, DateTime at)
@@ -181,11 +226,18 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
     /// <summary>A step of the revert: what it does to one file, the state it depends on, and how it goes into the batch.</summary>
     private sealed record Step(RevertChangeKind Kind, VaultPath Path, VaultPath? From, string FileKind, string State, Action<NoteBatch, string, WriterRef, DateTime> Write)
     {
+        /// <summary>The source of the article a restore brings back.</summary>
+        public NoteSource? Source { get; init; }
+
         /// <summary>The paths the step empties.</summary>
         public VaultPath? Leaves => Kind switch { RevertChangeKind.Trash => Path, RevertChangeKind.Move => From, _ => null };
 
         /// <summary>The path the step fills where nothing is now.</summary>
         public VaultPath? Places => Kind is RevertChangeKind.Restore or RevertChangeKind.Move ? Path : null;
+
+        /// <summary>The files of the article it moves, trashes or restores, which go with it (<see cref="SourceFolders"/>):
+        /// where each is now, and where it is afterwards (null for one it trashes, or restores from the trash).</summary>
+        public IReadOnlyList<(VaultPath? From, VaultPath? To)> Files { get; init; } = [];
     }
 
     private sealed record Skip(VaultPath Path, RevertSkipReason Reason, string? Label, WriterRef? Ref, string FileKind, string State);
@@ -204,6 +256,11 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         Dictionary<VaultPath, StoredAttachment> Attachments, IReadOnlyList<TrashedAttachment> AttachmentTrash)
     {
         public bool Holds(VaultPath path) => Notes.ContainsKey(path) || Attachments.ContainsKey(path);
+
+        /// <summary>The files the source of the article <paramref name="note"/> keeps beside it, as <see cref="StoreAttachments.OfSourceAsync"/>.</summary>
+        public IReadOnlyList<StoredAttachment> FilesOf(StoredNote note) => note.Source is { } source
+            ? [.. Attachments.Values.Where(a => a.SourceOf == note.Path && SourceFolders.Rebased(a.Path, note.Path, note.Path, source.Type) is not null)]
+            : [];
 
         /// <summary>Who wrote what is at <paramref name="path"/> now.</summary>
         public (string? Label, WriterRef? Ref) WriterAt(VaultPath path) =>
@@ -244,12 +301,23 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         var folders = new List<ActivityFile>();
         foreach (var file in row.Files)
         {
+            // A source's files go with their article, by its step (as a checkpoint's restore takes them), never on their own.
+            if (SourceFolders.IsWithin(Parse(file.Path))) continue;
             if (file.FileKind == "folder" && file.Kind == ActivityFileKind.Added) folders.Add(file);
             else if (Decide(vault, row, file) is { } decided)
             {
                 if (decided.Step is not null) steps.Add(decided.Step);
                 if (decided.Skip is not null) skips.Add(decided.Skip);
             }
+        }
+
+        // One item, one note per vault (external notes design §6.1): an article the vault holds again since stays in the trash.
+        foreach (var step in steps.Where(s => s.Source?.Item is not null).ToList())
+        {
+            if (await store.SourceItemAsync(root.Vault!, step.Source!.Type, step.Source.Item!, ct) is not { } held) continue;
+            steps.Remove(step);
+            var (label, reference) = vault.WriterAt(held);
+            skips.Add(new Skip(step.Path, RevertSkipReason.Taken, label, reference, step.FileKind, $"{held.Value} {Version(vault, held)}"));
         }
 
         // Moves and restores need their place free once the revert's own trashes and moves have left; one refused keeps its
@@ -279,9 +347,9 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         {
             var marker = Parse(folder.Path);
             var inside = FolderMarker.FolderOf(marker).Value + "/";
-            var leaving = steps.Select(s => s.Leaves).OfType<VaultPath>().ToHashSet();
+            var leaving = steps.Select(s => s.Leaves).Concat(steps.SelectMany(s => s.Files.Select(f => f.From))).OfType<VaultPath>().ToHashSet();
             var after = vault.Notes.Keys.Concat(vault.Attachments.Keys).Where(p => !leaving.Contains(p))
-                .Concat(steps.Select(s => s.Places).OfType<VaultPath>())
+                .Concat(steps.Select(s => s.Places).Concat(steps.SelectMany(s => s.Files.Select(f => f.To))).OfType<VaultPath>())
                 .Any(p => p != marker && p.Value.StartsWith(inside, StringComparison.Ordinal));
             if (!vault.Attachments.TryGetValue(marker, out var held))
             {
@@ -318,7 +386,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         {
             case ActivityFileKind.Added:
             case ActivityFileKind.Restored:
-                return (new Step(RevertChangeKind.Trash, path, null, kind, now.Version, now.Trash), null);
+                return (new Step(RevertChangeKind.Trash, path, null, kind, now.Version, now.Trash) { Files = [.. now.Files.Select(f => ((VaultPath?)f.Path, (VaultPath?)null))] }, null);
 
             case ActivityFileKind.Changed:
                 if (file.Before == file.Version) return null;
@@ -332,7 +400,10 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
                     return (null, new Skip(path, RevertSkipReason.Lost, null, null, kind, now.Version));
                 }
 
-                return (new Step(RevertChangeKind.Move, from, path, kind, now.Version, now.Move(from, file.Before)), null);
+                return (new Step(RevertChangeKind.Move, from, path, kind, now.Version, now.Move(from, file.Before))
+                {
+                    Files = [.. now.Files.Select(f => ((VaultPath?)f.Path, (VaultPath?)now.Rebased(f, from)))],
+                }, null);
 
             default:
                 return null;
@@ -358,13 +429,21 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         {
             var before = note.Note.Version == file.Before ? note.Note.Content : note.Note.History.FirstOrDefault(h => VersionToken.Of(h.Content) == file.Before)?.Content;
             if (before is null) return (null, new Skip(path, RevertSkipReason.Lost, null, null, kind, "lost"));
+            // An article's files come back with it: those its removal trashed.
+            List<TrashedAttachment> files = note.Note.Source is null ? [] : [.. vault.AttachmentTrash
+                .Where(t => t.Attachment.SourceOf == path && t.Changeset?.Id == id && t.DeletedAt == note.DeletedAt)];
             return (new Step(RevertChangeKind.Restore, path, null, kind, Entry(note.Note.Version, note.DeletedAt), (b, label, reference, at) =>
             {
                 var restored = before == note.Note.Content
                     ? NoteWriter.Restored(note.Note, label, reference, at, null)
                     : NoteWriter.Next(note.Note, before, label, reference, at, changeset: null, keepCurrent: true) with { Restored = true };
                 b.Restores.Add((note, restored));
-            }), null);
+                foreach (var trashed in files) b.AttachmentRestores.Add((trashed, AttachmentWriter.Restored(trashed.Attachment, label, reference, at, null)));
+            })
+            {
+                Source = note.Note.Source,
+                Files = [.. files.Select(t => ((VaultPath?)null, (VaultPath?)t.Attachment.Path))],
+            }, null);
         }
 
         var file1 = attachment!;
@@ -401,9 +480,15 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
     private sealed record Live(string Version, string Label, WriterRef? Ref, StoredNote? Note, StoredAttachment? Attachment)
     {
         public static Live? At(Snapshot vault, VaultPath path) =>
-            vault.Notes.TryGetValue(path, out var note) ? new Live(note.Version, note.LastWriter, note.Ref, note, null)
+            vault.Notes.TryGetValue(path, out var note) ? new Live(note.Version, note.LastWriter, note.Ref, note, null) { Files = vault.FilesOf(note) }
             : vault.Attachments.TryGetValue(path, out var file) ? new Live(file.Version, file.LastWriter, file.Ref, null, file)
             : null;
+
+        /// <summary>The files of the article it is, as they are now: they go wherever it goes.</summary>
+        public IReadOnlyList<StoredAttachment> Files { get; private init; } = [];
+
+        /// <summary>Where <paramref name="file"/>, one of its <see cref="Files"/>, lies once it is at <paramref name="to"/>.</summary>
+        public VaultPath Rebased(StoredAttachment file, VaultPath to) => SourceFolders.Rebased(file.Path, Note!.Path, to, Note.Source!.Type)!;
 
         /// <summary>Whether its history keeps the state <paramref name="version"/>.</summary>
         public bool Has(string version) =>
@@ -411,7 +496,11 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
 
         public Action<NoteBatch, string, WriterRef, DateTime> Trash => (b, _, _, _) =>
         {
-            if (Note is not null) b.Trashes.Add(Note);
+            if (Note is not null)
+            {
+                b.Trashes.Add(Note);
+                b.AttachmentTrashes.AddRange(Files);
+            }
             else b.AttachmentTrashes.Add(Attachment!);
         };
 
@@ -430,6 +519,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
                     ? Note with { Path = to, Revision = Note.Revision + 1 }
                     : NoteWriter.Next(Note, ContentOf(version), label, reference, at, changeset: null, keepCurrent: true) with { Path = to };
                 b.Moves.Add((Note, target));
+                foreach (var file in Files) b.AttachmentMoves.Add((file, file with { Path = Rebased(file, to), Revision = file.Revision + 1 }));
             }
             else
             {

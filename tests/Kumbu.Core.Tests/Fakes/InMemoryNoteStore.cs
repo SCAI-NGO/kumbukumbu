@@ -208,6 +208,12 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     /// <summary>How many batches <see cref="TryCommitAsync"/> wrote.</summary>
     public int Commits { get; private set; }
 
+    /// <summary>The batch <see cref="TryCommitAsync"/> wrote last.</summary>
+    public NoteBatch? LastBatch { get; private set; }
+
+    public Task<VaultPath?> SourceItemAsync(string vault, string type, string item, CancellationToken ct) =>
+        Task.FromResult(_notes.Values.FirstOrDefault(n => n.Path.Vault == vault && n.Source?.Type == type && n.Source.Item == item)?.Path);
+
     public Task<IReadOnlyList<VaultPath>> TryCommitAsync(NoteBatch batch, string by, WriterRef byRef, DateTime at, CancellationToken ct)
     {
         // As the real store: every entry the batch stores has a reference, or nothing is written.
@@ -256,6 +262,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         if (conflicts.Count > 0) return Task.FromResult<IReadOnlyList<VaultPath>>(conflicts);
 
         Commits++;
+        LastBatch = batch;
         var replaced = existing.ToDictionary(c => c.Path, c => _notes[c.Path]);
         foreach (var (current, next) in batch.Replaces) _notes[current.Path] = next with { Authorship = Authorship.After(replaced[current.Path], next) };
         foreach (var current in batch.Trashes)

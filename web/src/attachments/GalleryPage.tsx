@@ -16,6 +16,7 @@ import { sizeText } from "../components/Sheet";
 import { topDialog, useDialog } from "../hooks/useDialog";
 import { formatLocale, i18n } from "../i18n/i18n";
 import MoveDialog from "../shell/MoveDialog";
+import { isSourceFolderPath } from "../vaults/sourceFolders";
 import DeleteFileDialog from "./DeleteFileDialog";
 import { downloadFile, downloadZip, maxZipFiles, preferencesQuery, zipFrameError } from "./downloadFiles";
 import MoveFilesDialog from "./MoveFilesDialog";
@@ -58,10 +59,10 @@ export interface GalleryFile {
   writtenAt?: string;
 }
 
-/** Every image and PDF in the folder and below it. */
+/** Every image and PDF in the folder and below it, an article's pictures (in its source's folder) apart. */
 function filesOf(folder: TreeFolder): GalleryFile[] {
   const here = folder.notes
-    .filter((n) => ["image", "pdf"].includes(fileKindOfEntry(n)))
+    .filter((n) => ["image", "pdf"].includes(fileKindOfEntry(n)) && !isSourceFolderPath(n.path))
     .map((n) => ({ path: n.path, name: n.name, size: Number(n.size), version: n.version ?? undefined, writtenAt: n.writtenAt ?? undefined }));
   return [...here, ...folder.folders.flatMap(filesOf)];
 }

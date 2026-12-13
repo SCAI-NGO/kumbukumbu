@@ -28,10 +28,10 @@ async function mirrored(server: FakeServer) {
   return { mirror, vault, engine };
 }
 
-function engineFor(vault: VaultMirror, server: FakeServer) {
+function engineFor(vault: VaultMirror, server: FakeServer, sourceFiles = false) {
   return new SyncEngine({
     vault: "Work", device: "Firefox on Linux", local: vault.files(), remote: vault.inventory(server), state: vault.stateStore(), clock: realClock,
-    onStatus: () => {}, onConflict: () => {}, onAuthLost: () => {}, fetchPolicy: vault.downloadOrder(() => {}),
+    onStatus: () => {}, onConflict: () => {}, onAuthLost: () => {}, fetchPolicy: vault.downloadOrder(() => {}), sourceFiles,
   });
 }
 
@@ -103,6 +103,34 @@ describe("an attachment", () => {
     await engine.idle();
     expect((await readFile(mirror, "/Work/projects/shot.png"))?.byteLength).toBe(64);
     expect(await readFile(mirror, "/Work/projects/other.png")).toBeNull();
+  });
+});
+
+describe("a picture a source keeps beside its article", () => {
+  test("comes into the copy for a host that asks, reads offline, and stays out of the tree", async () => {
+    const server = await seeded();
+    await server.seed("Schiller.md", "![Schiller](/.wikipedia/Schiller/portrait.png)\n");
+    await server.seedFile(".wikipedia/Schiller/portrait.png", png(32));
+    const browser = new FakeBrowser();
+    browser.slots.vaults = [work];
+    const mirror = await new MirrorCopies(browser.tab()).create(signIn);
+    const vault = await mirror.adopt(work.id);
+    await vault.setMeta({ name: "Work" });
+    const engine = engineFor(vault, server, true);
+    await engine.start();
+    await engine.check(true);
+    await engine.idle();
+    await engine.check(true);
+    await engine.idle();
+
+    expect((await readFile(mirror, "/Work/.wikipedia/Schiller/portrait.png"))?.byteLength).toBe(32);
+    expect(treeOf(vault, "Work").root.folders.map((f) => f.path)).toEqual(["/Work/projects"]);
+    const note = await readNote(mirror, "/Work/Schiller.md");
+    expect((await new MirrorLinks(mirror).of("/Work/Schiller.md", note!.content)).map((l) => [l.kind, l.path])).toEqual([
+      ["attachment", "/Work/.wikipedia/Schiller/portrait.png"],
+    ]);
+    expect(server.files.has(".wikipedia/Schiller/portrait.png")).toBe(true);
+    expect(server.calls.filter((c) => c.method === "putFile" || c.method === "removeFile")).toEqual([]);
   });
 });
 

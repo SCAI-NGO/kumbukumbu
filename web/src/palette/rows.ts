@@ -21,6 +21,8 @@ export type Row = {
   emoji?: string;
   /** A vault's kind, after its name (vault kinds design, ADR 0174). */
   mark?: VaultMark;
+  /** An external note's source type, its mark after its name (external notes design §6). */
+  source?: string;
   favourite?: FavouriteInput;
   /** The level the row opens (spec §9.2): Enter, Tab or a click goes there, and the row ends in ›. */
   drill?: Level;
@@ -147,7 +149,9 @@ export function noteRows(vault: string, root: TreeFolder): Row[] {
       const inside = inVault(note.path);
       if (fileKindOfEntry(note) !== "note" || inside.startsWith("_archive/")) continue;
       const favourite: FavouriteInput = { kind: "note", vault, path: inside };
-      rows.push({ key: favouriteKey(favourite), group: "Notes", name: titleOf(note.path), place: crumbOf(note.path), favourite, run: { to: noteUrl(note.path) } });
+      // The tree marks an article only, Wikipedia's (external notes design §3).
+      const source = note.source ? { source: "wikipedia" } : {};
+      rows.push({ key: favouriteKey(favourite), group: "Notes", name: titleOf(note.path), place: crumbOf(note.path), favourite, run: { to: noteUrl(note.path) }, ...source });
     }
     folder.folders.forEach(walk);
   };

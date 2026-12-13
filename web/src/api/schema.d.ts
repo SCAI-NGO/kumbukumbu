@@ -5126,6 +5126,7 @@ export interface paths {
             parameters: {
                 query: {
                     q: string;
+                    folder?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5209,6 +5210,7 @@ export interface paths {
                 query: {
                     lang: string;
                     title: string;
+                    folder?: string;
                 };
                 header?: never;
                 path?: never;
@@ -5460,6 +5462,88 @@ export interface paths {
                 };
                 /** @description Bad Gateway */
                 502: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/wikipedia/main": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetMainLanguageRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Conflict */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -19116,6 +19200,13 @@ export interface components {
             blocked: null | string;
             links: string[];
             message: null | string;
+            source?: null | components["schemas"]["ProposalSourceView"];
+        };
+        ProposalSourceView: {
+            type: string;
+            title: string;
+            languages: string[];
+            folder: string;
         };
         ProposalSummaryView: {
             id: string;
@@ -19417,9 +19508,6 @@ export interface components {
             limitBytes: null | number | string;
             /** @default false */
             twoFactor: boolean;
-            /** @default true */
-            wikipedia: boolean;
-            wikipediaOverride?: null | boolean;
             /** @default false */
             webdav: boolean;
             webdavOverride?: null | boolean;
@@ -19474,7 +19562,9 @@ export interface components {
             canWrite: boolean;
         };
         ArticleState: {
-            shown: string;
+            main: string;
+            view: string;
+            mayMain: boolean;
             languages: string[];
             newer: string[];
             gained: string[];
@@ -19492,6 +19582,7 @@ export interface components {
             line: number | string;
             text: string;
             ambiguous: boolean;
+            external?: null | string;
             textUnavailable?: boolean;
         };
         BlameCountView: {
@@ -20139,6 +20230,7 @@ export interface components {
             kind: string;
             path: null | string;
             candidates: string[];
+            external?: null | string;
         };
         MarkDiscreetRequest: {
             discreet: boolean;
@@ -20698,6 +20790,7 @@ export interface components {
             rewrittenIn: string[];
             broken: string[];
             plan: null | string;
+            skipped: string[];
         };
         RestoreRequest: {
             version?: null | string;
@@ -20756,6 +20849,7 @@ export interface components {
             /** Format: double */
             score: null | number | string;
             reason: string;
+            external?: null | string;
             drive?: boolean;
             excerptUnavailable?: boolean;
         };
@@ -20805,6 +20899,10 @@ export interface components {
         };
         SetEmbeddingsRequest: {
             provider: string;
+        };
+        SetMainLanguageRequest: {
+            path: null | string;
+            language: null | string;
         };
         SetWikipediaLanguagesRequest: {
             languages: null | (null | string)[];
@@ -21068,6 +21166,7 @@ export interface components {
         };
         UpdateArticlesRequest: {
             path?: null | string;
+            folder?: null | string;
         };
         UpdateCardRequest: {
             card: string;
@@ -21198,9 +21297,8 @@ export interface components {
         };
         WikipediaLanguagesView: {
             languages: null | string[];
-            known: string[];
-            allowed: boolean;
-            note?: null | string;
+            all: string[];
+            offered: boolean;
         };
         VaultAccessView: {
             apiKeys: string[];

@@ -197,11 +197,19 @@ Records are public. A security decision says what we do and why, never which con
 | [0184](0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) | A shipped model registry with maker-qualified ids, scores and quirks as data | Proposed |
 | [0185](0185-a-level-is-auto-by-score-or-pinned.md) | A level is Auto by score, or pinned | Proposed |
 | [0186](0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) | Adult vaults keep restricted makers out and hold a hard line on minors | Proposed |
-| [0187](0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) | Each AI upstream has a mode of its own, apart from the embeddings | Proposed |
+| [0187](0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) | Each AI upstream has a mode of its own, apart from the embeddings | Superseded by 0196 |
+| [0188](0188-an-article-from-a-source-is-an-external-note-in-any-vault.md) | An article from a source is an external note in any vault | Proposed |
+| [0189](0189-obsidian-is-a-migration-path-not-a-first-class-client.md) | Obsidian is a migration path, not a first-class client | Proposed |
+| [0190](0190-clients-without-per-file-read-only-dont-see-external-notes.md) | Clients without per-file read-only don't see external notes | Proposed |
 | [0191](0191-a-setting-about-the-person-lives-on-the-account.md) | A setting about the person lives on the account | Accepted |
 | [0192](0192-a-zotero-item-is-one-external-note-per-work-with-everyones-annotations.md) | A Zotero item is one external note per work, with everyone's annotations | Proposed |
 | [0193](0193-zotero-is-read-with-each-persons-own-key.md) | Zotero is read with each person's own key | Proposed |
 | [0194](0194-zotero-annotations-and-notes-tagged-private-stay-out-of-shared-vaults.md) | Zotero annotations and notes tagged private stay out of shared vaults | Proposed |
+| [0195](0195-provider-keys-entered-by-an-admin-are-sealed-under-a-key-outside-the-database.md) | Provider keys entered by an admin are sealed under a key outside the database | Proposed |
+| [0196](0196-connections-deliver-capabilities-and-each-pairing-has-a-server-key-and-an-own-key-switch.md) | Connections deliver capabilities, and each pairing has a server-key and an own-key switch | Proposed |
+| [0197](0197-a-capability-configured-in-the-environment-is-locked-in-the-admin-page.md) | A capability configured in the environment is locked in the admin page | Proposed |
+| [0198](0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) | Budgets are per capability, in its own unit, for the server's keys only | Proposed |
+| [0199](0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) | Models carry hand-assigned price groups, and server keys reach up to one | Proposed |
 | [0200](0200-a-wikipedia-articles-free-images-are-stored-with-it-as-the-sources-attachments.md) | A Wikipedia article's free images are stored with it, as the source's attachments | Proposed |
 | [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Proposed |
 | [0202](0202-a-drive-connects-over-https-to-public-addresses-unless-the-admin-names-a-private-network.md) | A drive connects over HTTPS to public addresses, unless the admin names a private network | Proposed |

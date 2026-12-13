@@ -25,14 +25,13 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// <paramref name="Level"/>, her effective level there; <paramref name="Shared"/>, whether others reach it too (her own
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
 /// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144);
-/// <paramref name="Mount"/>, whether it is a mount vault, whose articles an outside source wrote (ADR 0176);
 /// <paramref name="Drive"/>, whether it is a drive, whose files are read live from its server and never leave it (the
 /// WebDAV drives design §6.4, §7); for a drive, <paramref name="DriveHost"/>, the server it reads from, and
 /// <paramref name="DrivePicks"/>, the folders picked, as server paths (<c>/Notes</c>, <c>/</c> for all), which are its
 /// paths below the drive's name (§6.2).
 /// </summary>
 public sealed record VaultInfo(
-    string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Mount = false, bool Drive = false,
+    string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Drive = false,
     string? DriveHost = null, IReadOnlyList<string>? DrivePicks = null);
 
 /// <summary>
@@ -99,7 +98,8 @@ public interface INoteReader
     Task<IReadOnlySet<VaultPath>> HiddenAsync(VaultPath vault, CancellationToken ct) => Task.FromResult<IReadOnlySet<VaultPath>>(new HashSet<VaultPath>());
 
     /// <summary>Whether a file hidden from the reader (<see cref="HiddenAsync"/>) is at <paramref name="path"/> or below it:
-    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out.</summary>
+    /// what moves or removes a folder, or takes a place, checks it, since the lists it goes by leave such files out. The
+    /// server's store throws its refusal instead where only external notes a client doesn't show are there (ADR 0190).</summary>
     async Task<bool> HidesAnyAsync(VaultPath path, CancellationToken ct)
     {
         if (path.Segments.Count < 2) return false;

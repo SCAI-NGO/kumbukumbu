@@ -592,4 +592,26 @@ public sealed class KumbuOptionsValidatorTests
 
         Assert.DoesNotContain(all, f => f.Contains("ghp_secret0000"));
     }
+
+    [Fact]
+    public void Both_sealing_key_and_file_fail()
+    {
+        var options = Options(KumbuAppFactory.Token, ValidMongo);
+        options.Providers = new ProvidersOptions { SealingKey = Convert.ToBase64String(new byte[32]), SealingKeyFile = "/run/secrets/sealing" };
+
+        Assert.Equal([KumbuOptionsValidator.ProvidersKeyBothMessage], new KumbuOptionsValidator(mlKemSupported: true).Validate(null, options).Failures);
+    }
+
+    [Fact]
+    public void A_sealing_key_of_31_bytes_fails_without_naming_the_key()
+    {
+        var bad = Convert.ToBase64String(new byte[31]);
+        var options = Options(KumbuAppFactory.Token, ValidMongo);
+        options.Providers = new ProvidersOptions { SealingKey = bad };
+
+        var result = new KumbuOptionsValidator(mlKemSupported: true).Validate(null, options);
+
+        Assert.Equal([KumbuOptionsValidator.ProvidersKeyMessage], result.Failures);
+        Assert.DoesNotContain(bad, result.FailureMessage);
+    }
 }

@@ -14,6 +14,7 @@ import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
+import SourceMark from "../external/SourceMark";
 import { i18n } from "../i18n/i18n";
 import ChartEmbed, { CsvChartEmbed } from "./blocks/ChartEmbed";
 import { isCsvPath } from "../attachments/csvPreview";
@@ -431,13 +432,25 @@ function noteAt(raw: string): NoteAt | undefined {
   return heading ? { heading } : undefined;
 }
 
-/** A link to another note, with its preview on hover or a long press (W4). */
-function NoteLink({ path, preview, children, ...props }: LinkProps & { path: string; preview: boolean }) {
+/**
+ * A link to another note, with its preview on hover or a long press (W4); one to an external note (`external`, its
+ * source type) carries the source's mark after its text.
+ */
+function NoteLink({ path, preview, external, children, ...props }: LinkProps & { path: string; preview: boolean; external?: string | null }) {
   const { linkProps, card } = useHoverPreview(path);
   return (
     <>
-      <Link {...props} {...(preview ? linkProps : {})} className="text-accent-text underline decoration-accent/45 underline-offset-[3px]">
+      <Link
+        {...props}
+        {...(preview ? linkProps : {})}
+        className={`text-accent-text underline decoration-accent/45 underline-offset-[3px]${external ? " link-external-note" : ""}`}
+      >
         {children}
+        {external && (
+          <span className="ml-1 inline-flex align-[-0.15em]">
+            <SourceMark type={external} size={12} />
+          </span>
+        )}
       </Link>
       {preview && card}
     </>
@@ -488,6 +501,7 @@ function WikiLink({ index, embed, chart, children }: { index: number; embed: unk
         <NoteLink
           to={checkpointLink ? checkpointLink(link.path!) : noteHref(link.path!)}
           path={link.path!}
+          external={link.external}
           // A checkpoint's link leads to the note as it was; the preview would show it as it is today.
           preview={!checkpointLink}
           replace={inWindow}
