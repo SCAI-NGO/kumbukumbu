@@ -10,6 +10,7 @@ using Kumbu.Core.Graph;
 using Kumbu.Core.Links;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Zotero;
 using Kumbu.Server.Publishing;
 using MongoDB.Bson;
 
@@ -970,15 +971,16 @@ internal sealed record SourcePayload(
     [property: JsonPropertyName("item")] string? Item,
     [property: JsonPropertyName("languages")] Dictionary<string, SourceLanguagePayload> Languages,
     [property: JsonPropertyName("shown")] string Shown,
-    [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies)
+    [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies,
+    [property: JsonPropertyName("zotero"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ZoteroSource? Zotero = null)
 {
     public static SourcePayload? From(NoteSource? s) => s is null ? null : new(
         s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Shown,
-        s.Bodies.ToDictionary(b => b.Key, b => b.Value));
+        s.Bodies.ToDictionary(b => b.Key, b => b.Value), s.Zotero);
 
     public NoteSource ToSource() => new(
         Type, Item, Languages.ToDictionary(l => l.Key, l => new SourceLanguage(l.Value.Title, l.Value.Revision, DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc))),
-        Shown, Bodies);
+        Shown, Bodies, Zotero);
 }
 
 internal sealed record SourceLanguagePayload(

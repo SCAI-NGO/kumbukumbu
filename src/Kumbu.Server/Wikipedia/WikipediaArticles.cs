@@ -384,7 +384,7 @@ public sealed class WikipediaArticles(
         names.AddRange(Enumerable.Range(2, MaxNames).Select(n => $"{title} ({n})"));
         foreach (var name in names.Distinct(StringComparer.Ordinal))
         {
-            var path = folder.Child(ArticleText.FileName(name) + ".md");
+            var path = folder.Child(ArticleNote.FileName(name) + ".md");
             if (NoteNames.Problem(path) is null && await notes.GetForUpkeepAsync(path, ct) is null && (await notes.ListNotesUnderAsync(path, ct)).Count == 0) return path;
         }
 

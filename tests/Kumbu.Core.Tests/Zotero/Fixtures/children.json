@@ -1,0 +1,194 @@
+[
+    {
+        "key": "8WK3BXDK",
+        "version": 30,
+        "library": {
+            "type": "user",
+            "id": 1234567,
+            "name": "test-user",
+            "links": {
+                "alternate": {
+                    "href": "https://www.zotero.org/test-user",
+                    "type": "text/html"
+                }
+            }
+        },
+        "links": {
+            "self": {
+                "href": "https://api.zotero.org/users/1234567/items/8WK3BXDK",
+                "type": "application/json"
+            },
+            "alternate": {
+                "href": "https://www.zotero.org/test-user/items/8WK3BXDK",
+                "type": "text/html"
+            },
+            "up": {
+                "href": "https://api.zotero.org/users/1234567/items/WQVG5X4X",
+                "type": "application/json"
+            }
+        },
+        "meta": {},
+        "data": {
+            "key": "8WK3BXDK",
+            "version": 30,
+            "parentItem": "WQVG5X4X",
+            "itemType": "attachment",
+            "linkMode": "linked_url",
+            "title": "link zum artikel",
+            "accessDate": "",
+            "url": "https://arxiv.org/pdf/1706.03762",
+            "note": "",
+            "contentType": "",
+            "charset": "",
+            "tags": [],
+            "relations": {},
+            "dateAdded": "2026-12-13T12:06:22Z",
+            "dateModified": "2026-12-13T12:12:26Z"
+        }
+    },
+    {
+        "key": "MFADRPAS",
+        "version": 31,
+        "library": {
+            "type": "user",
+            "id": 1234567,
+            "name": "test-user",
+            "links": {
+                "alternate": {
+                    "href": "https://www.zotero.org/test-user",
+                    "type": "text/html"
+                }
+            }
+        },
+        "links": {
+            "self": {
+                "href": "https://api.zotero.org/users/1234567/items/MFADRPAS",
+                "type": "application/json"
+            },
+            "alternate": {
+                "href": "https://www.zotero.org/test-user/items/MFADRPAS",
+                "type": "text/html"
+            },
+            "up": {
+                "href": "https://api.zotero.org/users/1234567/items/WQVG5X4X",
+                "type": "application/json"
+            },
+            "enclosure": {
+                "type": "application/pdf",
+                "href": "https://api.zotero.org/users/1234567/items/MFADRPAS/file/view",
+                "title": "Vaswani et al. - 2023 - Attention Is All You Need.pdf",
+                "length": 2215244
+            }
+        },
+        "meta": {
+            "numChildren": 2
+        },
+        "data": {
+            "key": "MFADRPAS",
+            "version": 31,
+            "parentItem": "WQVG5X4X",
+            "itemType": "attachment",
+            "linkMode": "imported_file",
+            "title": "PDF",
+            "accessDate": "",
+            "url": "",
+            "note": "",
+            "contentType": "application/pdf",
+            "charset": "",
+            "filename": "Vaswani et al. - 2023 - Attention Is All You Need.pdf",
+            "md5": "18e1b007a1dab45b30cc861ba2dfda25",
+            "mtime": 1797163779560,
+            "lastRead": 1797163955,
+            "tags": [],
+            "relations": {},
+            "dateAdded": "2026-12-13T12:09:39Z",
+            "dateModified": "2026-12-13T12:09:39Z"
+        }
+    },
+    {
+        "key": "HPDHVWJD",
+        "version": 22,
+        "library": {
+            "type": "user",
+            "id": 1234567,
+            "name": "test-user",
+            "links": {
+                "alternate": {
+                    "href": "https://www.zotero.org/test-user",
+                    "type": "text/html"
+                }
+            }
+        },
+        "links": {
+            "self": {
+                "href": "https://api.zotero.org/users/1234567/items/HPDHVWJD",
+                "type": "application/json"
+            },
+            "alternate": {
+                "href": "https://www.zotero.org/test-user/items/HPDHVWJD",
+                "type": "text/html"
+            },
+            "up": {
+                "href": "https://api.zotero.org/users/1234567/items/WQVG5X4X",
+                "type": "application/json"
+            }
+        },
+        "meta": {
+            "numChildren": 0
+        },
+        "data": {
+            "key": "HPDHVWJD",
+            "version": 22,
+            "parentItem": "WQVG5X4X",
+            "itemType": "note",
+            "note": "<div data-schema-version=\"9\"><p>also siri 2.0? lol</p>\n<p></p>\n</div>",
+            "tags": [],
+            "relations": {},
+            "dateAdded": "2026-12-13T12:02:58Z",
+            "dateModified": "2026-12-13T12:03:16Z"
+        }
+    },
+    {
+        "key": "BQGDQ46R",
+        "version": 19,
+        "library": {
+            "type": "user",
+            "id": 1234567,
+            "name": "test-user",
+            "links": {
+                "alternate": {
+                    "href": "https://www.zotero.org/test-user",
+                    "type": "text/html"
+                }
+            }
+        },
+        "links": {
+            "self": {
+                "href": "https://api.zotero.org/users/1234567/items/BQGDQ46R",
+                "type": "application/json"
+            },
+            "alternate": {
+                "href": "https://www.zotero.org/test-user/items/BQGDQ46R",
+                "type": "text/html"
+            },
+            "up": {
+                "href": "https://api.zotero.org/users/1234567/items/WQVG5X4X",
+                "type": "application/json"
+            }
+        },
+        "meta": {
+            "numChildren": 0
+        },
+        "data": {
+            "key": "BQGDQ46R",
+            "version": 19,
+            "parentItem": "WQVG5X4X",
+            "itemType": "note",
+            "note": "<div data-schema-version=\"9\"><p>sehr interessantes paper, vielleicht baut ja irgendwer mal was brauchbares damit</p>\n</div>",
+            "tags": [],
+            "relations": {},
+            "dateAdded": "2026-12-13T12:02:35Z",
+            "dateModified": "2026-12-13T12:02:56Z"
+        }
+    }
+]
