@@ -24,7 +24,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
     private static ConnectionDocument Of(ProvidersView view, string type) => view.Connections.Single(c => c.Type == type);
 
     [Fact]
-    public async Task First_read_seeds_one_keyless_llm_connection_per_type_with_own_keys()
+    public async Task First_read_seeds_one_keyless_llm_connection_per_type_with_own_keys_for_anthropic_only()
     {
         var view = await Store(fixture.NewDatabase(), null).ReadAsync(Ct);
 
@@ -36,7 +36,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
             var row = Assert.Single(c.Rows);
             Assert.Equal("llm", row.Key);
             Assert.Equal("off", row.Value.Serves);
-            Assert.True(row.Value.Own);
+            Assert.Equal(c.Type == "anthropic", row.Value.Own);
         });
         Assert.Equal([0, 1, 2, 3, 4], view.Connections.Select(c => c.Order));
         Assert.Equal("Anthropic", Of(view, "anthropic").Label);

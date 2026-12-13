@@ -137,7 +137,8 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     /// <summary>
     /// The starting state, once. The ids are fixed, so servers seeding at once insert the same documents and the
     /// duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a deleted
-    /// connection stays deleted once the marker is there.
+    /// connection stays deleted once the marker is there. Own keys are allowed for Anthropic only, the one upstream before
+    /// (ADR 0187); the other types wait until their models are curated.
     /// </summary>
     private async Task SeedAsync(CancellationToken ct)
     {
@@ -145,7 +146,13 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         if (await marker.CountDocumentsAsync(new BsonDocument("_id", SeededMarker), cancellationToken: ct) > 0) return;
         var order = 0;
         var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
-            .Select(t => { var c = New(t, t.Name, null, order++); c.Id = "c_seed_" + t.Id; return c; });
+            .Select(t =>
+            {
+                var c = New(t, t.Name, null, order++);
+                c.Id = "c_seed_" + t.Id;
+                c.Rows[Capabilities.Llm].Own = t.Id == "anthropic";
+                return c;
+            });
         try
         {
             await Connections.InsertManyAsync(seeds, new InsertManyOptions { IsOrdered = false }, ct);
