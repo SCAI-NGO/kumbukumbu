@@ -302,6 +302,83 @@ public sealed class DriveReadTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task No_file_is_copied_or_moved_out_of_a_drive_nor_into_one_and_none_is_read_for_it()
+    {
+        var w = await WorldAsync();
+        using (var own = await w.User.SendAsync(HttpMethod.Put, "/api/notes/Arbeit/mine.md", new { content = "Mine.\n" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+        }
+
+        var stays = Refusals.DriveFileStays("Cloud");
+        foreach (var (route, from, to, sentence) in new[]
+        {
+            ("copy", "/Cloud/Notes/plan.md", "/Arbeit/", $"cp: /Cloud/Notes/plan.md: {stays}"),
+            ("copy", "/Cloud/Notes/", "/Arbeit/Copied/", $"cp: /Cloud/Notes: {stays}"),
+            ("move", "/Cloud/Notes/plan.md", "/Arbeit/plan.md", $"mv: /Cloud/Notes/plan.md: {stays}"),
+        })
+        {
+            using var refused = await w.User.SendAsync(HttpMethod.Post, $"/api/{route}", new { from, to });
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Equal(sentence, await RestClient.ErrorAsync(refused));
+            Assert.Equal(Refusals.MountVault, (await RestClient.JsonAsync(refused))["code"]?.GetValue<string>());
+        }
+
+        using (var into = await w.User.SendAsync(HttpMethod.Post, "/api/copy", new { from = "/Arbeit/mine.md", to = "/Cloud/Notes/" }))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, into.StatusCode);
+            Assert.Equal($"cp: {Refusals.DriveIsReadOnly("Cloud")}", await RestClient.ErrorAsync(into));
+            Assert.Equal(Refusals.DriveReadOnly, (await RestClient.JsonAsync(into))["code"]?.GetValue<string>());
+        }
+
+        // Refused before a file is read. (The shell below may read one after its refusal, for its pasted-path hint.)
+        Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET");
+        var catalog = w.Host.Services.GetRequiredService<VaultCatalog>();
+        var caller = Kumbu.Server.Auth.RequestCaller.ForSession(w.User.User, w.User.UserKey, DateTime.UtcNow, true, catalog);
+        var store = new EncryptedNoteStore(catalog, caller.Credential) { DriveReader = w.Reader };
+        var shell = new Kumbu.Core.Sh.Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller));
+        foreach (var command in new[] { "cp /Cloud/Notes/ /Arbeit/Copied/", "cp /Cloud/Notes/beach.jpg /Arbeit/beach.jpg", "mv /Cloud/Notes/plan.md /Arbeit/plan.md" })
+        {
+            var refused = await shell.RunAsync(command, Ct);
+            Assert.True(refused.IsError, command);
+            Assert.Equal(Refusals.MountVault, refused.Code);
+            Assert.Contains(stays, refused.Output, StringComparison.Ordinal);
+        }
+
+        Assert.Null(await store.GetAsync(P("/Arbeit/plan.md"), Ct));
+        Assert.Empty(await store.ListNotesUnderAsync(P("/Arbeit/Copied"), Ct));
+        Assert.Null(await store.GetAttachmentAsync(P("/Arbeit/beach.jpg"), Ct));
+        Assert.Equal(4, w.Drive.Drive!.Listing.Files.Count);
+    }
+
+    [Fact]
+    public async Task Whole_vault_reads_leave_drives_out()
+    {
+        var w = await WorldAsync();
+        w.Server.Put("/Notes/plan.md", "# Plan\n> [!question] Open?\n", w.Server.ETagOf("/Notes/plan.md"));
+
+        using var callouts = await w.User.GetAsync("/api/callouts");
+        Assert.Equal(HttpStatusCode.OK, callouts.StatusCode);
+        Assert.DoesNotContain("/Cloud/", await callouts.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        using var recent = await w.User.GetAsync("/api/recent");
+        Assert.Equal(HttpStatusCode.OK, recent.StatusCode);
+        Assert.DoesNotContain("/Cloud/", await recent.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+
+        Assert.Empty(w.Server.Requests);
+    }
+
+    [Fact]
+    public async Task A_write_to_a_drive_note_is_refused_even_while_its_server_is_down()
+    {
+        var w = await WorldAsync(new Down());
+
+        using var put = await w.User.SendAsync(HttpMethod.Put, "/api/notes/Cloud/Notes/plan.md", new { content = "Changed.\n", version = "v" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, put.StatusCode);
+        Assert.Equal(Refusals.DriveIsReadOnly("Cloud"), await RestClient.ErrorAsync(put));
+    }
+
+    [Fact]
     public async Task A_path_outside_the_picks_is_not_found()
     {
         var w = await WorldAsync();

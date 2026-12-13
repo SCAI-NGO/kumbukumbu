@@ -54,6 +54,11 @@ public static class Refusals
     public static string DriveIsReadOnly(string driveName) =>
         $"{driveName} is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.";
 
+    /// <summary>The sentence of the <see cref="MountVault"/> refusal of copying or moving a file of the drive
+    /// <paramref name="driveName"/> into a vault (the WebDAV drives design §7): it would keep the file's text.</summary>
+    public static string DriveFileStays(string driveName) =>
+        $"{driveName} is a drive: its files stay on its server, so they aren't copied or moved into a vault. Write a note of your own about it instead.";
+
     private static string Kind(string? type) => type switch { "wikipedia" => "Wikipedia", "webdav" => "drive", _ => "mount" };
 
     private static string Article(string type) => type == "wikipedia" ? "A Wikipedia article" : "A source's note";

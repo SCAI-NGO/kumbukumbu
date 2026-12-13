@@ -832,6 +832,8 @@ public static class NoteApi
         var notePath = ApiPaths.Parse(vault, path, note: true);
         await RequireVaultAsync(store, notePath, ct);
         Refuse(caller, "write", notePath);
+        // Before the read below, which for a drive's file asks its server: a drive is read-only whether it answers or not.
+        if (await store.VaultInfoAsync(notePath.Segments[0], ct) is { Drive: true }) throw new VaultReadOnlyException(Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(notePath.Segments[0]));
         var bytes = Encoding.UTF8.GetByteCount(body.Content.Replace("\r\n", "\n", StringComparison.Ordinal));
         if (bytes > NoteWriter.MaxBytes)
         {
@@ -921,8 +923,9 @@ public static class NoteApi
         INoteStore store, TreeWriter trees, VaultPath source, bool sourceIsFolder, VaultPath target, bool targetIsFolder, bool freeName, bool exact, bool move, CancellationToken ct)
     {
         var command = move ? "mv" : "cp";
-        if (await Cp.SourceProblemAsync(store, command, source, sourceIsFolder, ct) is { } problem)
+        if (await Cp.SourceProblemAsync(store, command, source, sourceIsFolder, target, ct) is { } problem)
         {
+            if (problem.Code is not null) throw Refused(problem);
             throw problem.Kind == ShellErrorKind.NotFound ? await MissingAsync(store, source, ct) : ApiErrors.BadRequest(problem.Output);
         }
 

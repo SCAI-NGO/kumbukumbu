@@ -25,9 +25,11 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// <paramref name="Level"/>, her effective level there; <paramref name="Shared"/>, whether others reach it too (her own
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
 /// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144);
-/// <paramref name="Mount"/>, whether it is a mount vault, whose articles an outside source wrote (ADR 0176).
+/// <paramref name="Mount"/>, whether it is a mount vault, whose articles an outside source wrote (ADR 0176);
+/// <paramref name="Drive"/>, whether it is a drive, whose files are read live from its server and never leave it (the
+/// WebDAV drives design §6.4, §7).
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Mount = false);
+public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Mount = false, bool Drive = false);
 
 /// <summary>
 /// What <c>ls -l</c> shows of the caller's rights to a vault (ADR 0166). <paramref name="Owner"/>, <paramref name="Group"/>:

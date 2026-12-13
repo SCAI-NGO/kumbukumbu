@@ -75,6 +75,8 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             return Fail(ShellErrorKind.Invalid, $"{command}: {source.Value} can't be copied onto itself, into itself or onto a folder it is in");
         }
 
+        if (await DriveRefusalAsync(store, command, source, target, ct) is { } drive) return TreeChange.Failed(drive);
+
         // What is copied, by its path at the target: a note, an attachment, or what a folder holds.
         var notes = new List<(StoredNote From, VaultPath To)>();
         var files = new List<(StoredAttachment From, VaultPath To)>();
@@ -207,6 +209,23 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         {
             Created = [.. batch.Creates.Select(n => n.Path), .. batch.AttachmentCreates.Select(a => a.Path)],
         };
+    }
+
+    /// <summary>
+    /// A drive is read-only, and its files stay on its server (the WebDAV drives design §6.2, §7): nothing is copied or
+    /// moved into one, nor out of one into a vault, where its text would be kept. Refused before anything is read, so no
+    /// file is fetched for a copy that can't be made.
+    /// </summary>
+    internal static async Task<ShellResult?> DriveRefusalAsync(INoteStore store, string command, VaultPath source, VaultPath target, CancellationToken ct)
+    {
+        if (await store.VaultInfoAsync(target.Segments[0], ct) is { Drive: true })
+        {
+            return Refusals.Of(command, Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(target.Segments[0])) with { Kind = ShellErrorKind.Refused };
+        }
+
+        return await store.VaultInfoAsync(source.Segments[0], ct) is { Drive: true }
+            ? Refusals.Of(command, Refusals.MountVault, $"{source.Value}: {Refusals.DriveFileStays(source.Segments[0])}") with { Kind = ShellErrorKind.Refused }
+            : null;
     }
 
     private DateTime Now => time.GetUtcNow().UtcDateTime;
