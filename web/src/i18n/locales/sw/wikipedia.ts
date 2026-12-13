@@ -20,6 +20,7 @@ export default {
   },
   update: {
     title: "Sasisha makala zote",
+    folderTitle: "Sasisha makala katika folda hii",
     lead: "Huuliza Wikipedia kilichobadilika katika kila makala ya {{vault}}. Hakuna kinachosasishwa chenyewe.",
     submit: "Sasisha zote",
     updating: "Inasasisha…",

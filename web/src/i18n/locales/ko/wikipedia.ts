@@ -20,6 +20,7 @@ export default {
   },
   update: {
     title: "모든 문서 업데이트",
+    folderTitle: "이 폴더의 문서 업데이트",
     lead: "{{vault}}의 각 문서에서 무엇이 바뀌었는지 위키백과에 묻습니다. 저절로 업데이트되지는 않습니다.",
     submit: "모두 업데이트",
     updating: "업데이트 중…",

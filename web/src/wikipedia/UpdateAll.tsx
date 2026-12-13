@@ -11,12 +11,12 @@ import { useUpdateAllArticles } from "./api";
 import Outcomes, { sentence, shown } from "./Outcomes";
 
 /**
- * Update all articles (mount vaults design §6): Wikipedia is asked for what changed in each article of `folder` (a
- * vault's top, `/Work`, for the whole vault, named by the vault's name; a folder by its path), once she says so, and the outcome of each shows: updated, up to date, or
- * why not (Wikipedia asking us to wait among them). Nothing updates by itself.
+ * Update all articles of `folder`, a vault (`/Work`) or a folder in it (mount vaults design §6): once she says so, each
+ * article's outcome shows. Nothing updates by itself.
  */
 export default function UpdateAll({ folder, onClose }: { folder: string; onClose(): void }) {
   const { t } = useTranslation();
+  const vault = folder === `/${vaultOf(folder)}`;
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const offline = useOffline();
@@ -37,13 +37,13 @@ export default function UpdateAll({ folder, onClose }: { folder: string; onClose
       >
         <header className="flex items-start gap-3">
           <h2 id={`${id}-title`} className="min-w-0 flex-1 text-[1.375rem] font-bold break-words text-text">
-            {t("wikipedia.update.title")}
+            {t(vault ? "wikipedia.update.title" : "wikipedia.update.folderTitle")}
           </h2>
           <button type="button" aria-label={t("common.close")} onClick={onClose} className="flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:bg-surface-2 hover:text-text focus-visible:outline-2 focus-visible:outline-accent">
             <X size={20} aria-hidden />
           </button>
         </header>
-        <p className="text-text-body">{t("wikipedia.update.lead", { vault: folder === `/${vaultOf(folder)}` ? vaultOf(folder) : folder })}</p>
+        <p className="text-text-body">{t("wikipedia.update.lead", { vault: vault ? vaultOf(folder) : folder })}</p>
         {offline && (
           <p role="status" className="text-text-body">
             {t("offline.needsConnection")}

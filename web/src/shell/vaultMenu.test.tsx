@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useOfflineMode } from "../offline/mode";
@@ -53,6 +54,13 @@ function api(
     "GET /api/account/wikipedia": () => json(200, { languages: ["de"], all: ["de", "en"], offered }),
     ...more,
   });
+}
+
+/** Renders the app, and waits for the server's answer on the sources it offers: the entries for them wait for it. */
+async function renderAnswered(path: string) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderApp(path, queryClient);
+  await waitFor(() => expect(queryClient.getQueryState(["wikipedia-account"])?.status).toBe("success"));
 }
 
 async function menuOf(vault: string, note = `/${vault}/inbox.md`, folder = vault) {
@@ -123,12 +131,10 @@ describe("a vault's menu", () => {
 
   it("offers neither Add from… nor Update all articles… where the server offers no source (§5.4)", async () => {
     api({}, false);
-    renderApp("/notes/Work/inbox.md");
+    await renderAnswered("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     const drawer = screen.getByRole("dialog", { name: "File tree" });
     await userEvent.click(await within(drawer).findByRole("button", { name: "Actions for Work" }));
-    // The answer is in before the menu is read: Share… needs nothing more, the entries in question wait for it.
-    await new Promise((r) => setTimeout(r, 20));
     const items = screen.getAllByRole("menuitem").map(menuText);
     expect(items).toContain("Share…");
     for (const gone of ["Add from…", "Update all articles…"]) expect(items).not.toContain(gone);
@@ -199,7 +205,7 @@ describe("a vault's menu", () => {
     );
     await menuOf("Work", "/Work/inbox.md", "People");
     await userEvent.click(await screen.findByRole("menuitem", { name: /^Update articles in this folder…/ }));
-    const dialog = await screen.findByRole("dialog", { name: "Update all articles" });
+    const dialog = await screen.findByRole("dialog", { name: "Update articles in this folder" });
     expect(dialog).toHaveTextContent("/Work/People");
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Update all" }));
@@ -221,10 +227,9 @@ describe("a vault's menu", () => {
     cleanup();
 
     api({}, false, { peopleArticle: true });
-    renderApp("/notes/Work/inbox.md");
+    await renderAnswered("/notes/Work/inbox.md");
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     await userEvent.click(await within(screen.getByRole("dialog", { name: "File tree" })).findByRole("button", { name: "Actions for People" }));
-    await new Promise((r) => setTimeout(r, 20));
     expect(screen.getAllByRole("menuitem").map(menuText)).not.toContain("Update articles in this folder…");
   });
 

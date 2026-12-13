@@ -20,6 +20,7 @@ export default {
   },
   update: {
     title: "更新所有條目",
+    folderTitle: "更新此資料夾中的條目",
     lead: "向維基百科查詢 {{vault}} 中每個條目有哪些變更。不會自動更新。",
     submit: "全部更新",
     updating: "正在更新…",

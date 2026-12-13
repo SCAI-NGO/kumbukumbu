@@ -21,6 +21,7 @@ export default {
   },
   update: {
     title: "Aggiorna tutti gli articoli",
+    folderTitle: "Aggiorna gli articoli in questa cartella",
     lead: "Chiede a Wikipedia cosa è cambiato in ogni articolo di {{vault}}. Niente si aggiorna da solo.",
     submit: "Aggiorna tutti",
     updating: "Aggiornamento…",

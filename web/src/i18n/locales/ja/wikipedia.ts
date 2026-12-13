@@ -20,6 +20,7 @@ export default {
   },
   update: {
     title: "すべての記事を更新",
+    folderTitle: "このフォルダーの記事を更新",
     lead: "{{vault}} の各記事について、何が変わったかを Wikipedia に問い合わせます。自動では更新されません。",
     submit: "すべて更新",
     updating: "更新中…",

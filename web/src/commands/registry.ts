@@ -94,7 +94,7 @@ export const commands = {
   // External notes into the folder, from one dialog, where the server offers a source (external notes design §5.1).
   "folder.add-from": { icon: BookPlus, group: "create" },
   // Its articles, from one dialog, as the vault's Update all articles… (mount vaults design §6).
-  "folder.update-articles": { icon: RefreshCw, group: "create" },
+  "folder.update-articles": { icon: RefreshCw, group: "open" },
   // The tree's own clipboard (ADR 0103): Copy keeps a note, file or folder, Paste copies it into a folder of any vault.
   "folder.paste": { icon: ClipboardPaste, group: "create" },
   // The folder's notes as one document to print or save as PDF (ADR 0131).
