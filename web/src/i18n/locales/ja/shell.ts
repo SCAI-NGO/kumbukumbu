@@ -212,6 +212,11 @@ export default {
     tensorxNote: "この保管庫のテキストと、それを含む検索は TensorX に送信されます。チェックを外すと、このサーバー内にとどまります。",
     create: "保管庫を作成",
     example: "サンプルから始める：{{name}}",
+    choices: "始め方を選ぶ",
+    empty: "空の保管庫",
+    wikipedia: "Wikipedia の保管庫",
+    wikipediaNote: "選んだ記事を、Wikipedia にあるままの形で保存します",
+    openWikipedia: "Wikipedia の保管庫を開く",
   },
   deleteVault: {
     notes_one: "{{n}}件のノート",

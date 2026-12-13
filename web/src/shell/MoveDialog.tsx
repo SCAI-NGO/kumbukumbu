@@ -3,7 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { findFolder, useMove, useTree, useVaults, type TreeFolder } from "../api/notes";
+import { findFolder, useIsArticle, useMove, useTree, useVaults, type TreeFolder } from "../api/notes";
 import { fileKindOf, folderOf, titleOf, vaultOf } from "../api/paths";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
@@ -15,6 +15,8 @@ import { movedPanesUrl, panesNow } from "./openInPane";
 export type MoveSubject = { kind: "note" | "attachment" | "folder"; path: string };
 
 const allFolders = (f: TreeFolder): TreeFolder[] => [f, ...f.folders.flatMap(allFolders)];
+
+const holdsArticle = (f: TreeFolder | undefined): boolean => !!f && (f.notes.some((n) => n.source) || f.folders.some(holdsArticle));
 
 /** `/Work/projects/deep` → `Work / projects / deep`, the vault's root as `Work (top level)`. */
 const folderLabel = (path: string) => (path.split("/").length === 2 ? i18n.t("shell.move.topLevel", { vault: path.slice(1) }) : path.slice(1).split("/").join(" / "));
@@ -41,7 +43,14 @@ export default function MoveDialog({ subject, onClose, onMoved }: { subject: Mov
   const dialog = useDialog<HTMLFormElement>(onClose);
   const from = vaultOf(subject.path);
   const [vault, setVault] = useState(from);
-  const vaults = (useVaults().data ?? []).filter((v) => v.name === from || (v.canWrite && !v.pending));
+  const all = useVaults().data ?? [];
+  // An article never leaves her Kumbu² (mount vaults design §3.2), and a copy elsewhere would stand on its own: an
+  // article, or a folder holding one, stays in its vault; her own notes beside them go where she likes. A note is
+  // known for one by its read as well as by the tree, which may still be coming in.
+  const fromTree = useTree(from).data;
+  const article = useIsArticle(subject.kind === "note" ? subject.path : null);
+  const pinned = subject.kind === "note" ? article : subject.kind === "folder" && !!fromTree && holdsArticle(findFolder(fromTree.root, subject.path));
+  const vaults = all.filter((v) => v.name === from || (!pinned && v.canWrite && !v.pending));
   const across = vault !== from;
   const tree = useTree(vault);
   const move = useMove();

@@ -212,6 +212,11 @@ export default {
     tensorxNote: "보관함의 텍스트와 이 보관함을 포함한 검색어가 TensorX로 전송돼요. 선택하지 않으면 이 서버 안에만 머물러요.",
     create: "보관함 만들기",
     example: "예시로 시작하기: {{name}}",
+    choices: "시작 방식 선택",
+    empty: "빈 보관함",
+    wikipedia: "Wikipedia 보관함",
+    wikipediaNote: "직접 고른 문서를 Wikipedia에 있는 그대로 보관합니다",
+    openWikipedia: "내 Wikipedia 보관함 열기",
   },
   deleteVault: {
     notes_one: "노트 {{n}}개",

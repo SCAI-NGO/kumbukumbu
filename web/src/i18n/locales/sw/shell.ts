@@ -212,6 +212,11 @@ export default {
     tensorxNote: "Maandishi yake, na utafutaji unaolihusisha, yanaenda kwa TensorX. Bila tiki, yanabaki kwenye seva hii.",
     create: "Unda ghala",
     example: "Anza na mfano: {{name}}",
+    choices: "Anza na nini",
+    empty: "Ghala tupu",
+    wikipedia: "Ghala la Wikipedia",
+    wikipediaNote: "Makala unazochagua, zikihifadhiwa kama zilivyo kwenye Wikipedia",
+    openWikipedia: "Fungua ghala lako la Wikipedia",
   },
   deleteVault: {
     notes_one: "dokezo {{n}}",

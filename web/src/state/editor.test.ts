@@ -23,6 +23,15 @@ describe("the store after a vault's deletion", () => {
     expect(useEditor.getState().overlay).toBe("upload");
   });
 
+  it("closes Add articles open for a folder of that vault, and keeps it for another", () => {
+    useEditor.setState({ addArticles: "/Wiki/People" });
+    useEditor.getState().forgetVault("Work");
+    expect(useEditor.getState().addArticles).toBe("/Wiki/People");
+
+    useEditor.getState().forgetVault("Wiki");
+    expect(useEditor.getState().addArticles).toBeNull();
+  });
+
   it("forgets a folder marked in it, a refusal and a scroll target there, and keeps those of another vault", () => {
     const inWork = { selectedFolder: "/Work/projects", refused: { path: "/Work/a.md", code: "read-only" as const, at: 1 }, scrollTarget: { path: "/Work/a.md", line: 3 } };
     useEditor.setState(inWork);

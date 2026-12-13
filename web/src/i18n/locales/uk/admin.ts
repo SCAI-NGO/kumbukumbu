@@ -24,8 +24,6 @@ export default {
     copy: "Копіювати посилання",
     qr: "QR-код посилання-запрошення",
     mail: "Написати лист до {{to}}",
-    mailSubject: "Ваше запрошення до Kumbu²",
-    mailBody: "Вітаю, {{name}}!\n\nОсь ваше запрошення до Kumbu². Посилання спрацює один раз, протягом 7 днів:\n\n{{link}}\n",
     copyFailed: "Не вдалося скопіювати. Виділіть посилання й скопіюйте його вручну.",
   },
   accessRequests: {
@@ -120,6 +118,7 @@ export default {
   },
   users: {
     setLimit: "Задати обмеження сховища даних…",
+    setWikipedia: "Сховища Вікіпедії…",
     makeAdminItem: "Зробити адміністратором…",
     makeUser: "Зробити користувачем",
     deactivateItem: "Деактивувати…",
@@ -162,6 +161,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} хв",
     figureMinutesFree: "{{used}} хв",
   },
+  wikipedia: { title: "Сховища Вікіпедії користувача {{name}}", legend: "Сховища Вікіпедії", default: "Як на сервері", allowed: "Дозволено", denied: "Не дозволено" },
   limit: {
     title: "Обмеження обсягу для {{name}}",
     legend: "Обмеження обсягу",

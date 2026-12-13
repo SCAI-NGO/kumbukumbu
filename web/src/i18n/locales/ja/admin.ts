@@ -24,8 +24,6 @@ export default {
     copy: "リンクをコピー",
     qr: "招待リンクの QR コード",
     mail: "{{to}} にメールを書く",
-    mailSubject: "Kumbu² への招待",
-    mailBody: "{{name}} 様\n\nKumbu² への招待をお送りします。リンクは 7 日以内に 1 回だけ使えます。\n\n{{link}}\n",
     copyFailed: "コピーできませんでした。リンクを選択して手動でコピーしてください。",
   },
   accessRequests: {
@@ -110,6 +108,7 @@ export default {
   },
   users: {
     setLimit: "ストレージ上限を設定…",
+    setWikipedia: "ウィキペディア保管庫…",
     makeAdminItem: "管理者にする…",
     makeUser: "ユーザーにする",
     deactivateItem: "無効化…",
@@ -150,6 +149,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} 分",
     figureMinutesFree: "{{used}} 分",
   },
+  wikipedia: { title: "{{name}} のウィキペディア保管庫", legend: "ウィキペディア保管庫", default: "サーバーの設定に従う", allowed: "許可", denied: "許可しない" },
   limit: {
     title: "{{name}} のストレージ上限",
     legend: "ストレージ上限",

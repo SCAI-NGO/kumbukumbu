@@ -233,6 +233,7 @@ export const routes: RouteObject[] = [
                   { path: "/settings/skills/:tab", lazy: lazyPage(() => import("./routes/Skills")) },
                   { path: "/settings/skills", element: <Navigate to="/settings/skills/installed" replace /> },
                   { path: "/settings/calendar", lazy: lazyPage(() => import("./routes/settings/Calendar")) },
+                  { path: "/settings/wikipedia", lazy: lazyPage(() => import("./routes/settings/Wikipedia")) },
                   { path: "/settings/external/:tab?", lazy: lazyPage(() => import("./routes/settings/External")) },
                   { path: "/settings/account/:tab", lazy: lazyPage(() => import("./routes/settings/Account")) },
                   { path: "/settings/account", element: <Navigate to="/settings/account/sign-in" replace /> },

@@ -7,8 +7,15 @@ import { labelClass, primaryButtonClass, secondaryButtonClass } from "../../comp
 import { CopyButton, LeaveDialog, useLeaveGuard } from "../../components/shownOnce";
 import { useWindowLock } from "../../windows/context";
 
-/** An e-mail with the link, in the admin's own mail app: Kumbu² sends none. */
-function mailto(to: string, subject: string, body: string) {
+/**
+ * An e-mail with the link, in the admin's own mail app: Kumbu² sends none. Always in English, never in the admin's
+ * language, which says nothing about the person's; the admin can still rewrite it before sending.
+ */
+function mailto(to: string, name: string, link: string) {
+  // i18n-ignore: English on purpose
+  const subject = "Your invitation to Kumbu²";
+  // i18n-ignore: English on purpose
+  const body = `Hello ${name},\n\nhere is your invitation to Kumbu². The link works once, within 7 days:\n\n${link}\n`;
   return `mailto:${encodeURIComponent(to).replace(/%40/g, "@")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
@@ -66,11 +73,7 @@ export default function InvitationReveal({ link, mail, onDone }: { link: string;
         <CopyButton value={link} label={t("admin.invitationReveal.copy")} className={secondaryButtonClass} onResult={copied} />
         {mail && (
           <a
-            href={mailto(
-              mail.to,
-              t("admin.invitationReveal.mailSubject"),
-              t("admin.invitationReveal.mailBody", { name: mail.name, link }),
-            )}
+            href={mailto(mail.to, mail.name, link)}
             onClick={() => setSaved(true)}
             className={`${secondaryButtonClass} flex items-center justify-center`}
           >

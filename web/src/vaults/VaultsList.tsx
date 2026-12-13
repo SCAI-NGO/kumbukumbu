@@ -215,9 +215,12 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
       {creating && (
         <NewVaultDialog
           onClose={() => setCreating(false)}
-          onCreated={(name) => {
+          // A new Wikipedia vault goes on to Add articles, into its top (mount vaults design §7.1): the shell shows it, as
+          // the window this list may be in closes.
+          onCreated={(name, then) => {
             setCreating(false);
             openVault(name);
+            if (then?.addArticles) useEditor.getState().setAddArticles(`/${name}`);
           }}
         />
       )}

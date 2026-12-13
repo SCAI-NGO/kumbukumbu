@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { mayChange, refusalSentence, useFileMarks, useLevel, useNoteText, useVaults } from "../api/notes";
+import { mayChange, refusalSentence, useFileMarks, useIsArticle, useLevel, useNoteText, useVaults } from "../api/notes";
 import { handoffable, handoffState, openHandoff } from "../handoff/store";
 import { titleOf, vaultOf, type NoteAt } from "../api/paths";
 import { NO_SUCH_NOTE } from "../discreet/errorText";
@@ -18,6 +18,9 @@ import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
 import VariablesPanel, { toggleVariables, useVariablesOpen } from "../python/VariablesPanel";
 import { PaneSide, useOpenNote } from "./openInPane";
 import { useVoiceReady } from "../voice/api";
+import { useAi } from "../ai/api";
+import BeeMenu from "../ai/BeeMenu";
+import { ResultFrame } from "../ai/ResultView";
 
 /**
  * Whether the note at `path` may be written here: `readOnly` once the vault list says it can't be changed, or while a
@@ -26,18 +29,23 @@ import { useVoiceReady } from "../voice/api";
  * the list read again is in), unless the list isn't in offline (a reload) and the copy keeps the vault. `changes`:
  * Rename and Delete are offered. `needsConnection`: offline, in a vault this device doesn't keep; Write and the writing
  * actions are dimmed, and Write mode isn't ended (what is written stays). A read-only mark on the note (ADR 0147) holds
- * it as `held` does, with whose mark it is, until the mark is cleared.
+ * it as `held` does, with whose mark it is, until the mark is cleared. An article its source wrote (mount vaults design
+ * §3.3) is held too (`article`), its text the source's alone; she still renames, moves and deletes it.
  */
 export function useNoteAccess(path: string | null) {
+  const { t } = useTranslation();
   const vaults = useVaults();
   const level = useLevel(path && vaultOf(path));
   const refused = useEditor((s) => s.refused);
   const marked = useFileMarks(path).sentence;
+  const article = useIsArticle(path);
   const refusal = path && refused && refused.path === path && vaults.dataUpdatedAt <= refused.at ? refusalSentence(refused.code, vaultOf(path), titleOf(path)) : null;
-  const held = marked ?? refusal;
+  // `banner`: what holds it but the article's own sentence, which its bar says (`SharedBanner` shows the rest).
+  const banner = marked ?? refusal;
+  const held = marked ?? (article ? t("wikipedia.article.notEdited") : null) ?? refusal;
   const kept = useKeptWritable(path && vaultOf(path));
   const listed = !!path && (vaults.data ? vaults.data.some((v) => v.name === vaultOf(path)) : kept !== null);
-  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path) };
+  return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path), article, banner };
 }
 
 /** A link's note and where in it, as the links of `MarkdownView` carry them (`data-note-path`, `data-note-at`). */
@@ -91,7 +99,8 @@ export default function Pane({
   const hiding = useDiscreet((s) => s.hiding);
   const focused = useEditor((s) => s.focused === side);
   const preview = useEditor((s) => previewSide(s) === side);
-  const { readOnly, changes, needsConnection } = useNoteAccess(path);
+  // An article's text is the source's: no hand-off is written into it.
+  const { readOnly, changes, needsConnection, article } = useNoteAccess(path);
   const offline = useOffline();
   const renaming = useEditor((s) => s.renaming.includes(path));
   const openNote = useOpenNote();
@@ -152,6 +161,10 @@ export default function Pane({
   const variables = useVariablesOpen(path);
   // Read from the note's frontmatter, so the button asks the server nothing until it is pressed.
   const handoff = handoffState(useNoteText(path));
+  const mayHandOff = changes && !preview && !article && handoffable(path);
+  // Where the server offers AI actions the robot becomes the bee, Hand to agent in its menu (AI actions spec §2).
+  const ai = useAi().data;
+  const handOff = { state: handoff, open: () => openHandoff(path) };
   const dim = split && !focused;
   const content = gone ? (
     // Empty while the hide goes on; reached again later (a bookmark, say), said as a discreet note's 404 is.
@@ -175,7 +188,8 @@ export default function Pane({
           runStale={python.stale > 0 ? { going: python.going, run: () => void runOutOfDate(path) } : null}
           readAloud={readAloud}
           zen={writing ? null : enterZen}
-          handoff={changes && !preview && handoffable(path) ? { state: handoff, open: () => openHandoff(path) } : null}
+          handoff={mayHandOff ? handOff : null}
+          bee={mayHandOff && ai ? <BeeMenu path={path} info={ai} handoff={handOff} needsConnection={needsConnection} /> : null}
           variables={python.blocks > 0 ? { open: variables, toggle: () => toggleVariables(path) } : null}
         />
       )}
@@ -190,7 +204,9 @@ export default function Pane({
         data-zen={zen ? "" : undefined}
         className={zen ? "fixed inset-0 z-40 flex flex-col bg-bg pb-[calc(3.5rem+max(1rem,env(safe-area-inset-bottom)))] outline-none sm:pb-0" : "contents"}
       >
-        <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split && !zen} zen={zen} readAloud={reading ? { onEnd: endReading } : null} />
+        <ResultFrame path={path} zen={zen}>
+          <NoteView key={path} path={path} panel={panel} dim={dim} clickToWrite={split && !zen} zen={zen} readAloud={reading ? { onEnd: endReading } : null} />
+        </ResultFrame>
         {zen && <ZenBar zen={zenBox} readAloud={readAloud} onOutline={() => useEditor.getState().setNoteTool("outline")} onLeave={leaveZen} />}
       </div>
     </>

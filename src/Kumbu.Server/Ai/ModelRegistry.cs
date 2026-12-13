@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Kumbu.Server.Ai;
+
+/// <summary>A model's oddities as data (more AI providers spec §7): text before the action's prompt, <c>&lt;think&gt;</c>
+/// blocks to strip from its answer, a line asking for the note's language.</summary>
+public sealed record ModelQuirks(string? Preamble = null, bool StripThink = false, bool LanguageGuard = false);
+
+/// <summary>
+/// A model as the registry knows it (ADR 0184): <see cref="Id"/> canonical with its maker (<c>anthropic/claude-sonnet-5-5</c>),
+/// the same at every upstream; its name at each upstream in <see cref="Aliases"/>; a score per level, 0 to 10, 0 never
+/// picked automatically; the efforts it takes (none: it takes none) and its default per level.
+/// </summary>
+public sealed record RegistryModel(
+    string Id,
+    string Name,
+    string Creator,
+    string Kind,
+    Dictionary<string, string> Aliases,
+    Dictionary<string, int> Scores,
+    List<string> Efforts,
+    Dictionary<string, string> DefaultEffort,
+    ModelQuirks? Quirks = null,
+    bool OpenWeights = false)
+{
+    public int Score(string level) => Scores.GetValueOrDefault(level);
+
+    public string? EffortFor(string level) => Efforts.Count == 0 ? null : DefaultEffort.GetValueOrDefault(level) ?? Efforts[0];
+}
+
+/// <summary>
+/// The shipped model registry (<c>models.json</c>, ADR 0184): the models Kumbu² knows, and the makers never used in an
+/// adult vault (ADR 0186). An upstream's model names are matched to it by alias, then mechanically; a name that matches
+/// nothing becomes a model of its own, by an unknown maker, with score 0.
+/// </summary>
+public sealed class ModelRegistry
+{
+    public const string Unknown = "unknown";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip };
+
+    private sealed record File(List<string> RestrictedInAdult, List<RegistryModel> Models);
+
+    public ModelRegistry(IReadOnlyList<RegistryModel> models, IReadOnlyList<string> restrictedInAdult)
+    {
+        Models = models;
+        RestrictedInAdult = restrictedInAdult;
+    }
+
+    public IReadOnlyList<RegistryModel> Models { get; }
+
+    public IReadOnlyList<string> RestrictedInAdult { get; }
+
+    /// <summary>The registry shipped with this build.</summary>
+    public static ModelRegistry Shipped { get; } = Load(typeof(ModelRegistry).Assembly.GetManifestResourceStream("Kumbu.Server.Ai.models.json")
+        ?? throw new InvalidOperationException("models.json is not embedded"));
+
+    public static ModelRegistry Load(Stream json)
+    {
+        var file = JsonSerializer.Deserialize<File>(json, Json) ?? throw new InvalidOperationException("models.json is empty");
+        return new ModelRegistry(file.Models, file.RestrictedInAdult);
+    }
+
+    public RegistryModel? Find(string id) => Models.FirstOrDefault(m => m.Id == id);
+
+    /// <summary>Whether <paramref name="model"/> stays out of adult vaults: a restricted maker's, or one by an unknown maker,
+    /// which may well be a restricted maker's newer model the registry doesn't list yet (fails closed, ADR 0186).</summary>
+    public bool Restricted(RegistryModel model) =>
+        model.Creator == Unknown || RestrictedInAdult.Contains(model.Creator, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The registry's model behind <paramref name="name"/> at <paramref name="upstream"/>: by alias, then
+    /// mechanically (maker prefix dropped, dots as dashes, lowercase), else a model of its own with score 0.</summary>
+    public RegistryModel Match(string upstream, string name)
+    {
+        if (Models.FirstOrDefault(m => m.Aliases.GetValueOrDefault(upstream) == name) is { } aliased) return aliased;
+        var plain = Plain(name);
+        if (Models.FirstOrDefault(m => Plain(m.Id) == plain || m.Aliases.Values.Any(a => Plain(a) == plain)) is { } matched) return matched;
+        return new RegistryModel($"{upstream}/{name}", name, Unknown, "chat", new() { [upstream] = name }, [], [], []);
+    }
+
+    private static string Plain(string name) => name[(name.LastIndexOf('/') + 1)..].Replace('.', '-').Replace('_', '-').ToLowerInvariant();
+}

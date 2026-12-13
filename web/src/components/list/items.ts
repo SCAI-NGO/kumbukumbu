@@ -44,12 +44,14 @@ export interface DataItem {
   href?: { to: string; replace?: boolean; state?: unknown };
   /** Under the title, before the meta, wrapping where the meta is cut: the vaults an access opens, with its caveats. */
   detail?: ReactNode;
-  /** One muted line: path, dates, counts, who. */
+  /** The muted line under the title: path, dates, counts, who. It wraps rather than being cut, so a reason stays whole. */
   meta?: string;
   /** A link at the end of the meta line: "Fetch log". */
   link?: { label: string; to: string; ariaLabel?: string };
-  /** A badge after the title that is no status to filter by: "Bearer …1379". */
+  /** A badge that is no status to filter by: "Bearer …1379". Under the text with the status, wrapping as it needs. */
   badge?: ReactNode;
+  /** A control of the row's own at its end, before the primary action: a role select, an Ask button. */
+  control?: ReactNode;
   /** Only where it says something (spec §0.13). */
   status?: { label: string; tone: Tone };
   primaryAction?: Action;

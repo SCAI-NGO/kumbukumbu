@@ -25,7 +25,8 @@ const buttonClass =
  * decision 8); while it reads, the same button is Stop reading, with the reading control's stop icon.
  * `zen`: Zen mode, in Read mode (zen mode spec): the note alone, full screen.
  * `handoff`: Hand to agent (ADR 0100), where the note may be changed, in the accent
- * colour while the note waits for the agent or the agent is done with it.
+ * colour while the note waits for the agent or the agent is done with it. `bee`: in its place where the server offers AI
+ * actions, the bee menu with Hand to agent… in it (AI actions spec §2).
  */
 export default function NoteBar({
   onRename,
@@ -45,6 +46,7 @@ export default function NoteBar({
   readAloud = null,
   zen = null,
   handoff = null,
+  bee = null,
 }: {
   onRename: (() => void) | null;
   onDelete: (() => void) | null;
@@ -63,6 +65,7 @@ export default function NoteBar({
   readAloud?: { reading: boolean; toggle(): void } | null;
   zen?: (() => void) | null;
   handoff?: { state: HandoffState; open(): void } | null;
+  bee?: ReactNode;
 }) {
   const { t } = useTranslation();
   const renameDimmed = needsConnection || renameNeedsConnection;
@@ -128,7 +131,8 @@ export default function NoteBar({
           <Variable size={19} strokeWidth={1.8} aria-hidden />
         </button>
       )}
-      {handoff && (
+      {bee}
+      {handoff && !bee && (
         <button
           type="button"
           aria-label={handoffLabel}

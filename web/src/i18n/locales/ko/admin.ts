@@ -24,8 +24,6 @@ export default {
     copy: "링크 복사",
     qr: "초대 링크 QR 코드",
     mail: "{{to}}에게 이메일 쓰기",
-    mailSubject: "Kumbu² 초대장",
-    mailBody: "{{name}} 님, 안녕하세요.\n\nKumbu² 초대장을 보내 드려요. 이 링크는 7일 안에 한 번만 쓸 수 있어요.\n\n{{link}}\n",
     copyFailed: "복사하지 못했어요. 링크를 선택해서 직접 복사하세요.",
   },
   accessRequests: {
@@ -110,6 +108,7 @@ export default {
   },
   users: {
     setLimit: "저장 공간 한도 설정…",
+    setWikipedia: "위키백과 보관함…",
     makeAdminItem: "관리자로 지정…",
     makeUser: "사용자로 지정",
     deactivateItem: "비활성화…",
@@ -150,6 +149,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}}분",
     figureMinutesFree: "{{used}}분",
   },
+  wikipedia: { title: "{{name}}의 위키백과 보관함", legend: "위키백과 보관함", default: "서버 설정에 따름", allowed: "허용", denied: "허용 안 함" },
   limit: {
     title: "{{name}} 님의 저장 공간 한도",
     legend: "저장 공간 한도",

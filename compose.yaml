@@ -115,6 +115,8 @@ services:
       Kumbu__Publish__Enabled: ${KUMBU_PUBLISH_ENABLED:-true}
       # Python blocks in notes, run in the browser. Off, the web app doesn't run them and the Pyodide files answer 404.
       Kumbu__Python__Enabled: ${KUMBU_PYTHON:-true}
+      # Mount vaults: may people make a Wikipedia vault. Off, nobody can unless an admin allows it for them in particular.
+      Kumbu__Mounts__Wikipedia: ${KUMBU_MOUNTS_WIKIPEDIA:-true}
       # WebDAV on /dav/ with a share's username and password, over https. Off, /dav/ answers 404; the shares stay.
       Kumbu__Dav__Enabled: ${KUMBU_DAV_ENABLED:-true}
       # The storage each user's own vaults may take unless an admin set their own, e.g. 2GB; empty or 0: no limit.
@@ -161,6 +163,12 @@ services:
       # dictated; 0 means no limit.
       Kumbu__Voice__TtsCharacters: ${KUMBU_VOICE_TTS_CHARACTERS:-0}
       Kumbu__Voice__SttMinutes: ${KUMBU_VOICE_STT_MINUTES:-0}
+      # AI actions: the bee menu, with each person's own provider key (README, "AI actions"). Off by default. Adult mode
+      # (on by default) lets owners mark a vault adult; its actions then run only on models whose makers allow that.
+      Kumbu__AiActions__Enabled: ${KUMBU_AI_ACTIONS:-false}
+      Kumbu__AiActions__AdultMode: ${KUMBU_ADULT_MODE:-true}
+      # Per upstream, apart from the embeddings: Own (each person's key, the default), Shared (the operator's AI key for
+      # everyone, set in a compose.override.yaml as Kumbu__AiActions__Upstreams__<id>__KeyFile) or Off.
       # The embedding provider of vaults whose owner never chose one: internal, or an external provider's name.
       Kumbu__Embeddings__Default: ${KUMBU_EMBEDDINGS_DEFAULT:-internal}
       # Whether people may save their own TensorX key for their vaults' search by meaning; only with an internal default.

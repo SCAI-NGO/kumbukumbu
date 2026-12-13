@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
@@ -105,6 +106,7 @@ public static class SharingApi
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
         var vaultId = await OwnVaultIdAsync(vault, caller, catalog, ct);
         if ((await caller.OpenVaultsAsync(ct)).Any(v => v.Id == vaultId && v.IsSkillsVault)) throw new ApiException(StatusCodes.Status409Conflict, SharingRefusedException.SkillsVault().Message);
+        if ((await caller.OpenVaultsAsync(ct)).FirstOrDefault(v => v.Id == vaultId) is { } mount && VaultKinds.IsMount(mount.Vault.Kind)) throw new ApiException(StatusCodes.Status409Conflict, SharingRefusedException.MountVault(mount.Vault.Kind).Message, code: Refusals.MountVault);
         var invite = await memberships.InviteAsync(caller.User!.Id, caller.UserKey!, vaultId, body.Label, role, TimeSpan.FromDays(days), body.Confirm, ct);
         return TypedResults.Created(
             (string?)null,

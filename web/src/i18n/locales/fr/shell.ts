@@ -221,6 +221,11 @@ export default {
     tensorxNote: "Son texte et les recherches qui l’incluent vont à TensorX. Décoché, il reste sur ce serveur.",
     create: "Créer le coffre",
     example: "Partir de l’exemple : {{name}}",
+    choices: "Par quoi commencer",
+    empty: "Un coffre vide",
+    wikipedia: "Un coffre Wikipédia",
+    wikipediaNote: "Les articles que vous choisissez, conservés tels qu’ils sont sur Wikipédia",
+    openWikipedia: "Ouvrir votre coffre Wikipédia",
   },
   deleteVault: {
     notes_one: "{{n}} note",

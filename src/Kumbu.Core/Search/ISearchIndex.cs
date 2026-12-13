@@ -15,8 +15,10 @@ public enum SemanticState
     Off,
 }
 
-/// <summary>A chunk by meaning: the note and the first line of the chunk, as the index knows it, and its cosine similarity.</summary>
-public sealed record SemanticHit(VaultPath Path, int StartLine, double Score)
+/// <summary>A chunk by meaning: the note and the first line of the chunk, as the index knows it, and its cosine similarity.
+/// <paramref name="Lang"/>: for a Wikipedia article, the stored language other than the shown one the chunk is of
+/// (<see cref="Wikipedia.ArticleNote.Searchable"/>); null for the note's own text.</summary>
+public sealed record SemanticHit(VaultPath Path, int StartLine, double Score, string? Lang = null)
 {
     /// <summary>The chunk's <see cref="Chunk.Part"/> on its start line.</summary>
     public int Part { get; init; }

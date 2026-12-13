@@ -24,8 +24,6 @@ export default {
     copy: "Nakili kiungo",
     qr: "Msimbo wa QR wa kiungo cha mwaliko",
     mail: "Mwandikie {{to}} barua pepe",
-    mailSubject: "Mwaliko wako wa Kumbu²",
-    mailBody: "Habari {{name}},\n\nhuu hapa mwaliko wako wa Kumbu². Kiungo kinafanya kazi mara moja, ndani ya siku 7:\n\n{{link}}\n",
     copyFailed: "Kunakili hakukufanya kazi. Chagua kiungo na ukinakili mwenyewe.",
   },
   accessRequests: {
@@ -110,6 +108,7 @@ export default {
   },
   users: {
     setLimit: "Weka kikomo cha nafasi…",
+    setWikipedia: "Hifadhi za Wikipedia…",
     makeAdminItem: "Fanya msimamizi…",
     makeUser: "Fanya mtumiaji",
     deactivateItem: "Zima…",
@@ -150,6 +149,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} dak",
     figureMinutesFree: "dak {{used}}",
   },
+  wikipedia: { title: "Hifadhi za Wikipedia za {{name}}", legend: "Hifadhi za Wikipedia", default: "Kama seva", allowed: "Zinaruhusiwa", denied: "Haziruhusiwi" },
   limit: {
     title: "Kikomo cha nafasi cha {{name}}",
     legend: "Kikomo cha nafasi",

@@ -122,6 +122,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/skills/shared/{id}/update",
         "PUT /api/account/embeddings-key",
         "PUT /api/voice/key",
+        "PUT /api/ai/keys/{provider}",
         "PUT /api/admin/voice/users/{id}",
         "POST /api/account/fetch-sites",
         "PUT /api/account/fetch-sites/{id}",
@@ -130,6 +131,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/account/two-factor/setup",
     ];
 
+    private const string Wikipedia = "public encyclopaedia text read or added in her own vault, and her language choice: nothing account-sensitive";
     private const string Reading = "reading: the session reads anyway";
     private const string CleaningUp = "revoking and signing out are never guarded";
     private const string OwnPassword = "asks for the password itself, which opens the window";
@@ -213,6 +215,15 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/account/filters"] = Reading,
         ["POST /api/account/fetch-sources/fetch"] = "a table's Update from source: only from sites she allowed and sources she confirmed, both behind the window; it widens no access",
         ["GET /api/account/fetches"] = Reading,
+        // Wikipedia (mount vaults design §7): public encyclopaedia text read or added in her own vault; nothing account-sensitive.
+        ["GET /api/wikipedia/search"] = Wikipedia,
+        ["GET /api/wikipedia/meanings"] = Wikipedia,
+        ["GET /api/wikipedia/state"] = Wikipedia,
+        ["GET /api/wikipedia/text"] = Wikipedia,
+        ["POST /api/wikipedia/articles"] = Wikipedia,
+        ["POST /api/wikipedia/update"] = Wikipedia,
+        ["GET /api/account/wikipedia"] = Wikipedia,
+        ["PUT /api/account/wikipedia"] = Wikipedia,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["GET /api/watches/"] = Reading,
@@ -292,6 +303,14 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/voice/voices"] = Reading,
         ["DELETE /api/voice/key"] = "removing the own key reduces what goes out",
         ["GET /api/admin/voice/"] = Reading,
+        ["GET /api/ai/"] = "reading: the AI offer and only the own keys' last four characters, never a key (AI actions spec §10.2)",
+        ["DELETE /api/ai/keys/{provider}"] = "removing the own key reduces what goes out",
+        ["PUT /api/ai/settings"] = "levels, glossary and remembered choices of the caller's own: it grants nothing",
+        ["GET /api/ai/vaults/{vault}"] = Reading,
+        ["PUT /api/ai/vaults/{vault}"] = "the caller's own level overrides, and the owner's adult mark, which only narrows which models a vault's actions may use: it grants nothing (ADR 0186)",
+        ["GET /api/ai/prompts"] = Reading,
+        ["GET /api/ai/glossary"] = Reading,
+        ["POST /api/ai/run"] = "a note the session already reads, sent to an upstream on the caller's own key, the answer a proposal she accepts as her own edit: it grants nothing (AI actions spec §10.1)",
         ["GET /api/proposals"] = Reading,
         ["GET /api/proposals/count"] = Reading,
         ["GET /api/proposals/{id}"] = Reading,

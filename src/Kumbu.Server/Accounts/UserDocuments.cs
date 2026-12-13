@@ -29,6 +29,16 @@ public sealed class UserDocument
     [BsonElement("username")]
     public string Username { get; set; } = "";
 
+    /// <summary>The admin's say for this person on which mount vaults she may make, by kind (<see cref="Vaults.VaultKinds"/>);
+    /// a kind absent follows the server's setting (<see cref="Wikipedia.MountPolicy"/>).</summary>
+    [BsonElement("mounts"), BsonIgnoreIfNull]
+    public Dictionary<string, bool>? Mounts { get; set; }
+
+    /// <summary>Her Wikipedia languages in her order (mount vaults design §4.2), plain, as her time zone is: they name no
+    /// vault. Null until she chooses (<see cref="Wikipedia.WikipediaLanguagesSetting"/>).</summary>
+    [BsonElement("wikipediaLanguages"), BsonIgnoreIfNull]
+    public string[]? WikipediaLanguages { get; set; }
+
     /// <summary>The username as typed at sign-up.</summary>
     [BsonElement("display")]
     public string Display { get; set; } = "";
@@ -200,6 +210,11 @@ public sealed class UserDocument
     /// (<see cref="Voice.VoiceKeys"/>); null until they save one.</summary>
     [BsonElement("voiceKey"), BsonIgnoreIfNull]
     public byte[]? VoiceKey { get; set; }
+
+    /// <summary>Their AI actions state, provider keys among it (AI actions spec §11.3), sealed under a key derived from the
+    /// user key (<see cref="Ai.AiStore"/>); null until they save something.</summary>
+    [BsonElement("aiState"), BsonIgnoreIfNull]
+    public byte[]? AiState { get; set; }
 
     /// <summary>Their second factor (<see cref="Accounts.TwoFactor"/>, ADR 0135); null while it is off.</summary>
     [BsonElement("twoFactor"), BsonIgnoreIfNull]

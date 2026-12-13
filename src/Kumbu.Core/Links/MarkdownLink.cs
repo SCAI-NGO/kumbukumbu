@@ -37,11 +37,14 @@ public sealed partial record MarkdownLink(
     /// <summary>A note's path as <c>mv</c> writes it: from the vault's root, each segment percent-encoded
     /// where Markdown or URLs would misread it (<c>/Folder/Note%20name.md</c>). Non-ASCII letters stay
     /// readable, as Obsidian and every CommonMark reader take them raw.</summary>
-    public static string Encode(VaultPath note)
+    public static string Encode(VaultPath note) => Encode(note.Segments.Skip(1));
+
+    /// <summary>A path from the vault's root, given as its segments, encoded as <see cref="Encode(VaultPath)"/> does.</summary>
+    internal static string Encode(IEnumerable<string> segments)
     {
         var result = new StringBuilder();
         Span<byte> bytes = stackalloc byte[4];
-        foreach (var segment in note.Segments.Skip(1))
+        foreach (var segment in segments)
         {
             result.Append('/');
             foreach (var rune in segment.EnumerateRunes())

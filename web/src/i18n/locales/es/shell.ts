@@ -221,6 +221,11 @@ export default {
     tensorxNote: "Su texto y las búsquedas que la incluyan van a TensorX. Si no lo marcas, se queda en este servidor.",
     create: "Crear bóveda",
     example: "Empezar con el ejemplo: {{name}}",
+    choices: "Con qué empezar",
+    empty: "Una bóveda vacía",
+    wikipedia: "Una bóveda de Wikipedia",
+    wikipediaNote: "Artículos que eliges, guardados tal como están en Wikipedia",
+    openWikipedia: "Abrir tu bóveda de Wikipedia",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

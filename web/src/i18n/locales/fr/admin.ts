@@ -24,8 +24,6 @@ export default {
     copy: "Copier le lien",
     qr: "Code QR du lien d’invitation",
     mail: "Écrire un e-mail à {{to}}",
-    mailSubject: "Votre invitation à Kumbu²",
-    mailBody: "Bonjour {{name}},\n\nvoici votre invitation à Kumbu². Le lien fonctionne une fois, dans les 7 jours :\n\n{{link}}\n",
     copyFailed: "La copie n’a pas fonctionné. Sélectionnez le lien et copiez-le à la main.",
   },
   accessRequests: {
@@ -115,6 +113,7 @@ export default {
   },
   users: {
     setLimit: "Définir la limite de stockage…",
+    setWikipedia: "Coffres Wikipédia…",
     makeAdminItem: "Nommer administrateur…",
     makeUser: "Repasser utilisateur",
     deactivateItem: "Désactiver…",
@@ -156,6 +155,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
+  wikipedia: { title: "Coffres Wikipédia de {{name}}", legend: "Coffres Wikipédia", default: "Comme le serveur", allowed: "Autorisés", denied: "Non autorisés" },
   limit: {
     title: "Limite de stockage de {{name}}",
     legend: "Limite de stockage",

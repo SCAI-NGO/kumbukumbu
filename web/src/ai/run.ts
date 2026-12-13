@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// The run the result view shows (AI actions spec §8): one at a time, started from the bee menu or Run again, its text
+// streaming in. Kept outside the view, so the menu can start it and the shell host the Translate picker, the Custom prompt
+// sheet and the studio.
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { create } from "zustand";
+import { errorText } from "../api/error-text";
+import { inVault, vaultOf } from "../api/paths";
+import { i18n } from "../i18n/i18n";
+import type { NoteView } from "../api/notes";
+import { modeOf, remember, runAction, type AiAction, type AiLevel, type AiMode, type AiRunAction, type AiStop, type PromptRef } from "./api";
+
+export type RunPhase = "thinking" | "writing" | "done" | "stopped" | "failed";
+
+export interface AiRun {
+  /** Tells a run from the one started after it. */
+  id: number;
+  path: string;
+  action: AiRunAction;
+  level: AiLevel;
+  target: string | null;
+  /** A custom prompt's, and its name: the result's title and a new note's suffix (spec §8.4). */
+  prompt: PromptRef | null;
+  name: string | null;
+  mode: AiMode;
+  /** The model's name, its upstream's and the effort, once the server has said them. */
+  model: string | null;
+  upstream: string | null;
+  effort: string | null;
+  phase: RunPhase;
+  text: string;
+  startedAt: number;
+  endedAt: number | null;
+  stop: AiStop | null;
+  /** The sentence for what went wrong, if anything did. */
+  error: string | null;
+  /** The note as the run read it: Accept writes on top of this version, Changes compares with this text. */
+  base: { version: string; content: string };
+}
+
+interface RunStore {
+  run: AiRun | null;
+  /** The note whose Translate picker is open, from the menu or as "Other language…". */
+  picking: string | null;
+  /** The note whose Custom prompt sheet is open, with the prompt to load into its editor (a path), if any. */
+  prompting: { path: string; prompt: string | null } | null;
+  /** The note whose AI actions studio is open. */
+  studio: string | null;
+}
+
+export const useAiRun = create<RunStore>(() => ({ run: null, picking: null, prompting: null, studio: null }));
+
+/** What a run is asked to do; a prompt's mode and name are known before the server says them. */
+export interface RunSpec {
+  action: AiRunAction;
+  level: AiLevel;
+  target?: string | null;
+  prompt?: { ref: PromptRef; name: string; mode: AiMode } | null;
+}
+
+let abort: AbortController | null = null;
+let ids = 0;
+
+const update = (id: number, change: Partial<AiRun> | ((run: AiRun) => Partial<AiRun>)) =>
+  useAiRun.setState(({ run }) => (run?.id === id ? { run: { ...run, ...(typeof change === "function" ? change(run) : change) } } : {}));
+
+/** Starts a run on the note as it was read (`base`), in place of any run going on; the sheets that asked for it close. */
+export async function startRun(path: string, spec: RunSpec, base: AiRun["base"]) {
+  abort?.abort();
+  const controller = new AbortController();
+  abort = controller;
+  const id = ++ids;
+  const { action, level, prompt = null } = spec;
+  const target = spec.target ?? null;
+  useAiRun.setState({
+    picking: null,
+    prompting: null,
+    studio: null,
+    run: {
+      id,
+      path,
+      action,
+      level,
+      target,
+      prompt: prompt?.ref ?? null,
+      name: prompt?.name ?? null,
+      mode: prompt?.mode ?? modeOf(action as AiAction),
+      model: null,
+      upstream: null,
+      effort: null,
+      phase: "thinking",
+      text: "",
+      startedAt: Date.now(),
+      endedAt: null,
+      stop: null,
+      error: null,
+      base,
+    },
+  });
+  // The upstream the run went through, as its start frame named it; a neutral word where it named none.
+  const upstream = () => {
+    const run = useAiRun.getState().run;
+    return { upstream: (run?.id === id ? run.upstream : null) ?? i18n.t("ai.result.provider") };
+  };
+  const end = (change: Partial<AiRun>) => update(id, (run) => (run.phase === "stopped" ? {} : { endedAt: Date.now(), ...change }));
+  try {
+    const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}) };
+    for await (const frame of runAction(body, controller.signal)) {
+      if (frame.t === "start") update(id, (run) => ({ model: frame.model, upstream: frame.upstream, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && "path" in run.prompt && frame.name ? frame.name : run.name }));
+      else if (frame.t === "text") update(id, (run) => ({ phase: run.phase === "stopped" ? run.phase : "writing", text: run.text + frame.d }));
+      else if (frame.t === "done")
+        return end(frame.stop === "refusal" ? { phase: "failed", stop: frame.stop, error: i18n.t("ai.result.refusal", upstream()) } : { phase: "done", stop: frame.stop });
+      else if (frame.t === "error") return end({ phase: "failed", error: i18n.t(`ai.result.errors.${frame.kind}`, upstream()) });
+    }
+    // Ended without saying so: the connection went.
+    end({ phase: "failed", error: i18n.t("ai.result.brokeOff") });
+  } catch (e) {
+    if (controller.signal.aborted) return;
+    end({ phase: "failed", error: errorText(e) });
+  } finally {
+    if (abort === controller) abort = null;
+  }
+}
+
+/** Ends the stream; the text so far stays, to copy, not to accept. */
+export function stopRun() {
+  const run = useAiRun.getState().run;
+  if (!run || (run.phase !== "thinking" && run.phase !== "writing")) return;
+  abort?.abort();
+  update(run.id, { phase: "stopped", endedAt: Date.now() });
+}
+
+/** Closes the result view, stopping a run still going. */
+export function closeRun() {
+  abort?.abort();
+  useAiRun.setState({ run: null });
+}
+
+export const openPicker = (path: string) => useAiRun.setState({ picking: path });
+export const closePicker = () => useAiRun.setState({ picking: null });
+export const openPrompts = (path: string, prompt: string | null = null) => useAiRun.setState({ prompting: { path, prompt }, studio: null });
+export const closePrompts = () => useAiRun.setState({ prompting: null });
+export const openStudio = (path: string) => useAiRun.setState({ studio: path });
+export const closeStudio = () => useAiRun.setState({ studio: null });
+
+/** Starts a run on the note as this app has it, and remembers its level (and target, or prompt) as the server will. */
+export function useRun() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    (path: string, spec: RunSpec) => {
+      const note = queryClient.getQueryData<NoteView>(["note", path]);
+      if (!note) return;
+      remember(queryClient, spec.action, spec.level, spec.target ?? null, spec.prompt?.ref ?? null);
+      void startRun(path, spec, { version: note.version, content: note.content });
+    },
+    [queryClient],
+  );
+}
+
+/** Starts a built-in action: `useRun` for the menu, the picker and Run again. */
+export function useStartRun() {
+  const run = useRun();
+  return useCallback((path: string, action: AiAction, level: AiLevel, target: string | null = null) => run(path, { action, level, target }), [run]);
+}

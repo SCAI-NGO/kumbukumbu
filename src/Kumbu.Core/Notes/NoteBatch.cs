@@ -50,7 +50,8 @@ public sealed class NoteBatch
     /// it, and a store copies it when it translates a batch's paths; nothing else may, or a content write slips past the quota.</summary>
     public bool IsMove { get; init; }
 
-    /// <summary>The replaces of a move that rewrite links in read-only notes (ADR 0147): the system's upkeep, which the
+    /// <summary>The replaces of a move that rewrite links in read-only notes (ADR 0147) or a source's notes (ADR 0176), by
+    /// path, and the moves of a source's notes that rewrite their own links, by target: the system's upkeep, which the
     /// store lets pass where it refuses every other write to them. Only <see cref="NoteMover"/> adds to it, and a store
     /// copies it when it translates a batch's paths.</summary>
     public HashSet<Paths.VaultPath> LinkRewrites { get; } = [];

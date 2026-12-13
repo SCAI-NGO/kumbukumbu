@@ -55,10 +55,13 @@ public static class SectionSearch
     /// the best <paramref name="max"/>; headings with nothing below them don't count. With <paramref name="pages"/>,
     /// the pages of PDFs the index found by meaning rank among them, by their cosine alone (their text isn't at hand
     /// for a word bonus); a search by words finds notes only. The pages of PDFs in a vault's archive take part only
-    /// with <paramref name="archive"/> or a scope inside it; leaving archived notes out is the caller's.</summary>
+    /// with <paramref name="archive"/> or a scope inside it; leaving archived notes out is the caller's. With
+    /// <paramref name="alternate"/>, which gives a Wikipedia article's text in another stored language
+    /// (<see cref="Wikipedia.ArticleNote.Searchable"/>), the hits in those languages rank too, by meaning, as chunks
+    /// that carry their <see cref="Chunk.Lang"/>; without it they are left out.</summary>
     public static async Task<SectionSearchResult> RankAsync(
         IReadOnlyList<Note> notes, VaultPath scope, string query, SearchMode mode, int max, ISearchIndex index, CancellationToken ct, bool pages = false,
-        bool archive = false, Func<VaultPath, bool>? leftOut = null)
+        bool archive = false, Func<VaultPath, bool>? leftOut = null, Func<VaultPath, string, CancellationToken, Task<Note?>>? alternate = null)
     {
         // The same bound as the stored chunks, so that the boundaries match theirs.
         var bound = index.Bound;
@@ -82,7 +85,8 @@ public static class SectionSearch
                 var (byMeaning, byWords) = wordsOnly.Count == 0 && stale.Count == 0
                     ? (chunks, [])
                     : (chunks.Where(c => !ByWords(c)).ToList(), chunks.Where(ByWords).ToList());
-                ranked = RankByMeaning(byMeaning, semantic, query, mode == SearchMode.Meaning);
+                var alternates = alternate is null ? [] : await AlternatesAsync(byMeaning, semantic, bound, alternate, ct);
+                ranked = RankByMeaning([.. byMeaning, .. alternates], semantic, query, mode == SearchMode.Meaning);
                 if (pages) ranked = WithPages(ranked, semantic, pageChunks, ArchiveFolder.Shown(scope, archive), leftOut);
 
                 // Right after a model switch or on first indexing nothing has a cosine yet; the words still find something.
@@ -181,13 +185,28 @@ public static class SectionSearch
     private static List<(Chunk, double?)> RankByWords(List<Chunk> chunks, string query) =>
         [.. Bm25.Rank(chunks.Select(c => c.EmbeddingText).ToList(), query).Select(r => (chunks[r.Index], (double?)null))];
 
+    /// <summary>The chunks of the other languages the hits of <paramref name="chunks"/>' notes are in, each language's
+    /// text as <paramref name="alternate"/> gives it, split as indexing split it.</summary>
+    private static async Task<List<Chunk>> AlternatesAsync(
+        List<Chunk> chunks, SemanticResult semantic, ChunkBound bound, Func<VaultPath, string, CancellationToken, Task<Note?>> alternate, CancellationToken ct)
+    {
+        var paths = chunks.Select(c => c.Path).ToHashSet();
+        var alternates = new List<Chunk>();
+        foreach (var (path, lang) in semantic.Hits.Where(h => h.Lang is not null && paths.Contains(h.Path)).Select(h => (h.Path, h.Lang!)).Distinct())
+        {
+            if (await alternate(path, lang, ct) is { } note) alternates.AddRange(Chunker.Split(note, bound).Select(c => c with { Lang = lang }));
+        }
+
+        return alternates;
+    }
+
     private static List<(Chunk, double?)> RankByMeaning(List<Chunk> chunks, SemanticResult semantic, string query, bool meaningOnly)
     {
-        var byKey = new Dictionary<(VaultPath, int, int), Chunk>();
-        foreach (var chunk in chunks) byKey.TryAdd(chunk.Key, chunk);
-        var byPath = chunks.GroupBy(c => c.Path).ToDictionary(g => g.Key, g => g.ToList());
+        var byKey = new Dictionary<((VaultPath, int, int), string?), Chunk>();
+        foreach (var chunk in chunks) byKey.TryAdd((chunk.Key, chunk.Lang), chunk);
+        var byPath = chunks.GroupBy(c => (c.Path, c.Lang)).ToDictionary(g => g.Key, g => g.ToList());
         var terms = meaningOnly ? [] : Bm25.QueryTerms(query);
-        var cosines = new Dictionary<(VaultPath, int, int), double>();
+        var cosines = new Dictionary<((VaultPath, int, int), string?), double>();
         foreach (var hit in semantic.Hits)
         {
             if (Locate(hit, byPath, byKey) is not { } key) continue;
@@ -195,8 +214,8 @@ public static class SectionSearch
         }
 
         // Ties keep the order of the notes and of the sections within them.
-        return [.. chunks.Where(c => cosines.ContainsKey(c.Key))
-            .Select(c => (Chunk: c, Score: Fusion.Score(cosines[c.Key], terms, Bm25.Terms(c.EmbeddingText).ToHashSet())))
+        return [.. chunks.Where(c => cosines.ContainsKey((c.Key, c.Lang)))
+            .Select(c => (Chunk: c, Score: Fusion.Score(cosines[(c.Key, c.Lang)], terms, Bm25.Terms(c.EmbeddingText).ToHashSet())))
             .OrderByDescending(r => r.Score)
             .Select(r => (r.Chunk, (double?)r.Score))];
     }
@@ -245,11 +264,15 @@ public static class SectionSearch
     }
 
     /// <summary>The current chunk for a hit: the same start line and part, or the chunk that now contains it (the index
-    /// may lag behind a write by a moment), looked for among the note's own chunks. A PDF's page is no note's.</summary>
-    private static (VaultPath, int, int)? Locate(SemanticHit hit, Dictionary<VaultPath, List<Chunk>> byPath, Dictionary<(VaultPath, int, int), Chunk> byKey)
+    /// may lag behind a write by a moment), looked for among the note's own chunks, in the hit's language. A PDF's page is
+    /// no note's.</summary>
+    private static ((VaultPath, int, int), string?)? Locate(
+        SemanticHit hit, Dictionary<(VaultPath, string?), List<Chunk>> byPath, Dictionary<((VaultPath, int, int), string?), Chunk> byKey)
     {
         if (AttachmentFormat.IsPdf(hit.Path)) return null;
-        if (byKey.ContainsKey((hit.Path, hit.StartLine, hit.Part))) return (hit.Path, hit.StartLine, hit.Part);
-        return byPath.GetValueOrDefault(hit.Path)?.FirstOrDefault(c => c.StartLine <= hit.StartLine && hit.StartLine < c.EndLine)?.Key;
+        if (byKey.ContainsKey(((hit.Path, hit.StartLine, hit.Part), hit.Lang))) return ((hit.Path, hit.StartLine, hit.Part), hit.Lang);
+        return byPath.GetValueOrDefault((hit.Path, hit.Lang))?.FirstOrDefault(c => c.StartLine <= hit.StartLine && hit.StartLine < c.EndLine) is { } found
+            ? (found.Key, found.Lang)
+            : null;
     }
 }

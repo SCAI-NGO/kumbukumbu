@@ -51,6 +51,13 @@ describe("a new WebDAV share", () => {
     expect(within(dialog).queryByText("May publish")).not.toBeInTheDocument();
   });
 
+  it("leaves a Wikipedia vault out, as it never leaves her Kumbu²", async () => {
+    api({ "GET /api/vaults": () => json(200, [own("Work"), { ...own("Wiki"), kind: "wikipedia" }]) });
+    const dialog = await openNewShare();
+    await within(dialog).findByRole("group", { name: "Work" });
+    expect(within(dialog).queryByRole("group", { name: "Wiki" })).not.toBeInTheDocument();
+  });
+
   it("needs a name and a vault", async () => {
     api();
     const dialog = await openNewShare();

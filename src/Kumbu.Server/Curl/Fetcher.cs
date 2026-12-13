@@ -153,7 +153,7 @@ public sealed class Fetcher(
     /// app and <paramref name="url"/>'s site together (allow in one step design §2): whether the site is already hers can't
     /// be told here, the app holding no slot of her fetch key, so the window, in her session, tells.
     /// </summary>
-    private async Task<FetchResult?> PermissionAsync(Uri url, CancellationToken ct) => caller.Kind == CallerKind.Session ? null : caller.Credential switch
+    internal async Task<FetchResult?> PermissionAsync(Uri url, CancellationToken ct) => caller.Kind == CallerKind.Session ? null : caller.Credential switch
     {
         ApiKeyCredential { Device: true } => NotPermitted(),
         ApiKeyCredential key => await keys.MayFetchAsync(key.KeyId, caller.User!.Id, ct) ? null : NotPermitted($"key-{key.KeyId}", url),
@@ -193,7 +193,7 @@ public sealed class Fetcher(
     private async Task<FetchResult> LimitedAsync(FetchRequest request, Attempt attempt, CancellationToken ct)
     {
         var userId = caller.User!.Id;
-        if (limits.TryEnter(userId) is { } busy) return FetchResult.Refused(FetchRefusals.RateLimited, busy);
+        if (limits.TryEnter(userId) is { } busy) return FetchResult.Refused(FetchRefusals.RateLimited, $"curl: {busy}");
         try
         {
             using var timeout = new CancellationTokenSource(Timeout, time);
@@ -412,6 +412,7 @@ public sealed class Fetcher(
 /// How much is fetched (design §8.3): per person at most <see cref="CurlOptions.PerHour"/> fetches in any hour (a sliding
 /// window: each fetch counts for the hour after it started) and <see cref="CurlOptions.PerUser"/> at once; on the server
 /// <see cref="CurlOptions.Server"/> at once. Beyond, a fetch is refused at once rather than queued: an agent can try again.
+/// An agent's requests to Wikipedia count too, each request one fetch (mount vaults design §8).
 /// </summary>
 public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider time)
 {
@@ -428,8 +429,9 @@ public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider tim
         public int Running { get; set; }
     }
 
-    /// <summary>Null when the fetch may start (then <see cref="Leave"/> follows); else why not.</summary>
-    public string? TryEnter(string userId)
+    /// <summary>Null when the fetch, of <paramref name="requests"/> requests made one after another, may start (then
+    /// <see cref="Leave"/> follows); else why not, as a sentence for the command's prefix.</summary>
+    public string? TryEnter(string userId, int requests = 1)
     {
         var curl = options.Value.Curl;
         var now = time.GetUtcNow();
@@ -437,18 +439,18 @@ public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider tim
         {
             if (!_people.TryGetValue(userId, out var person)) _people[userId] = person = new Person();
             while (person.Started.Count > 0 && now - person.Started.Peek() >= Hour) person.Started.Dequeue();
-            if (person.Started.Count >= curl.PerHour)
+            if (person.Started.Count + requests > curl.PerHour)
             {
-                return $"curl: you've fetched {curl.PerHour} times in the last hour, the most this server allows; try again later";
+                return $"you've fetched {curl.PerHour} times in the last hour, the most this server allows; try again later";
             }
 
             if (person.Running >= curl.PerUser)
             {
-                return $"curl: {curl.PerUser} of your fetches are running, the most this server runs at once for one person; try again when one has finished";
+                return $"{curl.PerUser} of your fetches are running, the most this server runs at once for one person; try again when one has finished";
             }
 
-            if (_running >= curl.Server) return "curl: the server is fetching for too many people at once; try again in a moment";
-            person.Started.Enqueue(now);
+            if (_running >= curl.Server) return "the server is fetching for too many people at once; try again in a moment";
+            for (var i = 0; i < requests; i++) person.Started.Enqueue(now);
             person.Running++;
             _running++;
             return null;

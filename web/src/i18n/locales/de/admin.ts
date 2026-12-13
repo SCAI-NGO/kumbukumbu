@@ -24,8 +24,6 @@ export default {
     copy: "Link kopieren",
     qr: "QR-Code für den Einladungslink",
     mail: "E-Mail an {{to}} schreiben",
-    mailSubject: "Deine Einladung zu Kumbu²",
-    mailBody: "Hallo {{name}},\n\nhier ist deine Einladung zu Kumbu². Der Link funktioniert einmal, innerhalb von 7 Tagen:\n\n{{link}}\n",
     copyFailed: "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn von Hand.",
   },
   accessRequests: {
@@ -110,6 +108,7 @@ export default {
   },
   users: {
     setLimit: "Speicherlimit festlegen…",
+    setWikipedia: "Wikipedia-Vaults…",
     makeAdminItem: "Zum Admin machen…",
     makeUser: "Zum Benutzer machen",
     deactivateItem: "Deaktivieren…",
@@ -150,6 +149,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} Min.",
     figureMinutesFree: "{{used}} Min.",
   },
+  wikipedia: { title: "Wikipedia-Vaults von {{name}}", legend: "Wikipedia-Vaults", default: "Wie der Server", allowed: "Erlaubt", denied: "Nicht erlaubt" },
   limit: {
     title: "Speicherlimit von {{name}}",
     legend: "Speicherlimit",

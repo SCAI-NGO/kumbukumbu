@@ -104,7 +104,10 @@ export function useRemoving() {
   return { removing, setRemoving, removeRef };
 }
 
-/** The title over its meta line, the meta's link at its end. */
+/**
+ * The title over its meta line, the meta's link at its end, then the badge and status pill: under the text rather than
+ * beside it, so they wrap instead of squeezing the title and its vaults at any width.
+ */
 export function TitleBlock({ item }: { item: DataItem }) {
   return (
     <div className="min-w-0 flex-1">
@@ -122,7 +125,7 @@ export function TitleBlock({ item }: { item: DataItem }) {
       )}
       {item.detail && <div className="break-words text-[0.8125rem] text-text-body">{item.detail}</div>}
       {(item.meta || item.link) && (
-        <p className="truncate text-[0.8125rem] text-muted">
+        <p className="break-words text-[0.8125rem] text-muted">
           {item.meta}
           {item.meta && item.link && " · "}
           {item.link && (
@@ -132,13 +135,19 @@ export function TitleBlock({ item }: { item: DataItem }) {
           )}
         </p>
       )}
+      {(item.badge || item.status) && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {item.badge}
+          {item.status && <StatusPill {...item.status} />}
+        </div>
+      )}
     </div>
   );
 }
 
 /**
- * One item as one row (UX package spec §10.2): icon, title over a muted meta line, its status pill, its primary action,
- * a quiet remove icon and its ⋯. No cards, no buttons stacked under it.
+ * One item as one row (UX package spec §10.2): icon, title over a muted meta line and its pills, its control, its primary
+ * action, a quiet remove icon and its ⋯. No cards, no buttons stacked under it.
  */
 export default function ListRow({ item, children }: { item: DataItem; children?: ReactNode }) {
   const { removing, setRemoving, removeRef } = useRemoving();
@@ -148,8 +157,7 @@ export default function ListRow({ item, children }: { item: DataItem; children?:
       <ItemIcon icon={item.icon} />
       <TitleBlock item={item} />
       {children}
-      {item.badge}
-      {item.status && <StatusPill {...item.status} />}
+      {item.control}
       {item.primaryAction && !removing && <PrimaryButton action={item.primaryAction} />}
       {removing ? <ConfirmRemoval item={item} onCancel={() => setRemoving(false)} /> : <RowTools item={item} removeRef={removeRef} onRemove={() => setRemoving(true)} />}
     </div>

@@ -24,8 +24,6 @@ export default {
     copy: "Copiar enlace",
     qr: "Código QR del enlace de invitación",
     mail: "Escribir un correo a {{to}}",
-    mailSubject: "Tu invitación a Kumbu²",
-    mailBody: "Hola, {{name}}:\n\naquí tienes tu invitación a Kumbu². El enlace funciona una vez, en los próximos 7 días:\n\n{{link}}\n",
     copyFailed: "No se ha podido copiar. Selecciona el enlace y cópialo a mano.",
   },
   accessRequests: {
@@ -115,6 +113,7 @@ export default {
   },
   users: {
     setLimit: "Fijar límite de almacenamiento…",
+    setWikipedia: "Bóvedas de Wikipedia…",
     makeAdminItem: "Hacer administrador…",
     makeUser: "Hacer usuario",
     deactivateItem: "Desactivar…",
@@ -156,6 +155,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
+  wikipedia: { title: "Bóvedas de Wikipedia de {{name}}", legend: "Bóvedas de Wikipedia", default: "Como el servidor", allowed: "Permitidas", denied: "No permitidas" },
   limit: {
     title: "Límite de almacenamiento de {{name}}",
     legend: "Límite de almacenamiento",

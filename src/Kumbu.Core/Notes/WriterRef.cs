@@ -7,13 +7,16 @@ namespace Kumbu.Core.Notes;
 /// random <paramref name="Writer"/> id and the kind, no user or credential id). Labels are unique per account only, so
 /// the label alone never says whose a write is.
 /// </summary>
-/// <param name="Kind"><see cref="Session"/>, <see cref="Device"/>, <see cref="Agent"/> or <see cref="ServerKind"/>.</param>
+/// <param name="Kind"><see cref="Session"/>, <see cref="Device"/>, <see cref="Agent"/>, <see cref="ServerKind"/> or <see cref="SourceKind"/>.</param>
 public sealed record WriterRef(bool Owner, string Kind, string? Id, string? Writer)
 {
     public const string Session = "session";
     public const string Device = "device";
     public const string Agent = "agent";
     public const string ServerKind = "server";
+
+    /// <summary>A mount vault's source (ADR 0176), the one writer of its notes' text; its id names the source's type.</summary>
+    public const string SourceKind = "source";
 
     /// <summary>An entry written before 0.3.0 (its payload has no <c>v</c>): read as the owner's, as every write was.</summary>
     public bool IsLegacy { get; private init; }
@@ -24,6 +27,9 @@ public sealed record WriterRef(bool Owner, string Kind, string? Id, string? Writ
     public static WriterRef ForOwner(string kind, string? id) => new(true, kind, id, null);
 
     public static WriterRef ForMember(string writerId, string kind = Agent) => new(false, kind, null, writerId);
+
+    /// <summary>The writes of a mount vault's source of <paramref name="type"/> (<c>wikipedia</c>), on the owner's side.</summary>
+    public static WriterRef ForSource(string type) => ForOwner(SourceKind, type);
 
     /// <summary>The server's own writes: the dev token, the seed, an import, the welcome vault.</summary>
     public static readonly WriterRef Server = ForOwner(ServerKind, null);

@@ -8,6 +8,8 @@ import { useEffect, useId, useReducer, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
 import { WriteActivity } from "../activity/ActivityPage";
+import { useAi } from "../ai/api";
+import VaultAi from "../ai/VaultAi";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useSetVaultIcon, useVaultIcon } from "../api/vaultIcons";
@@ -94,6 +96,7 @@ export default function VaultPage() {
   const navigate = useNavigate();
   const openVault = useOpenVault();
   const { bytesOf } = useVaultBytes();
+  const ai = useAi().data;
   const vault = vaults.data?.find((v) => v.name === name);
   // A vault hidden again goes with its page, and the dialogs on it: its name is on every line.
   useEffect(() => useDiscreet.subscribe((s) => goneVault(s, name) && navigate("/settings/vaults", { replace: true })), [name, navigate]);
@@ -106,9 +109,11 @@ export default function VaultPage() {
   const own = vault.owner == null;
   const tab = (id: VaultTab, panel: () => ReactNode): RouteTab => ({ id, label: t(`vaults.page.tabs.${id}`), panel });
   const tabs: RouteTab[] = [
-    tab("overview", () => <OverviewTab vault={vault} own={own} />),
+    tab("overview", () => <OverviewTab vault={vault} own={own} ai={!!ai} />),
     ...(own ? [tab("sharing", () => <SharePanel vault={vault.name} />)] : []),
     tab("agents", () => <AgentsTab vault={vault} />),
+    // Only where the server offers AI actions (more AI providers spec §5).
+    ...(ai ? [tab("ai", () => <VaultAi vault={vault.name} info={ai} />)] : []),
     tab("properties", () => <PropertiesOverview vault={vault.name} />),
     // "Search", not "Semantic search": the tabs already fill the row where "On this device" wraps.
     ...(own ? [tab("search", () => <SearchTab vault={vault} />)] : []),
@@ -143,7 +148,7 @@ export default function VaultPage() {
 }
 
 /** Notes, Size and On this device as tiles, the vault's activity chart, and a line on each other tab. */
-function OverviewTab({ vault, own }: { vault: VaultView; own: boolean }) {
+function OverviewTab({ vault, own, ai }: { vault: VaultView; own: boolean; ai: boolean }) {
   const { t } = useTranslation();
   const { bytesOf } = useVaultBytes();
   const deviceOf = useOnDevice([vault]);
@@ -164,6 +169,7 @@ function OverviewTab({ vault, own }: { vault: VaultView; own: boolean }) {
   const pointers: [VaultTab, string][] = [
     ...(own ? [["sharing", t("vaults.page.pointers.sharing")] as [VaultTab, string]] : []),
     ["agents", t("vaults.page.pointers.agents")],
+    ...(ai ? [["ai", t("vaults.page.pointers.ai")] as [VaultTab, string]] : []),
     ["properties", t("vaults.page.pointers.properties")],
     ...(own ? [["search", t("vaults.page.pointers.search")] as [VaultTab, string]] : []),
     ["on-this-device", t("vaults.page.pointers.device")],
