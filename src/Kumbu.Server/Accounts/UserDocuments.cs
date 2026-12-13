@@ -248,6 +248,11 @@ public sealed class UserDocument
     [BsonElement("vaultIconsSealed"), BsonIgnoreIfNull]
     public byte[]? VaultIconsSealed { get; set; }
 
+    /// <summary>Her settings that follow her from device to device, one record sealed under a key derived from the user key
+    /// since it names vaults (<see cref="Accounts.AccountSettings"/>); null until she chooses one.</summary>
+    [BsonElement("accountSettings"), BsonIgnoreIfNull]
+    public byte[]? AccountSettingsSealed { get; set; }
+
     /// <summary>Her fetch key (fetch keys at rest design §3), sealed under a key derived from the user key
     /// (<see cref="Curl.FetchKeys"/>), and sealed again when the user key changes (<see cref="UserKeyRotation"/>); null
     /// until her sites are first sealed under it. Her apps that may fetch hold it in slots of their own.</summary>
