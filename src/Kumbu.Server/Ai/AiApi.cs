@@ -20,8 +20,9 @@ using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Ai;
 
-/// <summary>An upstream this server offers the person; <c>shared</c>: a server key serves them on it (the providers admin design §2.5).</summary>
-public sealed record AiUpstreamView(string Id, string Name, string KeyUrl, bool Shared);
+/// <summary>An upstream this server offers the person; <c>shared</c>: a server key serves them on it (the providers admin
+/// design §2.5); <c>ownKey</c>: they may add a key of their own for it.</summary>
+public sealed record AiUpstreamView(string Id, string Name, string KeyUrl, bool Shared, bool OwnKey);
 
 /// <summary>A connected upstream in the person's order: switched on or not, their own key's last four characters (null
 /// where only the operator's shared key serves it), and why its models couldn't be listed, if they couldn't (<c>key</c>
@@ -187,7 +188,8 @@ public static class AiApi
         var views = new List<AiUpstreamView>();
         foreach (var p in await upstreams.OfferedAsync(caller.User, ct))
         {
-            views.Add(new AiUpstreamView(p.Id, p.Name, p.KeyUrl, await upstreams.KeyForAsync(caller.User, AiState.Empty(), p.Id, ct) is not null));
+            views.Add(new AiUpstreamView(p.Id, p.Name, p.KeyUrl, await upstreams.KeyForAsync(caller.User, AiState.Empty(), p.Id, ct) is not null,
+                await upstreams.OwnKeysAsync(p.Id, ct)));
         }
 
         var maxGroup = await upstreams.MaxGroupAsync(ct);

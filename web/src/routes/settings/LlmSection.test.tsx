@@ -151,7 +151,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
 
   it("reorders the connected providers with the buttons, switches one off, and says a provider's problem", async () => {
     // A placeholder second upstream: the order needs two; tonight's server offers Anthropic alone.
-    const second = { id: "second", name: "Second upstream", keyUrl: "https://second.example/keys", shared: false };
+    const second = { id: "second", name: "Second upstream", keyUrl: "https://second.example/keys", shared: false, ownKey: true };
     const sent: unknown[] = [];
     let view: AiInfo = {
       ...keyed,
@@ -244,5 +244,37 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
     await userEvent.click(glossary.getByRole("button", { name: "Save glossary" }));
     await waitFor(() => expect(sent).toEqual([{ glossary: [{ term: "Lindenhof", note: "a farm" }] }]));
     expect(await glossary.findByText("Saved")).toBeInTheDocument();
+  });
+
+  it("shows_the_server_budget", async () => {
+    const budget = { used: 12400, allowed: 50000, poolUsed: 80000, poolAllowed: null };
+    api(() => ({ ...keyed, upstreams: [{ ...anthropic, shared: true }], budget, maxGroup: "medium" }));
+    renderApp("/settings/external/llm");
+    const region = within(await page());
+    expect(await region.findByText("Provided by your server: Anthropic")).toBeInTheDocument();
+    expect(region.getByText("12,400 of 50,000 tokens used this month")).toBeInTheDocument();
+    expect(region.getByRole("meter", { name: "Your budget this month" })).toHaveAttribute("aria-valuenow", "25");
+    expect(region.getByText("80,000 tokens used this month by everyone, no limit")).toBeInTheDocument();
+    expect(region.getByText("On the server’s keys: up to Medium. With your own key: every model.")).toBeInTheDocument();
+  });
+
+  it("says no limit, and shows nothing where no server key serves", async () => {
+    api(() => ({ ...keyed, upstreams: [{ ...anthropic, shared: true }], budget: { used: 3, allowed: null, poolUsed: 3, poolAllowed: null }, maxGroup: null }));
+    renderApp("/settings/external/llm");
+    expect(await within(await page()).findByText("3 tokens used this month, no limit")).toBeInTheDocument();
+    cleanup();
+    api(() => keyed);
+    renderApp("/settings/external/llm");
+    await within(await page()).findByText("Key ending in x7Qa");
+    expect(screen.queryByText(/Provided by your server/)).not.toBeInTheDocument();
+  });
+
+  it("hides_add_key_for_a_type_without_own_keys", async () => {
+    const closed = { ...anthropic, shared: true, ownKey: false };
+    api(() => ({ ...info, upstreams: [closed], connected: [{ id: "anthropic", on: true, last4: null, problem: null }], budget: { used: 0, allowed: 10, poolUsed: 0, poolAllowed: null } }));
+    renderApp("/settings/external/llm");
+    const row = within(await screen.findByRole("listitem", { name: "Anthropic" }));
+    expect(row.getByText("Provided by this server")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add provider…" })).not.toBeInTheDocument();
   });
 });

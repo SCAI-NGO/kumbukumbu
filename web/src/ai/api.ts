@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Client } from "openapi-fetch";
 import { api, call, HttpError } from "../api/client";
+import type { PriceGroup } from "../providers/api";
 
 export type AiLevel = "quick" | "balanced" | "thorough";
 export type AiAction = "proofread" | "fair-copy" | "summary" | "translate";
@@ -30,6 +31,8 @@ export interface AiUpstream {
   name: string;
   keyUrl: string;
   shared: boolean;
+  /** Whether the person may add a key of their own for it (the admin allows own keys for its type). */
+  ownKey: boolean;
 }
 /** Why an upstream's models couldn't be listed: its key was refused, or it couldn't be reached. */
 export type AiProblem = "key" | "unavailable";
@@ -96,6 +99,17 @@ export interface AiInfo {
   glossary: GlossaryRow[];
   /** The paths of the saved prompts run last, most recent first. */
   recentPrompts?: string[];
+  /** This month's tokens on the server's keys (the person's and everyone's); null where no server key serves them. */
+  budget?: AiBudget | null;
+  /** The price group the server's keys reach; null: every model. */
+  maxGroup?: PriceGroup | null;
+}
+/** Tokens used and allowed this month; an allowance of null is no limit. Longs may arrive as strings. */
+export interface AiBudget {
+  used: number | string;
+  allowed: number | string | null;
+  poolUsed: number | string;
+  poolAllowed: number | string | null;
 }
 /** A vault's AI setup for the person: its adult mark and whether they may set it, their overrides, what each level resolves to there. */
 export interface AiVault {
