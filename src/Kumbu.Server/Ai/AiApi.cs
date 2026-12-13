@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -11,6 +12,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Providers;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Caching.Memory;
@@ -90,6 +92,9 @@ public static class AiApi
     public const string MalformedSentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string RefusedSentence = "The provider refused this key.";
     public const string ChangedSentence = "The note changed meanwhile.";
+    public const string BudgetCode = "ai-budget";
+    public const string BudgetPersonSentence = "Your AI budget on this server is used up";
+    public const string BudgetEveryoneSentence = "The AI budget for everyone on this server is used up";
     public const string NotForAiSentence = "This note is Not for AI.";
     public const string NotForAiSourceSentence = "This note is Not for AI, so it isn't used.";
     public const string NotForAiPromptSentence = "This prompt is Not for AI.";
@@ -341,7 +346,7 @@ public static class AiApi
     /// </summary>
     private static async Task RunAsync(
         AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiRuns runs,
-        AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        AiUpstreams upstreams, ProviderUsage usage, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, ct) : null;
         var action = custom is not null
@@ -374,9 +379,25 @@ public static class AiApi
         var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level), await upstreams.MaxGroupAsync(ct));
         if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
         var provider = (await upstreams.OfferedAsync(caller.User, ct)).FirstOrDefault(p => p.Id == offer.Upstream);
-        if (provider is null || await upstreams.KeyForAsync(caller.User, state, offer.Upstream, ct) is not { Key: var key })
+        if (provider is null || await upstreams.KeyForAsync(caller.User, state, offer.Upstream, ct) is not { Key: var key, Server: var onServerKey })
         {
             throw new ApiException(StatusCodes.Status409Conflict, LevelResolver.NoUpstream);
+        }
+
+        // Only the server's keys are budgeted: the operator pays for them, never a person's own.
+        if (onServerKey)
+        {
+            try
+            {
+                await usage.CheckAsync(caller.User, Capabilities.Llm, ct);
+            }
+            catch (ProviderBudgetSpentException e)
+            {
+                throw new ApiException(
+                    StatusCodes.Status429TooManyRequests,
+                    $"{(e.Everyone ? BudgetEveryoneSentence : BudgetPersonSentence)} until {e.Renews.ToString("d MMMM", CultureInfo.InvariantCulture)}. You can add your own key in Settings › External.",
+                    code: BudgetCode);
+            }
         }
 
         var model = offer.Model;
@@ -436,6 +457,8 @@ public static class AiApi
         }
         finally
         {
+            // What the provider reported, charged even when the browser went away, as the call was paid for.
+            if (onServerKey && last is not null) await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
             log.LogInformation(
                 "AI action {Action} by user {UserId}: {Provider} {Model} {Effort}, {In} in, {Out} out, {Ms} ms, {Outcome}",
                 custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, resolved.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,

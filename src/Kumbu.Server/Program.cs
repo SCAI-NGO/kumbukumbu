@@ -100,6 +100,7 @@ builder.Services.AddHttpClient<IPdfSidecar, PdfSidecar>(c => c.Timeout = Timeout
 builder.Services.AddSingleton(sp => new Kumbu.Server.Curl.CurlKey(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Curl, sp.GetRequiredService<ILogger<Kumbu.Server.Curl.CurlKey>>()));
 builder.Services.AddSingleton<Kumbu.Server.Providers.SealingKey>();
 builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderStore>();
+builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderUsage>();
 builder.Services.AddSingleton<PdfAnalyses>();
 builder.Services.AddSingleton<PdfAnalysisRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PdfAnalysisRunner>());

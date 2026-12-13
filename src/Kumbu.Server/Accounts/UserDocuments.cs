@@ -14,10 +14,11 @@ public static class Roles
     public static bool IsKnown(string role) => role is PrimaryAdmin or Admin or User;
 }
 
-/// <summary><paramref name="ProviderPicks"/>: as <see cref="UserDocument.ProviderPicks"/>; never sent to the browser.</summary>
+/// <summary><paramref name="ProviderPicks"/>, <paramref name="Budgets"/>: as on <see cref="UserDocument"/>; never sent to the browser.</summary>
 public sealed record User(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastSignInAt, DateTime? PreviousSignInAt,
-    bool TwoFactor = false, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? ProviderPicks = null);
+    bool TwoFactor = false, [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyList<string>? ProviderPicks = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] IReadOnlyDictionary<string, long>? Budgets = null);
 
 /// <summary>A user (collection <c>users</c>). Nothing here is secret; the user key lives only in the slots.</summary>
 [BsonIgnoreExtraElements]
@@ -285,7 +286,12 @@ public sealed class UserDocument
     [BsonElement("providerPicks"), BsonIgnoreIfNull]
     public List<string>? ProviderPicks { get; set; }
 
-    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt, TwoFactor is not null, ProviderPicks);
+    /// <summary>Her own monthly budget per capability on the server's keys, −1 for no limit; a capability left out uses the
+    /// default (the providers admin design §6); null for none.</summary>
+    [BsonElement("budgets"), BsonIgnoreIfNull]
+    public Dictionary<string, long>? Budgets { get; set; }
+
+    public User ToUser() => new(Id, Username, Display, Role, Active, CreatedAt, LastSignInAt, PreviousSignInAt, TwoFactor is not null, ProviderPicks, Budgets);
 }
 
 /// <summary>A PIN's Argon2id derivation with its own salt: it only checks the PIN, never a key.</summary>
