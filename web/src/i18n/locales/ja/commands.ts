@@ -72,6 +72,7 @@ export default {
     history: "履歴…",
     upload: "アップロード…",
     "add-articles": "記事を追加…",
+    "update-articles": "すべての記事を更新…",
     gallery: "ギャラリー",
     "semantic-search": "セマンティック検索…",
     trash: "ゴミ箱",

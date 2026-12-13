@@ -72,6 +72,7 @@ export default {
     history: "Historia…",
     upload: "Pakia…",
     "add-articles": "Ongeza makala…",
+    "update-articles": "Sasisha makala zote…",
     gallery: "Matunzio",
     "semantic-search": "Utafutaji wa kimaana…",
     trash: "Tupio",

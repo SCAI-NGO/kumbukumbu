@@ -18,6 +18,7 @@ import { useRevealed } from "../discreet/DiscreetPill";
 import { goneVault, useDiscreet } from "../discreet/state";
 import { useKeepOffline } from "../offline/keepOffline";
 import { useEditor } from "../state/editor";
+import UpdateAll from "../wikipedia/UpdateAll";
 import AccessList from "./AccessList";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
 import DeleteVaultDialog from "./DeleteVaultDialog";
@@ -28,7 +29,7 @@ import RenameVaultDialog from "./RenameVaultDialog";
 /** The vault's sheet the shell shows, its archive, as `MobileShell` opens it; the rest of its history is the History hub's. */
 export type VaultSheet = { kind: "archive"; vault: string };
 
-type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "delete" | "embeddings" | "icon"; vault: string } | { kind: "leave"; vault: string; membership: string };
+type Dialog = { kind: "share" | "member" | "connect" | "export" | "rename" | "delete" | "embeddings" | "icon" | "update-articles"; vault: string } | { kind: "leave"; vault: string; membership: string };
 
 /**
  * A vault's menu (UX package spec §3): the fixed part's entries, in their blocks, and the dialogs they open, held by the
@@ -77,7 +78,13 @@ export function useVaultMenu(
         ...(root && atLeast(level, "write")
           ? [
               // Her Wikipedia vault takes articles from Wikipedia, into its top here (mount vaults design §7.2).
-              ...(mount ? [entry("vault.add-articles", () => useEditor.getState().setAddArticles(root), { needsConnection: true })] : []),
+              ...(mount
+                ? [
+                    entry("vault.add-articles", () => useEditor.getState().setAddArticles(root), { needsConnection: true }),
+                    // Every article asked for what changed, only when she says so (§6).
+                    entry("vault.update-articles", () => setDialog({ kind: "update-articles", vault }), { needsConnection: true }),
+                  ]
+                : []),
               entry("vault.upload", () => useEditor.getState().openUpload(root), { needsConnection: true }),
               ...(photo ? [entry("folder.photo", () => photo(root), { group: "open", needsConnection: true })] : []),
             ]
@@ -154,6 +161,7 @@ export function useVaultMenu(
       {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
       {dialog.kind === "embeddings" && of && <VaultModelDialog vault={of} onClose={close} />}
+      {dialog.kind === "update-articles" && <UpdateAll vault={dialog.vault} onClose={close} />}
       {dialog.kind === "icon" && (
         <EmojiPicker
           title={t("emoji.vaultIcon", { vault: dialog.vault })}

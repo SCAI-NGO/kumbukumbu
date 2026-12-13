@@ -72,6 +72,7 @@ export default {
     history: "Cronologia…",
     upload: "Carica…",
     "add-articles": "Aggiungi articoli…",
+    "update-articles": "Aggiorna tutti gli articoli…",
     gallery: "Galleria",
     "semantic-search": "Ricerca semantica…",
     trash: "Cestino",

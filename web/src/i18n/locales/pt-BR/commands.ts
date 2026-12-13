@@ -72,6 +72,7 @@ export default {
     history: "Histórico…",
     upload: "Enviar…",
     "add-articles": "Adicionar artigos…",
+    "update-articles": "Atualizar todos os artigos…",
     gallery: "Galeria",
     "semantic-search": "Busca semântica…",
     trash: "Lixeira",

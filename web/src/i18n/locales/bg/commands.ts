@@ -72,6 +72,7 @@ export default {
     history: "История…",
     upload: "Качване…",
     "add-articles": "Добави статии…",
+    "update-articles": "Обнови всички статии…",
     gallery: "Галерия",
     "semantic-search": "Семантично търсене…",
     trash: "Кошче",

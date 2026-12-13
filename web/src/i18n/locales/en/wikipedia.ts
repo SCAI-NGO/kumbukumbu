@@ -16,6 +16,16 @@ export default {
     outcomes: "What became of them",
     tooMany: "At most {{max}} at once.",
   },
+  update: {
+    title: "Update all articles",
+    lead: "Asks Wikipedia what changed in each article of {{vault}}. Nothing updates by itself.",
+    submit: "Update all",
+    updating: "Updating…",
+    updated: "updated",
+    current: "up to date",
+    none: "There are no articles to update.",
+    outcomes: "What became of them",
+  },
   article: {
     label: "Wikipedia article",
     source: "Wikipedia",

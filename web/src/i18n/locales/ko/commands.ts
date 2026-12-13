@@ -72,6 +72,7 @@ export default {
     history: "기록…",
     upload: "업로드…",
     "add-articles": "문서 추가…",
+    "update-articles": "모든 문서 업데이트…",
     gallery: "갤러리",
     "semantic-search": "의미 검색…",
     trash: "휴지통",

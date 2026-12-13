@@ -20,6 +20,16 @@ export default {
     outcomes: "Qué pasó con ellos",
     tooMany: "Como máximo {{max}} a la vez.",
   },
+  update: {
+    title: "Actualizar todos los artículos",
+    lead: "Pregunta a Wikipedia qué ha cambiado en cada artículo de {{vault}}. Nada se actualiza por sí solo.",
+    submit: "Actualizar todos",
+    updating: "Actualizando…",
+    updated: "actualizado",
+    current: "al día",
+    none: "No hay artículos que actualizar.",
+    outcomes: "Qué pasó con ellos",
+  },
   article: {
     label: "Artículo de Wikipedia",
     source: "Wikipedia",

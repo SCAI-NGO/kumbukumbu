@@ -20,6 +20,16 @@ export default {
     outcomes: "Ce qu'il en est",
     tooMany: "{{max}} au plus à la fois.",
   },
+  update: {
+    title: "Mettre à jour tous les articles",
+    lead: "Demande à Wikipédia ce qui a changé dans chaque article de {{vault}}. Rien ne se met à jour tout seul.",
+    submit: "Tout mettre à jour",
+    updating: "Mise à jour…",
+    updated: "mis à jour",
+    current: "à jour",
+    none: "Aucun article à mettre à jour.",
+    outcomes: "Ce qu'il en est",
+  },
   article: {
     label: "Article de Wikipédia",
     source: "Wikipédia",

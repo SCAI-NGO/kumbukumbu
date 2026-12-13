@@ -72,6 +72,7 @@ export default {
     history: "Historial…",
     upload: "Subir…",
     "add-articles": "Añadir artículos…",
+    "update-articles": "Actualizar todos los artículos…",
     gallery: "Galería",
     "semantic-search": "Búsqueda semántica…",
     trash: "Papelera",

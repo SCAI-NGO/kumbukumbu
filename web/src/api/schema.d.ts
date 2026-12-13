@@ -18268,6 +18268,7 @@ export interface components {
             input: string;
             path: null | string;
             refusal: null | string;
+            unchanged?: boolean;
         };
         AddCardRequest: {
             title: string;

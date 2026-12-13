@@ -3,8 +3,6 @@ import { ChevronDown, X } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { HttpError } from "../api/client";
-import { errorText } from "../api/error-text";
 import { noteUrl } from "../api/paths";
 import { FormError, inputClass, labelClass, primaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
@@ -12,6 +10,7 @@ import { formatLocale, i18n } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
 import { meaningsOf, useAddArticles, useSetWikipediaLanguages, useWikipediaAccount, useWikipediaSearch, type AddOutcome, type SearchRow } from "./api";
 import LanguagePicker, { languageNamer } from "./LanguagePicker";
+import Outcomes, { sentence, shown } from "./Outcomes";
 
 /** Typing pauses this long before Wikipedia is asked. */
 const DEBOUNCE_MS = 300;
@@ -35,12 +34,6 @@ const isDirect = (text: string) => /^https?:\/\/\S+$/i.test(text) || /^[\w.-]+\.
 const inputOf = (row: SearchRow) => row.item ?? `https://${row.languages[0].language}.wikipedia.org/wiki/${encodeURIComponent(row.languages[0].title.replaceAll(" ", "_"))}`;
 
 const keyOf = (row: SearchRow) => row.item ?? `${row.languages[0].language}:${row.languages[0].title}`;
-
-/** A path inside its vault, as she reads it: `/Wiki/People/Schiller.md` is "People/Schiller"; the vault's top is its name. */
-const shown = (path: string) => path.split("/").slice(2).join("/").replace(/\.md$/, "") || path.split("/")[1];
-
-/** Wikipedia away or failing (502) says so in the server's own sentence; everything else as the app says it. */
-const sentence = (error: unknown) => (error instanceof HttpError && error.status === 502 && error.message ? error.message : errorText(error));
 
 /**
  * Add articles (mount vaults design §7.2): one field searches Wikipedia in her languages, or takes a link or an id as
@@ -311,19 +304,20 @@ export default function AddArticles({ folder, onClose }: { folder: string; onClo
           {/* Always there, so a screen reader hears the outcomes as they come. */}
           <div role="status">
             {outcomes.length > 0 && (
-              <ul ref={outcomeList} tabIndex={-1} aria-label={t("wikipedia.add.outcomes")} className="flex flex-col gap-1 border-t border-line pt-3 focus:outline-none">
-                {outcomes.map(({ outcome, title }) => (
-                  <li key={outcome.input} className="text-text-body">
-                    <span className="font-medium text-text">{title}</span>
-                    {": "}
-                    {outcome.refusal === null && outcome.path ? (
+              <Outcomes
+                ref={outcomeList}
+                label={t("wikipedia.add.outcomes")}
+                items={outcomes.map(({ outcome, title }) => ({
+                  key: outcome.input,
+                  title,
+                  text:
+                    outcome.refusal === null && outcome.path ? (
                       <Trans i18nKey="wikipedia.add.added" values={{ path: shown(outcome.path) }} components={{ note: noteLink(outcome.path) }} />
                     ) : (
                       outcome.refusal
-                    )}
-                  </li>
-                ))}
-              </ul>
+                    ),
+                }))}
+              />
             )}
           </div>
           {tooMany && <p className="text-sm text-muted">{t("wikipedia.add.tooMany", { max: MAX_INPUTS })}</p>}

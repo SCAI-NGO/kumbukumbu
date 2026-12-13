@@ -19,6 +19,16 @@ export default {
     outcomes: "結果",
     tooMany: "一度に {{max}} 件まで。",
   },
+  update: {
+    title: "すべての記事を更新",
+    lead: "{{vault}} の各記事について、何が変わったかを Wikipedia に問い合わせます。自動では更新されません。",
+    submit: "すべて更新",
+    updating: "更新中…",
+    updated: "更新しました",
+    current: "最新です",
+    none: "更新する記事はありません。",
+    outcomes: "結果",
+  },
   article: {
     label: "ウィキペディアの記事",
     source: "ウィキペディア",

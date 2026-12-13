@@ -19,6 +19,16 @@ export default {
     outcomes: "결과",
     tooMany: "한 번에 최대 {{max}}개까지입니다.",
   },
+  update: {
+    title: "모든 문서 업데이트",
+    lead: "{{vault}}의 각 문서에서 무엇이 바뀌었는지 위키백과에 묻습니다. 저절로 업데이트되지는 않습니다.",
+    submit: "모두 업데이트",
+    updating: "업데이트 중…",
+    updated: "업데이트됨",
+    current: "최신 상태",
+    none: "업데이트할 문서가 없습니다.",
+    outcomes: "결과",
+  },
   article: {
     label: "위키백과 문서",
     source: "위키백과",

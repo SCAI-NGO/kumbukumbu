@@ -159,6 +159,7 @@ export const commands = {
   // The vault menu's fixed part (spec §3).
   "vault.upload": { icon: Upload, group: "open" },
   "vault.add-articles": { icon: BookPlus, group: "open" },
+  "vault.update-articles": { icon: RefreshCw, group: "open" },
   "vault.gallery": { icon: Images, group: "open" },
   // The vault's model for Semantic search (spec §0.10, §11.8).
   "vault.semantic-search": { icon: Sparkles, group: "open" },

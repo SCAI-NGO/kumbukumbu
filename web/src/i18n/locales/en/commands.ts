@@ -69,6 +69,7 @@ export default {
     history: "History…",
     upload: "Upload…",
     "add-articles": "Add articles…",
+    "update-articles": "Update all articles…",
     gallery: "Gallery",
     "semantic-search": "Semantic search…",
     trash: "Trash",

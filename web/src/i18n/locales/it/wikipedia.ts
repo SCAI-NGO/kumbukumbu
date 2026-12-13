@@ -20,6 +20,16 @@ export default {
     outcomes: "Com'è andata",
     tooMany: "Al massimo {{max}} alla volta.",
   },
+  update: {
+    title: "Aggiorna tutti gli articoli",
+    lead: "Chiede a Wikipedia cosa è cambiato in ogni articolo di {{vault}}. Niente si aggiorna da solo.",
+    submit: "Aggiorna tutti",
+    updating: "Aggiornamento…",
+    updated: "aggiornato",
+    current: "già aggiornato",
+    none: "Non ci sono articoli da aggiornare.",
+    outcomes: "Com'è andata",
+  },
   article: {
     label: "Voce di Wikipedia",
     source: "Wikipedia",

@@ -72,6 +72,7 @@ export default {
     history: "歷程記錄…",
     upload: "上傳…",
     "add-articles": "新增條目…",
+    "update-articles": "更新所有條目…",
     gallery: "圖庫",
     "semantic-search": "語意搜尋…",
     trash: "垃圾桶",

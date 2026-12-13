@@ -19,6 +19,16 @@ export default {
     outcomes: "結果",
     tooMany: "一次最多 {{max}} 個。",
   },
+  update: {
+    title: "更新所有條目",
+    lead: "向維基百科查詢 {{vault}} 中每個條目有哪些變更。不會自動更新。",
+    submit: "全部更新",
+    updating: "正在更新…",
+    updated: "已更新",
+    current: "已是最新",
+    none: "沒有可更新的條目。",
+    outcomes: "結果",
+  },
   article: {
     label: "維基百科條目",
     source: "維基百科",

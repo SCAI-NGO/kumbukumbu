@@ -19,6 +19,16 @@ export default {
     outcomes: "Was daraus wurde",
     tooMany: "Höchstens {{max}} auf einmal.",
   },
+  update: {
+    title: "Alle Artikel aktualisieren",
+    lead: "Fragt Wikipedia, was sich an jedem Artikel in {{vault}} geändert hat. Von selbst wird nichts aktualisiert.",
+    submit: "Alle aktualisieren",
+    updating: "Wird aktualisiert…",
+    updated: "aktualisiert",
+    current: "aktuell",
+    none: "Es gibt keine Artikel zu aktualisieren.",
+    outcomes: "Was daraus wurde",
+  },
   article: {
     label: "Wikipedia-Artikel",
     source: "Wikipedia",

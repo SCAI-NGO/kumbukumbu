@@ -19,6 +19,16 @@ export default {
     outcomes: "Kilichotokea",
     tooMany: "Zisizozidi {{max}} kwa mara moja.",
   },
+  update: {
+    title: "Sasisha makala zote",
+    lead: "Huuliza Wikipedia kilichobadilika katika kila makala ya {{vault}}. Hakuna kinachosasishwa chenyewe.",
+    submit: "Sasisha zote",
+    updating: "Inasasisha…",
+    updated: "imesasishwa",
+    current: "ni ya sasa",
+    none: "Hakuna makala za kusasisha.",
+    outcomes: "Kilichotokea",
+  },
   article: {
     label: "Makala ya Wikipedia",
     source: "Wikipedia",

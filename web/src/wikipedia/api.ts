@@ -92,6 +92,22 @@ export function useUpdateArticle(path: string) {
   });
 }
 
+/** Updates every article of her Wikipedia vault `vault` (§6): an outcome each. Not retried: a 429 says when. */
+export function useUpdateAllArticles(vault: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => call(api.POST("/api/wikipedia/update", { body: {} })),
+    onSuccess: (outcomes) => {
+      for (const { path, refusal, unchanged } of outcomes) {
+        if (path === null || refusal !== null || unchanged) continue;
+        void queryClient.invalidateQueries({ queryKey: ["note", path], exact: true });
+        void queryClient.invalidateQueries({ queryKey: ["wikipedia-state", path] });
+      }
+      void queryClient.invalidateQueries({ queryKey: ["tree", vault] });
+    },
+  });
+}
+
 const ABOUT = "About ";
 
 /**
