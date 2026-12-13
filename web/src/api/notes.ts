@@ -53,12 +53,16 @@ export function roleOf(vault: VaultView | undefined): Level {
 /** Whether a read-only mark holds the vault for the caller (ADR 0147): her own, or its owner's. */
 export const vaultMarked = (vault: Pick<VaultView, "readOnlyMine" | "readOnlyOwner"> | undefined) => !!(vault?.readOnlyMine || vault?.readOnlyOwner);
 
+/** A drive (WebDAV drives design §6.1): read live from its server, and read-only in this preview. */
+export const isDrive = (vault: Pick<VaultView, "kind"> | undefined) => vault?.kind === "webdav";
+
 /**
  * The caller's level in `vault` for what she may change: her role (`roleOf`), but read while a read-only mark holds the
- * vault (ADR 0147). The owner still manages it, as the role says: its members, its name, the mark itself.
+ * vault (ADR 0147), and in a drive, which Kumbu² 1.1.0 doesn't write to. The owner still manages it, as the role says:
+ * its members, its name, the mark itself, a drive's settings.
  */
 export function levelOf(vault: VaultView | undefined): Level {
-  return vaultMarked(vault) ? "read" : roleOf(vault);
+  return vaultMarked(vault) || isDrive(vault) ? "read" : roleOf(vault);
 }
 
 export const atLeast = (level: Level, least: Level) => levels.indexOf(level) >= levels.indexOf(least);
@@ -92,7 +96,8 @@ export function refusalSentence(code: RefusalCode, vault: string, name = vault):
 /** Why the caller can't change `path` in `vault`, from the vault list (`refusalSentence`), or null if she can. */
 export function refusalOf(vault: VaultView | undefined, path: string): string | null {
   const level = levelOf(vault);
-  if (mayChange(level, path)) return null;
+  // A drive's file says it itself, in the reader's own line (`useNoteAccess`), not in a banner about its vault.
+  if (mayChange(level, path) || isDrive(vault)) return null;
   const name = vault?.name ?? vaultOf(path);
   if (vaultMarked(vault)) return markSentence({ mine: false, owner: false, vault: vault?.readOnlyMine ? "mine" : "owner" }, name);
   const code: RefusalCode = vault?.closingAt ? "closing" : vault?.ownerInactive ? "owner-inactive" : !atLeast(level, "write") ? "read-only" : "structural";

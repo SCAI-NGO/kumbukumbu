@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}}을(를) 내보낼까요?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "색인 중 {{total}}개 중 {{done}}개",
+      outOfSpace: "색인 중단: 공간 부족",
+      unauthorised: "서버가 비밀번호를 거부했습니다. 드라이브 설정에서 바꾸세요.",
+    },
     sections: {
       views: "캘린더와 할 일",
       files: "파일",

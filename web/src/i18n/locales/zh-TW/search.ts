@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "分數",
+    drive: "雲端硬碟，即時讀取",
+    excerptUnavailable: "無法取得摘錄",
   },
   tags: {
     title: "標籤",

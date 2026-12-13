@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}} をエクスポートしますか？",
   },
   treeDrawer: {
+    drive: {
+      indexing: "索引化中 {{total}} 件中 {{done}} 件",
+      outOfSpace: "索引化停止: 容量不足",
+      unauthorised: "サーバーがパスワードを拒否しました。ドライブの設定で置き換えてください。",
+    },
     sections: {
       views: "カレンダーとタスク",
       files: "ファイル",

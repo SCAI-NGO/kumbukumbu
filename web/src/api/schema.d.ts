@@ -19492,6 +19492,7 @@ export interface components {
             line: number | string;
             text: string;
             ambiguous: boolean;
+            textUnavailable?: boolean;
         };
         BlameCountView: {
             /** Format: int32 */
@@ -20755,6 +20756,8 @@ export interface components {
             /** Format: double */
             score: null | number | string;
             reason: string;
+            drive?: boolean;
+            excerptUnavailable?: boolean;
         };
         SearchRow: {
             item: null | string;

@@ -78,6 +78,11 @@ export default {
     exportTitle: "要匯出 {{vault}} 嗎？",
   },
   treeDrawer: {
+    drive: {
+      indexing: "正在建立索引 {{done}} / {{total}}",
+      outOfSpace: "索引已停止：空間不足",
+      unauthorised: "伺服器拒絕了密碼。請在雲端硬碟設定中更換。",
+    },
     sections: {
       views: "行事曆與待辦事項",
       files: "檔案",

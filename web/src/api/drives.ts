@@ -27,8 +27,16 @@ export const useDrivesAllowed = () =>
 
 export const driveQueryKey = (vault: string) => ["drive", vault];
 
+/** How often a drive's settings are asked again while its index is being built, for the count in the tree (§5). */
+export const indexingPollEvery = 5000;
+
 export const useDriveSettings = (vault: string, enabled = true) =>
-  useQuery({ queryKey: driveQueryKey(vault), queryFn: () => call(api.GET("/api/drives/{vault}", { params: { path: { vault } } })), enabled });
+  useQuery({
+    queryKey: driveQueryKey(vault),
+    queryFn: () => call(api.GET("/api/drives/{vault}", { params: { path: { vault } } })),
+    enabled,
+    refetchInterval: (query) => (query.state.data?.indexing ? indexingPollEvery : false),
+  });
 
 export const browseDrive = (target: DriveTarget, folder: string) => call(api.GET("/api/drives/browse", { params: { query: { ...target, folder } } }));
 

@@ -15,6 +15,7 @@ const plain = (s: string) =>
 /** The score as a whole percentage, 0 to 100. */
 export const percent = (score: number | string) => Math.round(Math.min(1, Math.max(0, Number(score) || 0)) * 100);
 
+/** A hit: its title, place, excerpt, score and reason; a drive's marked in the drive's colour and in words. */
 export default function SearchResultCard({ result, onOpen }: { result: SearchResult; onOpen(): void }) {
   const { t } = useTranslation();
   // A null score means ranked by words only: no relevance to claim, so no bar and no percentage.
@@ -28,7 +29,12 @@ export default function SearchResultCard({ result, onOpen }: { result: SearchRes
     >
       <span className="truncate font-medium text-text">{titleOf(result.path)}</span>
       <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(result.path)}</span>
-      {result.snippet && <span className="line-clamp-2 text-[0.875rem] text-text-body">{plain(result.snippet)}</span>}
+      {/* A drive's file is read live for its excerpt (WebDAV drives design §6.3): with its server out of reach, the hit stays. */}
+      {result.excerptUnavailable ? (
+        <span className="text-[0.875rem] text-muted italic">{t("search.result.excerptUnavailable")}</span>
+      ) : (
+        result.snippet && <span className="line-clamp-2 text-[0.875rem] text-text-body">{plain(result.snippet)}</span>
+      )}
       <span className="flex items-center gap-2.5">
         {pct !== null && (
           <>
@@ -45,6 +51,7 @@ export default function SearchResultCard({ result, onOpen }: { result: SearchRes
             <span className="flex-none font-mono text-[0.75rem] text-muted">{pct}%</span>
           </>
         )}
+        {result.drive && <span className="flex-none rounded-full border border-current px-2 font-mono text-[0.6875rem] text-kind-drive">{t("search.result.drive")}</span>}
         <span className={`flex-none rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[0.6875rem] text-accent-text`}>{result.reason}</span>
       </span>
     </button>

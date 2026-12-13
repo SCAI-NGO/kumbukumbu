@@ -78,6 +78,11 @@ export default {
     exportTitle: "Експортиране на {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Индексиране {{done}} от {{total}}",
+      outOfSpace: "Индексирането спря: няма място",
+      unauthorised: "Сървърът отхвърли паролата. Сменете я в настройките на диска.",
+    },
     sections: {
       views: "Календар и задачи",
       files: "Файлове",

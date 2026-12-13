@@ -78,6 +78,11 @@ export default {
     exportTitle: "Exportar {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexando {{done}} de {{total}}",
+      outOfSpace: "Índice parado: sem espaço",
+      unauthorised: "O servidor recusou a senha. Substitua-a nas configurações da unidade.",
+    },
     sections: {
       views: "Calendário e tarefas",
       files: "Arquivos",

@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useCheckpointTree } from "../api/history";
-import { fileKindOfEntry, findFolder, useAttachmentUrl, useFileInfo, useHistory, useMayChange, useTree, type TreeFolder } from "../api/notes";
+import { fileKindOfEntry, findFolder, isDrive, useAttachmentUrl, useFileInfo, useHistory, useMayChange, useTree, useVaults, type TreeFolder } from "../api/notes";
 import { checkpointUrl, fileAtUrl, fileKindOf, folderOf, inVault, titleOf, viewUrl, type FileAt, type LightboxState } from "../api/paths";
 import { noPreviewText } from "../components/fileKindIcon";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -98,7 +98,10 @@ export default function Lightbox() {
   const undrawable = !!sized && (sized.width * sized.height > MAX_PIXELS || sized.width > MAX_SIDE || sized.height > MAX_SIDE);
   // A file in a common text format (YAML, JSON, TOML, code, a log) is read as its text, up to a bound a screen can
   // take: so not before its size is known.
-  const textPreview = kind === "file" && isTextPreviewPath(path);
+  // A drive's file shows as an image or a PDF, streamed through the server; any other is a download, never rendered
+  // (WebDAV drives design §6.1: against stored XSS, no other file type of a drive is drawn in the page).
+  const drive = isDrive(useVaults().data?.find((v) => v.name === vault));
+  const textPreview = kind === "file" && isTextPreviewPath(path) && !drive;
   const waiting = (kind === "image" || textPreview) && !served && (readOnly ? (version ? history.isPending : checkpointTree.isPending) : info.isPending);
   const name = titleOf(path);
 
@@ -215,7 +218,7 @@ export default function Lightbox() {
   const stageKey = `${path}\n${checkpoint ?? ""}\n${version ?? ""}\n${restores}`;
   // A CSV or TSV file is looked into as a table, up to the bound the server keeps text files at; past it, or when its
   // bytes aren't text, it is a file like any other.
-  const csv = (kind === "file" || kind === "text") && isCsvPath(path);
+  const csv = (kind === "file" || kind === "text") && isCsvPath(path) && !drive;
   const csvTooLarge = csv && !!facts && Number(facts.size) > MAX_ATTACHMENT_BYTES;
   const textTooLarge = textPreview && !!facts && Number(facts.size) > MAX_TEXT_PREVIEW_BYTES;
   const fileCard = (note?: string) => <FileCard name={name} size={facts ? Number(facts.size) : undefined} note={note} onDownload={() => download(downloadUrl)} />;

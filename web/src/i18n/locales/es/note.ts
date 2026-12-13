@@ -6,6 +6,12 @@ export default {
   ago: {
     justNow: "ahora mismo",
   },
+  drive: {
+    readLive: "Leído en directo de {{host}} {{when}}",
+    pill: "Vista previa · solo lectura",
+    notWritten: "Solo lectura en esta vista previa: Kumbu² 1.1.0 lee unidades pero no escribe en ellas.",
+    readOnly: "Solo lectura en esta vista previa: Kumbu² 1.1.0 lee unidades pero no escribe en ellas. Para escribir sobre este archivo, usa una nota en una de tus bóvedas.",
+  },
   addProperty: {
     title: "Añadir propiedad",
     name: "Nombre",

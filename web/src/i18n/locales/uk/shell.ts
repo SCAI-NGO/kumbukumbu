@@ -78,6 +78,11 @@ export default {
     exportTitle: "Експортувати {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Індексування {{done}} з {{total}}",
+      outOfSpace: "Індекс зупинено: немає місця",
+      unauthorised: "Сервер відхилив пароль. Замініть його в налаштуваннях диска.",
+    },
     sections: {
       views: "Календар і завдання",
       files: "Файли",

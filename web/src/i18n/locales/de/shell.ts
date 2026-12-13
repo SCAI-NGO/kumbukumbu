@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}} exportieren?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexiert {{done}} von {{total}}",
+      outOfSpace: "Index angehalten: kein Speicher frei",
+      unauthorised: "Der Server hat das Passwort abgelehnt. Ersetze es in den Einstellungen des Laufwerks.",
+    },
     sections: {
       views: "Kalender & Aufgaben",
       files: "Dateien",

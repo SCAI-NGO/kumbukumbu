@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Relevância",
+    drive: "unidade, lida ao vivo",
+    excerptUnavailable: "Trecho indisponível",
   },
   tags: {
     title: "Tags",

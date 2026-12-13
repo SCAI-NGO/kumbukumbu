@@ -78,6 +78,11 @@ export default {
     exportTitle: "Exporter {{vault}} ?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexation {{done}} sur {{total}}",
+      outOfSpace: "Index arrêté : plus d'espace",
+      unauthorised: "Le serveur a refusé le mot de passe. Remplacez-le dans les réglages du lecteur.",
+    },
     sections: {
       views: "Calendrier et tâches",
       files: "Fichiers",

@@ -3,6 +3,12 @@ export default {
   ago: {
     justNow: "just now",
   },
+  drive: {
+    readLive: "Read live from {{host}} {{when}}",
+    pill: "Preview · read-only",
+    notWritten: "Read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them.",
+    readOnly: "Read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. To write about this file, use a note in one of your vaults.",
+  },
   addProperty: {
     title: "Add property",
     name: "Name",

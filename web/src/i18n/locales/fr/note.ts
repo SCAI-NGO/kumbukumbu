@@ -6,6 +6,12 @@ export default {
   ago: {
     justNow: "à l’instant",
   },
+  drive: {
+    readLive: "Lu en direct depuis {{host}} {{when}}",
+    pill: "Aperçu · lecture seule",
+    notWritten: "Lecture seule dans cet aperçu : Kumbu² 1.1.0 lit les lecteurs mais n'y écrit pas.",
+    readOnly: "Lecture seule dans cet aperçu : Kumbu² 1.1.0 lit les lecteurs mais n'y écrit pas. Pour écrire sur ce fichier, utilisez une note dans l'un de vos coffres.",
+  },
   addProperty: {
     title: "Ajouter une propriété",
     name: "Nom",

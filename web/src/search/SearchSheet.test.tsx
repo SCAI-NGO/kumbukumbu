@@ -239,6 +239,30 @@ describe("the search sheet", () => {
     expect(within(card).queryByText(/%/)).not.toBeInTheDocument();
   });
 
+  it("Search_marks_drive_hits_and_their_unavailable_excerpts", async () => {
+    api(() =>
+      view([
+        hit("/Home Nextcloud/Writing/pump.md", { snippet: "The pump needs a new controller.", reason: "meaning", drive: true }),
+        hit("/Home Nextcloud/Writing/valve.md", { snippet: "", reason: "meaning", drive: true, excerptUnavailable: true }),
+        hit("/Work/plan.md", { reason: "meaning" }),
+      ]),
+    );
+    await openSheet();
+    await userEvent.type(input(), "pump");
+    await within(sheet()).findByRole("heading", { name: /3 results/ });
+
+    // The drive's colour, and words for those who don't see it (WCAG 1.4.1).
+    const pump = within(sheet()).getByRole("button", { name: /pump/ });
+    expect(within(pump).getByText("drive, read live")).toHaveClass("text-kind-drive");
+    expect(within(pump).getByText("The pump needs a new controller.")).toBeInTheDocument();
+    const valve = within(sheet()).getByRole("button", { name: /valve/ });
+    expect(within(valve).getByText("drive, read live")).toBeInTheDocument();
+    expect(within(valve).getByText("Excerpt unavailable")).toBeInTheDocument();
+    const plan = within(sheet()).getByRole("button", { name: /plan/ });
+    expect(within(plan).queryByText("drive, read live")).not.toBeInTheDocument();
+    expect(within(plan).queryByText("Excerpt unavailable")).not.toBeInTheDocument();
+  });
+
   it("searches in the chosen mode and says so", async () => {
     const searched: Searched[] = [];
     api(() => view([hit("/Work/plan.md")]), searched);

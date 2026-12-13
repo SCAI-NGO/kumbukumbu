@@ -10,7 +10,7 @@ import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
 import { collectFromDrop } from "../upload/collectFiles";
 import type { NoteVersion } from "../api/history";
-import { mayChange, useBacklinks, useFileMarks, useIsArticle, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
+import { isDrive, mayChange, useBacklinks, useFileMarks, useIsArticle, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
@@ -64,6 +64,7 @@ import { registerScrollTop, takeRestore } from "../update/apply";
 import BoardLine from "../board/BoardLine";
 import { boardCard } from "../board/cardLine";
 import { afterEntryWrite, editorSettled, UNSAVED, useNoteEntry } from "../calendar/api";
+import { DriveBar, DriveReadFailed, DriveReadOnlyLine } from "./DriveLines";
 import EntryLine from "../calendar/EntryLine";
 import BackLink from "../calendar/BackLink";
 import { cameFromOf } from "../calendar/backLink";
@@ -209,6 +210,9 @@ export default function NoteView({
   // A task's box is a write: none for a note the caller can't change (once the levels are in, as for Write mode).
   const vaults = useVaults();
   const vault = vaults.data?.find((v) => v.name === vaultOf(path));
+  // A drive's file is read live from its server and only read (WebDAV drives design §6.1): its level is `read`
+  // (`levelOf`), and it has no flags, no calendar and no board.
+  const drive = isDrive(vault);
   const unnamed = useUnnamedVault(path);
   // Offline, a vault this device doesn't keep has nowhere to take a write: the note is only read there.
   const notKept = useNotKeptHere(path);
@@ -292,7 +296,7 @@ export default function NoteView({
   const card = boardCard(path, props);
   // Where the header says it in words (a calendar line, one of the flags as the flag line reads them, a board card), the box folds away. The entry is the
   // calendar line's own query, asked once for both: from when the line is shown, or the line's mount would ask again.
-  const entry = useNoteEntry(path, !!note.data).data?.entry;
+  const entry = useNoteEntry(path, !!note.data && !drive).data?.entry;
   const flagged = !!props?.some((p) => p.key === "tags" && frontmatterTags(p.value).some((t) => t.toLowerCase().startsWith("flag/") && isFlag(t.slice(5).toLowerCase())));
   const foldable = !!props && props.length > 0 && (!!entry || flagged || card !== null);
   const shown = useMemo(() => maskedBody(content), [content]);
@@ -951,11 +955,12 @@ export default function NoteView({
       )}
       {/* Zen mode leaves out the lines and bars about the note (zen mode spec). */}
       {cameFrom && !zen && <BackLink from={cameFrom} />}
-      {note.data && !zen && <FlagLine key="flag-line" path={path} version={note.data.version} />}
-      {note.data && !zen && <EntryLine key="entry-line" path={path} version={note.data.version} />}
-      {note.data && card && !zen && <BoardLine column={card.column} since={card.since} />}
+      {note.data && !zen && !drive && <FlagLine key="flag-line" path={path} version={note.data.version} />}
+      {note.data && !zen && !drive && <EntryLine key="entry-line" path={path} version={note.data.version} />}
+      {note.data && card && !zen && !drive && <BoardLine column={card.column} since={card.since} />}
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
-      {vault && !zen && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
+      {vault && !zen && !drive && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
+      {drive && note.data && !zen && <DriveBar vault={vault!.name} readAt={note.dataUpdatedAt} />}
       {isArticle && !zen && <ArticleBar path={path} state={articleState} chosen={language} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
       {!zen && (
         <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
@@ -1013,7 +1018,7 @@ export default function NoteView({
           </p>
         )}
         {/* A read again that failed leaves the note it has: the error only where there is none (F-16). */}
-        {note.isError && !note.data && <p className="mt-4 text-text-body">{noteError}</p>}
+        {note.isError && !note.data && (drive ? <DriveReadFailed error={note.error} onRetry={() => void note.refetch()} retrying={note.isFetching} /> : <p className="mt-4 text-text-body">{noteError}</p>)}
         {note.data && (
           <article ref={article} onClick={formulaClick} className="mt-4">
             {/* Not in a Word document: only its title is (ADR 0142). */}
@@ -1083,6 +1088,7 @@ export default function NoteView({
             {zen && isArticle && <ArticleAttribution state={articleState} language={shownLanguage} />}
           </article>
         )}
+        {note.data && drive && !zen && <DriveReadOnlyLine />}
         {note.data && !panel && !zen && (
           <div className="print:hidden">
             <BacklinksList path={path} />

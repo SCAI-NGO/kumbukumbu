@@ -78,6 +78,11 @@ export default {
     exportTitle: "Hamisha nje {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Inaorodhesha {{done}} kati ya {{total}}",
+      outOfSpace: "Uorodheshaji umesimama: nafasi imejaa",
+      unauthorised: "Seva imekataa nenosiri. Libadilishe katika mipangilio ya diski.",
+    },
     sections: {
       views: "Kalenda na kazi",
       files: "Faili",

@@ -75,6 +75,11 @@ export default {
     exportTitle: "Export {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexing {{done}} of {{total}}",
+      outOfSpace: "Index stopped: out of space",
+      unauthorised: "The server refused the password. Replace it in the drive's settings.",
+    },
     sections: {
       views: "Calendar & tasks",
       files: "Files",

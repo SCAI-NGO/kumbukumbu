@@ -6,6 +6,12 @@ export default {
   ago: {
     justNow: "sasa hivi",
   },
+  drive: {
+    readLive: "Imesomwa moja kwa moja kutoka {{host}} {{when}}",
+    pill: "Onyesho la awali · kusoma tu",
+    notWritten: "Kusoma tu katika onyesho hili la awali: Kumbu² 1.1.0 husoma diski lakini haiandiki ndani yake.",
+    readOnly: "Kusoma tu katika onyesho hili la awali: Kumbu² 1.1.0 husoma diski lakini haiandiki ndani yake. Ili kuandika kuhusu faili hii, tumia dokezo katika mojawapo ya maghala yako.",
+  },
   addProperty: {
     title: "Ongeza sifa",
     name: "Jina",

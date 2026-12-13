@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "점수",
+    drive: "드라이브, 실시간 읽기",
+    excerptUnavailable: "발췌를 볼 수 없음",
   },
   tags: {
     title: "태그",
