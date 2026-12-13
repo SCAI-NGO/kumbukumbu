@@ -35,6 +35,14 @@ public static class Refusals
     /// goes to the trash with its note alone.</summary>
     public static string SourceAttachment(VaultPath note) => $"This picture belongs to {note.Value}: it moves and goes with its note.";
 
+    /// <summary>A write to a Zotero item's PDF (Zotero items design §3.3) other than its source's, or one that would move
+    /// or trash it without its note: it is the source's, read-only, and goes with its note alone.</summary>
+    public const string SourceFile = "source-file";
+
+    /// <summary>The sentence of a <see cref="SourceFile"/> refusal of a write to <paramref name="path"/>, the PDF of the
+    /// Zotero item whose note is at <paramref name="note"/>.</summary>
+    public static string ZoteroPdf(VaultPath path, VaultPath note) => $"{path.Value} belongs to the Zotero item {note.Value}; it moves with it.";
+
     /// <summary>The sentence of a <see cref="SourceText"/> refusal of a write that would put something of its own at
     /// <paramref name="path"/>, in a folder a source keeps beside its notes (<see cref="SourceFolders"/>).</summary>
     public static string SourceFolder(VaultPath path) => $"{path.Value} is in a folder a source keeps for its notes' files: only the source writes there.";

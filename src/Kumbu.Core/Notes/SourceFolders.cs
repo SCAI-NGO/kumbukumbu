@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Kumbu.Core.Paths;
+using Kumbu.Core.Zotero;
 
 namespace Kumbu.Core.Notes;
 
@@ -10,7 +11,7 @@ namespace Kumbu.Core.Notes;
 public static class SourceFolders
 {
     /// <summary>The source types that keep files beside their notes.</summary>
-    private static readonly string[] Types = [NoteSources.Wikipedia, "zotero"];
+    private static readonly string[] Types = [NoteSources.Wikipedia, NoteSources.Zotero];
 
     /// <summary>The folder of <paramref name="note"/>'s files from the source <paramref name="type"/>: its own folder's
     /// <c>.{type}/{note name without .md}</c>.</summary>
@@ -30,9 +31,11 @@ public static class SourceFolders
 
     /// <summary>Where <paramref name="file"/>, one of the files of the note at <paramref name="from"/> (<see cref="For"/>),
     /// lies once the note is at <paramref name="to"/>: at the same place in the folder of <paramref name="to"/>. Null if it
-    /// isn't in the folder of <paramref name="from"/>.</summary>
+    /// isn't in the folder of <paramref name="from"/>. A Zotero item's PDF is named as its note
+    /// (<see cref="ZoteroPaths.PdfFor"/>), so it takes the name of <paramref name="to"/>.</summary>
     public static VaultPath? Rebased(VaultPath file, VaultPath from, VaultPath to, string type)
     {
+        if (type == NoteSources.Zotero && file == ZoteroPaths.PdfFor(from)) return ZoteroPaths.PdfFor(to);
         var folder = For(from, type);
         if (!file.Value.StartsWith(folder.Value + "/", StringComparison.Ordinal)) return null;
         return file.Segments.Skip(folder.Segments.Count).Aggregate(For(to, type), (path, segment) => path.Child(segment));

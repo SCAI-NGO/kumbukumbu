@@ -2378,7 +2378,7 @@ public sealed class EncryptedNoteStore(
         }
 
         var trashes = batch.Trashes.Select(t => t.Path).ToHashSet();
-        VaultPath? note = null;
+        (VaultPath Note, VaultPath File)? bound = null;
         VaultPath? folder = null;
         StoredAttachment? Stored(VaultPath path) => vault.Attachments.TryGetValue(path, out var entry) ? entry.Attachment : null;
         void Follow(VaultPath? of, VaultPath from, VaultPath to, Dictionary<VaultPath, (VaultPath To, string Type)> notes)
@@ -2388,17 +2388,17 @@ public sealed class EncryptedNoteStore(
                 if (SourceFolders.IsWithin(to)) folder ??= to;
             }
             else if (notes.TryGetValue(of, out var its) && SourceFolders.Rebased(from, of, its.To, its.Type) == to) owners[to] = its.To;
-            else note ??= of;
+            else bound ??= (of, from);
         }
 
         foreach (var (current, _) in batch.AttachmentReplaces)
         {
-            if (Stored(current.Path)?.SourceOf is { } of) note ??= of;
+            if (Stored(current.Path)?.SourceOf is { } of) bound ??= (of, current.Path);
         }
 
         foreach (var current in batch.AttachmentTrashes)
         {
-            if (Stored(current.Path)?.SourceOf is { } of && !trashes.Contains(of) && vault.Notes.TryGetValue(of, out var its) && its.Note.Source is not null) note ??= of;
+            if (Stored(current.Path)?.SourceOf is { } of && !trashes.Contains(of) && vault.Notes.TryGetValue(of, out var its) && its.Note.Source is not null) bound ??= (of, current.Path);
         }
 
         foreach (var (current, target) in batch.AttachmentMoves) Follow(Stored(current.Path)?.SourceOf, current.Path, target.Path, moved);
@@ -2415,7 +2415,13 @@ public sealed class EncryptedNoteStore(
 
         folder ??= batch.Creates.Select(c => c.Path).Concat(batch.Restores.Select(r => r.Restored.Path)).Concat(batch.Moves.Select(m => m.Target.Path))
             .FirstOrDefault(SourceFolders.IsWithin);
-        if (note is not null) throw new VaultReadOnlyException(Refusals.SourceText, Refusals.SourceAttachment(a.ToCaller(note)));
+        if (bound is (var note, var path))
+        {
+            throw SourceFolders.TypeOf(path) == NoteSources.Zotero
+                ? new VaultReadOnlyException(Refusals.SourceFile, Refusals.ZoteroPdf(a.ToCaller(path), a.ToCaller(note)))
+                : new VaultReadOnlyException(Refusals.SourceText, Refusals.SourceAttachment(a.ToCaller(note)));
+        }
+
         if (folder is not null) throw new VaultReadOnlyException(Refusals.SourceText, Refusals.SourceFolder(a.ToCaller(folder)));
         return owners;
     }
