@@ -69,6 +69,19 @@ describe("attachments in the tree", () => {
     expect(within(drawer()).getByRole("button", { name: "Actions for plan" })).toBeInTheDocument();
   });
 
+  it("leaves out the folders of a source's pictures, in the tree", async () => {
+    const withPictures = {
+      ...tree,
+      root: {
+        ...tree.root,
+        folders: [{ name: ".wikipedia", path: "/Work/.wikipedia", notes: [], folders: [{ name: "Plan", path: "/Work/.wikipedia/Plan", notes: [entry("/Work/.wikipedia/Plan/Portrait.jpg", "image", "image/jpeg")], folders: [] }] }],
+      },
+    };
+    await openDrawer({ "GET /api/vaults/Work/tree": () => json(200, withPictures) });
+    expect(within(drawer()).queryByRole("button", { name: /wikipedia/ })).not.toBeInTheDocument();
+    expect(within(drawer()).queryByText("Portrait.jpg")).not.toBeInTheDocument();
+  });
+
   it("opens an attachment in the lightbox with the folder's attachments in order", async () => {
     const router = await openDrawer();
     await userEvent.click(within(drawer()).getByRole("button", { name: "report.pdf" }));
