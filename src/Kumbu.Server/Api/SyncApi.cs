@@ -135,11 +135,16 @@ public static class SyncApi
             var name = http.Request.RouteValues["vault"] is string vault
                 ? ApiPaths.Parse(vault, null, note: false).Segments[0]
                 : context.Arguments.OfType<MoveRequest>().FirstOrDefault() is { } move && VaultPath.TryParse(move.From, out var from) && !from.IsRoot ? from.Segments[0] : null;
-            var named = name is null ? null : (await caller.OpenVaultsAsync(http.RequestAborted)).FirstOrDefault(v => v.Name == name);
-            // Every key is refused a mount vault, so that one left free couldn't sync it either; a session is served (the browser's offline copy).
-            if (named is not null && caller.Kind == CallerKind.ApiKey && VaultKinds.IsMount(named.Vault.Kind))
+            var open = name is null ? [] : await caller.OpenVaultsAsync(http.RequestAborted);
+            var named = open.FirstOrDefault(v => v.Name == name);
+            // Every key is refused a mount vault, so that one left free couldn't sync it either; a session is served (the
+            // browser's offline copy). A move's target too: a key moves nothing into one.
+            var to = context.Arguments.OfType<MoveRequest>().FirstOrDefault() is { } moved && VaultPath.TryParse(moved.To, out var target) && !target.IsRoot
+                ? open.FirstOrDefault(v => v.Name == target.Segments[0])
+                : null;
+            if (caller.Kind == CallerKind.ApiKey && new[] { named, to }.FirstOrDefault(v => v is not null && VaultKinds.IsMount(v.Vault.Kind)) is { } mount)
             {
-                throw new ApiException(StatusCodes.Status403Forbidden, Refusals.MountStays(named.Vault.Kind), code: Refusals.MountVault);
+                throw new ApiException(StatusCodes.Status403Forbidden, Refusals.MountStays(mount.Vault.Kind), code: Refusals.MountVault);
             }
 
             if (http.Request.Headers[VaultIdHeader] is [{ } id] && named is not null && named.Id != id)

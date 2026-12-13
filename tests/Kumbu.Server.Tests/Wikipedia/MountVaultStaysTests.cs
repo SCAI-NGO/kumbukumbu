@@ -111,6 +111,23 @@ public sealed class MountVaultStaysTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_key_moves_nothing_into_it()
+    {
+        var (user, wiki, work) = await NewAsync();
+        var key = await KeyAsync(user, wiki, work);
+        using var own = await user.SendAsync(HttpMethod.Put, "/api/notes/Arbeit/plan.md", new { content = "A plan.\n" });
+        Assert.Equal(HttpStatusCode.Created, own.StatusCode);
+
+        using var refused = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Arbeit/plan.md", to = "/Wikipedia/plan.md" }, bearer: key);
+
+        await AssertRefusedAsync(refused, HttpStatusCode.Forbidden);
+        using var still = await user.GetAsync("/api/notes/Arbeit/plan.md");
+        Assert.Equal(HttpStatusCode.OK, still.StatusCode);
+        using var within = await user.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Arbeit/plan.md", to = "/Arbeit/Plans/plan.md" }, bearer: key);
+        Assert.Equal(HttpStatusCode.OK, within.StatusCode);
+    }
+
+    [Fact]
     public async Task The_ticket_of_a_key_leaves_it_out_and_the_ticket_of_a_session_holds_it()
     {
         var (user, wiki, work) = await NewAsync();
