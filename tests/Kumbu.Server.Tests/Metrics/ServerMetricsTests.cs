@@ -13,7 +13,7 @@ using ModelContextProtocol.Client;
 
 namespace Kumbu.Server.Tests.Metrics;
 
-[Collection("app")]
+[Collection("app alone")]
 public sealed class ServerMetricsTests(KumbuAppFactory app)
 {
     private const string Password = "correct horse battery staple";

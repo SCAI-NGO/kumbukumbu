@@ -198,3 +198,10 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
 
 [CollectionDefinition("app")]
 public sealed class AppCollection : ICollectionFixture<KumbuAppFactory>;
+
+/// <summary>
+/// For tests that compare the process's metrics before and after: the other app collections run beside each other
+/// (<see cref="AppCollections"/>) and move the same figures, so these run on their own, after them.
+/// </summary>
+[CollectionDefinition("app alone", DisableParallelization = true)]
+public sealed class AppAloneCollection : ICollectionFixture<KumbuAppFactory>;

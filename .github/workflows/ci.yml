@@ -77,8 +77,13 @@ jobs:
           echo "KUMBU_TOKENIZER=$HOME/.cache/kumbu/tokenizer.json" >> "$GITHUB_ENV"
       - if: matrix.core
         run: dotnet test --project tests/Kumbu.Core.Tests --configuration Release --no-build
+      - name: Sample the runner's load (diagnostics, temporary)
+        run: nohup vmstat -t 15 > "$RUNNER_TEMP/vmstat.log" 2>&1 &
       # The slowest tests in the summary, so the next shard that grows too long shows where its time goes.
       - run: dotnet test --project tests/Kumbu.Server.Tests --configuration Release --no-build --show-slowest-tests 15 -- ${{ matrix.filter }}
+      - name: The runner's load
+        if: always()
+        run: cat "$RUNNER_TEMP/vmstat.log"
 
   pdf:
     name: PDF sidecar
