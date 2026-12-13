@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { Info, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, Info, TriangleAlert } from "lucide-react";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { errorText } from "../../api/error-text";
@@ -105,10 +105,11 @@ export default function Providers() {
           </button>
         }
       >
-        {view.connections.map((c) => (
+        {view.connections.map((c, i) => (
           <ConnectionCard
             key={c.id}
             connection={c}
+            index={i}
             view={view}
             onRemove={() => setAsking({ kind: "remove", connection: c })}
             onRemoveKey={(cap) => setAsking({ kind: "removeKey", connection: c, cap })}
@@ -139,6 +140,8 @@ function CapabilityBlock({ cap, view }: { cap: Capability; view: ProvidersAdmin 
   const id = useId();
   const notHere = useNotHere(view)(cap);
   const settings = view.capabilities[cap];
+  // Here, not in the form: the form is made anew from what the server took, after the save's answer.
+  const [saved, setSaved] = useState(false);
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
       <h3 id={id} className="font-medium text-text">
@@ -148,7 +151,7 @@ function CapabilityBlock({ cap, view }: { cap: Capability; view: ProvidersAdmin 
         <p className="text-[0.875rem] text-text-body">{notHere}</p>
       ) : (
         // Anew after a save, from what the server took.
-        <LlmSettings key={JSON.stringify(settings)} settings={settings} view={view} />
+        <LlmSettings key={JSON.stringify(settings)} settings={settings} view={view} saved={saved} setSaved={setSaved} />
       )}
     </div>
   );
@@ -159,7 +162,17 @@ const budgetOf = (text: string) => (text.trim() === "" ? null : Number(text));
 const validBudget = (text: string) => text.trim() === "" || (Number.isInteger(Number(text)) && Number(text) >= 0);
 
 /** The settings of AI actions, saved together: the server replaces them whole. Budgets in tokens; empty is no limit. */
-function LlmSettings({ settings, view }: { settings: CapabilitySettings; view: ProvidersAdmin }) {
+function LlmSettings({
+  settings,
+  view,
+  saved,
+  setSaved,
+}: {
+  settings: CapabilitySettings;
+  view: ProvidersAdmin;
+  saved: boolean;
+  setSaved(saved: boolean): void;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const save = useSaveCapability();
@@ -168,7 +181,6 @@ function LlmSettings({ settings, view }: { settings: CapabilitySettings; view: P
   const [maxGroup, setMaxGroup] = useState<PriceGroup | "">(settings.maxGroup ?? "");
   const [person, setPerson] = useState(budgetText(settings.personBudget));
   const [pool, setPool] = useState(budgetText(settings.poolBudget));
-  const [saved, setSaved] = useState(false);
   const n = (value: number) => value.toLocaleString(formatLocale());
   const valid = validBudget(person) && validBudget(pool);
   const submit = (e: FormEvent) => {
@@ -245,37 +257,95 @@ function LlmSettings({ settings, view }: { settings: CapabilitySettings; view: P
   );
 }
 
-/** A connection (§2.2, §2.3): its key or token, and per capability its type delivers who its server key serves, whether
- * people may bring their own, and a key of the row's own. */
+const moveClass =
+  "flex size-11 flex-none items-center justify-center rounded-[8px] text-muted hover:text-text disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-accent";
+
+/** A connection (§2.2, §2.3): its label (renamed in place) and place in the list, which decides between two of a type
+ * (§2.5); its key or token; and per capability its type delivers who its server key serves, whether people may bring
+ * their own, and a key of the row's own. */
 function ConnectionCard({
   connection: c,
+  index,
   view,
   onRemove,
   onRemoveKey,
 }: {
   connection: ProviderConnection;
+  index: number;
   view: ProvidersAdmin;
   onRemove(): void;
   onRemoveKey(cap?: Capability): void;
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const change = useChangeConnection();
+  const [label, setLabel] = useState<string | null>(null);
+  const rename = (e: FormEvent) => {
+    e.preventDefault();
+    if (label?.trim()) change.mutate({ id: c.id, change: { label: label.trim() } }, { onSuccess: () => setLabel(null) });
+  };
+  const move = (order: number) => change.mutate({ id: c.id, change: { order } });
   const type = view.types.find((x) => x.id === c.type);
   const endpoint = type?.endpoint === true;
   const caps = capabilities.filter((cap) => c.rows[cap]);
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-3 rounded-[12px] border border-line p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-48">
           <h3 id={id} className="font-medium text-text">
             {c.label}
           </h3>
           <p className="text-[0.875rem] break-words text-text-body">{c.endpoint ? `${type?.name ?? c.type} · ${c.endpoint}` : (type?.name ?? c.type)}</p>
         </div>
-        <button type="button" onClick={onRemove} className={dangerGhostButtonClass}>
-          {t("admin.providers.removeConnection")}
-        </button>
+        <div className="flex flex-none flex-wrap items-center gap-1">
+          <button
+            type="button"
+            aria-label={t("admin.providers.moveUp", { connection: c.label })}
+            title={t("admin.providers.moveUp", { connection: c.label })}
+            disabled={index === 0 || change.isPending}
+            onClick={() => move(index - 1)}
+            className={moveClass}
+          >
+            <ArrowUp size={18} strokeWidth={1.8} aria-hidden />
+          </button>
+          <button
+            type="button"
+            aria-label={t("admin.providers.moveDown", { connection: c.label })}
+            title={t("admin.providers.moveDown", { connection: c.label })}
+            disabled={index === view.connections.length - 1 || change.isPending}
+            onClick={() => move(index + 1)}
+            className={moveClass}
+          >
+            <ArrowDown size={18} strokeWidth={1.8} aria-hidden />
+          </button>
+          {label === null && (
+            <button type="button" onClick={() => setLabel(c.label)} className={secondaryButtonClass}>
+              {t("admin.providers.rename")}
+            </button>
+          )}
+          <button type="button" onClick={onRemove} className={dangerGhostButtonClass}>
+            {t("admin.providers.removeConnection")}
+          </button>
+        </div>
       </div>
+      {label !== null && (
+        <form onSubmit={rename} className="flex flex-wrap items-center gap-2">
+          <input
+            aria-label={t("admin.providers.labelOf", { connection: c.label })}
+            value={label}
+            maxLength={60}
+            onChange={(e) => setLabel(e.target.value)}
+            className={`${inputClass} min-w-0 flex-1 basis-48`}
+          />
+          <button type="submit" disabled={change.isPending || !label.trim()} className={secondaryButtonClass}>
+            {t("admin.providers.save")}
+          </button>
+          <button type="button" onClick={() => setLabel(null)} className={secondaryButtonClass}>
+            {t("common.cancel")}
+          </button>
+        </form>
+      )}
+      {change.isError && <FormError>{errorText(change.error)}</FormError>}
       {view.sealing && (
         <KeyField
           connection={c}

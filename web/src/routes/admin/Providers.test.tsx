@@ -170,4 +170,64 @@ describe("Admin › External providers", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Remove" }));
     await waitFor(() => expect(sent(fetch, "DELETE", "/api/admin/providers/connections/c3")).toHaveLength(1));
   });
+  it("shows Saved once the changed settings come back", async () => {
+    const state = { current: view() };
+    state.current.connections[1] = connection("c2", "tensorx", "TensorX", { keyLast4: "3f9a", rows: { embeddings: row(), llm: row({ serves: "all" }) } });
+    api(state, {
+      "PUT /api/admin/providers/capabilities/llm": async (r) => {
+        const body = await r.json();
+        state.current = { ...state.current, capabilities: { ...state.current.capabilities, llm: { ...state.current.capabilities.llm, ...body } } };
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/providers");
+    const llm = within(await screen.findByRole("group", { name: "AI actions" }));
+    await userEvent.type(llm.getByLabelText("Per person, a month (tokens)"), "50000");
+    await userEvent.click(llm.getByRole("button", { name: "Save" }));
+    expect(await llm.findByText("Saved")).toBeInTheDocument();
+    expect(llm.getByLabelText("Per person, a month (tokens)")).toHaveValue(50000);
+  });
+
+  it("moves a connection down the list", async () => {
+    const fetch = api({ current: view() }, { "PATCH /api/admin/providers/connections/c1": () => noContent() });
+    renderApp("/settings/admin/providers");
+    const anthropic = await connectionGroup("Anthropic");
+    expect(anthropic.getByRole("button", { name: "Move Anthropic up" })).toBeDisabled();
+    expect((await connectionGroup("Ollama")).getByRole("button", { name: "Move Ollama down" })).toBeDisabled();
+    await userEvent.click(anthropic.getByRole("button", { name: "Move Anthropic down" }));
+    await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c1")).toHaveLength(1));
+    expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c1")[0].json()).toEqual({ order: 1 });
+  });
+
+  it("renames a connection in place", async () => {
+    const state = { current: view() };
+    const fetch = api(state, {
+      "PATCH /api/admin/providers/connections/c3": () => {
+        state.current = view({ connections: [view().connections[0], view().connections[1], connection("c3", "ollama", "Ollama, GPU box", { endpoint: "http://ollama:11434" })] });
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/providers");
+    const ollama = await connectionGroup("Ollama");
+    await userEvent.click(ollama.getByRole("button", { name: "Rename" }));
+    const field = ollama.getByRole("textbox", { name: "Label of Ollama" });
+    await userEvent.clear(field);
+    await userEvent.type(field, "Ollama, GPU box{Enter}");
+    expect(await screen.findByRole("group", { name: "Ollama, GPU box" })).toBeInTheDocument();
+    expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c3")[0].json()).toEqual({ label: "Ollama, GPU box" });
+    expect(screen.queryByRole("textbox", { name: /^Label of/ })).not.toBeInTheDocument();
+  });
+
+  it("shows a key the sealing key no longer opens, and its connection serving nobody", async () => {
+    const tensorx = connection("c2", "tensorx", "TensorX", { keyLast4: "3f9a", keyUnopenable: true });
+    api({ current: view({ keysUnopenable: true, connections: [connection("c1", "anthropic", "Anthropic"), tensorx] }) });
+    renderApp("/settings/admin/providers");
+    expect(await screen.findByText("Some keys can't be opened with this sealing key any more. Enter them again; until then, what they serve stops.")).toBeInTheDocument();
+    const card = await connectionGroup("TensorX");
+    expect(card.getByText("Key ending in 3f9a")).toBeInTheDocument();
+    expect(card.getByText("Can't be opened any more: enter it again.")).toBeInTheDocument();
+    expect(card.getByLabelText("Key of TensorX")).toBeInTheDocument();
+    expect(card.getByRole("combobox", { name: "Server key serves AI actions" })).toBeDisabled();
+    expect(card.getByText("Needs a key first.")).toBeInTheDocument();
+  });
 });
