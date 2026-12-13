@@ -113,7 +113,7 @@ public sealed class ModelChoiceTests
         var text = Preambles.Wrap("PROMPT", new ModelQuirks(Preamble: "OWN", LanguageGuard: true), adult: true);
         var plain = Preambles.Wrap("PROMPT", null, adult: false);
 
-        Assert.True(text.IndexOf("OWN") < text.IndexOf("private vault of adult writing") && text.IndexOf("adult writing") < text.IndexOf("PROMPT"));
+        Assert.True(text.IndexOf("OWN") < text.IndexOf("vault of adult writing") && text.IndexOf("adult writing") < text.IndexOf("PROMPT"));
         Assert.Contains("minors", text);
         Assert.EndsWith(Preambles.LanguageGuard, text);
         Assert.Equal("PROMPT", plain);
