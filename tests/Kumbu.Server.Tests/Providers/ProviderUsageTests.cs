@@ -189,7 +189,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
             catch (ProviderBudgetSpentException) { return 0L; }
         }));
 
-        Assert.True(results.Sum() <= 180);
+        Assert.Equal(180, results.Sum());
         Assert.Equal(results.Sum(), (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).Used);
     }
 

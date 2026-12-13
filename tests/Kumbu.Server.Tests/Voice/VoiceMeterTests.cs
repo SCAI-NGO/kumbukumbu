@@ -115,4 +115,15 @@ public sealed class VoiceMeterTests(MongoFixture fixture)
         Assert.Equal("Your reading-aloud budget on this server is used up until 1 April. You can add your own key in Settings › External.", ownHint.Message);
         Assert.Equal("The dictation budget for everyone on this server is used up until 1 April.", dictation.Message);
     }
+
+    [Fact]
+    public async Task The_locked_path_grants_dictation_after_reading_created_the_months_document()
+    {
+        var (meter, _, _) = await MakeAsync(fixture, v => { v.Enabled = true; v.ElevenLabsKey = "op"; v.SttMinutes = 10; });
+        var key = new VoiceKey("op", false, false, false);
+
+        await meter.AddReadAsync(Person(), key, 40, Ct);
+
+        Assert.Equal(120, await meter.GrantDictationAsync(Person(), key, Ct));
+    }
 }
