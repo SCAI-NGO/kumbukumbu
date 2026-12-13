@@ -188,5 +188,8 @@ Records are public. A security decision says what we do and why, never which con
 | [0175](0175-a-mount-vault-is-a-copy-that-never-leaves-its-owners-kumbu.md) | A mount vault is a copy that never leaves its owner's Kumbu² | Proposed |
 | [0176](0176-a-sources-note-is-written-by-its-source-and-placed-by-its-person.md) | A source's note is written by its source and placed by its person | Proposed |
 | [0177](0177-a-wikipedia-article-is-its-wikidata-item.md) | A Wikipedia article is its Wikidata item | Proposed |
+| [0188](0188-an-article-from-a-source-is-an-external-note-in-any-vault.md) | An article from a source is an external note in any vault | Proposed |
+| [0189](0189-obsidian-is-a-migration-path-not-a-first-class-client.md) | Obsidian is a migration path, not a first-class client | Proposed |
+| [0190](0190-clients-without-per-file-read-only-dont-see-external-notes.md) | Clients without per-file read-only don't see external notes | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
