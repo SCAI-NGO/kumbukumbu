@@ -232,6 +232,21 @@ public class ArticleConverterTests
         Assert.Equal("## Orbit and rotation\n\n> Table left out: too large for a note. [See it on Wikipedia ↗](https://en.wikipedia.org/wiki/Test#Orbit_and_rotation)", article.Body);
     }
 
+    /// <summary>The section's anchor is the heading's id, as Parsoid writes it, and a heading inside a table is no section.</summary>
+    [Fact]
+    public async Task A_table_left_out_links_to_its_headings_id()
+    {
+        var html = Body("<h2 id=\"Umlaufbahn_und_Rotation\">Umlaufbahn <i>und</i> Rotation<sup>[1]</sup></h2>"
+            + "<table><tr><th><h3 id=\"Daten\">Daten</h3></th></tr><tr><td>a</td></tr></table>"
+            + "<table>" + string.Concat(Enumerable.Repeat("<tr><td>a</td></tr>", 3_000)) + "<tr>" + string.Concat(Enumerable.Repeat("<td>b</td>", 60)) + "</tr></table>");
+
+        var article = await Convert(html, "de", "Merkur (Planet)");
+
+        Assert.EndsWith(
+            "> Table left out: too large for a note. [See it on Wikipedia ↗](https://de.wikipedia.org/wiki/Merkur_%28Planet%29#Umlaufbahn_und_Rotation)",
+            article.Body);
+    }
+
     [Fact]
     public async Task A_reference_with_an_empty_note_leaves_no_mark()
     {

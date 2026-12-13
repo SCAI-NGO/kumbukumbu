@@ -462,6 +462,19 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
     public void A_link_out_is_listed_however_it_is_spelt(string after, string link) =>
         Assert.Contains(link, ProposalApi.LinksOut(after, ""));
 
+    /// <summary>A proposal's page lists its links out: a note of one long word takes linear time, not quadratic.</summary>
+    [Fact]
+    public void Links_out_of_a_long_word_are_found_in_linear_time()
+    {
+        var word = new string('a', 1 << 20);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        Assert.Empty(ProposalApi.LinksOut(word, ""));
+        Assert.Equal(["https://example.org/x"], ProposalApi.LinksOut(word + " https://example.org/x", word));
+
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(1), watch.Elapsed.ToString());
+    }
+
     [Fact]
     public async Task A_read_only_note_is_refused_and_not_proposed()
     {

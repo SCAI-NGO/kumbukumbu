@@ -277,8 +277,10 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             if (rewrites.TryGetValue(to, out var own))
             {
                 if (Apply(current.Content, own) is not { } content) return Changed(command, from);
-                moved = NoteWriter.Next(current, content, marked, reference, now, changeset) with { Path = to };
                 // Only link targets change in a source's note (ADR 0176): the store lets the rewrite pass with the move.
+                moved = current.Source is null
+                    ? NoteWriter.Next(current, content, marked, reference, now, changeset) with { Path = to }
+                    : Relinked(current, content, now) with { Path = to };
                 if (current.Source is not null) batch.LinkRewrites.Add(to);
                 links += own.Count;
                 changed.Add(to);
@@ -302,7 +304,9 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
                 // Read-only and Not for AI guard against intended changes, not the system's upkeep (ADR 0147, 0148), and
                 // only link targets change in a source's note (ADR 0176): the rewrite passes, as a version of its own that
                 // says what it was.
-                batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, null, message: LinkRewrite)));
+                batch.Replaces.Add((current, current.Source is null
+                    ? NoteWriter.Next(current, content, marked, reference, now, null, message: LinkRewrite)
+                    : Relinked(current, content, now)));
                 batch.LinkRewrites.Add(path);
             }
             else
@@ -337,6 +341,15 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
 
     /// <summary>The message of a link rewrite in a read-only note (ADR 0147).</summary>
     public const string LinkRewrite = "link rewrite";
+
+    /// <summary>A link rewrite in an article, a version of its source's own (external notes design §3): only the source
+    /// writes an article's text, so history and blame name it, not whoever moved the note the link leads to. Its message
+    /// tells it from the source's updates.</summary>
+    public static StoredNote Relinked(StoredNote article, string content, DateTime now) =>
+        NoteWriter.Next(article, content, NoteSources.Name(article.Source!.Type), WriterRef.ForSource(article.Source.Type), now, changeset: null, message: LinkRewrite);
+
+    /// <summary>Whether a state written by <paramref name="reference"/> with <paramref name="message"/> is the source's own text, not a link rewrite made in its name.</summary>
+    public static bool SourceWrote(WriterRef? reference, string? message) => reference?.Kind == WriterRef.SourceKind && message != LinkRewrite;
 
     private static ShellResult Changed(string command, VaultPath path) =>
         ShellResult.Error($"{command}: nothing was moved: {path.Value} changed meanwhile; try again");

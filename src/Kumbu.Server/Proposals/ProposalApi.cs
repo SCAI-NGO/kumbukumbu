@@ -273,7 +273,9 @@ public static partial class ProposalApi
     private static IEnumerable<string> Links(string text) =>
         LinkPattern().Matches(System.Net.WebUtility.HtmlDecode(System.Net.WebUtility.HtmlDecode(text)).Replace('\\', '/')).Select(m => m.Value);
 
-    [GeneratedRegex("""(?:[a-zA-Z][a-zA-Z0-9+.\-]*:)?//[^\s<>"'`()\[\]]+""")]
+    // Without backtracking: the optional scheme is tried at every letter, which takes a backtracking engine quadratic
+    // time over one long word, a note of a megabyte of letters many seconds.
+    [GeneratedRegex("""(?:[a-zA-Z][a-zA-Z0-9+.\-]*:)?//[^\s<>"'`()\[\]]+""", RegexOptions.NonBacktracking)]
     private static partial Regex LinkPattern();
 }
 

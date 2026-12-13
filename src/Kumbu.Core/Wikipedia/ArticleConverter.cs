@@ -169,7 +169,7 @@ public static partial class ArticleConverter
         private readonly List<KeyValuePair<string, string>> properties = [];
         private readonly HashSet<string> names = new(StringComparer.Ordinal);
 
-        // The text of the last heading read, which a table left out links to.
+        // The anchor of the last section's heading, which a table left out links to.
         private string? heading;
 
         public ConvertedArticle Convert(IHtmlDocument document)
@@ -239,7 +239,8 @@ public static partial class ArticleConverter
                 case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
                     var line = Line(element, depth);
                     if (line.Length > 0) output.Add($"{new string('#', element.LocalName[1] - '0')} {line}");
-                    heading = Plain(element, depth, " ") is { Length: > 0 } text ? text : heading;
+                    // A section's anchor is the heading's id, as Parsoid writes it, else its text; a heading in a table is no section.
+                    if (element.Closest("table") is null) heading = element.Id is { Length: > 0 } id ? id : Plain(element, depth, " ") is { Length: > 0 } text ? text : heading;
                     return;
                 case "ul" or "ol":
                     if (List(element, depth) is { Length: > 0 } list) output.Add(list);

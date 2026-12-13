@@ -326,6 +326,10 @@ public sealed class WriterLabelTests(KumbuAppFactory app)
 
             using var history = await viewer.GetAsync($"/api/history/{vault}/Der%20Dichter%20Goethe.md");
             Assert.Equal(["Wikipedia source"], (await JsonAsync(history)).AsArray().Select(e => $"{e!["writer"]} {e["writerKind"]}"));
+            // The rename's link rewrite in Schiller is the source's own version (§3), not Bob's.
+            using var rewritten = await viewer.GetAsync($"/api/history/{vault}/Schiller.md");
+            Assert.Equal(
+                ["Wikipedia source", "Wikipedia source"], (await JsonAsync(rewritten)).AsArray().Select(e => $"{e!["writer"]} {e["writerKind"]}"));
             using var version = await viewer.GetAsync($"/api/version/{vault}/Der%20Dichter%20Goethe.md");
             var polled = await JsonAsync(version);
             Assert.Equal("Wikipedia source", $"{polled["lastWriter"]} {polled["lastWriterKind"]}");

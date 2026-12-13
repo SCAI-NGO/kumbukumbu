@@ -376,10 +376,12 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
     /// <summary>
     /// What a folder restore does. <see cref="Moved"/>: notes moved since the checkpoint (by the move records),
     /// by their checkpoint path; they move back, keeping their history, and the links the move rewrote follow
-    /// them back (<see cref="Rewrites"/>, in notes outside the scope; notes inside get their content then).
-    /// <see cref="Attachments"/>: the same for the attachments. <see cref="Broken"/>: links outside the scope that
-    /// would lead nowhere afterwards. <see cref="Skipped"/>: articles whose text differs from the checkpoint's, which only
-    /// their source writes (ADR 0176): they stay as and where they are, and the rest is restored (external notes design §8).
+    /// them back (<see cref="Rewrites"/>, in notes outside the scope and in articles that keep their text; other notes
+    /// inside get their content then). <see cref="Attachments"/>: the same for the attachments. <see cref="Broken"/>: links
+    /// outside the scope or in such articles that would lead nowhere afterwards. <see cref="Skipped"/>: articles their
+    /// source changed since the checkpoint, which only it writes (ADR 0176): they stay as and where they are, and the rest
+    /// is restored (external notes design §8). An article changed only by link rewrites keeps its text too, its links
+    /// following the notes moved back.
     /// </summary>
     private sealed record RestoreWork(
         Dictionary<VaultPath, (StoredNote Now, string Then)> Changed,
@@ -429,18 +431,28 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         var back = new Dictionary<VaultPath, string>();
         var moved = new Dictionary<VaultPath, (StoredNote Now, string Then)>();
         var skipped = new List<StoredNote>();
+        // Only the source writes an article's text (ADR 0176): one it changed since stays as and where it is; one whose
+        // text changed only by link rewrites keeps it too, and only its links follow the notes moved back.
+        var relinking = new List<StoredNote>();
+        var relinked = new HashSet<VaultPath>();
         foreach (var (path, content) in then)
         {
             if (now.TryGetValue(path, out var existing))
             {
                 if (existing.Content == content) continue;
-                if (existing.Source is not null) skipped.Add(existing);
-                else changed[path] = (existing, content);
+                if (existing.Source is null) changed[path] = (existing, content);
+                else if (SourceChanged(existing, checkpoint.CreatedAt)) skipped.Add(existing);
+                else relinking.Add(existing);
             }
             else if (await MovedToAsync(path, checkpoint, then.ContainsKey, p => store.GetAsync(p, ct), ct) is { } note && moved.Values.All(m => m.Now.Path != note.Path))
             {
-                if (note.Source is not null && note.Content != content) skipped.Add(note);
-                else moved[path] = (note, content);
+                if (note.Source is null || note.Content == content) moved[path] = (note, content);
+                else if (SourceChanged(note, checkpoint.CreatedAt)) skipped.Add(note);
+                else
+                {
+                    moved[path] = (note, note.Content);
+                    relinked.Add(path);
+                }
             }
             else back[path] = content;
         }
@@ -462,9 +474,12 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
 
         var leaving = moved.Values.Select(m => m.Now.Path).Concat(files.Moved.Values.Select(m => m.Now.Path)).ToHashSet();
         var withheld = checkpoint.Withheld;
-        var staying = skipped.Select(n => n.Path).ToHashSet();
+        var staying = skipped.Concat(relinking).Select(n => n.Path).ToHashSet();
         var trash = now.Values.Where(n => !then.ContainsKey(n.Path) && !leaving.Contains(n.Path) && !withheld.Contains(n.Path) && !staying.Contains(n.Path)).ToList();
-        files.Trash.AddRange(both.AttachmentsNow.Values.Where(a => !both.AttachmentsThen.ContainsKey(a.Path) && !leaving.Contains(a.Path) && !withheld.Contains(a.Path)));
+        // A folder an article stays in keeps its marker.
+        bool Holds(VaultPath marker) => FolderMarker.Is(marker) && staying.Any(p => Checkpoint.IsBelow(p, FolderMarker.FolderOf(marker)));
+        files.Trash.AddRange(both.AttachmentsNow.Values.Where(a =>
+            !both.AttachmentsThen.ContainsKey(a.Path) && !leaving.Contains(a.Path) && !withheld.Contains(a.Path) && !Holds(a.Path)));
 
         var rewrites = new Dictionary<VaultPath, List<(Links.NoteLink, string)>>();
         var broken = new List<string>();
@@ -478,7 +493,9 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             foreach (var (to, (attachment, _)) in files.Moved) map[attachment.Path] = to;
             foreach (var (path, list) in NoteMover.Rewrites((await store.GraphAsync(vault, ct)).Extracts, map, attachments))
             {
-                if (Outside(path)) rewrites[path] = list;
+                // An article that stays takes the rewrites as a note outside does; one moved back takes its own with it.
+                if (Outside(path) || staying.Contains(path)) rewrites[path] = list;
+                else if (relinked.Contains(path) && NoteMover.Apply(moved[path].Now.Content, list) is { } content) moved[path] = (moved[path].Now, content);
             }
         }
 
@@ -494,7 +511,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         var before = new Links.LinkResolver(vault.Segments[0], notes.Select(n => n.Path), attachments, Links.NoteAliases.Of(notes, ct));
         var after = new Links.LinkResolver(
             vault.Segments[0], afterPaths, afterAttachments, Links.NoteAliases.Of(afterContent.Select(c => new Note(c.Key, c.Value)), ct));
-        foreach (var note in notes.Where(n => Outside(n.Path)).OrderBy(n => n.Path.Value, TextOrder.Default))
+        foreach (var note in notes.Where(n => Outside(n.Path) || staying.Contains(n.Path)).OrderBy(n => n.Path.Value, TextOrder.Default))
         {
             var content = rewrites.TryGetValue(note.Path, out var list) ? NoteMover.Apply(note.Content, list) ?? note.Content : note.Content;
             foreach (var link in Links.NoteLink.Parse(content))
@@ -509,6 +526,12 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
 
         return new RestoreWork(changed, back, moved, trash, files, rewrites, broken, skipped);
     }
+
+    /// <summary>Whether the source wrote <paramref name="article"/>'s text since <paramref name="since"/>: a version of its
+    /// own, not a link rewrite made in its name.</summary>
+    private static bool SourceChanged(StoredNote article, DateTime since) =>
+        (article.LastWriteAt >= since && NoteMover.SourceWrote(article.Ref, article.Message))
+        || article.History.Any(h => h.WrittenAt >= since && NoteMover.SourceWrote(h.Ref, h.Message));
 
     /// <summary>Whether a link leads to one note or attachment.</summary>
     private static bool Leads(Links.LinkResolution r) => r.Kind is Links.LinkKind.Note or Links.LinkKind.Attachment && r.Target is not null;
@@ -678,16 +701,26 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         {
             var target = moving.Content == then
                 ? moving with { Path = to, Revision = moving.Revision + 1 }
-                : NoteWriter.Next(moving, then, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true) with { Path = to };
+                : moving.Source is not null
+                    ? NoteMover.Relinked(moving, then, at) with { Path = to }
+                    : NoteWriter.Next(moving, then, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true) with { Path = to };
+            // An article moved back takes only the move's link rewrites (ADR 0176): the store lets them pass.
+            if (moving.Source is not null && moving.Content != then) batch.LinkRewrites.Add(to);
             batch.Moves.Add((moving, target));
         }
 
         foreach (var (path, list) in work.Rewrites)
         {
             if (await store.GetAsync(path, ct) is not { } linking || NoteMover.Apply(linking.Content, list) is not { } content) return Failed(token, path.Value, at);
-            batch.Replaces.Add((linking, NoteWriter.Next(linking, content, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true)));
-            // Only link targets change in an article (ADR 0176): the store lets the rewrite pass, as a move's.
-            if (linking.Source is not null) batch.LinkRewrites.Add(path);
+            if (linking.Source is null)
+            {
+                batch.Replaces.Add((linking, NoteWriter.Next(linking, content, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true)));
+                continue;
+            }
+
+            // Only link targets change in an article (ADR 0176): the store lets the rewrite pass, as a move's, as the source's own.
+            batch.Replaces.Add((linking, NoteMover.Relinked(linking, content, at)));
+            batch.LinkRewrites.Add(path);
         }
 
         batch.Trashes.AddRange(work.Trash);

@@ -137,7 +137,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         // In no changeset, as every restore: the revert is a row of its own, and each note keeps the state it replaced.
         var batch = new NoteBatch();
         foreach (var step in work.Steps) step.Write(batch, label, reference, at);
-        if (await ReplayLinkRewritesAsync(root, batch, label, reference, at, ct) is { } gone) return Failed(token, [gone.Value], at);
+        if (await ReplayLinkRewritesAsync(root, batch, at, ct) is { } gone) return Failed(token, [gone.Value], at);
         IReadOnlyList<VaultPath> conflicts;
         try
         {
@@ -164,7 +164,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
     /// back has that link rewritten, both as the source's own (<see cref="NoteBatch.LinkRewrites"/>, as a move's). Every
     /// other note keeps its state from before the changeset. The path of an article that changed meanwhile, else null.
     /// </summary>
-    private async Task<VaultPath?> ReplayLinkRewritesAsync(VaultPath root, NoteBatch batch, string label, WriterRef reference, DateTime at, CancellationToken ct)
+    private async Task<VaultPath?> ReplayLinkRewritesAsync(VaultPath root, NoteBatch batch, DateTime at, CancellationToken ct)
     {
         var map = batch.Moves.Select(m => (From: m.Current.Path, To: m.Target.Path))
             .Concat(batch.AttachmentMoves.Select(m => (From: m.Current.Path, To: m.Target.Path)))
@@ -184,7 +184,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
             if (content is null) return current.Path;
             batch.Moves[i] = (current, content == current.Content
                 ? current with { Path = target.Path, Revision = current.Revision + 1 }
-                : NoteWriter.Next(current, content, label, reference, at, changeset: null, message: NoteMover.LinkRewrite) with { Path = target.Path });
+                : NoteMover.Relinked(current, content, at) with { Path = target.Path });
             if (content != current.Content) batch.LinkRewrites.Add(target.Path);
         }
 
@@ -193,7 +193,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         {
             if (await store.GetForUpkeepAsync(path, ct) is not { Source: not null } article) continue;
             if (NoteMover.Apply(article.Content, list) is not { } content) return path;
-            batch.Replaces.Add((article, NoteWriter.Next(article, content, label, reference, at, changeset: null, message: NoteMover.LinkRewrite)));
+            batch.Replaces.Add((article, NoteMover.Relinked(article, content, at)));
             batch.LinkRewrites.Add(path);
         }
 
