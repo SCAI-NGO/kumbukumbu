@@ -85,6 +85,10 @@ public sealed partial class ZoteroItems(
 {
     private const string Writer = "Zotero";
 
+    /// <summary>The person a block of the vault's owner names (<see cref="ZoteroBlock.AddedBy"/>); a member's block names
+    /// her writer id in the vault, never an account id.</summary>
+    internal const string OwnerPerson = "owner";
+
     private static readonly WriterRef Source = WriterRef.ForSource(NoteSources.Zotero);
 
     /// <summary>The numbered names tried for a new note after its plain name.</summary>
@@ -95,6 +99,8 @@ public sealed partial class ZoteroItems(
     private const int MaxPrivateChecks = 20;
 
     private const string HiddenAlready = "This work is already in the vault.";
+
+    private const string OutOfSpace = "PDF left out: this vault is out of space";
 
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> Writing = new(StringComparer.Ordinal);
 
@@ -108,8 +114,6 @@ public sealed partial class ZoteroItems(
 
     private bool IsAgent => caller.Kind != CallerKind.Session;
 
-    private string Me => caller.User?.Id ?? "";
-
     /// <summary>Her key and what it reaches now, as Zotero answered on this request.</summary>
     private sealed record Connection(string ApiKey, ZoteroKey Info)
     {
@@ -118,9 +122,10 @@ public sealed partial class ZoteroItems(
         public bool Reaches(string library) => (library == Own && Info.Library) || Info.Groups.Any(g => g.Ref == library);
     }
 
-    /// <summary>The vault's people now: the owner and the active members, those of them with a Zotero connection, and
-    /// whether anyone but its owner reaches it (a membership not ended, a pending one included).</summary>
-    private sealed record People(IReadOnlySet<string> Members, IReadOnlySet<string> Connected, bool Shared);
+    /// <summary>The vault's people now, each by the person a block names (<see cref="OwnerPerson"/>, or a member's writer
+    /// id there): the caller (<see cref="Me"/>), the owner and the active members, those of them with a Zotero connection,
+    /// and whether anyone but its owner reaches it (a membership not ended, a pending one included).</summary>
+    private sealed record People(string Me, IReadOnlySet<string> Members, IReadOnlySet<string> Connected, bool Shared);
 
     /// <summary>The PDF as the home's item has it: its attachment (null: none), and its bytes, or the line that stands for it.</summary>
     private sealed record Pdf(ZoteroChild? Attachment, byte[]? Bytes, string? Line);
@@ -215,7 +220,7 @@ public sealed partial class ZoteroItems(
         var homing = before is null || before.Source!.Zotero!.Blocks.Count == 0;
         var pdf = homing ? await PdfAsync(connection, item, ct) : null;
         var collections = homing ? await CollectionNamesAsync(connection, item, ct) : null;
-        var block = Block(item, connection);
+        var block = Block(item, connection, people);
 
         return await LockedAsync(vault, async () =>
         {
@@ -231,7 +236,7 @@ public sealed partial class ZoteroItems(
                 if (await FreePathAsync(folder, name, ct) is not { } path) return new ZoteroOutcome(input, null, $"No name is free for {name} in {folder.Value}.");
                 var work = Sourced(new ZoteroSource(identity, 0, [block], item, null, null), item, pdf, collections, path);
                 return await WriteAsync(input, vault, path, null, work, people, pdf, message, now,
-                    $"added: {Joined(PdfWords(pdf, null), BlockWords(block, null, people.Shared))}", ct);
+                    $"added: {Joined(PdfWords(pdf, null), BlockWords(block, null, people))}", ct);
             }
 
             // A note hidden from an agent (ADR 0148) is neither named to it nor written by it.
@@ -243,14 +248,14 @@ public sealed partial class ZoteroItems(
                 // A join changes nothing of the note but her block.
                 var joined = stored with { Blocks = [.. Settled(stored.Blocks, people), block] };
                 return await WriteAsync(input, vault, current.Path, current, joined with { Home = HomeOf(joined.Blocks, people, joined.Home) }, people, null, message, now,
-                    $"joined: {BlockWords(block, null, people.Shared)}", ct);
+                    $"joined: {BlockWords(block, null, people)}", ct);
             }
 
             // Its last block went meanwhile, or before: she makes it hers again, as its home.
             if (pdf is null) return Changed(input, current.Path.Value);
             var homed = Sourced(stored with { Home = 0, Blocks = [block] }, item, pdf, collections, current.Path);
             return await WriteAsync(input, vault, current.Path, current, homed, people, pdf, message, now,
-                $"joined: {Joined("metadata", PdfWords(pdf, stored), BlockWords(block, null, people.Shared))}", ct);
+                $"joined: {Joined("metadata", PdfWords(pdf, stored), BlockWords(block, null, people))}", ct);
         }, ct);
     }
 
@@ -276,11 +281,22 @@ public sealed partial class ZoteroItems(
         if (path is null && folder is null) throw new ZoteroRefusedException(ZoteroRefusedException.NotFolder, "Name a note or a folder to update.");
         var (vault, at) = path is not null ? await NoteVaultAsync(path, ct) : await FolderAsync(folder!, ct);
         var works = await WorksAsync(vault, ct);
+        var under = works.Where(w => w.Path.Value.StartsWith(at.Value + "/", StringComparison.Ordinal)).ToList();
         // A folder without Zotero items asks nothing, of her rights, her connection or Zotero.
-        if (path is null && !works.Any(w => w.Path.Value.StartsWith(at.Value + "/", StringComparison.Ordinal))) return [];
+        if (path is null && under.Count == 0) return [];
         RequireWritable(vault);
-        var connection = await ConnectAsync(ct);
         var people = await PeopleAsync(vault, ct);
+        Connection connection;
+        try
+        {
+            connection = await ConnectAsync(ct);
+        }
+        catch (ZoteroRefusedException e) when (path is null && e.Code == ZoteroRefusedException.NotConnected
+                                               && !under.Any(w => w.Source!.Zotero!.Blocks.Any(b => b.AddedBy == people.Me)))
+        {
+            // Without her connection she could update none of them but a group's, which she can't tell: nothing is hers here.
+            return [];
+        }
 
         if (path is not null)
         {
@@ -288,8 +304,7 @@ public sealed partial class ZoteroItems(
             return await EachAsync([note], n => n.Path.Value, n => UpdateOneAsync(n, vault, connection, people, ct));
         }
 
-        var chosen = works.Where(w => w.Path.Value.StartsWith(at.Value + "/", StringComparison.Ordinal)
-                && Settled(w.Source!.Zotero!.Blocks, people).Any(b => MayUpdate(b, connection)))
+        var chosen = under.Where(w => Settled(w.Source!.Zotero!.Blocks, people).Any(b => MayUpdate(b, connection, people)))
             .OrderBy(w => w.Path.Value, StringComparer.Ordinal).ToList();
         return await EachAsync(chosen, n => n.Path.Value, n => UpdateOneAsync(n, vault, connection, people, ct));
     }
@@ -301,7 +316,7 @@ public sealed partial class ZoteroItems(
         if (note.ReadOnly.Any) return Refused(path.Value, null, ZoteroRefusedException.ReadOnly, $"{path.Value} is read-only; it wasn't updated.");
         var stored = note.Source!.Zotero!;
         var blocks = Settled(stored.Blocks, people);
-        var hers = Enumerable.Range(0, blocks.Count).Where(i => MayUpdate(blocks[i], connection)).ToList();
+        var hers = Enumerable.Range(0, blocks.Count).Where(i => MayUpdate(blocks[i], connection, people)).ToList();
         if (hers.Count == 0) return Refused(path.Value, null, ZoteroRefusedException.NoAccess, ZoteroRefusedException.NoAccessSentence);
 
         var fetched = new Dictionary<int, ZoteroItem?>();
@@ -322,7 +337,7 @@ public sealed partial class ZoteroItems(
         {
             // A group's block keeps whoever brought it, its heading the group's name as her key sees it now.
             updated[i] = item is null ? blocks[i] with { Gone = true }
-                : Block(item, connection) is var fresh && Group(fresh.Library) ? fresh with { AddedBy = blocks[i].AddedBy }
+                : Block(item, connection, people) is var fresh && Group(fresh.Library) ? fresh with { AddedBy = blocks[i].AddedBy }
                 : fresh with { Heading = blocks[i].Heading };
         }
 
@@ -332,7 +347,10 @@ public sealed partial class ZoteroItems(
         var words = new List<string>();
         if (home >= 0 && fetched.GetValueOrDefault(home) is { } homeItem)
         {
-            pdf = SamePdf(stored, homeItem) ? null : await PdfAsync(connection, homeItem, ct);
+            var storedPdf = stored.PdfPath is null ? null : await notes.GetAttachmentAsync(ZoteroPaths.PdfFor(path), ct);
+            pdf = SamePdf(storedPdf, homeItem) ? null : await PdfAsync(connection, homeItem, ct);
+            // Asked again (Zotero gave no checksum), the same bytes are no change.
+            if (pdf?.Bytes is { } bytes && storedPdf?.Current.Version == VersionToken.Of(bytes)) pdf = null;
             var collections = await CollectionNamesAsync(connection, homeItem, ct);
             var metadata = !SameJson(stored.HomeItem with { Children = [] }, homeItem with { Children = [] }) || !SameJson(stored.Collections, collections);
             work = pdf is null ? work with { HomeItem = homeItem, Collections = collections, Address = homeItem.Address } : Sourced(work, homeItem, pdf, collections, path);
@@ -342,7 +360,7 @@ public sealed partial class ZoteroItems(
 
         foreach (var (i, item) in fetched)
         {
-            words.Add(item is null ? "no longer in your Zotero library" : BlockWords(updated[i], blocks[i], people.Shared));
+            words.Add(item is null ? "no longer in your Zotero library" : BlockWords(updated[i], blocks[i], people));
         }
 
         var gone = fetched.Values.All(i => i is null);
@@ -380,7 +398,8 @@ public sealed partial class ZoteroItems(
         var (vault, at) = await NoteVaultAsync(path, ct);
         if (await notes.GetAsync(at, ct) is not { Source.Zotero: { } work } note) throw NotItem(path);
         if (block < 0 || block >= work.Blocks.Count) throw new ZoteroRefusedException(ZoteroRefusedException.NotItem, $"{path} has no block {block}.");
-        var mine = work.Blocks[block].AddedBy == Me;
+        var people = await PeopleAsync(vault, ct);
+        var mine = work.Blocks[block].AddedBy == people.Me;
         if (vault.Level < (mine ? AccessLevel.Write : AccessLevel.Maintain))
         {
             throw new ZoteroRefusedException(ZoteroRefusedException.ReadOnly, mine ? $"Nothing was changed: {Sentence(vault)}." : "Only maintainers remove another person's annotations.");
@@ -388,7 +407,6 @@ public sealed partial class ZoteroItems(
 
         RequireWritable(vault);
         if (note.ReadOnly.Any) throw new ZoteroRefusedException(ZoteroRefusedException.ReadOnly, $"{path} is read-only; its annotations stay.");
-        var people = await PeopleAsync(vault, ct);
         var outcome = await LockedAsync(vault, async () =>
         {
             if (await notes.GetAsync(at, ct) is not { Source.Zotero: { } now } current || current.Version != note.Version) return Changed(path, null);
@@ -423,11 +441,11 @@ public sealed partial class ZoteroItems(
             }
         }
 
-        bool May(ZoteroBlock b) => connection is not null && MayUpdate(b, connection);
+        bool May(ZoteroBlock b) => connection is not null && MayUpdate(b, connection, people);
         var home = HomeOf(blocks, people, work.Home);
         return new ZoteroState(
             home >= 0 ? blocks[home].Heading : null,
-            [.. blocks.Select(b => new ZoteroBlockState(b.Heading, b.AddedBy == Me, b.Frozen, May(b)))],
+            [.. blocks.Select(b => new ZoteroBlockState(b.Heading, b.AddedBy == people.Me, b.Frozen, May(b)))],
             home >= 0 && May(blocks[home]),
             work.PdfPath is null ? null : ZoteroPaths.PdfFor(at).Value);
     }
@@ -496,17 +514,22 @@ public sealed partial class ZoteroItems(
             var batch = new NoteBatch();
             if (current is null) batch.Creates.Add(fitted);
             else batch.Replaces.Add((current, fitted));
-            if (pdf is not null) await AddPdfAsync(batch, vault, path, pdf.Bytes, now, ct);
             try
             {
+                // Putting the PDF's bytes is the quota's check: bytes that don't fit are never put. Bytes put before a
+                // commit that then fails are referenced by nothing, and the blob sweep releases them (BlobSweep.Grace).
+                if (pdf is not null) await AddPdfAsync(batch, vault, path, pdf.Bytes, now, ct);
                 if ((await notes.TryCommitAsync(batch, Writer, Source, now, ct)).Count > 0) return Changed(input, null);
             }
             catch (QuotaExceededException) when (pdf?.Bytes is not null)
             {
-                // The PDF didn't fit the vault owner's storage: the rest of the item comes without it.
-                pdf = pdf with { Bytes = null, Line = "PDF left out: this vault is out of space" };
-                work = work with { PdfPath = null, PdfLine = pdf.Line };
-                line = line.Replace("PDF stored", pdf.Line, StringComparison.Ordinal).Replace("PDF added", pdf.Line, StringComparison.Ordinal).Replace("PDF updated", pdf.Line, StringComparison.Ordinal);
+                // The PDF doesn't fit the vault owner's storage: the one stored stays as it was (the next update asks for
+                // the new one again), and an item without one comes without it.
+                var kept = current?.Source?.Zotero?.PdfPath;
+                var words = kept is null ? OutOfSpace : "PDF unchanged: this vault is out of space";
+                pdf = kept is null ? pdf with { Bytes = null, Line = OutOfSpace } : null;
+                work = work with { PdfPath = kept, PdfLine = kept is null ? OutOfSpace : null };
+                line = line.Replace("PDF stored", words, StringComparison.Ordinal).Replace("PDF added", words, StringComparison.Ordinal).Replace("PDF updated", words, StringComparison.Ordinal);
                 continue;
             }
 
@@ -567,21 +590,29 @@ public sealed partial class ZoteroItems(
     /// within the attachment cap; none, too large, or not a PDF after all, its line instead.</summary>
     private async Task<Pdf> PdfAsync(Connection connection, ZoteroItem item, CancellationToken ct)
     {
-        if (PdfOf(item) is not { } attachment) return new Pdf(null, null, null);
+        if (PdfOf(item) is not { } attachment)
+        {
+            // A PDF that is a file on her own disk (linked, not in Zotero's storage) can't be fetched.
+            return item.Children.FirstOrDefault(c => IsPdf(c) && Text(c, "linkMode") == "linked_file") is { } linked
+                ? new Pdf(linked, null, ZoteroNote.NoPdfLine)
+                : new Pdf(null, null, null);
+        }
+
         var file = await LimitedAsync(() => zotero.FileAsync(connection.ApiKey, item.Library, attachment.Key, AttachmentFormat.MaxBytes, ct));
         if (file.TooLarge) return new Pdf(attachment, null, ZoteroNote.PdfLeftOutLine(item));
         return file.Bytes is { } bytes && bytes.AsSpan().StartsWith("%PDF-"u8) ? new Pdf(attachment, bytes, null) : new Pdf(attachment, null, ZoteroNote.NoPdfLine);
     }
 
     private static ZoteroChild? PdfOf(ZoteroItem item) =>
-        item.Children.FirstOrDefault(c => c.ItemType == "attachment" && Text(c, "contentType") == "application/pdf" && Text(c, "linkMode") is "imported_file" or "imported_url");
+        item.Children.FirstOrDefault(c => IsPdf(c) && Text(c, "linkMode") is "imported_file" or "imported_url");
 
-    /// <summary>Whether the home's PDF is stored and the item's attachment the same as when it was: the same item, the same
-    /// attachment, its file unchanged by Zotero's checksum. A PDF that wasn't stored is asked for again.</summary>
-    private static bool SamePdf(ZoteroSource stored, ZoteroItem item) =>
-        stored.PdfPath is not null && stored.HomeItem.Library == item.Library && stored.HomeItem.Key == item.Key
-        && PdfOf(stored.HomeItem) is { } before && PdfOf(item) is { } now && before.Key == now.Key
-        && Text(before, "md5") == Text(now, "md5") && Text(before, "mtime") == Text(now, "mtime");
+    private static bool IsPdf(ZoteroChild child) => child.ItemType == "attachment" && Text(child, "contentType") == "application/pdf";
+
+    /// <summary>Whether the PDF stored beside the note is the file the item's attachment has in Zotero, by Zotero's MD5
+    /// checksum against the stored bytes': so a PDF kept when a new one didn't fit is asked for again. A PDF that wasn't
+    /// stored, or an attachment without a checksum, is asked for again.</summary>
+    private static bool SamePdf(StoredAttachment? stored, ZoteroItem item) =>
+        stored?.Current.Md5 is { } md5 && PdfOf(item) is { } now && string.Equals(Text(now, "md5"), md5, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The names of the item's collections, which become its tags; null when it lies in none.</summary>
     private async Task<IReadOnlyList<string>?> CollectionNamesAsync(Connection connection, ZoteroItem item, CancellationToken ct)
@@ -595,13 +626,13 @@ public sealed partial class ZoteroItems(
 
     /// <summary>Her block of the item: its annotations and notes, those tagged private named, under her name, or the
     /// group's for a group library.</summary>
-    private ZoteroBlock Block(ZoteroItem item, Connection connection)
+    private ZoteroBlock Block(ZoteroItem item, Connection connection, People people)
     {
         var heading = Group(item.Library)
             ? connection.Info.Groups.FirstOrDefault(g => g.Ref == item.Library)?.Name ?? item.Library
             : caller.User is { } user ? (user.Display.Length > 0 ? user.Display : user.Username) : "Zotero";
         return new ZoteroBlock(
-            item.Library, item.Key, heading, Me, item.Version,
+            item.Library, item.Key, heading, people.Me, item.Version,
             [.. item.Children.Where(c => c.ItemType == "annotation")], [.. item.Children.Where(c => c.ItemType == "note")], PrivateKeys(item), false);
     }
 
@@ -660,24 +691,26 @@ public sealed partial class ZoteroItems(
     private static bool Group(string library) => library.StartsWith("groups/", StringComparison.Ordinal);
 
     /// <summary>Whether her key, as it is now, may update the block (§5): her own library's block while it is hers, a
-    /// group's while her key reaches the group; never the block of someone who left.</summary>
-    private bool MayUpdate(ZoteroBlock block, Connection connection) =>
+    /// group's while her key reaches the group; never the personal block of someone who left.</summary>
+    private static bool MayUpdate(ZoteroBlock block, Connection connection, People people) =>
         !block.Frozen && (Group(block.Library)
             ? connection.Info.Groups.Any(g => g.Ref == block.Library)
-            : block.AddedBy == Me && block.Library == connection.Own && connection.Info.Library);
+            : block.AddedBy == people.Me && block.Library == connection.Own && connection.Info.Library);
 
-    /// <summary>The blocks with <see cref="ZoteroBlock.Frozen"/> as the vault's people are now: a block whose person left
-    /// stays as it was, and nobody updates it.</summary>
+    /// <summary>The blocks with <see cref="ZoteroBlock.Frozen"/> as the vault's people are now: a personal library's
+    /// block whose person left stays as it was, and nobody updates it. A group's block is the group's: any member whose
+    /// key reaches the group updates it, whoever brought it.</summary>
     private static List<ZoteroBlock> Settled(IReadOnlyList<ZoteroBlock> blocks, People people) =>
-        [.. blocks.Select(b => b with { Frozen = !people.Members.Contains(b.AddedBy) })];
+        [.. blocks.Select(b => b with { Frozen = !Group(b.Library) && !people.Members.Contains(b.AddedBy) })];
 
-    /// <summary>The home (§4): the earliest block whose person is a member with a Zotero connection and whose item her
-    /// last update found; when none is, the one it was; -1 for a note without blocks.</summary>
+    /// <summary>The home (§4): the earliest block whose item the last update found and whose person is a member with a
+    /// Zotero connection, or that is a group's; when none is, the one it was; -1 for a note without blocks.</summary>
     private static int HomeOf(IReadOnlyList<ZoteroBlock> blocks, People people, int current)
     {
         for (var i = 0; i < blocks.Count; i++)
         {
-            if (!blocks[i].Gone && people.Members.Contains(blocks[i].AddedBy) && people.Connected.Contains(blocks[i].AddedBy)) return i;
+            var b = blocks[i];
+            if (!b.Gone && (Group(b.Library) || (people.Members.Contains(b.AddedBy) && people.Connected.Contains(b.AddedBy)))) return i;
         }
 
         return blocks.Count == 0 ? -1 : Math.Clamp(current, 0, blocks.Count - 1);
@@ -685,15 +718,40 @@ public sealed partial class ZoteroItems(
 
     private static ZoteroBlock? HomeBlock(ZoteroSource work) => work.Home >= 0 && work.Home < work.Blocks.Count ? work.Blocks[work.Home] : null;
 
+    /// <summary>The vault's people, each by the person a block names: the owner as <see cref="OwnerPerson"/>, a member
+    /// by her sessions' writer id in the vault, as a shared vault names a writer (no account id is stored there).</summary>
     private async Task<People> PeopleAsync(VaultAccess vault, CancellationToken ct)
     {
-        var owner = vault.Membership?.Owner ?? vault.Vault.Owner ?? Me;
-        var memberships = await Memberships.Find(m => m.Vault == vault.Id).Project(m => new { m.Member, m.Status }).ToListAsync(ct);
-        var members = memberships.Where(m => m.Status == MembershipStatus.Active && m.Member is not null).Select(m => m.Member!).Append(owner).ToHashSet(StringComparer.Ordinal);
-        var ids = members.ToList();
-        var connected = await Users.Find(u => ids.Contains(u.Id) && u.Zotero != null).Project(u => u.Id).ToListAsync(ct);
-        return new People(members, connected.ToHashSet(StringComparer.Ordinal),
+        var me = vault.Membership is null ? OwnerPerson
+            : PersonOf(vault, vault.Membership) ?? throw new InvalidOperationException("A member without a writer id");
+        var owner = vault.Membership?.Owner ?? vault.Vault.Owner ?? caller.User?.Id ?? "";
+        var memberships = await Memberships.Find(m => m.Vault == vault.Id).ToListAsync(ct);
+        var accounts = new Dictionary<string, string>(StringComparer.Ordinal) { [OwnerPerson] = owner };
+        foreach (var m in memberships.Where(m => m.Status == MembershipStatus.Active && m.Member is not null))
+        {
+            if (PersonOf(vault, m) is { } person) accounts[person] = m.Member!;
+        }
+
+        var ids = accounts.Values.ToList();
+        var connected = (await Users.Find(u => ids.Contains(u.Id) && u.Zotero != null).Project(u => u.Id).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        return new People(
+            me, accounts.Keys.ToHashSet(StringComparer.Ordinal), accounts.Where(a => connected.Contains(a.Value)).Select(a => a.Key).ToHashSet(StringComparer.Ordinal),
             memberships.Any(m => m.Status is not (MembershipStatus.Revoked or MembershipStatus.Left)));
+    }
+
+    /// <summary>The member's sessions' writer id in the vault; null when her writer ids don't open.</summary>
+    private static string? PersonOf(VaultAccess vault, MembershipDocument membership)
+    {
+        try
+        {
+            var writerIds = JsonSerializer.Deserialize<Dictionary<string, string>>(vault.Vault.OpenForMembership(
+                Sharing.Memberships.WriterIdsPurpose, membership.WriterIds, $"membership-writer-ids:{membership.Vault}:{membership.Id}"))!;
+            return writerIds.FirstOrDefault(w => w.Value == Sharing.Memberships.SessionWriter).Key;
+        }
+        catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or JsonException)
+        {
+            return null;
+        }
     }
 
     // ----- Outcome lines
@@ -707,10 +765,11 @@ public sealed partial class ZoteroItems(
 
     /// <summary>"your annotations 3 → 4 (2 private left out)": the annotations the note shows of the block, before and
     /// now, its notes where their number changed, and in a shared vault the private ones left out.</summary>
-    private string BlockWords(ZoteroBlock now, ZoteroBlock? before, bool shared)
+    private static string BlockWords(ZoteroBlock now, ZoteroBlock? before, People people)
     {
+        var shared = people.Shared;
         int Shown(IReadOnlyList<ZoteroChild> children, ZoteroBlock block) => children.Count(c => !shared || !block.PrivateKeys.Contains(c.Key));
-        var whose = Group(now.Library) ? $"{now.Heading}'s" : now.AddedBy == Me ? "your" : $"{now.Heading}'s";
+        var whose = Group(now.Library) ? $"{now.Heading}'s" : now.AddedBy == people.Me ? "your" : $"{now.Heading}'s";
         var annotations = Shown(now.Annotations, now);
         var words = before is null ? $"{whose} annotations {annotations}" : $"{whose} annotations {Shown(before.Annotations, before)} → {annotations}";
         if (before is not null && Shown(before.Notes, before) != Shown(now.Notes, now)) words += $", {whose} notes {Shown(before.Notes, before)} → {Shown(now.Notes, now)}";

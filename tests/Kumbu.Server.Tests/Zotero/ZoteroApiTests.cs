@@ -152,6 +152,37 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Another_persons_vault_is_refused()
+    {
+        var anna = await AnnaAsync();
+        using (var add = await anna.SendAsync(HttpMethod.Post, "/api/zotero/items", new { inputs = new[] { "ANNAITM1" }, folder = "/Papers" })) Assert.Equal(HttpStatusCode.OK, add.StatusCode);
+        // Mallory, connected to a library of her own, names Anna's note: her vaults are the only ones looked in.
+        World.Account("MalloryKeyMalloryKey0004", 404, "mallory").Add("ANNAITM1", "Attention Is All You Need");
+        var mallory = await RestClient.NewAsync(Api(), "Own");
+        using (var put = await mallory.SendAsync(HttpMethod.Put, "/api/account/zotero", new { key = "MalloryKeyMalloryKey0004" })) Assert.Equal(HttpStatusCode.OK, put.StatusCode);
+        World.Calls.Clear();
+
+        foreach (var refused in new[]
+                 {
+                     await mallory.GetAsync("/api/zotero/state?path=" + Uri.EscapeDataString(Note)),
+                     await mallory.SendAsync(HttpMethod.Post, "/api/zotero/update", new { path = Note }),
+                     await mallory.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?block=0&path=" + Uri.EscapeDataString(Note)),
+                 })
+        {
+            using (refused) Assert.Equal("not-an-item", (await JsonAsync(refused, HttpStatusCode.NotFound))["code"]!.GetValue<string>());
+        }
+
+        using (var into = await mallory.SendAsync(HttpMethod.Post, "/api/zotero/items", new { inputs = new[] { "ANNAITM1" }, folder = "/Papers" }))
+        {
+            Assert.Equal("not-a-folder", (await JsonAsync(into, HttpStatusCode.BadRequest))["code"]!.GetValue<string>());
+        }
+
+        Assert.Empty(World.Calls);
+        var state = await JsonAsync(await anna.GetAsync("/api/zotero/state?path=" + Uri.EscapeDataString(Note)), HttpStatusCode.OK);
+        Assert.Single(state["blocks"]!.AsArray());
+    }
+
+    [Fact]
     public async Task Switched_off_refuses_and_state_stays()
     {
         var anna = await AnnaAsync();

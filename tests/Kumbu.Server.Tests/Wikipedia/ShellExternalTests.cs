@@ -12,7 +12,10 @@ using Kumbu.Server.Curl;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.Sharing;
 using Kumbu.Server.Vaults;
+using Kumbu.Server.Sharing;
+using Kumbu.Server.Tests.Zotero;
 using Kumbu.Server.Wikipedia;
+using Kumbu.Server.Zotero;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -85,7 +88,7 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
         return user;
     }
 
-    private sealed record Env(WikipediaArticles Articles, RequestCaller Caller, FakeWikipediaWorld World);
+    private sealed record Env(WikipediaArticles Articles, RequestCaller Caller, FakeWikipediaWorld World, EncryptedNoteStore Store);
 
     /// <summary>The articles for <paramref name="caller"/> as the host resolves them, its keyed limiter among them, over a
     /// fake Wikipedia of their own.</summary>
@@ -97,7 +100,7 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
         var store = new EncryptedNoteStore(api.Services.GetRequiredService<VaultCatalog>(), caller.Credential);
         var articles = ActivatorUtilities.CreateInstance<WikipediaArticles>(
             api.Services, client, store, caller, (TimeProvider)time, (IMemoryCache)new MemoryCache(new MemoryCacheOptions()));
-        return new Env(articles, caller, world);
+        return new Env(articles, caller, world, store);
     }
 
     private static RequestCaller Session(WebApplicationFactory<Program> api, RestClient user) =>
@@ -205,6 +208,48 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("external main: Only maintainers set the main language.", refused.Output);
         Assert.Equal((false, "/Arbeit/Friedrich Schiller.md: main language set to English"), (set.IsError, set.Output));
         Assert.Equal(ShellErrorKind.Invalid, unknown.Kind);
+    }
+
+    /// <summary>The line with Wikipedia and Zotero on, Zotero's items over <paramref name="zotero"/> as the caller.</summary>
+    private Task<ShellResult> ShAsync(Env env, FakeZoteroWorld zotero, string line)
+    {
+        Assert.True(Pipeline.TryParse(line, out var stages, out _));
+        return new ExternalCommand(new ShellExternal(env.Articles, env.Caller, ZoteroOn, Zotero(env, zotero), env.Store)).RunAsync([.. stages[0].Skip(1)], null, Ct);
+    }
+
+    private static readonly IOptions<KumbuOptions> ZoteroOn =
+        Options.Create(new KumbuOptions { Wikipedia = new WikipediaOptions { Enabled = true }, Zotero = new ZoteroOptions { Enabled = true } });
+
+    private ZoteroItems Zotero(Env env, FakeZoteroWorld zotero)
+    {
+        var time = new FakeTimeProvider(DateTimeOffset.Parse("2037-03-02T10:00:00Z"));
+        return new ZoteroItems(zotero, app.PublicApi.Services.GetRequiredService<ZoteroKeys>(), env.Store, env.Caller, app.Database, ZoteroOn, new FetchLimits(ZoteroOn, time), time);
+    }
+
+    [Fact]
+    public async Task Update_all_keeps_the_articles_and_reports_only_her_zotero_items()
+    {
+        var api = Api(curl: false);
+        var anna = await UserAsync(api, "de");
+        var ben = await RestClient.NewAsync(api, "Own");
+        await anna.ShareWithAsync(ben, "Shared", MemberRole.Write);
+        var zotero = new FakeZoteroWorld();
+        zotero.Account("AnnaKeyAnnaKeyAnnaKey001", 101, "anna").Add("ANNAITM1", "Attention Is All You Need");
+        await app.PublicApi.Services.GetRequiredService<ZoteroKeys>().SetAsync(
+            anna.User.Id, anna.UserKey, "AnnaKeyAnnaKeyAnnaKey001", await zotero.KeyAsync("AnnaKeyAnnaKeyAnnaKey001", Ct), Ct);
+        var hers = Make(api, Session(api, anna));
+        Assert.Null(Assert.Single(await hers.Articles.AddAsync(["Friedrich Schiller"], "/Arbeit", Ct)).Refusal);
+        Assert.Null(Assert.Single(await Zotero(hers, zotero).AddAsync(["ANNAITM1"], "/Arbeit", Ct)).Refusal);
+
+        // Ben has no Zotero connection and none of the vault's Zotero items is his: nothing tells him to connect.
+        var his = await ShAsync(Make(api, Session(api, ben)), zotero, "external update --all");
+        Assert.Equal((false, "/Shared/Friedrich Schiller.md: up to date"), (his.IsError, his.Output));
+
+        // Zotero asking to wait: the articles' outcomes stand beside it.
+        zotero.Busy = TimeSpan.FromSeconds(30);
+        var busy = await ShAsync(hers, zotero, "external update --all");
+        Assert.False(busy.IsError, busy.Output);
+        Assert.Equal("/Arbeit/Friedrich Schiller.md: up to date\nZotero: Zotero is busy; try again in 30 seconds.", busy.Output);
     }
 
     [Fact]

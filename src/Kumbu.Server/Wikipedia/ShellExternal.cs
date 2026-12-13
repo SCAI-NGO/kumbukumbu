@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Kumbu.Core.External;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Wikipedia;
+using Kumbu.Core.Zotero;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Zotero;
-using Kumbu.Core.Paths;
-using Kumbu.Core.Zotero;
 using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Wikipedia;
@@ -63,9 +63,10 @@ internal sealed class ShellExternal(
                     return all;
                 }));
             }
-            catch (ExternalRefusal e) when (e.Code == ZoteroRefusedException.NotConnected && outcomes.Count > 0)
+            catch (ExternalRefusal e) when (outcomes.Count > 0)
             {
-                // Her Zotero items wait for her connection; the articles' outcomes stand.
+                // The articles' outcomes stand, and why her Zotero items weren't updated beside them.
+                outcomes.Add(new ExternalOutcome("Zotero", null, e.Message, Code: e.Code));
             }
         }
 
@@ -75,9 +76,10 @@ internal sealed class ShellExternal(
     private async Task<string?> SourceOfAsync(string note, CancellationToken ct) =>
         notes is not null && VaultPath.TryParse(note, out var at) && !at.IsRoot && await notes.GetAsync(at, ct) is { Source: { } source } ? source.Type : null;
 
-    /// <summary>The vaults the caller may write, or an agent's change there would wait for approval in.</summary>
+    /// <summary>The vaults the caller may write, or an agent's change there would wait for approval in; not her skills
+    /// vault, where no source's note may go.</summary>
     private async Task<IEnumerable<VaultAccess>> WritableAsync(CancellationToken ct) =>
-        (await caller.OpenVaultsAsync(ct)).Where(v =>
+        (await caller.OpenVaultsAsync(ct)).Where(v => !(v.Vault.Kind == VaultKinds.Skills && v.IsOwner && v.Membership is null) &&
             (caller.IsAgent && v.ReadOnlyCode == Refusals.NeedsApproval ? v with { ReadOnlyCode = null } : v).Protected(caller.Kind == CallerKind.Session).Writable);
 
     private Task<IReadOnlyList<ExternalOutcome>> WikipediaUpdateAsync(string? note, string? folder, CancellationToken ct) =>

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Concurrent;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Kumbu.Core.Zotero;
 
@@ -43,11 +44,30 @@ internal sealed class FakeZoteroWorld : IZotero
             Items[key] = item with { Data = data, Version = item.Version + 1 };
         }
 
-        /// <summary>A PDF attachment of the item, with the bytes <see cref="FileAsync"/> answers; null bytes: Zotero has no file.</summary>
+        /// <summary>A PDF attachment of the item, with the bytes <see cref="FileAsync"/> answers and their MD5, as Zotero
+        /// records it; null bytes: Zotero has no file.</summary>
         public ZoteroChild AddPdf(string itemKey, string attachmentKey, byte[]? bytes, string linkMode = "imported_file")
         {
             if (bytes is not null) Files[attachmentKey] = bytes;
-            return AddChild(itemKey, attachmentKey, "attachment", itemKey, new() { ["linkMode"] = linkMode, ["contentType"] = "application/pdf", ["title"] = "PDF", ["filename"] = "paper.pdf" });
+            return AddChild(itemKey, attachmentKey, "attachment", itemKey, new()
+            {
+                ["linkMode"] = linkMode, ["contentType"] = "application/pdf", ["title"] = "PDF", ["filename"] = "paper.pdf",
+                ["md5"] = bytes is null ? null : Convert.ToHexStringLower(MD5.HashData(bytes)),
+            });
+        }
+
+        /// <summary>The attachment's file replaced in Zotero: new bytes, a new MD5.</summary>
+        public void ReplaceFile(string itemKey, string attachmentKey, byte[] bytes)
+        {
+            Files[attachmentKey] = bytes;
+            var item = Items[itemKey];
+            Items[itemKey] = item with
+            {
+                Children = [.. item.Children.Select(c => c.Key != attachmentKey ? c : c with
+                {
+                    Data = new Dictionary<string, JsonElement>(c.Data, StringComparer.Ordinal) { ["md5"] = JsonSerializer.SerializeToElement(Convert.ToHexStringLower(MD5.HashData(bytes))) },
+                })],
+            };
         }
 
         public ZoteroChild AddNote(string itemKey, string noteKey, string html, params string[] tags) =>

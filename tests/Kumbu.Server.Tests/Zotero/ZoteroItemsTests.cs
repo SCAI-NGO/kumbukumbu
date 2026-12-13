@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Text.Json;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Links;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Zotero;
+using Kumbu.Server.Accounts;
 using Kumbu.Server.Attachments;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Curl;
@@ -17,6 +19,7 @@ using Kumbu.Server.Zotero;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Zotero;
 
@@ -50,13 +53,13 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
     private sealed record Person(RestClient Client, EncryptedNoteStore Store, ZoteroItems Items, Shell Shell);
 
     /// <summary>The person as her session, connected to Zotero with <paramref name="apiKey"/> unless it is null.</summary>
-    private async Task<Person> PersonAsync(RestClient client, string? apiKey, bool enabled = true)
+    private async Task<Person> PersonAsync(RestClient client, string? apiKey, bool enabled = true, StorageQuota? quota = null)
     {
         if (apiKey is not null) await Keys.SetAsync(client.User.Id, client.UserKey, apiKey, await World.KeyAsync(apiKey, Ct), Ct);
         var caller = RequestCaller.ForSession(client.User, client.UserKey, DateTime.UtcNow, true, Catalog);
         ZoteroItems? relinking = null;
         // As the server's request store relinks: after a copy, the trash and back (Program.cs).
-        var store = new EncryptedNoteStore(Catalog, caller.Credential) { RelinkArticles = (vault, ct) => relinking!.RelinkAsync(vault, ct) };
+        var store = new EncryptedNoteStore(Catalog, caller.Credential, null, null, null, null, quota) { RelinkArticles = (vault, ct) => relinking!.RelinkAsync(vault, ct) };
         var options = Options.Create(new KumbuOptions { Zotero = new ZoteroOptions { Enabled = enabled } });
         var items = relinking = new ZoteroItems(World, Keys, store, caller, app.Database, options, new FetchLimits(options, Time), Time);
         World.Calls.Clear();
@@ -125,7 +128,8 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         Assert.Equal(WriterRef.ForSource(NoteSources.Zotero), note.Ref);
         var work = Work(note);
         var block = Assert.Single(work.Blocks);
-        Assert.Equal(("users/101", "ANNAITM1", anna.Client.User.Display, anna.Client.User.Id), (block.Library, block.Key, block.Heading, block.AddedBy));
+        // Her vault: the block's person is its owner, by no account id.
+        Assert.Equal(("users/101", "ANNAITM1", anna.Client.User.Display, ZoteroItems.OwnerPerson), (block.Library, block.Key, block.Heading, block.AddedBy));
         Assert.Equal(["ANNAANN2"], block.PrivateKeys);
         Assert.Equal(0, work.Home);
         Assert.Equal(["Reading list"], work.Collections);
@@ -200,7 +204,14 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         Assert.Equal((Shared, "joined: your annotations 1"), (outcome.Path, outcome.Line));
         var note = await NoteAsync(anna, Paper);
         var work = Work(note);
-        Assert.Equal([("users/101", anna.Client.User.Id), ("users/202", ben.Client.User.Id)], work.Blocks.Select(b => (b.Library, b.AddedBy)));
+        // A shared vault stores no account id: the owner's block is the owner's, his his writer id there.
+        Assert.Equal(["users/101", "users/202"], work.Blocks.Select(b => b.Library));
+        Assert.Equal(ZoteroItems.OwnerPerson, work.Blocks[0].AddedBy);
+        Assert.Matches("^[0-9a-f]{32}$", work.Blocks[1].AddedBy);
+        var payload = JsonSerializer.Serialize(note.Source);
+        Assert.DoesNotContain(anna.Client.User.Id, payload, StringComparison.Ordinal);
+        Assert.DoesNotContain(ben.Client.User.Id, payload, StringComparison.Ordinal);
+        Assert.Equal([false, true], (await ben.Items.StateAsync(Shared, Ct)).Blocks.Select(b => b.Mine));
         Assert.Equal((0, "ANNAITM1"), (work.Home, work.HomeItem.Key));
         Assert.Contains($"## Annotations · {ben.Client.User.Display}", note.Content, StringComparison.Ordinal);
         Assert.Contains("Multi-head attention", note.Content, StringComparison.Ordinal);
@@ -254,7 +265,7 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         Assert.Equal("updated: metadata unchanged, PDF unchanged, Reading circle's annotations 1 → 2", outcome.Line);
         var work = Work(await NoteAsync(anna, note));
         var block = Assert.Single(work.Blocks);
-        Assert.Equal((2, anna.Client.User.Id, "Reading circle"), (block.Annotations.Count, block.AddedBy, block.Heading));
+        Assert.Equal((2, ZoteroItems.OwnerPerson, "Reading circle"), (block.Annotations.Count, block.AddedBy, block.Heading));
         Assert.All(World.Calls, c => Assert.Equal(BenKey, c.ApiKey));
     }
 
@@ -532,5 +543,113 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         Assert.Equal(ZoteroPaths.PdfFor(P(Paper)).Value, state.Pdf);
         Assert.Contains("Scaled dot-product attention", (await NoteAsync(off, Paper)).Content, StringComparison.Ordinal);
         Assert.Empty(World.Calls);
+    }
+
+    [Fact]
+    public async Task Group_block_stays_updatable_when_its_adder_leaves()
+    {
+        World.Account(AnnaKey, 101, "anna", false, (9, "Reading circle"));
+        Ben((9, "Reading circle"));
+        var group = World.Library(BenKey, "groups/9");
+        group.Add("GROUPIT1", "Group paper", date: "2020");
+        group.AddAnnotation("GROUPIT1", "GROUPIT1", "GROUPAN1", "marked by the circle");
+        var (anna, ben) = await SharedAsync();
+        Assert.Null(Assert.Single(await ben.Items.AddAsync(["groups/9/GROUPIT1"], "/Shared", Ct)).Refusal);
+        const string note = "/Papers/Group paper.md";
+        await Share.SetStatusAsync(app.Database, await Share.MembershipOfAsync(app.Database, ben.Client, await anna.Client.VaultIdAsync()), MembershipStatus.Left);
+        group.AddAnnotation("GROUPIT1", "GROUPIT1", "GROUPAN2", "marked after he left");
+
+        // A group's block is the group's, not his: any member whose key reaches the group updates it.
+        var state = await anna.Items.StateAsync(note, Ct);
+        Assert.Equal([(false, true)], state.Blocks.Select(b => (b.Frozen, b.MayUpdate)));
+        Assert.True(state.MayUpdateHome);
+        var outcome = Assert.Single(await anna.Items.UpdateAsync(note, null, Ct));
+
+        Assert.Equal("updated: metadata unchanged, no PDF, Reading circle's annotations 1 → 2", outcome.Line);
+        var block = Assert.Single(Work(await NoteAsync(anna, note)).Blocks);
+        Assert.Equal((false, 2), (block.Frozen, block.Annotations.Count));
+    }
+
+    [Fact]
+    public async Task Linked_file_pdf_gets_the_no_storage_line()
+    {
+        var library = World.Account(AnnaKey, 101, "anna");
+        library.Add("LINKED01", "A paper on her disk");
+        library.AddPdf("LINKED01", "LINKPDF1", AnnasPdf, linkMode: "linked_file");
+        var anna = await PersonAsync(await RestClient.NewAsync(app.PublicApi, "Papers"), AnnaKey);
+
+        var outcome = Assert.Single(await anna.Items.AddAsync(["LINKED01"], "/Papers", Ct));
+
+        Assert.Equal("added: no PDF in Zotero's storage, your annotations 0", outcome.Line);
+        Assert.Contains("- No PDF in Zotero's storage\n", (await NoteAsync(anna, outcome.Path!)).Content, StringComparison.Ordinal);
+        Assert.Null(await anna.Store.GetAttachmentAsync(ZoteroPaths.PdfFor(P(outcome.Path!)), Ct));
+        Assert.DoesNotContain(World.Calls, c => c.Path.EndsWith("/file", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Storage_full_keeps_the_stored_pdf()
+    {
+        var quota = app.PublicApi.Services.GetRequiredService<StorageQuota>();
+        var library = Anna();
+        var client = await RestClient.NewAsync(app.PublicApi, "Papers");
+        var anna = await PersonAsync(client, AnnaKey, quota: quota);
+        Assert.Null(Assert.Single(await anna.Items.AddAsync([Doi], "/Papers", Ct)).Refusal);
+        var blobs = app.Database.GetCollection<BlobDocument>("blobs");
+        var vaultId = await client.VaultIdAsync();
+        var before = await blobs.CountDocumentsAsync(b => b.Vault == vaultId, cancellationToken: Ct);
+        var used = (await quota.FigureAsync(client.User.Id, Ct)).Used;
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == client.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, used + 50_000), cancellationToken: Ct);
+        quota.OverrideSeen();
+        await quota.FigureAsync(client.User.Id, Ct);
+
+        // A new PDF in Zotero larger than the space left: the one stored stays, and its link.
+        var larger = new byte[200_000];
+        "%PDF-1.7\n"u8.CopyTo(larger);
+        library.ReplaceFile("ANNAITM1", "ANNAPDF1", larger);
+        library.Set("ANNAITM1", "abstractNote", "Transformers.");
+        var outcome = Assert.Single(await anna.Items.UpdateAsync(Paper, null, Ct));
+
+        Assert.Equal((Paper, (string?)null), (outcome.Path, outcome.Refusal));
+        Assert.Equal("updated: metadata, PDF unchanged: this vault is out of space, your annotations 2 → 2", outcome.Line);
+        var note = await NoteAsync(anna, Paper);
+        Assert.Contains("Transformers.", note.Content, StringComparison.Ordinal);
+        Assert.Contains(PdfLink(Paper), note.Content, StringComparison.Ordinal);
+        Assert.NotNull(Work(note).PdfPath);
+        Assert.Equal(AnnasPdf, await PdfBytesAsync(anna, Paper));
+        Assert.Equal(before, await blobs.CountDocumentsAsync(b => b.Vault == vaultId, cancellationToken: Ct));
+
+        // Asked again, the new PDF is still wanted: what was kept isn't taken for it.
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == client.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, used + 1_000_000), cancellationToken: Ct);
+        quota.OverrideSeen();
+        await quota.FigureAsync(client.User.Id, Ct);
+        Assert.Equal("updated: metadata unchanged, PDF updated, your annotations 2 → 2", Assert.Single(await anna.Items.UpdateAsync(Paper, null, Ct)).Line);
+        Assert.Equal(larger, await PdfBytesAsync(anna, Paper));
+    }
+
+    [Fact]
+    public async Task Storage_full_leaves_a_new_pdf_out()
+    {
+        var quota = app.PublicApi.Services.GetRequiredService<StorageQuota>();
+        var library = World.Account(AnnaKey, 101, "anna");
+        library.Add("BIGSCAN1", "A large scan");
+        var larger = new byte[200_000];
+        "%PDF-1.7\n"u8.CopyTo(larger);
+        library.AddPdf("BIGSCAN1", "BIGSCANF", larger);
+        var client = await RestClient.NewAsync(app.PublicApi, "Papers");
+        var anna = await PersonAsync(client, AnnaKey, quota: quota);
+        var used = (await quota.FigureAsync(client.User.Id, Ct)).Used;
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == client.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, used + 50_000), cancellationToken: Ct);
+        quota.OverrideSeen();
+        await quota.FigureAsync(client.User.Id, Ct);
+
+        var outcome = Assert.Single(await anna.Items.AddAsync(["BIGSCAN1"], "/Papers", Ct));
+
+        Assert.Equal("added: PDF left out: this vault is out of space, your annotations 0", outcome.Line);
+        var note = await NoteAsync(anna, outcome.Path!);
+        Assert.Contains("- PDF left out: this vault is out of space", note.Content, StringComparison.Ordinal);
+        Assert.Null(await anna.Store.GetAttachmentAsync(ZoteroPaths.PdfFor(note.Path), Ct));
     }
 }
