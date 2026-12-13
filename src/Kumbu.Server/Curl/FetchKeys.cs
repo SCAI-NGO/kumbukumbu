@@ -306,8 +306,9 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
     private static (byte[] Slot, byte[] Pin)? SlotFor(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin) =>
         pin is not null && Vouched(fetchKey, userId, kind, id, publicKey, pin) ? (Wrap(publicKey, fetchKey, userId, kind, id), pin) : null;
 
-    /// <summary>Whether <paramref name="pin"/> vouches for <paramref name="publicKey"/> itself, or for the P-256 half of a hybrid key.</summary>
-    private static bool Vouched(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin) =>
+    /// <summary>Whether <paramref name="pin"/> vouches for <paramref name="publicKey"/> itself, or for the P-256 half of a hybrid key;
+    /// also what a slot of her Zotero key is wrapped only to (<see cref="Zotero.ZoteroKeys"/>).</summary>
+    internal static bool Vouched(byte[] fetchKey, string userId, string kind, string id, byte[] publicKey, byte[]? pin) =>
         Vouches(pin, fetchKey, userId, kind, id, publicKey)
         || (publicKey.Length == MemberSlotCrypto.HybridPublicKeySize && Vouches(pin, fetchKey, userId, kind, id, publicKey.AsSpan(0, MemberSlotCrypto.PublicKeySize)));
 
@@ -456,16 +457,25 @@ public sealed class FetchKeys(IMongoDatabase db, FetchSites sites, IOptions<Kumb
     /// <summary>A slot of the fetch key wrapped to an app's public key: hybrid for a hybrid key; P-256 alone only for an app whose
     /// recorded key is from before ADR 0149 (an API key not used since, a connection not refreshed since), until it comes by.</summary>
     internal static byte[] Wrap(byte[] publicKey, byte[] fetchKey, string userId, string kind, string id) =>
-        publicKey.Length == MemberSlotCrypto.HybridPublicKeySize
-            ? MemberSlotCrypto.WrapHybridFor(SlotInfo, publicKey, fetchKey, SlotContext(userId, kind, id))
-            : MemberSlotCrypto.WrapP256PendingFor(SlotInfo, publicKey, fetchKey, SlotContext(userId, kind, id));
+        Wrap(SlotInfo, publicKey, fetchKey, SlotContext(userId, kind, id));
 
-    private static byte[]? OpenSlot(SlotKeyPair pair, byte[]? slot, string userId, string kind, string id)
+    private static byte[]? OpenSlot(SlotKeyPair pair, byte[]? slot, string userId, string kind, string id) =>
+        Unwrap(SlotInfo, pair, slot, SlotContext(userId, kind, id));
+
+    /// <summary>A key wrapped to an app's public key under <paramref name="info"/> and <paramref name="context"/>, hybrid or
+    /// P-256 alone as above; her fetch key's slots and her Zotero key's (<see cref="Zotero.ZoteroKeys"/>).</summary>
+    internal static byte[] Wrap(string info, byte[] publicKey, byte[] key, string context) =>
+        publicKey.Length == MemberSlotCrypto.HybridPublicKeySize
+            ? MemberSlotCrypto.WrapHybridFor(info, publicKey, key, context)
+            : MemberSlotCrypto.WrapP256PendingFor(info, publicKey, key, context);
+
+    /// <summary>The key in a slot from <see cref="Wrap(string, byte[], byte[], string)"/>; null for none, or one that doesn't open.</summary>
+    internal static byte[]? Unwrap(string info, SlotKeyPair pair, byte[]? slot, string context)
     {
         if (slot is null) return null;
         try
         {
-            return MemberSlotCrypto.UnwrapFor(SlotInfo, pair, slot, SlotContext(userId, kind, id));
+            return MemberSlotCrypto.UnwrapFor(info, pair, slot, context);
         }
         catch (CryptographicException)
         {

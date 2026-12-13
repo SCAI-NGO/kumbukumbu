@@ -171,6 +171,7 @@ builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
 builder.Services.AddWikipediaClient();
 builder.Services.AddZoteroClient();
+builder.Services.AddSingleton<Kumbu.Server.Zotero.ZoteroKeys>();
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 // The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
 builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();
@@ -448,6 +449,7 @@ app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
 app.MapWikipediaApi();
+app.MapZoteroApi();
 app.MapTwoFactorApi();
 app.MapAccessRequestApi();
 app.MapLegalApi();

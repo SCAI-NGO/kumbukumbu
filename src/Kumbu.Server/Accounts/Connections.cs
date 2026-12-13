@@ -799,6 +799,11 @@ public sealed class ConnectionDocument
     /// (<see cref="Curl.FetchKeys.SettleAsync"/>).</summary>
     [BsonElement("fetchPin"), BsonIgnoreIfNull]
     public byte[]? FetchPin { get; set; }
+
+    /// <summary>Her Zotero key, wrapped to <see cref="FetchPublicKey"/> (<see cref="Zotero.ZoteroKeys"/>) when a pin of her
+    /// fetch key vouches for it: while she has a Zotero connection, whatever its "May fetch".</summary>
+    [BsonElement("zoteroSlot"), BsonIgnoreIfNull]
+    public byte[]? ZoteroSlot { get; set; }
 }
 
 public sealed class ConnectionNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

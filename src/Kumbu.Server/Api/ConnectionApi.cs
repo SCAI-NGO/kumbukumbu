@@ -106,7 +106,8 @@ public static class ConnectionApi
     /// </summary>
     private static async Task<Ok<ConsentDecisionView>> DecideAsync(
         string id, ConsentDecisionRequest body, HttpContext http, RequestCaller caller, AuthorizationRequests requests, OAuthClients clients, OAuthTokens tokens,
-        Connections connections, VaultCatalog catalog, Curl.FetchKeys fetchKeys, IOptions<KumbuOptions> options, TimeProvider time, ILoggerFactory logs, CancellationToken ct)
+        Connections connections, VaultCatalog catalog, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys, IOptions<KumbuOptions> options, TimeProvider time,
+        ILoggerFactory logs, CancellationToken ct)
     {
         // Allow authorises an app, so it needs the password window; Deny is cleaning up and is never asked.
         if (body.Allow) Security.RequirePasswordWindow(caller);
@@ -166,6 +167,8 @@ public static class ConnectionApi
         // The code carries a new key pair, and the connection lost its slot to the old one: wrapped again to the new one
         // here, while the session holds her fetch key (fetch keys at rest design §3).
         await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        // Its slot of her Zotero key likewise (Zotero items design §5.1).
+        await zoteroKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
 
         // After the commit: should this fail, the code is never seen and expires harmlessly within 60 s.
         await clients.MarkAuthorisedAsync(request.ClientId, ct);

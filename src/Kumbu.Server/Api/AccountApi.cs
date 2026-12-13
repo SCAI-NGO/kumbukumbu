@@ -286,8 +286,8 @@ public static class AccountApi
 
     private static async Task<Ok<SessionView>> SignInAsync(
         SignInRequest body, HttpContext http, UserCatalog users, Sessions sessions, Rekeying rekeying, AccountLimits limits, Pairings pairings,
-        StorageQuota quota, Skills.SkillsVaults skills, DiscreetVaults discreet, VaultCatalog catalog, Curl.FetchKeys fetchKeys, Sharing.Memberships memberships, IOptions<KumbuOptions> options,
-        ILoggerFactory logs, CancellationToken ct)
+        StorageQuota quota, Skills.SkillsVaults skills, DiscreetVaults discreet, VaultCatalog catalog, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys, Sharing.Memberships memberships,
+        IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         if (limits.SignIn(http, body.Username) is { } retryAfter) throw ApiErrors.TooMany(retryAfter);
         // Unknown user, wrong password and inactive user all answer the same; Argon2 runs for each of them. A right
@@ -329,6 +329,8 @@ public static class AccountApi
         await skills.EnsureAsync(user, userKey, readAt, CancellationToken.None);
         // Her fetch keys likewise (fetch keys at rest design §2 #5): the preview's sites move, her apps get their slots.
         await fetchKeys.SettleAsync(user.Id, userKey, CancellationToken.None);
+        // And her Zotero key's (Zotero items design §5.1): a connection whose key pair changed at a refresh gets its slot again.
+        await zoteroKeys.SettleAsync(user.Id, userKey, CancellationToken.None);
         // And her member slots, P-256 alone from before her ML-KEM key, move to the hybrid algorithm (ADR 0149).
         await memberships.UpgradeSlotsAsync(user.Id, userKey, CancellationToken.None);
         SkillsNoticeView? notice = null;
@@ -409,11 +411,12 @@ public static class AccountApi
 
     /// <summary>The session's user; a kept session, which may not sign in for weeks, gets the vault Skills here.</summary>
     private static async Task<Ok<SessionView>> Session(
-        RequestCaller caller, StorageQuota quota, Skills.SkillsVaults skills, Curl.FetchKeys fetchKeys, Sharing.Memberships memberships, IOptions<KumbuOptions> options,
-        CancellationToken ct)
+        RequestCaller caller, StorageQuota quota, Skills.SkillsVaults skills, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys, Sharing.Memberships memberships,
+        IOptions<KumbuOptions> options, CancellationToken ct)
     {
         await skills.EnsureAsync(caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, CancellationToken.None);
         await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, CancellationToken.None);
+        await zoteroKeys.SettleAsync(caller.User!.Id, caller.UserKey!, CancellationToken.None);
         await memberships.UpgradeSlotsAsync(caller.User!.Id, caller.UserKey!, CancellationToken.None);
         return TypedResults.Ok(new SessionView(
             UserView.From(caller.User!), caller.User!.PreviousSignInAt, caller.PasswordWindowOpen, options.Value.Publish.Enabled, options.Value.Python.Enabled,
@@ -595,7 +598,7 @@ public static class AccountApi
     }
 
     private static async Task<Created<CreatedApiKeyView>> CreateKeyAsync(
-        CreateApiKeyRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, Curl.FetchKeys fetchKeys, CancellationToken ct)
+        CreateApiKeyRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys, CancellationToken ct)
     {
         var open = await caller.OpenVaultsAsync(ct);
         var names = open.ToDictionary(v => v.Id, v => v.Name, StringComparer.Ordinal);
@@ -607,6 +610,8 @@ public static class AccountApi
             mayFetch: body.MayFetch == true && FetchSitesApi.CurlOn(http), fetchKey: fetchKey);
         // Its slot of her fetch key, wrapped to the public key it was made with (fetch keys at rest design §2 #4).
         if (info.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        // Its slot of her Zotero key, whatever its "May fetch" (Zotero items design §5.1).
+        await zoteroKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         return TypedResults.Created($"/api/keys/{info.Id}", new CreatedApiKeyView(key, KeyView(info, names)));
     }
 

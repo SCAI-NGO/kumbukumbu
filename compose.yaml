@@ -117,6 +117,9 @@ services:
       Kumbu__Python__Enabled: ${KUMBU_PYTHON:-true}
       # Mount vaults: may people make a Wikipedia vault. Off, nobody can unless an admin allows it for them in particular.
       Kumbu__Mounts__Wikipedia: ${KUMBU_MOUNTS_WIKIPEDIA:-true}
+      # Zotero items as notes, each person with her own key, to api.zotero.org only. Off, nobody connects Zotero or adds and
+      # updates its items; its notes stay readable.
+      Kumbu__Zotero__Enabled: ${KUMBU_ZOTERO:-true}
       # WebDAV on /dav/ with a share's username and password, over https. Off, /dav/ answers 404; the shares stay.
       Kumbu__Dav__Enabled: ${KUMBU_DAV_ENABLED:-true}
       # The storage each user's own vaults may take unless an admin set their own, e.g. 2GB; empty or 0: no limit.
