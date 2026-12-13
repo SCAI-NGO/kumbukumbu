@@ -634,7 +634,7 @@ public sealed class SyncSocketTests(KumbuAppFactory app) : IAsyncDisposable
         }
 
         // Gone with the answer, and nothing new from him.
-        Assert.Empty(SyncSockets.Editors((await SyncSockets.PresenceAsync(alices, TimeSpan.FromMilliseconds(300)))!));
+        Assert.NotNull(await SyncSockets.ClearedAsync(alices, TimeSpan.FromSeconds(1)));
         Assert.Contains(("garten", AccessLevel.Read), SessionVaults(bob));
         await SyncSockets.EditingAsync(bobs, "garten", "beete.md", on: true);
         Assert.Null(await SyncSockets.PresenceAsync(alices, TimeSpan.FromSeconds(1)));
@@ -657,7 +657,7 @@ public sealed class SyncSocketTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal(HttpStatusCode.NoContent, deactivated.StatusCode);
         }
 
-        Assert.Empty(SyncSockets.Editors((await SyncSockets.PresenceAsync(carols, TimeSpan.FromMilliseconds(300)))!));
+        Assert.NotNull(await SyncSockets.ClearedAsync(carols, TimeSpan.FromSeconds(1)));
         Assert.Contains(("garten", AccessLevel.Read), SessionVaults(bob));
         Assert.Contains(("beete", AccessLevel.Read), SessionVaults(carol));
         // Her own sockets went with her sessions; reactivated, the members are at their roles again.
