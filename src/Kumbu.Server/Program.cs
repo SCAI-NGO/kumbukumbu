@@ -11,6 +11,7 @@ using Kumbu.Core.Skills;
 using Kumbu.Core.Tags;
 using Kumbu.Server;
 using Kumbu.Server.Wikipedia;
+using Kumbu.Server.Zotero;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Attachments;
@@ -169,6 +170,7 @@ builder.Services.AddSingleton<Connections>();
 builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
 builder.Services.AddWikipediaClient();
+builder.Services.AddZoteroClient();
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 // The articles ask Fetcher whether an agent may fetch (ADR 0060), with curl on or off.
 builder.Services.TryAddSingleton<Kumbu.Server.Curl.FetchLimits>();

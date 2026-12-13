@@ -1,0 +1,100 @@
+[
+    {
+        "key": "YFIZX6LX",
+        "version": 36,
+        "library": {
+            "type": "user",
+            "id": 1234567,
+            "name": "test-user",
+            "links": {
+                "alternate": {
+                    "href": "https://www.zotero.org/test-user",
+                    "type": "text/html"
+                }
+            }
+        },
+        "links": {
+            "self": {
+                "href": "https://api.zotero.org/users/1234567/items/YFIZX6LX",
+                "type": "application/json"
+            },
+            "alternate": {
+                "href": "https://www.zotero.org/test-user/items/YFIZX6LX",
+                "type": "text/html"
+            },
+            "up": {
+                "href": "https://api.zotero.org/users/1234567/items/MFADRPAS",
+                "type": "application/json"
+            }
+        },
+        "meta": {},
+        "data": {
+            "key": "YFIZX6LX",
+            "version": 36,
+            "parentItem": "MFADRPAS",
+            "itemType": "annotation",
+            "annotationType": "highlight",
+            "annotationText": "Attention Is All You Need",
+            "annotationComment": "guter titel, eingängig",
+            "annotationColor": "#ffd400",
+            "annotationPageLabel": "1",
+            "annotationSortIndex": "00000|000147|00150",
+            "annotationPosition": "{\"pageIndex\":0,\"rects\":[[211.488,626.359,399.893,641.836]]}",
+            "tags": [
+                {
+                    "tag": "private"
+                }
+            ],
+            "relations": {},
+            "dateAdded": "2026-12-13T12:12:57Z",
+            "dateModified": "2026-12-13T12:14:17Z"
+        }
+    },
+    {
+        "key": "3J2NJLM6",
+        "version": 35,
+        "library": {
+            "type": "user",
+            "id": 1234567,
+            "name": "test-user",
+            "links": {
+                "alternate": {
+                    "href": "https://www.zotero.org/test-user",
+                    "type": "text/html"
+                }
+            }
+        },
+        "links": {
+            "self": {
+                "href": "https://api.zotero.org/users/1234567/items/3J2NJLM6",
+                "type": "application/json"
+            },
+            "alternate": {
+                "href": "https://www.zotero.org/test-user/items/3J2NJLM6",
+                "type": "text/html"
+            },
+            "up": {
+                "href": "https://api.zotero.org/users/1234567/items/MFADRPAS",
+                "type": "application/json"
+            }
+        },
+        "meta": {},
+        "data": {
+            "key": "3J2NJLM6",
+            "version": 35,
+            "parentItem": "MFADRPAS",
+            "itemType": "annotation",
+            "annotationType": "highlight",
+            "annotationText": "Recurrent neural networks, long short-term memory [13] and gated recurrent [7] neural networks in particular, have been firmly established as state of the art approaches in sequence modeling and transduction problems such as language modeling and machine translation [35, 2, 5].",
+            "annotationComment": "ja, nur sind RNNs genau der grund, warum mich siri und co. so nerven!\n\nbin froh, dass sich das jetzt mal wer anschaut, aber echt",
+            "annotationColor": "#ff6666",
+            "annotationPageLabel": "2",
+            "annotationSortIndex": "00001|000013|00100",
+            "annotationPosition": "{\"pageIndex\":1,\"rects\":[[108,683.202,503.999,691.84],[108,672.293,503.998,680.931],[108,661.384,457.156,670.022]]}",
+            "tags": [],
+            "relations": {},
+            "dateAdded": "2026-12-13T12:13:19Z",
+            "dateModified": "2026-12-13T12:13:40Z"
+        }
+    }
+]

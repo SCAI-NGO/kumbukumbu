@@ -1,0 +1,19 @@
+{
+    "key": "TESTKEY0000000000000000",
+    "userID": 1234567,
+    "username": "test-user",
+    "displayName": "",
+    "access": {
+        "user": {
+            "library": true,
+            "files": true,
+            "notes": true
+        },
+        "groups": {
+            "all": {
+                "library": true,
+                "write": false
+            }
+        }
+    }
+}
