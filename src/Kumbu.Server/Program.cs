@@ -468,6 +468,7 @@ app.MapCalendarApi();
 app.MapEmbeddingsKeyApi();
 Kumbu.Server.Voice.VoiceApi.MapVoiceApi(app);
 Kumbu.Server.Ai.AiApi.MapAiApi(app);
+Kumbu.Server.Providers.ProvidersAdminApi.MapProvidersAdminApi(app);
 app.MapFetchSitesApi();
 app.MapFetchLogApi();
 app.MapFavouritesApi();

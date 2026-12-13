@@ -78,6 +78,10 @@ public sealed class ProviderUsage(IMongoDatabase db, ProviderStore store, TimePr
         }
     }
 
+    /// <summary>This month's use of everyone together.</summary>
+    public async Task<long> PoolUsedAsync(string capability, CancellationToken ct) =>
+        (await Usage.Find(u => u.Id == Id(Pool, capability)).FirstOrDefaultAsync(ct))?.Amount ?? 0;
+
     public async Task<UsageView> ViewAsync(User user, string capability, CancellationToken ct)
     {
         var cap = (await store.ReadAsync(ct)).Capabilities.GetValueOrDefault(capability);

@@ -106,6 +106,6 @@ public sealed class AiUpstreams(IEnumerable<ILlmProvider> providers, ProviderSto
     }
 
     /// <summary>Ollama's OpenAI-compatible API under the address the admin gave, which has no path (<c>/v1/</c> is Ollama's).</summary>
-    private static OpenAiCompatibleProvider EndpointProvider(ConnectionDocument c) =>
+    internal static OpenAiCompatibleProvider EndpointProvider(ConnectionDocument c) =>
         new(EndpointPrefix + c.Id, c.Label, "", new Uri(new Uri(c.Endpoint!.TrimEnd('/') + "/"), "v1/"));
 }
