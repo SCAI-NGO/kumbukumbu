@@ -597,6 +597,25 @@ public sealed class SourceAttachmentsStoreTests(KumbuAppFactory app)
         Assert.Equal(Bytes, await StoreAttachments.ReadBytesAsync(store, PictureOf("/A/Schiller.md"), (await PictureAsync(store, "/A/Schiller.md")).Current, Ct));
     }
 
+    /// <summary>A checkpoint read with an API key leaves out an article's pictures, also once the article has left the vault.</summary>
+    [Fact]
+    public async Task Api_key_checkpoint_leaves_out_pictures_of_a_removed_article()
+    {
+        var (user, store, shell) = await NewAsync();
+        await ArticleAsync(store);
+        await CheckpointAsync(user);
+        Assert.False((await shell.RunAsync("rm /A/Schiller.md", Ct)).IsError);
+        var key = await user.KeyAsync("Obsidian", KeyRight.Maintain, ApiKeyKind.Device);
+        var catalog = app.PublicApi.Services.GetRequiredService<VaultCatalog>();
+        var caller = await RequestCaller.ForApiKeyAsync((await app.PublicApi.Services.GetRequiredService<ApiKeys>().ResolveAsync(key, Ct))!, key, catalog, Ct);
+        var asKey = new EncryptedNoteStore(catalog, caller.Credential) { HidesExternal = true };
+
+        var checkpoint = Assert.Single(await asKey.ListCheckpointsAsync(P("/A"), Ct));
+
+        Assert.DoesNotContain(checkpoint.Attachments, f => SourceFolders.IsWithin(f.Path));
+        Assert.Contains(Assert.Single(await store.ListCheckpointsAsync(P("/A"), Ct)).Attachments, f => f.Path == PictureOf("/A/Schiller.md"));
+    }
+
     [Fact]
     public async Task Dav_propfind_leaves_out_pictures_put_refused()
     {
