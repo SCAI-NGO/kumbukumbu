@@ -106,8 +106,8 @@ public static class ConnectionApi
     /// </summary>
     private static async Task<Ok<ConsentDecisionView>> DecideAsync(
         string id, ConsentDecisionRequest body, HttpContext http, RequestCaller caller, AuthorizationRequests requests, OAuthClients clients, OAuthTokens tokens,
-        Connections connections, VaultCatalog catalog, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys, IOptions<KumbuOptions> options, TimeProvider time,
-        ILoggerFactory logs, CancellationToken ct)
+        Connections connections, VaultCatalog catalog, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys, Zotero.PrivateStrip strip, IOptions<KumbuOptions> options,
+        TimeProvider time, ILoggerFactory logs, CancellationToken ct)
     {
         // Allow authorises an app, so it needs the password window; Deny is cleaning up and is never asked.
         if (body.Allow) Security.RequirePasswordWindow(caller);
@@ -125,7 +125,12 @@ public static class ConnectionApi
             }
 
             // A vault being re-encrypted: 503 while the request stays, so that Allow works again once it is done.
-            if (await connections.FindAsync(pending.ConnectionId!, ct) is { } doc) await catalog.RequireNoneRekeyingAsync(doc.Vaults, ct);
+            if (await connections.FindAsync(pending.ConnectionId!, ct) is { } doc)
+            {
+                await catalog.RequireNoneRekeyingAsync(doc.Vaults, ct);
+                // A member's connection is another person's in the owner's vault: its Zotero items' private parts go (Zotero items design §6).
+                await strip.StripVaultsAsync(doc.Vaults, membersOnly: true, ct);
+            }
         }
 
         // Taken only now: of two decisions at once, one gets it and the other a 404.
@@ -169,6 +174,7 @@ public static class ConnectionApi
         await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         // Its slot of her Zotero key likewise (Zotero items design §5.1).
         await zoteroKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        if (await connections.FindAsync(request.ConnectionId!, ct) is { } granted) await strip.StripVaultsAsync(granted.Vaults, membersOnly: true, ct);
 
         // After the commit: should this fail, the code is never seen and expires harmlessly within 60 s.
         await clients.MarkAuthorisedAsync(request.ClientId, ct);

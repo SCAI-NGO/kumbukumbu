@@ -1788,6 +1788,115 @@ public sealed class EncryptedNoteStore(
     }
 
     /// <summary>
+    /// A source's notes of the vault given new states at once, with no earlier version kept (Zotero items design §6): each
+    /// note of the source's <paramref name="type"/>, in the vault or its trash, for which <paramref name="strip"/> gives a
+    /// state takes its text and source, and its history goes, since every earlier state of an external note is its
+    /// source's text, whatever name a restore or a move put on it, and history shows it to every member. A checkpoint's
+    /// text of such a note becomes its text now (in the trash, if it is there), or leaves the checkpoint once the note is
+    /// in neither: a person can't restore an earlier text of an external note anyway. Written by the source with
+    /// <paramref name="message"/> in one transaction under the vault's gate; read-only marks don't stop it. Returns how many
+    /// notes and trash entries changed.
+    /// </summary>
+    internal async Task<int> ReplaceSourceStatesAsync(VaultPath vaultPath, string type, Func<StoredNote, StoredNote?> strip, string message, DateTime at, CancellationToken ct)
+    {
+        if (await VaultAsync(vaultPath, ct) is not { } access) return 0;
+        var vault = access.Vault;
+        var by = WriterRef.ForSource(type);
+        var notes = vault.Notes.Values.Where(e => e.Note.Source?.Type == type)
+            .Select(e => (e.Id, Was: e.Note, Next: strip(e.Note))).Where(n => n.Next is not null).ToList();
+        var trash = vault.Trash.Where(t => t.Trashed.Note.Source?.Type == type)
+            .Select(t => (t.Id, t.Trashed, Next: strip(t.Trashed.Note))).Where(t => t.Next is not null).ToList();
+
+        // What each checkpoint holds of the source's notes from now: their text now where it changed, nothing where they are gone.
+        var now = new Dictionary<VaultPath, string?>();
+        foreach (var (_, was, next) in notes) now[was.Path] = next!.Content;
+        foreach (var (_, trashed, next) in trash.OrderBy(t => t.Trashed.DeletedAt)) now.TryAdd(trashed.Note.Path, next!.Content);
+        var checkpoints = new List<(StoredCheckpoint Was, StoredCheckpoint Next, Dictionary<VaultPath, string> Texts)>();
+        foreach (var stored in vault.Checkpoints)
+        {
+            var c = stored.Checkpoint;
+            var texts = new Dictionary<VaultPath, string>();
+            var gone = new HashSet<VaultPath>();
+            foreach (var path in c.Sources.Where(s => s.Value == type).Select(s => s.Key))
+            {
+                if (now.TryGetValue(path, out var text) && text is not null) texts[path] = text;
+                else if (!vault.Notes.ContainsKey(path) && !vault.Trash.Any(t => t.Trashed.Note.Path == path)) gone.Add(path);
+            }
+
+            if (texts.Count == 0 && gone.Count == 0) continue;
+            var next = c with
+            {
+                Notes = [.. c.Notes.Where(n => !gone.Contains(n.Path)).Select(n => texts.TryGetValue(n.Path, out var t) ? n with { Version = VersionToken.Of(t) } : n)],
+                Sources = c.Sources.Where(s => !gone.Contains(s.Key)).ToDictionary(),
+            };
+            var ids = stored.TextIds.Where(t => !gone.Contains(t.Key)).ToDictionary(t => t.Key, t => texts.TryGetValue(t.Key, out var text) ? vault.TextId(text) : t.Value);
+            checkpoints.Add((stored, new StoredCheckpoint(stored.Id, next, ids, stored.Marks.Where(m => !gone.Contains(m.Key)).ToDictionary()), texts));
+        }
+
+        if (notes.Count + trash.Count + checkpoints.Count == 0) return 0;
+        var written = await WriteAsync(vault, [.. notes.Select(n => n.Was.Path)], async session =>
+        {
+            var apply = new List<Action>();
+            foreach (var (id, was, given) in notes)
+            {
+                if (!vault.Notes.TryGetValue(was.Path, out var entry) || entry.Note.Revision != was.Revision) return null;
+                var (createdAt, createdAtLeast) = NoteCreation.Of(was);
+                var next = was with
+                {
+                    Content = given!.Content, Source = given.Source, Revision = was.Revision + 1, LastWriter = NoteSources.Name(type), LastWriteAt = at, History = [],
+                    Changeset = null, Ref = by, Message = message, Restored = false, Copied = false, CreatedAt = createdAt, CreatedAtLeast = createdAtLeast,
+                };
+                next = next with { Authorship = Authorship.After(was, next) };
+                if (!await ReplaceAtRevisionAsync(session, catalog.Notes, vault, id, was.Path, was.Revision, next.Revision, vault.SealNote(id, next), ct)) return null;
+                apply.Add(() => vault.Notes = vault.Notes.SetItem(was.Path, (id, next)));
+            }
+
+            foreach (var (id, trashed, given) in trash)
+            {
+                var (createdAt, createdAtLeast) = NoteCreation.Of(trashed.Note);
+                var next = trashed with
+                {
+                    Note = trashed.Note with { Content = given!.Content, Source = given.Source, History = [], CreatedAt = createdAt, CreatedAtLeast = createdAtLeast },
+                };
+                var replaced = await catalog.Trash.UpdateOneAsync(
+                    session, F.Eq(d => d.Id, id) & F.Eq(d => d.Vault, vault.Id), Builders<SealedDocument>.Update.Set(d => d.Blob, vault.SealTrash(id, next)), cancellationToken: ct);
+                if (replaced.MatchedCount == 0) return null;
+                apply.Add(() => vault.Trash = vault.Trash.Replace((id, trashed), (id, next)));
+            }
+
+            foreach (var (was, next, texts) in checkpoints)
+            {
+                foreach (var text in texts.Values.Distinct(StringComparer.Ordinal))
+                {
+                    var textId = vault.TextId(text);
+                    await catalog.CheckpointTexts.UpdateOneAsync(
+                        session, F.Eq(d => d.Vault, vault.Id) & F.Eq(d => d.PathId, textId), Builders<SealedDocument>.Update.SetOnInsert(d => d.Blob, vault.SealText(textId, text)),
+                        new UpdateOptions { IsUpsert = true }, ct);
+                }
+
+                var replaced = await catalog.Checkpoints.UpdateOneAsync(
+                    session, F.Eq(d => d.Id, was.Id) & F.Eq(d => d.Vault, vault.Id),
+                    Builders<SealedDocument>.Update.Set(d => d.Blob, vault.SealCheckpoint(was.Id, next.Checkpoint, next.TextIds, next.Marks)), cancellationToken: ct);
+                if (replaced.MatchedCount == 0) return null;
+                apply.Add(() => vault.Checkpoints = vault.Checkpoints.Replace(was, next));
+            }
+
+            if (checkpoints.Count > 0)
+            {
+                // The texts no checkpoint holds any more go, as when a checkpoint is removed.
+                var changed = checkpoints.Select(c => c.Was.Id).ToHashSet();
+                var kept = vault.Checkpoints.Where(c => !changed.Contains(c.Id)).Concat(checkpoints.Select(c => c.Next))
+                    .SelectMany(c => c.TextIds.Values).Select(Convert.ToBase64String).ToHashSet();
+                var unused = checkpoints.SelectMany(c => c.Was.TextIds.Values).DistinctBy(Convert.ToBase64String).Where(t => !kept.Contains(Convert.ToBase64String(t))).ToList();
+                if (unused.Count > 0) await catalog.CheckpointTexts.DeleteManyAsync(session, F.Eq(d => d.Vault, vault.Id) & F.In(d => d.PathId, unused), cancellationToken: ct);
+            }
+
+            return () => apply.ForEach(a => a());
+        }, ct);
+        return written ? notes.Count + trash.Count : 0;
+    }
+
+    /// <summary>
     /// Runs <paramref name="work"/> in one transaction under the vault's gate. It returns what to change in the
     /// working set, or null to abort. The working set changes only after MongoDB committed; after an abort,
     /// <paramref name="paths"/> are read again, since someone else wrote them. A cancelled request aborts too,

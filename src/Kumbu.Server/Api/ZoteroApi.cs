@@ -26,6 +26,9 @@ public sealed record AddZoteroItemsRequest(IReadOnlyList<string?>? Inputs, strin
 /// <summary>The note to update, or the folder (or vault) whose Zotero items she has a part of are all updated; one of them.</summary>
 public sealed record UpdateZoteroItemsRequest(string? Path = null, string? Folder = null);
 
+/// <summary>How many Zotero items of the vault hold annotations or notes tagged private, which sharing it removes (§6).</summary>
+public sealed record ZoteroPrivateView(int Count);
+
 /// <summary>
 /// Her Zotero connection (Zotero items design §5.1), a setting about the person, so account-wide; sessions only, since
 /// it hands her agents a key to her library. The key is checked with Zotero before it is kept, sealed as
@@ -61,6 +64,8 @@ public static partial class ZoteroApi
         items.MapPost("/update", UpdateAsync).Errors(400, 401, 403, 404, 429, 502);
         items.MapDelete("/items/blocks", RemoveBlockAsync).Errors(400, 401, 403, 404, 409);
         items.MapGet("/state", StateAsync).Errors(400, 401, 404);
+        // For the share dialog's line; answered whatever the switch, as the strip happens whatever it.
+        items.MapGet("/private", PrivateAsync).Errors(400, 401, 404);
     }
 
     /// <summary>The items' refusals as statuses: no folder or a bad parameter (400), no such item, block or library (404), a
@@ -141,6 +146,13 @@ public static partial class ZoteroApi
     /// <summary>Reads the stored note; asks Zotero only what her key reaches, for her rights, so it stands while Zotero is switched off or away.</summary>
     private static async Task<Ok<ZoteroState>> StateAsync(string? path, ZoteroItems items, CancellationToken ct) =>
         TypedResults.Ok(await items.StateAsync(Required(path, "path", WikipediaApi.MaxPath), ct));
+
+    private static async Task<Ok<ZoteroPrivateView>> PrivateAsync(string? vault, RequestCaller caller, PrivateStrip strip, CancellationToken ct)
+    {
+        var name = Required(vault, "vault", WikipediaApi.MaxPath);
+        var access = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(v => v.Name == name) ?? throw ApiErrors.NotFound($"There is no vault {name}.");
+        return TypedResults.Ok(new ZoteroPrivateView(await strip.PrivateCountAsync(access, ct)));
+    }
 
     internal static bool Offered(IOptions<KumbuOptions> options) => options.Value.Zotero.Enabled;
 

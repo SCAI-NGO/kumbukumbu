@@ -595,11 +595,14 @@ public static class AccountApi
     }
 
     private static async Task<Created<CreatedApiKeyView>> CreateKeyAsync(
-        CreateApiKeyRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys, CancellationToken ct)
+        CreateApiKeyRequest body, HttpContext http, RequestCaller caller, ApiKeys keys, Curl.FetchKeys fetchKeys, Zotero.ZoteroKeys zoteroKeys,
+        Zotero.PrivateStrip strip, CancellationToken ct)
     {
         var open = await caller.OpenVaultsAsync(ct);
         var names = open.ToDictionary(v => v.Id, v => v.Name, StringComparer.Ordinal);
         var vaults = RightsByVaultId(body.Vaults, names);
+        // A member's key is another person's in the owner's vault: its Zotero items' private parts go (Zotero items design §6).
+        await strip.StripVaultsAsync(vaults.Keys, membersOnly: true, ct);
         // Her fetch key, made if she has none, pins the public key the new key derives (ADR 0155).
         var fetchKey = await fetchKeys.EnsureAsync(caller.User!.Id, caller.UserKey!, ct);
         var (key, info) = await keys.CreateAsync(
@@ -609,6 +612,7 @@ public static class AccountApi
         if (info.MayFetch) await fetchKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
         // Its slot of her Zotero key, whatever its "May fetch" (Zotero items design §5.1).
         await zoteroKeys.SettleAsync(caller.User!.Id, caller.UserKey!, ct);
+        await strip.StripVaultsAsync(vaults.Keys, membersOnly: true, ct);
         return TypedResults.Created($"/api/keys/{info.Id}", new CreatedApiKeyView(key, KeyView(info, names)));
     }
 
@@ -670,11 +674,15 @@ public static class AccountApi
         return TypedResults.Ok(new DavSharesView(options.Value.Dav.Enabled, [.. list.Where(s => !onlyHidden(s.Vaults.Keys)).Select(s => DavShareView(s, names, hidden))]));
     }
 
-    private static async Task<Created<CreatedDavShareView>> CreateDavShareAsync(CreateDavShareRequest body, RequestCaller caller, DavShares shares, CancellationToken ct)
+    private static async Task<Created<CreatedDavShareView>> CreateDavShareAsync(
+        CreateDavShareRequest body, RequestCaller caller, DavShares shares, Zotero.PrivateStrip strip, CancellationToken ct)
     {
         var names = await VaultNamesAsync(caller, ct);
         var vaults = RightsByVaultId(body.Vaults, names);
+        // Whoever holds the password reads the vaults: their Zotero items' private parts go first (Zotero items design §6).
+        await strip.StripVaultsAsync(vaults.Keys, membersOnly: false, ct);
         var (_, password, info) = await shares.CreateAsync(caller.User!, caller.UserKey!, caller.CredentialReadAt!.Value, body.Label, vaults, ct, body.ExpiresInDays);
+        await strip.StripVaultsAsync(vaults.Keys, membersOnly: false, ct);
         return TypedResults.Created($"/api/dav-shares/{info.Id}", new CreatedDavShareView(password, DavShareView(info, names)));
     }
 

@@ -320,6 +320,7 @@ export default {
     confirmNote: "You see who opened the link, with their username, and decide then.",
     writeNote: "Members with <em>write</em> can change and delete notes. Deleted notes stay in the trash for 30 days, and earlier versions in the history, as far as its limits go.",
     newMembers: "New members see everything in the vault, also what was written before they joined.",
+    zoteroPrivate: "Annotations and notes tagged private in Zotero leave this vault, and its history, as soon as you share it.",
   },
   access: {
     count: {

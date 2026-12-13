@@ -135,9 +135,11 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "PUT /api/account/fetch-sites/any-host",
         "POST /api/account/fetch-sources/confirm",
         "POST /api/account/two-factor/setup",
+        "PUT /api/account/zotero",
     ];
 
     private const string Wikipedia = "public encyclopaedia text read or added in her own vault, and her language choice: nothing account-sensitive";
+    private const string Zotero = "her own Zotero items read with her own key, added to or updated in vaults she writes to, or counted there: it grants nothing (Zotero items design §5)";
     private const string Reading = "reading: the session reads anyway";
     private const string CleaningUp = "revoking and signing out are never guarded";
     private const string OwnPassword = "asks for the password itself, which opens the window";
@@ -231,6 +233,15 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/wikipedia/main"] = Wikipedia,
         ["GET /api/account/wikipedia"] = Wikipedia,
         ["PUT /api/account/wikipedia"] = Wikipedia,
+        ["GET /api/account/zotero"] = Reading,
+        ["DELETE /api/account/zotero"] = "forgetting her Zotero key reduces what goes out",
+        ["GET /api/zotero/search"] = Zotero,
+        ["GET /api/zotero/collections"] = Zotero,
+        ["POST /api/zotero/items"] = Zotero,
+        ["POST /api/zotero/update"] = Zotero,
+        ["DELETE /api/zotero/items/blocks"] = Zotero,
+        ["GET /api/zotero/state"] = Zotero,
+        ["GET /api/zotero/private"] = Zotero,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["GET /api/watches/"] = Reading,

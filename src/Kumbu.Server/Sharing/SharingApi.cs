@@ -89,7 +89,7 @@ public static class SharingApi
     /// </summary>
     private static async Task<Created<CreatedVaultInvitationView>> CreateAsync(
         string vault, CreateVaultInvitationRequest body, HttpContext http, RequestCaller caller, UserCatalog users, Sessions sessions, AccountLimits limits,
-        VaultCatalog catalog, Memberships memberships, IOptions<KumbuOptions> options, CancellationToken ct)
+        VaultCatalog catalog, Memberships memberships, Zotero.PrivateStrip strip, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         var role = MemberRoles.Parse(body.Role) ?? throw ApiErrors.BadRequest($"A role is 'read', 'write' or 'maintain', not '{body.Role}'.");
         var days = body.ExpiresInDays ?? (int)Memberships.DefaultInviteExpiry.TotalDays;
@@ -105,7 +105,10 @@ public static class SharingApi
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
         var vaultId = await OwnVaultIdAsync(vault, caller, catalog, ct);
         if ((await caller.OpenVaultsAsync(ct)).Any(v => v.Id == vaultId && v.IsSkillsVault)) throw new ApiException(StatusCodes.Status409Conflict, SharingRefusedException.SkillsVault().Message);
+        // An open invitation counts: the private parts of its Zotero items go before anyone can read it (Zotero items design §6).
+        await strip.StripVaultsAsync([vaultId], membersOnly: false, ct);
         var invite = await memberships.InviteAsync(caller.User!.Id, caller.UserKey!, vaultId, body.Label, role, TimeSpan.FromDays(days), body.Confirm, ct);
+        await strip.StripVaultsAsync([vaultId], membersOnly: false, ct);
         return TypedResults.Created(
             (string?)null,
             new CreatedVaultInvitationView(invite.MembershipId, Memberships.ShareLink(options.Value.PublicUrl, invite.Secret), MemberRoles.ToText(role), body.Confirm, invite.ExpiresAt));

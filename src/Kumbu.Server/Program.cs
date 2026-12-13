@@ -180,6 +180,7 @@ builder.Services.AddWikipediaClient();
 builder.Services.AddZoteroClient();
 builder.Services.AddSingleton<Kumbu.Server.Zotero.ZoteroKeys>();
 builder.Services.AddScoped<ZoteroItems>();
+builder.Services.AddScoped<Kumbu.Server.Zotero.PrivateStrip>();
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 builder.Services.AddSingleton<VaultLanguages>();
 // An agent's requests to external sources count against limits of their own, curl's defaults, whatever curl's

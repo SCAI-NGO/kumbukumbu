@@ -323,6 +323,7 @@ export default {
     confirmNote: "Du siehst, wer den Link geöffnet hat, mit Benutzernamen, und entscheidest dann.",
     writeNote: "Mitglieder mit <em>Schreiben</em> können Notizen ändern und löschen. Gelöschte Notizen bleiben 30 Tage im Papierkorb, frühere Versionen im Verlauf, soweit seine Grenzen reichen.",
     newMembers: "Neue Mitglieder sehen alles im Vault, auch was vor ihrem Beitritt geschrieben wurde.",
+    zoteroPrivate: "In Zotero mit „private“ getaggte Anmerkungen und Notizen verlassen diesen Vault samt Verlauf, sobald du ihn teilst.",
   },
   access: {
     count: {

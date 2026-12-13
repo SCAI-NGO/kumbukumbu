@@ -124,7 +124,7 @@ public sealed partial class ZoteroItems(
 
     /// <summary>The vault's people now, each by the person a block names (<see cref="OwnerPerson"/>, or a member's writer
     /// id there): the caller (<see cref="Me"/>), the owner and the active members, those of them with a Zotero connection,
-    /// and whether anyone but its owner reaches it (a membership not ended, a pending one included).</summary>
+    /// and whether anyone but its owner reaches it (<see cref="PrivateStrip.SharedAsync"/>).</summary>
     private sealed record People(string Me, IReadOnlySet<string> Members, IReadOnlySet<string> Connected, bool Shared);
 
     /// <summary>The PDF as the home's item has it: its attachment (null: none), and its bytes, or the line that stands for it.</summary>
@@ -373,7 +373,7 @@ public sealed partial class ZoteroItems(
 
             if (current.Version != note.Version) return Changed(path.Value, null);
             var shared = people.Shared;
-            var linked = ZoteroPaths.At(work, path);
+            var linked = ZoteroPaths.At(shared ? PrivateStrip.Strip(work) : work, path);
             if (pdf is null && ZoteroNote.Compose(linked, shared) == current.Content && SameJson(linked, ZoteroPaths.At(stored, path)))
             {
                 return gone
@@ -455,7 +455,8 @@ public sealed partial class ZoteroItems(
     /// <summary>The PDF links of the vault's works pointed at where each note's PDF is now, after a work's note was copied
     /// into it, or went to the trash and came back, by anyone but the source (<see cref="EncryptedNoteStore.RelinkArticles"/>):
     /// a copy keeps its text as it was, its link the PDF's place in the vault it came from. Only the link changes, as a
-    /// link rewrite of the source's own; nothing is composed afresh, so nothing a share took out comes back. Nothing is
+    /// link rewrite of the source's own; nothing is composed afresh, so nothing a share took out comes back. In a shared
+    /// vault, what came in with private parts is stripped then (<see cref="PrivateStrip.StripIfSharedAsync"/>). Nothing is
     /// asked of Zotero; nothing if the caller hasn't the vault open.</summary>
     public async Task RelinkAsync(string vaultId, CancellationToken ct)
     {
@@ -479,6 +480,8 @@ public sealed partial class ZoteroItems(
 
             return batch.Replaces.Count == 0 || (await notes.TryCommitAsync(batch, Writer, Source, now, ct)).Count == 0;
         }, ct);
+        // A copy, a move or a restore into a shared vault brought its private parts along: they go now (§6).
+        await new PrivateStrip(notes, caller, db, time).StripIfSharedAsync(vaultId, ct);
     }
 
     private static string PdfLink(VaultPath pdf) => $"[PDF]({Kumbu.Core.Links.MarkdownLink.Encode(pdf)})";
@@ -492,6 +495,8 @@ public sealed partial class ZoteroItems(
         string input, VaultAccess vault, VaultPath path, StoredNote? current, ZoteroSource work, People people, Pdf? pdf, string message, DateTime now,
         string line, CancellationToken ct)
     {
+        // In a shared vault the private parts stay out of the sealed source as well as the text (§6).
+        if (people.Shared) work = PrivateStrip.Strip(work);
         while (true)
         {
             var linked = ZoteroPaths.At(work, path);
@@ -641,7 +646,7 @@ public sealed partial class ZoteroItems(
     private static List<string> PrivateKeys(ZoteroItem item) =>
         [.. item.Children.Where(c => c.ItemType is "annotation" or "note" && Tagged(c)).Select(c => c.Key)];
 
-    private static bool Tagged(ZoteroChild child) =>
+    internal static bool Tagged(ZoteroChild child) =>
         child.Data.TryGetValue("tags", out var tags) && tags.ValueKind == JsonValueKind.Array
         && tags.EnumerateArray().Any(t => t.ValueKind == JsonValueKind.Object && t.TryGetProperty("tag", out var v) && v.ValueKind == JsonValueKind.String
             && string.Equals(v.GetString(), "private", StringComparison.OrdinalIgnoreCase));
@@ -736,7 +741,7 @@ public sealed partial class ZoteroItems(
         var connected = (await Users.Find(u => ids.Contains(u.Id) && u.Zotero != null).Project(u => u.Id).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
         return new People(
             me, accounts.Keys.ToHashSet(StringComparer.Ordinal), accounts.Where(a => connected.Contains(a.Value)).Select(a => a.Key).ToHashSet(StringComparer.Ordinal),
-            memberships.Any(m => m.Status is not (MembershipStatus.Revoked or MembershipStatus.Left)));
+            await PrivateStrip.SharedAsync(db, vault.Id, ct));
     }
 
     /// <summary>The member's sessions' writer id in the vault; null when her writer ids don't open.</summary>
@@ -921,7 +926,7 @@ public sealed partial class ZoteroItems(
         return outcomes;
     }
 
-    private static async Task<T> LockedAsync<T>(VaultAccess vault, Func<Task<T>> write, CancellationToken ct)
+    internal static async Task<T> LockedAsync<T>(VaultAccess vault, Func<Task<T>> write, CancellationToken ct)
     {
         var gate = Writing.GetOrAdd(vault.Id, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct);

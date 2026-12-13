@@ -116,7 +116,7 @@ describe("ShareDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create link" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The password is wrong.");
     expect(screen.queryByLabelText("Invitation link")).not.toBeInTheDocument();
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls.filter(([r]) => (r as Request).method === "POST")).toHaveLength(1);
   });
 
   it("sends the role, the expiry and the confirmation chosen, and says who gets in", async () => {
@@ -145,5 +145,21 @@ describe("ShareDialog", () => {
       screen.getByText((_, el) => el?.tagName === "P" && el.textContent === "Members with write can change and delete notes. Deleted notes stay in the trash for 30 days, and earlier versions in the history, as far as its limits go."),
     ).toBeInTheDocument();
     expect(screen.getByText("New members see everything in the vault, also what was written before they joined.")).toBeInTheDocument();
+  });
+
+  it("says that private Zotero annotations leave the vault when it holds some", async () => {
+    fakeApi({ "GET /api/zotero/private": () => json(200, { count: 2 }) });
+    renderShare();
+    expect(
+      await screen.findByText("Annotations and notes tagged private in Zotero leave this vault, and its history, as soon as you share it."),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing of Zotero when the vault holds no private parts", async () => {
+    const fetch = fakeApi({ "GET /api/zotero/private": () => json(200, { count: 0 }) });
+    renderShare();
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    expect(new URL((fetch.mock.calls[0][0] as Request).url).searchParams.get("vault")).toBe("Gartenarbeit");
+    expect(screen.queryByText(/tagged private in Zotero/)).not.toBeInTheDocument();
   });
 });

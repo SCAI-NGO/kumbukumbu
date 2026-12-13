@@ -355,7 +355,8 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
 
         var outcome = Assert.Single(await anna.Items.UpdateAsync(Paper, null, Ct));
 
-        Assert.Equal("updated: metadata, PDF updated, your annotations 2 → 2", outcome.Line);
+        // Hers alone again: her private annotation, kept out of the source while Ben was there, comes back.
+        Assert.Equal("updated: metadata, PDF updated, your annotations 1 → 2", outcome.Line);
         var work = Work(await NoteAsync(anna, Paper));
         Assert.Equal((1, "users/101"), (work.Home, work.HomeItem.Library));
         Assert.True(work.Blocks[0].Frozen);

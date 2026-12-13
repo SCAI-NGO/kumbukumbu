@@ -338,6 +338,7 @@ export default {
     confirmNote: "Você vê quem abriu o link, com o nome de usuário, e decide na hora.",
     writeNote: "Membros com <em>escrita</em> podem alterar e excluir notas. As notas excluídas ficam na lixeira por 30 dias, e as versões anteriores no histórico, dentro dos limites dele.",
     newMembers: "Novos membros veem tudo no cofre, inclusive o que foi escrito antes de entrarem.",
+    zoteroPrivate: "Anotações e notas com a etiqueta “private” no Zotero saem deste cofre, inclusive do histórico, assim que você o compartilha.",
   },
   access: {
     count: {

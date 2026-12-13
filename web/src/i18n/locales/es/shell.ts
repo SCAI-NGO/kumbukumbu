@@ -338,6 +338,7 @@ export default {
     confirmNote: "Ves quién abrió el enlace, con su nombre de usuario, y decides entonces.",
     writeNote: "Los miembros con <em>escritura</em> pueden cambiar y eliminar notas. Las notas eliminadas se quedan en la papelera 30 días, y las versiones anteriores en el historial, dentro de sus límites.",
     newMembers: "Los miembros nuevos ven todo lo que hay en la bóveda, también lo que se escribió antes de que se unieran.",
+    zoteroPrivate: "Las anotaciones y notas con la etiqueta «private» en Zotero salen de esta bóveda, también del historial, en cuanto la compartes.",
   },
   access: {
     count: {

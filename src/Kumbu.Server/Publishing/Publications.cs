@@ -901,6 +901,11 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
         }
     }
 
+    /// <summary>The text a publication takes of a note: a Zotero item's is composed from its source without the parts tagged
+    /// private (Zotero items design §10, ADR 0194), in her own vault too, where its text holds them.</summary>
+    private static string Published(StoredNote note, VaultPath stored) =>
+        note.Source?.Zotero is { } work ? Kumbu.Core.Zotero.ZoteroNote.Compose(Kumbu.Core.Zotero.ZoteroPaths.At(work, stored), shared: true) : note.Content;
+
     private sealed record Made(FairCopy Fair, IReadOnlyList<PublishedFile> Files, IReadOnlyList<PublishedCopyFile> CopyFiles, IReadOnlyList<byte[]> Bytes, IReadOnlyList<string> Plain)
     {
         public PublishedCopy Copy(DateTime at) => new(Fair.Title, Fair.Markdown, at, CopyFiles);
@@ -934,7 +939,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
 
         while (true)
         {
-            var fair = FairCopies.Make(source, note.Content, Attachment, MayCopy, ownOrigin);
+            var fair = FairCopies.Make(source, Published(note, source), Attachment, MayCopy, ownOrigin);
             var bytes = new List<byte[]>();
             var total = 0L;
             foreach (var path in fair.Files)
