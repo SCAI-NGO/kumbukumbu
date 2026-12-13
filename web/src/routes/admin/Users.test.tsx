@@ -154,6 +154,26 @@ describe("Admin users", () => {
     expect(patches[2]).toEqual({ mounts: { wikipedia: null } });
   });
 
+  it("Admin_switches_drives_per_person", async () => {
+    const patches: unknown[] = [];
+    api(admin, {
+      "GET /api/admin/users": () => json(200, [row(root), row(admin), row(plain, { webdav: false, webdavOverride: true })]),
+      "PATCH /api/admin/users/u2": async (r) => {
+        patches.push(await r.json());
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/users");
+    await choose("Bob", "WebDAV drives…");
+    const dialog = screen.getByRole("dialog", { name: "WebDAV drives of Bob" });
+    expect(within(dialog).getByRole("radio", { name: "Allowed" })).toBeChecked();
+    await userEvent.click(within(dialog).getByRole("radio", { name: "Not allowed" }));
+    await vi.waitFor(() => expect(patches).toEqual([{ mounts: { webdav: false } }]));
+    await userEvent.click(within(dialog).getByRole("radio", { name: "As the server" }));
+    await vi.waitFor(() => expect(patches).toHaveLength(2));
+    expect(patches[1]).toEqual({ mounts: { webdav: null } });
+  });
+
   it("shows the storage bar in red above 80 %", async () => {
     api(admin, { "GET /api/admin/users": () => json(200, [row(plain, { bytesStored: 9 * 1024 ** 2, limitBytes: 10 * 1024 ** 2 })]) });
     renderApp("/settings/admin/users");

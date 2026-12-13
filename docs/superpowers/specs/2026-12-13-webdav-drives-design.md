@@ -326,7 +326,9 @@ from the credential.
 ## 8. Removing a drive
 
 "Remove drive" in its settings (owner, with her password as vault deletion asks): the vault, its listing, its index and
-the sealed password go. **Nothing on the server changes**, with one exception: a drive **signed in with Nextcloud**
+the sealed password go. The dialog asks for her password only, and fills the typed-name confirmation of a vault's
+deletion itself: a drive holds no notes of hers in Kumbu², so the name check that guards a vault's notes protects nothing
+here. *(Claude's call.)* **Nothing on the server changes**, with one exception: a drive **signed in with Nextcloud**
 (§3.4) revokes its own app password there, as Kumbu² made it and nothing else uses it. If the server can't be reached,
 the drive goes all the same and the confirmation says where to revoke it by hand (Settings › Security › Devices &
 sessions). Deleting her own account revokes the passwords of her signed-in drives the same way; an admin deleting her

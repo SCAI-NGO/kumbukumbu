@@ -109,6 +109,7 @@ export default {
   users: {
     setLimit: "Задаване на ограничение на мястото…",
     setWikipedia: "Хранилища на Уикипедия…",
+    setWebDav: "WebDAV дискове…",
     makeAdminItem: "Правене на администратор…",
     makeUser: "Правене на потребител",
     deactivateItem: "Деактивиране…",
@@ -150,6 +151,7 @@ export default {
     figureMinutesFree: "{{used}} мин",
   },
   wikipedia: { title: "Хранилища на Уикипедия на {{name}}", legend: "Хранилища на Уикипедия", default: "Както сървърът", allowed: "Разрешени", denied: "Не са разрешени" },
+  webdav: { title: "WebDAV дискове на {{name}}", legend: "WebDAV дискове", default: "Както сървърът", allowed: "Разрешени", denied: "Не са разрешени" },
   limit: {
     title: "Ограничение на мястото за {{name}}",
     legend: "Ограничение на мястото",

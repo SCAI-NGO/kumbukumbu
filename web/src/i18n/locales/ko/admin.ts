@@ -109,6 +109,7 @@ export default {
   users: {
     setLimit: "저장 공간 한도 설정…",
     setWikipedia: "위키백과 보관함…",
+    setWebDav: "WebDAV 드라이브…",
     makeAdminItem: "관리자로 지정…",
     makeUser: "사용자로 지정",
     deactivateItem: "비활성화…",
@@ -150,6 +151,7 @@ export default {
     figureMinutesFree: "{{used}}분",
   },
   wikipedia: { title: "{{name}}의 위키백과 보관함", legend: "위키백과 보관함", default: "서버 설정에 따름", allowed: "허용", denied: "허용 안 함" },
+  webdav: { title: "{{name}}의 WebDAV 드라이브", legend: "WebDAV 드라이브", default: "서버 설정에 따름", allowed: "허용", denied: "허용 안 함" },
   limit: {
     title: "{{name}} 님의 저장 공간 한도",
     legend: "저장 공간 한도",

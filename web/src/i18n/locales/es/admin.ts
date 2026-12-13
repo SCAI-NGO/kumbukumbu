@@ -114,6 +114,7 @@ export default {
   users: {
     setLimit: "Fijar límite de almacenamiento…",
     setWikipedia: "Bóvedas de Wikipedia…",
+    setWebDav: "Unidades WebDAV…",
     makeAdminItem: "Hacer administrador…",
     makeUser: "Hacer usuario",
     deactivateItem: "Desactivar…",
@@ -156,6 +157,7 @@ export default {
     figureMinutesFree: "{{used}} min",
   },
   wikipedia: { title: "Bóvedas de Wikipedia de {{name}}", legend: "Bóvedas de Wikipedia", default: "Como el servidor", allowed: "Permitidas", denied: "No permitidas" },
+  webdav: { title: "Unidades WebDAV de {{name}}", legend: "Unidades WebDAV", default: "Como el servidor", allowed: "Permitidas", denied: "No permitidas" },
   limit: {
     title: "Límite de almacenamiento de {{name}}",
     legend: "Límite de almacenamiento",

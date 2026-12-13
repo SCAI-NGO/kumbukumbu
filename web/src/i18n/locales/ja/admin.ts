@@ -109,6 +109,7 @@ export default {
   users: {
     setLimit: "ストレージ上限を設定…",
     setWikipedia: "ウィキペディア保管庫…",
+    setWebDav: "WebDAV ドライブ…",
     makeAdminItem: "管理者にする…",
     makeUser: "ユーザーにする",
     deactivateItem: "無効化…",
@@ -150,6 +151,7 @@ export default {
     figureMinutesFree: "{{used}} 分",
   },
   wikipedia: { title: "{{name}} のウィキペディア保管庫", legend: "ウィキペディア保管庫", default: "サーバーの設定に従う", allowed: "許可", denied: "許可しない" },
+  webdav: { title: "{{name}} の WebDAV ドライブ", legend: "WebDAV ドライブ", default: "サーバーの設定に従う", allowed: "許可", denied: "許可しない" },
   limit: {
     title: "{{name}} のストレージ上限",
     legend: "ストレージ上限",

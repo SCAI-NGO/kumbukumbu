@@ -114,6 +114,7 @@ export default {
   users: {
     setLimit: "Définir la limite de stockage…",
     setWikipedia: "Coffres Wikipédia…",
+    setWebDav: "Lecteurs WebDAV…",
     makeAdminItem: "Nommer administrateur…",
     makeUser: "Repasser utilisateur",
     deactivateItem: "Désactiver…",
@@ -156,6 +157,7 @@ export default {
     figureMinutesFree: "{{used}} min",
   },
   wikipedia: { title: "Coffres Wikipédia de {{name}}", legend: "Coffres Wikipédia", default: "Comme le serveur", allowed: "Autorisés", denied: "Non autorisés" },
+  webdav: { title: "Lecteurs WebDAV de {{name}}", legend: "Lecteurs WebDAV", default: "Comme le serveur", allowed: "Autorisés", denied: "Non autorisés" },
   limit: {
     title: "Limite de stockage de {{name}}",
     legend: "Limite de stockage",

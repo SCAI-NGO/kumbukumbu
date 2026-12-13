@@ -119,6 +119,7 @@ export default {
   users: {
     setLimit: "Задати обмеження сховища даних…",
     setWikipedia: "Сховища Вікіпедії…",
+    setWebDav: "Диски WebDAV…",
     makeAdminItem: "Зробити адміністратором…",
     makeUser: "Зробити користувачем",
     deactivateItem: "Деактивувати…",
@@ -162,6 +163,7 @@ export default {
     figureMinutesFree: "{{used}} хв",
   },
   wikipedia: { title: "Сховища Вікіпедії користувача {{name}}", legend: "Сховища Вікіпедії", default: "Як на сервері", allowed: "Дозволено", denied: "Не дозволено" },
+  webdav: { title: "Диски WebDAV користувача {{name}}", legend: "Диски WebDAV", default: "Як на сервері", allowed: "Дозволено", denied: "Не дозволено" },
   limit: {
     title: "Обмеження обсягу для {{name}}",
     legend: "Обмеження обсягу",

@@ -114,6 +114,7 @@ export default {
   users: {
     setLimit: "Definir limite de armazenamento…",
     setWikipedia: "Cofres da Wikipédia…",
+    setWebDav: "Unidades WebDAV…",
     makeAdminItem: "Tornar administrador…",
     makeUser: "Tornar usuário",
     deactivateItem: "Desativar…",
@@ -156,6 +157,7 @@ export default {
     figureMinutesFree: "{{used}} min",
   },
   wikipedia: { title: "Cofres da Wikipédia de {{name}}", legend: "Cofres da Wikipédia", default: "Como o servidor", allowed: "Permitidos", denied: "Não permitidos" },
+  webdav: { title: "Unidades WebDAV de {{name}}", legend: "Unidades WebDAV", default: "Como o servidor", allowed: "Permitidas", denied: "Não permitidas" },
   limit: {
     title: "Limite de armazenamento de {{name}}",
     legend: "Limite de armazenamento",
