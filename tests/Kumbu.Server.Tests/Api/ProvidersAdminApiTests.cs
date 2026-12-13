@@ -372,12 +372,17 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         using var row = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{VoiceSeed}", new { rows = new { read = new { own = true } } });
         using var key = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/key", new { key = VoiceKey });
         using var rowKey = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/rows/dictate/key", new { key = VoiceKey });
+        using var keyRemoved = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{VoiceSeed}/key");
+        using var rowKeyRemoved = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{VoiceSeed}/rows/read/key");
 
         Assert.Equal(HttpStatusCode.Conflict, settings.StatusCode);
         Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(settings));
         Assert.Equal(HttpStatusCode.Conflict, row.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, key.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, rowKey.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, keyRemoved.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(keyRemoved));
+        Assert.Equal(HttpStatusCode.Conflict, rowKeyRemoved.StatusCode);
         Assert.Empty(_elevenLabs.Requests);
     }
 
@@ -465,28 +470,72 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Null(dictateVoice["defaultVoice"]);
     }
 
+    /// <summary>The voice settings of both capabilities, as the view shows them.</summary>
+    private static async Task<string> VoiceSettingsAsync(RestClient admin)
+    {
+        var view = await ViewAsync(admin);
+        return view["capabilities"]!["read"]!["voice"]!.ToJsonString() + view["capabilities"]!["dictate"]!["voice"]!.ToJsonString();
+    }
+
+    /// <summary>Settings that are then refused, so that a refusal that stored anything would show.</summary>
+    private static async Task<RestClient> AdminWithVoiceSettingsAsync(WebApplicationFactory<Program> api)
+    {
+        var admin = await AdminAsync(api);
+        using var set = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu", zeroRetention = true, model = "eleven_v3", defaultVoice = "premade1" });
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        return admin;
+    }
+
     [Fact]
     public async Task A_region_not_in_the_list_is_refused()
     {
-        var admin = await AdminAsync(Api());
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
 
-        using var region = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "mars" });
-        using var model = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { model = "bad id/.." });
-        using var llm = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm/voice", new { region = "eu" });
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "mars" });
 
-        Assert.Equal(HttpStatusCode.BadRequest, region.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, model.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, llm.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("region is one of default, us, eu, in, sg.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
+    }
+
+    [Fact]
+    public async Task A_model_that_is_no_id_is_refused()
+    {
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "us", model = "bad id/.." });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("model is a model's id.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
+    }
+
+    [Fact]
+    public async Task Voice_settings_on_ai_actions_are_refused()
+    {
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm/voice", new { region = "us" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("Voice settings are for read or dictate.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
     }
 
     [Fact]
     public async Task A_default_voice_on_dictation_is_refused()
     {
-        var admin = await AdminAsync(Api());
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
 
-        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { defaultVoice = "premade1" });
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { region = "us", defaultVoice = "premade1" });
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("Only reading aloud has a default voice.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
     }
 
     [Fact]

@@ -263,10 +263,7 @@ public static class ProvidersAdminApi
         if (!view.Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
         var c = Find(view, id);
         var type = ProviderTypes.Find(c.Type)!;
-        var locked = Locked(deps.Options.Value);
-        if (cap is not null) CheckCapability(cap, locked, type);
-        // A connection whose every capability the environment set up has nothing a key could serve.
-        else if (type.Capabilities.All(x => locked[x] is not null)) CheckCapability(type.Capabilities[0], locked, type);
+        CheckKeyTarget(cap, Locked(deps.Options.Value), type);
         // At least 8, so that the last four characters shown never are the whole key.
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(ch => ch is > ' ' and <= '~')) throw ApiErrors.BadRequest(KeySentence);
         if (type.Endpoint && new Uri(c.Endpoint!) is var address && !(address.Scheme == Uri.UriSchemeHttps || address.IsLoopback)) throw ApiErrors.BadRequest(PlainTokenSentence);
@@ -314,7 +311,7 @@ public static class ProvidersAdminApi
         var view = await deps.Store.ReadAsync(ct);
         var c = Find(view, id);
         var type = ProviderTypes.Find(c.Type)!;
-        if (cap is not null) CheckCapability(cap, Locked(deps.Options.Value), type);
+        CheckKeyTarget(cap, Locked(deps.Options.Value), type);
         await deps.Store.SetKeyAsync(id, cap, null, ct);
         if (!type.Endpoint)
         {
@@ -454,6 +451,14 @@ public static class ProvidersAdminApi
         if (type is not null && !type.Capabilities.Contains(cap)) throw ApiErrors.BadRequest($"{type.Name} doesn't offer {name.ToLowerInvariant()}.");
         if (locked[cap] is { } by) throw new ApiException(StatusCodes.Status409Conflict, $"{name} is already handled via {by} on the instance installation level.");
         if (cap == Capabilities.Embeddings) throw ApiErrors.BadRequest($"{name} comes to this page in a later version; set it up in .env for now.");
+    }
+
+    /// <summary>A key is set or removed for <paramref name="cap"/>, or for the whole connection if null: a connection whose
+    /// every capability the environment set up is refused as that capability is (409), so the page the lock ignores stays as it was.</summary>
+    private static void CheckKeyTarget(string? cap, Dictionary<string, string?> locked, ProviderType type)
+    {
+        if (cap is not null) CheckCapability(cap, locked, type);
+        else if (type.Capabilities.All(x => locked[x] is not null)) CheckCapability(type.Capabilities[0], locked, type);
     }
 
     private static void CheckBudget(long? budget, string field, string orElse = "or null for no limit")
