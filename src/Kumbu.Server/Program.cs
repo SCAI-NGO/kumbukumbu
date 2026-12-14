@@ -100,6 +100,9 @@ builder.Services.AddSingleton<Kumbu.Server.Providers.SealingKey>();
 builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderStore>();
 builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderUsage>();
 // The page's search-by-meaning settings, read once per request and refreshed in the background; never read while .env locks them.
+// Records what .env sets while it locks them, and carries the default and own keys to the page on the first start without.
+builder.Services.AddSingleton<EmbeddingsCarryOver>();
+builder.Services.AddHostedService<EmbeddingsCarryOver>();
 builder.Services.AddSingleton<EmbeddingsAccess>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingsAccess>());
 builder.Services.AddSingleton<PdfAnalyses>();

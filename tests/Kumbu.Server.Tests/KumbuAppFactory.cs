@@ -113,8 +113,9 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
                 access.RunsOnItsOwn = false;
                 return access;
             });
-            // It copies allowances at start across the one shared database; tests that need it call RunAsync.
-            foreach (var d in services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService) && d.ImplementationType == typeof(Kumbu.Server.Voice.VoiceCarryOver)).ToList())
+            // They write at start across the one shared database; tests that need them call RunAsync, RecordAsync or MoveAsync.
+            foreach (var d in services.Where(d => d.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)
+                && (d.ImplementationType == typeof(Kumbu.Server.Voice.VoiceCarryOver) || d.ImplementationType == typeof(Kumbu.Server.Search.EmbeddingsCarryOver))).ToList())
                 services.Remove(d);
         });
     }

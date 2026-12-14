@@ -23,7 +23,9 @@ public sealed record EmbeddingConnection(ConnectionDocument Connection, Provider
 /// <param name="Serving">In the admin's order: the rows that serve, whose key opens; none without a sealing key.</param>
 /// <param name="OwnKeys">A TensorX row lets people bring their own key.</param>
 /// <param name="Picked">The people picked for search by meaning, for the rows that serve only them.</param>
-/// <param name="Aliases">Stored vault names the page reads as another (the vault migration); empty until then.</param>
+/// <param name="LegacyDefault">The default <c>.env</c> had (<see cref="EmbeddingsCarryOver"/>); null without a sealing key.</param>
+/// <param name="Aliases">Stored vault names the page reads as a provider type (<see cref="EmbeddingsCarryOver"/>); empty
+/// without a sealing key or a locked start before.</param>
 public sealed record EmbeddingsPage(
     IReadOnlyList<EmbeddingConnection> Serving, string? DefaultConnection, string? LegacyDefault, bool OwnKeys,
     IReadOnlySet<string> Picked, IReadOnlyDictionary<string, string> Aliases)
@@ -72,7 +74,8 @@ public sealed record EmbeddingsPage(
 /// so <see cref="Changed"/> comes without waiting for a request.
 /// </summary>
 public sealed class EmbeddingsAccess(
-    ProviderStore store, SealingKey sealing, IMongoDatabase db, IOptions<KumbuOptions> options, TimeProvider time, ILogger<EmbeddingsAccess> log)
+    ProviderStore store, SealingKey sealing, IMongoDatabase db, IOptions<KumbuOptions> options, TimeProvider time, ILogger<EmbeddingsAccess> log,
+    EmbeddingsCarryOver? carryOver = null)
     : BackgroundService
 {
     /// <summary>Another server of the same database writes without raising this one's <see cref="ProviderStore.Version"/>.</summary>
@@ -87,6 +90,8 @@ public sealed class EmbeddingsAccess(
     private Snapshot? _kept;
 
     private bool _failureLogged;
+
+    private volatile bool _moved;
 
     public bool Locked { get; } = ProvidersAdminApi.Locked(options.Value)[Capabilities.Embeddings] is not null;
 
@@ -111,11 +116,21 @@ public sealed class EmbeddingsAccess(
         // Taken before the read: a write while it runs leaves the version behind, so the next request reads again.
         var version = store.Version;
         var at = time.GetUtcNow();
+        if (!_moved && carryOver is not null)
+        {
+            // A start that was locked carries its default before anything reads the page: a vault that never chose must
+            // not resolve to the internal model only because the move hadn't run yet. Moving twice writes the same values.
+            await carryOver.MoveAsync(ct);
+            _moved = true;
+        }
+
         var view = await store.ReadAsync(ct);
         var picked = await db.GetCollection<UserDocument>("users")
             .Find(Builders<UserDocument>.Filter.AnyEq(u => u.ProviderPicks, Capabilities.Embeddings))
             .Project(u => u.Id).ToListAsync(ct);
-        return Keep(version, at, Build(view, picked));
+        // Without a sealing key nothing serves a legacy default or a name of .env: those vaults run on the internal model.
+        var aliases = sealing.Present ? await EmbeddingsCarryOver.ReadAliasesAsync(db, ct) : FrozenDictionary<string, string>.Empty;
+        return Keep(version, at, Build(view, picked, aliases));
     }
 
     /// <summary>
@@ -138,7 +153,7 @@ public sealed class EmbeddingsAccess(
         return page;
     }
 
-    private EmbeddingsPage Build(ProvidersView view, IEnumerable<string> picked)
+    private EmbeddingsPage Build(ProvidersView view, IEnumerable<string> picked, IReadOnlyDictionary<string, string> aliases)
     {
         var serving = new List<EmbeddingConnection>();
         var ownKeys = false;
@@ -165,8 +180,8 @@ public sealed class EmbeddingsAccess(
         }
 
         var cap = view.Capabilities.GetValueOrDefault(Capabilities.Embeddings);
-        return new EmbeddingsPage(serving, cap?.DefaultConnection, cap?.LegacyDefault, ownKeys,
-            picked.ToFrozenSet(StringComparer.Ordinal), FrozenDictionary<string, string>.Empty);
+        return new EmbeddingsPage(serving, cap?.DefaultConnection, sealing.Present ? cap?.LegacyDefault : null, ownKeys,
+            picked.ToFrozenSet(StringComparer.Ordinal), aliases);
     }
 
     /// <summary>What a page resolves to, never a key: two reads with the same fingerprint embed every vault alike.</summary>
