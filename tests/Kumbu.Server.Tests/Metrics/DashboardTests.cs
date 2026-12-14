@@ -8,7 +8,7 @@ using Prometheus;
 
 namespace Kumbu.Server.Tests.Metrics;
 
-[Collection("app")]
+[Collection("app alone")]
 public sealed partial class DashboardTests(KumbuAppFactory app)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

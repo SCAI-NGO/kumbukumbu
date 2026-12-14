@@ -214,6 +214,8 @@ export class MirrorEngines {
           fetchPolicy: vault.downloadOrder(() => void sync.check(true), (path) => wanted(o.mirror.choice, vault, path)),
           // The vault's declared types, for queries run on the device (ADR 0053).
           typesFile: true,
+          // An article's pictures, which its note embeds, for reading offline (external note images design §6).
+          sourceFiles: true,
         });
         engine = sync;
         this.engines.set(ref.id, sync);

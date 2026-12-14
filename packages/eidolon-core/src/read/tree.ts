@@ -4,6 +4,7 @@
 // Paths are the host's: `/<vault name>/<path in the vault>`, the vault named as it was last seen online.
 import type { SealedMirror } from "../store/mirror";
 import type { VaultMirror } from "../store/vault";
+import { isSourceFile } from "../engine/paths";
 import { versionOf } from "../engine/version";
 import { inArchive } from "../links/archive";
 import { isFolderMarker, kindOf, mediaTypeOf } from "../links/formats";
@@ -144,7 +145,8 @@ export async function readFile(mirror: SealedMirror, path: string): Promise<Uint
   if (found === undefined) return null;
   const { vault, inVault } = found;
   const entry = vault.entry(inVault);
-  if (entry === undefined || !shown(vault, inVault)) return null;
+  // A source's files are in no tree, but its note embeds them (external note images design).
+  if (entry === undefined || !(shown(vault, inVault) || (isSourceFile(inVault) && !vault.removedHere(inVault)))) return null;
   const bytes = await vault.bytes(inVault);
   if (bytes === null) throw new NotOnDeviceError(path);
   return bytes;

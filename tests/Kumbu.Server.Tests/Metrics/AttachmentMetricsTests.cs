@@ -16,7 +16,7 @@ using static Kumbu.Server.Tests.Attachments.PdfJobTests;
 namespace Kumbu.Server.Tests.Metrics;
 
 /// <summary>What <c>img</c> and <c>pdf</c> and the analyses leave in the metrics, over MCP with the sidecar faked.</summary>
-[Collection("app")]
+[Collection("app alone")]
 public sealed class AttachmentMetricsTests(KumbuAppFactory app)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

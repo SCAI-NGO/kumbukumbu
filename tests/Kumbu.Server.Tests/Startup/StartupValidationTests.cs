@@ -24,6 +24,8 @@ public sealed class StartupValidationTests
             builder.UseSetting("Kumbu:DevToken", token);
             builder.UseSetting("Kumbu:Seed:Path", "");
             builder.UseSetting("Kumbu:Metrics:Url", "http://127.0.0.1:0");
+            // Nothing to embed, so no tokenizer to fetch: a refused fetch that lands as the host stops fails its stop.
+            builder.UseSetting("Kumbu:Search:Enabled", "false");
             builder.ConfigureLogging(l => l.ClearProviders());
             builder.ConfigureServices(Search.NoDownload.Register);
         }

@@ -153,7 +153,10 @@ the other uses it.
 - **The web app**: the embeds render as every vault image does (fetched with the session, shown through a `blob:` URL,
   the lightbox on a click), so the app's image policy is unchanged. The attribution line is ordinary Markdown below.
   Typing into the picture's line says what typing into the article says (external notes §5.2).
-- **Offline, a known limit**: offline, the article shows its pictures' alt text until a later version, because the offline copy's sync engine ignores dot folders and is shared with the Obsidian plugin, so changing it here means changing the plugin's copy too.
+- **Offline**: the web app's copy takes the pictures too, so the article shows them offline. The sync engine passes
+  over dot folders, so a host asks for a source's files (`sourceFiles`, as it asks for the types file): they only ever
+  come down, as only the source writes them, and the Obsidian plugin doesn't ask, as it doesn't see external notes
+  (ADR 0190). A picture follows the copy's download choice, as every attachment does.
 - **Articles added before pictures were stored, a known limit**: they get their pictures only once Wikipedia's revision of them changes, because only a body fetched again carries the placeholders the pictures are found by; an update of an unchanged revision fetches no body.
 - **Publishing** an article (external notes §3) publishes its pictures with it, each with its attribution line: they
   are freely licensed, and the line is what their licence asks for.

@@ -17,11 +17,32 @@ internal static class TestImages
     /// WiredTiger file kept open: a full run passes 2000 of them, and at the Docker default soft limit of 2048
     /// open files WiredTiger panics and mongod exits mid-run. 64000 is MongoDB's recommended limit.
     /// </summary>
-    /// <remarks>Testcontainers fills <c>HostConfig</c> (ports, labels) before the modifier runs, hence the <c>!</c>.</remarks>
+    /// <remarks>The data lives in memory (tmpfs): the tests wait on MongoDB's journal far more than on the CPU, and
+    /// on a CI runner's disk every commit's flush is slow. Nothing of a test's data is meant to outlive the run.
+    /// Testcontainers fills <c>HostConfig</c> (ports, labels) before the modifier runs, hence the <c>!</c>.</remarks>
     public static MongoDbContainer MongoContainer() => new MongoDbBuilder(Mongo)
         .WithReplicaSet()
+        .WithTmpfsMount("/data/db")
+        // WiredTiger's cache takes half the machine's memory by default, beside the data already in memory above: the
+        // runner swapped with the apps of a test process on one mongod.
+        .WithCommand("--wiredTigerCacheSizeGB", "1")
         .WithCreateParameterModifier(p => p.HostConfig!.Ulimits = [new Ulimit { Name = "nofile", Soft = 64000, Hard = 64000 }])
         .Build();
+
+    private static readonly Lazy<Task<string>> Shared = new(async () =>
+    {
+        var container = MongoContainer();
+        await container.StartAsync();
+        return container.GetConnectionString();
+    });
+
+    /// <summary>
+    /// The one MongoDB container of the test process's apps (<see cref="KumbuAppFactory"/>), each on a database of its
+    /// own, started by the first and left running to the end (Testcontainers' reaper removes it). The process's metrics
+    /// read every live app's database at each scrape (<c>KumbuMetrics.ReadOnScrape</c>): a container stopped with its
+    /// app would have every later scrape wait for its timeout, once for each host that used it.
+    /// </summary>
+    public static Task<string> SharedMongoAsync() => Shared.Value;
 
     /// <summary>
     /// A MongoDB the tests share instead of starting a container (<c>KUMBU_TEST_MONGO</c>), for machines where
