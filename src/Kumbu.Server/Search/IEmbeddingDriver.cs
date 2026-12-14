@@ -37,7 +37,15 @@ public interface IEmbeddingDriver
     /// its query prompt; notes are embedded as they are. Throws <see cref="EmbeddingUnavailableException"/> when the
     /// texts can't be embedded now.</summary>
     Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct);
+
+    /// <summary>As <see cref="EmbedAsync"/>, with the tokens the call cost; 0 for a driver that pays none (the internal
+    /// model).</summary>
+    async Task<Embedded> EmbedCountedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct) =>
+        new(await EmbedAsync(texts, query, ct), 0);
 }
+
+/// <summary>The vectors of one call and the tokens the provider reported for it (or an estimate where it reported none).</summary>
+public sealed record Embedded(float[][] Vectors, long Tokens);
 
 /// <summary>
 /// Embedding failed. The message is safe to show and to log: it names the provider and what went wrong, never a

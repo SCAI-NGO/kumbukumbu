@@ -117,7 +117,10 @@ builder.Services.AddSingleton(sp => new ByokDrivers(sp.GetRequiredService<IHttpC
 builder.Services.AddSingleton(sp => EmbeddingProviders.FromOptions(
     sp.GetRequiredService<IEmbeddingDriver>(), sp.GetRequiredService<IOptions<KumbuOptions>>().Value,
     sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<ByokDrivers>()));
-// Keeps the model of the operator's Ollama loaded between requests; does nothing outside the Ollama mode.
+// The drivers of the page's connections that embed with a server key, one per connection, key and model.
+builder.Services.AddSingleton<PageEmbeddingDrivers>();
+// Keeps the model of the operator's Ollama loaded between requests: the Ollama mode's while .env locks search by
+// meaning, else each page Ollama connection's that keeps it loaded.
 builder.Services.AddHostedService<OllamaKeepAlive>();
 // The tokenizer chunks are bounded by, before the index that waits for it.
 builder.Services.AddHttpClient(ChunkTokenizer.HttpClientName);

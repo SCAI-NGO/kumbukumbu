@@ -137,6 +137,57 @@ public sealed class OllamaKeepAliveTests : IAsyncDisposable
         Assert.Equal(0, _calls);
     }
 
+    [Fact]
+    public async Task A_page_ollama_driver_is_kept_alive_when_quiet()
+    {
+        // Unlocked (no embeddings variable): the page's Ollama connections are kept alive, each at its own interval.
+        var handler = new ByokDriversTests.TensorX();
+        var drivers = new PageEmbeddingDrivers(new ByokDriversTests.Factory(handler), NullLoggerFactory.Instance, _time);
+        var driver = drivers.For(PageEmbeddingDriversTests.Connection("ollama", "ollama-token", configure: c => c.KeepAliveMinutes = 2));
+        drivers.For(PageEmbeddingDriversTests.Connection("ollama", "ollama-token", id: "c_off", configure: c => c.KeepAliveMinutes = 0));
+        Assert.Equal(TimeSpan.FromMinutes(2), Assert.Single(drivers.KeptAlive).Every);
+        using var keepAlive = new OllamaKeepAlive(
+            EmbeddingProviders.Of(new FakeEmbedder()), Options.Create(new KumbuOptions()), _time, NullLogger<OllamaKeepAlive>.Instance, drivers);
+        await keepAlive.StartAsync(TestContext.Current.CancellationToken);
+
+        // Looks every 30 seconds (the time it waits until is 30 s ahead); quiet for 90 seconds is not yet 2 minutes.
+        await WaitingUntil(keepAlive, TimeSpan.FromSeconds(30));
+        for (var seconds = 60; seconds <= 120; seconds += 30)
+        {
+            _time.Advance(TimeSpan.FromSeconds(30));
+            await WaitingUntil(keepAlive, TimeSpan.FromSeconds(seconds));
+        }
+
+        Assert.Empty(handler.Keys);
+
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await WaitingUntil(keepAlive, TimeSpan.FromSeconds(150));
+        Assert.Single(handler.Keys);
+
+        // The keep-alive went at 120 s. A request in between postpones the next one: at 120 s too, so none before 240 s.
+        await driver.EmbedAsync(["a note"], query: false, TestContext.Current.CancellationToken);
+        for (var seconds = 180; seconds <= 240; seconds += 30)
+        {
+            _time.Advance(TimeSpan.FromSeconds(30));
+            await WaitingUntil(keepAlive, TimeSpan.FromSeconds(seconds));
+        }
+
+        Assert.Equal(2, handler.Keys.Count);
+
+        _time.Advance(TimeSpan.FromSeconds(30));
+        await WaitingUntil(keepAlive, TimeSpan.FromSeconds(270));
+        Assert.Equal(3, handler.Keys.Count);
+
+        await keepAlive.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    private static async Task WaitingUntil(OllamaKeepAlive keepAlive, TimeSpan after)
+    {
+        var due = Start + after;
+        for (var i = 0; i < 1000 && keepAlive.WaitingUntil != due; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+        Assert.Equal(due, keepAlive.WaitingUntil);
+    }
+
     /// <summary>Until the loop waits for <paramref name="minutes"/> after the start: by then it has done all it does
     /// before, so what it sent can be checked.</summary>
     private async Task WaitingUntil(int minutes)

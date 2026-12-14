@@ -94,9 +94,14 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
         return left > TimeSpan.Zero ? _delay(left, ct) : Task.CompletedTask;
     }
 
-    public async Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct)
+    public async Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct) =>
+        (await EmbedCountedAsync(texts, query, ct)).Vectors;
+
+    /// <summary>The tokens are the answer's <c>usage.total_tokens</c>, else its <c>usage.prompt_tokens</c>; a provider that
+    /// reports neither is charged a quarter of the characters sent, the query prompt included, rounded up.</summary>
+    public async Task<Embedded> EmbedCountedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct)
     {
-        if (texts.Count == 0) return [];
+        if (texts.Count == 0) return new([], 0);
         if (texts.Count > MaxBatch) throw new ArgumentException($"At most {MaxBatch} texts per call", nameof(texts));
         if (PausedFor(query) is { } paused) throw new EmbeddingUnavailableException(paused.Reason, providerDown: true);
 
@@ -121,7 +126,12 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
                 http.Timeout = Timeout.InfiniteTimeSpan;
                 http.MaxResponseContentBufferSize = MaxAnswerBytes;
                 using var response = await http.SendAsync(request, timeout.Token);
-                if (response.IsSuccessStatusCode) return Vectors(await response.Content.ReadFromJsonAsync<EmbeddingsResponse>(timeout.Token), texts.Count, query);
+                if (response.IsSuccessStatusCode)
+                {
+                    var answer = await response.Content.ReadFromJsonAsync<EmbeddingsResponse>(timeout.Token);
+                    var tokens = answer?.Usage?.TotalTokens ?? answer?.Usage?.PromptTokens ?? (input.Sum(t => (long)t.Length) + 3) / 4;
+                    return new(Vectors(answer, texts.Count, query), Math.Max(tokens, 0));
+                }
 
                 // The body isn't read: an error message may quote the input. Nor the reason phrase, the provider's own words:
                 // the standard phrase of the status says the same.
@@ -231,7 +241,13 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
         public string EncodingFormat => "float";
     }
 
-    private sealed record EmbeddingsResponse([property: JsonPropertyName("data")] List<EmbeddingItem>? Data);
+    private sealed record EmbeddingsResponse(
+        [property: JsonPropertyName("data")] List<EmbeddingItem>? Data,
+        [property: JsonPropertyName("usage")] EmbeddingsUsage? Usage);
+
+    private sealed record EmbeddingsUsage(
+        [property: JsonPropertyName("prompt_tokens")] long? PromptTokens,
+        [property: JsonPropertyName("total_tokens")] long? TotalTokens);
 
     private sealed record EmbeddingItem(
         [property: JsonPropertyName("index")] int Index,

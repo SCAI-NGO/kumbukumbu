@@ -402,4 +402,46 @@ public sealed class OpenAiCompatibleDriverTests
         Assert.Contains("larger than", e.Message);
         Assert.Single(rig.Handler.Requests);
     }
+
+    /// <summary>Vectors with <paramref name="usage"/> beside them, as a provider reports what the request cost.</summary>
+    private static Func<HttpRequestMessage, Task<HttpResponseMessage>> VectorsWith(JsonObject? usage) => async request =>
+    {
+        var answer = JsonNode.Parse(await (await Vectors()(request)).Content.ReadAsStringAsync())!.AsObject();
+        if (usage is not null) answer["usage"] = usage;
+        return Json(HttpStatusCode.OK, answer.ToJsonString());
+    };
+
+    [Fact]
+    public async Task The_tokens_come_from_usage_total_tokens()
+    {
+        var rig = Make(new FakeHandler(VectorsWith(new JsonObject { ["prompt_tokens"] = 7, ["total_tokens"] = 9 })));
+
+        var embedded = await rig.Driver.EmbedCountedAsync(["a", "b"], query: false, Ct);
+
+        Assert.Equal(2, embedded.Vectors.Length);
+        Assert.Equal(9, embedded.Tokens);
+    }
+
+    [Fact]
+    public async Task Prompt_tokens_count_without_a_total()
+    {
+        var rig = Make(new FakeHandler(VectorsWith(new JsonObject { ["prompt_tokens"] = 7 })));
+
+        var embedded = await rig.Driver.EmbedCountedAsync(["a", "b"], query: false, Ct);
+
+        Assert.Equal(7, embedded.Tokens);
+    }
+
+    [Fact]
+    public async Task Without_usage_the_tokens_are_estimated_from_the_characters()
+    {
+        var rig = Make(new FakeHandler(VectorsWith(null)), o => o.QueryPrompt = "Query: ");
+
+        // Seven characters and four: ceil(11 / 4) = 3.
+        Assert.Equal(3, (await rig.Driver.EmbedCountedAsync(["chicken", "duck"], query: false, Ct)).Tokens);
+        // The query prompt was sent too: "Query: " and "hens", eleven characters, ceil(11 / 4) = 3 (without it, 1).
+        Assert.Equal(3, (await rig.Driver.EmbedCountedAsync(["hens"], query: true, Ct)).Tokens);
+        // And EmbedAsync gives the same vectors without the count.
+        Assert.Single(await rig.Driver.EmbedAsync(["hens"], query: false, Ct));
+    }
 }
