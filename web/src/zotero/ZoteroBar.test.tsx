@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Reading a Zotero item (Zotero items design §5, §7.2): its bar says whose library its text is from, opens it in Zotero
 // always, and offers Update, Update my annotations or the line for everyone else, by what the server says she may do.
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useOfflineMode } from "../offline/mode";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
@@ -20,13 +20,16 @@ afterEach(() => {
 const ITEM = "/Papers/Attention Is All You Need.md";
 const PDF = "/Papers/.zotero/Attention Is All You Need/Attention Is All You Need.pdf";
 const URL_ = "https://www.zotero.org/anna/items/ANNAITM1";
-const text = "---\ntitle: Attention Is All You Need\n---\n\n# Attention Is All You Need\n\nThe dominant sequence transduction models.\n";
+const text = "---\ntitle: Attention Is All You Need\nzotero: https://www.zotero.org/anna/items/ANNAITM1\n---\n\n# Attention Is All You Need\n\nThe dominant sequence transduction models.\n";
 const entry = (path: string, extra: Record<string, unknown> = {}) => ({ name: path.split("/").at(-1)!, path, size: 10, kind: "note", mediaType: "text/markdown", ...extra });
 const block = (heading: string, extra: Partial<{ mine: boolean; frozen: boolean; mayUpdate: boolean }> = {}) => ({ heading, mine: false, frozen: false, mayUpdate: false, ...extra });
 
 type State = { home: string | null; blocks: ReturnType<typeof block>[]; mayUpdateHome: boolean };
 
-function server(state: State, { level = "owner", offered = true }: { level?: string; offered?: boolean } = {}) {
+function server(
+  state: State,
+  { level = "owner", offered = true, answer, content = text }: { level?: string; offered?: boolean; answer?: () => Response | Promise<Response>; content?: string } = {},
+) {
   const asked = { updates: [] as unknown[], removed: [] as string[], wikipedia: 0 };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
@@ -35,7 +38,7 @@ function server(state: State, { level = "owner", offered = true }: { level?: str
     "GET /api/account/zotero": () => json(200, { offered, connected: offered }),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/vaults/Papers/tree": () => json(200, { damaged: 0, root: { name: "Papers", path: "/Papers", folders: [], notes: [entry(ITEM, { source: true, external: "zotero" })] } }),
-    "GET /api/notes/*": () => json(200, { path: ITEM, content: text, version: "v1", lastWriter: "Zotero", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: true, external: "zotero" }),
+    "GET /api/notes/*": () => json(200, { path: ITEM, content, version: "v1", lastWriter: "Zotero", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: true, external: "zotero" }),
     "PUT /api/notes/*": async (r) => {
       const path = decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
       return json(201, { path, content: "", version: "v1", lastWriter: "ada", lastWriteAt: "2026-12-12T10:00:00Z", current: true, source: false });
@@ -46,7 +49,7 @@ function server(state: State, { level = "owner", offered = true }: { level?: str
     "GET /api/vaults/Papers/calendar/entry": () => json(200, { entry: null, couldntRead: null, canWrite: true }),
     "GET /api/zotero/state": (r) => {
       expect(new URL(r.url).searchParams.get("path")).toBe(ITEM);
-      return json(200, { ...state, pdf: PDF, url: URL_ });
+      return answer ? answer() : json(200, { ...state, pdf: PDF, url: URL_ });
     },
     "GET /api/wikipedia/*": () => {
       asked.wikipedia++;
@@ -134,4 +137,45 @@ it("offers no Remove my annotations to a reader", async () => {
   const region = await bar();
   await within(region).findByRole("link", { name: /^Open in Zotero/ });
   expect(within(region).queryByRole("button", { name: "Remove my annotations" })).toBeNull();
+});
+
+describe("Open in Zotero, always (§7.2)", () => {
+  const nobody = { home: "Anna", blocks: [block("Anna")], mayUpdateHome: false };
+  const open = async () => within(await bar()).findByRole("link", { name: /^Open in Zotero/ });
+
+  it("is there from the note's own address while the state is still asked for", async () => {
+    server(nobody, { answer: () => new Promise<Response>(() => {}) });
+    renderApp(`/notes${ITEM}`);
+    expect(await open()).toHaveAttribute("href", URL_);
+  });
+
+  it("is there when the state can't be had", async () => {
+    server(nobody, { answer: () => json(502, { error: "Zotero isn't answering." }) });
+    renderApp(`/notes${ITEM}`);
+    expect(await open()).toHaveAttribute("href", URL_);
+  });
+
+  it("is there offline, where the state isn't asked for", async () => {
+    server(nobody, { answer: () => new Promise<Response>(() => {}) });
+    renderApp(`/notes${ITEM}`);
+    await open();
+    act(() => useOfflineMode.setState({ offline: true }));
+    expect(await open()).toHaveAttribute("href", URL_);
+  });
+
+  it("goes where the state says once it is in", async () => {
+    server(nobody, { answer: () => json(200, { ...nobody, pdf: PDF, url: "zotero://select/library/items/ANNAITM1" }) });
+    renderApp(`/notes${ITEM}`);
+    await waitFor(async () => expect(await open()).toHaveAttribute("href", "zotero://select/library/items/ANNAITM1"));
+  });
+
+  it("never leads anywhere but Zotero, whatever the note or the state say", async () => {
+    server(nobody, {
+      answer: () => json(200, { ...nobody, pdf: PDF, url: "https://evil.example/items/ANNAITM1" }),
+      content: text.replace("https://www.zotero.org/anna/items/ANNAITM1", "https://zotero.org.evil.example/x"),
+    });
+    renderApp(`/notes${ITEM}`);
+    await within(await bar()).findByText("Only people with access to this work in their Zotero library can update it.");
+    expect(within(await bar()).queryByRole("link", { name: /^Open in Zotero/ })).toBeNull();
+  });
 });

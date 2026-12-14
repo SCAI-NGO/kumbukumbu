@@ -966,7 +966,7 @@ export default function NoteView({
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
       {vault && !zen && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
       {sourceType === "wikipedia" && !zen && <ArticleBar path={path} state={articleState} chosen={viewing} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
-      {sourceType === "zotero" && !zen && <ZoteroBar path={path} state={zoteroState} hint={typed} />}
+      {sourceType === "zotero" && !zen && <ZoteroBar path={path} state={zoteroState} address={props?.find((p) => p.key === "zotero")?.value} hint={typed} />}
       {!zen && (
         <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
           {bannerHasIt && failedText}

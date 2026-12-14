@@ -202,10 +202,17 @@ public sealed class ZoteroNoteTests
     [InlineData("javascript:alert(1)", "(zotero://select/library/items/ABCD2345)")]
     [InlineData("http://example.org/x", "(zotero://select/library/items/ABCD2345)")]
     [InlineData("https://example.org/a\n---\ninjected: 1", "(zotero://select/library/items/ABCD2345)")]
-    public void Address_is_https_or_the_zotero_scheme(string address, string link)
+    [InlineData("https://zotero.org/anna/items/ABCD2345", "(https://zotero.org/anna/items/ABCD2345)")]
+    [InlineData("https://evil.example/anna/items/ABCD2345", "(zotero://select/library/items/ABCD2345)")]
+    [InlineData("https://zotero.org.evil.example/x", "(zotero://select/library/items/ABCD2345)")]
+    [InlineData("https://notzotero.org/x", "(zotero://select/library/items/ABCD2345)")]
+    [InlineData("https://user@evil.example/x", "(zotero://select/library/items/ABCD2345)")]
+    public void Address_is_https_on_zotero_org_or_the_zotero_scheme(string address, string link)
     {
-        var text = ZoteroNote.Compose(ZoteroWorld.Source(ZoteroWorld.Item("Paper")) with { Address = address }, shared: false);
+        var source = ZoteroWorld.Source(ZoteroWorld.Item("Paper")) with { Address = address };
+        var text = ZoteroNote.Compose(source, shared: false);
         Assert.Contains("[Open in Zotero ↗]" + link, text);
+        Assert.Equal(link[1..^1], ZoteroNote.OpenAddress(source));
         Assert.DoesNotContain("injected", text);
         Assert.DoesNotContain("javascript", text);
     }

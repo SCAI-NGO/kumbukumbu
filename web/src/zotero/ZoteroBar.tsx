@@ -10,6 +10,7 @@ import { barButtonClass } from "../note/ChangedElsewhere";
 import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useWriteAbout } from "../wikipedia/api";
+import { zoteroAddress } from "./address";
 import { useRemoveZoteroBlock, useUpdateZoteroItem, useZoteroAccount, type ZoteroState } from "./api";
 
 /** Zotero away or failing (502) says so in the server's own sentence; everything else as the app says it. */
@@ -17,13 +18,24 @@ const sentence = (error: unknown) => (error instanceof HttpError && error.status
 
 /**
  * Above a Zotero item, in place of the edit tools (Zotero items design §7.2): the Z and whose library its text is from;
- * Open in Zotero always; Update for the home's person, Update my annotations for another contributor whose key reaches
- * her block, or for everyone else the line that says who can (§5), as the server says she may (`state`, asked once as
- * the item opens). Each block whose person left says it isn't updated any more; her own blocks can be taken out with
+ * Open in Zotero always, from the note's own address until the state says otherwise, and to Zotero only; Update for
+ * the home's person, Update my annotations for another contributor whose key reaches her block, or for everyone else
+ * the line that says who can (§5), as the server says she may (`state`, asked once as the item opens). Each block whose person left says it isn't updated any more; her own blocks can be taken out with
  * write. Write about this, always. Offline the bar shows what it knows, and what needs Zotero or a write says it needs a
  * connection. `hint`: she typed into the item, which isn't edited here.
  */
-export default function ZoteroBar({ path, state, hint }: { path: string; state: ZoteroState | undefined; hint: boolean }) {
+export default function ZoteroBar({
+  path,
+  state,
+  address,
+  hint,
+}: {
+  path: string;
+  state: ZoteroState | undefined;
+  /** The note's own `zotero` address from its frontmatter: Open in Zotero stands before the state is in, and without it. */
+  address: unknown;
+  hint: boolean;
+}) {
   const { t } = useTranslation();
   const offline = useOffline();
   const update = useUpdateZoteroItem(path);
@@ -35,6 +47,7 @@ export default function ZoteroBar({ path, state, hint }: { path: string; state: 
   const side = useContext(PaneSide) ?? "left";
   const [said, setSaid] = useState<string | null>(null);
 
+  const open = zoteroAddress(state?.url) ?? zoteroAddress(address);
   const mayUpdateMine = !!state && !state.mayUpdateHome && state.blocks.some((b) => b.mine && b.mayUpdate);
   const runUpdate = () => {
     setSaid(null);
@@ -100,8 +113,8 @@ export default function ZoteroBar({ path, state, hint }: { path: string; state: 
           </button>
         )}
         {!hint && writeButton}
-        {state?.url && (
-          <a href={state.url} target="_blank" rel="noopener noreferrer" className={`${barButtonClass} inline-flex items-center`}>
+        {open && (
+          <a href={open} target="_blank" rel="noopener noreferrer" className={`${barButtonClass} inline-flex items-center`}>
             {t("external.zotero.item.open")}
             <span aria-hidden> ↗</span>
           </a>

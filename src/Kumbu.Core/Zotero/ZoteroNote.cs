@@ -197,10 +197,16 @@ public static partial class ZoteroNote
     private static string Fallback(ZoteroItem item) =>
         item.Library.StartsWith("groups/", StringComparison.Ordinal) ? $"zotero://select/{item.Library}/items/{item.Key}" : $"zotero://select/library/items/{item.Key}";
 
-    /// <summary>The item's address as the API gave it: an <c>https</c> one, or Zotero's <c>zotero://select/</c>; null for anything else.</summary>
+    /// <summary>The item's address as the API gave it, if it is Zotero's own: <c>https</c> on <c>zotero.org</c> or a
+    /// subdomain of it (no user name, no port), or Zotero's <c>zotero://select/</c>; null for anything else. The answer is
+    /// untrusted: an "Open in Zotero" link must not lead anywhere else.</summary>
     private static string? Address(string? address) =>
-        address is not null && !address.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))
-        && (Link(address) is { } link && link.StartsWith("https://", StringComparison.Ordinal) ? link : address.StartsWith("zotero://select/", StringComparison.Ordinal) ? address : null) is { } ok ? ok : null;
+        address is null || address.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)) ? null
+        : address.StartsWith("zotero://select/", StringComparison.Ordinal) ? address
+        : Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme == "https" && uri.IsDefaultPort && uri.UserInfo.Length == 0
+          && (uri.IdnHost.Equals("zotero.org", StringComparison.OrdinalIgnoreCase) || uri.IdnHost.EndsWith(".zotero.org", StringComparison.OrdinalIgnoreCase))
+            ? uri.AbsoluteUri
+            : null;
 
     /// <summary>Whether the child's own tags say it is private (any case), whatever its block lists.</summary>
     private static bool IsPrivate(ZoteroChild child) =>

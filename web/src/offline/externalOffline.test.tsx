@@ -147,7 +147,7 @@ it("offline, a plain note beside it is written and trashed as before", async () 
 
 it("offline, a Zotero item keeps its Z and its bar, and its PDF stays beneath it with nothing to move it by", async () => {
   const copy = await withCopy();
-  await copy.vaults.Work!.files().writeIf("Attention.md", null, "# Attention\n\nTransformers.\n");
+  await copy.vaults.Work!.files().writeIf("Attention.md", null, "---\nzotero: https://www.zotero.org/anna/items/ANNAITM1\n---\n\n# Attention\n\nTransformers.\n");
   await copy.vaults.Work!.files().writeIf(".zotero/Attention/Attention.pdf", null, "%PDF-1.4\n");
   const tree = {
     damaged: 0,
@@ -168,7 +168,9 @@ it("offline, a Zotero item keeps its Z and its bar, and its PDF stays beneath it
   await waitFor(async () => expect((await new OfflineSource(useOfflineCopy.getState().mirror!).note("/Work/Attention.md")).external).toBe("zotero"));
 
   const offline = await startOffline("/notes/Work/Attention.md");
-  expect(await screen.findByRole("region", { name: "Zotero item" })).toBeInTheDocument();
+  const bar = await screen.findByRole("region", { name: "Zotero item" });
+  // Its address comes with the note: Open in Zotero stands without the state, which isn't asked for offline.
+  expect(await within(bar).findByRole("link", { name: /^Open in Zotero/ })).toHaveAttribute("href", "https://www.zotero.org/anna/items/ANNAITM1");
   await userEvent.click(screen.getByRole("button", { name: "Files" }));
   const drawer = await screen.findByRole("dialog", { name: "File tree" });
   const item = await within(drawer).findByRole("button", { name: /^Attention\s*Zotero item$/ });
