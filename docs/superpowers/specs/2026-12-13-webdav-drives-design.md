@@ -81,7 +81,7 @@ outside source (external notes §1).
 
 ### 3.1 Who may
 
-The admin allows drives as a mount type, the pattern the mount vaults set (§9 there): **`KUMBU_MOUNTS__WEBDAV`, default
+The admin allows drives as a mount type, the pattern the mount vaults set (§9 there): **`KUMBU_MOUNTS_WEBDAV`, default
 off** (`MountsOptions.WebDav`), and an override per person in the admin's user list (allow, deny, as the server). Where
 she isn't allowed, "Add a drive" isn't shown; a drive she has when it's taken away stays readable and its folders can't
 be changed. Because: a drive makes the server fetch from an address a person chose, which an operator must want.
@@ -95,7 +95,7 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   so DNS rebinding finds nothing to rebind). **Redirects are not followed**: a 3xx to another URL is an error that names
   the target ("The server sends this address to … Use that address."). Because a redirect is a second address the
   person didn't type.
-- **Private networks only where the admin names them:** `KUMBU_DRIVES__PRIVATE_NETWORKS`, a list of CIDR ranges
+- **Private networks only where the admin names them:** `KUMBU_DRIVES_PRIVATE_NETWORKS`, a list of CIDR ranges
   (`192.168.1.0/24, fd00:1::/64`), empty by default. Loopback and link-local (`127.0.0.0/8`, `::1`, `169.254.0.0/16`,
   `fe80::/10`, the cloud metadata addresses) are never allowed, whatever the list says. Because: a self-hoster's
   Nextcloud on the LAN is a real case, and naming a range is a deliberate act, where a switch "allow private" would
@@ -107,7 +107,7 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   removes the password with it, and nothing but the owner's unlock opens it (§7).
 - **Connect** sends one `PROPFIND` (Depth 0) to the address. Each failure has its sentence: not a WebDAV collection,
   wrong username or password (401), no answer within 10 seconds, certificate not trusted, private address not allowed
-  ("Your admin hasn't allowed drives on private addresses (Admin › Drives)").
+  ("Your admin hasn't allowed drives on private addresses").
 - **One drive per address** per person: adding the same address again names the drive she has. Several servers, or
   several accounts on one, are several drives.
 
@@ -236,7 +236,10 @@ check: the index never grows past the limit by itself, as no other write does.)*
   addition, and the text hash makes its embeddings free again (as for notes, `SearchIndex`).
 - The first index of a pick runs in the background, at most a few files at once per drive and a server-wide cap shared
   by every drive (builder's numbers), the indexed count shown at the drive in the tree ("Indexing 312 of 1,204").
-- While the server can't be reached the check waits and tries again at the next turn; the index stays as it was.
+- While the server can't be reached the check waits and tries again at the next turn; the index stays as it was. An
+  address the server no longer has (404: renamed on the server, a proxy sending it nowhere) counts as out of reach; only
+  a pick below an address the server answers is missing. *(Claude's call, final review: otherwise one misroute would
+  mark every pick missing and drop the whole index, PDFs to be analysed again.)*
 - A drive locked (the owner signed out, no key holding it) isn't checked: its credential can't be opened without its
   vault key. On the next unlock it catches up, as vaults' embeddings do today.
 
@@ -319,9 +322,10 @@ sentence why, at the places the mount vaults built (`VaultKinds.IsMount`):
 | Copying or moving a file into a vault | the store's cross-vault move, `sh cp`/`mv` (read-only anyway) |
 
 **Allowed:** her agents' API keys and connections, with a right on the drive as on any vault (read is all a drive
-offers). The export of her data lists her drives (name, address, picked folders), not their files: the files are on
-the server already. Four prohibitions, one reason; the design heuristic's smell doesn't apply where every rule follows
-from the credential.
+offers). The export of her data leaves drives out: their files are on the server already, and a drive's settings hold a
+credential that has no place in an export; adding a drive again takes a minute. *(Claude's call, final review: the
+export left drives out already, and a list of addresses without their credentials would restore nothing.)* Four
+prohibitions, one reason; the design heuristic's smell doesn't apply where every rule follows from the credential.
 
 ## 8. Removing a drive
 
@@ -337,8 +341,8 @@ elsewhere; the confirmation says so. *(Claude's call, as the amendment of 17:20.
 
 ## 9. Admin
 
-- `KUMBU_MOUNTS__WEBDAV` (default off) and the per-person override (§3.1).
-- `KUMBU_DRIVES__PRIVATE_NETWORKS` (§3.2).
+- `KUMBU_MOUNTS_WEBDAV` (default off) and the per-person override (§3.1).
+- `KUMBU_DRIVES_PRIVATE_NETWORKS` (§3.2).
 - The admin's user list shows how many drives a person has and what their indexes take, within her storage figure.
 - In 2.0.0 the organisation level slots in between server and person, as for the other mount types.
 

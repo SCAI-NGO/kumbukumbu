@@ -14,7 +14,7 @@
 
 - Repository text in British English; UI strings in English through the i18n files (`web/src/i18n/locales/en/…`, German beside it where the file has a `de` sibling).
 - Source files start with `// SPDX-License-Identifier: AGPL-3.0-or-later` where siblings do.
-- Kind string: `"webdav"` (`VaultKinds.WebDav`). Settings: `KUMBU_MOUNTS__WEBDAV` (default **false**), `KUMBU_DRIVES__PRIVATE_NETWORKS` (CIDR list, default empty).
+- Kind string: `"webdav"` (`VaultKinds.WebDav`). Settings: `KUMBU_MOUNTS_WEBDAV` (default **false**), `KUMBU_DRIVES_PRIVATE_NETWORKS` (CIDR list, default empty).
 - HTTPS only; no redirects followed; loopback (`127.0.0.0/8`, `::1`) and link-local (`169.254.0.0/16`, `fe80::/10`) never reachable, whatever the admin lists.
 - Nothing of a drive file's text, PDF analysis or image may be written to MongoDB. Kept, sealed under the vault key: settings (incl. password), listing, embeddings, link targets (target, line, aliases).
 - Change check every **15 minutes** while the drive is unlocked; the drive locks after `Vaults:IdleMinutes` like any vault; only a first index of a pick keeps it open until done.
@@ -129,7 +129,7 @@
   - `GET /api/drives/browse?connection=…&folder=/` or `?vault=…&folder=/` → `[{ name, path, size, folderSize, hasChildren }]`.
   - `GET /api/drives/count?connection=…|vault=…&folder=/Photos` → `{ files, indexable, capped }`, walk of Depth-1 requests stopping at 10,000 files.
   - `POST /api/drives` `{ connection, name, picks }` → `VaultView` (refused 409 for an address she has a drive for, naming it; 400 for no picks; 413 with "This vault is out of space." when the estimate passes her limit).
-  - `PUT /api/drives/{vault}/picks` `{ picks }`; `PUT /api/drives/{vault}/password` `{ password }` (probes first); `GET /api/drives/{vault}` → `{ address, username, passwordEnd, picks, indexed, indexBytes, status }`.
+  - `PUT /api/drives/{vault}/picks` `{ picks }`; `PUT /api/drives/{vault}/password` `{ password }` (probes first); `GET /api/drives/{vault}/settings` → `{ address, username, passwordEnd, picks, indexed, indexBytes, status }`.
   - Removal goes through the existing vault deletion (owner, password confirmation).
 - [ ] **Step 1: Write the failing tests** — `Connect_refuses_when_the_admin_hasnt_allowed_drives` (403, "Your admin doesn't allow drives."); `Connect_probes_and_returns_a_pending_connection`; `Each_connect_failure_has_its_sentence` (401, http, private address, redirect, timeout); `Browse_shows_sizes_and_nothing_is_picked`; `Count_stops_at_ten_thousand`; `Create_needs_a_pick_and_refuses_a_second_drive_on_the_address`; `Create_refuses_past_the_storage_limit`; `A_pending_connection_is_the_sessions_alone` (another session's id → 404); `Api_keys_cant_add_drives`; `Settings_show_only_the_passwords_last_four`; `Changing_picks_drops_the_unpicked_part_of_the_index`.
 - [ ] **Step 2: Run** `~DrivesApiTests` — FAIL.
@@ -208,7 +208,7 @@
 ### Task 11: Admin and documentation
 
 **Files:**
-- Modify: `web/src/routes/admin/Users.tsx` (+ test: the WebDAV switch per person beside Wikipedia), `README.md` (configuration: `KUMBU_MOUNTS__WEBDAV`, `KUMBU_DRIVES__PRIVATE_NETWORKS`; a "Drives" paragraph), `docs/concept.md` (drives: live view, sealed index), `docs/security-architecture.md` (outbound fetch to drives, the address checks, what is kept), `compose.yaml` comments if it lists mount settings
+- Modify: `web/src/routes/admin/Users.tsx` (+ test: the WebDAV switch per person beside Wikipedia), `README.md` (configuration: `KUMBU_MOUNTS_WEBDAV`, `KUMBU_DRIVES_PRIVATE_NETWORKS`; a "Drives" paragraph), `docs/concept.md` (drives: live view, sealed index), `docs/security-architecture.md` (outbound fetch to drives, the address checks, what is kept), `compose.yaml` comments if it lists mount settings
 - [ ] **Step 1: Write the failing test** `Admin_switches_drives_per_person` in `Users.test.tsx`. **Step 2: Run** — FAIL. **Step 3: Implement** and write the docs. **Step 4: Run** `pnpm -C web test --run Users` — PASS.
 - [ ] **Step 5: Commit** — "Document drives and let the admin switch them per person".
 
@@ -230,7 +230,7 @@
   - `POST /api/drives/nextcloud/{flow}/poll` → `{ state: "waiting" }` or `{ state: "signed-in", connection, server, name, username }` (the `connection` is a normal pending connection for browse/count/create); at most one request to Nextcloud per poll call and per 2 seconds per flow.
   - `DELETE /api/drives/nextcloud/{flow}` → cancel; revokes if already signed in.
   - Expiry after **20 minutes**, and a signed-in pending connection that expires or is cancelled without becoming a drive: revoke, best effort, logged without the password.
-  - `POST /api/drives` with a signed-in connection stores `SignedInWithNextcloud = true`; `GET /api/drives/{vault}` adds `signedInWithNextcloud`; `POST /api/drives/{vault}/nextcloud` starts "Sign in again" (same flow; on success probe, save, then revoke the old password).
+  - `POST /api/drives` with a signed-in connection stores `SignedInWithNextcloud = true`; `GET /api/drives/{vault}/settings` adds `signedInWithNextcloud`; `POST /api/drives/{vault}/nextcloud` starts "Sign in again" (same flow; on success probe, save, then revoke the old password).
   - Removing a drive with `SignedInWithNextcloud` revokes its password, best effort; the removal never waits on or fails for it, and its answer says `{ revoked: true|false }` so the web app can name where to revoke by hand.
 - [ ] **Step 1: Write the failing tests** — `Start_returns_only_the_login_url_to_the_browser` (no token in the JSON); `Poll_waits_until_granted_then_returns_a_pending_connection`; `The_dav_address_uses_the_user_id_from_ocs` (login name an e-mail address, id `chris`); `A_login_url_off_the_instance_origin_is_refused`; `A_poll_endpoint_off_the_instance_origin_is_refused_without_fetching_it`; `A_granted_server_off_the_instance_origin_is_refused_and_revoked`; `The_flow_obeys_the_drive_address_rules` (http, private address, redirect at `login/v2`); `Cancel_after_sign_in_revokes_the_grant`; `An_expired_signed_in_connection_is_revoked` (fake clock, 2037); `Another_sessions_flow_is_unknown`; `A_fourth_flow_is_refused`; `Removing_a_signed_in_drive_revokes_its_password`; `Removing_a_drive_with_a_typed_password_revokes_nothing`; `Sign_in_again_revokes_the_old_password_after_the_new_one_works`; `Neither_token_nor_password_reaches_a_log` (log capture as in Task 2's log test); `Drive_requests_say_who_they_are` (User-Agent).
 - [ ] **Step 2: Run** `~NextcloudLoginTests` — FAIL.
