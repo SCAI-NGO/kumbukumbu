@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kumbu.Server.Tests.Metrics;
 
-[Collection("app")]
+[Collection("app alone")]
 public sealed class MetricsServerTests(KumbuAppFactory app)
 {
     [Fact]

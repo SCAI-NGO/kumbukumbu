@@ -13,7 +13,7 @@ using ModelContextProtocol.Client;
 
 namespace Kumbu.Server.Tests.Metrics;
 
-[Collection("app")]
+[Collection("app alone")]
 public sealed class ServerMetricsTests(KumbuAppFactory app)
 {
     private const string Password = "correct horse battery staple";
@@ -181,6 +181,7 @@ internal sealed class AwayHost : WebApplicationFactory<Program>
         builder.UseSetting("Kumbu:DevToken", "");
         builder.UseSetting("Kumbu:Seed:Path", "");
         builder.UseSetting("Kumbu:Metrics:Url", "http://127.0.0.1:0");
+        builder.UseSetting("Kumbu:Search:Enabled", "false");
         builder.ConfigureLogging(l => l.ClearProviders());
         builder.ConfigureServices(Search.NoDownload.Register);
     }
