@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Frozen;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Channels;
 using Kumbu.Server.Accounts;
@@ -114,11 +115,21 @@ public sealed class EmbeddingsAccess(
         var picked = await db.GetCollection<UserDocument>("users")
             .Find(Builders<UserDocument>.Filter.AnyEq(u => u.ProviderPicks, Capabilities.Embeddings))
             .Project(u => u.Id).ToListAsync(ct);
-        var page = Build(view, picked);
+        return Keep(version, at, Build(view, picked));
+    }
+
+    /// <summary>
+    /// Keeps <paramref name="page"/>, read from <paramref name="version"/> on at <paramref name="at"/>, unless the kept page
+    /// is newer: a slower read that started before a write must not bring back what the write changed. Returns the page
+    /// kept; raises <see cref="Changed"/> when that is a different one.
+    /// </summary>
+    internal EmbeddingsPage Keep(long version, DateTimeOffset at, EmbeddingsPage page)
+    {
         var fingerprint = Fingerprint(page);
         bool changed;
         lock (_gate)
         {
+            if (_kept is { } kept && (version < kept.Version || (version == kept.Version && at < kept.At))) return kept.Page;
             changed = fingerprint != (_kept?.Fingerprint ?? EmptyFingerprint);
             Volatile.Write(ref _kept, new Snapshot(version, at, page, fingerprint));
         }
@@ -166,7 +177,7 @@ public sealed class EmbeddingsAccess(
         {
             var c = s.Connection;
             var row = c.Rows[Capabilities.Embeddings];
-            b.AppendJoin('\u001f', "c", c.Id, s.Type.Id, s.Serves, c.KeyLast4, c.KeyId, row.KeyLast4, row.KeyId, c.Endpoint, c.OllamaModel, c.KeepAliveMinutes)
+            b.AppendJoin('\u001f', "c", c.Id, s.Type.Id, s.Serves, Sealed(c.Key), c.KeyId, Sealed(row.Key), row.KeyId, c.Endpoint, c.OllamaModel, c.KeepAliveMinutes)
                 .Append('\u001e');
         }
 
@@ -175,6 +186,9 @@ public sealed class EmbeddingsAccess(
         foreach (var (from, to) in page.Aliases.OrderBy(a => a.Key, StringComparer.Ordinal)) b.AppendJoin('\u001f', "a", from, to).Append('\u001e');
         return b.ToString();
     }
+
+    /// <summary>A hash of the sealed blob, which every key write seals anew: a new key with the same last four still counts.</summary>
+    private static string? Sealed(byte[]? blob) => blob is null ? null : Convert.ToHexString(SHA256.HashData(blob), 0, 8);
 
     private void RaiseChanged()
     {
@@ -210,7 +224,7 @@ public sealed class EmbeddingsAccess(
                     await ReadAsync(stoppingToken);
                     _failureLogged = false;
                 }
-                catch (Exception e) when (e is not OperationCanceledException)
+                catch (Exception e) when (!stoppingToken.IsCancellationRequested)
                 {
                     if (!_failureLogged) log.LogWarning("Reading the search-by-meaning settings failed; retrying every 30 seconds ({Error})", e.Message);
                     _failureLogged = true;

@@ -430,6 +430,8 @@ public static class ProvidersAdminApi
         }
 
         if (changes.Count > 0) await users.UpdateOneAsync(u => u.Id == id, update.Combine(changes), cancellationToken: ct);
+        // Readers that keep the page (EmbeddingsAccess) see the new picks at once.
+        if (body.Picks is not null) deps.Store.Touched();
         deps.Log.LogInformation("admin {AdminId} changed the providers of user {UserId}", acting.Id, id);
         return TypedResults.NoContent();
     }

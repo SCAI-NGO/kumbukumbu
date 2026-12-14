@@ -2,6 +2,7 @@
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Providers;
 using Kumbu.Server.Search;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
@@ -47,10 +48,33 @@ public sealed class EmbeddingsAccessTests(MongoFixture fixture)
         await store.ChangeAsync(connection, c => c.Rows[Capabilities.Embeddings].Serves = serves, Ct);
     }
 
+    private static MongoClient Away() =>
+        new(MongoClientSettings.FromConnectionString("mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=1000&connectTimeoutMS=1000"));
+
+    /// <summary>The access's warnings; <see cref="First"/> completes with the first.</summary>
+    private sealed class Warnings : ILogger<EmbeddingsAccess>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Lines { get; } = new();
+
+        public TaskCompletionSource First { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel < LogLevel.Warning) return;
+            Lines.Enqueue(formatter(state, exception));
+            First.TrySetResult();
+        }
+    }
+
     private static Task PickAsync(IMongoDatabase db, string user, params string[] picks) =>
         db.GetCollection<UserDocument>("users").InsertOneAsync(new UserDocument { Id = user, ProviderPicks = [.. picks] }, cancellationToken: Ct);
 
-    public static TheoryData<string> Variables => ["KUMBU_OLLAMA_URL", "Kumbu:Embeddings:Providers", "KUMBU_EMBEDDINGS_DEFAULT", "KUMBU_EMBEDDINGS_BYOK"];
+    /// <summary>A default other than internal alone doesn't start: the validator wants it to name a provider, so it locks with it.</summary>
+    public static TheoryData<string> Variables => ["KUMBU_OLLAMA_URL", "Kumbu:Embeddings:Providers", "KUMBU_EMBEDDINGS_DEFAULT with its provider", "KUMBU_EMBEDDINGS_BYOK"];
 
     [Theory]
     [MemberData(nameof(Variables))]
@@ -66,8 +90,7 @@ public sealed class EmbeddingsAccessTests(MongoFixture fixture)
             case "Kumbu:Embeddings:Providers":
                 embeddings.Providers["tensorx"] = new EmbeddingProviderOptions { Driver = EmbeddingDrivers.OpenAiCompatible, BaseUrl = "https://api.tensorx.ai/v1", Model = "qwen/qwen3-embedding-8b" };
                 break;
-            case "KUMBU_EMBEDDINGS_DEFAULT":
-                // A default other than internal names one of the providers: the validator refuses anything else.
+            case "KUMBU_EMBEDDINGS_DEFAULT with its provider":
                 embeddings.Providers["tensorx"] = new EmbeddingProviderOptions { Driver = EmbeddingDrivers.OpenAiCompatible, BaseUrl = "https://api.tensorx.ai/v1", Model = "qwen/qwen3-embedding-8b" };
                 embeddings.Default = "tensorx";
                 break;
@@ -77,21 +100,68 @@ public sealed class EmbeddingsAccessTests(MongoFixture fixture)
         }
 
         // Any read of the database would wait a second for a server that isn't there, then throw.
-        var away = new MongoClient(MongoClientSettings.FromConnectionString("mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=1000&connectTimeoutMS=1000"))
-            .GetDatabase("away");
+        using var client = Away();
+        var away = client.GetDatabase("away");
         var key = new SealingKey(Microsoft.Extensions.Options.Options.Create(options));
-        var access = Access(new ProviderStore(away, key), key, away, options);
+        var log = new Warnings();
+        var access = new EmbeddingsAccess(new ProviderStore(away, key), key, away, Microsoft.Extensions.Options.Options.Create(options), Clock(), log);
 
         await access.StartAsync(Ct);
-        var started = DateTime.UtcNow;
+        // The loop ends on its own, without a read (one would be logged) and without waiting for a write; the timeout
+        // only guards against a loop that runs on.
+        await access.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30), Ct);
         var page = await access.PageAsync(Ct);
-        var took = DateTime.UtcNow - started;
         await access.StopAsync(Ct);
 
         Assert.True(access.Locked);
         Assert.Same(EmbeddingsPage.Empty, page);
         Assert.Same(EmbeddingsPage.Empty, access.Current);
-        Assert.True(took < TimeSpan.FromMilliseconds(500), $"PageAsync took {took}");
+        Assert.Empty(log.Lines);
+    }
+
+    [Fact]
+    public async Task The_loop_starts_over_an_unreachable_database_and_stops_cleanly()
+    {
+        using var client = Away();
+        var away = client.GetDatabase("away");
+        var options = Options(SealingKeyText);
+        var key = new SealingKey(Microsoft.Extensions.Options.Options.Create(options));
+        var log = new Warnings();
+        var access = new EmbeddingsAccess(new ProviderStore(away, key), key, away, Microsoft.Extensions.Options.Options.Create(options), Clock(), log);
+
+        await access.StartAsync(Ct);
+        await log.First.Task.WaitAsync(Ct);
+        await access.StopAsync(Ct);
+
+        Assert.True(access.ExecuteTask!.IsCompletedSuccessfully);
+        Assert.Single(log.Lines);
+        Assert.Same(EmbeddingsPage.Empty, access.Current);
+    }
+
+    [Fact]
+    public async Task A_slower_older_read_never_replaces_a_newer_page()
+    {
+        var (access, store) = await MakeAsync(fixture.NewDatabase());
+        var changed = 0;
+        access.Changed += () => changed++;
+        var at = new DateTimeOffset(2037, 3, 2, 9, 0, 0, TimeSpan.Zero);
+        var newer = EmbeddingsPage.Empty with { DefaultConnection = "c_newer" };
+        var older = EmbeddingsPage.Empty with { DefaultConnection = "c_older" };
+        var version = store.Version;
+
+        Assert.Same(newer, access.Keep(version + 2, at, newer));
+        Assert.Equal(1, changed);
+
+        // Read at an earlier version, finished later: the newer page stands, and nothing changed.
+        Assert.Same(newer, access.Keep(version + 1, at.AddSeconds(5), older));
+        // The same version, but a read that started earlier.
+        Assert.Same(newer, access.Keep(version + 2, at.AddSeconds(-1), older));
+        Assert.Same(newer, access.Current);
+        Assert.Equal(1, changed);
+
+        // The same version read again later is the newer one.
+        Assert.Same(older, access.Keep(version + 2, at.AddSeconds(1), older));
+        Assert.Equal(2, changed);
     }
 
     [Fact]
@@ -312,12 +382,16 @@ public sealed class EmbeddingsAccessTests(MongoFixture fixture)
         await store.SetKeyAsync(TensorX, null, "server-key-2", Ct);
         await access.PageAsync(Ct);
         Assert.Equal(2, changed);
-        await store.SetCapabilityAsync(Capabilities.Embeddings, c => c.DefaultConnection = TensorX, Ct);
+        // Even one that ends in the same four characters.
+        await store.SetKeyAsync(TensorX, null, "other-key-2", Ct);
         await access.PageAsync(Ct);
         Assert.Equal(3, changed);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, c => c.DefaultConnection = TensorX, Ct);
+        await access.PageAsync(Ct);
+        Assert.Equal(4, changed);
         await PickAsync(db, "u1", Capabilities.Embeddings);
         store.Touched();
         await access.PageAsync(Ct);
-        Assert.Equal(4, changed);
+        Assert.Equal(5, changed);
     }
 }
