@@ -258,6 +258,7 @@ export default {
     saved: "Salvata · termina con …{{last4}}",
     notSaved: "Non salvata",
     refused: "TensorX ha rifiutato la chiave {{when}}; i suoi vault si trovano per parole finché non la sostituisci.",
+    server: "Fornito dal tuo server ({{labels}}): {{used}} token usati questo mese.",
     replace: "Sostituisci…",
     remove: "Rimuovi…",
     add: "Aggiungi una chiave…",

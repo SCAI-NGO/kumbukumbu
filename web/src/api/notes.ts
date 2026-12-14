@@ -360,8 +360,19 @@ export function useShownVaults(): UseQueryResult<ShownVault[]> | { data: ShownVa
 /** The provider of the person's own TensorX key (BYOK). */
 export const byokProvider = "tensorx-byok";
 
+/** Search by meaning as the admin's page offers it to her: the labels of the connections whose server key embeds her vaults, whether she may bring a TensorX key, and the tokens the server's keys spent on her vaults this month (never a budget). */
+export type EmbeddingsPage = { server: string[]; own: boolean; used: number };
+/** `page`: null (or absent) while `.env` sets search by meaning up, and then the screen is today's. */
+export type ByokView = components["schemas"]["ByokView"] & { page?: EmbeddingsPage | null };
+
 /** Her own TensorX key: whether the server offers one, whether she saved one, and its last four characters. */
-export const useByok = () => useQuery({ queryKey: ["byok"], queryFn: () => call(api.GET("/api/account/embeddings-key")), staleTime: 60_000 });
+export const useByok = () =>
+  useQuery({
+    queryKey: ["byok"],
+    // `schema.d.ts` lacks `page`; it is typed by hand above.
+    queryFn: async () => (await call(api.GET("/api/account/embeddings-key"))) as ByokView,
+    staleTime: 60_000,
+  });
 
 /** The server's embedding providers, the internal model first. */
 export const useEmbeddingProviders = () =>

@@ -214,4 +214,64 @@ describe("Settings, External: Semantic search with your own key", () => {
     await within(await section()).findByText("Not saved");
     expect(screen.queryByRole("region", { name: "Which model each vault uses" })).not.toBeInTheDocument();
   });
+
+  describe("where the admin's page sets search by meaning up", () => {
+    const page = (server: string[], own: boolean, used = 0) => ({ server, own, used });
+
+    it("shows what the server provides and the tokens used", async () => {
+      api({ ...none, page: page(["TensorX", "Mistral"], true, 12400) });
+      renderApp("/settings/external/semantic-search");
+      const region = await section();
+      expect(region).toHaveTextContent("Provided by your server (TensorX, Mistral): 12,400 tokens used this month.");
+      // Tokens used, never a budget or a limit.
+      expect(region).not.toHaveTextContent(/\d of \d|limit/i);
+      expect(within(region).getByRole("group", { name: "TensorX key" })).toHaveTextContent("Not saved");
+    });
+
+    it("hides the key where the page allows no own keys", async () => {
+      api({ ...none, offered: false, page: page(["TensorX"], false, 0) });
+      renderApp("/settings/external/semantic-search");
+      const region = await section();
+      expect(region).toHaveTextContent("Provided by your server (TensorX): 0 tokens used this month.");
+      expect(within(region).queryByRole("group", { name: "TensorX key" })).not.toBeInTheDocument();
+      expect(within(region).queryByRole("button", { name: "Add a key…" })).not.toBeInTheDocument();
+    });
+
+    it("says nothing of the server where it provides nothing, and offers the key", async () => {
+      api({ ...none, page: page([], true) });
+      renderApp("/settings/external/semantic-search");
+      const region = await section();
+      expect(region).not.toHaveTextContent("Provided by your server");
+      expect(within(region).getByRole("button", { name: "Add a key…" })).toBeInTheDocument();
+    });
+
+    it("keeps Remove for a saved key the page no longer offers, but not Replace", async () => {
+      let removed = false;
+      api({ ...saved, offered: false, page: page([], false) }, {
+        "DELETE /api/account/embeddings-key": () => {
+          removed = true;
+          return noContent();
+        },
+      });
+      renderApp("/settings/external/semantic-search");
+      const key = within(await section()).getByRole("group", { name: "TensorX key" });
+      expect(key).toHaveTextContent("Saved · ends in …abcd");
+      expect(within(key).queryByRole("button", { name: "Replace…" })).not.toBeInTheDocument();
+      await userEvent.click(within(key).getByRole("button", { name: "Remove…" }));
+      await userEvent.click(within(await screen.findByRole("alertdialog", { name: "Remove the TensorX key?" })).getByRole("button", { name: "Remove key" }));
+      await waitFor(() => expect(removed).toBe(true));
+    });
+
+    it("lists which model each of her vaults uses where only the server provides it", async () => {
+      const internal = { name: "internal", label: "On this server", description: "", external: false, available: true, reason: null, default: true, needsKey: false, encrypted: true };
+      const tensorx = { name: "tensorx", label: "TensorX", description: "EU, zero data retention", external: true, available: true, reason: null, default: false, needsKey: false, encrypted: true };
+      api({ ...none, offered: false, page: page(["TensorX"], false) }, {
+        "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3, embeddings: "internal", level: "owner" }]),
+        "GET /api/embeddings": () => json(200, [internal, tensorx]),
+      });
+      renderApp("/settings/external/semantic-search");
+      const list = await within(await section()).findByRole("region", { name: "Which model each vault uses" });
+      expect(within(list).getAllByRole("listitem").map((r) => r.getAttribute("aria-label"))).toEqual(["Work"]);
+    });
+  });
 });

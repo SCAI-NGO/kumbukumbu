@@ -250,6 +250,7 @@ export default {
     saved: "已儲存 · 末四碼 …{{last4}}",
     notSaved: "未儲存",
     refused: "TensorX 已於 {{when}} 拒絕這個金鑰；在你更換金鑰前，這些筆記庫只能用關鍵字搜尋。",
+    server: "由你的伺服器提供（{{labels}}）：本月已使用 {{used}} 個 token。",
     replace: "更換…",
     remove: "移除…",
     add: "新增金鑰…",

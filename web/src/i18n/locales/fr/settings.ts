@@ -258,6 +258,7 @@ export default {
     saved: "Enregistrée · se termine par …{{last4}}",
     notSaved: "Non enregistrée",
     refused: "TensorX a refusé la clé le {{when}} ; ses coffres se trouvent par les mots jusqu’à ce que vous la remplaciez.",
+    server: "Fourni par votre serveur ({{labels}}) : {{used}} jetons utilisés ce mois-ci.",
     replace: "Remplacer…",
     remove: "Supprimer…",
     add: "Ajouter une clé…",

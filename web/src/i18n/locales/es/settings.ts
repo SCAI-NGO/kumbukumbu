@@ -258,6 +258,7 @@ export default {
     saved: "Guardada · termina en …{{last4}}",
     notSaved: "Sin guardar",
     refused: "TensorX rechazó la clave el {{when}}; sus bóvedas se buscan por palabras hasta que la sustituyas.",
+    server: "Proporcionado por tu servidor ({{labels}}): {{used}} tokens usados este mes.",
     replace: "Sustituir…",
     remove: "Quitar…",
     add: "Añadir una clave…",

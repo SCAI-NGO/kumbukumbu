@@ -250,6 +250,7 @@ export default {
     saved: "저장됨 · 끝자리 …{{last4}}",
     notSaved: "저장 안 됨",
     refused: "TensorX가 {{when}}에 키를 거부했어요. 키를 바꿀 때까지 해당 보관함은 단어로 검색돼요.",
+    server: "서버에서 제공({{labels}}): 이번 달 {{used}}토큰 사용.",
     replace: "바꾸기…",
     remove: "삭제…",
     add: "키 추가…",
