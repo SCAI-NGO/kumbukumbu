@@ -114,9 +114,12 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<OnnxEmbedder>());
 // The internal model and the external providers the admin configured; each vault uses one of them.
 // People's own TensorX keys (Kumbu:Embeddings:Byok), a driver per key, used only while the instance offers BYOK.
 builder.Services.AddSingleton(sp => new ByokDrivers(sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<TimeProvider>()));
-builder.Services.AddSingleton(sp => EmbeddingProviders.FromOptions(
-    sp.GetRequiredService<IEmbeddingDriver>(), sp.GetRequiredService<IOptions<KumbuOptions>>().Value,
-    sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<ByokDrivers>()));
+// Unlocked, the page's connections instead of the configured providers (EmbeddingProviders.FromPage).
+builder.Services.AddSingleton(sp => sp.GetRequiredService<EmbeddingsAccess>() is { Locked: false } page
+    ? EmbeddingProviders.FromPage(sp.GetRequiredService<IEmbeddingDriver>(), page, sp.GetRequiredService<PageEmbeddingDrivers>(), sp.GetRequiredService<ByokDrivers>())
+    : EmbeddingProviders.FromOptions(
+        sp.GetRequiredService<IEmbeddingDriver>(), sp.GetRequiredService<IOptions<KumbuOptions>>().Value,
+        sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<ByokDrivers>()));
 // The drivers of the page's connections that embed with a server key, one per connection, key and model.
 builder.Services.AddSingleton<PageEmbeddingDrivers>();
 // Keeps the model of the operator's Ollama loaded between requests: the Ollama mode's while .env locks search by

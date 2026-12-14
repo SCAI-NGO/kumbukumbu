@@ -143,7 +143,7 @@ public sealed class OllamaKeepAliveTests : IAsyncDisposable
         // Unlocked (no embeddings variable): the page's Ollama connections are kept alive, each at its own interval.
         var handler = new ByokDriversTests.TensorX();
         var drivers = new PageEmbeddingDrivers(new ByokDriversTests.Factory(handler), NullLoggerFactory.Instance, _time);
-        var driver = drivers.For(PageEmbeddingDriversTests.Connection("ollama", "ollama-token", configure: c => c.KeepAliveMinutes = 2));
+        var driver = drivers.For(PageEmbeddingDriversTests.Connection("ollama", "ollama-token", configure: c => c.KeepAliveMinutes = 2))!;
         drivers.For(PageEmbeddingDriversTests.Connection("ollama", "ollama-token", id: "c_off", configure: c => c.KeepAliveMinutes = 0));
         Assert.Equal(TimeSpan.FromMinutes(2), Assert.Single(drivers.KeptAlive).Every);
         using var keepAlive = new OllamaKeepAlive(

@@ -46,10 +46,10 @@ public sealed class PageEmbeddingDriversTests
     {
         var (drivers, _) = Make();
 
-        Assert.Equal("tensorx:qwen/qwen3-embedding-8b@1024", drivers.For(Connection("tensorx", Key)).ModelKey);
-        Assert.Equal("ollama:qwen3-embedding:4b@1024", drivers.For(Connection("ollama", null, configure: c => c.OllamaModel = "4b")).ModelKey);
-        Assert.Equal("ollama:qwen3-embedding:8b@1024", drivers.For(Connection("ollama", null, id: "c_two")).ModelKey);
-        Assert.Equal("mistral:mistral-embed", drivers.For(Connection("mistral", Key)).ModelKey);
+        Assert.Equal("tensorx:qwen/qwen3-embedding-8b@1024", drivers.For(Connection("tensorx", Key))!.ModelKey);
+        Assert.Equal("ollama:qwen3-embedding:4b@1024", drivers.For(Connection("ollama", null, configure: c => c.OllamaModel = "4b"))!.ModelKey);
+        Assert.Equal("ollama:qwen3-embedding:8b@1024", drivers.For(Connection("ollama", null, id: "c_two"))!.ModelKey);
+        Assert.Equal("mistral:mistral-embed", drivers.For(Connection("mistral", Key))!.ModelKey);
     }
 
     [Fact]
@@ -79,7 +79,7 @@ public sealed class PageEmbeddingDriversTests
     {
         var (drivers, handler) = Make();
 
-        await drivers.For(Connection("tensorx", Key)).EmbedAsync(["hens"], query: false, Ct);
+        await drivers.For(Connection("tensorx", Key))!.EmbedAsync(["hens"], query: false, Ct);
 
         Assert.Equal([Key], handler.Keys);
     }
@@ -115,7 +115,7 @@ public sealed class PageEmbeddingDriversTests
             .BuildServiceProvider();
         var drivers = new PageEmbeddingDrivers(services.GetRequiredService<IHttpClientFactory>(), NullLoggerFactory.Instance, TimeProvider.System);
 
-        var driver = drivers.For(Connection("ollama", null, configure: c => c.Endpoint = origin));
+        var driver = drivers.For(Connection("ollama", null, configure: c => c.Endpoint = origin))!;
         var e = await Assert.ThrowsAsync<EmbeddingUnavailableException>(() => driver.EmbedAsync(["hens"], query: false, Ct));
 
         Assert.Contains("302", e.Message);
@@ -136,7 +136,7 @@ public sealed class PageEmbeddingDriversTests
 
         // The check used throwaway drivers: the connection's own driver isn't paused by them.
         handler.Down = false;
-        Assert.Single(await drivers.For(connection).EmbedAsync(["hens"], query: true, Ct));
+        Assert.Single(await drivers.For(connection)!.EmbedAsync(["hens"], query: true, Ct));
     }
 
     [Fact]
@@ -207,6 +207,49 @@ public sealed class PageEmbeddingDriversTests
     }
 
     [Fact]
+    public void A_stored_name_keeps_its_model_key_and_lives_as_long_as_its_connection()
+    {
+        // A vault on the .env provider my-tx, set up as TensorX's preset, has its vectors under my-tx:…
+        var (drivers, _) = Make();
+        var tensorx = Connection("tensorx", Key);
+
+        var aliased = drivers.For(tensorx, "my-tx")!;
+        Assert.Equal("my-tx:qwen/qwen3-embedding-8b@1024", aliased.ModelKey);
+        Assert.NotSame(drivers.For(tensorx), aliased);
+        Assert.Same(drivers.For(tensorx), drivers.For(tensorx, "tensorx"));
+        Assert.StartsWith("my-tx#c_one#", PageEmbeddingDrivers.Route(tensorx, "my-tx"), StringComparison.Ordinal);
+
+        drivers.Retain(Page(tensorx));
+        Assert.Same(aliased, drivers.For(tensorx, "my-tx"));
+        drivers.Retain(Page());
+        Assert.NotSame(aliased, drivers.For(tensorx, "my-tx"));
+    }
+
+    [Fact]
+    public void A_request_holding_an_older_page_makes_no_driver_for_a_connection_the_page_let_go()
+    {
+        // Keep is all this test needs of the access: no store, database or sealing key is touched.
+        var access = new EmbeddingsAccess(null!, null!, null!, Options.Create(new KumbuOptions()), TimeProvider.System, NullLogger<EmbeddingsAccess>.Instance);
+        var drivers = new PageEmbeddingDrivers(new ByokDriversTests.Factory(new ByokDriversTests.TensorX()), NullLoggerFactory.Instance, TimeProvider.System, access);
+        var older = Page(Connection("ollama", "ollama-token", configure: c => c.KeepAliveMinutes = 2));
+        var ollama = older.Serving[0];
+
+        access.Keep(1, DateTimeOffset.UtcNow, older);
+        Assert.NotNull(drivers.For(ollama));
+        Assert.Single(drivers.KeptAlive);
+
+        // The connection is deleted: the page changes, and its driver goes.
+        access.Keep(2, DateTimeOffset.UtcNow, Page());
+        Assert.Empty(drivers.KeptAlive);
+
+        // A request or an index run that still holds the older page asks again: no driver, so the removed address isn't
+        // kept alive with its token.
+        Assert.Null(drivers.For(ollama));
+        Assert.Null(drivers.For(ollama, "my-ollama"));
+        Assert.Empty(drivers.KeptAlive);
+    }
+
+    [Fact]
     public async Task The_ollama_driver_touches_and_forwards_the_tokens()
     {
         var time = new FakeTimeProvider(new DateTimeOffset(2037, 3, 2, 9, 0, 0, TimeSpan.Zero));
@@ -230,8 +273,8 @@ public sealed class PageEmbeddingDriversTests
         var handler = new ByokDriversTests.TensorX();
         var drivers = new PageEmbeddingDrivers(new ByokDriversTests.Factory(handler), NullLoggerFactory.Instance, TimeProvider.System, access);
         var ollama = Connection("ollama", "ollama-token");
-        drivers.For(ollama);
         access.Keep(1, DateTimeOffset.UtcNow, Page(ollama));
+        drivers.For(ollama);
         Assert.Single(drivers.KeptAlive);
 
         access.Keep(2, DateTimeOffset.UtcNow, Page());

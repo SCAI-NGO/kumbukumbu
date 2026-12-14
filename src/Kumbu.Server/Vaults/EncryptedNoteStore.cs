@@ -1293,7 +1293,8 @@ public sealed class EncryptedNoteStore(
             var vault = access.Vault;
             if (index.Providers.Resolve(vault) is not { } provider)
             {
-                unconfigured.Add(access.Name);
+                if (vault.EmbeddingsUnread) off.Add((access.Name, UnreadReason));
+                else unconfigured.Add(access.Name);
                 continue;
             }
 
@@ -1453,12 +1454,16 @@ public sealed class EncryptedNoteStore(
     private static bool InScope(VaultPath scope, VaultPath path) =>
         scope.IsRoot || path == scope || path.Value.StartsWith(scope.Value + "/", StringComparison.Ordinal);
 
+    /// <summary>Why a vault whose search-by-meaning settings weren't read at its unlock is searched by words.</summary>
+    private const string UnreadReason = "the server couldn't read its search-by-meaning settings when it was unlocked; it is searched by words until it is unlocked again";
+
     /// <summary>The query's vector by one provider, or why there is none; with <paramref name="throwTimeouts"/>, a provider
     /// that didn't answer in time throws its <see cref="Search.EmbeddingUnavailableException"/>, for the caller to try again.</summary>
     private async Task<(Kumbu.Core.Search.SemanticState State, string? Reason, float[]? Vector)> EmbedQueryAsync(UnlockedVault vault, string query, CancellationToken ct, bool throwTimeouts = false)
     {
         if (index!.Providers.Resolve(vault)?.Driver is not { } driver)
         {
+            if (vault.EmbeddingsUnread) return (Kumbu.Core.Search.SemanticState.Off, UnreadReason, null);
             return (Kumbu.Core.Search.SemanticState.Off, $"its embedding provider '{vault.EmbeddingProvider}' isn't configured on this server any more (the vault's owner can pick another)", null);
         }
 

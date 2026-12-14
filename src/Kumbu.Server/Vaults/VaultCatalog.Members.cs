@@ -78,7 +78,9 @@ public sealed partial class VaultCatalog
         try
         {
             var meta = System.Text.Json.JsonSerializer.Deserialize<VaultMeta>(VaultCrypto.Open(VaultCrypto.Derive(vaultKey, "kumbu/v1/content", []), doc.Meta, $"vault:{doc.Id}"))!;
-            return new InviteVaultMeta(meta.Shown, Provider(meta, await OwnerKeyIdAsync(doc.Id, meta, ct)).Provider, doc.ClosingAt is not null);
+            var owner = await OwnerOfAsync(doc.Id, ct);
+            var ownerKeyId = meta.EmbeddingsKey is null ? null : await KeyIdOfAsync(owner, ct);
+            return new InviteVaultMeta(meta.Shown, Provider(meta, ownerKeyId, owner, await EmbeddingsPageAsync(ct)).Provider, doc.ClosingAt is not null);
         }
         catch (Exception e) when (e is CryptographicException or System.Text.Json.JsonException)
         {

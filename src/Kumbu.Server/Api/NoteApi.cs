@@ -357,9 +357,10 @@ public static class NoteApi
     private static async Task<Ok<EmbeddingProviderView[]>> ListEmbeddingProviders(
         SearchIndex index, VaultCatalog catalog, RequestCaller caller, EmbeddingsKeys keys, CancellationToken ct)
     {
+        var fallback = await catalog.DefaultEmbeddingProviderAsync(caller.User?.Id, ct);
         var list = index.Providers.All
             .Select(p => new EmbeddingProviderView(
-                p.Name, p.Label, p.Description, p.External, p.Driver.State == SemanticState.Ready, p.Driver.Reason, p.Name == catalog.DefaultEmbeddingProvider, false, p.Encrypted))
+                p.Name, p.Label, p.Description, p.External, p.Driver.State == SemanticState.Ready, p.Driver.Reason, p.Name == fallback, false, p.Encrypted))
             .ToList();
         if (index.Providers.Byok is { } byok)
         {

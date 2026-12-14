@@ -288,6 +288,15 @@ public sealed class UnlockedVault
     /// </summary>
     public string EmbeddingProvider { get; set; } = Search.EmbeddingProviders.Internal;
 
+    /// <summary>The name the meta stored where the page reads it as the provider type <see cref="EmbeddingProvider"/>
+    /// names (a <c>.env</c> provider <c>my-tx</c> set up as TensorX's preset, <see cref="Search.EmbeddingsCarryOver"/>);
+    /// its vectors carry that name in their model key, which the page's driver keeps. Null otherwise.</summary>
+    public string? EmbeddingAlias { get; set; }
+
+    /// <summary>The page's search-by-meaning settings couldn't be read at the unlock (the database away): the vault is
+    /// searched by words, its vectors kept, until the next unlock reads them; never put on the internal model for it.</summary>
+    public bool EmbeddingsUnread { get; set; }
+
     /// <summary>The owner's own TensorX key while the vault is on <see cref="Search.Byok.Provider"/> (BYOK spec, "How the
     /// key is kept"): a copy sealed in the vault's meta, so the vault can be embedded while its owner isn't signed in.
     /// Null for every other provider. Never logged.</summary>

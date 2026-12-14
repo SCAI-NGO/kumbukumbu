@@ -63,9 +63,11 @@ public sealed class SearchIndex : BackgroundService
 
     /// <param name="analyses">Where the text of PDFs is read from; without it, PDFs aren't indexed.</param>
     /// <param name="tokenizer">What bounds the chunks; without it, the fallback bound.</param>
+    /// <param name="page">The page's search-by-meaning settings: whenever they change, every open vault catches up, so a
+    /// connection that starts serving indexes its vaults without an unlock (and one that stops leaves them as they are).</param>
     public SearchIndex(
         VaultCatalog catalog, EmbeddingProviders providers, ILogger<SearchIndex> log, PdfAnalyses? analyses = null, ChunkTokenizer? tokenizer = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null, EmbeddingsAccess? page = null)
     {
         (_catalog, _providers, _log, _analyses, _tokenizer) = (catalog, providers, log, analyses, tokenizer);
         _written = new(WriteQuiet, WriteCeiling, time ?? TimeProvider.System, (key, vault) =>
@@ -82,6 +84,13 @@ public sealed class SearchIndex : BackgroundService
         // A queue per provider: one that is down or still loading holds up its own vaults only.
         foreach (var provider in providers.All) Queue(provider);
         catalog.Unlocked += CatchUp;
+        if (page is not null)
+        {
+            page.Changed += () =>
+            {
+                foreach (var vault in catalog.OpenVaults) CatchUp(vault);
+            };
+        }
         if (analyses is not null) analyses.Stored += OnAnalysed;
     }
 
