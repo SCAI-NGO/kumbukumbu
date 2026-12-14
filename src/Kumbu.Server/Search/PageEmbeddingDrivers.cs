@@ -10,39 +10,61 @@ namespace Kumbu.Server.Search;
 /// connection, key, address and model, made on first use and kept, so a driver's pause after a failure holds for every
 /// vault it embeds. A driver is named by its type (<c>tensorx</c>, <c>mistral</c>, <c>ollama</c>), so its model key is the
 /// one the same provider had in <c>.env</c> and a vault moved to the page keeps its vectors. A connection whose key,
-/// address or model changes gets a new driver; the old one is let go, so the process holds no key the page replaced and
+/// address, model or label changes gets a new driver. Whenever the page changes, the drivers it no longer serves with are
+/// let go (<see cref="Retain"/>), so the process holds no key the page removed or replaced, sends no removed token, and
 /// keeps no model alive that nothing uses.
 /// </summary>
-public sealed class PageEmbeddingDrivers(IHttpClientFactory http, ILoggerFactory logs, TimeProvider time)
+public sealed class PageEmbeddingDrivers
 {
     private sealed record Kept(IEmbeddingDriver Driver, TimeSpan Every);
 
     private readonly ConcurrentDictionary<string, Kept> _drivers = new(StringComparer.Ordinal);
+    private readonly IHttpClientFactory _http;
+    private readonly ILoggerFactory _logs;
+    private readonly TimeProvider _time;
+
+    /// <param name="access">Its <see cref="EmbeddingsAccess.Changed"/> prunes the drivers to the page's; none in tests.</param>
+    public PageEmbeddingDrivers(IHttpClientFactory http, ILoggerFactory logs, TimeProvider time, EmbeddingsAccess? access = null)
+    {
+        (_http, _logs, _time) = (http, logs, time);
+        if (access is not null) access.Changed += () => Retain(access.Current);
+    }
 
     /// <summary>
-    /// <c>{type}#{connection id}#</c> and the first 16 hex digits of a SHA-256 over the key, the address and the model:
-    /// what the index and the search group a vault by, and never a key in a log or a metric.
+    /// <c>{type}#{connection id}#</c> and the first 16 hex digits of a SHA-256 over the key, the address, the model and the
+    /// label (which the driver's reasons name): what the index and the search group a vault by, and never a key in a log or
+    /// a metric.
     /// </summary>
     public static string Route(EmbeddingConnection c)
     {
         var o = EmbeddingPresets.For(c);
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\u001f', c.Key ?? "", o.BaseUrl, o.Model)));
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\u001f', c.Key ?? "", o.BaseUrl, o.Model, o.Label)));
         return $"{c.Type.Id}#{c.Connection.Id}#{Convert.ToHexStringLower(hash)[..16]}";
     }
 
     public IEmbeddingDriver For(EmbeddingConnection c)
     {
-        var route = Route(c);
-        var every = c.Type.Endpoint ? TimeSpan.FromMinutes(c.Connection.KeepAliveMinutes ?? 4) : TimeSpan.Zero;
-        var kept = _drivers.AddOrUpdate(route, _ => new Kept(Make(c), every), (_, k) => k.Every == every ? k : k with { Every = every });
-        var connection = $"{c.Type.Id}#{c.Connection.Id}#";
-        foreach (var other in _drivers.Keys)
-        {
-            if (other != route && other.StartsWith(connection, StringComparison.Ordinal)) _drivers.TryRemove(other, out _);
-        }
-
-        return kept.Driver;
+        var every = Every(c);
+        return _drivers.AddOrUpdate(Route(c), _ => new Kept(Make(c), every), (_, k) => k.Every == every ? k : k with { Every = every }).Driver;
     }
+
+    /// <summary>
+    /// Lets go of every driver <paramref name="page"/> doesn't serve with (a connection deleted, switched off, or with another
+    /// key, address, model or label) and takes its keep-alive intervals. Not inside <see cref="For"/>: a request may still
+    /// hold an older page, and must not make the drivers of the newer one again and again.
+    /// </summary>
+    public void Retain(EmbeddingsPage page)
+    {
+        var serving = page.Serving.ToDictionary(Route, Every, StringComparer.Ordinal);
+        foreach (var (route, kept) in _drivers)
+        {
+            if (!serving.TryGetValue(route, out var every)) _drivers.TryRemove(route, out _);
+            else if (kept.Every != every) _drivers.TryUpdate(route, kept with { Every = every }, kept);
+        }
+    }
+
+    private static TimeSpan Every(EmbeddingConnection c) =>
+        c.Type.Endpoint ? TimeSpan.FromMinutes(c.Connection.KeepAliveMinutes ?? 4) : TimeSpan.Zero;
 
     /// <summary>The kept Ollama drivers whose connection keeps the model loaded, with its interval.</summary>
     public IReadOnlyList<(OllamaKeepAlive.Driver Driver, TimeSpan Every)> KeptAlive =>
@@ -68,10 +90,10 @@ public sealed class PageEmbeddingDrivers(IHttpClientFactory http, ILoggerFactory
     private IEmbeddingDriver Make(EmbeddingConnection c)
     {
         var driver = Driver(c, c.Key, null);
-        return c.Type.Endpoint ? new OllamaKeepAlive.Driver(driver, time) : driver;
+        return c.Type.Endpoint ? new OllamaKeepAlive.Driver(driver, _time) : driver;
     }
 
     private OpenAiCompatibleDriver Driver(EmbeddingConnection c, string? key, Action? keyRefused) => new(
-        c.Type.Id, EmbeddingPresets.For(c), key, () => http.CreateClient(EmbeddingDrivers.HttpClientName(c.Connection.Id)),
-        logs.CreateLogger<OpenAiCompatibleDriver>(), time, keyRefused: keyRefused);
+        c.Type.Id, EmbeddingPresets.For(c), key, () => _http.CreateClient(EmbeddingDrivers.HttpClientName(c.Connection.Id)),
+        _logs.CreateLogger<OpenAiCompatibleDriver>(), _time, keyRefused: keyRefused);
 }

@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kumbu.Core.Search;
 
@@ -129,8 +130,8 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
                 if (response.IsSuccessStatusCode)
                 {
                     var answer = await response.Content.ReadFromJsonAsync<EmbeddingsResponse>(timeout.Token);
-                    var tokens = answer?.Usage?.TotalTokens ?? answer?.Usage?.PromptTokens ?? (input.Sum(t => (long)t.Length) + 3) / 4;
-                    return new(Vectors(answer, texts.Count, query), Math.Max(tokens, 0));
+                    var tokens = Count(answer?.Usage, "total_tokens") ?? Count(answer?.Usage, "prompt_tokens") ?? (input.Sum(t => (long)t.Length) + 3) / 4;
+                    return new(Vectors(answer, texts.Count, query), tokens);
                 }
 
                 // The body isn't read: an error message may quote the input. Nor the reason phrase, the provider's own words:
@@ -243,11 +244,13 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
 
     private sealed record EmbeddingsResponse(
         [property: JsonPropertyName("data")] List<EmbeddingItem>? Data,
-        [property: JsonPropertyName("usage")] EmbeddingsUsage? Usage);
+        [property: JsonPropertyName("usage")] JsonElement? Usage);
 
-    private sealed record EmbeddingsUsage(
-        [property: JsonPropertyName("prompt_tokens")] long? PromptTokens,
-        [property: JsonPropertyName("total_tokens")] long? TotalTokens);
+    /// <summary>A count in <c>usage</c>, read leniently: one of another shape (a fraction, a string, no object at all) is
+    /// estimated instead, so an answer that embedded before the counting still does.</summary>
+    private static long? Count(JsonElement? usage, string name) =>
+        usage is { ValueKind: JsonValueKind.Object } u && u.TryGetProperty(name, out var n) && n.ValueKind == JsonValueKind.Number
+        && n.TryGetInt64(out var count) && count >= 0 ? count : null;
 
     private sealed record EmbeddingItem(
         [property: JsonPropertyName("index")] int Index,

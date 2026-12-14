@@ -55,15 +55,12 @@ public sealed class OllamaKeepAlive(
     {
         while (true)
         {
-            var due = time.GetUtcNow() + Every;
-            WaitingUntil = due;
-            var wait = due - time.GetUtcNow();
-            if (wait > TimeSpan.Zero) await Task.Delay(wait, time, stoppingToken);
+            WaitingUntil = time.GetUtcNow() + Every;
+            await Task.Delay(Every, time, stoppingToken);
             WaitingUntil = null;
-            foreach (var (driver, every) in drivers.KeptAlive)
-            {
-                if (driver.LastRequest + every <= time.GetUtcNow()) await KeepAliveAsync(driver, every, stoppingToken);
-            }
+            // All at once: one Ollama that doesn't answer, retried with back-off, doesn't hold up the others.
+            var now = time.GetUtcNow();
+            await Task.WhenAll(drivers.KeptAlive.Where(k => k.Driver.LastRequest + k.Every <= now).Select(k => KeepAliveAsync(k.Driver, k.Every, stoppingToken)));
         }
     }
 

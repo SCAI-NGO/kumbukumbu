@@ -444,4 +444,23 @@ public sealed class OpenAiCompatibleDriverTests
         // And EmbedAsync gives the same vectors without the count.
         Assert.Single(await rig.Driver.EmbedAsync(["hens"], query: false, Ct));
     }
+
+    [Fact]
+    public async Task Usage_of_an_odd_shape_falls_back_to_the_estimate()
+    {
+        // A provider of .env that embedded fine in 1.0.x must still: odd counts are estimated, never a failure.
+        foreach (var usage in new JsonNode[] { new JsonObject { ["total_tokens"] = 12.5 }, new JsonObject { ["prompt_tokens"] = "7" }, JsonValue.Create("odd"), new JsonArray(1, 2) })
+        {
+            var rig = Make(new FakeHandler(async request =>
+            {
+                var answer = JsonNode.Parse(await (await Vectors()(request)).Content.ReadAsStringAsync())!.AsObject();
+                answer["usage"] = usage.DeepClone();
+                return Json(HttpStatusCode.OK, answer.ToJsonString());
+            }));
+
+            var embedded = await rig.Driver.EmbedCountedAsync(["chicken", "duck"], query: false, Ct);
+
+            Assert.Equal((2, 3L), (embedded.Vectors.Length, embedded.Tokens));
+        }
+    }
 }

@@ -178,6 +178,17 @@ public sealed class OllamaKeepAliveTests : IAsyncDisposable
         await WaitingUntil(keepAlive, TimeSpan.FromSeconds(270));
         Assert.Equal(3, handler.Keys.Count);
 
+        // The connection is deleted or switched off: once the page drops it, it is no longer kept alive.
+        drivers.Retain(PageEmbeddingDriversTests.Page());
+        Assert.Empty(drivers.KeptAlive);
+        for (var seconds = 300; seconds <= 450; seconds += 30)
+        {
+            _time.Advance(TimeSpan.FromSeconds(30));
+            await WaitingUntil(keepAlive, TimeSpan.FromSeconds(seconds));
+        }
+
+        Assert.Equal(3, handler.Keys.Count);
+
         await keepAlive.StopAsync(TestContext.Current.CancellationToken);
     }
 

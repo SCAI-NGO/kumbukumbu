@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Frozen;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Providers;
 using Kumbu.Server.Search;
@@ -11,6 +12,7 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Kumbu.Server.Tests.Search;
 
@@ -24,7 +26,10 @@ public sealed class PageEmbeddingDriversTests
 
     internal static EmbeddingConnection Connection(string type, string? key, string id = "c_one", Action<ConnectionDocument>? configure = null)
     {
-        var doc = new ConnectionDocument { Id = id, Type = type, Label = $"{type} at work" };
+        var doc = new ConnectionDocument
+        {
+            Id = id, Type = type, Label = $"{type} at work", Rows = { [Capabilities.Embeddings] = new RowDocument { Serves = "all", Own = false } },
+        };
         if (type == "ollama") doc.Endpoint = "http://ollama:11434";
         configure?.Invoke(doc);
         return new EmbeddingConnection(doc, ProviderTypes.Find(type)!, "all", key);
@@ -56,6 +61,8 @@ public sealed class PageEmbeddingDriversTests
 
         Assert.Same(drivers.For(first), drivers.For(Connection("tensorx", Key)));
         Assert.NotSame(drivers.For(first), drivers.For(replaced));
+        // A renamed connection gets a driver whose reasons name it by its new label.
+        Assert.NotEqual(PageEmbeddingDrivers.Route(first), PageEmbeddingDrivers.Route(Connection("tensorx", Key, configure: c => c.Label = "Renamed")));
         Assert.NotSame(drivers.For(first), drivers.For(Connection("tensorx", Key, id: "c_two")));
         Assert.NotEqual(PageEmbeddingDrivers.Route(first), PageEmbeddingDrivers.Route(replaced));
         Assert.StartsWith("tensorx#c_one#", PageEmbeddingDrivers.Route(first), StringComparison.Ordinal);
@@ -163,5 +170,72 @@ public sealed class PageEmbeddingDriversTests
         var ollama = EmbeddingPresets.For(Connection("ollama", null, configure: c => c.OllamaModel = "0.6b"));
         Assert.False(EmbeddingPresets.Matches("ollama", ollama));
         Assert.Equal(("http://ollama:11434/v1", "qwen3-embedding:0.6b", "ollama at work", (string?)null), (ollama.BaseUrl, ollama.Model, ollama.Label, ollama.ApiKeyFile));
+    }
+
+    internal static EmbeddingsPage Page(params EmbeddingConnection[] serving) =>
+        new(serving, null, null, false, FrozenSet<string>.Empty, FrozenDictionary<string, string>.Empty);
+
+    [Fact]
+    public void Retain_drops_the_drivers_of_connections_gone_off_or_changed_and_keeps_the_current_ones()
+    {
+        var (drivers, _) = Make();
+        var rotated = Connection("tensorx", "sk-server-key-0002");
+        var old = drivers.For(Connection("tensorx", Key));
+        var current = drivers.For(rotated);
+        var mistral = drivers.For(Connection("mistral", Key, id: "c_mistral"));
+
+        // The key was rotated and Mistral's connection deleted or switched off: neither is on the page's serving list.
+        drivers.Retain(Page(rotated));
+
+        Assert.Same(current, drivers.For(rotated));
+        Assert.NotSame(old, drivers.For(Connection("tensorx", Key)));
+        Assert.NotSame(mistral, drivers.For(Connection("mistral", Key, id: "c_mistral")));
+    }
+
+    [Fact]
+    public void Retain_takes_the_pages_keep_alive_interval()
+    {
+        var (drivers, _) = Make();
+        var ollama = Connection("ollama", null, configure: c => c.KeepAliveMinutes = 4);
+        drivers.For(ollama);
+
+        drivers.Retain(Page(Connection("ollama", null, configure: c => c.KeepAliveMinutes = 10)));
+        Assert.Equal(TimeSpan.FromMinutes(10), Assert.Single(drivers.KeptAlive).Every);
+
+        drivers.Retain(Page(Connection("ollama", null, configure: c => c.KeepAliveMinutes = 0)));
+        Assert.Empty(drivers.KeptAlive);
+    }
+
+    [Fact]
+    public async Task The_ollama_driver_touches_and_forwards_the_tokens()
+    {
+        var time = new FakeTimeProvider(new DateTimeOffset(2037, 3, 2, 9, 0, 0, TimeSpan.Zero));
+        var handler = new ByokDriversTests.TensorX();
+        var drivers = new PageEmbeddingDrivers(new ByokDriversTests.Factory(handler), NullLoggerFactory.Instance, time);
+        var driver = Assert.IsType<OllamaKeepAlive.Driver>(drivers.For(Connection("ollama", "ollama-token")));
+        time.Advance(TimeSpan.FromMinutes(3));
+
+        // No usage in the answer: "chicken" and "duck", 11 characters, estimated at 3.
+        var embedded = await driver.EmbedCountedAsync(["chicken", "duck"], query: false, Ct);
+
+        Assert.Equal(3, embedded.Tokens);
+        Assert.Equal(time.GetUtcNow(), driver.LastRequest);
+    }
+
+    [Fact]
+    public void A_change_of_the_page_prunes_the_drivers()
+    {
+        // Keep is all this test needs of the access: no store, database or sealing key is touched.
+        var access = new EmbeddingsAccess(null!, null!, null!, Options.Create(new KumbuOptions()), TimeProvider.System, NullLogger<EmbeddingsAccess>.Instance);
+        var handler = new ByokDriversTests.TensorX();
+        var drivers = new PageEmbeddingDrivers(new ByokDriversTests.Factory(handler), NullLoggerFactory.Instance, TimeProvider.System, access);
+        var ollama = Connection("ollama", "ollama-token");
+        drivers.For(ollama);
+        access.Keep(1, DateTimeOffset.UtcNow, Page(ollama));
+        Assert.Single(drivers.KeptAlive);
+
+        access.Keep(2, DateTimeOffset.UtcNow, Page());
+
+        Assert.Empty(drivers.KeptAlive);
     }
 }

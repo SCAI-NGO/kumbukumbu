@@ -202,7 +202,7 @@ public sealed class EmbeddingsAccess(
         {
             var c = s.Connection;
             var row = c.Rows[Capabilities.Embeddings];
-            b.AppendJoin('\u001f', "c", c.Id, s.Type.Id, s.Serves, Sealed(c.Key), c.KeyId, Sealed(row.Key), row.KeyId, c.Endpoint, c.OllamaModel, c.KeepAliveMinutes)
+            b.AppendJoin('\u001f', "c", c.Id, s.Type.Id, c.Label, s.Serves, Sealed(c.Key), c.KeyId, Sealed(row.Key), row.KeyId, c.Endpoint, c.OllamaModel, c.KeepAliveMinutes)
                 .Append('\u001e');
         }
 
