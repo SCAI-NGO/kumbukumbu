@@ -11,7 +11,8 @@ const accentButtonClass = `${primaryButtonClass.replace("w-full ", "").replace("
 
 /**
  * External › Zotero (Zotero items design §5.1): her read-only key, checked by the server and never shown again; once
- * connected, the account, the libraries it reaches and its access, with what is lost or unneeded.
+ * connected, the account, the libraries it reaches and its access, with what is lost or unneeded. Where the server
+ * switched Zotero off (§5.2) and she has a key stored, only Disconnect, so that she can still have it forgotten.
  */
 export default function Zotero() {
   const { t } = useTranslation();
@@ -20,8 +21,26 @@ export default function Zotero() {
   const connect = useConnectZotero();
   const disconnect = useDisconnectZotero();
   const [key, setKey] = useState("");
-  if (!account.data?.offered) return null;
+  if (!account.data?.offered && !account.data?.connected) return null;
   const view = account.data;
+  const disconnectButton = (
+    <>
+      {disconnect.isError && <FormError>{errorText(disconnect.error)}</FormError>}
+      <div>
+        <button type="button" disabled={disconnect.isPending} onClick={() => disconnect.mutate()} className={secondaryButtonClass}>
+          {t("settings.zotero.disconnect")}
+        </button>
+      </div>
+    </>
+  );
+  if (!view.offered) {
+    return (
+      <Section title={t("settings.zotero.title")}>
+        <p className="text-text-body">{t("settings.zotero.off")}</p>
+        {disconnectButton}
+      </Section>
+    );
+  }
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -43,12 +62,7 @@ export default function Zotero() {
           <p className="text-sm text-text-body">{view.notes ? t("settings.zotero.accessNotes") : t("settings.zotero.accessLibrary")}</p>
           {view.write && <p className="text-sm text-warning">{t("settings.zotero.writes")}</p>}
           {!view.notes && <p className="text-sm text-warning">{t("settings.zotero.noNotes")}</p>}
-          {disconnect.isError && <FormError>{errorText(disconnect.error)}</FormError>}
-          <div>
-            <button type="button" disabled={disconnect.isPending} onClick={() => disconnect.mutate()} className={secondaryButtonClass}>
-              {t("settings.zotero.disconnect")}
-            </button>
-          </div>
+          {disconnectButton}
         </div>
       ) : (
         <form onSubmit={submit} className="flex flex-col gap-3">

@@ -34,7 +34,7 @@ export default function External() {
   const offersZotero = useZoteroAccount();
   // Until the server says what it offers, no tab is chosen for an address without one.
   if (byok.isPending || offersVoice.isPending || ai.isPending || offersZotero.isPending) return <></>;
-  const tabs = [...(byok.data?.offered ? [semanticSearch(t)] : []), ...(offersVoice.data ? [voice(t)] : []), ...(ai.data ? [llm(t)] : []), ...(fetching ? [webFetching(t)] : []), ...(offersZotero.data?.offered ? [zotero(t)] : [])];
+  const tabs = [...(byok.data?.offered ? [semanticSearch(t)] : []), ...(offersVoice.data ? [voice(t)] : []), ...(ai.data ? [llm(t)] : []), ...(fetching ? [webFetching(t)] : []), ...(offersZotero.data?.offered || offersZotero.data?.connected ? [zotero(t)] : [])];
   if (tabs.length === 0) return <p className="text-text-body">{t("settings.external.none")}</p>;
   return <RouteTabs label={t("settings.tabs.external")} base="/settings/external" tabs={tabs} />;
 }

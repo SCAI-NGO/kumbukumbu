@@ -44,8 +44,9 @@ describe("Settings, External: Zotero", () => {
   it("is a tab of External where the server offers Zotero", async () => {
     api(none);
     renderApp("/settings/external");
-    const tabs = await screen.findByRole("tab", { name: "Zotero" }).catch(() => screen.findByRole("link", { name: "Zotero" }));
-    expect(tabs).toHaveAttribute("href", "/settings/external/zotero");
+    // External shows its tabs once four of the server's answers are in: a loaded run takes longer than the default second.
+    const tab = await screen.findByRole("tab", { name: "Zotero" }, { timeout: 5000 });
+    expect(tab).toHaveAttribute("href", "/settings/external/zotero");
   });
 
   it("has no tab and no External entry where the server switched Zotero off", async () => {
@@ -53,6 +54,28 @@ describe("Settings, External: Zotero", () => {
     renderApp("/settings/external/zotero");
     expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Zotero" })).not.toBeInTheDocument();
+  });
+
+  it("switched off with a key stored: keeps the tab with only Disconnect, and says Zotero is off", async () => {
+    let account: object = { offered: false, connected: true };
+    let deleted = 0;
+    api(account, {
+      "GET /api/account/zotero": () => json(200, account),
+      "DELETE /api/account/zotero": () => {
+        deleted++;
+        account = { offered: false, connected: false };
+        return noContent();
+      },
+    });
+    renderApp("/settings/external/zotero");
+    const region = await section();
+    expect(within(region).getByText("Zotero is switched off on this server: its items stay readable but can't be added or updated. Your key is still stored; disconnect to forget it.")).toBeInTheDocument();
+    expect(within(region).queryByLabelText("Zotero key")).not.toBeInTheDocument();
+    expect(within(region).queryByRole("link", { name: /zotero.org › Settings › Security/ })).not.toBeInTheDocument();
+    await userEvent.click(within(region).getByRole("button", { name: "Disconnect" }));
+    await vi.waitFor(() => expect(deleted).toBe(1));
+    // Nothing left to set: the tab goes.
+    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
   });
 
   it("not connected: says what key to make, links zotero.org's key page, and connects with the key", async () => {

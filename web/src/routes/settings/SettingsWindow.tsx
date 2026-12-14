@@ -46,7 +46,9 @@ export default function SettingsWindow() {
   const voice = useVoice().data != null;
   const fetching = useCurlEnabled();
   const ai = useAi().data != null;
-  const zotero = useZoteroAccount().data?.offered === true;
+  // Switched off, a key she stored can still be forgotten there.
+  const zoteroAccount = useZoteroAccount().data;
+  const zotero = zoteroAccount?.offered === true || zoteroAccount?.connected === true;
   const admin = useIsAdmin() === true;
   // Only where the server offers Wikipedia (external notes design §5.4): switched off, her articles stay readable, but
   // there is nothing left to set.

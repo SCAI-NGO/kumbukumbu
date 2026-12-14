@@ -25,7 +25,7 @@ export default {
   admin: { users: "ユーザー", invitations: "招待", accessRequests: "アクセスリクエスト", accessRequestsCount: "アクセスリクエスト（{{n}}）", server: "サーバー", providers: "外部プロバイダー" },
   external: { semanticSearch: "セマンティック検索", webFetching: "Web からの取得", voice: "音声", zotero: "Zotero", none: "このサーバーには外部サービスがありません。" },
   wikipedia: { title: "ウィキペディア", lead: "ウィキペディアの記事で使う言語です。記事は、その記事にある最初の言語で表示されます。選択はどの端末でも有効です。", languages: "あなたの言語: {{names}}", none: "まだ言語を選んでいません。", change: "言語を変更" },
-  zotero: { title: "Zotero", intro: "Zotero ライブラリの項目を、任意のボールトに追加できます。Kumbu² は読み取りのみ行います。zotero.org › Settings › Security で、ライブラリとノートへのアクセスを許可し、書き込みアクセスは許可しないキーを作成してください。", keyPage: "zotero.org › Settings › Security を開く", key: "Zotero キー", connect: "接続", connected: "{{username}} として接続中", libraries: "ライブラリ: {{names}}", accessNotes: "アクセス: ライブラリとノート", accessLibrary: "アクセス: ライブラリのみ", writes: "このキーは書き込みもできます。Kumbu² は書き込みを行わないため、読み取り専用のキーで十分です。", noNotes: "ノートへのアクセスがないと、Zotero のノートと注釈は取り込まれません。", disconnect: "接続を解除" },
+  zotero: { title: "Zotero", intro: "Zotero ライブラリの項目を、任意のボールトに追加できます。Kumbu² は読み取りのみ行います。zotero.org › Settings › Security で、ライブラリとノートへのアクセスを許可し、書き込みアクセスは許可しないキーを作成してください。", keyPage: "zotero.org › Settings › Security を開く", key: "Zotero キー", connect: "接続", connected: "{{username}} として接続中", libraries: "ライブラリ: {{names}}", accessNotes: "アクセス: ライブラリとノート", accessLibrary: "アクセス: ライブラリのみ", writes: "このキーは書き込みもできます。Kumbu² は書き込みを行わないため、読み取り専用のキーで十分です。", noNotes: "ノートへのアクセスがないと、Zotero のノートと注釈は取り込まれません。", disconnect: "接続を解除", off: "このサーバーでは Zotero がオフになっています。項目は読めますが、追加や更新はできません。キーはまだ保存されています。忘れさせるには接続を解除してください。" },
   editor: {
     title: "他の場所での変更",
     refresh: "閲覧モードを自動で更新",
