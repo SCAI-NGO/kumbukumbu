@@ -1405,7 +1405,7 @@ public sealed partial class VaultCatalog(
     /// The provider a vault runs on, from its meta and <paramref name="ownerKeyId"/>, the id of its owner's key now
     /// (<see cref="KeyIdOfAsync"/>); with it the key and, for a copy that is still hers, its id. A copy of a key she
     /// replaced or removed counts for nothing. A vault on BYOK while the admin no longer offers it, or without a live
-    /// copy, runs on the internal model: it should never be left without search by meaning because of a switch its owner
+    /// copy, runs on the internal model: it should never be left without semantic search because of a switch its owner
     /// didn't touch. Its meta keeps a live copy, so offering BYOK again restores it.
     /// In the Ollama mode every vault on another external provider, BYOK included, runs on Ollama: the operator provides
     /// the embeddings for everyone (ADR 0076). Its meta keeps the choice, and the copy of a key, so the vault returns to

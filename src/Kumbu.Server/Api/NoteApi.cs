@@ -47,7 +47,7 @@ namespace Kumbu.Server.Api;
 /// <c>adult</c>: its owner marked it adult (ADR 0186), for everyone who reaches it.
 /// <c>discreet</c>: the vault is one of her discreet vaults, so only ever true while her session shows them.
 /// <c>queued</c>: how many of its notes and PDFs wait to be embedded by its model, as while it is embedded anew after a
-/// switch; 0 once they all are, and while the vault has no search by meaning.</summary>
+/// switch; 0 once they all are, and while the vault has no semantic search.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
@@ -1360,16 +1360,16 @@ public static class NoteApi
         }
 
         var ranked = await SectionSearch.RankAsync(notes, scope, query, searchMode, max, index, ct, archive: withArchive, drives: tag is { Length: > 0 } ? null : store);
-        var reason = ranked.Semantic?.Reason ?? "search by meaning isn't available";
+        var reason = ranked.Semantic?.Reason ?? "semantic search isn't available";
         var notice = ranked switch
         {
-            { MeaningUnavailable: true } => $"Search by meaning isn't available: {reason}.",
+            { MeaningUnavailable: true } => $"Semantic search isn't available: {reason}.",
             { Semantic.State: not SemanticState.Ready } => $"Ranked by words only: {reason}.",
             { FellBackToWords: true } => "Ranked by words only: nothing is indexed for meaning yet.",
             { Semantic: { State: SemanticState.Ready, WordsOnlyVaults.Count: > 0, Reason: { } partial } } when searchMode == SearchMode.Meaning =>
-                $"Search by meaning isn't available for some vaults, so their notes aren't in these results ({partial}). Hybrid or exact search finds them by words.",
+                $"Semantic search isn't available for some vaults, so their notes aren't in these results ({partial}). Hybrid or exact search finds them by words.",
             { Semantic: { State: SemanticState.Ready, WordsOnlyVaults.Count: > 0, Reason: { } partial } } =>
-                $"Search by meaning isn't available for some vaults, so their notes are ranked by words ({partial}).",
+                $"Semantic search isn't available for some vaults, so their notes are ranked by words ({partial}).",
             _ => null,
         };
         // The pieces of one long line share their start line, by which the web app tells results apart: the best one stays.

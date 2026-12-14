@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   preview: "Vorschau",
-  empty: "Ein Laufwerk zeigt die Dateien eines WebDAV-Servers wie Nextcloud neben deinen Vaults: live gelesen, nach Bedeutung durchsucht, nie kopiert. Diese Vorschau liest nur.",
+  empty: "Ein Laufwerk zeigt die Dateien eines WebDAV-Servers wie Nextcloud neben deinen Vaults: live gelesen, semantisch durchsucht, nie kopiert. Diese Vorschau liest nur.",
   add: {
     title: "Laufwerk hinzufügen",
     step1: "Schritt 1 von 2",

@@ -55,7 +55,7 @@ public sealed record CreateConnectionRequest(string? Type, string? Label, string
 public sealed record RowChange(string? Serves = null, bool? Own = null);
 
 /// <summary>Any of them. <c>order</c>: the connection's new place in the list, from 0. <c>ollamaModel</c> (one of
-/// <see cref="OllamaOptions.Models"/>) and <c>keepAliveMinutes</c> (0 to 60): an Ollama connection's search by meaning.</summary>
+/// <see cref="OllamaOptions.Models"/>) and <c>keepAliveMinutes</c> (0 to 60): an Ollama connection's semantic search.</summary>
 public sealed record ChangeConnectionRequest(
     string? Label = null, int? Order = null, Dictionary<string, RowChange>? Rows = null, string? OllamaModel = null, int? KeepAliveMinutes = null);
 
@@ -88,7 +88,7 @@ public static class ProvidersAdminApi
     public const string EndpointSentence = "An address is an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434.";
     public const string KeySentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
-    public const string OwnEmbeddingsKeySentence = "People can bring their own key for search by meaning only to TensorX in this version.";
+    public const string OwnEmbeddingsKeySentence = "People can bring their own key for semantic search only to TensorX in this version.";
 
     public const long MaxBudget = 1_000_000_000_000;
 
@@ -97,7 +97,7 @@ public static class ProvidersAdminApi
 
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
     {
-        [Capabilities.Embeddings] = "Search by meaning",
+        [Capabilities.Embeddings] = "Semantic search",
         [Capabilities.Read] = "Reading aloud",
         [Capabilities.Dictate] = "Dictation",
         [Capabilities.Llm] = "AI actions",
@@ -236,7 +236,7 @@ public static class ProvidersAdminApi
             }
 
             if (change.Own == true && type.Endpoint) throw ApiErrors.BadRequest("People can't bring a key of their own to the admin's endpoint.");
-            // Only search by meaning on Mistral comes here: today's own-key store and drivers know TensorX alone.
+            // Only semantic search on Mistral comes here: today's own-key store and drivers know TensorX alone.
             if (change.Own == true && !type.OwnKeys.Contains(cap)) throw ApiErrors.BadRequest(OwnEmbeddingsKeySentence);
         }
 

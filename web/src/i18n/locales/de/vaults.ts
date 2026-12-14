@@ -93,7 +93,7 @@ export default {
       byOwner: "{{owner}} hat {{vault}} für alle, die ihn teilen, als „Nicht für KI“ markiert.",
     },
     giveAccess: "Einem Agenten Zugang geben…",
-    searchOff: "Die Suche nach Bedeutung ist auf diesem Server aus: {{vault}} wird über Wörter gefunden.",
+    searchOff: "Die semantische Suche ist auf diesem Server aus: {{vault}} wird über Wörter gefunden.",
     model: "Modell",
     embedding_one: "Wird neu eingebettet: noch {{n}} Notiz. Bis dahin wird sie über ihre Wörter gefunden.",
     embedding_other: "Wird neu eingebettet: noch {{n}} Notizen. Bis dahin werden sie über ihre Wörter gefunden.",

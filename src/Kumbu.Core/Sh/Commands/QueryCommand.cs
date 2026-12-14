@@ -311,7 +311,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     /// for this run (queries UI plan §1). Throws <see cref="QueryError"/> for a call that can't run, and
     /// <see cref="OperationCanceledException"/> at the next row once <paramref name="ct"/> is cancelled. Without
     /// <paramref name="meaning"/> a query that ranks by meaning fails before its text goes anywhere: a Python block's
-    /// runs, as search by meaning isn't open to Python blocks (audit 0.8.0 D7).
+    /// runs, as semantic search isn't open to Python blocks (audit 0.8.0 D7).
     /// </summary>
     public async Task<QueryRun?> RunAsync(VaultPath path, string? view, IReadOnlyDictionary<string, IReadOnlyList<string>> arguments, int? rows, CancellationToken ct, string? source = null, int? block = null, RunSort? sort = null, bool meaning = true)
     {
@@ -336,7 +336,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
         if (block is { } index) query = query.Block(index);
         if (!meaningAllowed && query.Meaning is not null)
             throw new QueryError("meaning-refused", "This query searches by meaning, which a Python block can't run.", 0);
-        // Before anything is read or sent: a property the vault doesn't search by meaning, or a text that may not go to
+        // Before anything is read or sent: a property the vault doesn't semantic search, or a text that may not go to
         // the provider, fails here.
         await SemanticAsync(path, query, ct);
         var text = query.Meaning is null ? null : query.MeaningText(given);
@@ -368,7 +368,7 @@ public sealed partial class QueryCommand(INoteStore notes, Func<DateTime> now, I
     {
         var found = await search.MeaningAsync(VaultPath.Root.Child(query.Segments[0]), meaning.Property, text, ct);
         if (found.State != SemanticState.Ready || found.Query is null)
-            throw new QueryError("meaning-unavailable", $"Search by meaning isn't available: {found.Reason ?? "the server didn't say why"}.", 0);
+            throw new QueryError("meaning-unavailable", $"Semantic search isn't available: {found.Reason ?? "the server didn't say why"}.", 0);
         var byPath = new Dictionary<string, float[]>(StringComparer.Ordinal);
         foreach (var (file, stored) in vault)
         {

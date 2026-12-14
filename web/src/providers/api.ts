@@ -15,7 +15,7 @@ export const priceGroups = ["almost-free", "cheap", "low", "medium", "high", "fr
 export type PriceGroup = (typeof priceGroups)[number];
 
 /** A provider type the admin can add; `endpoint`: an address the admin runs, no key a person could bring; `ownKeys`: the
- * capabilities people may bring a key of their own for (search by meaning on TensorX alone). */
+ * capabilities people may bring a key of their own for (semantic search on TensorX alone). */
 export interface ProviderType {
   id: string;
   name: string;
@@ -41,7 +41,7 @@ export interface ProviderConnection {
   keyLast4: string | null;
   keyUnopenable: boolean;
   rows: Partial<Record<Capability, ProviderRow>>;
-  /** An Ollama connection's search by meaning: the Qwen3-Embedding size and how long the model stays loaded (0: not kept). */
+  /** An Ollama connection's semantic search: the Qwen3-Embedding size and how long the model stays loaded (0: not kept). */
   ollama: { model: string; keepAliveMinutes: number } | null;
 }
 
@@ -166,7 +166,7 @@ const invalidateOwnUse = (queryClient: QueryClient) =>
 
 /** A write of the page; the view is asked again after it, as what serves is the server's to say, and so is what the
  * admin's own buttons and vaults are offered. */
-function useWrite<V>(write: (variables: V) => Promise<unknown>) {
+function useWrite<V, R>(write: (variables: V) => Promise<R>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: write,

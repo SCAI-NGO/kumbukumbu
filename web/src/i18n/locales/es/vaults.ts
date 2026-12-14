@@ -99,7 +99,7 @@ export default {
       byOwner: "{{owner}} marcó {{vault}} como «No para IA», para todos los que la comparten.",
     },
     giveAccess: "Dar acceso a un agente…",
-    searchOff: "La búsqueda por significado está desactivada en este servidor: {{vault}} se busca por palabras.",
+    searchOff: "La búsqueda semántica está desactivada en este servidor: {{vault}} se busca por palabras.",
     model: "Modelo",
     embedding_one: "Generando embeddings de nuevo: queda {{n}} nota. Hasta entonces, se encuentra por sus palabras.",
     embedding_many: "Generando embeddings de nuevo: quedan {{n}} notas. Hasta entonces, se encuentran por sus palabras.",

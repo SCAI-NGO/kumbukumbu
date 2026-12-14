@@ -187,7 +187,7 @@ public sealed class EmbeddingProviders
 
     /// <summary>Unlocked: what <paramref name="owner"/> may put a vault on besides the internal model, one provider per type
     /// that serves her on <paramref name="page"/> (<see cref="EmbeddingsPage.ServingFor"/>), named by its type as a vault
-    /// names it, with the label of the connection that would embed it. Empty while <c>.env</c> locks search by meaning.</summary>
+    /// names it, with the label of the connection that would embed it. Empty while <c>.env</c> locks semantic search.</summary>
     public IReadOnlyList<EmbeddingProvider> OfferedOn(EmbeddingsPage page, string? owner) =>
         _pageDrivers is null ? [] : [.. page.ServingFor(owner).Select(c => OnPage(c, c.Type.Id, null)).OfType<EmbeddingProvider>()];
 

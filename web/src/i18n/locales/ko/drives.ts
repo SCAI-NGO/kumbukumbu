@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   preview: "미리 보기",
-  empty: "드라이브는 Nextcloud 같은 WebDAV 서버의 파일을 보관함 옆에 보여 줍니다. 실시간으로 읽고, 의미로 검색하며, 절대 복사하지 않습니다. 이 미리 보기는 읽기만 합니다.",
+  empty: "드라이브는 Nextcloud 같은 WebDAV 서버의 파일을 보관함 옆에 보여 줍니다. 실시간으로 읽고, 의미 검색을 하며, 절대 복사하지 않습니다. 이 미리 보기는 읽기만 합니다.",
   add: {
     title: "드라이브 추가",
     step1: "1/2단계",

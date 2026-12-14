@@ -29,7 +29,7 @@ const dialogClass = "flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-a
  * it, as a row whose actions open dialogs; then which model each of her vaults uses, each changed in place with the
  * vault's own "Semantic search" dialog (found in 0.9.0-pre.1: she looked for it here). After the first save the
  * app asks once which of her vaults go along, all ticked, and moves none silently, because from then on their text
- * leaves the server. Where the admin's page sets search by meaning up (providers admin design §8), it first names the
+ * leaves the server. Where the admin's page sets semantic search up (providers admin design §8), it first names the
  * server's connections that embed her vaults and the tokens they spent this month, never a budget; a saved key keeps
  * Remove where it is no longer offered, as she can always take her own key back.
  */

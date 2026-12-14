@@ -33,7 +33,7 @@ public sealed class DriveSearchTests(KumbuAppFactory app)
         return w;
     }
 
-    /// <summary>A shell as the world's user, its search by meaning and its drive reads the server's.</summary>
+    /// <summary>A shell as the world's user, its semantic search and its drive reads the server's.</summary>
     private static (EncryptedNoteStore Store, Shell Shell) ShellOf(DriveIndexerTests.World w, bool pages = false)
     {
         var caller = RequestCaller.ForSession(w.User.User, w.User.UserKey, DateTime.UtcNow, true, w.Catalog);

@@ -56,7 +56,7 @@ public sealed record StoredVectors(SemanticState State, IReadOnlyList<ChunkVecto
 /// <param name="Reason">Why the state isn't <see cref="SemanticState.Ready"/>, for the error.</param>
 public sealed record MeaningResult(SemanticState State, float[]? Query, IReadOnlyDictionary<VaultPath, float[]> Vectors, string? Reason);
 
-/// <summary>Search by meaning over the embeddings of the caller's vaults. <c>limit</c> caps the hits; pass
+/// <summary>Semantic search over the embeddings of the caller's vaults. <c>limit</c> caps the hits; pass
 /// <see cref="int.MaxValue"/> to get a cosine for every chunk.</summary>
 public interface ISearchIndex
 {
@@ -68,12 +68,12 @@ public interface ISearchIndex
     /// <summary>The stored vectors of the notes below <paramref name="scope"/>, for comparing notes with each other
     /// (<c>similar</c>). Nothing is embedded, so nothing is sent to an embedding provider.</summary>
     Task<StoredVectors> VectorsAsync(VaultPath scope, CancellationToken ct) =>
-        Task.FromResult(new StoredVectors(SemanticState.Off, [], 0, "search by meaning is off on this server"));
+        Task.FromResult(new StoredVectors(SemanticState.Off, [], 0, "semantic search is off on this server"));
 
     /// <summary>Embeds <paramref name="text"/> once with the provider of <paramref name="vault"/> (a vault's root path) and
     /// gives it with the notes' current vectors of <paramref name="property"/>: nothing else is sent.</summary>
     Task<MeaningResult> MeaningAsync(VaultPath vault, string property, string text, CancellationToken ct) =>
-        Task.FromResult(new MeaningResult(SemanticState.Off, null, new Dictionary<VaultPath, float[]>(), "search by meaning is off on this server"));
+        Task.FromResult(new MeaningResult(SemanticState.Off, null, new Dictionary<VaultPath, float[]>(), "semantic search is off on this server"));
 
     /// <summary>The properties <paramref name="vault"/> (a vault's root path) searches by meaning (ADR 0054), in its order.</summary>
     Task<IReadOnlyList<string>> SemanticPropertiesAsync(VaultPath vault, CancellationToken ct) => Task.FromResult(PropertyTexts.Defaults);

@@ -10,7 +10,7 @@ public sealed record SkillHit(Skill Skill, int Rank, double Score);
 /// <summary>
 /// The skills that fit a request, for <c>skills find</c>: reciprocal rank fusion, as <see cref="SectionSearch"/> merges
 /// lists that can't share a score, of BM25 over name and description (counted twice), BM25 over the body of
-/// <c>SKILL.md</c> and, per vault, the best cosine among its <c>SKILL.md</c> chunks. One search by meaning over the root
+/// <c>SKILL.md</c> and, per vault, the best cosine among its <c>SKILL.md</c> chunks. One semantic search over the root
 /// gives every vault's hits; split by vault, no cosine is compared with another vault's, whose provider may differ.
 /// System skills rank by words only, and nothing is embedded here: a skill not yet indexed ranks by words.
 /// </summary>

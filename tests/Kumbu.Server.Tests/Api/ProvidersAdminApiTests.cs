@@ -374,7 +374,7 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Null(view["locked"]!["read"]);
         Assert.Null(view["locked"]!["llm"]);
         Assert.Equal(HttpStatusCode.Conflict, budget.StatusCode);
-        Assert.Equal("Search by meaning is already handled via Ollama on the instance installation level.", await ErrorAsync(budget));
+        Assert.Equal("Semantic search is already handled via Ollama on the instance installation level.", await ErrorAsync(budget));
         Assert.Equal(HttpStatusCode.Conflict, row.StatusCode);
     }
 
@@ -419,7 +419,7 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
             using (write)
             {
                 Assert.Equal(HttpStatusCode.Conflict, write.StatusCode);
-                Assert.Equal($"Search by meaning is already handled via {by} on the instance installation level.", await ErrorAsync(write));
+                Assert.Equal($"Semantic search is already handled via {by} on the instance installation level.", await ErrorAsync(write));
             }
         }
 
@@ -480,7 +480,7 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         var view = await ViewAsync(admin);
 
         Assert.Equal(HttpStatusCode.BadRequest, mistral.StatusCode);
-        Assert.Equal("People can bring their own key for search by meaning only to TensorX in this version.", await ErrorAsync(mistral));
+        Assert.Equal("People can bring their own key for semantic search only to TensorX in this version.", await ErrorAsync(mistral));
         Assert.Equal(HttpStatusCode.BadRequest, endpoint.StatusCode);
         Assert.Equal("People can't bring a key of their own to the admin's endpoint.", await ErrorAsync(endpoint));
         Assert.Equal(HttpStatusCode.NoContent, tensorx.StatusCode);

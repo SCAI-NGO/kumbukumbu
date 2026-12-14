@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   preview: "プレビュー",
-  empty: "ドライブは Nextcloud などの WebDAV サーバーのファイルを保管庫の隣に表示します。ライブで読み込み、意味で検索し、コピーはしません。このプレビューは読み取りのみです。",
+  empty: "ドライブは Nextcloud などの WebDAV サーバーのファイルを保管庫の隣に表示します。ライブで読み込み、セマンティック検索し、コピーはしません。このプレビューは読み取りのみです。",
   add: {
     title: "ドライブを追加",
     step1: "ステップ 1/2",

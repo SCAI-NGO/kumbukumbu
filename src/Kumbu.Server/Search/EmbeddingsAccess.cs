@@ -22,7 +22,7 @@ public sealed record EmbeddingConnection(ConnectionDocument Connection, Provider
 /// </summary>
 /// <param name="Serving">In the admin's order: the rows that serve, whose key opens; none without a sealing key.</param>
 /// <param name="OwnKeys">A TensorX row lets people bring their own key.</param>
-/// <param name="Picked">The people picked for search by meaning, for the rows that serve only them.</param>
+/// <param name="Picked">The people picked for semantic search, for the rows that serve only them.</param>
 /// <param name="LegacyDefault">The default <c>.env</c> had (<see cref="EmbeddingsCarryOver"/>). Kept without a sealing key
 /// too: it is a name, not a key, and a vault that follows it while nothing serves it is found by words, its vectors kept,
 /// rather than embedded anew on the internal model.</param>
@@ -147,7 +147,7 @@ public sealed class EmbeddingsAccess(
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                log.LogWarning(e, "Carrying search by meaning from .env to the page failed; reading the page as it stands");
+                log.LogWarning(e, "Carrying semantic search from .env to the page failed; reading the page as it stands");
             }
         }
 

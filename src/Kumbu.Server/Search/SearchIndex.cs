@@ -109,7 +109,7 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>
     /// Counts the <paramref name="tokens"/> a server key of the page spent (<see cref="EmbeddingProvider.Charged"/>) for
     /// <paramref name="owner"/>, the vault's owner, and for everyone; for everyone only without an owner. The budgets of
-    /// search by meaning only warn the admin (design §6), so nothing here refuses, and a count that fails is logged and
+    /// semantic search only warn the admin (design §6), so nothing here refuses, and a count that fails is logged and
     /// dropped: counting never stops embedding.
     /// </summary>
     internal async Task ChargeAsync(EmbeddingProvider provider, string? owner, long tokens, CancellationToken ct)
@@ -121,14 +121,14 @@ public sealed class SearchIndex : BackgroundService
         }
         catch (Exception e)
         {
-            _log.LogWarning("Counting {Tokens} tokens of search by meaning failed: {Error}", tokens, e.GetType().Name);
+            _log.LogWarning("Counting {Tokens} tokens of semantic search failed: {Error}", tokens, e.GetType().Name);
         }
     }
 
     /// <summary>The bound chunks are made with (<see cref="ChunkTokenizer.Bound"/>).</summary>
     public ChunkBound Bound => _tokenizer?.Bound ?? ChunkBound.Fallback;
 
-    /// <summary>Whether the bound is final; until then, a search by meaning is getting ready.</summary>
+    /// <summary>Whether the bound is final; until then, a semantic search is getting ready.</summary>
     public bool TokenizerSettled => _tokenizer?.Settled ?? true;
 
     /// <summary>How many notes and PDFs wait to be indexed or are being indexed, in all vaults, those whose writes

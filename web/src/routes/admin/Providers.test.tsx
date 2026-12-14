@@ -60,7 +60,16 @@ function api(state: { current: ProvidersAdmin }, extra: Parameters<typeof fakeAp
 const sent = (fetch: ReturnType<typeof fakeApi>, method: string, path: string) =>
   fetch.mock.calls.map(([r]) => r as Request).filter((r) => r.method === method && new URL(r.url).pathname === path);
 
-const connectionGroup = async (name: string) => within(await screen.findByRole("group", { name }));
+/** Opens a connection's dialog from the Connections tab's list. */
+const connectionGroup = async (name: string) => {
+  const done = screen.queryByRole("button", { name: "Done" });
+  if (done) await userEvent.click(done);
+  await userEvent.click(await screen.findByRole("button", { name }));
+  return within(await screen.findByRole("dialog", { name }));
+};
+
+/** Moves to one of the page's tabs. */
+const showTab = async (name: string) => userEvent.click(await screen.findByRole("tab", { name }));
 
 afterEach(() => {
   cleanup();
@@ -74,14 +83,44 @@ describe("Admin › External providers", () => {
     renderApp("/settings/admin/providers");
     expect(await screen.findByRole("region", { name: "People's own keys only, for now" })).toBeInTheDocument();
     expect(screen.getByText("KUMBU_PROVIDERS_SEALING_KEY_FILE")).toBeInTheDocument();
+    expect(screen.queryByText(/Key ending in|No key/)).not.toBeInTheDocument();
     const anthropic = await connectionGroup("Anthropic");
-    expect(anthropic.getByRole("checkbox", { name: "People may use their own keys" })).toBeInTheDocument();
+    expect(anthropic.getByRole("checkbox", { name: "People may use their own keys for AI actions" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Key/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Token/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("combobox", { name: /Server key serves/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: /Server key serves/ })).not.toBeInTheDocument();
+    await userEvent.click(anthropic.getByRole("button", { name: "Done" }));
+    await showTab("AI actions");
+    expect(screen.getByRole("group", { name: "Served by" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "AI actions" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Price groups" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Price groups")).not.toBeInTheDocument();
     expect(screen.queryByText(/a month/)).not.toBeInTheDocument();
+  });
+
+  it("lists each connection on one line: its key and what it serves for whom", async () => {
+    const tensorx = connection("c2", "tensorx", "TensorX", { keyLast4: "3f9a", rows: { embeddings: row({ serves: "pick" }), llm: row({ serves: "all", own: true }) } });
+    const anthropic = connection("c1", "anthropic", "Anthropic", { rows: { llm: row({ own: true }) } });
+    api({ current: view({ connections: [anthropic, tensorx, connection("c3", "ollama", "Ollama", { endpoint: "http://ollama:11434" })] }) });
+    renderApp("/settings/admin/providers");
+    expect(await screen.findByRole("button", { name: "TensorX" })).toHaveAccessibleDescription("Key ending in 3f9a Semantic search: people you pick AI actions: everyone");
+    expect(screen.getByRole("button", { name: "Anthropic" })).toHaveAccessibleDescription("No key AI actions: own keys");
+    expect(screen.getByRole("button", { name: "Ollama" })).toHaveAccessibleDescription("Your server Not in use");
+  });
+
+  it("opens a connection from a capability's tab, by who it serves", async () => {
+    const state = { current: view() };
+    state.current.connections[1] = connection("c2", "tensorx", "TensorX", { keyLast4: "3f9a", rows: { embeddings: row(), llm: row({ serves: "all" }) } });
+    state.current.capabilities.llm = { ...state.current.capabilities.llm, defaultConnection: "c2" };
+    api(state);
+    renderApp("/settings/admin/providers");
+    await showTab("AI actions");
+    const served = within(screen.getByRole("group", { name: "Served by" }));
+    expect(served.getAllByRole("button").map((b) => b.textContent)).toEqual(["AnthropicOff", "TensorXFor everyoneDefault", "OllamaOff"]);
+    await userEvent.click(served.getByRole("button", { name: /^TensorX/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "TensorX" }));
+    expect(within(dialog.getByRole("radiogroup", { name: "Server key serves AI actions" })).getByRole("radio", { name: "Everyone" })).toBeChecked();
+    // Price groups are there, folded away.
+    expect(screen.getByText("Price groups").closest("details")).not.toHaveAttribute("open");
   });
 
   it("ticks own keys for a connection", async () => {
@@ -89,7 +128,7 @@ describe("Admin › External providers", () => {
     const fetch = api(state, { "PATCH /api/admin/providers/connections/c1": () => noContent() });
     renderApp("/settings/admin/providers");
     const anthropic = await connectionGroup("Anthropic");
-    await userEvent.click(anthropic.getByRole("checkbox", { name: "People may use their own keys" }));
+    await userEvent.click(anthropic.getByRole("checkbox", { name: "People may use their own keys for AI actions" }));
     await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c1")).toHaveLength(1));
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c1")[0].json()).toEqual({ rows: { llm: { own: true } } });
   });
@@ -114,11 +153,14 @@ describe("Admin › External providers", () => {
   it("shows embeddings locked with the sentence", async () => {
     api({ current: view({ locked: { embeddings: "Ollama / TensorX", read: null, dictate: null, llm: null } }) });
     renderApp("/settings/admin/providers");
-    const block = within(await screen.findByRole("group", { name: "Search by meaning" }));
-    expect(block.getByText("Search by meaning is already handled via Ollama / TensorX on the instance installation level.")).toBeInTheDocument();
+    await showTab("Semantic search");
+    expect(screen.queryByRole("group", { name: "Served by" })).not.toBeInTheDocument();
+    const block = within(await screen.findByRole("group", { name: "Semantic search" }));
+    expect(block.getByText("Semantic search is already handled via Ollama / TensorX on the instance installation level.")).toBeInTheDocument();
     expect(block.queryByRole("textbox")).not.toBeInTheDocument();
     expect(block.queryByRole("spinbutton")).not.toBeInTheDocument();
-    // Only search by meaning is locked; voice is set up here.
+    // Only semantic search is locked; voice is set up here.
+    await showTab("Voice");
     const reading = within(screen.getByRole("group", { name: "Reading aloud" }));
     expect(reading.getByLabelText("Region")).toHaveValue("default");
     expect(reading.getByLabelText("Per person, a month (characters)")).toBeInTheDocument();
@@ -128,9 +170,8 @@ describe("Admin › External providers", () => {
   it("shows reading aloud and dictation settings without a sealing key", async () => {
     api({ current: view({ sealing: false, capabilities: { embeddings: none, read, dictate, llm: none } }) });
     renderApp("/settings/admin/providers");
-    const section = within(await screen.findByRole("region", { name: "Capabilities" }));
-    expect(section.queryByRole("group", { name: "Search by meaning" })).not.toBeInTheDocument();
-    expect(section.queryByRole("group", { name: "AI actions" })).not.toBeInTheDocument();
+    await showTab("Voice");
+    const section = within(await screen.findByRole("tabpanel", { name: "Voice" }));
     const reading = within(section.getByRole("group", { name: "Reading aloud" }));
     expect(reading.getByRole("combobox", { name: "Region" })).toHaveValue("default");
     expect(reading.getByRole("option", { name: "European Union" })).toBeInTheDocument();
@@ -163,6 +204,7 @@ describe("Admin › External providers", () => {
       },
     });
     renderApp("/settings/admin/providers");
+    await showTab("Voice");
     await userEvent.type(within(await screen.findByRole("group", { name: "Dictation" })).getByRole("textbox", { name: "Model" }), "_x");
     const reading = within(within(await screen.findByRole("group", { name: "Reading aloud" })).getByRole("form", { name: "Voice settings" }));
     await userEvent.selectOptions(reading.getByRole("combobox", { name: "Region" }), "eu");
@@ -189,6 +231,7 @@ describe("Admin › External providers", () => {
     state.current.capabilities.dictate = { ...dictate, poolUsed: 42 };
     const fetch = api(state, { "PUT /api/admin/providers/capabilities/dictate": () => noContent() });
     renderApp("/settings/admin/providers");
+    await showTab("Voice");
     const block = within(await screen.findByRole("group", { name: "Dictation" }));
     expect(block.getByText("Used this month by everyone: 42 min")).toBeInTheDocument();
     expect(block.queryByLabelText("Server keys reach up to")).not.toBeInTheDocument();
@@ -216,14 +259,16 @@ describe("Admin › External providers", () => {
       }),
     });
     renderApp("/settings/admin/providers");
+    await showTab("Voice");
     const reading = within(await screen.findByRole("group", { name: "Reading aloud" }));
     expect(reading.getByText("Reading aloud is already handled via ElevenLabs on the instance installation level.")).toBeInTheDocument();
     expect(reading.queryByRole("combobox")).not.toBeInTheDocument();
     expect(reading.queryByRole("spinbutton")).not.toBeInTheDocument();
     const dictation = within(screen.getByRole("group", { name: "Dictation" }));
     expect(dictation.getByText("Dictation is already handled via ElevenLabs on the instance installation level.")).toBeInTheDocument();
+    await showTab("Connections");
     const card = await connectionGroup("ElevenLabs");
-    expect(card.queryByRole("combobox", { name: "Server key serves Reading aloud" })).not.toBeInTheDocument();
+    expect(card.queryByRole("radiogroup", { name: "Server key serves Reading aloud" })).not.toBeInTheDocument();
     expect(card.getByText("Dictation is already handled via ElevenLabs on the instance installation level.")).toBeInTheDocument();
   });
 
@@ -244,7 +289,8 @@ describe("Admin › External providers", () => {
     await userEvent.type(dialog.getByLabelText("Label"), "Ollama, GPU box");
     await userEvent.type(dialog.getByLabelText("Address"), "http://gpu:11434");
     await userEvent.click(dialog.getByRole("button", { name: "Add" }));
-    expect(await screen.findByRole("group", { name: "Ollama, GPU box" })).toBeInTheDocument();
+    // Its own dialog opens, for the key and what it serves.
+    expect(await screen.findByRole("dialog", { name: "Ollama, GPU box" })).toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Add a connection" })).not.toBeInTheDocument();
     expect(await sent(fetch, "POST", "/api/admin/providers/connections")[0].json()).toEqual({ type: "ollama", label: "Ollama, GPU box", endpoint: "http://gpu:11434" });
   });
@@ -254,6 +300,7 @@ describe("Admin › External providers", () => {
     state.current.connections[1] = connection("c2", "tensorx", "TensorX", { keyLast4: "3f9a", rows: { embeddings: row(), llm: row({ serves: "all" }) } });
     const fetch = api(state, { "PUT /api/admin/providers/capabilities/llm": () => noContent() });
     renderApp("/settings/admin/providers");
+    await showTab("AI actions");
     const llm = within(await screen.findByRole("group", { name: "AI actions" }));
     expect(llm.getByText("Used this month by everyone: 12,400 tokens")).toBeInTheDocument();
     await userEvent.selectOptions(llm.getByLabelText("Default connection"), "c2");
@@ -291,6 +338,7 @@ describe("Admin › External providers", () => {
       },
     });
     renderApp("/settings/admin/providers");
+    await showTab("AI actions");
     const llm = within(await screen.findByRole("group", { name: "AI actions" }));
     await userEvent.type(llm.getByLabelText("Per person, a month (tokens)"), "50000");
     await userEvent.click(llm.getByRole("button", { name: "Save" }));
@@ -301,10 +349,9 @@ describe("Admin › External providers", () => {
   it("moves a connection down the list", async () => {
     const fetch = api({ current: view() }, { "PATCH /api/admin/providers/connections/c1": () => noContent() });
     renderApp("/settings/admin/providers");
-    const anthropic = await connectionGroup("Anthropic");
-    expect(anthropic.getByRole("button", { name: "Move Anthropic up" })).toBeDisabled();
-    expect((await connectionGroup("Ollama")).getByRole("button", { name: "Move Ollama down" })).toBeDisabled();
-    await userEvent.click(anthropic.getByRole("button", { name: "Move Anthropic down" }));
+    expect(await screen.findByRole("button", { name: "Move Anthropic up" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Move Ollama down" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Move Anthropic down" }));
     await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c1")).toHaveLength(1));
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c1")[0].json()).toEqual({ order: 1 });
   });
@@ -323,7 +370,7 @@ describe("Admin › External providers", () => {
     const field = ollama.getByRole("textbox", { name: "Label of Ollama" });
     await userEvent.clear(field);
     await userEvent.type(field, "Ollama, GPU box{Enter}");
-    expect(await screen.findByRole("group", { name: "Ollama, GPU box" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Ollama, GPU box" })).toBeInTheDocument();
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c3")[0].json()).toEqual({ label: "Ollama, GPU box" });
     expect(screen.queryByRole("textbox", { name: /^Label of/ })).not.toBeInTheDocument();
   });
@@ -333,12 +380,13 @@ describe("Admin › External providers", () => {
     api({ current: view({ keysUnopenable: true, connections: [connection("c1", "anthropic", "Anthropic"), tensorx] }) });
     renderApp("/settings/admin/providers");
     expect(await screen.findByText("Some keys can't be opened with this sealing key any more. Enter them again; until then, what they serve stops.")).toBeInTheDocument();
+    expect(screen.getByText("Key can't be opened")).toBeInTheDocument();
     const card = await connectionGroup("TensorX");
     expect(card.getByText("Key ending in 3f9a")).toBeInTheDocument();
     expect(card.getByText("Can't be opened any more: enter it again.")).toBeInTheDocument();
     expect(card.getByLabelText("Key of TensorX")).toBeInTheDocument();
-    // Both rows, search by meaning's and AI actions'.
-    for (const option of card.getAllByRole("option", { name: "For everyone" })) expect(option).toBeDisabled();
+    // Both rows, semantic search's and AI actions'.
+    for (const option of card.getAllByRole("radio", { name: "Everyone" })) expect(option).toBeDisabled();
     expect(card.getAllByText("Needs a key first.")).toHaveLength(2);
   });
 
@@ -348,13 +396,12 @@ describe("Admin › External providers", () => {
     const fetch = api(state, { "PATCH /api/admin/providers/connections/c2": () => noContent() });
     renderApp("/settings/admin/providers");
     const card = await connectionGroup("TensorX");
-    const serves = card.getByRole("combobox", { name: "Server key serves AI actions" });
-    expect(serves).toBeEnabled();
-    const options = within(serves);
-    expect(options.getByRole("option", { name: "Off" })).toBeEnabled();
-    expect(options.getByRole("option", { name: "For everyone" })).toBeDisabled();
-    expect(options.getByRole("option", { name: "For people I pick" })).toBeDisabled();
-    await userEvent.selectOptions(serves, "off");
+    const options = within(card.getByRole("radiogroup", { name: "Server key serves AI actions" }));
+    expect(options.getByRole("radio", { name: "Everyone" })).toBeChecked();
+    expect(options.getByRole("radio", { name: "Off" })).toBeEnabled();
+    expect(options.getByRole("radio", { name: "Everyone" })).toBeDisabled();
+    expect(options.getByRole("radio", { name: "Picked" })).toBeDisabled();
+    await userEvent.click(options.getByRole("radio", { name: "Off" }));
     await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c2")).toHaveLength(1));
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c2")[0].json()).toEqual({ rows: { llm: { serves: "off" } } });
   });
@@ -366,20 +413,21 @@ describe("Admin › External providers", () => {
     expect(tensorx.getByLabelText("Key of TensorX")).toBe(tensorx.getByText("Key of TensorX").closest("form")!.querySelector("input"));
     expect(tensorx.getByLabelText("Key of TensorX")).toBeVisible();
     expect(tensorx.getByText("Key of TensorX").tagName).toBe("LABEL");
-    for (const own of tensorx.getAllByLabelText("People may use their own keys")) expect(own).toHaveAttribute("type", "checkbox");
+    for (const own of tensorx.getAllByLabelText(/^People may use their own keys for/)) expect(own).toHaveAttribute("type", "checkbox");
   });
 
-  it("shows the search by meaning block with warning thresholds", async () => {
+  it("shows the semantic search block with warning thresholds", async () => {
     const state = { current: view() };
     state.current.connections[1] = connection("c2", "tensorx", "TensorX", { keyLast4: "3f9a", rows: { embeddings: row({ serves: "all" }), llm: row() } });
     state.current.capabilities.embeddings = { ...none, poolUsed: 1830000 };
     const fetch = api(state, { "PUT /api/admin/providers/capabilities/embeddings": () => noContent() });
     renderApp("/settings/admin/providers");
-    const block = within(await screen.findByRole("group", { name: "Search by meaning" }));
+    await showTab("Semantic search");
+    const block = within(await screen.findByRole("group", { name: "Semantic search" }));
     expect(block.queryByText(/is already handled via/)).not.toBeInTheDocument();
     expect(block.queryByText(/the default from \.env/)).not.toBeInTheDocument();
     expect(block.getByText("Used this month by everyone: 1,830,000 tokens")).toBeInTheDocument();
-    expect(block.getByText("Search by meaning is never stopped: past a threshold, Admin › Server shows a warning.")).toBeInTheDocument();
+    expect(block.getByText("Semantic search is never stopped: past a threshold, Admin › Server shows a warning.")).toBeInTheDocument();
     expect(block.queryByLabelText("Per person, a month (tokens)")).not.toBeInTheDocument();
     expect(block.queryByLabelText("Server keys reach up to")).not.toBeInTheDocument();
     await userEvent.selectOptions(block.getByLabelText("Default connection"), "c2");
@@ -401,7 +449,8 @@ describe("Admin › External providers", () => {
     state.current.capabilities.embeddings = { ...none, legacyDefault: "tensorx" };
     const fetch = api(state, { "PUT /api/admin/providers/capabilities/embeddings": () => noContent() });
     renderApp("/settings/admin/providers");
-    const block = within(await screen.findByRole("group", { name: "Search by meaning" }));
+    await showTab("Semantic search");
+    const block = within(await screen.findByRole("group", { name: "Semantic search" }));
     expect(block.getByText("Vaults whose owners never chose run on TensorX, the default from .env, until you choose a default connection.")).toBeInTheDocument();
     expect(block.getByLabelText("Default connection")).toHaveValue("");
     await userEvent.type(block.getByLabelText("Warn above, per person a month (tokens)"), "500000");
@@ -415,20 +464,18 @@ describe("Admin › External providers", () => {
     });
   });
 
-  it("offers own keys for search by meaning on tensorx only", async () => {
+  it("offers own keys for semantic search on tensorx only", async () => {
     const state = { current: view({ types: [...types, mistral] as ProvidersAdmin["types"], connections: [...view().connections, connection("c4", "mistral", "Mistral")] }) };
     const fetch = api(state, { "PATCH /api/admin/providers/connections/c2": () => noContent() });
     renderApp("/settings/admin/providers");
     const tensorx = await connectionGroup("TensorX");
-    const own = tensorx.getAllByRole("checkbox", { name: "People may use their own keys" });
-    expect(own).toHaveLength(2);
-    const mistralCard = await connectionGroup("Mistral");
-    expect(mistralCard.getAllByRole("checkbox", { name: "People may use their own keys" })).toHaveLength(1);
-    expect(mistralCard.getByText("People can bring their own key for search by meaning only to TensorX.")).toBeInTheDocument();
-    // The rows follow the page's order: search by meaning first.
-    await userEvent.click(own[0]);
+    expect(tensorx.getAllByRole("checkbox", { name: /^People may use their own keys for/ })).toHaveLength(2);
+    await userEvent.click(tensorx.getByRole("checkbox", { name: "People may use their own keys for Semantic search" }));
     await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c2")).toHaveLength(1));
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c2")[0].json()).toEqual({ rows: { embeddings: { own: true } } });
+    const mistralCard = await connectionGroup("Mistral");
+    expect(mistralCard.getAllByRole("checkbox", { name: /^People may use their own keys for/ })).toHaveLength(1);
+    expect(mistralCard.getByText("People can bring their own key for semantic search only to TensorX.")).toBeInTheDocument();
   });
 
   it("saves an ollama connections model and keep-alive", async () => {
@@ -444,7 +491,7 @@ describe("Admin › External providers", () => {
     });
     renderApp("/settings/admin/providers");
     const ollama = await connectionGroup("Ollama");
-    const form = within(ollama.getByRole("form", { name: "Search by meaning on this server" }));
+    const form = within(ollama.getByRole("form", { name: "Semantic search on this server" }));
     expect(form.getByRole("combobox", { name: "Model" })).toHaveValue("4b");
     expect(form.getAllByRole("option").map((o) => o.textContent)).toEqual(["qwen3-embedding:0.6b", "qwen3-embedding:4b", "qwen3-embedding:8b"]);
     expect(form.getByRole("spinbutton", { name: "Keep-alive (minutes)" })).toHaveValue(4);
@@ -459,16 +506,17 @@ describe("Admin › External providers", () => {
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c3")).toHaveLength(1));
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c3")[0].json()).toEqual({ ollamaModel: "8b", keepAliveMinutes: 0 });
-    const saved = within((await connectionGroup("Ollama")).getByRole("form", { name: "Search by meaning on this server" }));
+    const saved = within(ollama.getByRole("form", { name: "Semantic search on this server" }));
     expect(await saved.findByText("Saved")).toBeInTheDocument();
     expect(saved.getByRole("combobox", { name: "Model" })).toHaveValue("8b");
     // The TensorX connection has no such settings.
-    expect((await connectionGroup("TensorX")).queryByRole("form", { name: "Search by meaning on this server" })).not.toBeInTheDocument();
+    expect((await connectionGroup("TensorX")).queryByRole("form", { name: "Semantic search on this server" })).not.toBeInTheDocument();
   });
 
   it("says why a budget with a decimal can't be saved", async () => {
     api({ current: view() });
     renderApp("/settings/admin/providers");
+    await showTab("AI actions");
     const llm = within(await screen.findByRole("group", { name: "AI actions" }));
     await userEvent.type(llm.getByLabelText("Per person, a month (tokens)"), "1.5");
     expect(await llm.findByRole("alert")).toHaveTextContent("Enter a whole number, 0 or more.");

@@ -133,7 +133,7 @@ public sealed class ProviderUsage(IMongoDatabase db, ProviderStore store, TimePr
         (await Usage.Find(u => u.Id == Id(Pool, capability)).FirstOrDefaultAsync(ct))?.Amount ?? 0;
 
     /// <summary>
-    /// The thresholds reached this month, for capabilities whose budgets only warn (search by meaning, design §6): everyone's
+    /// The thresholds reached this month, for capabilities whose budgets only warn (semantic search, design §6): everyone's
     /// use against <see cref="CapabilityDocument.PoolBudget"/> first, then each person's, by id, against her own figure
     /// (−1: none) or else <see cref="CapabilityDocument.PersonBudget"/>. Only use that reached its threshold, and none
     /// where nothing was used.

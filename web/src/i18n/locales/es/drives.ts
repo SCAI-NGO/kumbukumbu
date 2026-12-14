@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   preview: "vista previa",
-  empty: "Una unidad muestra los archivos de un servidor WebDAV, como Nextcloud, junto a tus bóvedas: leídos en directo, buscados por significado, nunca copiados. Esta vista previa solo lee.",
+  empty: "Una unidad muestra los archivos de un servidor WebDAV, como Nextcloud, junto a tus bóvedas: leídos en directo, buscados semánticamente, nunca copiados. Esta vista previa solo lee.",
   add: {
     title: "Añadir una unidad",
     step1: "Paso 1 de 2",

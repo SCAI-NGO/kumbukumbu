@@ -77,7 +77,7 @@ export function LeaveVaultDialog({ vault, membership, onClose, onLeft }: { vault
 
 /**
  * A vault shared with the caller, as she sees it (collab design §8.6, §10.1): its owner, her role, where its notes go
- * for search by meaning; her own name for it, which she can change; and the way out.
+ * for semantic search; her own name for it, which she can change; and the way out.
  */
 export default function MemberPanel({ vault: name, onClose }: { vault: string; onClose(): void }) {
   const vaults = useVaults();

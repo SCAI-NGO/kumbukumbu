@@ -11,11 +11,11 @@ namespace Kumbu.Server.Api;
 
 /// <summary>Her own TensorX key (BYOK spec): <c>offered</c>, whether this server lets people bring one; <c>keySaved</c>,
 /// whether she saved one; <c>last4</c>, its last four characters, the only part ever shown again; <c>refusedAt</c>, when
-/// TensorX last refused it since the server started. <c>page</c>: while the page sets search by meaning up, what it
+/// TensorX last refused it since the server started. <c>page</c>: while the page sets semantic search up, what it
 /// offers her; null while <c>.env</c> does.</summary>
 public sealed record ByokView(bool Offered, bool KeySaved, string? Last4, DateTimeOffset? RefusedAt, EmbeddingsPageView? Page = null);
 
-/// <summary>Search by meaning as the page offers it to her (the providers admin design §8): <c>server</c>, the labels of
+/// <summary>Semantic search as the page offers it to her (the providers admin design §8): <c>server</c>, the labels of
 /// the connections whose server key would embed her vaults, one per provider type; <c>own</c>, whether she may bring a
 /// TensorX key; <c>used</c>, the tokens the server's keys spent on her vaults this month (UTC), never a budget.</summary>
 public sealed record EmbeddingsPageView(IReadOnlyList<string> Server, bool Own, long Used);
@@ -30,7 +30,7 @@ public sealed record SetEmbeddingsKeyRequest(string Key);
 /// </summary>
 public static class EmbeddingsKeyApi
 {
-    public const string NotOfferedSentence = "This server doesn't offer search by meaning with your own key.";
+    public const string NotOfferedSentence = "This server doesn't offer semantic search with your own key.";
     public const string MalformedSentence = "A TensorX key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string RefusedSentence = "TensorX refused this key.";
     public const string UnreachableSentence = "TensorX couldn't be reached to check the key; try again in a minute.";

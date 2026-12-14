@@ -12,7 +12,7 @@ namespace Kumbu.Server.Providers;
 /// <c>sh ai providers</c> for the request's caller (providers admin design §9): per capability what the environment set
 /// up, or which connections serve them on a server key with their month's use, and for which types they may add a key
 /// of their own. Embeddings are on <c>.env</c> while any of its embeddings variables is set, reading and dictation under
-/// <c>KUMBU_VOICE=true</c>; else each comes from the page, as AI actions do. Search by meaning has no limit for the person:
+/// <c>KUMBU_VOICE=true</c>; else each comes from the page, as AI actions do. Semantic search has no limit for the person:
 /// its budgets only warn the admin.
 /// An agent can't read a person's own keys, which are sealed under their user key, so it is only told they may add one.
 /// </summary>

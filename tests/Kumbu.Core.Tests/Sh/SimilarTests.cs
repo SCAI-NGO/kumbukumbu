@@ -26,7 +26,7 @@ public class SimilarTests
 
         public async Task<StoredVectors> VectorsAsync(VaultPath scope, CancellationToken ct)
         {
-            if (Off) return new StoredVectors(SemanticState.Off, [], 0, "search by meaning is off in this test");
+            if (Off) return new StoredVectors(SemanticState.Off, [], 0, "semantic search is off in this test");
             var notes = scope.IsNote && await store.ReadAsync(scope, ct) is { } own ? [new Note(scope, own)] : await store.ReadNotesUnderAsync(scope, ct);
             var chunks = new List<ChunkVector>();
             var pending = 0;

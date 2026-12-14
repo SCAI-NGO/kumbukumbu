@@ -21,7 +21,7 @@ using static Kumbu.Server.Tests.Vaults.VaultWorld;
 namespace Kumbu.Server.Tests.Search;
 
 /// <summary>
-/// Which provider embeds a vault once the page sets search by meaning up (the providers admin design §2.5, §4): the page's
+/// Which provider embeds a vault once the page sets semantic search up (the providers admin design §2.5, §4): the page's
 /// connections, by the owner, and a vault moved from <c>.env</c> keeping its vectors. Each <see cref="Server"/> is one server
 /// process over the test's own database, with a sealing key; the embedding providers are faked per client name.
 /// </summary>
@@ -91,7 +91,7 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
 
     private sealed record Server(VaultCatalog Catalog, SearchIndex Index, EmbeddingsAccess Access, ProviderStore Store, ProviderUsage Usage)
     {
-        /// <summary>This month's tokens of search by meaning: <paramref name="user"/>'s, and everyone's.</summary>
+        /// <summary>This month's tokens of semantic search: <paramref name="user"/>'s, and everyone's.</summary>
         public async Task<(long Used, long PoolUsed)> UsedAsync(string user)
         {
             var view = await Usage.ViewAsync(new User(user, user, user, Roles.User, true, DateTime.UtcNow, null, null), Capabilities.Embeddings, Ct);

@@ -369,8 +369,8 @@ describe("GraphColumn", () => {
   });
 
   it("says why the similarity isn't measured when the server can't", async () => {
-    show({ similarity: () => json(200, { state: "off", reason: "search by meaning is off on this server", pairs: [] }) });
-    expect(await screen.findByText("Similarity not measured: search by meaning is off on this server")).toBeInTheDocument();
+    show({ similarity: () => json(200, { state: "off", reason: "semantic search is off on this server", pairs: [] }) });
+    expect(await screen.findByText("Similarity not measured: semantic search is off on this server")).toBeInTheDocument();
   });
 
   it("says the server is busy when it answers so for the similarity", async () => {

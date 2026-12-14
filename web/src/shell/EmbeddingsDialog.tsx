@@ -14,7 +14,7 @@ import { formatLocale, i18n } from "../i18n/i18n";
 const sentence = (text: string) => text.replace(/[.\s]+$/, "") + ".";
 
 /**
- * Whether she may choose a vault's model here: her own vault with search by meaning, where the admin set up an external
+ * Whether she may choose a vault's model here: her own vault with semantic search, where the admin set up an external
  * provider (otherwise there is nothing to choose). The vault's ⋯ menu, its page's Search tab and External's list ask this.
  */
 export const canChangeModel = (vault: VaultView, providers: EmbeddingProvider[] | undefined) =>
@@ -32,7 +32,7 @@ export function VaultModelDialog({ vault, onClose }: { vault: VaultView; onClose
 }
 
 /**
- * Where a vault's search by meaning runs: on this server, or at one of the external providers the admin set up. Before
+ * Where a vault's semantic search runs: on this server, or at one of the external providers the admin set up. Before
  * an external one is chosen, the dialog says in plain words what that sends, to whom, and that their promise is theirs.
  * A shared vault's members wrote notes in it too, which go along, either way (collab concept §8): the owner is told
  * how many share it, and that they will be told. A vault marked Not for AI may still go to one, with a warning sign on

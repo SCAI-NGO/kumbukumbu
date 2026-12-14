@@ -872,7 +872,7 @@ public static class AccountApi
     private static async Task<Search.EmbeddingsPage?> ReceiptPageAsync(SearchIndex index, CancellationToken ct) =>
         index.Providers.Page is { } access ? await access.PageAsync(ct) : null;
 
-    /// <param name="page">The page's settings while they decide search by meaning; null while <c>.env</c> does.</param>
+    /// <param name="page">The page's settings while they decide semantic search; null while <c>.env</c> does.</param>
     internal static DeletionReceiptView ReceiptView(DeletedUser deleted, SearchIndex index, KumbuOptions options, Search.EmbeddingsPage? page) => new(
         deleted.Id, deleted.Username, deleted.DeletedBy, deleted.DeletedAt, deleted.Summary.Vaults, deleted.Summary.Notes, deleted.Summary.Attachments, deleted.Summary.ApiKeys,
         deleted.Summary.Connections, deleted.Summary.Invitations,

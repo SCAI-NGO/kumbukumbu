@@ -9,7 +9,7 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Search;
 
-/// <summary>Search by meaning moving from <c>.env</c> to the page (the providers admin design §4, the vault migration):
+/// <summary>Semantic search moving from <c>.env</c> to the page (the providers admin design §4, the vault migration):
 /// a locked start records the names, the default and BYOK; the first unlocked start carries the default and own keys, once.</summary>
 [Collection("mongo")]
 public sealed class EmbeddingsCarryOverTests(MongoFixture fixture)

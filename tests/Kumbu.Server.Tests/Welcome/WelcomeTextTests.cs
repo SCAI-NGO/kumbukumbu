@@ -153,7 +153,7 @@ public sealed partial class WelcomeTextTests
         foreach (var label in new[]
                  {
                      "Connect Obsidian…", "Export as ZIP", "Activity", "Settings → Your data", "Export my vaults…", "Import vaults…",
-                     "drawer → Access", "Connect an app", "Search by meaning…", "Refresh Read mode automatically",
+                     "drawer → Access", "Connect an app", "Semantic search…", "Refresh Read mode automatically",
                      "Settings → Vaults", "Settings → **Install as an app**", "Settings → **About**", "New key",
                      "More vaults…", "Settings → Security → **Discreet vaults**",
                  })

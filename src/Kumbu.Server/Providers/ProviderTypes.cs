@@ -13,7 +13,7 @@ public static class Capabilities
 /// <summary>
 /// A kind of provider the page can connect. <see cref="BaseUrl"/> is fixed here, never typed in, so that a key only
 /// ever goes to the provider it belongs to; an <see cref="Endpoint"/> type (Ollama) is the one whose address the admin
-/// gives instead. <see cref="OwnKeys"/> are the capabilities people may bring a key of their own for: search by meaning
+/// gives instead. <see cref="OwnKeys"/> are the capabilities people may bring a key of their own for: semantic search
 /// only on TensorX, the one provider today's own-key store and drivers know; none on the admin's Ollama endpoint.
 /// </summary>
 public sealed record ProviderType(

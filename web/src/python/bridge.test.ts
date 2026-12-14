@@ -96,7 +96,7 @@ describe("the bridge", () => {
     expect(err(await bridge.answer({ id: 1, call: "table", args: { ref: -1 } })).kind).toBe("TypeError");
   });
 
-  it("query sends rows 100000 and the args, and may not search by meaning (audit 0.8.0 D7)", async () => {
+  it("query sends rows 100000 and the args, and may not semantic search (audit 0.8.0 D7)", async () => {
     const { bridge, requests } = setup();
     const a = await bridge.answer({ id: 1, call: "query", args: { path: "q.md", view: "v", args: { who: "me", tags: ["a", "b"] } } });
     expect(a).toMatchObject({ id: 1, ok: { columns: [{ name: "file.path" }] } });

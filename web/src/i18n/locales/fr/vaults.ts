@@ -99,7 +99,7 @@ export default {
       byOwner: "{{owner}} a marqué {{vault}} « Pas pour l’IA », pour tous ceux qui le partagent.",
     },
     giveAccess: "Donner accès à un agent…",
-    searchOff: "La recherche par le sens est désactivée sur ce serveur : {{vault}} se trouve par les mots.",
+    searchOff: "La recherche sémantique est désactivée sur ce serveur : {{vault}} se trouve par les mots.",
     model: "Modèle",
     embedding_one: "Nouvelle vectorisation : encore {{n}} note. D’ici là, elle est trouvée par ses mots.",
     embedding_many: "Nouvelle vectorisation : encore {{n}} notes. D’ici là, elles sont trouvées par leurs mots.",

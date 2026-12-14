@@ -13,7 +13,7 @@ namespace Kumbu.Server.Api;
 public sealed record SimilarNoteView(string Path, int Line, string Text, double Score);
 
 /// <summary>The suggestions for a note. <c>state</c>: <c>ready</c>; <c>unindexed</c> (the note has no embeddings of its vault's
-/// model yet); <c>preparing</c> (the model is loading); <c>off</c> (search by meaning is off on the server or for the vault).
+/// model yet); <c>preparing</c> (the model is loading); <c>off</c> (semantic search is off on the server or for the vault).
 /// <c>pending</c>: notes of the vault not indexed yet, so not compared.</summary>
 public sealed record SimilarNotesView(string State, IReadOnlyList<SimilarNoteView> Notes, int Pending);
 

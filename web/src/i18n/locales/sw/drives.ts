@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   preview: "onyesho la awali",
-  empty: "Diski huonyesha faili za seva ya WebDAV, kama Nextcloud, kando ya maghala yako: husomwa moja kwa moja, hutafutwa kwa maana, hazinakiliwi kamwe. Onyesho hili la awali husoma tu.",
+  empty: "Diski huonyesha faili za seva ya WebDAV, kama Nextcloud, kando ya maghala yako: husomwa moja kwa moja, hutafutwa kimaana, hazinakiliwi kamwe. Onyesho hili la awali husoma tu.",
   add: {
     title: "Ongeza diski",
     step1: "Hatua 1 kati ya 2",

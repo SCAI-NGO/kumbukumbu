@@ -673,7 +673,7 @@ public sealed class NoteApiTests(KumbuAppFactory app)
     public async Task Pieces_of_one_line_list_once()
     {
         // A line of 4,000 words is split into pieces on the same start line, by which the web app tells results apart.
-        // Ranked by words (no search by meaning here), every piece holds the query.
+        // Ranked by words (no semantic search here), every piece holds the query.
         await using var host = Api.WithWebHostBuilder(b => b.ConfigureServices(s =>
         {
             s.RemoveAll<Kumbu.Core.Search.ISearchIndex>();
