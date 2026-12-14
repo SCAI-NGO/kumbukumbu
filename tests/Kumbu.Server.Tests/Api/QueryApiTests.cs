@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Text.Json.Nodes;
+using Kumbu.Core.Calendar;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Sharing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Kumbu.Server.Tests.Api;
 
@@ -316,19 +319,58 @@ public sealed class QueryApiTests(KumbuAppFactory app)
     [Fact]
     public async Task An_aborted_request_stops_the_run()
     {
-        var user = await RestClient.NewAsync(app.PublicApi, "Work");
-        for (var i = 0; i < 300; i++) await user.CreateAsync($"n{i:000}.md", $"---\nrating: {i}\n---\n# N{i}\n");
-        // About a million steps over the vault, well within the bound, so the run takes long enough to be stopped.
-        await user.CreateAsync("Slow.md", "# Slow\n```base\nformulas:\n  slow: 'list(\"x\".repeat(2000).split(\"\")).map(value + index).length'\nviews:\n  - type: table\n    name: All\n    order: [formula.slow]\n```\n");
+        // The run waits, where it first asks for the caller's zone, until the request is aborted: an abort on a timer
+        // lost the race to a run that finished first on a fast runner.
+        var zone = new HeldZone();
+        await using var api = app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        {
+            s.RemoveAll<ICallerZone>();
+            s.AddSingleton<ICallerZone>(zone);
+        }));
+        var user = await RestClient.NewAsync(api, "Work");
+        for (var i = 0; i < 3; i++) await user.CreateAsync($"n{i}.md", $"---\nrating: {i}\n---\n# N{i}\n");
+        await user.CreateAsync("All.md", "# All\n```base\nviews:\n  - type: table\n    name: All\n```\n");
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Ct);
-        stop.CancelAfter(TimeSpan.FromMilliseconds(50));
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            user.SendAsync(HttpMethod.Post, "/api/vaults/Work/query", new { path = "Slow.md", args = new { } }, cancel: stop.Token));
+        zone.Hold();
+        var run = user.SendAsync(HttpMethod.Post, "/api/vaults/Work/query", new { path = "All.md", args = new { } }, cancel: stop.Token);
+        await zone.Asked.WaitAsync(Ct);
+        await stop.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        // The abort reached the run, which went on from where it waited.
+        Assert.True(await zone.Released.WaitAsync(Ct));
 
         // The place it held is free again: the next run isn't busy.
-        var next = await RunAsync(user, new { path = "Slow.md", args = new { }, rows = 1 });
-        Assert.NotEqual(HttpStatusCode.ServiceUnavailable, next.StatusCode);
+        var next = await RunAsync(user, new { path = "All.md", args = new { } });
+        Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+    }
+
+    /// <summary>UTC for every caller; once held, the next run that asks for it waits there until its request is aborted.</summary>
+    private sealed class HeldZone : ICallerZone
+    {
+        private readonly TaskCompletionSource _asked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource<bool> _released = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _held;
+
+        public Task Asked => _asked.Task;
+
+        /// <summary>True once the held run's request was aborted and it went on.</summary>
+        public Task<bool> Released => _released.Task;
+
+        public void Hold() => Volatile.Write(ref _held, 1);
+
+        public async Task<TimeZoneInfo> ZoneAsync(CancellationToken ct)
+        {
+            if (Interlocked.Exchange(ref _held, 0) == 1)
+            {
+                _asked.TrySetResult();
+                await Task.Delay(Timeout.Infinite, ct).ContinueWith(_ => { }, TaskScheduler.Default);
+                _released.TrySetResult(ct.IsCancellationRequested);
+            }
+
+            return TimeZoneInfo.Utc;
+        }
     }
 
     [Fact]
