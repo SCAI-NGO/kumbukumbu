@@ -88,6 +88,22 @@ public sealed class ZoteroNoteTests
     }
 
     [Fact]
+    public void A_block_names_its_edition_when_its_date_or_publisher_differs_from_the_homes()
+    {
+        var item = ZoteroWorld.Item("Book", "book", new { date = "2001", publisher = "Dover" });
+        var home = ZoteroWorld.Block("Anna", [Annotation("AAAAAAA1", "home quote")], []) with { Date = "2001", Publisher = "Dover" };
+        var same = ZoteroWorld.Block("Ben", [Annotation("AAAAAAA2", "same quote")], []) with { Key = "BBBBBBB2", Date = "2001", Publisher = "Dover" };
+        var other = ZoteroWorld.Block("Cleo", [Annotation("AAAAAAA3", "other quote")], []) with { Key = "CCCCCCC3", Date = "2015", Publisher = "Penguin" };
+        var publisher = ZoteroWorld.Block("Dora", [], [ZoteroWorld.Child("NNNNNNN1", "note", "DDDDDDD4", new { note = "<p>a note</p>" })])
+            with { Key = "DDDDDDD4", Date = "2001", Publisher = "Penguin" };
+        var text = ZoteroNote.Compose(ZoteroWorld.Source(item) with { Blocks = [home, same, other, publisher] }, shared: false);
+
+        Assert.Equal(2, text.Split("Edition: ").Length - 1);
+        Assert.Contains("## Annotations · Cleo\n\n_Edition: 2015, Penguin_\n\n> other quote", text);
+        Assert.Contains("## Notes · Dora\n\n_Edition: 2001, Penguin_\n\na note", text);
+    }
+
+    [Fact]
     public void A_block_with_only_private_parts_has_no_headings_when_shared()
     {
         var secret = Annotation("AAAAAAA1", "secret quote");

@@ -799,7 +799,8 @@ public sealed partial class ZoteroItems(
             : caller.User is { } user ? (user.Display.Length > 0 ? user.Display : user.Username) : "Zotero";
         return new ZoteroBlock(
             item.Library, item.Key, heading, people.Me, item.Version,
-            [.. item.Children.Where(c => c.ItemType == "annotation")], [.. item.Children.Where(c => c.ItemType == "note")], PrivateKeys(item), false);
+            [.. item.Children.Where(c => c.ItemType == "annotation")], [.. item.Children.Where(c => c.ItemType == "note")], PrivateKeys(item), false,
+            Date: ZoteroWork.Text(item.Data, "date"), Publisher: ZoteroWork.Text(item.Data, "publisher"));
     }
 
     /// <summary>The keys of the item's annotations and notes tagged <c>private</c>, in any case (§6): checked here, as

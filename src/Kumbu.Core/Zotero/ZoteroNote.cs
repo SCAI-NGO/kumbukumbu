@@ -66,17 +66,33 @@ public static partial class ZoteroNote
         var attachments = Attachments(source);
         if (attachments.Count > 0) parts.Add(string.Join("\n", attachments.Select(a => "- " + a)));
 
-        foreach (var block in source.Blocks)
+        var (homeDate, homePublisher) = (ZoteroWork.Text(item.Data, "date"), ZoteroWork.Text(item.Data, "publisher"));
+        for (var i = 0; i < source.Blocks.Count; i++)
         {
+            var block = source.Blocks[i];
             bool Hidden(ZoteroChild c) => shared && (block.PrivateKeys.Contains(c.Key) || IsPrivate(c));
+            // Under the block's first heading, which edition its page labels are from, when its item's isn't the home's.
+            var edition = i != source.Home && (block.Date, block.Publisher) != (homeDate, homePublisher) ? Edition(block) : null;
             var annotations = block.Annotations.Where(a => !Hidden(a)).OrderBy(a => ZoteroWork.Text(a.Data, "annotationSortIndex"), StringComparer.Ordinal).ToList();
-            if (annotations.Count > 0) parts.Add($"## Annotations · {ArticleConverter.Escape(Flat(block.Heading))}\n\n" + string.Join("\n\n", annotations.Select(Annotation)));
+            if (annotations.Count > 0)
+            {
+                parts.Add($"## Annotations · {ArticleConverter.Escape(Flat(block.Heading))}\n\n" + (edition is null ? "" : edition + "\n\n") + string.Join("\n\n", annotations.Select(Annotation)));
+                edition = null;
+            }
+
             var notes = block.Notes.Where(n => !Hidden(n)).Select(n => ZoteroHtml.ToMarkdown(ZoteroWork.Text(n.Data, "note") ?? "")).Where(n => n.Length > 0).ToList();
-            if (notes.Count > 0) parts.Add($"## Notes · {ArticleConverter.Escape(Flat(block.Heading))}\n\n" + string.Join("\n\n---\n\n", notes));
+            if (notes.Count > 0) parts.Add($"## Notes · {ArticleConverter.Escape(Flat(block.Heading))}\n\n" + (edition is null ? "" : edition + "\n\n") + string.Join("\n\n---\n\n", notes));
         }
 
         parts.Add(Attribution(item, address));
         return Frontmatter.Set("", keys) + "\n" + string.Join("\n\n", parts) + "\n";
+    }
+
+    /// <summary>"_Edition: 2015, Penguin_": the block's item's date and publisher, those it has; null when it has neither.</summary>
+    private static string? Edition(ZoteroBlock block)
+    {
+        var named = string.Join(", ", new[] { block.Date, block.Publisher }.Where(p => p is not null).Select(p => ArticleConverter.Escape(Flat(p!))));
+        return named.Length > 0 ? $"_Edition: {named}_" : null;
     }
 
     private static string Attribution(ZoteroItem item, string address)

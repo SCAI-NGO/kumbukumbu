@@ -6,10 +6,13 @@ namespace Kumbu.Core.Zotero;
 /// <summary>One contributor's part of a work's note (Zotero items design §4): her annotations and Zotero notes on the item,
 /// under her heading. <see cref="PrivateKeys"/> are the keys of the annotations and notes tagged <c>private</c>, which a
 /// shared vault doesn't show; <see cref="Frozen"/> when her person has left, so that her block stays as it was;
-/// <see cref="Gone"/> when her last update found the item no longer in her library, so that it can't be the home.</summary>
+/// <see cref="Gone"/> when her last update found the item no longer in her library, so that it can't be the home.
+/// <see cref="Date"/> and <see cref="Publisher"/> are her item's, so that the block can say which edition its page labels
+/// are from when they differ from the home's (§4).</summary>
 public sealed record ZoteroBlock(
     string Library, string Key, string Heading, string AddedBy, int Version,
-    IReadOnlyList<ZoteroChild> Annotations, IReadOnlyList<ZoteroChild> Notes, IReadOnlyList<string> PrivateKeys, bool Frozen, bool Gone = false);
+    IReadOnlyList<ZoteroChild> Annotations, IReadOnlyList<ZoteroChild> Notes, IReadOnlyList<string> PrivateKeys, bool Frozen, bool Gone = false,
+    string? Date = null, string? Publisher = null);
 
 /// <summary>
 /// What a Zotero item's note is composed from, sealed with the note (<see cref="Notes.NoteSource.Zotero"/>).
@@ -37,6 +40,6 @@ public static class ZoteroWork
         : $"zotero:item:{item.Library}/{item.Key}";
 
     /// <summary>A text field of an item or child, or null when it is missing, empty or not a text.</summary>
-    internal static string? Text(IReadOnlyDictionary<string, JsonElement> data, string name) =>
+    public static string? Text(IReadOnlyDictionary<string, JsonElement> data, string name) =>
         data.TryGetValue(name, out var value) && value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 } text ? text : null;
 }
