@@ -351,6 +351,7 @@ public sealed class EncryptedNoteStore(
         // failure to ask refuses the copy.
         var zoteroCopies = origins.Count > 0 && batch.Creates.Any(c => origins.ContainsKey(c.Path) && c.Source?.Type == NoteSources.Zotero);
         var strippedCopies = false;
+        var copyTerms = new Dictionary<string, Func<Kumbu.Core.Zotero.ZoteroSource, Kumbu.Core.Zotero.ZoteroSource>>(StringComparer.Ordinal);
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
         var createdNotes = new List<StoredNote>();
@@ -374,6 +375,12 @@ public sealed class EncryptedNoteStore(
         {
             if (zoteroCopies)
             {
+                // Each block of a copy names its person as the vault it comes into knows her (Zotero items design §4).
+                foreach (var from in origins.Values.Select(o => o.Access).DistinctBy(a => a.Id))
+                {
+                    copyTerms[from.Id] = await Zotero.ZoteroItems.CopyTermsAsync(catalog.Database, from, access, ct);
+                }
+
                 strippedCopies = await Zotero.PrivateStrip.SharedAsync(catalog.Database, vault.Id, ct);
                 if (Zotero.PrivateStrip.CopyAsked.TryGetValue(vault.Id, out var asked)) await asked();
             }
@@ -482,6 +489,7 @@ public sealed class EncryptedNoteStore(
                     // copy of one, checked here against the article as stored now (ADR 0176).
                     var given = create;
                     var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
+                    if (copied?.Zotero is { } work && copyTerms.TryGetValue(origin.Access.Id, out var terms)) copied = copied with { Zotero = terms(work) };
                     if (strippedCopies && copied?.Zotero is not null) (given, copied) = Zotero.PrivateStrip.CopyStripped(given, copied);
                     var note = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
                     var id = ObjectId.GenerateNewId();

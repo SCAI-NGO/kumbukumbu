@@ -183,6 +183,38 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         Assert.Equal(AnnasPdf, await PdfBytesAsync(anna, copied));
     }
 
+    /// <summary>Spec §4: who may update a copy's blocks follows §5 by membership in the vault it was copied into.</summary>
+    [Fact]
+    public async Task Copy_into_another_vault_names_its_blocks_people_there()
+    {
+        Anna();
+        Ben();
+        var (anna, ben) = await SharedAsync();
+        Assert.Null(Assert.Single(await anna.Items.AddAsync([Doi], "/Papers", Ct)).Refusal);
+        Assert.Null(Assert.Single(await ben.Items.AddAsync([Doi], "/Shared", Ct)).Refusal);
+        // Ben's own vault, shared with Anna as "Bens".
+        await ben.Client.ShareWithAsync(anna.Client, "Bens", MemberRole.Write);
+        anna = await PersonAsync(anna.Client, AnnaKey);
+        ben = await PersonAsync(ben.Client, BenKey);
+
+        var cp = await ben.Shell.RunAsync($"cp \"{Shared}\" \"/Own/{Title}.md\"", Ct);
+        Assert.False(cp.IsError, cp.Output);
+
+        // In Ben's vault each block is its own person's still: his is his, Anna's is hers, neither frozen.
+        static IEnumerable<(bool Mine, bool Frozen, bool MayUpdate)> Of(ZoteroState state) => state.Blocks.Select(b => (b.Mine, b.Frozen, b.MayUpdate));
+        Assert.Equal([(false, false, false), (true, false, true)], Of(await ben.Items.StateAsync($"/Own/{Title}.md", Ct)));
+        Assert.Equal([(true, false, true), (false, false, false)], Of(await anna.Items.StateAsync($"/Bens/{Title}.md", Ct)));
+        Assert.Null(Assert.Single(await ben.Items.UpdateAsync($"/Own/{Title}.md", null, Ct)).Refusal);
+        Assert.Null(Assert.Single(await anna.Items.UpdateAsync($"/Bens/{Title}.md", null, Ct)).Refusal);
+
+        // In a vault of his alone, Anna's block is a leaver's: nobody updates it, and it isn't his to remove as his own.
+        using (var made = await ben.Client.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Solo" })) Assert.True(made.IsSuccessStatusCode);
+        ben = await PersonAsync(ben.Client, BenKey);
+        cp = await ben.Shell.RunAsync($"cp \"{Shared}\" \"/Solo/{Title}.md\"", Ct);
+        Assert.False(cp.IsError, cp.Output);
+        Assert.Equal([(false, true, false), (true, false, true)], Of(await ben.Items.StateAsync($"/Solo/{Title}.md", Ct)));
+    }
+
     [Fact]
     public async Task Second_library_same_doi_joins_with_block()
     {

@@ -891,19 +891,54 @@ public sealed partial class ZoteroItems(
     {
         var me = vault.Membership is null ? OwnerPerson
             : PersonOf(vault, vault.Membership) ?? throw new InvalidOperationException("A member without a writer id");
-        var owner = vault.Membership?.Owner ?? vault.Vault.Owner ?? caller.User?.Id ?? "";
-        var memberships = await Memberships.Find(m => m.Vault == vault.Id).ToListAsync(ct);
+        var accounts = await AccountsAsync(db, vault, caller.User?.Id, ct);
+        var ids = accounts.Values.ToList();
+        var connected = (await Users.Find(u => ids.Contains(u.Id) && u.Zotero != null).Project(u => u.Id).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+        return new People(
+            me, accounts.Keys.ToHashSet(StringComparer.Ordinal), accounts.Where(a => connected.Contains(a.Value)).Select(a => a.Key).ToHashSet(StringComparer.Ordinal),
+            await PrivateStrip.SharedAsync(db, vault.Id, ct));
+    }
+
+    /// <summary>The account behind each person of the vault a block can name: its owner (<see cref="OwnerPerson"/>) and
+    /// its active members, by their writer ids there.</summary>
+    private static async Task<Dictionary<string, string>> AccountsAsync(IMongoDatabase db, VaultAccess vault, string? me, CancellationToken ct)
+    {
+        var owner = vault.Membership?.Owner ?? vault.Vault.Owner ?? me ?? "";
+        var memberships = await db.GetCollection<MembershipDocument>(Sharing.Memberships.CollectionName).Find(m => m.Vault == vault.Id).ToListAsync(ct);
         var accounts = new Dictionary<string, string>(StringComparer.Ordinal) { [OwnerPerson] = owner };
         foreach (var m in memberships.Where(m => m.Status == MembershipStatus.Active && m.Member is not null))
         {
             if (PersonOf(vault, m) is { } person) accounts[person] = m.Member!;
         }
 
-        var ids = accounts.Values.ToList();
-        var connected = (await Users.Find(u => ids.Contains(u.Id) && u.Zotero != null).Project(u => u.Id).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
-        return new People(
-            me, accounts.Keys.ToHashSet(StringComparer.Ordinal), accounts.Where(a => connected.Contains(a.Value)).Select(a => a.Key).ToHashSet(StringComparer.Ordinal),
-            await PrivateStrip.SharedAsync(db, vault.Id, ct));
+        return accounts;
+    }
+
+    /// <summary>What a block of a copy names when its person isn't one of the vault's it was copied into: nobody there,
+    /// so the block stays as it was, as a leaver's does.</summary>
+    internal const string NoPerson = "none";
+
+    /// <summary>
+    /// The work's blocks as a copy from <paramref name="origin"/> into <paramref name="target"/> holds them (Zotero items
+    /// design §4: who may update there follows §5 by membership in the target vault): each names its person in the
+    /// target's terms, her writer id there or <see cref="OwnerPerson"/> when she is one of its people, else
+    /// <see cref="NoPerson"/>, frozen. A block names a person of its own vault only, so a copy taken as it is would give
+    /// the target's owner the origin owner's block and freeze a member's own.
+    /// </summary>
+    internal static async Task<Func<ZoteroSource, ZoteroSource>> CopyTermsAsync(IMongoDatabase db, VaultAccess origin, VaultAccess target, CancellationToken ct)
+    {
+        var from = await AccountsAsync(db, origin, null, ct);
+        var to = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (person, account) in await AccountsAsync(db, target, null, ct)) to.TryAdd(account, person);
+        return work => work with
+        {
+            Blocks =
+            [
+                .. work.Blocks.Select(b => from.TryGetValue(b.AddedBy, out var account) && account.Length > 0 && to.TryGetValue(account, out var person)
+                    ? b with { AddedBy = person }
+                    : b with { AddedBy = NoPerson, Frozen = !Group(b.Library) }),
+            ],
+        };
     }
 
     /// <summary>The member's sessions' writer id in the vault; null when her writer ids don't open.</summary>
