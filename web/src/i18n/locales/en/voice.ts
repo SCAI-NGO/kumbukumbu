@@ -79,6 +79,13 @@ export default {
       in: "India",
       sg: "Singapore",
     },
+    regionOptions: {
+      default: "Default",
+      us: "United States",
+      eu: "European Union",
+      in: "India",
+      sg: "Singapore",
+    },
     key: "ElevenLabs key",
     saved: "Saved · ends in …{{last4}}",
     notSaved: "Not saved",

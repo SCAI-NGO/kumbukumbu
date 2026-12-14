@@ -135,6 +135,7 @@ export default {
     voiceShared: "Region and zero retention apply to reading aloud and dictation.",
     model: "Model",
     defaultVoice: "Default voice",
+    modelHint: "Left empty, it follows Kumbu²'s default, which an update may change.",
     noLimit: "No limit",
     wholeNumber: "Enter a whole number, 0 or more.",
     save: "Save",

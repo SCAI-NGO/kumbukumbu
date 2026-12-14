@@ -180,7 +180,7 @@ function CapabilityBlock({ cap, view }: { cap: Capability; view: ProvidersAdmin 
               setSaved={setSavedKeys}
             />
           )}
-          {isVoice(cap) && voice && <VoiceSettingsForm key={JSON.stringify(voice)} cap={cap} voice={voice} saved={savedVoice} setSaved={setSavedVoice} />}
+          {isVoice(cap) && voice && <VoiceSettingsForm cap={cap} voice={voice} saved={savedVoice} setSaved={setSavedVoice} />}
         </>
       )}
     </div>
@@ -323,7 +323,9 @@ function ServerKeySettings({
 }
 
 /** The voice settings of reading aloud or dictation (§2.4), which own keys go out with too: the region and zero retention,
- * which the server writes to both, the model, and for reading aloud the default voice. An empty model is the code's default. */
+ * which the server writes to both, the model, and for reading aloud the default voice. An empty model follows the code's,
+ * shown as the placeholder, so an update that moves it moves this server too. Not made anew after a save: the other
+ * block's save changes only the shared region and zero retention here, and keeps what is typed in the rest. */
 function VoiceSettingsForm({
   cap,
   voice,
@@ -340,7 +342,15 @@ function VoiceSettingsForm({
   const save = useSaveVoiceSettings();
   const [region, setRegion] = useState(voice.region);
   const [zeroRetention, setZeroRetention] = useState(voice.zeroRetention);
-  const [model, setModel] = useState(voice.model);
+  const [model, setModel] = useState(voice.model ?? "");
+  // The shared settings follow the server's, saved from either block.
+  const shared = `${voice.region} ${voice.zeroRetention}`;
+  const [seen, setSeen] = useState(shared);
+  if (seen !== shared) {
+    setSeen(shared);
+    setRegion(voice.region);
+    setZeroRetention(voice.zeroRetention);
+  }
   const [defaultVoice, setDefaultVoice] = useState(voice.defaultVoice ?? "");
   const change = <T,>(set: (value: T) => void) => (value: T) => {
     setSaved(false);
@@ -369,7 +379,7 @@ function VoiceSettingsForm({
         <select id={`${id}-region`} value={region} onChange={(e) => change(setRegion)(e.target.value)} className={inputClass}>
           {voiceRegions.map((r) => (
             <option key={r} value={r}>
-              {t(`voice.settings.regions.${r}`)}
+              {t(`voice.settings.regionOptions.${r}`)}
             </option>
           ))}
         </select>
@@ -383,7 +393,18 @@ function VoiceSettingsForm({
         <label htmlFor={`${id}-model`} className={labelClass}>
           {t("admin.providers.model")}
         </label>
-        <input id={`${id}-model`} value={model} onChange={(e) => change(setModel)(e.target.value)} {...nameInputProps} className={`${inputClass} font-mono`} />
+        <input
+          id={`${id}-model`}
+          value={model}
+          placeholder={voice.defaultModel}
+          aria-describedby={`${id}-model-hint`}
+          onChange={(e) => change(setModel)(e.target.value)}
+          {...nameInputProps}
+          className={`${inputClass} font-mono`}
+        />
+        <p id={`${id}-model-hint`} className="text-sm text-muted">
+          {t("admin.providers.modelHint")}
+        </p>
       </div>
       {cap === "read" && (
         <div className="flex flex-col gap-1.5">

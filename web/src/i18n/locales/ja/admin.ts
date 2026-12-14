@@ -137,6 +137,7 @@ export default {
     voiceShared: "リージョンとゼロリテンションは読み上げと音声入力の両方に適用されます。",
     model: "モデル",
     defaultVoice: "既定の音声",
+    modelHint: "空欄のままにすると Kumbu² の既定に従います。既定はアップデートで変わることがあります。",
     noLimit: "上限なし",
     wholeNumber: "0以上の整数を入力してください。",
     save: "保存",

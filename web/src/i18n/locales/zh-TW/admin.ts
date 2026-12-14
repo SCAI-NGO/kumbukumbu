@@ -137,6 +137,7 @@ export default {
     voiceShared: "區域與零保留同時適用於朗讀與聽寫。",
     model: "模型",
     defaultVoice: "預設語音",
+    modelHint: "留空時沿用 Kumbu² 的預設，預設可能隨更新而改變。",
     noLimit: "無限制",
     wholeNumber: "請輸入 0 以上的整數。",
     save: "儲存",

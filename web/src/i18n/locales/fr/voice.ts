@@ -83,6 +83,13 @@ export default {
       in: "l'Inde",
       sg: "Singapour",
     },
+    regionOptions: {
+      default: "Par défaut",
+      us: "États-Unis",
+      eu: "Union européenne",
+      in: "Inde",
+      sg: "Singapour",
+    },
     key: "Clé ElevenLabs",
     saved: "Enregistrée · se termine par …{{last4}}",
     notSaved: "Non enregistrée",

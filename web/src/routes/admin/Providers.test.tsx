@@ -27,8 +27,8 @@ const connection = (id: string, type: string, label: string, extra: Partial<Prov
 });
 
 const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null, voice: null };
-const readVoice = { region: "default", zeroRetention: false, model: "eleven_flash_v2_5", defaultVoice: null };
-const dictateVoice = { region: "default", zeroRetention: false, model: "scribe_v2_realtime", defaultVoice: null };
+const readVoice = { region: "default", zeroRetention: false, model: null, defaultVoice: null, defaultModel: "eleven_flash_v2_5" };
+const dictateVoice = { region: "default", zeroRetention: false, model: "scribe_v2_realtime", defaultVoice: null, defaultModel: "scribe_v3_live" };
 const read = { ...none, voice: readVoice };
 const dictate = { ...none, voice: dictateVoice };
 const groups = { "almost-free": ["DeepSeek Flash"], cheap: ["GLM Flash"], low: ["Claude Haiku"], medium: ["Kimi"], high: ["Claude Sonnet"], frontier: ["Claude Opus"] };
@@ -131,9 +131,12 @@ describe("Admin › External providers", () => {
     expect(section.queryByRole("group", { name: "AI actions" })).not.toBeInTheDocument();
     const reading = within(section.getByRole("group", { name: "Reading aloud" }));
     expect(reading.getByRole("combobox", { name: "Region" })).toHaveValue("default");
-    expect(reading.getByRole("option", { name: "the European Union" })).toBeInTheDocument();
+    expect(reading.getByRole("option", { name: "European Union" })).toBeInTheDocument();
     expect(reading.getByRole("checkbox", { name: "Zero retention: ElevenLabs keeps nothing of it" })).not.toBeChecked();
-    expect(reading.getByRole("textbox", { name: "Model" })).toHaveValue("eleven_flash_v2_5");
+    // No model chosen: the field stays empty and shows the code's, which an update may change.
+    expect(reading.getByRole("textbox", { name: "Model" })).toHaveValue("");
+    expect(reading.getByRole("textbox", { name: "Model" })).toHaveAttribute("placeholder", "eleven_flash_v2_5");
+    expect(reading.getByRole("textbox", { name: "Model" })).toHaveAccessibleDescription("Left empty, it follows Kumbu²'s default, which an update may change.");
     expect(reading.getByRole("textbox", { name: "Default voice" })).toHaveValue("");
     expect(reading.getByText("Region and zero retention apply to reading aloud and dictation.")).toBeInTheDocument();
     expect(reading.queryByRole("spinbutton")).not.toBeInTheDocument();
@@ -158,6 +161,7 @@ describe("Admin › External providers", () => {
       },
     });
     renderApp("/settings/admin/providers");
+    await userEvent.type(within(await screen.findByRole("group", { name: "Dictation" })).getByRole("textbox", { name: "Model" }), "_x");
     const reading = within(within(await screen.findByRole("group", { name: "Reading aloud" })).getByRole("form", { name: "Voice settings" }));
     await userEvent.selectOptions(reading.getByRole("combobox", { name: "Region" }), "eu");
     await userEvent.click(reading.getByRole("checkbox", { name: "Zero retention: ElevenLabs keeps nothing of it" }));
@@ -167,11 +171,13 @@ describe("Admin › External providers", () => {
     expect(await sent(fetch, "PUT", "/api/admin/providers/capabilities/read/voice")[0].json()).toEqual({
       region: "eu",
       zeroRetention: true,
-      model: "eleven_flash_v2_5",
+      model: null,
       defaultVoice: "voice_42",
     });
     const dictation = within(screen.getByRole("group", { name: "Dictation" }));
     await waitFor(() => expect(dictation.getByRole("combobox", { name: "Region" })).toHaveValue("eu"));
+    // The other block's unsaved model stays as typed.
+    expect(dictation.getByRole("textbox", { name: "Model" })).toHaveValue("scribe_v2_realtime_x");
     expect(dictation.getByRole("checkbox", { name: "Zero retention: ElevenLabs keeps nothing of it" })).toBeChecked();
     expect(within(screen.getByRole("group", { name: "Reading aloud" })).getByText("Saved")).toBeInTheDocument();
   });

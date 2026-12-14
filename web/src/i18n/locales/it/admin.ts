@@ -142,6 +142,7 @@ export default {
     voiceShared: "Regione e zero retention valgono per la lettura ad alta voce e la dettatura.",
     model: "Modello",
     defaultVoice: "Voce predefinita",
+    modelHint: "Se lasciato vuoto, segue il predefinito di Kumbu², che un aggiornamento può cambiare.",
     noLimit: "Nessun limite",
     wholeNumber: "Inserisci un numero intero, 0 o più.",
     save: "Salva",

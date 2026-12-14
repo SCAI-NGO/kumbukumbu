@@ -82,6 +82,13 @@ export default {
       in: "Índia",
       sg: "Singapura",
     },
+    regionOptions: {
+      default: "Padrão",
+      us: "Estados Unidos",
+      eu: "União Europeia",
+      in: "Índia",
+      sg: "Singapura",
+    },
     key: "Chave da ElevenLabs",
     saved: "Salva · termina em …{{last4}}",
     notSaved: "Não salva",

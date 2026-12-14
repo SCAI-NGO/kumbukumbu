@@ -22,7 +22,7 @@ const row = (u: typeof root, extra = {}) => ({
 
 const providers = (sealing: boolean, voiceLocked = false) => {
   const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null, voice: null };
-  const voice = { region: "default", zeroRetention: false, model: "eleven_flash_v2_5", defaultVoice: null };
+  const voice = { region: "default", zeroRetention: false, model: null, defaultVoice: null, defaultModel: "eleven_flash_v2_5" };
   return {
     sealing,
     keysUnopenable: false,
@@ -31,7 +31,7 @@ const providers = (sealing: boolean, voiceLocked = false) => {
     capabilities: {
       embeddings: none,
       read: { ...none, personBudget: sealing ? 45000 : null, voice },
-      dictate: { ...none, voice: { ...voice, model: "scribe_v2_realtime" } },
+      dictate: { ...none, voice: { ...voice, defaultModel: "scribe_v3_live" } },
       llm: { ...none, personBudget: sealing ? 50000 : null },
     },
     locked: { embeddings: null, read: voiceLocked ? "ElevenLabs" : null, dictate: voiceLocked ? "ElevenLabs" : null, llm: null },
@@ -687,6 +687,23 @@ describe("Admin users: external providers", () => {
     await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm", "dictate"] }]));
     await userEvent.click(dialog.getByRole("checkbox", { name: "The server's keys serve them for AI actions, where a connection serves people I pick" }));
     await vi.waitFor(() => expect(puts.at(-1)).toEqual({ picks: ["dictate"] }));
+  });
+
+  it("shows a pick as stored again when its save fails", async () => {
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: ["llm"], budgets: {} }),
+      "PUT /api/admin/providers/users/u2": () => json(409, { error: "Something changed meanwhile." }),
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    const reading = await dialog.findByRole("checkbox", { name: "The server's keys serve them for reading aloud, where a connection serves people I pick" });
+    await userEvent.click(reading);
+    expect(await dialog.findByText("Something changed meanwhile.")).toBeInTheDocument();
+    expect(reading).not.toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "The server's keys serve them for AI actions, where a connection serves people I pick" })).toBeChecked();
   });
 
   it("sets a reading budget in characters", async () => {

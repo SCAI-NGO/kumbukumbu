@@ -80,6 +80,13 @@ export default {
       in: "Indien",
       sg: "Singapur",
     },
+    regionOptions: {
+      default: "Standard",
+      us: "Vereinigte Staaten",
+      eu: "Europäische Union",
+      in: "Indien",
+      sg: "Singapur",
+    },
     key: "ElevenLabs-Schlüssel",
     saved: "Gespeichert · endet auf …{{last4}}",
     notSaved: "Nicht gespeichert",

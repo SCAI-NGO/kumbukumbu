@@ -79,6 +79,13 @@ export default {
       in: "인도",
       sg: "싱가포르",
     },
+    regionOptions: {
+      default: "기본",
+      us: "미국",
+      eu: "유럽 연합",
+      in: "인도",
+      sg: "싱가포르",
+    },
     key: "ElevenLabs 키",
     saved: "저장됨 · 끝자리 …{{last4}}",
     notSaved: "저장 안 됨",

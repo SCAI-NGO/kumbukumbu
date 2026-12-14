@@ -79,6 +79,13 @@ export default {
       in: "印度",
       sg: "新加坡",
     },
+    regionOptions: {
+      default: "預設",
+      us: "美國",
+      eu: "歐盟",
+      in: "印度",
+      sg: "新加坡",
+    },
     key: "ElevenLabs 金鑰",
     saved: "已儲存 · 結尾為 …{{last4}}",
     notSaved: "未儲存",

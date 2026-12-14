@@ -467,7 +467,8 @@ function ProvidersDialog({
   const pick = (cap: Capability, on: boolean) => {
     const next = [...picks.filter((c) => c !== cap), ...(on ? [cap] : [])];
     setSentPicks(next);
-    save.mutate({ picks: next });
+    // A refused list isn't what is stored: the ticks show the stored list again.
+    save.mutate({ picks: next }, { onError: () => setSentPicks(null) });
   };
   const n = (value: number) => value.toLocaleString(formatLocale());
   return (

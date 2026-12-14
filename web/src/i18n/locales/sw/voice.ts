@@ -79,6 +79,13 @@ export default {
       in: "India",
       sg: "Singapore",
     },
+    regionOptions: {
+      default: "Chaguo-msingi",
+      us: "Marekani",
+      eu: "Umoja wa Ulaya",
+      in: "India",
+      sg: "Singapore",
+    },
     key: "Ufunguo wa ElevenLabs",
     saved: "Umehifadhiwa · unaishia na …{{last4}}",
     notSaved: "Haujahifadhiwa",

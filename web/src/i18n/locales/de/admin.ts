@@ -137,6 +137,7 @@ export default {
     voiceShared: "Region und Zero Retention gelten für Vorlesen und Diktieren.",
     model: "Modell",
     defaultVoice: "Standardstimme",
+    modelHint: "Leer folgt es dem Standard von Kumbu², den ein Update ändern kann.",
     noLimit: "Kein Limit",
     wholeNumber: "Gib eine ganze Zahl ab 0 ein.",
     save: "Speichern",

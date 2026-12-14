@@ -2,7 +2,7 @@
 // Admin › External providers (providers admin design §2–§5, §10): the connections, the capabilities' settings and a
 // person's picks and budgets. The types are written here by hand, as AI actions' are (ai/api.ts): schema.d.ts is
 // generated from a running server and isn't regenerated for these few endpoints.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Client } from "openapi-fetch";
 import { api, call } from "../api/client";
 
@@ -44,13 +44,14 @@ export interface ProviderConnection {
 /** The regions an ElevenLabs key may belong to; the hosts stay in the server's code. */
 export const voiceRegions = ["default", "us", "eu", "in", "sg"] as const;
 
-/** The voice settings a call goes out with, the code's defaults where none is set; region and zero retention are shared by
- * reading aloud and dictation, the default voice is reading aloud's only. */
+/** The voice settings: region and zero retention, shared by reading aloud and dictation (the code's where none is set);
+ * the model the admin chose, null while calls follow the code's `defaultModel`; the default voice, reading aloud's only. */
 export interface VoiceSettings {
   region: string;
   zeroRetention: boolean;
-  model: string;
+  model: string | null;
   defaultVoice: string | null;
+  defaultModel: string;
 }
 
 /** A capability's settings, each null without a sealing key; budgets in the capability's unit, null for no limit. */
@@ -82,8 +83,8 @@ export interface UserProviders {
   budgets: Partial<Record<Capability, number>>;
 }
 
-/** The voice settings as saved: a model left null goes back to the code's default; a default voice only for read. */
-export type VoiceBody = Omit<VoiceSettings, "model"> & { model: string | null };
+/** The voice settings as saved: a model left null follows the code's default; a default voice only for read. */
+export type VoiceBody = Omit<VoiceSettings, "defaultModel">;
 export type CapabilityBody = Pick<CapabilitySettings, "defaultConnection" | "personBudget" | "poolBudget" | "maxGroup">;
 export type ConnectionChange = { label?: string; order?: number; rows?: Partial<Record<Capability, { serves?: Serves; own?: boolean }>> };
 
@@ -136,13 +137,16 @@ const key = ["admin", "providers"] as const;
 export const useProvidersAdmin = (enabled = true) =>
   useQuery({ queryKey: key, queryFn: () => call(providersApi.GET("/api/admin/providers")), enabled });
 
+/** The voice info (voice/api.ts), which the admin's own buttons follow; not the list of voices beneath it. */
+const invalidateVoice = (queryClient: QueryClient) => queryClient.invalidateQueries({ queryKey: ["voice"], exact: true });
+
 /** A write of the page; the view is asked again after it, as what serves is the server's to say, and so is what voice the
  * admin's own buttons offer. */
 function useWrite<V>(write: (variables: V) => Promise<unknown>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: write,
-    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: key }), queryClient.invalidateQueries({ queryKey: ["voice"] })]),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: key }), invalidateVoice(queryClient)]),
   });
 }
 
@@ -199,6 +203,6 @@ export function useSaveUserProviders(id: string) {
       call(providersApi.PUT("/api/admin/providers/users/{id}", { params: { path: { id } }, body })),
     // The admin may pick herself, and her own voice buttons follow.
     onSuccess: () =>
-      Promise.all([queryClient.invalidateQueries({ queryKey: ["admin", "providers", "users", id] }), queryClient.invalidateQueries({ queryKey: ["voice"] })]),
+      Promise.all([queryClient.invalidateQueries({ queryKey: ["admin", "providers", "users", id] }), invalidateVoice(queryClient)]),
   });
 }

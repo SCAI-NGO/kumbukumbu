@@ -80,6 +80,13 @@ export default {
       in: "インド",
       sg: "シンガポール",
     },
+    regionOptions: {
+      default: "既定",
+      us: "アメリカ合衆国",
+      eu: "欧州連合",
+      in: "インド",
+      sg: "シンガポール",
+    },
     key: "ElevenLabs キー",
     saved: "保存済み · 末尾 …{{last4}}",
     notSaved: "未保存",

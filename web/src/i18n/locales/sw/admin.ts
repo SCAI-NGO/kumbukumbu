@@ -137,6 +137,7 @@ export default {
     voiceShared: "Eneo na zero retention vinahusu kusoma kwa sauti na kuandika kwa sauti.",
     model: "Modeli",
     defaultVoice: "Sauti chaguo-msingi",
+    modelHint: "Ikiachwa tupu, inafuata chaguo-msingi la Kumbu², ambalo sasisho linaweza kubadilisha.",
     noLimit: "Bila kikomo",
     wholeNumber: "Weka nambari nzima, 0 au zaidi.",
     save: "Hifadhi",

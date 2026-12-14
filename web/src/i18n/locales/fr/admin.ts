@@ -142,6 +142,7 @@ export default {
     voiceShared: "La région et la zéro rétention valent pour la lecture à voix haute et la dictée.",
     model: "Modèle",
     defaultVoice: "Voix par défaut",
+    modelHint: "Laissé vide, il suit celui de Kumbu² par défaut, qu’une mise à jour peut changer.",
     noLimit: "Sans limite",
     wholeNumber: "Saisissez un nombre entier, 0 ou plus.",
     save: "Enregistrer",

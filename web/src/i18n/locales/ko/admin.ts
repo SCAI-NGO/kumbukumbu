@@ -137,6 +137,7 @@ export default {
     voiceShared: "리전과 데이터 보존 없음은 소리 내어 읽기와 받아쓰기에 함께 적용됩니다.",
     model: "모델",
     defaultVoice: "기본 음성",
+    modelHint: "비워 두면 Kumbu²의 기본값을 따르며, 기본값은 업데이트로 바뀔 수 있습니다.",
     noLimit: "제한 없음",
     wholeNumber: "0 이상의 정수를 입력하세요.",
     save: "저장",
