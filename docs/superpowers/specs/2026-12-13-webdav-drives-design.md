@@ -319,10 +319,15 @@ sentence why, at the places the mount vaults built (`VaultKinds.IsMount`):
 | The browser's offline copy | mirror slots (`MirrorSlotsApi`): not offered for a drive, as there is nothing to copy |
 | WebDAV serving | `DavShares.CreateAsync` |
 | Publishing | `Publications`, `sh publish` |
-| Copying or moving a file into a vault | the store's cross-vault move, `sh cp`/`mv` (read-only anyway) |
+| Copying or moving a file into a vault with `cp`/`mv` | the store's cross-vault move, `sh cp`/`mv` (read-only anyway) |
 
 **Allowed:** her agents' API keys and connections, with a right on the drive as on any vault (read is all a drive
-offers). The export of her data leaves drives out: their files are on the server already, and a drive's settings hold a
+offers). **Allowed, too (ADR 0206, Chris on 2026-12-14):** reading a drive file and writing its text,
+or part of it, into a vault (`cat`, then `write`): into her own vault freely, into a shared vault under the rules for
+agents there (a proposal unless the vault trusts its people's agents), as for any write. Because: a note written on
+purpose is hers to keep, not a copy of the drive kept current; and in a shared vault the shared-vault rules already
+answer who sees what. `cp`/`mv` stay refused, as they carry a folder and a note's linked files in one command, and their
+sentence names the way that works. The export of her data leaves drives out: their files are on the server already, and a drive's settings hold a
 credential that has no place in an export; adding a drive again takes a minute. *(Claude's call, final review: the
 export left drives out already, and a list of addresses without their credentials would restore nothing.)* Four
 prohibitions, one reason; the design heuristic's smell doesn't apply where every rule follows from the credential.

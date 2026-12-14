@@ -65,9 +65,10 @@ public static class Refusals
         $"{driveName} is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.";
 
     /// <summary>The sentence of the <see cref="MountVault"/> refusal of copying or moving a file of the drive
-    /// <paramref name="driveName"/> into a vault (the WebDAV drives design §7): it would keep the file's text.</summary>
+    /// <paramref name="driveName"/> into a vault (the WebDAV drives design §7, ADR 0206): a folder or a note's linked files
+    /// would go in one command, the mass copy a drive avoids; reading a file and writing what it says is the way.</summary>
     public static string DriveFileStays(string driveName) =>
-        $"{driveName} is a drive: its files stay on its server, so they aren't copied or moved into a vault. Write a note of your own about it instead.";
+        $"{driveName} is a drive: its files stay on its server, so cp and mv don't take them into a vault. To keep what a file says, cat it and write that into a vault.";
 
     /// <summary>A copy of a source's note into a vault that holds its item already (external notes design §3): one item,
     /// one note per vault.</summary>

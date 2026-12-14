@@ -216,5 +216,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0203](0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md) | A drive is its person's alone and never leaves her Kumbu² | Proposed |
 | [0204](0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md) | Nextcloud sign-in runs Login Flow v2 on the server | Proposed |
 | [0205](0205-a-vault-names-its-embeddings-provider-by-type-and-the-page-picks-the-connection.md) | A vault names its embeddings provider by type, and the page picks the connection | Proposed |
+| [0206](0206-an-agent-may-write-a-drives-text-into-a-vault.md) | An agent may write a drive's text into a vault | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

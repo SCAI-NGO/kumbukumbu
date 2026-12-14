@@ -234,7 +234,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
 
     /// <summary>
     /// A drive is read-only, and its files stay on its server (the WebDAV drives design §6.2, §7): nothing is copied or
-    /// moved into one, nor out of one into a vault, where its text would be kept. Refused before anything is read, so no
+    /// moved into one, nor out of one into a vault by cp or mv (ADR 0206: cat and write instead). Refused before anything is read, so no
     /// file is fetched for a copy that can't be made.
     /// </summary>
     internal static async Task<ShellResult?> DriveRefusalAsync(INoteReader store, string command, VaultPath source, VaultPath target, CancellationToken ct)
