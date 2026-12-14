@@ -22,7 +22,7 @@ namespace Kumbu.Server.Tests.Api;
 
 /// <summary>The web app's console: <c>POST /api/console</c> runs the shell's reading commands for a session, and refuses
 /// every command that writes before anything of the line runs (console design §4, §5).</summary>
-[Collection("app")]
+[Collection("app alone")]
 public sealed class ConsoleApiTests(KumbuAppFactory app)
 {
     private const string Note = "# Plan\nTomaten\n";

@@ -11,7 +11,7 @@ using ModelContextProtocol.Client;
 
 namespace Kumbu.Server.Tests.Metrics;
 
-[Collection("app")]
+[Collection("app alone")]
 public sealed partial class LabelGuardTests(KumbuAppFactory app)
 {
     private const string Marker = "zzsecretmarker";

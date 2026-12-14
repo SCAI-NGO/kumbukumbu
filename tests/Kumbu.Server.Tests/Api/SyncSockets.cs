@@ -71,6 +71,20 @@ internal static class SyncSockets
         return null;
     }
 
+    /// <summary>The first presence frame within <paramref name="wait"/> that lists no editors, or null. Frames before it
+    /// that still list some are passed over: a change that clears a note's editors can reach the hub while a frame
+    /// rendered just before it is still on its way.</summary>
+    public static async Task<JsonNode?> ClearedAsync(WebSocket socket, TimeSpan wait)
+    {
+        var until = DateTime.UtcNow + wait;
+        while (DateTime.UtcNow < until && await PresenceAsync(socket, until - DateTime.UtcNow) is { } presence)
+        {
+            if (Editors(presence).Length == 0) return presence;
+        }
+
+        return null;
+    }
+
     /// <summary>The editors of a presence message.</summary>
     public static string[] Editors(JsonNode presence) => [.. presence["editors"]!.AsArray().Select(e => e!.GetValue<string>())];
 
