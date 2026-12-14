@@ -155,7 +155,12 @@ Legacy configuration wins, for the whole capability, and the page says so in pla
 - Moving from `.env` to the page: the admin removes the variables and restarts; the page opens for that capability.
   People's own TensorX and ElevenLabs keys saved under the legacy BYOK switches keep working, now as own keys for the
   matching provider type (the build migrates them on first use; the person does nothing). Admin › Users' per-person voice
-  allowances carry over as per-person voice budgets.
+  allowances carry over as per-person voice budgets, where the page has none yet, whenever voice leaves the lock. The
+  server-wide defaults `KUMBU_VOICE_TTS_CHARACTERS` and `KUMBU_VOICE_STT_MINUTES` do not. *Why:* they belong to the
+  locked family (one source per capability, ADR 0197), and out of the box nothing is restricted on a server key (§6): no
+  server key serves until the admin enters one, in the same block where she sets the page's budgets. A person's explicit
+  allowance is her own setting and is kept; a default is the old source's, and isn't. Copying the defaults into the
+  page's per-person budget is a candidate for 1.2.0.
 - Vaults whose embeddings provider was named in `.env` (`ollama`, a provider name, `tensorx-byok`) move to the connection
   of the same type and model, keeping their vectors; one with no match falls back to `internal` as a removed provider
   does today. *Claude's call; the maintainer may overrule.*
