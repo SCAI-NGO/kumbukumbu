@@ -108,6 +108,13 @@ export default {
     readingFree: "{{used}} 文字（約 {{minutes}} 分）、上限なし",
     dictationOf: "{{allowed}} 分中 {{used}} 分",
     dictationFree: "{{used}} 分、上限なし",
+    serverReadOf: "サーバーが提供（ElevenLabs）：今月は {{allowed}} 文字中 {{used}} 文字を使用",
+    serverReadFree: "サーバーが提供（ElevenLabs）：今月は {{used}} 文字を使用、上限なし",
+    serverDictateOf: "サーバーが提供（ElevenLabs）：今月は {{allowed}} 分中 {{used}} 分を使用",
+    serverDictateFree: "サーバーが提供（ElevenLabs）：今月は {{used}} 分を使用、上限なし",
+    ownKey: "自分の ElevenLabs キーを追加できます。",
+    noRead: "お使いのサーバーでは読み上げを利用できません。",
+    noDictate: "お使いのサーバーでは音声入力を利用できません。",
     monthHint: "上限は毎月 1 日（UTC）にリセットされます。",
     picker: {
       label: "声",

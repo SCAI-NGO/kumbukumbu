@@ -107,6 +107,13 @@ export default {
     readingFree: "{{used}} 個字元（約 {{minutes}} 分鐘），無上限",
     dictationOf: "{{used}} / {{allowed}} 分鐘",
     dictationFree: "{{used}} 分鐘，無上限",
+    serverReadOf: "由你的伺服器提供（ElevenLabs）：本月已使用 {{used}} / {{allowed}} 個字元",
+    serverReadFree: "由你的伺服器提供（ElevenLabs）：本月已使用 {{used}} 個字元，無上限",
+    serverDictateOf: "由你的伺服器提供（ElevenLabs）：本月已使用 {{used}} / {{allowed}} 分鐘",
+    serverDictateFree: "由你的伺服器提供（ElevenLabs）：本月已使用 {{used}} 分鐘，無上限",
+    ownKey: "你可以新增自己的 ElevenLabs 金鑰。",
+    noRead: "你的伺服器沒有提供朗讀給你使用。",
+    noDictate: "你的伺服器沒有提供聽寫給你使用。",
     monthHint: "額度會在每月 1 日（UTC）重新計算。",
     picker: {
       label: "聲音",

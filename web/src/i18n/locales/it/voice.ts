@@ -111,6 +111,13 @@ export default {
     readingFree: "{{used}} caratteri (circa {{minutes}} min), senza limite",
     dictationOf: "{{used}} di {{allowed}} min",
     dictationFree: "{{used}} min, senza limite",
+    serverReadOf: "Fornito dal tuo server (ElevenLabs): {{used}} di {{allowed}} caratteri usati questo mese",
+    serverReadFree: "Fornito dal tuo server (ElevenLabs): {{used}} caratteri usati questo mese, senza limite",
+    serverDictateOf: "Fornito dal tuo server (ElevenLabs): {{used}} di {{allowed}} min usati questo mese",
+    serverDictateFree: "Fornito dal tuo server (ElevenLabs): {{used}} min usati questo mese, senza limite",
+    ownKey: "Puoi aggiungere una tua chiave ElevenLabs.",
+    noRead: "Il tuo server non ti offre la lettura ad alta voce.",
+    noDictate: "Il tuo server non ti offre la dettatura.",
     monthHint: "Le quote ripartono il primo di ogni mese (UTC).",
     picker: {
       label: "Voce",

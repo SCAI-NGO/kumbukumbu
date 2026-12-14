@@ -107,6 +107,13 @@ export default {
     readingFree: "{{used}} characters (about {{minutes}} min), no limit",
     dictationOf: "{{used}} of {{allowed}} min",
     dictationFree: "{{used}} min, no limit",
+    serverReadOf: "Provided by your server (ElevenLabs): {{used}} of {{allowed}} characters used this month",
+    serverReadFree: "Provided by your server (ElevenLabs): {{used}} characters used this month, no limit",
+    serverDictateOf: "Provided by your server (ElevenLabs): {{used}} of {{allowed}} min used this month",
+    serverDictateFree: "Provided by your server (ElevenLabs): {{used}} min used this month, no limit",
+    ownKey: "You may add your own ElevenLabs key.",
+    noRead: "Your server doesn't offer reading aloud to you.",
+    noDictate: "Your server doesn't offer dictation to you.",
     monthHint: "Allowances start again on the first of each month (UTC).",
     picker: {
       label: "Voice",

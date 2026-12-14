@@ -108,6 +108,13 @@ export default {
     readingFree: "{{used}} знака (около {{minutes}} мин), без ограничение",
     dictationOf: "{{used}} от {{allowed}} мин",
     dictationFree: "{{used}} мин, без ограничение",
+    serverReadOf: "Предоставено от вашия сървър (ElevenLabs): използвани {{used}} от {{allowed}} знака този месец",
+    serverReadFree: "Предоставено от вашия сървър (ElevenLabs): използвани {{used}} знака този месец, без ограничение",
+    serverDictateOf: "Предоставено от вашия сървър (ElevenLabs): използвани {{used}} от {{allowed}} мин този месец",
+    serverDictateFree: "Предоставено от вашия сървър (ElevenLabs): използвани {{used}} мин този месец, без ограничение",
+    ownKey: "Можете да добавите собствен ключ на ElevenLabs.",
+    noRead: "Вашият сървър не ви предлага четене на глас.",
+    noDictate: "Вашият сървър не ви предлага диктуване.",
     monthHint: "Квотите започват отначало на първо число всеки месец (UTC).",
     picker: {
       label: "Глас",

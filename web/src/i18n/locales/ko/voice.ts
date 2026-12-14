@@ -107,6 +107,13 @@ export default {
     readingFree: "{{used}}자 (약 {{minutes}}분), 제한 없음",
     dictationOf: "{{allowed}}분 중 {{used}}분",
     dictationFree: "{{used}}분, 제한 없음",
+    serverReadOf: "서버에서 제공(ElevenLabs): 이번 달 {{allowed}}자 중 {{used}}자 사용",
+    serverReadFree: "서버에서 제공(ElevenLabs): 이번 달 {{used}}자 사용, 제한 없음",
+    serverDictateOf: "서버에서 제공(ElevenLabs): 이번 달 {{allowed}}분 중 {{used}}분 사용",
+    serverDictateFree: "서버에서 제공(ElevenLabs): 이번 달 {{used}}분 사용, 제한 없음",
+    ownKey: "직접 가진 ElevenLabs 키를 추가할 수 있어요.",
+    noRead: "서버에서 읽어 주기를 제공하지 않아요.",
+    noDictate: "서버에서 음성 받아쓰기를 제공하지 않아요.",
     monthHint: "사용 한도는 매월 1일(UTC)에 다시 시작돼요.",
     picker: {
       label: "목소리",

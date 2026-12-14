@@ -114,6 +114,13 @@ export default {
     readingFree: "{{used}} символів (близько {{minutes}} хв), без обмеження",
     dictationOf: "{{used}} з {{allowed}} хв",
     dictationFree: "{{used}} хв, без обмеження",
+    serverReadOf: "Надає ваш сервер (ElevenLabs): цього місяця використано {{used}} із {{allowed}} символів",
+    serverReadFree: "Надає ваш сервер (ElevenLabs): цього місяця використано {{used}} символів, без обмеження",
+    serverDictateOf: "Надає ваш сервер (ElevenLabs): цього місяця використано {{used}} із {{allowed}} хв",
+    serverDictateFree: "Надає ваш сервер (ElevenLabs): цього місяця використано {{used}} хв, без обмеження",
+    ownKey: "Ви можете додати власний ключ ElevenLabs.",
+    noRead: "Ваш сервер не пропонує вам озвучування.",
+    noDictate: "Ваш сервер не пропонує вам диктування.",
     monthHint: "Ліміти поновлюються першого числа кожного місяця (UTC).",
     picker: {
       label: "Голос",

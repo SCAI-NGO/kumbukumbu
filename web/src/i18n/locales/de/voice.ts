@@ -108,6 +108,13 @@ export default {
     readingFree: "{{used}} Zeichen (etwa {{minutes}} Min.), ohne Limit",
     dictationOf: "{{used}} von {{allowed}} Min.",
     dictationFree: "{{used}} Min., ohne Limit",
+    serverReadOf: "Von deinem Server bereitgestellt (ElevenLabs): {{used}} von {{allowed}} Zeichen in diesem Monat genutzt",
+    serverReadFree: "Von deinem Server bereitgestellt (ElevenLabs): {{used}} Zeichen in diesem Monat genutzt, ohne Limit",
+    serverDictateOf: "Von deinem Server bereitgestellt (ElevenLabs): {{used}} von {{allowed}} Min. in diesem Monat genutzt",
+    serverDictateFree: "Von deinem Server bereitgestellt (ElevenLabs): {{used}} Min. in diesem Monat genutzt, ohne Limit",
+    ownKey: "Du kannst einen eigenen ElevenLabs-Schlüssel hinzufügen.",
+    noRead: "Dein Server bietet dir kein Vorlesen an.",
+    noDictate: "Dein Server bietet dir kein Diktieren an.",
     monthHint: "Die Kontingente beginnen am Ersten jedes Monats neu (UTC).",
     picker: {
       label: "Stimme",

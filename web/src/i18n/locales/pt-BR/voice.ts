@@ -110,6 +110,13 @@ export default {
     readingFree: "{{used}} caracteres (cerca de {{minutes}} min), sem limite",
     dictationOf: "{{used}} de {{allowed}} min",
     dictationFree: "{{used}} min, sem limite",
+    serverReadOf: "Fornecido pelo seu servidor (ElevenLabs): {{used}} de {{allowed}} caracteres usados neste mês",
+    serverReadFree: "Fornecido pelo seu servidor (ElevenLabs): {{used}} caracteres usados neste mês, sem limite",
+    serverDictateOf: "Fornecido pelo seu servidor (ElevenLabs): {{used}} de {{allowed}} min usados neste mês",
+    serverDictateFree: "Fornecido pelo seu servidor (ElevenLabs): {{used}} min usados neste mês, sem limite",
+    ownKey: "Você pode adicionar sua própria chave do ElevenLabs.",
+    noRead: "Seu servidor não oferece leitura em voz alta para você.",
+    noDictate: "Seu servidor não oferece ditado para você.",
     monthHint: "As cotas recomeçam no dia 1º de cada mês (UTC).",
     picker: {
       label: "Voz",

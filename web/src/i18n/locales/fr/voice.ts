@@ -111,6 +111,13 @@ export default {
     readingFree: "{{used}} caractères (environ {{minutes}} min), sans limite",
     dictationOf: "{{used}} sur {{allowed}} min",
     dictationFree: "{{used}} min, sans limite",
+    serverReadOf: "Fourni par votre serveur (ElevenLabs) : {{used}} caractères utilisés sur {{allowed}} ce mois-ci",
+    serverReadFree: "Fourni par votre serveur (ElevenLabs) : {{used}} caractères utilisés ce mois-ci, sans limite",
+    serverDictateOf: "Fourni par votre serveur (ElevenLabs) : {{used}} min utilisées sur {{allowed}} ce mois-ci",
+    serverDictateFree: "Fourni par votre serveur (ElevenLabs) : {{used}} min utilisées ce mois-ci, sans limite",
+    ownKey: "Vous pouvez ajouter votre propre clé ElevenLabs.",
+    noRead: "Votre serveur ne vous propose pas la lecture à voix haute.",
+    noDictate: "Votre serveur ne vous propose pas la dictée.",
     monthHint: "Les quotas repartent de zéro le premier de chaque mois (UTC).",
     picker: {
       label: "Voix",

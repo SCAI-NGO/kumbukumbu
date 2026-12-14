@@ -107,6 +107,13 @@ export default {
     readingFree: "Herufi {{used}} (takriban dak {{minutes}}), hakuna kikomo",
     dictationOf: "Dak {{used}} kati ya {{allowed}}",
     dictationFree: "Dak {{used}}, hakuna kikomo",
+    serverReadOf: "Hutolewa na seva yako (ElevenLabs): herufi {{used}} kati ya {{allowed}} zimetumika mwezi huu",
+    serverReadFree: "Hutolewa na seva yako (ElevenLabs): herufi {{used}} zimetumika mwezi huu, hakuna kikomo",
+    serverDictateOf: "Hutolewa na seva yako (ElevenLabs): dak {{used}} kati ya {{allowed}} zimetumika mwezi huu",
+    serverDictateFree: "Hutolewa na seva yako (ElevenLabs): dak {{used}} zimetumika mwezi huu, hakuna kikomo",
+    ownKey: "Unaweza kuongeza ufunguo wako mwenyewe wa ElevenLabs.",
+    noRead: "Seva yako haikupi huduma ya kusomewa kwa sauti.",
+    noDictate: "Seva yako haikupi huduma ya kuandika kwa sauti.",
     monthHint: "Viwango vinaanza upya tarehe moja ya kila mwezi (UTC).",
     picker: {
       label: "Sauti",

@@ -8,7 +8,7 @@ import { errorText } from "../../api/error-text";
 import { dangerButtonClass, FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../../components/form";
 import { useDialog } from "../../hooks/useDialog";
 import { formatLocale } from "../../i18n/i18n";
-import { useVoice, type VoiceInfo, type VoiceUsage } from "../../voice/api";
+import { useVoice, type VoiceCapability, type VoiceInfo, type VoicePage, type VoiceUsage } from "../../voice/api";
 import VoicePicker from "../../voice/VoicePicker";
 import { Section } from "./Section";
 
@@ -28,11 +28,15 @@ const regions = new Set(["default", "us", "eu", "in", "sg"]);
  * the server takes them, this month's use where the operator pays, and the voice to read with on this device.
  */
 export default function VoiceSection() {
-  const { t } = useTranslation();
-  const id = useId();
   const { data: info } = useVoice();
-  const [asking, setAsking] = useState<"key" | "remove" | null>(null);
   if (!info) return null;
+  return info.page ? <VoicePageSection info={info} page={info.page} /> : <VoiceKeySection info={info} />;
+}
+
+/** Today's screen, where the operator's `KUMBU_VOICE` settings decide. */
+function VoiceKeySection({ info }: { info: VoiceInfo }) {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState<"key" | "remove" | null>(null);
   const region = regions.has(info.region) ? info.region : "default";
 
   return (
@@ -45,36 +49,86 @@ export default function VoiceSection() {
           {info.zeroRetention ? t("voice.settings.zeroRetention") : t("voice.settings.kept")}
         </span>
       </p>
-      {info.byok && (
-        <div role="group" aria-labelledby={`${id}-key`} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
-          <KeyRound aria-hidden="true" className="size-5 flex-none text-muted" />
-          <div className="min-w-0 flex-1 basis-48">
-            <h3 id={`${id}-key`} className="font-medium text-text">
-              {t("voice.settings.key")}
-            </h3>
-            <p className="text-[0.875rem] text-text-body">{info.last4 ? t("voice.settings.saved", { last4: info.last4 }) : t("voice.settings.notSaved")}</p>
-          </div>
-          {info.last4 ? (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setAsking("key")} className={secondaryButtonClass}>
-                {t("voice.settings.replace")}
-              </button>
-              <button type="button" onClick={() => setAsking("remove")} className={dangerGhostClass}>
-                {t("voice.settings.remove")}
-              </button>
-            </div>
-          ) : (
-            <button type="button" onClick={() => setAsking("key")} className={accentButtonClass}>
-              {t("voice.settings.add")}
-            </button>
-          )}
-        </div>
-      )}
+      {info.byok && <KeyGroup info={info} onAsk={setAsking} />}
       {info.usage && <Usage usage={info.usage} />}
       {info.ready ? <VoicePicker info={info} /> : <p className="text-text-body">{t("voice.settings.needsKey")}</p>}
       {asking === "key" && <KeyDialog replacing={info.last4 != null} onClose={() => setAsking(null)} />}
       {asking === "remove" && <RemoveDialog onClose={() => setAsking(null)} />}
     </Section>
+  );
+}
+
+/** Where the admin's page decides: what the server provides for each capability, and a key of one's own where it may be added. */
+function VoicePageSection({ info, page }: { info: VoiceInfo; page: VoicePage }) {
+  const { t } = useTranslation();
+  const [asking, setAsking] = useState<"key" | "remove" | null>(null);
+  const region = regions.has(info.region) ? info.region : "default";
+  const own = page.read.own || page.dictate.own;
+  return (
+    <Section title={t("voice.settings.title")}>
+      <p className="text-text-body">{t("voice.settings.intro")}</p>
+      <p role="note" className="flex gap-2 rounded-[12px] border border-flag-blue/40 bg-flag-blue/10 p-3 text-sm text-text">
+        <Info aria-hidden="true" className="mt-0.5 size-4 flex-none text-flag-blue" />
+        <span>
+          {t("voice.settings.privacy", { region: t(`voice.settings.regions.${region as "default"}`) })}{" "}
+          {info.zeroRetention ? t("voice.settings.zeroRetention") : t("voice.settings.kept")}
+        </span>
+      </p>
+      <Offer label={t("voice.settings.reading")} capability={page.read} of="serverReadOf" free="serverReadFree" none="noRead" />
+      <Offer label={t("voice.settings.dictation")} capability={page.dictate} of="serverDictateOf" free="serverDictateFree" none="noDictate" />
+      {own && <p className="text-text-body">{t("voice.settings.ownKey")}</p>}
+      {own && <KeyGroup info={info} onAsk={setAsking} />}
+      {info.read && (info.ready ? <VoicePicker info={info} /> : <p className="text-text-body">{t("voice.settings.needsKey")}</p>)}
+      {asking === "key" && <KeyDialog replacing={info.last4 != null} onClose={() => setAsking(null)} />}
+      {asking === "remove" && <RemoveDialog onClose={() => setAsking(null)} />}
+    </Section>
+  );
+}
+
+/** One capability: this month's use of the server's key against its allowance, or that the server doesn't offer it (a key of one's own is said once, below). */
+function Offer({ label, capability, of, free, none }: { label: string; capability: VoiceCapability; of: "serverReadOf" | "serverDictateOf"; free: "serverReadFree" | "serverDictateFree"; none: "noRead" | "noDictate" }) {
+  const { t } = useTranslation();
+  const n = (value: number) => value.toLocaleString(formatLocale());
+  if (!capability.server && capability.own) return null;
+  const used = n(capability.used ?? 0);
+  return (
+    <div className="flex flex-col gap-1">
+      <span className={labelClass}>{label}</span>
+      <span className="text-text-body">
+        {!capability.server ? t(`voice.settings.${none}`) : capability.allowed == null ? t(`voice.settings.${free}`, { used }) : t(`voice.settings.${of}`, { used, allowed: n(capability.allowed) })}
+      </span>
+    </div>
+  );
+}
+
+/** One's own ElevenLabs key: saved (by its last four) or not, with its dialogs' buttons. */
+function KeyGroup({ info, onAsk }: { info: VoiceInfo; onAsk(asking: "key" | "remove"): void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={`${id}-key`} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
+      <KeyRound aria-hidden="true" className="size-5 flex-none text-muted" />
+      <div className="min-w-0 flex-1 basis-48">
+        <h3 id={`${id}-key`} className="font-medium text-text">
+          {t("voice.settings.key")}
+        </h3>
+        <p className="text-[0.875rem] text-text-body">{info.last4 ? t("voice.settings.saved", { last4: info.last4 }) : t("voice.settings.notSaved")}</p>
+      </div>
+      {info.last4 ? (
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => onAsk("key")} className={secondaryButtonClass}>
+            {t("voice.settings.replace")}
+          </button>
+          <button type="button" onClick={() => onAsk("remove")} className={dangerGhostClass}>
+            {t("voice.settings.remove")}
+          </button>
+        </div>
+      ) : (
+        <button type="button" onClick={() => onAsk("key")} className={accentButtonClass}>
+          {t("voice.settings.add")}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -138,7 +192,7 @@ function KeyDialog({ replacing, onClose }: { replacing: boolean; onClose(): void
   const queryClient = useQueryClient();
   const [key, setKey] = useState("");
   const save = useMutation({
-    mutationFn: () => call(api.PUT("/api/voice/key", { body: { key: key.trim() } })),
+    mutationFn: async () => (await call(api.PUT("/api/voice/key", { body: { key: key.trim() } }))) as VoiceInfo,
     onSuccess: async (info: VoiceInfo) => {
       queryClient.setQueryData(["voice"], info);
       // Another key may be another account, with other voices.
