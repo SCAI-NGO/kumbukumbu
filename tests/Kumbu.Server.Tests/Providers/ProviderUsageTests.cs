@@ -225,7 +225,7 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
     [Fact]
     public async Task Warnings_name_each_person_past_her_threshold_and_everyone()
     {
-        var (usage, store, time) = Setup(fixture, out var db);
+        var (usage, store, _) = Setup(fixture, out var db);
         await store.SetCapabilityAsync(Capabilities.Embeddings, c => (c.PersonBudget, c.PoolBudget) = (100, 300), Ct);
         await OwnBudgetAsync(db, "c", 500);
         await OwnBudgetAsync(db, "d", 50);
@@ -235,9 +235,9 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
         await usage.AddAsync("d", Capabilities.Embeddings, 60, Ct);
         // Another capability's use, and last month's, are not this one's.
         await usage.AddAsync("b", Capabilities.Llm, 1000, Ct);
-        time.SetUtcNow(new DateTimeOffset(2037, 2, 10, 12, 0, 0, TimeSpan.Zero));
-        await usage.AddAsync("b", Capabilities.Embeddings, 1000, Ct);
-        time.SetUtcNow(Start);
+        // Last month's in its own clock: a FakeTimeProvider never goes back.
+        var february = new ProviderUsage(db, store, new FakeTimeProvider(new DateTimeOffset(2037, 2, 10, 12, 0, 0, TimeSpan.Zero)));
+        await february.AddAsync("b", Capabilities.Embeddings, 1000, Ct);
 
         var warnings = await usage.WarningsAsync(Capabilities.Embeddings, await store.ReadAsync(Ct), Ct);
 

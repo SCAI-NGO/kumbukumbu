@@ -603,6 +603,43 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
     }
 
     [Fact]
+    public async Task A_vault_created_while_the_page_cant_be_read_searches_by_words_until_it_reads()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var first = await StartAsync(world, http);
+        await ServeAsync(first, TensorX);
+        await DefaultAsync(first, TensorX);
+        var providers = world.Db.GetCollection<BsonDocument>(ProviderStore.CollectionName);
+        await providers.InsertOneAsync(new BsonDocument { { "_id", "c_unreadable" }, { "kind", "connection" }, { "order", 99 }, { "label", new BsonDocument("not", "a string") } }, cancellationToken: Ct);
+        var s = await StartAsync(world, http);
+
+        // Neither create fails (the seeder's at the start, a person's), and neither vault goes to the internal model.
+        var seeded = await s.Catalog.CreateAsync("Seeded", "a-secret-of-the-seeder", null, Ct);
+        var anna = await CreateAsync(s, "u1", "Anna");
+        await WriteAsync(s, "u1", "/Anna/hens.md");
+
+        Assert.True(seeded.EmbeddingsUnread);
+        Assert.Null(s.Index.Providers.Resolve(seeded));
+        Assert.True(anna.EmbeddingsUnread);
+        Assert.Null(s.Index.Providers.Resolve(anna));
+        Assert.Empty(anna.Embeddings);
+        Assert.Equal(SemanticState.Off, (await s.Notes("u1").SearchAsync(P("/"), "eggs", 5, Ct)).State);
+        // The default a person is shown, as an unread vault shows it: the page last read's, none yet.
+        Assert.Equal(EmbeddingProviders.Internal, await s.Catalog.DefaultEmbeddingProviderAsync("u1", Ct));
+
+        // The page reads again: the vault follows its default, as one that never chose, and is embedded on it.
+        await providers.DeleteOneAsync(new BsonDocument("_id", "c_unreadable"), Ct);
+        await s.Access.PageAsync(Ct);
+        anna = await s.VaultAsync("u1", "Anna");
+        await s.IdleAsync();
+
+        Assert.False(anna.EmbeddingsUnread);
+        Assert.Equal("tensorx", anna.EmbeddingProvider);
+        Assert.Equal(Model, anna.Embeddings[P("/Anna/hens.md")].Model);
+    }
+
+    [Fact]
     public async Task Indexing_on_a_server_key_charges_the_vaults_owner_what_the_provider_reported()
     {
         var world = new VaultWorld(fixture.NewDatabase());

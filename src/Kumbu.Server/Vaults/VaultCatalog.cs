@@ -304,8 +304,7 @@ public sealed partial class VaultCatalog(
         string name, string secret, Func<string, string, Task>? saveRecoveryKey, CancellationToken ct)
     {
         await EnsureReadyAsync(ct);
-        // Before anything is written: a page that can't be read fails the create, not a vault already made.
-        var (provider, alias) = await NewVaultProviderAsync(null, ct);
+        var (provider, alias, unread, reads) = await NewVaultProviderAsync(null, ct);
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var vaultKey = VaultCrypto.NewKey();
         var recoveryKey = saveRecoveryKey is null ? null : RecoveryKey.New();
@@ -325,7 +324,7 @@ public sealed partial class VaultCatalog(
             }, cancellationToken: ct);
         }
 
-        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { EmbeddingProvider = provider, EmbeddingAlias = alias };
+        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { EmbeddingProvider = provider, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads };
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -427,8 +426,7 @@ public sealed partial class VaultCatalog(
     public async Task<UnlockedVault> CreateForUserAsync(string name, string userId, byte[] userKey, CancellationToken ct, DateTime? credentialReadAt = null, string? kind = null)
     {
         await EnsureReadyAsync(ct);
-        // Before anything is written: a page that can't be read fails the create, not a vault already made.
-        var (provider, alias) = await NewVaultProviderAsync(userId, ct);
+        var (provider, alias, unread, reads) = await NewVaultProviderAsync(userId, ct);
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var vaultKey = VaultCrypto.NewKey();
 
@@ -495,7 +493,7 @@ public sealed partial class VaultCatalog(
 
         var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id))
         {
-            Owner = userId, EmbeddingProvider = provider, EmbeddingAlias = alias, Kind = kind, Drive = kind == VaultKinds.WebDav ? global::Kumbu.Server.Drives.DriveState.Empty : null,
+            Owner = userId, EmbeddingProvider = provider, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, Kind = kind, Drive = kind == VaultKinds.WebDav ? global::Kumbu.Server.Drives.DriveState.Empty : null,
         };
         RecordKey(vault);
         _open[id] = vault;
@@ -1366,15 +1364,33 @@ public sealed partial class VaultCatalog(
     }
 
     /// <summary>The embedding provider of a vault of <paramref name="owner"/> who never chose one; its meta keeps no name
-    /// for it. Unlocked, the page's (<see cref="Search.EmbeddingsPage.DefaultFor"/>) read as a type, read now.</summary>
+    /// for it. Unlocked, the page's (<see cref="Search.EmbeddingsPage.DefaultFor"/>) read as a type, read now; when the page
+    /// can't be read, the one a vault unlocked then is shown under (<see cref="Unread"/>).</summary>
     public async Task<string> DefaultEmbeddingProviderAsync(string? owner, CancellationToken ct) =>
         (await NewVaultProviderAsync(owner, ct)).Provider;
 
-    /// <summary>What a new vault of <paramref name="owner"/> runs on, as a vault that never chose (<see cref="Provider"/>).</summary>
-    private async Task<(string Provider, string? Alias)> NewVaultProviderAsync(string? owner, CancellationToken ct)
+    /// <summary>
+    /// What a new vault of <paramref name="owner"/> runs on, as a vault that never chose (<see cref="Provider"/>), with
+    /// the page's count of reads before it was read (<see cref="UnlockedVault.EmbeddingsTriedAt"/>). A page that can't be
+    /// read fails no create (the seeder's runs at the start): the vault is unread, searched by words, as an unlock leaves
+    /// it (<see cref="Unread"/>), and resolved once the page reads. Its meta names no provider either way, so nothing
+    /// stored contradicts that later read.
+    /// </summary>
+    private async Task<(string Provider, string? Alias, bool Unread, long Reads)> NewVaultProviderAsync(string? owner, CancellationToken ct)
     {
-        var (provider, _, _, alias) = Provider(new VaultMeta(""), null, owner, await EmbeddingsPageAsync(ct));
-        return (provider, alias);
+        var reads = embeddings?.Reads ?? 0;
+        var never = new VaultMeta("");
+        try
+        {
+            var (provider, _, _, alias) = Provider(never, null, owner, await EmbeddingsPageAsync(ct));
+            return (provider, alias, false, reads);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning("Reading the search-by-meaning settings for a new vault failed; it is searched by words until they read ({Error})", e.Message);
+            var (provider, _, _, _, unread) = Unread(never, null, owner);
+            return (provider, null, unread, reads);
+        }
     }
 
     /// <summary>The page's search-by-meaning settings, read once for the caller; null while <c>.env</c> locks them (or
