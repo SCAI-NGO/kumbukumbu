@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Text.Json;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
@@ -66,12 +67,14 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
     /// it precedes is refused.</summary>
     private const int Attempts = 3;
 
-    /// <summary>For tests: called with the vault's id when a copy of a Zotero item into it has asked whether it is shared,
-    /// before the copy is written; a test shares the vault there.</summary>
-    internal static Func<string, Task>? CopyAsked { get; set; }
+    /// <summary>For tests, by the vault's id: called when a copy of a Zotero item into that vault has asked whether it is
+    /// shared, before the copy is written; a test shares the vault there. Keyed by vault, so a hook of one test never runs
+    /// for another's vault in a parallel run.</summary>
+    internal static readonly ConcurrentDictionary<string, Func<Task>> CopyAsked = new(StringComparer.Ordinal);
 
-    /// <summary>For tests: called with each note as its strip is worked out, before the write; a test makes a race there.</summary>
-    internal static Action<StoredNote>? Computing { get; set; }
+    /// <summary>For tests, by the vault's id: called with each note of that vault as its strip is worked out, before the
+    /// write; a test makes a race there.</summary>
+    internal static readonly ConcurrentDictionary<string, Action<StoredNote>> Computing = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Strips every Zotero note of <paramref name="vault"/>, in its trash and checkpoints too, drops their history, and drops
@@ -86,7 +89,7 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
         {
             for (var attempt = 0; attempt < Attempts; attempt++)
             {
-                if (await notes.ReplaceSourceStatesAsync(VaultPath.Root.Child(vault.Name), NoteSources.Zotero, Stripped, Message, time.GetUtcNow().UtcDateTime, ct) is not null
+                if (await notes.ReplaceSourceStatesAsync(VaultPath.Root.Child(vault.Name), NoteSources.Zotero, n => Stripped(vault.Id, n), Message, time.GetUtcNow().UtcDateTime, ct) is not null
                     && await proposals.DropSourceNotesAsync(vault.Vault, NoteSources.Zotero, ct))
                 {
                     return true;
@@ -101,9 +104,9 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
     /// <summary>The code of the 409 a strip that couldn't finish answers.</summary>
     public const string FailedCode = "private-strip-failed";
 
-    /// <summary>For tests: called with the vaults' ids after a grant's commit, before its strip; a test writes there, as a
-    /// racing update would.</summary>
-    internal static Func<IReadOnlyCollection<string>, Task>? Granted { get; set; }
+    /// <summary>For tests, by the vault's id: called after a grant of that vault is committed, before its strip; a test
+    /// writes there, as a racing update would.</summary>
+    internal static readonly ConcurrentDictionary<string, Func<Task>> Granted = new(StringComparer.Ordinal);
 
     /// <summary>The strip after a grant's commit (<see cref="StripVaultsAsync"/>), which takes what an add or update wrote
     /// meanwhile. If it can't finish, <paramref name="undo"/> takes the grant back before the 409 is answered, so that its
@@ -113,7 +116,11 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
         try
         {
             var ids = vaultIds.ToList();
-            if (Granted is { } granted) await granted(ids);
+            foreach (var id in ids)
+            {
+                if (Granted.TryGetValue(id, out var granted)) await granted();
+            }
+
             await StripVaultsAsync(ids, membersOnly, ct);
         }
         catch (ApiException e) when (e.Code == FailedCode)
@@ -165,10 +172,10 @@ public sealed class PrivateStrip(EncryptedNoteStore notes, RequestCaller caller,
     /// <summary>The note composed for a shared vault from its stripped source, its PDF linked where it is; null when that
     /// changes nothing and it has no history to drop either (history from before can hold a private part Zotero no longer
     /// has).</summary>
-    private static StoredNote? Stripped(StoredNote note)
+    private static StoredNote? Stripped(string vaultId, StoredNote note)
     {
         if (note.Source?.Zotero is not { } work) return null;
-        Computing?.Invoke(note);
+        if (Computing.TryGetValue(vaultId, out var computing)) computing(note);
         var linked = ZoteroPaths.At(Strip(work), note.Path);
         var content = ZoteroNote.Compose(linked, shared: true);
         if (content == note.Content && Same(linked, work) && note.History.Count == 0) return null;

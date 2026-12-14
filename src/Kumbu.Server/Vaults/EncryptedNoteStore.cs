@@ -375,7 +375,7 @@ public sealed class EncryptedNoteStore(
             if (zoteroCopies)
             {
                 strippedCopies = await Zotero.PrivateStrip.SharedAsync(catalog.Database, vault.Id, ct);
-                if (Zotero.PrivateStrip.CopyAsked is { } asked) await asked(vault.Id);
+                if (Zotero.PrivateStrip.CopyAsked.TryGetValue(vault.Id, out var asked)) await asked();
             }
 
             return await WriteAsync(vault, paths, async session =>
@@ -1810,9 +1810,10 @@ public sealed class EncryptedNoteStore(
     /// A source's notes of the vault given new states at once, with no earlier version kept (Zotero items design §6): each
     /// note of the source's <paramref name="type"/>, in the vault or its trash, for which <paramref name="strip"/> gives a
     /// state takes its text and source, and its history goes, since every earlier state of an external note is its
-    /// source's text, whatever name a restore or a move put on it, and history shows it to every member. A checkpoint's
-    /// text of such a note becomes its text now (in the trash, if it is there), or leaves the checkpoint once the note is
-    /// in neither: a person can't restore an earlier text of an external note anyway. Written by the source with
+    /// source's text, whatever name a restore or a move put on it, and history shows it to every member. Every checkpoint
+    /// entry of a note of the source becomes the text of the source's note at its path now (in the trash, if it is
+    /// there), or leaves the checkpoint where the source has no note there, another note having taken the path or none:
+    /// a person can't restore an earlier text of an external note anyway. Written by the source with
     /// <paramref name="message"/> in one transaction under the vault's gate; read-only marks don't stop it. Returns how many
     /// notes and trash entries changed, or null if the vault didn't open or the write lost a race (a note moved meanwhile):
     /// nothing changed then, and the caller tries again. A vault marked read-only takes it (<c>pastMark</c>).
@@ -1827,33 +1828,51 @@ public sealed class EncryptedNoteStore(
         var trash = vault.Trash.Where(t => t.Trashed.Note.Source?.Type == type)
             .Select(t => (t.Id, t.Trashed, Next: strip(t.Trashed.Note))).Where(t => t.Next is not null).ToList();
 
-        // What each checkpoint holds of the source's notes from now: their text now where it changed, nothing where they are gone.
-        var now = new Dictionary<VaultPath, string?>();
-        foreach (var (_, was, next) in notes) now[was.Path] = next!.Content;
-        foreach (var (_, trashed, next) in trash.OrderBy(t => t.Trashed.DeletedAt)) now.TryAdd(trashed.Note.Path, next!.Content);
-        var checkpoints = new List<(StoredCheckpoint Was, StoredCheckpoint Next, Dictionary<VaultPath, string> Texts)>();
-        foreach (var stored in vault.Checkpoints)
+        // Every checkpoint entry of the source's notes holds, from now, the text of the source's note at its path as it is
+        // after this write, in the vault, else in its trash (the latest), and leaves the checkpoint where neither has one:
+        // whether or not this pass changes that note, since a checkpoint may hold an older text of a note gone or moved
+        // away, or one made after an earlier strip was worked out. Worked out first to know whether there is anything to
+        // write, then again inside the write, from the vault as it is then, so a checkpoint made meanwhile is seen.
+        List<(StoredCheckpoint Was, StoredCheckpoint Next, Dictionary<VaultPath, string> Texts)> Checkpoints()
         {
-            var c = stored.Checkpoint;
-            var texts = new Dictionary<VaultPath, string>();
-            var gone = new HashSet<VaultPath>();
-            foreach (var path in c.Sources.Where(s => s.Value == type).Select(s => s.Key))
+            var changed = notes.ToDictionary(n => n.Was.Path, n => n.Next!.Content);
+            var changedTrash = trash.ToDictionary(t => t.Id, t => t.Next!.Content);
+            var result = new List<(StoredCheckpoint, StoredCheckpoint, Dictionary<VaultPath, string>)>();
+            foreach (var stored in vault.Checkpoints)
             {
-                if (now.TryGetValue(path, out var text) && text is not null) texts[path] = text;
-                else if (!vault.Notes.ContainsKey(path) && !vault.Trash.Any(t => t.Trashed.Note.Path == path)) gone.Add(path);
+                var c = stored.Checkpoint;
+                var texts = new Dictionary<VaultPath, string>();
+                var gone = new HashSet<VaultPath>();
+                foreach (var path in c.Sources.Where(s => s.Value == type).Select(s => s.Key))
+                {
+                    string? text = null;
+                    if (vault.Notes.TryGetValue(path, out var live))
+                    {
+                        if (live.Note.Source?.Type == type) text = changed.TryGetValue(path, out var t) ? t : live.Note.Content;
+                    }
+                    else if (vault.Trash.Where(t => t.Trashed.Note.Path == path && t.Trashed.Note.Source?.Type == type).OrderByDescending(t => t.Trashed.DeletedAt).FirstOrDefault() is { Trashed: not null } latest)
+                    {
+                        text = changedTrash.TryGetValue(latest.Id, out var t) ? t : latest.Trashed.Note.Content;
+                    }
+
+                    if (text is null) gone.Add(path);
+                    else if (!stored.TextIds.TryGetValue(path, out var id) || !id.AsSpan().SequenceEqual(vault.TextId(text))) texts[path] = text;
+                }
+
+                if (texts.Count == 0 && gone.Count == 0) continue;
+                var next = c with
+                {
+                    Notes = [.. c.Notes.Where(n => !gone.Contains(n.Path)).Select(n => texts.TryGetValue(n.Path, out var t) ? n with { Version = VersionToken.Of(t) } : n)],
+                    Sources = c.Sources.Where(s => !gone.Contains(s.Key)).ToDictionary(),
+                };
+                var ids = stored.TextIds.Where(t => !gone.Contains(t.Key)).ToDictionary(t => t.Key, t => texts.TryGetValue(t.Key, out var text) ? vault.TextId(text) : t.Value);
+                result.Add((stored, new StoredCheckpoint(stored.Id, next, ids, stored.Marks.Where(m => !gone.Contains(m.Key)).ToDictionary()), texts));
             }
 
-            if (texts.Count == 0 && gone.Count == 0) continue;
-            var next = c with
-            {
-                Notes = [.. c.Notes.Where(n => !gone.Contains(n.Path)).Select(n => texts.TryGetValue(n.Path, out var t) ? n with { Version = VersionToken.Of(t) } : n)],
-                Sources = c.Sources.Where(s => !gone.Contains(s.Key)).ToDictionary(),
-            };
-            var ids = stored.TextIds.Where(t => !gone.Contains(t.Key)).ToDictionary(t => t.Key, t => texts.TryGetValue(t.Key, out var text) ? vault.TextId(text) : t.Value);
-            checkpoints.Add((stored, new StoredCheckpoint(stored.Id, next, ids, stored.Marks.Where(m => !gone.Contains(m.Key)).ToDictionary()), texts));
+            return result;
         }
 
-        if (notes.Count + trash.Count + checkpoints.Count == 0) return 0;
+        if (notes.Count + trash.Count + Checkpoints().Count == 0) return 0;
         var written = await WriteAsync(vault, [.. notes.Select(n => n.Was.Path)], async session =>
         {
             var apply = new List<Action>();
@@ -1884,6 +1903,7 @@ public sealed class EncryptedNoteStore(
                 apply.Add(() => vault.Trash = vault.Trash.Replace((id, trashed), (id, next)));
             }
 
+            var checkpoints = Checkpoints();
             foreach (var (was, next, texts) in checkpoints)
             {
                 foreach (var text in texts.Values.Distinct(StringComparer.Ordinal))

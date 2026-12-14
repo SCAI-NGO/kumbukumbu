@@ -200,7 +200,7 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         var anna = await AnnaAsync();
         var vaultId = await anna.Client.VaultIdAsync();
         long? membersAtStrip = null;
-        PrivateStrip.Computing = note =>
+        PrivateStrip.Computing[vaultId] = note =>
         {
             if (Leaks(note.Content)) membersAtStrip ??= MembershipDocs.CountDocuments(m => m.Vault == vaultId);
         };
@@ -212,7 +212,7 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         }
         finally
         {
-            PrivateStrip.Computing = null;
+            PrivateStrip.Computing.TryRemove(vaultId, out _);
         }
 
         // Stripped while the vault was hers alone yet: no invitation existed when the private text was taken out.
@@ -227,7 +227,7 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
     {
         var anna = await AnnaAsync();
         var vaultId = await anna.Client.VaultIdAsync();
-        PrivateStrip.Computing = await RaceAsync(anna.Client, int.MaxValue);
+        PrivateStrip.Computing[vaultId] = await RaceAsync(anna.Client, int.MaxValue);
 
         HttpStatusCode status;
         string body;
@@ -239,7 +239,7 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         }
         finally
         {
-            PrivateStrip.Computing = null;
+            PrivateStrip.Computing.TryRemove(vaultId, out _);
         }
 
         // Fails closed: no invitation, and the vault hers alone still, its text as it was.
@@ -263,13 +263,13 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         }
 
         var granted = false;
-        PrivateStrip.Granted = async ids =>
+        hooked.Add(vaultId);
+        PrivateStrip.Granted[vaultId] = async () =>
         {
-            if (!ids.Contains(vaultId)) return;
             await MoveAsync(Paper, "/Papers/Moved.md");
             granted = true;
         };
-        PrivateStrip.Computing = note =>
+        PrivateStrip.Computing[vaultId] = note =>
         {
             if (!granted || !note.Path.Value.EndsWith("/Moved.md", StringComparison.Ordinal)) return;
             MoveAsync("/Papers/Moved.md", "/Papers/Moved again.md").GetAwaiter().GetResult();
@@ -277,10 +277,16 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         };
     }
 
-    private static void Unhook()
+    /// <summary>The vaults this test hooked (<see cref="LoseStripAfterGrantAsync"/>).</summary>
+    private readonly List<string> hooked = [];
+
+    private void Unhook()
     {
-        PrivateStrip.Granted = null;
-        PrivateStrip.Computing = null;
+        foreach (var id in hooked)
+        {
+            PrivateStrip.Granted.TryRemove(id, out _);
+            PrivateStrip.Computing.TryRemove(id, out _);
+        }
     }
 
     private async Task<(HttpStatusCode Status, string Body)> SendAsync(RestClient client, HttpMethod method, string path, object body)
@@ -387,7 +393,8 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
     public async Task Strip_that_lost_its_race_once_is_tried_again()
     {
         var anna = await AnnaAsync();
-        PrivateStrip.Computing = await RaceAsync(anna.Client, 1);
+        var vaultId = await anna.Client.VaultIdAsync();
+        PrivateStrip.Computing[vaultId] = await RaceAsync(anna.Client, 1);
 
         try
         {
@@ -395,7 +402,7 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         }
         finally
         {
-            PrivateStrip.Computing = null;
+            PrivateStrip.Computing.TryRemove(vaultId, out _);
         }
 
         await AssertStrippedAsync(anna);
@@ -468,6 +475,75 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         Assert.Equal(ProposalStates.Open, kept.State);
         Assert.Equal(1, kept.Notes);
         Assert.Equal(["/Papers/plan.md"], Kumbu.Server.Proposals.Proposals.Open(vault, kept).Notes.Select(n => n.Path));
+    }
+
+    private async Task PutPlainAsync(RestClient client, string path, string content)
+    {
+        using var put = await client.SendAsync(HttpMethod.Put, "/api/notes" + Uri.EscapeDataString(path).Replace("%2F", "/"), new { content });
+        Assert.True(put.IsSuccessStatusCode, await put.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Checkpoint_of_a_purged_note_whose_path_another_note_took_keeps_no_private_text()
+    {
+        var anna = await AnnaAsync();
+        var rm = await anna.Shell.RunAsync($"rm \"{Paper}\"", Ct);
+        Assert.False(rm.IsError, rm.Output);
+        await anna.Store.PurgeTrashAsync("Papers", null, Ct);
+        await PutPlainAsync(anna.Client, Paper, "My own note now.\n");
+
+        await InviteAsync(anna.Client);
+
+        await AssertNothingPrivateAsync(anna);
+        // The checkpoint's Zotero text went: what lies at the path now is another note.
+        var checkpoint = Assert.Single(await anna.Store.ListCheckpointsAsync(P("/Papers"), Ct));
+        Assert.Empty(await anna.Store.ReadCheckpointAsync(checkpoint, Ct));
+    }
+
+    [Fact]
+    public async Task Checkpoint_of_a_moved_note_whose_old_path_another_note_took_keeps_no_private_text()
+    {
+        var anna = await AnnaAsync();
+        var mv = await anna.Shell.RunAsync($"mv \"{Paper}\" \"/Papers/Moved.md\"", Ct);
+        Assert.False(mv.IsError, mv.Output);
+        await PutPlainAsync(anna.Client, Paper, "My own note now.\n");
+
+        await InviteAsync(anna.Client);
+
+        await AssertNothingPrivateAsync(anna);
+        var checkpoint = Assert.Single(await anna.Store.ListCheckpointsAsync(P("/Papers"), Ct));
+        Assert.Empty(await anna.Store.ReadCheckpointAsync(checkpoint, Ct));
+    }
+
+    [Fact]
+    public async Task Checkpoint_made_while_a_strip_is_worked_out_keeps_no_private_text()
+    {
+        var anna = await AnnaAsync();
+        var vaultId = await anna.Client.VaultIdAsync();
+        var before = (await anna.Store.GetAsync(P(Paper), Ct))!;
+        var made = false;
+        // Once the first strip is done, a checkpoint of the text from before is made while the second one, after the
+        // invitation's commit, is worked out: that strip changes no note, and still has to see it.
+        PrivateStrip.Computing[vaultId] = note =>
+        {
+            if (made || Leaks(note.Content) || note.Path != before.Path) return;
+            made = true;
+            Assert.True(anna.Store.TryAddCheckpointAsync(
+                new Checkpoint("meanwhile", P("/Papers"), true, "Anna", Time.GetUtcNow().UtcDateTime, [new CheckpointNote(before.Path, before.Version)]) { Ref = WriterRef.Server },
+                [new Note(before.Path, before.Content)], Ct).GetAwaiter().GetResult());
+        };
+
+        try
+        {
+            await InviteAsync(anna.Client);
+        }
+        finally
+        {
+            PrivateStrip.Computing.TryRemove(vaultId, out _);
+        }
+
+        Assert.True(made);
+        await AssertNothingPrivateAsync(anna);
     }
 
     [Fact]
@@ -588,9 +664,9 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         // Zotero items' lock, the invitation's strip waits for it and strips the copy; where it doesn't, the invitation is
         // made, stripped (nothing yet) and done before the copy lands.
         Task<string>? invite = null;
-        PrivateStrip.CopyAsked = async id =>
+        PrivateStrip.CopyAsked[groupId] = async () =>
         {
-            if (id != groupId || invite is not null) return;
+            if (invite is not null) return;
             invite = InviteAsync(anna.Client, "Group");
             if (!ZoteroItems.Held(groupId)) await invite;
         };
@@ -602,7 +678,7 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         }
         finally
         {
-            PrivateStrip.CopyAsked = null;
+            PrivateStrip.CopyAsked.TryRemove(groupId, out _);
         }
 
         Assert.NotNull(invite);
