@@ -240,6 +240,31 @@ describe("Admin › External providers", () => {
     ).toHaveAccessibleDescription("Your server Not in use");
   });
 
+  it("names a connection's type under it only where its label doesn't", async () => {
+    api({
+      current: view({
+        connections: [
+          connection("c1", "anthropic", "Anthropic"),
+          connection("c2", "tensorx", "TensorX EU"),
+          connection("c3", "ollama", "Ollama", {
+            endpoint: "http://ollama:11434",
+          }),
+        ],
+      }),
+    });
+    renderApp("/settings/admin/providers");
+    expect(
+      (await screen.findByRole("button", { name: "Anthropic" })).textContent,
+    ).toBe("AnthropicNo keyNot in use");
+    expect(screen.getByRole("button", { name: "TensorX EU" }).textContent).toBe(
+      "TensorX EUTensorXNo keyNot in use",
+    );
+    // An endpoint's address is worth its line, whatever the label.
+    expect(screen.getByRole("button", { name: "Ollama" }).textContent).toBe(
+      "OllamaOllama · http://ollama:11434Your serverNot in use",
+    );
+  });
+
   it("opens a connection from a capability's tab, by who it serves", async () => {
     const state = { current: view() };
     state.current.connections[1] = connection("c2", "tensorx", "TensorX", {

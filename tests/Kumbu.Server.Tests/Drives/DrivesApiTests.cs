@@ -166,7 +166,7 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         await RefusedAsync(HttpStatusCode.BadRequest, "The server refused the username or password.", password: "wrong");
         await RefusedAsync(HttpStatusCode.BadRequest, "Drives connect over HTTPS only: use the address that starts with https://.", "http://dav.example.org/remote.php/dav/files/chris/");
-        await RefusedAsync(HttpStatusCode.BadRequest, "Your admin hasn't allowed drives on private addresses.", $"https://{PrivateHost}/dav/");
+        await RefusedAsync(HttpStatusCode.BadRequest, "Drives reach public addresses and the private networks your admin allows, never loopback or link-local ones.", $"https://{PrivateHost}/dav/");
 
         server.RedirectTo = "https://cloud.example.org/remote.php/dav/files/chris/";
         await RefusedAsync(HttpStatusCode.BadRequest, "The server sends this address to https://cloud.example.org/remote.php/dav/files/chris/. Use that address.");

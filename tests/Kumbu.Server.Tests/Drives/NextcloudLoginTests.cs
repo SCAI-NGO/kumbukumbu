@@ -256,7 +256,7 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal("Drives connect over HTTPS only: use the address that starts with https://.", await RestClient.ErrorAsync(http));
         }
         using (var nas = await StartAsync(user, $"https://{PrivateHost}"))
-            await AssertRefusedAsync(nas, "private-address", "Your admin hasn't allowed drives on private addresses.");
+            await AssertRefusedAsync(nas, "private-address", "Drives reach public addresses and the private networks your admin allows, never loopback or link-local ones.");
         server.RedirectStart = true;
         using (var moved = await StartAsync(user))
             await AssertRefusedAsync(moved, "redirect", "The server sends this address to https://cloud.example.org/nextcloud/index.php/login/v2. Use that address.");

@@ -237,7 +237,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         }
         catch (HttpRequestException e) when (e.InnerException is NotPublicAddressException)
         {
-            throw Refused(request, DriveException.PrivateAddress, "Your admin hasn't allowed drives on private addresses.");
+            throw Refused(request, DriveException.PrivateAddress, "Drives reach public addresses and the private networks your admin allows, never loopback or link-local ones.");
         }
         catch (HttpRequestException e) when (e.InnerException is AuthenticationException)
         {

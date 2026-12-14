@@ -398,11 +398,14 @@ function ConnectionRow({
             <span id={`${id}-label`} className="font-medium text-text">
               {c.label}
             </span>
-            <span className="truncate text-[0.8125rem] text-muted">
-              {c.endpoint
-                ? `${type?.name ?? c.type} · ${c.endpoint}`
-                : (type?.name ?? c.type)}
-            </span>
+            {/* The type only where the label doesn't say it already ("Anthropic" twice said nothing). */}
+            {(c.endpoint || c.label !== (type?.name ?? c.type)) && (
+              <span className="truncate text-[0.8125rem] text-muted">
+                {c.endpoint
+                  ? `${type?.name ?? c.type} · ${c.endpoint}`
+                  : (type?.name ?? c.type)}
+              </span>
+            )}
           </span>
           <span className="flex min-w-0 flex-[2_1_16rem] flex-wrap items-center gap-1.5">
             {key && (

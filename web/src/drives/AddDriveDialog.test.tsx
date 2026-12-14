@@ -50,7 +50,7 @@ describe("AddDriveDialog", () => {
     const refusals = [
       [400, { error: "Kumbu² talks to drives over HTTPS only. Use an address that starts with https://." }],
       [400, { error: "The server refused the username or password.", code: "unauthorised" }],
-      [400, { error: "nas.example.org is on a private network. Your admin hasn't allowed drives on private addresses.", code: "private-address" }],
+      [400, { error: "nas.example.org is on a private network. Drives reach public addresses and the private networks your admin allows, never loopback or link-local ones.", code: "private-address" }],
       [400, { error: "This address isn't a WebDAV folder.", code: "not-webdav" }],
       [502, { error: "cloud.example.org didn't answer within 10 seconds.", code: "timeout" }],
       [403, { error: "Your admin doesn't allow drives." }],
