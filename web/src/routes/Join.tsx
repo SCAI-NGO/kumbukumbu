@@ -47,6 +47,9 @@ export default function Join() {
     enabled: code !== "",
     // Don't keep the code around in the cache once the page is gone.
     gcTime: 0,
+    // Look once. Joining uses the invitation up, so a second look (on returning to the tab, say, from storing the
+    // recovery key elsewhere) would answer "used" and replace the form, and with it the key, by that sentence.
+    staleTime: Infinity,
   });
 
   if (!code) return <Unusable text={t("routes.join.noCode")} />;
