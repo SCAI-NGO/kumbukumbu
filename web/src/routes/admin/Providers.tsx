@@ -398,11 +398,14 @@ function ConnectionRow({
             <span id={`${id}-label`} className="font-medium text-text">
               {c.label}
             </span>
-            <span className="truncate text-[0.8125rem] text-muted">
-              {c.endpoint
-                ? `${type?.name ?? c.type} · ${c.endpoint}`
-                : (type?.name ?? c.type)}
-            </span>
+            {/* The type only where the label doesn't say it already ("Anthropic" twice said nothing). */}
+            {(c.endpoint || c.label !== (type?.name ?? c.type)) && (
+              <span className="truncate text-[0.8125rem] text-muted">
+                {c.endpoint
+                  ? `${type?.name ?? c.type} · ${c.endpoint}`
+                  : (type?.name ?? c.type)}
+              </span>
+            )}
           </span>
           <span className="flex min-w-0 flex-[2_1_16rem] flex-wrap items-center gap-1.5">
             {key && (
@@ -1323,7 +1326,11 @@ function CapabilityLine({
       aria-labelledby={`${id}-name`}
       className={`grid ${columns} items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2.5`}
     >
-      <p id={`${id}-name`} className="min-w-0 font-medium text-text">
+      {/* Placed, as the own keys' cell is placed by its row alone: otherwise auto-placement puts the name last. */}
+      <p
+        id={`${id}-name`}
+        className="col-start-1 row-start-1 min-w-0 font-medium text-text"
+      >
         {name}
       </p>
       {notHere ? (
