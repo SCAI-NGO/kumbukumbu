@@ -51,7 +51,7 @@ Somente quando você ou o operador decidirem:
 - **Buscas na web.** Se você permitir que um agente busque conteúdo na web, este servidor solicita aos sites que você cadastrou o que o agente indicar, com as chaves que você salvou. Os sites veem a solicitação vindo deste servidor. Um registro das buscas (quem, quando, qual site, quanto) é mantido por 90 dias.
 <!-- end -->
 <!-- if:embeddings -->
-- **Pesquisa por significado com um fornecedor externo.** Por padrão, a pesquisa roda neste servidor. Se o dono de um cofre, ou o operador, escolheu um fornecedor externo para um cofre, o texto das notas e as consultas de pesquisa desse cofre são enviados a esse fornecedor.
+- **Pesquisa semântica com um fornecedor externo.** Por padrão, a pesquisa roda neste servidor. Se o dono de um cofre, ou o operador, escolheu um fornecedor externo para um cofre, o texto das notas e as consultas de pesquisa desse cofre são enviados a esse fornecedor.
 <!-- end -->
 <!-- if:voice -->
 - **Ditado e leitura em voz alta.** Enquanto você dita, o som do seu microfone vai do navegador diretamente para a ElevenLabs (ElevenLabs Inc.), que o transforma em texto; enquanto você ouve a leitura de uma nota, o texto dela vai para lá e volta como fala. O endereço IP do seu navegador vai junto. Nada é enviado quando você não está fazendo nenhuma das duas coisas, e nada disso passa por este servidor.

@@ -51,7 +51,7 @@ Solo cuando tú o el operador lo decidís:
 - **Obtener datos de la web.** Si permites a un agente obtener datos de la web, este servidor pide a los sitios que introdujiste, con las claves que guardaste, lo que el agente indica. Los sitios ven la petición llegar desde este servidor. Un registro de las peticiones (quién, cuándo, qué sitio, cuánto) se guarda 90 días.
 <!-- end -->
 <!-- if:embeddings -->
-- **Búsqueda por significado con un proveedor externo.** Por defecto, la búsqueda se ejecuta en este servidor. Si el propietario de una bóveda, o el operador, eligió un proveedor externo para ella, el texto de sus notas y sus búsquedas van a ese proveedor.
+- **Búsqueda semántica con un proveedor externo.** Por defecto, la búsqueda se ejecuta en este servidor. Si el propietario de una bóveda, o el operador, eligió un proveedor externo para ella, el texto de sus notas y sus búsquedas van a ese proveedor.
 <!-- end -->
 <!-- if:voice -->
 - **Dictado y lectura en voz alta.** Mientras dictas, el sonido de tu micrófono va de tu navegador directamente a ElevenLabs (ElevenLabs Inc.), que lo convierte en texto; mientras haces que se lea una nota, su texto va allí y vuelve como voz. La dirección IP de tu navegador va con ello. No se envía nada mientras no hagas ninguna de las dos cosas, y nada pasa por este servidor.

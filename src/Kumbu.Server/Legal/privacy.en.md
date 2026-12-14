@@ -51,7 +51,7 @@ Only when you or the operator decide so:
 - **Fetching from the web.** If you let an agent fetch from the web, this server asks the sites you entered for what the agent names, with the keys you saved. The sites see the request coming from this server. A log of the fetches (who, when, which site, how much) is kept for 90 days.
 <!-- end -->
 <!-- if:embeddings -->
-- **Search by meaning with an external provider.** By default search runs on this server. If a vault's owner, or the operator, chose an external provider for a vault, the text of its notes and its search queries go to that provider.
+- **Semantic search with an external provider.** By default search runs on this server. If a vault's owner, or the operator, chose an external provider for a vault, the text of its notes and its search queries go to that provider.
 <!-- end -->
 <!-- if:voice -->
 - **Dictation and reading aloud.** While you dictate, the sound of your microphone goes from your browser straight to ElevenLabs (ElevenLabs Inc.), which turns it into text; while you have a note read aloud, its text goes there and comes back as speech. Your browser's IP address goes with it. Nothing goes while you do neither, and nothing of it passes through this server.

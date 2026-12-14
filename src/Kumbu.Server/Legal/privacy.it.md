@@ -51,7 +51,7 @@ Solo quando lo decidi tu o il gestore:
 - **Recupero dal web.** Se permetti a un agente di recuperare dati dal web, questo server chiede ai siti che hai inserito, con le chiavi che hai salvato, ciò che l’agente indica. I siti vedono la richiesta arrivare da questo server. Un registro dei recuperi (chi, quando, quale sito, quanto) viene conservato per 90 giorni.
 <!-- end -->
 <!-- if:embeddings -->
-- **Ricerca per significato presso un fornitore esterno.** Di norma la ricerca gira su questo server. Se il proprietario di un vault, o il gestore, ha scelto un fornitore esterno per un vault, il testo delle sue note e le sue ricerche vanno a quel fornitore.
+- **Ricerca semantica presso un fornitore esterno.** Di norma la ricerca gira su questo server. Se il proprietario di un vault, o il gestore, ha scelto un fornitore esterno per un vault, il testo delle sue note e le sue ricerche vanno a quel fornitore.
 <!-- end -->
 <!-- if:voice -->
 - **Dettatura e lettura ad alta voce.** Mentre detti, il suono del tuo microfono va dal browser direttamente a ElevenLabs (ElevenLabs Inc.), che lo trasforma in testo; mentre ti fai leggere una nota, il suo testo va lì e torna come voce. Con esso va l’indirizzo IP del tuo browser. Finché non fai né l’una né l’altra cosa non parte nulla, e nulla passa per questo server.

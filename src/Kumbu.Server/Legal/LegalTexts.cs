@@ -33,7 +33,7 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options, VoiceAccess voice
         var imprint = await OperatorFileAsync("imprint", language, ct);
         var own = await OperatorFileAsync("privacy", language, ct);
         if (own is not null) return new LegalView(imprint, own, true);
-        // While the page decides search by meaning: external once a connection serves or own TensorX keys are allowed.
+        // While the page decides semantic search: external once a connection serves or own TensorX keys are allowed.
         var page = embeddings.Page is { } access ? await access.PageAsync(ct) : null;
         return new LegalView(imprint, Render(Shipped[language], options.Value, await voice.ShownAsync(ct), page is null ? null : page.Serving.Count > 0 || page.OwnKeys), false);
     }
@@ -67,7 +67,7 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options, VoiceAccess voice
 
     /// <summary>As above, with voice's region and retention from <paramref name="voice"/>, the setup while voice is offered
     /// (the page's, or <c>Kumbu:Voice</c> locked), null while it isn't. <paramref name="embeddings"/>: whether text may go
-    /// to an external provider for search by meaning, as the page has it; null while <c>.env</c> decides.</summary>
+    /// to an external provider for semantic search, as the page has it; null while <c>.env</c> decides.</summary>
     internal static string Render(string template, KumbuOptions options, VoiceSetup? voice, bool? embeddings = null)
     {
         var features = new Dictionary<string, bool>(StringComparer.Ordinal)
