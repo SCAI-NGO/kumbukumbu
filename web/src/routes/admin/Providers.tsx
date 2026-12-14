@@ -1323,7 +1323,11 @@ function CapabilityLine({
       aria-labelledby={`${id}-name`}
       className={`grid ${columns} items-center gap-x-3 gap-y-2 border-t border-line px-3 py-2.5`}
     >
-      <p id={`${id}-name`} className="min-w-0 font-medium text-text">
+      {/* Placed, as the own keys' cell is placed by its row alone: otherwise auto-placement puts the name last. */}
+      <p
+        id={`${id}-name`}
+        className="col-start-1 row-start-1 min-w-0 font-medium text-text"
+      >
         {name}
       </p>
       {notHere ? (
