@@ -80,7 +80,7 @@ public sealed class EmbeddingsCarryOver(IMongoDatabase db, ProviderStore store, 
     /// <summary>
     /// Unlocked only: carries a locked start's default and own keys, once. The marker is let go last, as the store's seeds
     /// are: a crash in between is completed by the next start, and a server that finds it let go knows the page holds
-    /// what it carried. Two servers moving at once write the same values. The names stay in the marker for <see cref="ReadAliasesAsync"/>.
+    /// what it carried. Two servers moving at once write the same values. The names and the default stay in the marker for <see cref="ReadNamesAsync"/>.
     /// </summary>
     public async Task MoveAsync(CancellationToken ct)
     {
@@ -113,13 +113,16 @@ public sealed class EmbeddingsCarryOver(IMongoDatabase db, ProviderStore store, 
         if (claimed is not null) log.LogInformation("Carried search by meaning from .env to the page (default {Default})", fallback);
     }
 
-    /// <summary>The stored vault names the page reads as a provider type: the last locked start's presets.</summary>
-    public static async Task<FrozenDictionary<string, string>> ReadAliasesAsync(IMongoDatabase db, CancellationToken ct)
+    /// <summary>The stored vault names the page reads as a provider type (the last locked start's presets), and the
+    /// default <c>.env</c> had under its own name, kept after the move (<see cref="EmbeddingsPage.CarriedDefault"/>);
+    /// empty and null without a locked start before.</summary>
+    public static async Task<(FrozenDictionary<string, string> Aliases, string? Default)> ReadNamesAsync(IMongoDatabase db, CancellationToken ct)
     {
         var marker = await db.GetCollection<BsonDocument>(ProviderStore.CollectionName)
             .Find(new BsonDocument("_id", MarkerId)).FirstOrDefaultAsync(ct);
-        if (marker?.GetValue("aliases", BsonNull.Value) is not BsonDocument aliases) return FrozenDictionary<string, string>.Empty;
-        return aliases.Where(a => a.Value.IsString && ProviderTypes.Find(a.Value.AsString) is { } t && t.Capabilities.Contains(Capabilities.Embeddings))
-            .ToFrozenDictionary(a => a.Name, a => a.Value.AsString, StringComparer.Ordinal);
+        var carried = marker?.GetValue("default", BsonNull.Value) is { IsString: true } d && d.AsString != EmbeddingProviders.Internal ? d.AsString : null;
+        if (marker?.GetValue("aliases", BsonNull.Value) is not BsonDocument aliases) return (FrozenDictionary<string, string>.Empty, carried);
+        return (aliases.Where(a => a.Value.IsString && ProviderTypes.Find(a.Value.AsString) is { } t && t.Capabilities.Contains(Capabilities.Embeddings))
+            .ToFrozenDictionary(a => a.Name, a => a.Value.AsString, StringComparer.Ordinal), carried);
     }
 }

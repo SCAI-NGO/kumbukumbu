@@ -1441,9 +1441,9 @@ public sealed partial class VaultCatalog(
     /// kept and nothing embedded anew, rather than resolved against a page not read (which would put a vault that never
     /// chose on the internal model) or failing the unlock. Only a choice of the internal model needs no page. The copy
     /// of an own key keeps its id, so that it isn't taken for dead; the next unlock resolves the vault
-    /// (<see cref="ResolveUnreadAsync"/>).
+    /// (<see cref="ResolveUnreadAsync"/>). A vault that never chose is shown under the default of the page last read,
+    /// where one was.
     /// </summary>
-    /// A vault that never chose is shown under the default of the page last read, where one was.
     private (string Provider, string? Key, string? KeyId, string? Alias, bool Unread) Unread(VaultMeta meta, string? ownerKeyId, string? owner)
     {
         var keyId = meta.EmbeddingsKey is not null && meta.EmbeddingsKeyId is { } id && id == ownerKeyId ? id : null;

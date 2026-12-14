@@ -53,10 +53,12 @@ public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
         var heavy = await RestClient.NewAsync(api);
         var light = await RestClient.NewAsync(api);
         var quiet = await RestClient.NewAsync(api);
+        var free = await RestClient.NewAsync(api);
         var usage = api.Services.GetRequiredService<ProviderUsage>();
         await usage.AddAsync(heavy.User.Id, Capabilities.Embeddings, 120, Ct);
         await usage.AddAsync(light.User.Id, Capabilities.Embeddings, 40, Ct);
         await usage.AddAsync(quiet.User.Id, Capabilities.Embeddings, 5, Ct);
+        await usage.AddAsync(free.User.Id, Capabilities.Embeddings, 200, Ct);
 
         var unset = await ServerAsync(admin);
         using (var block = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 100, poolBudget = 150 }))
@@ -70,9 +72,15 @@ public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal(HttpStatusCode.NoContent, own.StatusCode);
         }
 
-        using (var none = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{heavy.User.Id}", new { budgets = new Dictionary<string, long?> { ["llm"] = -1 } }))
+        using (var none = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{free.User.Id}", new { budgets = new Dictionary<string, long?> { ["embeddings"] = -1 } }))
         {
             Assert.Equal(HttpStatusCode.NoContent, none.StatusCode);
+        }
+
+        // Another capability's −1 leaves her threshold for search by meaning as it is.
+        using (var other = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{heavy.User.Id}", new { budgets = new Dictionary<string, long?> { ["llm"] = -1 } }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, other.StatusCode);
         }
 
         var warned = (await ServerAsync(admin))["embeddingsWarnings"]!.AsArray();
@@ -82,7 +90,7 @@ public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
         var everyone = warned[0]!;
         Assert.Null(everyone["username"]);
         Assert.Null(everyone["display"]);
-        Assert.Equal(165, everyone["used"]!.GetValue<long>());
+        Assert.Equal(365, everyone["used"]!.GetValue<long>());
         Assert.Equal(150, everyone["threshold"]!.GetValue<long>());
         var people = warned.Skip(1).ToDictionary(w => w!["username"]!.GetValue<string>(), w => w!);
         Assert.Equal(heavy.User.Display, people[heavy.Username]["display"]!.GetValue<string>());
@@ -91,6 +99,7 @@ public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(40, people[light.Username]["used"]!.GetValue<long>());
         Assert.Equal(30, people[light.Username]["threshold"]!.GetValue<long>());
         Assert.DoesNotContain(quiet.Username, people.Keys);
+        Assert.DoesNotContain(free.Username, people.Keys);
     }
 
     [Fact]

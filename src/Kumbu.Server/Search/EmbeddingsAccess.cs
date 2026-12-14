@@ -28,9 +28,11 @@ public sealed record EmbeddingConnection(ConnectionDocument Connection, Provider
 /// rather than embedded anew on the internal model.</param>
 /// <param name="Aliases">Stored vault names the page reads as a provider type (<see cref="EmbeddingsCarryOver"/>), with or
 /// without a sealing key; empty without a locked start before.</param>
+/// <param name="CarriedDefault">The default <c>.env</c> had, under its own name, kept after the admin let
+/// <paramref name="LegacyDefault"/> go (<see cref="EmbeddingsCarryOver.ReadNamesAsync"/>); null without a locked start before.</param>
 public sealed record EmbeddingsPage(
     IReadOnlyList<EmbeddingConnection> Serving, string? DefaultConnection, string? LegacyDefault, bool OwnKeys,
-    IReadOnlySet<string> Picked, IReadOnlyDictionary<string, string> Aliases)
+    IReadOnlySet<string> Picked, IReadOnlyDictionary<string, string> Aliases, string? CarriedDefault = null)
 {
     /// <summary>Locked, or not read yet: nothing serves, no own keys, every vault without a choice on the internal model.</summary>
     public static EmbeddingsPage Empty { get; } = new([], null, null, false, FrozenSet<string>.Empty, FrozenDictionary<string, string>.Empty);
@@ -51,12 +53,15 @@ public sealed record EmbeddingsPage(
     }
 
     /// <summary>What a vault of <paramref name="owner"/> that never chose uses: the default connection's type where it
-    /// serves her; else the default <c>.env</c> had while there is one, under the name <c>.env</c> gave it (read through
-    /// <see cref="Name"/>, so its vaults keep the model key of that name); else the internal model.</summary>
-    public string DefaultFor(string? owner) =>
-        Serving.FirstOrDefault(s => s.Connection.Id == DefaultConnection) is { } d && ServesOwner(d, owner)
-            ? d.Type.Id
-            : LegacyDefault ?? EmbeddingProviders.Internal;
+    /// serves her; else the default <c>.env</c> had while there is one; else the internal model. The default <c>.env</c>
+    /// had keeps the name <c>.env</c> gave it (read through <see cref="Name"/>), also once a default connection of its
+    /// type takes over (<see cref="CarriedDefault"/>): the vaults that followed it keep the model key of that name, and
+    /// members their OK, rather than being embedded anew because the admin chose what they already ran on.</summary>
+    public string DefaultFor(string? owner)
+    {
+        if (Serving.FirstOrDefault(s => s.Connection.Id == DefaultConnection) is not { } d || !ServesOwner(d, owner)) return LegacyDefault ?? EmbeddingProviders.Internal;
+        return CarriedDefault is { } carried && Name(carried) == d.Type.Id ? carried : d.Type.Id;
+    }
 
     /// <summary>The connections that would embed a vault of <paramref name="owner"/>, one per provider type that serves her
     /// (<see cref="For"/>), in the order of <see cref="ProviderTypes.All"/>.</summary>
@@ -150,8 +155,8 @@ public sealed class EmbeddingsAccess(
         var picked = await db.GetCollection<UserDocument>("users")
             .Find(Builders<UserDocument>.Filter.AnyEq(u => u.ProviderPicks, Capabilities.Embeddings))
             .Project(u => u.Id).ToListAsync(ct);
-        var aliases = await EmbeddingsCarryOver.ReadAliasesAsync(db, ct);
-        return Keep(version, at, Build(view, picked, aliases));
+        var (aliases, carried) = await EmbeddingsCarryOver.ReadNamesAsync(db, ct);
+        return Keep(version, at, Build(view, picked, aliases, carried));
     }
 
     /// <summary>
@@ -175,7 +180,7 @@ public sealed class EmbeddingsAccess(
         return page;
     }
 
-    private EmbeddingsPage Build(ProvidersView view, IEnumerable<string> picked, IReadOnlyDictionary<string, string> aliases)
+    private EmbeddingsPage Build(ProvidersView view, IEnumerable<string> picked, IReadOnlyDictionary<string, string> aliases, string? carried)
     {
         var serving = new List<EmbeddingConnection>();
         var ownKeys = false;
@@ -203,7 +208,7 @@ public sealed class EmbeddingsAccess(
 
         var cap = view.Capabilities.GetValueOrDefault(Capabilities.Embeddings);
         return new EmbeddingsPage(serving, cap?.DefaultConnection, cap?.LegacyDefault, ownKeys,
-            picked.ToFrozenSet(StringComparer.Ordinal), aliases);
+            picked.ToFrozenSet(StringComparer.Ordinal), aliases, carried);
     }
 
     /// <summary>What a page resolves to, never a key: two reads with the same fingerprint embed every vault alike.</summary>
@@ -218,7 +223,7 @@ public sealed class EmbeddingsAccess(
                 .Append('\u001e');
         }
 
-        b.AppendJoin('\u001f', "d", page.DefaultConnection, page.LegacyDefault, page.OwnKeys).Append('\u001e');
+        b.AppendJoin('\u001f', "d", page.DefaultConnection, page.LegacyDefault, page.CarriedDefault, page.OwnKeys).Append('\u001e');
         b.Append('p').AppendJoin("", page.Picked.Order(StringComparer.Ordinal).Select(id => "\u001f" + id)).Append('\u001e');
         foreach (var (from, to) in page.Aliases.OrderBy(a => a.Key, StringComparer.Ordinal)) b.AppendJoin('\u001f', "a", from, to).Append('\u001e');
         return b.ToString();

@@ -559,28 +559,64 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
     }
 
     [Fact]
-    public async Task Saving_the_embeddings_block_drops_the_carried_default()
+    public async Task Saving_the_embeddings_block_without_a_default_connection_keeps_the_carried_default()
     {
         var api = Api();
         var admin = await AdminAsync(api);
         var store = api.Services.GetRequiredService<ProviderStore>();
         var ct = TestContext.Current.CancellationToken;
         await store.ReadAsync(ct);
+        // As a locked start under KUMBU_EMBEDDINGS_DEFAULT=my-tx (a TensorX preset) and the move after it leave them.
+        await api.Services.GetRequiredService<MongoDB.Driver.IMongoDatabase>().GetCollection<MongoDB.Bson.BsonDocument>(ProviderStore.CollectionName).InsertOneAsync(
+            new MongoDB.Bson.BsonDocument
+            {
+                { "_id", Kumbu.Server.Search.EmbeddingsCarryOver.MarkerId }, { "kind", "marker" }, { "scope", "instance" }, { "locked", false },
+                { "aliases", new MongoDB.Bson.BsonDocument("my-tx", "tensorx") }, { "default", "my-tx" }, { "byok", false },
+            }, cancellationToken: ct);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, d => d.LegacyDefault = "my-tx", ct);
+        var before = await ViewAsync(admin);
+
+        using var saved = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 });
+        var after = await ViewAsync(admin);
+        var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(ct);
+
+        // Shown as its type, so the admin sees what the vaults that never chose run on.
+        Assert.Equal("tensorx", before["capabilities"]!["embeddings"]!["legacyDefault"]!.GetValue<string>());
+        Assert.Null(before["capabilities"]!["llm"]!["legacyDefault"]);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(1000, after["capabilities"]!["embeddings"]!["personBudget"]!.GetValue<long>());
+        Assert.Equal("tensorx", after["capabilities"]!["embeddings"]!["legacyDefault"]!.GetValue<string>());
+        Assert.Equal("my-tx", (await store.ReadAsync(ct)).Capabilities[Capabilities.Embeddings].LegacyDefault);
+        Assert.Equal("my-tx", page.DefaultFor(null));
+    }
+
+    [Fact]
+    public async Task Naming_a_default_connection_for_search_by_meaning_drops_the_carried_default()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        var ct = TestContext.Current.CancellationToken;
+        await store.ReadAsync(ct);
+        await store.SetKeyAsync(TensorXSeed, null, "sk-tensorx-server-0009", ct);
+        await store.ChangeAsync(TensorXSeed, c => c.Rows[Capabilities.Embeddings].Serves = "all", ct);
         await store.SetCapabilityAsync(Capabilities.Embeddings, d => d.LegacyDefault = "tensorx", ct);
 
         using var llm = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { personBudget = 1000 });
         var kept = (await store.ReadAsync(ct)).Capabilities[Capabilities.Embeddings].LegacyDefault;
-        using var saved = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 });
+        using var saved = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { defaultConnection = TensorXSeed });
         var after = await store.ReadAsync(ct);
+        var view = await ViewAsync(admin);
         var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(ct);
 
         Assert.Equal(HttpStatusCode.NoContent, llm.StatusCode);
         Assert.Equal("tensorx", kept);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
         Assert.Null(after.Capabilities[Capabilities.Embeddings].LegacyDefault);
-        Assert.Equal(1000, after.Capabilities[Capabilities.Embeddings].PersonBudget);
+        Assert.Equal(TensorXSeed, after.Capabilities[Capabilities.Embeddings].DefaultConnection);
+        Assert.Null(view["capabilities"]!["embeddings"]!["legacyDefault"]);
         Assert.Null(page.LegacyDefault);
-        Assert.Equal(Kumbu.Server.Search.EmbeddingProviders.Internal, page.DefaultFor(null));
+        Assert.Equal("tensorx", page.DefaultFor(null));
     }
 
     [Fact]

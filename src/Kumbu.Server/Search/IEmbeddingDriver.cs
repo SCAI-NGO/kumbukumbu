@@ -65,7 +65,7 @@ public sealed class EmbeddingUnavailableException(string message, bool providerD
 /// <param name="Description">What the owner should know before sending notes there (e.g. "EU, zero data retention").</param>
 /// <param name="Encrypted">Whether the text of notes travels encrypted, or not at all: false only for the operator's
 /// Ollama over plain http to another machine (<see cref="OllamaOptions.Encrypted"/>).</param>
-/// <param name="Charged">A server key of the page: the tokens it spends are counted.</param>
+/// <param name="Charged">A server key of the page, not the admin's Ollama: the tokens it spends are counted.</param>
 public sealed record EmbeddingProvider(string Name, string Label, string? Description, IEmbeddingDriver Driver, bool Encrypted = true, bool Charged = false)
 {
     public bool External => Name != EmbeddingProviders.Internal;
@@ -181,7 +181,8 @@ public sealed class EmbeddingProviders
         var preset = EmbeddingPresets.For(c);
         // Only the admin's Ollama address can be plain http to another machine; the types' own addresses are https.
         var encrypted = !c.Type.Endpoint || new OllamaOptions { Url = c.Connection.Endpoint ?? "" }.Encrypted;
-        return new EmbeddingProvider(name, c.Connection.Label, preset.Description, driver, encrypted, Charged: true);
+        // The admin's own Ollama costs no tokens: only TensorX's and Mistral's server keys count, as for AI actions.
+        return new EmbeddingProvider(name, c.Connection.Label, preset.Description, driver, encrypted, Charged: !c.Type.Endpoint);
     }
 
     /// <summary>Unlocked: what <paramref name="owner"/> may put a vault on besides the internal model, one provider per type

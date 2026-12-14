@@ -867,7 +867,7 @@ public static class AccountApi
         // people's own keys where offered, or where this user had saved one, also once own keys are switched off.
         page is null
             ? [.. index.Providers.All.Where(p => p.External).Select(p => p.Label), .. index.Providers.Byok is null && !deleted.HadOwnEmbeddingsKey ? Array.Empty<string>() : [Search.Byok.Preset.Label!]]
-            : [.. page.Serving.Select(s => s.Connection.Label).Distinct(StringComparer.Ordinal), .. !page.OwnKeys && !deleted.HadOwnEmbeddingsKey ? Array.Empty<string>() : [Search.Byok.Preset.Label!]],
+            : [.. page.Serving.Select(s => s.Connection.Label).Concat(!page.OwnKeys && !deleted.HadOwnEmbeddingsKey ? [] : [Search.Byok.Preset.Label!]).Distinct(StringComparer.Ordinal)],
         string.IsNullOrWhiteSpace(options.Privacy.Contact) ? null : options.Privacy.Contact.Trim(), deleted.Listed,
         deleted.Summary.Memberships, deleted.Summary.SharedVaults, deleted.Summary.Memberships > 0 ? SharedNotesSentence : null,
         [.. (deleted.Summary.Closing?.Values ?? []).Order()]);

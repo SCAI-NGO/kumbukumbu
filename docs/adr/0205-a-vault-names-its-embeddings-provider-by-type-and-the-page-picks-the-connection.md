@@ -33,4 +33,6 @@ Two connections of one type are one choice for owners: they can't pick between t
 from one to the other without asking them. A vault of a `.env` provider under another name keeps its old model key and
 vectors through the alias, and its members' earlier OK holds. A `.env` provider that matches no preset has no type: its
 vaults are found by words until their owners choose again. The `embeddings-lock` marker keeps the aliases for as long as
-such vaults may exist.
+such vaults may exist. It keeps the default `.env` had too: vaults that never chose follow it until the admin names a
+default connection (a save of the budgets alone keeps it), and a default connection of its type keeps its name, so they
+keep their vectors and members' OK.

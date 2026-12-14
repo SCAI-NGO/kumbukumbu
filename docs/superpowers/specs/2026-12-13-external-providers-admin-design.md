@@ -166,8 +166,13 @@ Legacy configuration wins, for the whole capability, and the page says so in pla
   connection per owner; a `.env` provider set up as a type's preset under another name (`my-tx`) is read as that type,
   its name kept as the vault's alias, so its vectors' model key and its members' earlier OK still match. Every locked
   start records these names, the default and the BYOK switch in the `embeddings-lock` marker, and the first unlocked
-  start carries the default (as the block's `legacyDefault`, until the admin saves the block) and lets TensorX take own
-  keys. A vault whose name no connection serves, one with no match included, is **found by words, its vectors kept**,
+  start carries the default (as the block's `legacyDefault`, until the admin chooses a default connection) and lets
+  TensorX take own keys. *Why only a chosen connection lets it go:* the block is one form with the budgets, so a save of
+  a threshold alone would move every vault that never chose to the internal model and embed it anew, for a choice the
+  admin never made; the block shows the carried default's type, so she sees what those vaults run on. A default
+  connection of the carried default's type keeps `.env`'s name for them (`my-tx`, from the marker), so choosing what
+  they already ran on embeds nothing anew and keeps members' OK. Moving them to the internal model on purpose would need
+  a default connection of no type; nobody has asked for it, so it is left out. A vault whose name no connection serves, one with no match included, is **found by words, its vectors kept**,
   and is never moved to `internal`; once a connection of that type and model serves it, it is searched by meaning again
   without a new embedding. So is a vault created or unlocked while the page can't be read, until it can. *Why:* falling
   back to `internal` as a removed provider does would embed every such vault anew on the server, and again once the

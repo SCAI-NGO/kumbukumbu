@@ -117,8 +117,9 @@ public sealed class CapabilityDocument
     public string? DefaultVoice { get; set; }
 
     /// <summary>
-    /// The provider type that was the default in <c>.env</c> before the page took search by meaning over
-    /// (<c>cap:embeddings</c> only): vaults that never chose keep it until the admin saves the capability.
+    /// The default <c>.env</c> had before the page took search by meaning over, under the name <c>.env</c> gave it (a
+    /// provider type, or a name the page reads as one; <c>cap:embeddings</c> only): vaults that never chose keep it until
+    /// the admin names a default connection.
     /// </summary>
     [BsonElement("legacyDefault"), BsonIgnoreIfNull]
     public string? LegacyDefault { get; set; }

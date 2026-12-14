@@ -36,10 +36,12 @@ public sealed record VoiceSettingsView(string Region, bool ZeroRetention, string
 
 /// <summary>A capability's settings, each null without a sealing key; budgets null for no limit. <c>poolUsed</c>: this month's
 /// use of everyone together, in the capability's unit (dictation in minutes). <c>groups</c>: for llm only, the curated
-/// models of each price group by name. <c>voice</c>: for read and dictate only, with or without a sealing key.</summary>
+/// models of each price group by name. <c>voice</c>: for read and dictate only, with or without a sealing key.
+/// <c>legacyDefault</c>: for embeddings only, the provider type of the default <c>.env</c> had, which vaults that never
+/// chose run on until the admin names a default connection.</summary>
 public sealed record CapabilityView(
     string? DefaultConnection, long? PersonBudget, long? PoolBudget, string? MaxGroup, long PoolUsed, Dictionary<string, List<string>>? Groups,
-    VoiceSettingsView? Voice = null);
+    VoiceSettingsView? Voice = null, string? LegacyDefault = null);
 
 /// <summary>Admin › External providers. <c>locked</c>: per capability, what the environment already set it up with (spec
 /// §4), or null where the page decides.</summary>
@@ -179,8 +181,11 @@ public static class ProvidersAdminApi
                 Capabilities.Dictate => new VoiceSettingsView(setup.Region, setup.ZeroRetention, Chosen(cap, setup.SttModel), null, VoiceDefaults.SttModel),
                 _ => null,
             };
+            // Read as its type: .env may have named it otherwise (my-tx for TensorX's preset).
+            var legacy = doc?.LegacyDefault is { } stored ? (await Search.EmbeddingsCarryOver.ReadNamesAsync(deps.Db, ct)).Aliases.GetValueOrDefault(stored, stored) : null;
             capabilities[cap] = new CapabilityView(
-                doc?.DefaultConnection, doc?.PersonBudget, doc?.PoolBudget, doc?.MaxGroup, await usage.PoolUsedAsync(cap, ct) / ProviderUsage.PerUnit(cap), groups, voice);
+                doc?.DefaultConnection, doc?.PersonBudget, doc?.PoolBudget, doc?.MaxGroup, await usage.PoolUsedAsync(cap, ct) / ProviderUsage.PerUnit(cap), groups, voice,
+                legacy);
         }
 
         return TypedResults.Ok(new ProvidersAdminView(
@@ -404,8 +409,9 @@ public static class ProvidersAdminApi
         await deps.Store.SetCapabilityAsync(cap, d =>
         {
             (d.DefaultConnection, d.PersonBudget, d.PoolBudget, d.MaxGroup) = (body.DefaultConnection, body.PersonBudget, body.PoolBudget, body.MaxGroup);
-            // The admin has decided: vaults that never chose follow her default from now on, not the one .env had.
-            if (cap == Capabilities.Embeddings) d.LegacyDefault = null;
+            // Only a named default connection lets the one .env had go: a save of the budgets alone would otherwise move
+            // every vault that never chose to the internal model, and embed it anew, for a choice the admin never made.
+            if (cap == Capabilities.Embeddings && body.DefaultConnection is not null) d.LegacyDefault = null;
         }, ct);
         deps.Log.LogInformation("admin {AdminId} changed provider capability {Capability}", acting.Id, cap);
         return TypedResults.NoContent();

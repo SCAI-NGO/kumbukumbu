@@ -452,6 +452,51 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
         Assert.Equal(("tensorx", (string?)"my-tx"), ((await s.VaultAsync("u2", "Bert")).EmbeddingProvider, (await s.VaultAsync("u2", "Bert")).EmbeddingAlias));
     }
 
+    /// <summary>What the admin's save of the block writes once she names a default connection
+    /// (<c>ProvidersAdminApi.SetCapabilityAsync</c>): the connection, and the carried default let go.</summary>
+    private static async Task ChooseDefaultAsync(Server s, string connection)
+    {
+        await s.Store.SetCapabilityAsync(Capabilities.Embeddings, c => (c.DefaultConnection, c.LegacyDefault) = (connection, null), Ct);
+        await s.Access.PageAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Choosing_a_tensorx_default_connection_keeps_the_name_of_an_env_default_of_another_name()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var locked = await StartAsync(world, http, TensorXInEnv("my-tx", isDefault: true));
+        var vault = await CreateAsync(locked, "u1", "Gartenarbeit");
+        await WriteAsync(locked, "u1", "/Gartenarbeit/hens.md");
+        // She OKs the provider it has when she joins: my-tx, the default .env had.
+        await Share.GrantAsync(locked.Catalog, world.Memberships(locked.Catalog), ("u1", UserKeys["u1"]), vault.Id, ("u2", UserKeys["u2"]), "Garten", MemberRole.Write);
+        const string aliased = "my-tx:qwen/qwen3-embedding-8b@1024";
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+
+        // README step 4: the admin chooses the default connection, a TensorX one.
+        await ChooseDefaultAsync(s, TensorX);
+        var later = await StartAsync(world, http);
+        var anna = await later.VaultAsync("u1", "Gartenarbeit");
+        await later.IdleAsync();
+        var sent = http.Requests.Count;
+
+        Assert.Null((await later.Access.PageAsync(Ct)).LegacyDefault);
+        Assert.Equal(("tensorx", (string?)"my-tx"), (anna.EmbeddingProvider, anna.EmbeddingAlias));
+        Assert.Equal(aliased, later.Index.Providers.Resolve(anna)!.Driver.ModelKey);
+        Assert.Equal(aliased, anna.Embeddings[P("/Gartenarbeit/hens.md")].Model);
+        // Nothing embedded anew: only the notes written before the move were, on the .env provider.
+        Assert.All(http.Requests, r => Assert.Equal(EmbeddingDrivers.HttpClientName("my-tx"), r.Client));
+        var access = (await later.Catalog.OpenForUserAsync("u2", UserKeys["u2"], Ct)).Single(v => v.Name == "Garten");
+        Assert.Equal("my-tx", access.Membership!.ProviderSeen);
+        var result = await later.Notes("u2").SearchAsync(P("/Garten"), "eggs", 5, Ct);
+        Assert.Equal(SemanticState.Ready, result.State);
+        Assert.Empty(result.WordsOnlyVaults);
+        Assert.Equal(P("/Garten/hens.md"), result.Hits[0].Path);
+        // The query went to the connection, with the server key.
+        Assert.All(http.Requests.Skip(sent), r => Assert.Equal((EmbeddingDrivers.HttpClientName(TensorX), (string?)ServerKey), r));
+    }
+
     [Fact]
     public async Task A_member_keeps_her_ok_of_a_vault_whose_env_provider_had_another_name()
     {
@@ -728,6 +773,28 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
         Assert.Equal(
             [new BudgetWarning(null, after.PoolUsed, 1), new BudgetWarning("u1", after.Used, 1)],
             await s.Usage.WarningsAsync(Capabilities.Embeddings, await s.Store.ReadAsync(Ct), Ct));
+    }
+
+    [Fact]
+    public async Task An_ollama_connection_is_never_charged()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var s = await StartAsync(world, http);
+        await s.Store.ReadAsync(Ct);
+        var ollama = await s.Store.AddAsync("ollama", "Ollama", "http://ollama:11434", Ct);
+        await ServeAsync(s, ollama.Id, key: null);
+        var anna = await CreateAsync(s, "u1", "Anna", OllamaOptions.Name);
+        Assert.False(s.Index.Providers.Resolve(anna)!.Charged);
+
+        await WriteAsync(s, "u1", "/Anna/hens.md");
+        var result = await s.Notes("u1").SearchAsync(P("/Anna"), "eggs", 5, Ct);
+
+        Assert.Equal(SemanticState.Ready, result.State);
+        Assert.Equal(OllamaModel, (await s.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/hens.md")].Model);
+        Assert.True(http.Tokens > 0);
+        Assert.Equal((0L, 0L), await s.UsedAsync("u1"));
+        Assert.Empty(await world.Db.GetCollection<ProviderUsageDocument>("providerUsage").Find(FilterDefinition<ProviderUsageDocument>.Empty).ToListAsync(Ct));
     }
 
     /// <summary>A clock that fails every read: counting with it fails.</summary>
