@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}} をエクスポートしますか？",
   },
   treeDrawer: {
+    drive: {
+      indexing: "索引化中 {{total}} 件中 {{done}} 件",
+      outOfSpace: "索引化停止: 容量不足",
+      unauthorised: "サーバーがパスワードを拒否しました。ドライブの設定で置き換えてください。",
+    },
     sections: {
       views: "カレンダーとタスク",
       files: "ファイル",
@@ -193,9 +198,12 @@ export default {
     onDevice: "この端末に保存済み",
     yours: "あなたの保管庫",
     sharedWithMe: "自分への共有",
+    drives: "ドライブ",
+    addDrive: "ドライブを追加 (WebDAV)",
     kind: {
       sharedByMe: "あなたが共有",
       sharedWithMe: "あなたへの共有",
+      drive: "サーバーからライブで読むドライブ（プレビュー）",
     },
     yourName: "この保管庫に付ける自分用の名前…",
     newVault: "新規保管庫",
@@ -212,6 +220,8 @@ export default {
     example: "サンプルから始める：{{name}}",
     choices: "始め方を選ぶ",
     empty: "空の保管庫",
+    drive: "ドライブ (WebDAV)",
+    driveNote: "Nextcloud などのサーバーのファイルをライブで読み込みます",
   },
   deleteVault: {
     notes_one: "{{n}}件のノート",

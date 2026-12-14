@@ -5,6 +5,7 @@ using Kumbu.Core.Sh;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Vaults;
 using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Wikipedia;
@@ -36,7 +37,8 @@ internal sealed class ShellExternal(WikipediaArticles articles, RequestCaller ca
         {
             if (note is not null || folder is not null) return [.. (await articles.UpdateAsync(note, folder, ct)).Select(Outcome)];
             var outcomes = new List<ExternalOutcome>();
-            foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(v =>
+            // Drives hold no articles: each of their files would be read live from its server.
+            foreach (var vault in (await caller.OpenVaultsAsync(ct)).Where(v => v.Vault.Kind != VaultKinds.WebDav &&
                          (caller.IsAgent && v.ReadOnlyCode == Refusals.NeedsApproval ? v with { ReadOnlyCode = null } : v).Protected(caller.Kind == CallerKind.Session).Writable))
             {
                 outcomes.AddRange((await articles.UpdateAsync(null, "/" + vault.Name, ct)).Select(Outcome));

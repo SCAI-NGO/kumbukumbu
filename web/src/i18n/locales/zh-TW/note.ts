@@ -6,6 +6,12 @@ export default {
   ago: {
     justNow: "剛剛",
   },
+  drive: {
+    readLive: "{{when}}從 {{host}} 即時讀取",
+    pill: "預覽 · 唯讀",
+    notWritten: "此預覽版為唯讀：Kumbu² 1.1.0 會讀取雲端硬碟，但不會寫入。",
+    readOnly: "此預覽版為唯讀：Kumbu² 1.1.0 會讀取雲端硬碟，但不會寫入。若要撰寫關於此檔案的內容，請使用你某個筆記庫中的筆記。",
+  },
   addProperty: {
     title: "新增屬性",
     name: "名稱",

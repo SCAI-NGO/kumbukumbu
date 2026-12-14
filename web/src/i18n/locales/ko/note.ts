@@ -6,6 +6,12 @@ export default {
   ago: {
     justNow: "방금",
   },
+  drive: {
+    readLive: "{{host}}에서 {{when}} 실시간으로 읽음",
+    pill: "미리 보기 · 읽기 전용",
+    notWritten: "이 미리 보기에서는 읽기 전용입니다. Kumbu² 1.1.0은 드라이브를 읽지만 쓰지는 않습니다.",
+    readOnly: "이 미리 보기에서는 읽기 전용입니다. Kumbu² 1.1.0은 드라이브를 읽지만 쓰지는 않습니다. 이 파일에 대해 쓰려면 보관함의 노트를 사용하세요.",
+  },
   addProperty: {
     title: "속성 추가",
     name: "이름",

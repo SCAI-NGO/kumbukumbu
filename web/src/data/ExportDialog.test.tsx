@@ -26,6 +26,7 @@ function api(ticket: (password: string) => Response = () => json(200, { ticket: 
         { name: "Work", notes: 3, embeddings: "internal", pending: false },
         { name: "My Diary", notes: 1, embeddings: "internal", pending: false },
         { name: "Ideen", notes: 0, embeddings: "internal", pending: false },
+        { name: "Cloud", notes: 4, embeddings: "internal", pending: false, kind: "webdav" },
       ]),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/vaults/Work/tree": () => json(200, tree),
@@ -109,6 +110,8 @@ describe("Export my vaults… in Settings", () => {
     expect(within(dialog).getByText("3 notes")).toBeInTheDocument();
     expect(within(dialog).getByText("1 note")).toBeInTheDocument();
     expect(within(dialog).getByText("0 notes")).toBeInTheDocument();
+    // A drive's files are on its server: not offered, not exported.
+    expect(within(dialog).queryByRole("checkbox", { name: /Cloud/ })).not.toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Export" })).toBeDisabled();
 
     await userEvent.type(within(dialog).getByLabelText("Your password"), "secret");

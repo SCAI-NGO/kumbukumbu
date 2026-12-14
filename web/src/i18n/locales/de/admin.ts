@@ -201,6 +201,7 @@ export default {
   },
   users: {
     setLimit: "Speicherlimit festlegen…",
+    setWebDav: "WebDAV-Laufwerke…",
     makeAdminItem: "Zum Admin machen…",
     makeUser: "Zum Benutzer machen",
     deactivateItem: "Deaktivieren…",
@@ -242,6 +243,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} Min.",
     figureMinutesFree: "{{used}} Min.",
   },
+  webdav: { title: "WebDAV-Laufwerke von {{name}}", legend: "WebDAV-Laufwerke", default: "Wie der Server", allowed: "Erlaubt", denied: "Nicht erlaubt" },
   limit: {
     title: "Speicherlimit von {{name}}",
     legend: "Speicherlimit",

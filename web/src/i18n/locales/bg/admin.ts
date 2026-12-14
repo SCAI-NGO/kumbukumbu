@@ -201,6 +201,7 @@ export default {
   },
   users: {
     setLimit: "Задаване на ограничение на мястото…",
+    setWebDav: "WebDAV дискове…",
     makeAdminItem: "Правене на администратор…",
     makeUser: "Правене на потребител",
     deactivateItem: "Деактивиране…",
@@ -242,6 +243,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} мин",
     figureMinutesFree: "{{used}} мин",
   },
+  webdav: { title: "WebDAV дискове на {{name}}", legend: "WebDAV дискове", default: "Както сървърът", allowed: "Разрешени", denied: "Не са разрешени" },
   limit: {
     title: "Ограничение на мястото за {{name}}",
     legend: "Ограничение на мястото",

@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}}을(를) 내보낼까요?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "색인 중 {{total}}개 중 {{done}}개",
+      outOfSpace: "색인 중단: 공간 부족",
+      unauthorised: "서버가 비밀번호를 거부했습니다. 드라이브 설정에서 바꾸세요.",
+    },
     sections: {
       views: "캘린더와 할 일",
       files: "파일",
@@ -193,9 +198,12 @@ export default {
     onDevice: "이 기기에 보관됨",
     yours: "내 보관함",
     sharedWithMe: "나와 공유됨",
+    drives: "드라이브",
+    addDrive: "드라이브 추가 (WebDAV)",
     kind: {
       sharedByMe: "내가 공유함",
       sharedWithMe: "나와 공유됨",
+      drive: "서버에서 실시간으로 읽는 드라이브(미리 보기)",
     },
     yourName: "이 보관함에 붙일 내 이름…",
     newVault: "새 보관함",
@@ -212,6 +220,8 @@ export default {
     example: "예시로 시작하기: {{name}}",
     choices: "시작 방식 선택",
     empty: "빈 보관함",
+    drive: "드라이브 (WebDAV)",
+    driveNote: "Nextcloud 같은 서버의 파일을 실시간으로 읽습니다",
   },
   deleteVault: {
     notes_one: "노트 {{n}}개",

@@ -238,6 +238,15 @@ public sealed partial class VaultCatalog(
 
     private IMongoCollection<SealedDocument> PdfJobsByVault { get; } = db.GetCollection<SealedDocument>("pdf_jobs");
 
+    /// <summary>A drive's settings, one per vault under <see cref="UnlockedVault.DriveSettingsId"/> (<see cref="Drives.DriveStore"/>).</summary>
+    internal IMongoCollection<SealedDocument> Drives { get; } = db.GetCollection<SealedDocument>("drives");
+
+    /// <summary>A drive's listing, in parts of one generation (<c>rev</c>) at a time, loaded with the vault.</summary>
+    internal IMongoCollection<SealedDocument> DriveListings { get; } = db.GetCollection<SealedDocument>("drive_listings");
+
+    /// <summary>A drive's link targets, one document per indexed Markdown file under its path id, loaded with the vault.</summary>
+    internal IMongoCollection<SealedDocument> DriveLinks { get; } = db.GetCollection<SealedDocument>("drive_links");
+
     internal DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>The write counts of the activity chart, which every committed write adds to (<see cref="Vaults.WriteActivity"/>).</summary>
@@ -484,7 +493,10 @@ public sealed partial class VaultCatalog(
             throw;
         }
 
-        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { Owner = userId, EmbeddingProvider = provider, EmbeddingAlias = alias, Kind = kind };
+        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id))
+        {
+            Owner = userId, EmbeddingProvider = provider, EmbeddingAlias = alias, Kind = kind, Drive = kind == VaultKinds.WebDav ? global::Kumbu.Server.Drives.DriveState.Empty : null,
+        };
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -857,12 +869,13 @@ public sealed partial class VaultCatalog(
 
     /// <summary>The collections that hold a vault's documents (under their <c>vault</c> field), for storage figures.</summary>
     internal IEnumerable<IMongoCollection<SealedDocument>> ContentCollections =>
-        [Notes, Trash, Moves, Embeddings, Links, Checkpoints, CheckpointTexts, Attachments, AttachmentTrash, BlobsByVault, BlobChunksByVault, PdfPartsByVault, PdfJobsByVault, Publishing, PublicationsByVault, PublicationFilesByVault];
+        [Notes, Trash, Moves, Embeddings, Links, Checkpoints, CheckpointTexts, Attachments, AttachmentTrash, BlobsByVault, BlobChunksByVault, PdfPartsByVault, PdfJobsByVault, Publishing, PublicationsByVault, PublicationFilesByVault, Drives, DriveListings, DriveLinks];
 
     /// <summary>
     /// Deletes vaults for good: the vault documents, every slot on them (the owner's, API keys', WebDAV shares',
     /// the dev token's, recovery) and every document they hold (notes with their history, trash, moves, embeddings, checkpoints and
-    /// their texts, attachments with their trash, blobs and the analyses and jobs of PDFs, the publishing record and
+    /// their texts, attachments with their trash, blobs and the analyses and jobs of PDFs, a drive's settings, listing and
+    /// link targets, the publishing record and
     /// the published copies with their files and AI links), in one transaction together with <paramref name="alsoDelete"/>, which may throw to abort it all;
     /// the chunks of large files right after it.
     /// <para>
@@ -1216,6 +1229,34 @@ public sealed partial class VaultCatalog(
     /// <summary>A vault used this recently is never locked: a request may still be working with it.</summary>
     public static readonly TimeSpan InUse = TimeSpan.FromMinutes(1);
 
+    /// <summary>Per vault id, how many holds keep it from being locked (<see cref="KeepOpen"/>).</summary>
+    private readonly ConcurrentDictionary<string, int> _keptOpen = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Keeps <paramref name="vault"/> from being locked, by idle time or the memory cap, until the result is disposed:
+    /// the first index of a drive's pick, which holds it as a long request would (the WebDAV drives design §5). It
+    /// doesn't count as use: once let go, a vault idle meanwhile locks at the next sweep.
+    /// </summary>
+    public IDisposable KeepOpen(UnlockedVault vault)
+    {
+        _keptOpen.AddOrUpdate(vault.Id, 1, (_, n) => n + 1);
+        return new OpenHold(this, vault.Id);
+    }
+
+    private sealed class OpenHold(VaultCatalog catalog, string vaultId) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            // Removed at 0 only if still 0: a hold taken meanwhile stays.
+            if (catalog._keptOpen.AddOrUpdate(vaultId, 0, (_, n) => n - 1) == 0) catalog._keptOpen.TryRemove(new KeyValuePair<string, int>(vaultId, 0));
+        }
+    }
+
+    private bool IsKeptOpen(string vaultId) => _keptOpen.TryGetValue(vaultId, out var n) && n > 0;
+
     /// <summary>
     /// Runs once a minute (<see cref="VaultSweeper"/>). Locks vaults idle for longer than the timeout, then the
     /// least recently used ones while the working sets exceed the memory cap; a vault used within
@@ -1233,7 +1274,7 @@ public sealed partial class VaultCatalog(
         var now = Now;
         foreach (var (id, vault) in _open)
         {
-            if (now - vault.LastUsed > TimeSpan.FromMinutes(o.IdleMinutes) && now - vault.LastUsed > InUse && _open.TryRemove(id, out _))
+            if (now - vault.LastUsed > TimeSpan.FromMinutes(o.IdleMinutes) && now - vault.LastUsed > InUse && !IsKeptOpen(id) && _open.TryRemove(id, out _))
             {
                 KumbuMetrics.VaultLocked(KumbuMetrics.LockReason.Idle);
                 log.LogInformation("Locked vault {VaultId} after {Minutes} idle minutes", vault.Id, o.IdleMinutes);
@@ -1241,7 +1282,7 @@ public sealed partial class VaultCatalog(
         }
 
         var cap = o.MemoryLimitMegabytes * 1024L * 1024;
-        foreach (var vault in _open.Values.Where(v => now - v.LastUsed > InUse).OrderBy(v => v.LastUsed))
+        foreach (var vault in _open.Values.Where(v => now - v.LastUsed > InUse && !IsKeptOpen(v.Id)).OrderBy(v => v.LastUsed))
         {
             if (_open.Values.Sum(v => v.ApproxBytes) <= cap) break;
             if (_open.TryRemove(vault.Id, out _))
@@ -2003,6 +2044,7 @@ public sealed partial class VaultCatalog(
                 .Select(d => (d.Id, Trashed: TryOpen(vault, () => vault.OpenAttachmentTrash(d), d)))
                 .Where(t => t.Trashed is not null)
                 .Select(t => (t.Id, t.Trashed!))];
+            if (doc.Kind == VaultKinds.WebDav) vault.Drive = await global::Kumbu.Server.Drives.DriveStore.LoadAsync(this, vault, ct);
 
             RecordKey(vault);
             // Outside its period (under _loading, as every start's and finish's change of state, and with no start in
@@ -2392,6 +2434,13 @@ public sealed partial class VaultCatalog(
         await Publishing.Indexes.CreateOneAsync(
             new CreateIndexModel<SealedDocument>(sealedKeys.Ascending(d => d.Vault).Ascending(d => d.PathId), new CreateIndexOptions { Unique = true }),
             cancellationToken: ct);
+        foreach (var drive in new[] { Drives, DriveListings, DriveLinks })
+        {
+            await drive.Indexes.CreateOneAsync(
+                new CreateIndexModel<SealedDocument>(sealedKeys.Ascending(d => d.Vault).Ascending(d => d.PathId), new CreateIndexOptions { Unique = true }),
+                cancellationToken: ct);
+        }
+
         await Publications.Indexes.CreateManyAsync(
             [
                 new CreateIndexModel<PublicationDocument>(Builders<PublicationDocument>.IndexKeys.Ascending(d => d.Lookup), new CreateIndexOptions { Unique = true }),

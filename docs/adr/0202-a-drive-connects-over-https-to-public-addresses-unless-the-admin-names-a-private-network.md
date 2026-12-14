@@ -13,10 +13,10 @@ flat ban on private addresses would lock out a real case.
 
 ## Decision
 
-Drives are a mount type the admin allows (`KUMBU_MOUNTS__WEBDAV`, default off; per person in the user list). A drive
+Drives are a mount type the admin allows (`KUMBU_MOUNTS_WEBDAV`, default off; per person in the user list). A drive
 connects over **HTTPS only**, to **public addresses**, checked by the connection itself (`PublicAddresses`: resolve,
 check every address, connect to the checked one), and **follows no redirects**. Private ranges are reachable only where
-the admin lists them (`KUMBU_DRIVES__PRIVATE_NETWORKS`, CIDR ranges, empty by default); loopback and link-local never.
+the admin lists them (`KUMBU_DRIVES_PRIVATE_NETWORKS`, CIDR ranges, empty by default); loopback and link-local never.
 The username and app password are sealed under the drive's vault key and never leave the server.
 
 ## Why

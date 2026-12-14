@@ -147,6 +147,18 @@ public static class ApiErrors
         {
             return TypedResults.Json(new ApiError(e.Message, Code: e.Code), statusCode: StatusCodes.Status403Forbidden);
         }
+        // A drive's server gave no usable answer (the WebDAV drives design §6.1): a file it no longer has is gone, one
+        // larger than Kumbu² reads is the request's to change, and any other answer is the drive's server's fault, not ours.
+        catch (Kumbu.Server.Drives.DriveException e)
+        {
+            var status = e.Code switch
+            {
+                Kumbu.Server.Drives.DriveException.Gone => StatusCodes.Status404NotFound,
+                Kumbu.Server.Drives.DriveException.TooLarge => StatusCodes.Status400BadRequest,
+                _ => StatusCodes.Status502BadGateway,
+            };
+            return TypedResults.Json(new ApiError(e.Message, Code: e.Code), statusCode: status);
+        }
         // The owner gets the code, which the web app shows her storage's notice for; a member the sentence alone, so she
         // learns nothing of the owner's figures (WebDAV design §3.10). Sync devices too: the plugin treats 507 as final.
         catch (Kumbu.Core.Notes.QuotaExceededException e)

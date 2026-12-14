@@ -98,6 +98,15 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
                 hub.RunsChecks = false;
                 return hub;
             });
+            // Drives are checked by the test that wants it (DriveIndexer.CheckAsync, TurnAsync), not by a timer, an
+            // unlock or a read in the background.
+            services.RemoveAll<Kumbu.Server.Drives.DriveIndexer>();
+            services.AddSingleton(sp =>
+            {
+                var indexer = ActivatorUtilities.CreateInstance<Kumbu.Server.Drives.DriveIndexer>(sp);
+                indexer.RunsOnItsOwn = false;
+                return indexer;
+            });
             services.RemoveAll<Kumbu.Server.Sharing.MembershipSweeper>();
             services.AddSingleton(sp =>
             {

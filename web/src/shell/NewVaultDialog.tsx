@@ -7,6 +7,9 @@ import { errorText } from "../api/error-text";
 import { byokProvider, useByok } from "../api/notes";
 import { useDialog } from "../hooks/useDialog";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass, TextField } from "../components/form";
+import VaultKindMark from "../vaults/VaultKindMark";
+import { useDrivesAllowed } from "../api/drives";
+import AddDriveDialog from "../drives/AddDriveDialog";
 
 // Only when chosen: the import and its ZIP reader stay out of the shell's bundle.
 const ImportDialog = lazy(() => import("../data/ImportDialog"));
@@ -14,26 +17,29 @@ const ImportDialog = lazy(() => import("../data/ImportDialog"));
 /**
  * Asks for a vault's name and creates it; the server says what a name may be. With her own TensorX key saved, the dialog
  * offers TensorX, ticked, says so in one line and names it in the create; unticked, or before the key's status is known,
- * the vault stays on this server. What to start with is a list of choices: an empty vault and, last, Campy Data Science,
- * which adds the example through the import of the ZIP the app ships (UX package spec §11.9), its preview first. There is
- * no Wikipedia vault: articles come into any vault (external notes design §5.1).
+ * the vault stays on this server. What to start with is a list of choices: an empty vault; where her admin allows drives,
+ * a drive, which goes on to Add a drive (WebDAV drives design §10); and, last, Campy Data Science, which adds the example
+ * through the import of the ZIP the app ships (UX package spec §11.9), its preview first. There is no Wikipedia vault:
+ * articles come into any vault (external notes design §5.1).
  */
 export type Created = (name: string) => void;
 
 export default function NewVaultDialog(props: { onClose(): void; onCreated: Created }) {
   const [example, setExample] = useState(false);
+  const [drive, setDrive] = useState(false);
+  if (drive) return <AddDriveDialog onClose={props.onClose} onAdded={(name) => props.onCreated(name)} />;
   if (example)
     return (
       <Suspense>
         <ImportDialog example={__EXAMPLE_VAULT__} onClose={props.onClose} />
       </Suspense>
     );
-  return <NameDialog {...props} onExample={() => setExample(true)} />;
+  return <NameDialog {...props} onExample={() => setExample(true)} onDrive={() => setDrive(true)} />;
 }
 
-type Choice = "empty" | "example";
+type Choice = "empty" | "drive" | "example";
 
-function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCreated: Created; onExample(): void }) {
+function NameDialog({ onClose, onCreated, onExample, onDrive }: { onClose(): void; onCreated: Created; onExample(): void; onDrive(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const [name, setName] = useState("");
@@ -41,6 +47,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
   const queryClient = useQueryClient();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const byok = useByok();
+  const drives = useDrivesAllowed();
   const withKey = byok.data?.offered === true && byok.data.keySaved;
   const [tensorx, setTensorx] = useState(true);
   const create = useMutation({
@@ -55,6 +62,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (choice === "example") onExample();
+    else if (choice === "drive") onDrive();
     else create.mutate();
   };
 
@@ -74,12 +82,19 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
         <fieldset role="radiogroup" className="flex flex-col gap-1">
           <legend className={labelClass}>{t("shell.newVault.choices")}</legend>
           {[
-            { value: "empty", label: t("shell.newVault.empty") },
-            { value: "example", label: "Campy Data Science" },
+            { value: "empty", label: t("shell.newVault.empty"), note: null, mark: null },
+            ...(drives.data ? [{ value: "drive", label: t("shell.newVault.drive"), note: t("shell.newVault.driveNote"), mark: "drive" as const }] : []),
+            { value: "example", label: "Campy Data Science", note: null, mark: null },
           ].map((c) => (
             <label key={c.value} className="flex min-h-11 items-start gap-3 text-text">
               <input type="radio" name={`${id}-kind`} value={c.value} checked={choice === c.value} onChange={() => setChoice(c.value as Choice)} className="mt-1 size-4 flex-none accent-accent" />
-              <span>{c.label}</span>
+              <span className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-2">
+                  {c.label}
+                  <VaultKindMark mark={c.mark} />
+                </span>
+                {c.note && <span className="text-sm text-muted">{c.note}</span>}
+              </span>
             </label>
           ))}
         </fieldset>
@@ -108,7 +123,7 @@ function NameDialog({ onClose, onCreated, onExample }: { onClose(): void; onCrea
             {t("common.cancel")}
           </button>
           <button type="submit" disabled={create.isPending || (choice === "empty" && !name.trim())} className={primaryButtonClass}>
-            {choice === "example" ? t("shell.newVault.example", { name: "Campy Data Science" }) : t("shell.newVault.create")}
+            {choice === "drive" ? t("common.continue") : choice === "example" ? t("shell.newVault.example", { name: "Campy Data Science" }) : t("shell.newVault.create")}
           </button>
         </div>
       </form>

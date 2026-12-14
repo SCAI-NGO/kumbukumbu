@@ -25,8 +25,31 @@ internal static class PublicAddresses
     /// <summary>curl's: a name an agent chose may resolve to many addresses that never answer.</summary>
     internal static readonly ConnectLimits Curl = new(4, TimeSpan.FromSeconds(5));
 
+    /// <summary>A drive's: its address is a person's choice, so as curl's.</summary>
+    internal static readonly ConnectLimits Drive = Curl;
+
+    // Cloud metadata services outside the link-local range: AWS's over IPv6, Alibaba Cloud's in the carrier-grade NAT range.
+    private static readonly IPAddress[] Metadata = [IPAddress.Parse("fd00:ec2::254"), IPAddress.Parse("100.100.100.200")];
+
     internal static bool AddressAllowed(IPAddress address, bool allowLoopback) =>
         IsPublicAddress(address) || (allowLoopback && IPAddress.IsLoopback(address));
+
+    /// <summary>A drive's (ADR 0202): a public address, or one in a private network the admin listed. However wide the list,
+    /// it never opens loopback, link-local, unspecified, multicast or broadcast addresses, nor the cloud metadata services;
+    /// of IPv6 only unique local addresses (fc00::/7), as the other forms are loopback, link-local or carry an IPv4 address
+    /// that would be judged instead. An IPv4-mapped address is judged as the IPv4 address it is.</summary>
+    internal static bool AddressAllowed(IPAddress address, IReadOnlyList<IPNetwork> privateNetworks)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (IsPublicAddress(address)) return true;
+        if (Metadata.Contains(address)) return false;
+
+        var b = address.GetAddressBytes();
+        var listable = address.AddressFamily == AddressFamily.InterNetwork
+            ? !(b[0] == 0 || b[0] == 127 || (b[0] == 169 && b[1] == 254) || b[0] >= 224)
+            : (b[0] & 0xfe) == 0xfc;
+        return listable && privateNetworks.Any(n => n.Contains(address));
+    }
 
     /// <summary>Resolves the host itself and connects to the acceptable addresses in the order they came, the first that
     /// answers, so the address that was checked is the one that is used. None acceptable: <see cref="NotPublicAddressException"/>;
@@ -36,10 +59,19 @@ internal static class PublicAddresses
 
     /// <summary>As above, resolving with <paramref name="resolve"/> (DNS, or a test's names) and trying at most
     /// <paramref name="limits"/>' addresses, each for at most its time.</summary>
-    internal static async ValueTask<Stream> ConnectAsync(
-        string host, int port, bool allowLoopback, Func<string, CancellationToken, Task<IPAddress[]>> resolve, ConnectLimits limits, CancellationToken ct)
+    internal static ValueTask<Stream> ConnectAsync(
+        string host, int port, bool allowLoopback, Func<string, CancellationToken, Task<IPAddress[]>> resolve, ConnectLimits limits, CancellationToken ct) =>
+        ConnectAsync(host, port, a => AddressAllowed(a, allowLoopback), resolve, limits, ct);
+
+    /// <summary>As above, for a drive: the acceptable addresses are those of <see cref="AddressAllowed(IPAddress, IReadOnlyList{IPNetwork})"/>.</summary>
+    internal static ValueTask<Stream> ConnectAsync(
+        string host, int port, IReadOnlyList<IPNetwork> privateNetworks, Func<string, CancellationToken, Task<IPAddress[]>> resolve, ConnectLimits limits, CancellationToken ct) =>
+        ConnectAsync(host, port, a => AddressAllowed(a, privateNetworks), resolve, limits, ct);
+
+    private static async ValueTask<Stream> ConnectAsync(
+        string host, int port, Func<IPAddress, bool> allowed, Func<string, CancellationToken, Task<IPAddress[]>> resolve, ConnectLimits limits, CancellationToken ct)
     {
-        var addresses = (await resolve(host.Trim('[', ']'), ct)).Where(a => AddressAllowed(a, allowLoopback)).Take(limits.MaxAddresses).ToList();
+        var addresses = (await resolve(host.Trim('[', ']'), ct)).Where(allowed).Take(limits.MaxAddresses).ToList();
         if (addresses.Count == 0) throw new NotPublicAddressException();
         for (var i = 0; ; i++)
         {

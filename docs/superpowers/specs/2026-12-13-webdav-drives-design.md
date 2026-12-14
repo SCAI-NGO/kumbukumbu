@@ -7,7 +7,10 @@
   [external notes](2026-12-13-external-notes-design.md), which leaves the vault model to WebDAV alone
 - **ADRs:** [0201](../../adr/0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md),
   [0202](../../adr/0202-a-drive-connects-over-https-to-public-addresses-unless-the-admin-names-a-private-network.md),
-  [0203](../../adr/0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md)
+  [0203](../../adr/0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md),
+  [0204](../../adr/0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md)
+- **Amended:** 2026-12-13 17:20, Nextcloud sign-in moved from 1.2.0 into 1.1.0 (Chris: "ja, nehmen wir das rein,
+  ist leiwander"); §3.4 is new, §1, §8, §10, §11 and §12 follow
 - **Prototype:** [WebDAV Drives prototype](https://claude.ai/artifact/JdphkZ2auShpPAw1gJ1Vna)
 
 ## 1. What and why
@@ -28,7 +31,7 @@ Chris's rulings, 2026-12-13:
 - **Search is live plus a derived index** (Chris: "absolut B", "die Embeddings will ich unbedingt haben"): for the
   picked folders Kumbu² keeps sealed embeddings and link extracts, never the text. A hit's text is read live.
 - **Read-only in 1.1.0, labelled "preview".** Writing comes with 1.2.0, with more safeguards (§12).
-- **Nextcloud sign-in in 1.2.0**, by Login Flow v2 (§12).
+- **Nextcloud sign-in in 1.1.0**, by Login Flow v2 (§3.4; first planned for 1.2.0, moved in by Chris the same day).
 
 A drive stays a **vault**: it is a collection with a life of its own (the remote tree), and a person has 0..n of them,
 one per server (design heuristics: where identity lives). This is the one place the vault model is still right for an
@@ -36,7 +39,7 @@ outside source (external notes §1).
 
 ### Goals
 
-- Add a drive (address, username, app password), pick its folders from the server's tree with their sizes, rename it,
+- Add a drive (address, username, app password, or **Sign in with Nextcloud**), pick its folders from the server's tree with their sizes, rename it,
   change its folders, replace its password, remove it.
 - Browse the picked folders in the tree; read Markdown and text, look at PDFs and images, download any other file:
   all live.
@@ -47,7 +50,6 @@ outside source (external notes §1).
 ### Non-goals (1.1.0)
 
 - Writing to a drive, by anyone (§12).
-- Nextcloud sign-in (§12).
 - Offline reading: the browser's offline copy and the Obsidian plugin leave drives out.
 - Calendar, tasks, board, hand-offs, agent tasks, queries, tags, callouts and `replace` over drive files: each reads
   every note's text at once, which a drive doesn't have here (§6.4).
@@ -79,7 +81,7 @@ outside source (external notes §1).
 
 ### 3.1 Who may
 
-The admin allows drives as a mount type, the pattern the mount vaults set (§9 there): **`KUMBU_MOUNTS__WEBDAV`, default
+The admin allows drives as a mount type, the pattern the mount vaults set (§9 there): **`KUMBU_MOUNTS_WEBDAV`, default
 off** (`MountsOptions.WebDav`), and an override per person in the admin's user list (allow, deny, as the server). Where
 she isn't allowed, "Add a drive" isn't shown; a drive she has when it's taken away stays readable and its folders can't
 be changed. Because: a drive makes the server fetch from an address a person chose, which an operator must want.
@@ -93,7 +95,7 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   so DNS rebinding finds nothing to rebind). **Redirects are not followed**: a 3xx to another URL is an error that names
   the target ("The server sends this address to … Use that address."). Because a redirect is a second address the
   person didn't type.
-- **Private networks only where the admin names them:** `KUMBU_DRIVES__PRIVATE_NETWORKS`, a list of CIDR ranges
+- **Private networks only where the admin names them:** `KUMBU_DRIVES_PRIVATE_NETWORKS`, a list of CIDR ranges
   (`192.168.1.0/24, fd00:1::/64`), empty by default. Loopback and link-local (`127.0.0.0/8`, `::1`, `169.254.0.0/16`,
   `fe80::/10`, the cloud metadata addresses) are never allowed, whatever the list says. Because: a self-hoster's
   Nextcloud on the LAN is a real case, and naming a range is a deliberate act, where a switch "allow private" would
@@ -105,7 +107,7 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   removes the password with it, and nothing but the owner's unlock opens it (§7).
 - **Connect** sends one `PROPFIND` (Depth 0) to the address. Each failure has its sentence: not a WebDAV collection,
   wrong username or password (401), no answer within 10 seconds, certificate not trusted, private address not allowed
-  ("Your admin hasn't allowed drives on private addresses (Admin › Drives)").
+  ("Your admin hasn't allowed drives on private addresses").
 - **One drive per address** per person: adding the same address again names the drive she has. Several servers, or
   several accounts on one, are several drives.
 
@@ -130,6 +132,53 @@ Right after connecting, the picker shows the server's top folders as a tree (`PR
 
 "Change folders" in the drive's settings opens the same picker with the current picks ticked. Unticking a folder drops
 its part of the index at once; ticking one indexes it (§5).
+
+### 3.4 Signing in with Nextcloud (ADR 0204)
+
+Nextcloud's [Login Flow v2](https://docs.nextcloud.com/server/latest/developer_manual/client_apis/LoginFlow/index.html)
+hands a client an app password after the person signs in on her instance's own page, with her own second factor. It
+needs no OAuth client registered by the instance's admin, which OAuth2 would need per instance (Chris's ruling of
+2026-12-13). The flow:
+
+1. In step 1 of "Add a drive" she types her instance's address (`https://cloud.example.org`, a sub-path allowed) and
+   presses **Sign in with Nextcloud**. The manual fields (username, app password) stay, under "Or use a username and app
+   password", for any other WebDAV server.
+2. The **server** starts the flow: `POST {instance}/index.php/login/v2`, through the drive client with every check of
+   §3.2 (HTTPS, the address rules, no redirects). Nextcloud answers a login URL and a poll endpoint with a token.
+3. **Both URLs must be on the instance's origin** (scheme, host and port of the address she typed): anything else is
+   refused ("This server's sign-in points somewhere else. Use a username and app password instead."). Because: the poll
+   endpoint is an address the server fetches, and the login URL one the browser opens; neither may be chosen by the
+   answer alone.
+4. The web app opens the login URL in a new tab (`noopener`). The tab is Nextcloud's: she signs in and grants access
+   there. Kumbu²'s dialog says "Finish signing in in the Nextcloud tab." with a Cancel.
+5. The web app asks Kumbu² every **2 seconds**; Kumbu² polls Nextcloud at most once per ask (`POST {poll endpoint}`
+   with the token; 404 means not yet). **The poll token and the app password never reach the browser**: they stay in
+   the server's memory, in the pending connection (Task 5's `PendingConnections`), bound to her session. Because: the
+   browser has no use for them, and what it never holds no script on the page can leak.
+6. On success Nextcloud answers `server`, `loginName`, `appPassword`. `server` must be the instance's origin again (else
+   refused as in 3). Kumbu² asks `GET {server}/ocs/v2.php/cloud/user?format=json` (`OCS-APIRequest: true`) for her
+   **user id**, as the login name may be an e-mail address, and the drive's address becomes
+   `{server}/remote.php/dav/files/{user id}/`. It probes that as in §3.2, and the dialog goes on to the picker (§3.3)
+   exactly as after a manual connect.
+7. The flow ends after **20 minutes** (Nextcloud's own limit for the token) or on Cancel. A pending connection that
+   was signed in but never became a drive (cancelled, expired, the dialog closed) has its app password **revoked** on
+   the server (`DELETE {server}/ocs/v2.php/core/apppassword`, `OCS-APIRequest: true`, authenticated with that
+   password), best effort. Because: an unused grant is a credential nobody needs.
+   The browser may poll slowly while she is in the Nextcloud tab (background tabs' timers run once a minute), so
+   Kumbu² keeps polling a flow nobody asks about and holds a grant until the flow expires, is cancelled or becomes a
+   drive. A restart loses pending flows; a grant made then stays on her Nextcloud for her to revoke.
+
+Kumbu² identifies itself to Nextcloud with the `User-Agent` "Kumbu² (drive)", which Nextcloud shows as the device name
+under Settings › Security › Devices & sessions, so she finds it there. A person may run at most **3** sign-ins at once.
+
+The drive remembers that its password came from a sign-in (`DriveSettings.SignedInWithNextcloud`, sealed with the
+rest). Its settings say "Signed in with Nextcloud as chris" and offer **Sign in again** in place of "Replace password":
+the new password is probed first, then the old one revoked. *(Claude's calls: the flow runs on the server, the browser
+holds nothing; origin check on both URLs and the result; user id from OCS; the revocation of unused grants; the cap of
+3; the User-Agent.)*
+
+The admin's switch for drives (§3.1) covers sign-in too: no switch of its own, as it is one more way to the same
+credential.
 
 ## 4. What Kumbu² keeps (ADR 0201)
 
@@ -187,7 +236,10 @@ check: the index never grows past the limit by itself, as no other write does.)*
   addition, and the text hash makes its embeddings free again (as for notes, `SearchIndex`).
 - The first index of a pick runs in the background, at most a few files at once per drive and a server-wide cap shared
   by every drive (builder's numbers), the indexed count shown at the drive in the tree ("Indexing 312 of 1,204").
-- While the server can't be reached the check waits and tries again at the next turn; the index stays as it was.
+- While the server can't be reached the check waits and tries again at the next turn; the index stays as it was. An
+  address the server no longer has (404: renamed on the server, a proxy sending it nowhere) counts as out of reach; only
+  a pick below an address the server answers is missing. *(Claude's call, final review: otherwise one misroute would
+  mark every pick missing and drop the whole index, PDFs to be analysed again.)*
 - A drive locked (the owner signed out, no key holding it) isn't checked: its credential can't be opened without its
   vault key. On the next unlock it catches up, as vaults' embeddings do today.
 
@@ -270,20 +322,27 @@ sentence why, at the places the mount vaults built (`VaultKinds.IsMount`):
 | Copying or moving a file into a vault | the store's cross-vault move, `sh cp`/`mv` (read-only anyway) |
 
 **Allowed:** her agents' API keys and connections, with a right on the drive as on any vault (read is all a drive
-offers). The export of her data lists her drives (name, address, picked folders), not their files: the files are on
-the server already. Four prohibitions, one reason; the design heuristic's smell doesn't apply where every rule follows
-from the credential.
+offers). The export of her data leaves drives out: their files are on the server already, and a drive's settings hold a
+credential that has no place in an export; adding a drive again takes a minute. *(Claude's call, final review: the
+export left drives out already, and a list of addresses without their credentials would restore nothing.)* Four
+prohibitions, one reason; the design heuristic's smell doesn't apply where every rule follows from the credential.
 
 ## 8. Removing a drive
 
 "Remove drive" in its settings (owner, with her password as vault deletion asks): the vault, its listing, its index and
-the sealed password go. **Nothing on the server changes.** The app password stays valid on the server until she revokes
-it there; the confirmation says so.
+the sealed password go. The dialog asks for her password only, and fills the typed-name confirmation of a vault's
+deletion itself: a drive holds no notes of hers in Kumbu², so the name check that guards a vault's notes protects nothing
+here. *(Claude's call.)* **Nothing on the server changes**, with one exception: a drive **signed in with Nextcloud**
+(§3.4) revokes its own app password there, as Kumbu² made it and nothing else uses it. If the server can't be reached,
+the drive goes all the same and the confirmation says where to revoke it by hand (Settings › Security › Devices &
+sessions). Deleting her own account revokes the passwords of her signed-in drives the same way; an admin deleting her
+account can't, as only her unlock opens a drive's settings. A password she typed herself stays valid on the server until she revokes it there, since she may use it
+elsewhere; the confirmation says so. *(Claude's call, as the amendment of 17:20.)*
 
 ## 9. Admin
 
-- `KUMBU_MOUNTS__WEBDAV` (default off) and the per-person override (§3.1).
-- `KUMBU_DRIVES__PRIVATE_NETWORKS` (§3.2).
+- `KUMBU_MOUNTS_WEBDAV` (default off) and the per-person override (§3.1).
+- `KUMBU_DRIVES_PRIVATE_NETWORKS` (§3.2).
 - The admin's user list shows how many drives a person has and what their indexes take, within her storage figure.
 - In 2.0.0 the organisation level slots in between server and person, as for the other mount types.
 
@@ -292,10 +351,12 @@ it there; the confirmation says so.
 - Sidebar: "Drives" group between "Yours" and "Sources", each drive with its name, the "preview" pill and the server
   symbol in warm pink; "+ Add a drive (WebDAV)" at the group's foot, and as a choice in the "New vault" dialog's list
   of kinds (mount vaults §7, finding 2) where allowed.
-- Add: step 1 address, username, app password, with the hint where Nextcloud makes app passwords; step 2 the picker
-  (§3.3) and the name.
+- Add: step 1 the address and **Sign in with Nextcloud**, with "Or use a username and app password" below (the hint
+  where Nextcloud makes app passwords stays); while signing in, "Finish signing in in the Nextcloud tab." and Cancel;
+  step 2 the picker (§3.3) and the name.
 - Drive settings (a gear at the drive in the tree): server, signed in as (password's last four), folders, index size,
-  how changes are checked; "Change folders", "Replace password", "Remove drive".
+  how changes are checked; "Change folders", "Replace password" (or "Sign in again" for a drive signed in with
+  Nextcloud), "Remove drive".
 - Empty states: no drive yet ("A drive shows the files of a WebDAV server, such as Nextcloud, beside your vaults: read
   live, searched by meaning, never copied. This preview reads only.").
 - Phone: the picker's columns fold under the name (size stays, counts move into the second line).
@@ -317,6 +378,10 @@ it there; the confirmation says so.
   sentence, `rg` without a path leaving drives out, `semsearch` hits with live excerpts and the unreachable excerpt,
   every write's refusal.
 - The admin switches: server off, per-person override, a drive kept readable after the switch is taken away.
+- Nextcloud sign-in against a fake Nextcloud (in-process): start, pending polls, success with the user id from OCS and
+  the DAV address built from it; a login URL, poll endpoint or `server` off the instance's origin refused; the token and
+  password never in an answer to the browser or a log; expiry and Cancel revoke a signed-in, unused grant; removing a
+  signed-in drive revokes, a typed password is not revoked; another session's flow id is unknown; the cap of 3.
 
 ## 12. Later (1.2.0), recorded
 
@@ -325,10 +390,7 @@ it there; the confirmation says so.
   what a removed or moved remote file means for a write in flight; agent writes as **proposals** by default (the remote's
   audience is invisible to Kumbu², ADR 0171's reasoning), direct only with a trust the person grants and that expires;
   undo, since the server's history isn't Kumbu²'s; a log of every write Kumbu² made to the drive.
-- **Nextcloud sign-in by Login Flow v2** (decided by Chris, 2026-12-13): she types her instance's address, Kumbu² opens
-  Nextcloud's login page in the browser, and Nextcloud hands back an app password for Kumbu² that she can revoke there.
-  It works on any instance without its admin registering an OAuth client, which OAuth2 would need per instance. The
-  address checks of §3.2 apply to the instance and to the poll endpoint it names.
+- ~~Nextcloud sign-in by Login Flow v2~~: moved into 1.1.0 (§3.4).
 - Properties and tags of drive Markdown in the index, so queries and `tags` reach drives.
 - Links between drives and vaults, with cross-vault links.
 

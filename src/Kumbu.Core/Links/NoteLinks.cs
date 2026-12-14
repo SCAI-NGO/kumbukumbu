@@ -11,8 +11,9 @@ namespace Kumbu.Core.Links;
 public sealed record ResolvedLink(NoteLink Link, LinkResolution Resolution);
 
 /// <summary>A line of another note that links to a note or attachment; <paramref name="Line"/> 0-based.
-/// <paramref name="Ambiguous"/>: the link matches several, this one among them.</summary>
-public sealed record Backlink(VaultPath Source, int Line, string Text, bool Ambiguous);
+/// <paramref name="Ambiguous"/>: the link matches several, this one among them. <paramref name="Text"/>: null for a
+/// drive's file its server couldn't give right now (the line is the index's).</summary>
+public sealed record Backlink(VaultPath Source, int Line, string? Text, bool Ambiguous);
 
 /// <summary>The links of a note and the notes that link to a note or attachment, resolved within the vault: what
 /// <c>links</c>, <c>backlinks</c> and the REST API answer from.</summary>
@@ -25,8 +26,14 @@ public static class NoteLinks
         var vault = VaultPath.Root.Child(path.Segments[0]);
         var graph = await notes.GraphAsync(vault, ct);
         var hidden = await notes.HiddenAsync(vault, ct);
-        // The current content's links are the graph's; another version's are read from it, and resolve the same way.
-        if (graph.Extracts.ContainsKey(path) && await notes.ReadAsync(path, ct) == content) return Hide(graph.LinksOf(path), hidden);
+        // The current content's links are the graph's; another version's are read from it, and resolve the same way. A
+        // drive's graph holds only its links' targets and lines (the WebDAV drives design §4.1): its file's links are read
+        // from its content.
+        if (graph.Extracts.ContainsKey(path) && await notes.VaultInfoAsync(path.Segments[0], ct) is not { Drive: true } && await notes.ReadAsync(path, ct) == content)
+        {
+            return Hide(graph.LinksOf(path), hidden);
+        }
+
 
         var resolver = new LinkResolver(
             graph.Vault, graph.Extracts.Keys, graph.Attachments, graph.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases));
@@ -56,14 +63,29 @@ public static class NoteLinks
         if (graph.IndexOf(path) is not { } node || graph.InEdges(node).Count == 0) return [];
         if ((await notes.HiddenAsync(vault, ct)).Contains(path)) return [];
         var contents = (await notes.ReadNotesUnderAsync(vault, ct)).ToDictionary(n => n.Path, n => n.Content);
-        return To(graph, contents.GetValueOrDefault, path);
+        IReadOnlySet<VaultPath> unreachable = new HashSet<VaultPath>();
+        // A drive keeps no text (the WebDAV drives design §6.2): the files that link here are read live (LiveReads); one
+        // its server can't give now keeps its lines, from the index, without their text.
+        if (await notes.VaultInfoAsync(vault.Segments[0], ct) is { Drive: true })
+        {
+            var (texts, unavailable) = await LiveReads.ReadAsync(notes, graph.InEdges(node).Select(e => graph.Nodes[graph.Edges[e].From].Path!), ct);
+            foreach (var (source, text) in texts)
+            {
+                if (text is not null) contents[source] = text;
+            }
+
+            unreachable = unavailable.Keys.ToHashSet();
+        }
+
+        return To(graph, contents.GetValueOrDefault, path, unreachable);
     }
 
     /// <summary><see cref="ToAsync"/> from <paramref name="graph"/>, each line's text from <paramref name="content"/>:
     /// per in-edge, the lines of its source where a link leads to <paramref name="target"/>, then those where one is
     /// ambiguous with it among the candidates. The content is read after the graph, so a write in between may have
-    /// removed a source (null) or shortened it: what it no longer has is left out.</summary>
-    public static IReadOnlyList<Backlink> To(LinkGraph graph, Func<VaultPath, string?> content, VaultPath target)
+    /// removed a source (null) or shortened it: what it no longer has is left out. A source in <paramref name="unreachable"/>
+    /// gives its lines as the graph has them, without their text.</summary>
+    public static IReadOnlyList<Backlink> To(LinkGraph graph, Func<VaultPath, string?> content, VaultPath target, IReadOnlySet<VaultPath>? unreachable = null)
     {
         if (graph.IndexOf(target) is not { } node) return [];
         var exact = new List<Backlink>();
@@ -71,15 +93,16 @@ public static class NoteLinks
         foreach (var edge in graph.InEdges(node))
         {
             var source = graph.Nodes[graph.Edges[edge].From].Path!;
-            if (content(source) is not { } text) continue;
-            var lines = Lines.Split(text);
-            var links = graph.LinksOf(source).Where(l => l.Link.Target.Trim().Length > 0 && l.Link.Line < lines.Count).ToList();
+            IReadOnlyList<string>? lines = null;
+            if (content(source) is { } text) lines = Lines.Split(text);
+            else if (unreachable?.Contains(source) != true) continue;
+            var links = graph.LinksOf(source).Where(l => l.Link.Target.Trim().Length > 0 && (lines is null || l.Link.Line < lines.Count)).ToList();
             exact.AddRange(links.Where(l => l.Resolution.Target == target).Select(l => l.Link.Line).Distinct()
-                .Select(line => new Backlink(source, line, lines[line], Ambiguous: false)));
+                .Select(line => new Backlink(source, line, lines?[line], Ambiguous: false)));
             maybe.AddRange(links
                 .Where(l => l.Resolution.Kind == LinkKind.Ambiguous && l.Resolution.Candidates.Contains(target))
                 .Select(l => l.Link.Line).Distinct()
-                .Select(line => new Backlink(source, line, lines[line], Ambiguous: true)));
+                .Select(line => new Backlink(source, line, lines?[line], Ambiguous: true)));
         }
 
         return [.. exact, .. maybe];

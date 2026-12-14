@@ -8,7 +8,7 @@ import { errorText } from "../../api/error-text";
 import { storageText } from "../../api/storage";
 import type { components } from "../../api/schema";
 import ConfirmTyped from "../../components/ConfirmTyped";
-import { AudioLines, Cpu, HardDrive, ShieldCheck, ShieldOff, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
+import { AudioLines, Cpu, HardDrive, Server, ShieldCheck, ShieldOff, Trash2, UserCheck, UserRound, UserX } from "lucide-react";
 import { FormError, inputClass, secondaryButtonClass } from "../../components/form";
 import type { DataItem } from "../../components/list/items";
 import ListView, { type Column } from "../../components/list/ListView";
@@ -32,7 +32,7 @@ const roles = new Set(["user", "admin", "primary_admin"]);
 
 const GB = 1024 ** 3;
 
-type Dialog = { kind: "toggle" | "delete" | "promote" | "limit" | "voice" | "providers" | "twoFactor"; user: AdminUser };
+type Dialog = { kind: "toggle" | "delete" | "promote" | "limit" | "voice" | "providers" | "webdav" | "twoFactor"; user: AdminUser };
 
 /**
  * Everyone on the server, as metadata only: no note, no vault name. A table (UX package spec §10.5), as admins compare
@@ -86,6 +86,8 @@ export default function Users() {
       // The same rule for voice allowances.
       ...(voice.data && quotas.has(user.id) && (!primary || self) ? [{ label: t("admin.users.setVoice"), icon: AudioLines, group: "organise", onSelect: open("voice") }] : []),
       ...(providersOpen && (!primary || self) ? [{ label: t("admin.users.setProviders"), icon: Cpu, group: "organise", onSelect: open("providers") }] : []),
+      // Whether she may add a WebDAV drive, over the server's default (WebDAV drives design §3.1).
+      ...(!primary || self ? [{ label: t("admin.users.setWebDav"), icon: Server, group: "organise", onSelect: open("webdav") }] : []),
       // Another admin can demote you; doing it to yourself by one click would lock you out of this page.
       ...(!primary && !(self && !makeAdmin)
         ? [
@@ -189,6 +191,7 @@ export default function Users() {
       {dialog?.kind === "promote" && <PromoteDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "twoFactor" && <RemoveTwoFactorDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "limit" && <StorageLimitDialog user={dialog.user} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "webdav" && <MountDialog user={dialog.user} onClose={() => setDialog(null)} />}
       {dialog?.kind === "voice" && voice.data && quotas.has(dialog.user.id) && (
         <VoiceAllowanceDialog user={dialog.user} quota={quotas.get(dialog.user.id)!} defaults={voice.data} onClose={() => setDialog(null)} />
       )}
@@ -329,6 +332,56 @@ function StorageLimitDialog({ user, onClose }: { user: AdminUser; onClose(): voi
             <span className="text-sm text-text-body">GB</span>
           </span>
         )}
+        {update.isError && <FormError>{errorText(update.error)}</FormError>}
+        <button type="button" onClick={onClose} className={`${secondaryButtonClass} self-end`}>
+          {t("common.done")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+type MountChoice = "default" | "allowed" | "denied";
+// Each choice's label is admin.webdav.<choice>; the server's value is null (its default), true or false.
+const mountChoices: readonly [MountChoice, boolean | null][] = [
+  ["default", null],
+  ["allowed", true],
+  ["denied", false],
+];
+
+/** The admin's override of whether a user may add a WebDAV drive: the server's default, or yes, or no. A choice applies at once. */
+function MountDialog({ user, onClose }: { user: AdminUser; onClose(): void }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const dialog = useDialog<HTMLDivElement>(onClose);
+  const update = useUpdate();
+  const override = user.webdavOverride;
+  const [kind, setKind] = useState<MountChoice>(override == null ? "default" : override ? "allowed" : "denied");
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
+      <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} className="flex w-full max-w-sm flex-col gap-4 rounded-[14px] border border-line bg-surface-2 p-5">
+        <h2 id={`${id}-title`} className="text-lg font-bold text-text">
+          {t("admin.webdav.title", { name: user.display })}
+        </h2>
+        <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+          <legend className="sr-only">{t("admin.webdav.legend")}</legend>
+          {mountChoices.map(([k, value]) => (
+            <label key={k} className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
+              <input
+                type="radio"
+                name={`${id}-kind`}
+                value={k}
+                checked={kind === k}
+                onChange={() => {
+                  setKind(k);
+                  update.mutate({ id: user.id, body: { mounts: { webdav: value } } });
+                }}
+                className="size-5 accent-accent"
+              />
+              {t(`admin.webdav.${k}`)}
+            </label>
+          ))}
+        </fieldset>
         {update.isError && <FormError>{errorText(update.error)}</FormError>}
         <button type="button" onClick={onClose} className={`${secondaryButtonClass} self-end`}>
           {t("common.done")}

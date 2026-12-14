@@ -211,6 +211,7 @@ export default {
   },
   users: {
     setLimit: "Задати обмеження сховища даних…",
+    setWebDav: "Диски WebDAV…",
     makeAdminItem: "Зробити адміністратором…",
     makeUser: "Зробити користувачем",
     deactivateItem: "Деактивувати…",
@@ -254,6 +255,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} хв",
     figureMinutesFree: "{{used}} хв",
   },
+  webdav: { title: "Диски WebDAV користувача {{name}}", legend: "Диски WebDAV", default: "Як на сервері", allowed: "Дозволено", denied: "Не дозволено" },
   limit: {
     title: "Обмеження обсягу для {{name}}",
     legend: "Обмеження обсягу",

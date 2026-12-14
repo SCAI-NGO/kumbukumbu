@@ -22,7 +22,8 @@ public sealed class Backlinks(INoteReader notes) : ICommand
           List the lines in the vault of a note or attachment that link to it or embed it, as
           path:line:text (like rg), in order. A link counts if it resolves to it by the rules in
           'help links'. Notes in the vault's archive (_archive/) are left out, unless the path itself
-          lies there.
+          lies there. In a drive, the lines are read live from its server; while it can't be reached,
+          they are listed as path:line.
 
           --archive   list the lines of archived notes too
           --unlinked  list the lines that name the note without linking to it (its title as a whole word,
@@ -45,19 +46,32 @@ public sealed class Backlinks(INoteReader notes) : ICommand
         if (!CommandArgs.TryParsePath(Name, options.Operands[0], out var path, out var pathError)) return pathError!;
 
         var attachment = await StoreAttachments.GetAsync(notes, path, ct);
-        var note = attachment is not null
-            ? ShellResult.Ok("") with { Version = new NoteVersion(path.Value, attachment.Version) }
-            : await CommandArgs.ReadNoteAsync(Name, notes, path, ct);
+        ShellResult note;
+        try
+        {
+            note = attachment is not null
+                ? ShellResult.Ok("") with { Version = new NoteVersion(path.Value, attachment.Version) }
+                : await CommandArgs.ReadNoteAsync(Name, notes, path, ct);
+        }
+        catch (LiveReadException)
+        {
+            // A drive's file whose server can't be reached: listed, its backlinks come from the index all the same.
+            if (!(await notes.ListNoteStampsAsync(path, ct)).Any(s => s.Path == path)) throw;
+            note = ShellResult.Ok("");
+        }
+
         if (note.IsError) return note;
 
         var archive = ArchiveFolder.Shown(path, options.Has("archive"));
         if (options.Has("unlinked")) return await UnlinkedAsync(note, path, archive, ct);
 
         var links = await NoteLinks.ToAsync(notes, path, ct);
+        // A line of a drive's file its server couldn't give: path:line alone (the WebDAV drives design §6.2).
         var output = links
             .Where(b => archive || !ArchiveFolder.Contains(b.Source))
-            .Select(b => $"{b.Source.Value}:{b.Line + 1}:{b.Text}{(b.Ambiguous ? $"  (ambiguous, may mean this {(attachment is null ? "note" : "file")})" : "")}")
+            .Select(b => $"{b.Source.Value}:{b.Line + 1}{(b.Text is null ? "" : ":" + b.Text)}{(b.Ambiguous ? $"  (ambiguous, may mean this {(attachment is null ? "note" : "file")})" : "")}")
             .ToList();
+        var unreadable = links.Any(b => b.Text is null) ? $"{path.Segments[0]} can't be reached right now: the lines are listed without their text." : null;
 
         // Saying that nothing links here while archived notes do could get the target removed or renamed.
         var hidden = archive ? 0 : links.Select(b => b.Source).Where(ArchiveFolder.Contains).Distinct().Count();
@@ -73,7 +87,7 @@ public sealed class Backlinks(INoteReader notes) : ICommand
         return note with
         {
             Output = Lines.Join(output),
-            Notice = hidden == 0 ? null : $"{Archived(hidden)} link{(hidden == 1 ? "s" : "")} here too: {asking}",
+            Notice = hidden == 0 ? unreadable : $"{Archived(hidden)} link{(hidden == 1 ? "s" : "")} here too: {asking}{(unreadable is null ? "" : " " + unreadable)}",
         };
 
         static string Archived(int count) => $"{count} archived note{(count == 1 ? "" : "s")}";

@@ -205,6 +205,8 @@ public sealed class SearchIndex : BackgroundService
     /// also while no sidecar is configured.</summary>
     public void CatchUp(UnlockedVault vault)
     {
+        // A drive holds no notes: its embeddings follow its listing, which the drive indexer keeps (DriveIndexer).
+        if (vault.Kind == VaultKinds.WebDav) return;
         Warm(vault);
         // Compared with the fallback, every note stored under the tokenizer would look stale; ExecuteAsync catches up
         // every open vault once the bound has settled.
@@ -370,8 +372,9 @@ public sealed class SearchIndex : BackgroundService
     /// them if it is gone.</summary>
     public async Task IndexAsync(UnlockedVault vault, VaultPath path, CancellationToken ct)
     {
-        // Not even waiting during a re-keying run: it holds the gate until its finish.
-        if (!MayIndex(vault, path)) return;
+        // Not even waiting during a re-keying run: it holds the gate until its finish. A drive's files are the drive
+        // indexer's (EmbedTextAsync), which this loop would take for notes gone.
+        if (vault.Kind == VaultKinds.WebDav || !MayIndex(vault, path)) return;
         await vault.IndexGate.WaitAsync(ct);
         try
         {
@@ -406,6 +409,52 @@ public sealed class SearchIndex : BackgroundService
             await EmbedAsync(vault, path, filter, configured, note.Version,
                 [.. Chunker.Split(new Note(path, note.Content), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText, (string?)null)), .. alternates],
                 PropertyTexts.Of(path, note.Content, bound, semantic), ct, semantic);
+        }
+        finally
+        {
+            vault.IndexGate.Release();
+        }
+    }
+
+    /// <summary>Drops the embeddings of <paramref name="paths"/> at once: a drive's folders unpicked (the WebDAV drives
+    /// design §3.3), whose files the vault never held as notes.</summary>
+    public async Task ForgetAsync(UnlockedVault vault, IReadOnlyCollection<VaultPath> paths, CancellationToken ct)
+    {
+        if (paths.Count == 0) return;
+        await vault.IndexGate.WaitAsync(ct);
+        try
+        {
+            var gone = paths.Where(vault.Embeddings.ContainsKey).ToList();
+            if (gone.Count == 0) return;
+            var f = Builders<SealedDocument>.Filter;
+            await _catalog.Embeddings.DeleteManyAsync(f.Eq(d => d.Vault, vault.Id) & f.In(d => d.PathId, gone.Select(vault.PathId)), ct);
+            vault.Embeddings = vault.Embeddings.RemoveRange(gone);
+        }
+        finally
+        {
+            vault.IndexGate.Release();
+        }
+    }
+
+    /// <summary>Whether the path's embeddings are of <paramref name="version"/>, by the vault's model and under the current
+    /// scheme: a drive's file that is, isn't read again (the WebDAV drives design §5).</summary>
+    internal bool IsEmbedded(UnlockedVault vault, VaultPath path, string version) =>
+        _providers.Resolve(vault) is { Driver: { } driver } && IsCurrent(vault.Embeddings.GetValueOrDefault(path), version, driver, pdf: true);
+
+    /// <summary>
+    /// Embeds a drive file's chunks (start line or page, part, the text to embed) as the path's embeddings at
+    /// <paramref name="version"/>, as a note's are (vectors reused by the hash of their text), without properties; under
+    /// the vault's index gate, and not while the vault may not be indexed. The text isn't kept (the WebDAV drives design §4).
+    /// </summary>
+    internal async Task EmbedTextAsync(UnlockedVault vault, VaultPath path, string version, IReadOnlyList<(int StartLine, int Part, string Text)> chunks, CancellationToken ct)
+    {
+        if (!_catalog.MayIndex(vault)) return;
+        await vault.IndexGate.WaitAsync(ct);
+        try
+        {
+            if (!_catalog.MayIndex(vault) || _providers.Resolve(vault) is not { } configured) return;
+            var filter = Builders<SealedDocument>.Filter.Eq(d => d.Vault, vault.Id) & Builders<SealedDocument>.Filter.Eq(d => d.PathId, vault.PathId(path));
+            await EmbedAsync(vault, path, filter, configured, version, [.. chunks.Select(c => (c.StartLine, c.Part, c.Text, (string?)null))], [], ct);
         }
         finally
         {

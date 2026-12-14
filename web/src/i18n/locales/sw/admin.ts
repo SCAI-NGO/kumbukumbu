@@ -201,6 +201,7 @@ export default {
   },
   users: {
     setLimit: "Weka kikomo cha nafasi…",
+    setWebDav: "Diski za WebDAV…",
     makeAdminItem: "Fanya msimamizi…",
     makeUser: "Fanya mtumiaji",
     deactivateItem: "Zima…",
@@ -242,6 +243,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} dak",
     figureMinutesFree: "dak {{used}}",
   },
+  webdav: { title: "Diski za WebDAV za {{name}}", legend: "Diski za WebDAV", default: "Kama seva", allowed: "Zinaruhusiwa", denied: "Haziruhusiwi" },
   limit: {
     title: "Kikomo cha nafasi cha {{name}}",
     legend: "Kikomo cha nafasi",

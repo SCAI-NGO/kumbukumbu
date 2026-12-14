@@ -206,6 +206,7 @@ export default {
   },
   users: {
     setLimit: "Définir la limite de stockage…",
+    setWebDav: "Lecteurs WebDAV…",
     makeAdminItem: "Nommer administrateur…",
     makeUser: "Repasser utilisateur",
     deactivateItem: "Désactiver…",
@@ -248,6 +249,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
+  webdav: { title: "Lecteurs WebDAV de {{name}}", legend: "Lecteurs WebDAV", default: "Comme le serveur", allowed: "Autorisés", denied: "Non autorisés" },
   limit: {
     title: "Limite de stockage de {{name}}",
     legend: "Limite de stockage",

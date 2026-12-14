@@ -8,7 +8,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useBoardAction } from "../api/board";
 import { api } from "../api/client";
 import { errorText } from "../api/error-text";
-import { atLeast, fileKindOfEntry, findFolder, hasArticle, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
+import { atLeast, fileKindOfEntry, findFolder, hasArticle, isDrive, isMarked, markSentence, marksOf, mayChange, notForAiOf, notForAiSentence, ownerLabel, roleOf, useLevel, usePaste, useSetNotForAi, useSetReadOnly, useTree, useVaults, type Level, type TreeFolder, type VaultView } from "../api/notes";
 import { boardUrl, calendarUrl, folderOf, historyUrl, inSkills, inVault, manuscriptUrl, publishableAsNote, titleOf, vaultOf, viewUrl, type FileKind, type LightboxState } from "../api/paths";
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
@@ -65,6 +65,7 @@ import { flagItem } from "../flags/flagItem";
 import { flaggable } from "../flags/FlagMenu";
 import FlagIcon from "../flags/FlagIcon";
 import VaultSwitcher from "./VaultSwitcher";
+import DriveStatus from "./DriveStatus";
 import { forgetLastNote } from "./lastNote";
 import { useKeepOffline } from "../offline/keepOffline";
 import { useWatchItem } from "../watch/WatchItem";
@@ -786,7 +787,8 @@ export default function TreeDrawer(props: {
   const level = useLevel(activeVault);
   const trashFolder = useTrashFolder();
   // Her own vault's alone: a member is told nothing of marks, nor offered publishing (publish spec §3.10).
-  const ownVault = !!active && active.owner == null && roleOf(active) === "owner";
+  // Nor a drive's: nothing of it is published or marked (WebDAV drives design §6.1, §7).
+  const ownVault = !!active && active.owner == null && roleOf(active) === "owner" && !isDrive(active);
   const publishEnabled = usePublishEnabled();
   const publications = usePublications(activeVault ?? "", ownVault && !!activeVault);
   const published = publications.data?.publications.map((p) => p.path);
@@ -944,7 +946,7 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
-    addFrom: (folder) => offersSource && !inSkills(active, folder),
+    addFrom: (folder) => offersSource && !inSkills(active, folder) && !isDrive(active),
     onUpdateArticles: offersWikipedia ? setUpdating : null,
   };
   // The views open in the editor area, as a note does: the drawer closes over them on a phone.
@@ -994,7 +996,9 @@ export default function TreeDrawer(props: {
   };
 
   // Calendar, Tasks and the board: atop the tree when docked, a section of their own in the drawer.
-  const views = tree.data && activeVault && !notKept && !finding && (
+  // A drive has none of them: its files are read, not planned (WebDAV drives design §6.1).
+  const drive = isDrive(active);
+  const views = tree.data && activeVault && !notKept && !finding && !drive && (
     <div className={`flex flex-col ${docked ? "mb-1 border-b border-line pb-1" : "px-2 pb-1"}`}>
       <ViewEntry
         icon={CalendarDays}
@@ -1040,6 +1044,7 @@ export default function TreeDrawer(props: {
         </span>
       )}
       {docked && views}
+      {drive && activeVault && <DriveStatus vault={activeVault} />}
       {ownRoot && !notKept && (
         <ul>
           {grouped.length > 0 && (

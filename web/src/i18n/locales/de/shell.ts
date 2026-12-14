@@ -78,6 +78,11 @@ export default {
     exportTitle: "{{vault}} exportieren?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexiert {{done}} von {{total}}",
+      outOfSpace: "Index angehalten: kein Speicher frei",
+      unauthorised: "Der Server hat das Passwort abgelehnt. Ersetze es in den Einstellungen des Laufwerks.",
+    },
     sections: {
       views: "Kalender & Aufgaben",
       files: "Dateien",
@@ -193,9 +198,12 @@ export default {
     onDevice: "Auf diesem Gerät",
     yours: "Deine Vaults",
     sharedWithMe: "Mit mir geteilt",
+    drives: "Laufwerke",
+    addDrive: "Laufwerk hinzufügen (WebDAV)",
     kind: {
       sharedByMe: "Von dir geteilt",
       sharedWithMe: "Mit dir geteilt",
+      drive: "Ein Laufwerk, live von seinem Server gelesen (Vorschau)",
     },
     yourName: "Dein Name für diesen Vault…",
     newVault: "Neuer Vault",
@@ -212,6 +220,8 @@ export default {
     example: "Mit dem Beispiel beginnen: {{name}}",
     choices: "Womit beginnen",
     empty: "Ein leerer Vault",
+    drive: "Ein Laufwerk (WebDAV)",
+    driveNote: "Die Dateien eines Servers wie Nextcloud, live gelesen",
   },
   deleteVault: {
     notes_one: "{{n}} Notiz",

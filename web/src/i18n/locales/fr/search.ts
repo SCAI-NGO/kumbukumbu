@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Score",
+    drive: "lecteur, lu en direct",
+    excerptUnavailable: "Extrait indisponible",
   },
   tags: {
     title: "Tags",
