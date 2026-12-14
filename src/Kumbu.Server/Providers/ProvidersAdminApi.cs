@@ -22,9 +22,11 @@ public sealed record RowView(string Serves, bool Own, string? KeyLast4, bool Key
 public sealed record ConnectionView(
     string Id, string Type, string Label, string? Endpoint, string? KeyLast4, bool KeyUnopenable, Dictionary<string, RowView> Rows);
 
-/// <summary>The voice settings a call of the capability goes out with, the code's defaults where none is set: the region and
-/// zero retention (shared by reading aloud and dictation), its model, the default voice (reading aloud only).</summary>
-public sealed record VoiceSettingsView(string Region, bool ZeroRetention, string Model, string? DefaultVoice);
+/// <summary>The voice settings of the capability: the region and zero retention (shared by reading aloud and dictation, the
+/// code's defaults where none is set), the model the admin chose or null, the default voice (reading aloud only), and the
+/// code's model, which a call goes out with while none is chosen. <c>model</c> stays null until chosen, so a save of the
+/// region doesn't pin the code's model of today.</summary>
+public sealed record VoiceSettingsView(string Region, bool ZeroRetention, string? Model, string? DefaultVoice, string DefaultModel);
 
 /// <summary>A capability's settings, each null without a sealing key; budgets null for no limit. <c>poolUsed</c>: this month's
 /// use of everyone together, in the capability's unit (dictation in minutes). <c>groups</c>: for llm only, the curated
@@ -127,6 +129,9 @@ public static class ProvidersAdminApi
             AdminRules.RequireAdminAsync(Db.GetCollection<UserDocument>("users"), caller.User!, ct);
     }
 
+    /// <summary>The code's voice settings, which a call goes out with where none is set.</summary>
+    private static readonly VoiceOptions VoiceDefaults = new();
+
     private static async Task<Ok<ProvidersAdminView>> ViewAsync(
         RequestCaller caller, [AsParameters] Deps deps, ProviderUsage usage, ModelRegistry registry, CancellationToken ct)
     {
@@ -146,6 +151,8 @@ public static class ProvidersAdminApi
         }).ToList();
 
         var setup = deps.Voice.Locked ? await deps.Voice.SetupAsync(ct) : deps.Voice.SetupOn(view);
+        // Locked, what .env sets is the choice; otherwise what the page stored, with or without a sealing key.
+        string? Chosen(string cap, string locked) => deps.Voice.Locked ? locked : view.Capabilities.GetValueOrDefault(cap)?.Model;
         var capabilities = new Dictionary<string, CapabilityView>(StringComparer.Ordinal);
         foreach (var cap in Names.Keys)
         {
@@ -155,8 +162,8 @@ public static class ProvidersAdminApi
                 : null;
             var voice = cap switch
             {
-                Capabilities.Read => new VoiceSettingsView(setup.Region, setup.ZeroRetention, setup.TtsModel, setup.DefaultVoice),
-                Capabilities.Dictate => new VoiceSettingsView(setup.Region, setup.ZeroRetention, setup.SttModel, null),
+                Capabilities.Read => new VoiceSettingsView(setup.Region, setup.ZeroRetention, Chosen(cap, setup.TtsModel), setup.DefaultVoice, VoiceDefaults.TtsModel),
+                Capabilities.Dictate => new VoiceSettingsView(setup.Region, setup.ZeroRetention, Chosen(cap, setup.SttModel), null, VoiceDefaults.SttModel),
                 _ => null,
             };
             capabilities[cap] = new CapabilityView(
@@ -396,7 +403,6 @@ public static class ProvidersAdminApi
     {
         var acting = await deps.RequireAdminAsync(caller, ct);
         var locked = Locked(deps.Options.Value);
-        foreach (var cap in body.Picks ?? []) CheckCapability(cap, locked);
         foreach (var (cap, budget) in body.Budgets ?? [])
         {
             CheckCapability(cap, locked);
@@ -407,6 +413,11 @@ public static class ProvidersAdminApi
         var users = deps.Db.GetCollection<UserDocument>("users");
         var target = await users.Find(u => u.Id == id).FirstOrDefaultAsync(ct) ?? throw ApiErrors.NotFound("There is no such user.");
         if (target.Role == Roles.PrimaryAdmin && target.Id != acting.Id) throw new NotPermittedException("Only the primary admin sets the primary admin's providers.");
+
+        // Only the picks that change are checked: a pick stored before the environment locked its capability rides along
+        // untouched, dormant until the lock goes, so the person's other picks can still be changed.
+        var storedPicks = target.ProviderPicks ?? [];
+        foreach (var cap in (body.Picks ?? storedPicks).Except(storedPicks).Concat(storedPicks.Except(body.Picks ?? storedPicks))) CheckCapability(cap, locked);
 
         var update = Builders<UserDocument>.Update;
         var changes = new List<UpdateDefinition<UserDocument>>();

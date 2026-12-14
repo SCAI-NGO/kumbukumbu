@@ -452,8 +452,11 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         var view = await ViewAsync(admin);
 
         Assert.Equal("default", before["capabilities"]!["read"]!["voice"]!["region"]!.GetValue<string>());
-        Assert.Equal("eleven_v4_turbo", before["capabilities"]!["read"]!["voice"]!["model"]!.GetValue<string>());
-        Assert.Equal("scribe_v3_live", before["capabilities"]!["dictate"]!["voice"]!["model"]!.GetValue<string>());
+        // Unset, with the code's default beside it: a save that leaves the model alone keeps following the code.
+        Assert.Null(before["capabilities"]!["read"]!["voice"]!["model"]);
+        Assert.Equal("eleven_v4_turbo", before["capabilities"]!["read"]!["voice"]!["defaultModel"]!.GetValue<string>());
+        Assert.Null(before["capabilities"]!["dictate"]!["voice"]!["model"]);
+        Assert.Equal("scribe_v3_live", before["capabilities"]!["dictate"]!["voice"]!["defaultModel"]!.GetValue<string>());
         Assert.Null(before["capabilities"]!["llm"]!["voice"]);
         Assert.Equal(HttpStatusCode.NoContent, dictate.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
@@ -464,7 +467,8 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Equal("us", dictateVoice["region"]!.GetValue<string>());
         Assert.False(readVoice["zeroRetention"]!.GetValue<bool>());
         Assert.False(dictateVoice["zeroRetention"]!.GetValue<bool>());
-        Assert.Equal("eleven_v4_turbo", readVoice["model"]!.GetValue<string>());
+        Assert.Null(readVoice["model"]);
+        Assert.Equal("eleven_v4_turbo", readVoice["defaultModel"]!.GetValue<string>());
         Assert.Equal("premade1", readVoice["defaultVoice"]!.GetValue<string>());
         Assert.Equal("scribe_v2_live", dictateVoice["model"]!.GetValue<string>());
         Assert.Null(dictateVoice["defaultVoice"]);
@@ -610,6 +614,32 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.True(Connection(view, Seeded)["keyUnopenable"]!.GetValue<bool>());
         Assert.Equal(HttpStatusCode.BadRequest, serveAgain.StatusCode);
         Assert.DoesNotContain(after["upstreams"]!.AsArray(), u => u!["shared"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_pick_of_a_capability_the_environment_locked_since_rides_along_untouched()
+    {
+        var database = app.NewDatabase().DatabaseNamespace.DatabaseName;
+        var open = Api(database, SealingKeyText);
+        var admin = await AdminAsync(open);
+        var person = await RestClient.NewAsync(open);
+        var other = await RestClient.NewAsync(open);
+        using (var set = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "read" } }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        }
+
+        var locked = Api(database, SealingKeyText, ("Kumbu:Voice:Enabled", "true"));
+        using var llm = await admin.On(locked).SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "read", "llm" } });
+        var stored = await RestClient.JsonAsync(await admin.On(locked).GetAsync($"/api/admin/providers/users/{person.User.Id}"));
+        using var dropped = await admin.On(locked).SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "llm" } });
+        using var added = await admin.On(locked).SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{other.User.Id}", new { picks = new[] { "llm", "read" } });
+
+        Assert.Equal(HttpStatusCode.NoContent, llm.StatusCode);
+        Assert.Equal(["read", "llm"], stored["picks"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Equal(HttpStatusCode.Conflict, dropped.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, added.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(added));
     }
 
     [Fact]
