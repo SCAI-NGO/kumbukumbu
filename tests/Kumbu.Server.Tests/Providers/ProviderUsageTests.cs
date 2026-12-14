@@ -205,4 +205,53 @@ public sealed class ProviderUsageTests(MongoFixture fixture)
         Assert.True(spent.Everyone);
         Assert.Equal(0, (await usage.ViewAsync(Person("a"), Capabilities.Dictate, Ct)).Used);
     }
+
+    private static async Task OwnBudgetAsync(IMongoDatabase db, string id, long budget) =>
+        await db.GetCollection<UserDocument>("users").InsertOneAsync(
+            new UserDocument { Id = id, Username = id, Budgets = new() { [Capabilities.Embeddings] = budget } }, cancellationToken: Ct);
+
+    [Fact]
+    public async Task An_add_without_a_person_counts_for_everyone_only()
+    {
+        var (usage, _, _) = Setup(fixture, out var db);
+
+        await usage.AddAsync(null, Capabilities.Embeddings, 40, Ct);
+
+        Assert.Equal(new UsageView(0, null, 40, null), await usage.ViewAsync(Person("a"), Capabilities.Embeddings, Ct));
+        var stored = await db.GetCollection<ProviderUsageDocument>("providerUsage").Find(FilterDefinition<ProviderUsageDocument>.Empty).ToListAsync(Ct);
+        Assert.Equal(["*:embeddings:2037-03"], stored.Select(d => d.Id));
+    }
+
+    [Fact]
+    public async Task Warnings_name_each_person_past_her_threshold_and_everyone()
+    {
+        var (usage, store, _) = Setup(fixture, out var db);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, c => (c.PersonBudget, c.PoolBudget) = (100, 300), Ct);
+        await OwnBudgetAsync(db, "c", 500);
+        await OwnBudgetAsync(db, "d", 50);
+        await usage.AddAsync("a", Capabilities.Embeddings, 100, Ct);
+        await usage.AddAsync("b", Capabilities.Embeddings, 99, Ct);
+        await usage.AddAsync("c", Capabilities.Embeddings, 120, Ct);
+        await usage.AddAsync("d", Capabilities.Embeddings, 60, Ct);
+        // Another capability's use, and last month's, are not this one's.
+        await usage.AddAsync("b", Capabilities.Llm, 1000, Ct);
+        // Last month's in its own clock: a FakeTimeProvider never goes back.
+        var february = new ProviderUsage(db, store, new FakeTimeProvider(new DateTimeOffset(2037, 2, 10, 12, 0, 0, TimeSpan.Zero)));
+        await february.AddAsync("b", Capabilities.Embeddings, 1000, Ct);
+
+        var warnings = await usage.WarningsAsync(Capabilities.Embeddings, await store.ReadAsync(Ct), Ct);
+
+        Assert.Equal([new BudgetWarning(null, 379, 300), new BudgetWarning("a", 100, 100), new BudgetWarning("d", 60, 50)], warnings);
+    }
+
+    [Fact]
+    public async Task A_persons_own_minus_one_means_no_warning()
+    {
+        var (usage, store, _) = Setup(fixture, out var db);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, c => c.PersonBudget = 10, Ct);
+        await OwnBudgetAsync(db, "a", ProviderUsage.Unlimited);
+        await usage.AddAsync("a", Capabilities.Embeddings, 1_000_000, Ct);
+
+        Assert.Empty(await usage.WarningsAsync(Capabilities.Embeddings, await store.ReadAsync(Ct), Ct));
+    }
 }

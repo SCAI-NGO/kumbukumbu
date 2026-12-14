@@ -2,7 +2,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useAi } from "../../ai/api";
-import { useByok } from "../../api/notes";
+import { offersSemanticSearch, useByok } from "../../api/notes";
 import { useVoice } from "../../voice/api";
 import { useCurlEnabled } from "../MayFetch";
 import ByokSection from "./ByokSection";
@@ -18,8 +18,8 @@ const webFetching = (t: TFunction): RouteTab => ({ id: "web-fetching", label: t(
 
 /**
  * The services outside this server (UX package spec §11.8), a tab each where the server offers it: semantic search with
- * a TensorX key of one's own, voice (dictation and reading aloud with ElevenLabs), and fetching from the web, the former
- * Settings › Fetching; and a language model for AI actions with a key of one's own (AI actions spec §9).
+ * a TensorX key of one's own or the server's, voice (dictation and reading aloud with ElevenLabs), and fetching from the
+ * web, the former Settings › Fetching; and a language model for AI actions with a key of one's own (AI actions spec §9).
  */
 export default function External() {
   const { t } = useTranslation();
@@ -29,7 +29,7 @@ export default function External() {
   const ai = useAi();
   // Until the server says what it offers, no tab is chosen for an address without one.
   if (byok.isPending || offersVoice.isPending || ai.isPending) return <></>;
-  const tabs = [...(byok.data?.offered ? [semanticSearch(t)] : []), ...(offersVoice.data ? [voice(t)] : []), ...(ai.data ? [llm(t)] : []), ...(fetching ? [webFetching(t)] : [])];
+  const tabs = [...(offersSemanticSearch(byok.data) ? [semanticSearch(t)] : []), ...(offersVoice.data ? [voice(t)] : []), ...(ai.data ? [llm(t)] : []), ...(fetching ? [webFetching(t)] : [])];
   if (tabs.length === 0) return <p className="text-text-body">{t("settings.external.none")}</p>;
   return <RouteTabs label={t("settings.tabs.external")} base="/settings/external" tabs={tabs} />;
 }

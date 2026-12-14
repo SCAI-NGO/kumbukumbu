@@ -251,6 +251,8 @@ public sealed class DriveIndexer : BackgroundService
         // Nothing can be embedded: no file is read for it, at any check.
         if (_index.Providers.Resolve(v) is null)
         {
+            // Not read at its unlock: the catalog logged why, and its resolve raises Unlocked, which checks the drive again.
+            if (v.EmbeddingsUnread) return DriveStatus.Ok;
             _log.LogWarning("Drive {Vault} uses the embedding provider {Provider}, which isn't configured; it isn't indexed", v.Id, v.EmbeddingProvider);
             return DriveStatus.Ok;
         }

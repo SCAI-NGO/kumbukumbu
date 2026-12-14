@@ -360,8 +360,26 @@ export function useShownVaults(): UseQueryResult<ShownVault[]> | { data: ShownVa
 /** The provider of the person's own TensorX key (BYOK). */
 export const byokProvider = "tensorx-byok";
 
+/** Search by meaning as the admin's page offers it to her: the labels of the connections whose server key embeds her vaults, whether she may bring a TensorX key, and the tokens the server's keys spent on her vaults this month (never a budget). */
+export type EmbeddingsPage = { server: string[]; own: boolean; used: number };
+/** `page`: null (or absent) while `.env` sets search by meaning up, and then the screen is today's. */
+export type ByokView = components["schemas"]["ByokView"] & { page?: EmbeddingsPage | null };
+
 /** Her own TensorX key: whether the server offers one, whether she saved one, and its last four characters. */
-export const useByok = () => useQuery({ queryKey: ["byok"], queryFn: () => call(api.GET("/api/account/embeddings-key")), staleTime: 60_000 });
+export const useByok = () =>
+  useQuery({
+    queryKey: ["byok"],
+    // `schema.d.ts` lacks `page`; it is typed by hand above.
+    queryFn: async () => (await call(api.GET("/api/account/embeddings-key"))) as ByokView,
+    staleTime: 60_000,
+  });
+
+/**
+ * Whether External has a Semantic search tab: her own key is offered, or the admin's page has the server's key embed her
+ * vaults (providers admin design §8), or a key is saved that the page no longer offers, which she can always remove.
+ */
+export const offersSemanticSearch = (view: ByokView | undefined) =>
+  !!view && (view.offered || (view.page != null && (view.page.server.length > 0 || view.keySaved)));
 
 /** The server's embedding providers, the internal model first. */
 export const useEmbeddingProviders = () =>

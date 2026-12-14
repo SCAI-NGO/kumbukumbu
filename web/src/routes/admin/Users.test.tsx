@@ -20,7 +20,7 @@ const row = (u: typeof root, extra = {}) => ({
   ...extra,
 });
 
-const providers = (sealing: boolean, voiceLocked = false) => {
+const providers = (sealing: boolean, voiceLocked = false, embeddingsLocked = false) => {
   const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null, voice: null };
   const voice = { region: "default", zeroRetention: false, model: null, defaultVoice: null, defaultModel: "eleven_flash_v2_5" };
   return {
@@ -29,12 +29,12 @@ const providers = (sealing: boolean, voiceLocked = false) => {
     types: [],
     connections: [],
     capabilities: {
-      embeddings: none,
+      embeddings: { ...none, personBudget: sealing ? 500000 : null },
       read: { ...none, personBudget: sealing ? 45000 : null, voice },
       dictate: { ...none, voice: { ...voice, defaultModel: "scribe_v3_live" } },
       llm: { ...none, personBudget: sealing ? 50000 : null },
     },
-    locked: { embeddings: null, read: voiceLocked ? "ElevenLabs" : null, dictate: voiceLocked ? "ElevenLabs" : null, llm: null },
+    locked: { embeddings: embeddingsLocked ? "Ollama" : null, read: voiceLocked ? "ElevenLabs" : null, dictate: voiceLocked ? "ElevenLabs" : null, llm: null },
   };
 };
 
@@ -769,6 +769,49 @@ describe("Admin users: external providers", () => {
     expect(await dialog.findByRole("group", { name: "AI actions a month" })).toBeInTheDocument();
     expect(dialog.queryByRole("group", { name: "Reading aloud a month" })).not.toBeInTheDocument();
     expect(dialog.queryByRole("group", { name: "Dictation a month" })).not.toBeInTheDocument();
-    expect(dialog.getAllByRole("checkbox")).toHaveLength(1);
+    // Search by meaning and AI actions.
+    expect(dialog.getAllByRole("checkbox")).toHaveLength(2);
+  });
+  it("sets a person's search by meaning threshold without dropping her other picks", async () => {
+    const puts: unknown[] = [];
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: ["llm"], budgets: {} }),
+      "PUT /api/admin/providers/users/u2": async (r) => {
+        puts.push(await r.json());
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    const search = await dialog.findByRole("checkbox", { name: "The server's keys serve them for search by meaning, where a connection serves people I pick" });
+    expect(search).not.toBeChecked();
+    await userEvent.click(search);
+    await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm", "embeddings"] }]));
+    const threshold = within(dialog.getByRole("group", { name: "Search by meaning: warn above, a month" }));
+    expect(threshold.getByRole("radio", { name: "The server's default (500,000 tokens)" })).toBeChecked();
+    // Thresholds only warn: no wording of an allowance.
+    expect(threshold.getByRole("radio", { name: "No warning" })).toBeInTheDocument();
+    expect(threshold.queryByRole("radio", { name: "Unlimited" })).not.toBeInTheDocument();
+    expect(threshold.queryByRole("radio", { name: "An allowance of its own" })).not.toBeInTheDocument();
+    await userEvent.click(threshold.getByRole("radio", { name: "A threshold of its own" }));
+    await userEvent.type(threshold.getByRole("spinbutton", { name: "Warn above (tokens a month)" }), "2000000{Enter}");
+    await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm", "embeddings"] }, { budgets: { embeddings: 2000000 } }]));
+    expect(dialog.getByRole("checkbox", { name: "The server's keys serve them for AI actions, where a connection serves people I pick" })).toBeChecked();
+  });
+
+  it("offers no search by meaning where it is locked", async () => {
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true, false, true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: [], budgets: {} }),
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    expect(await dialog.findByRole("group", { name: "AI actions a month" })).toBeInTheDocument();
+    expect(dialog.queryByRole("group", { name: "Search by meaning: warn above, a month" })).not.toBeInTheDocument();
   });
 });

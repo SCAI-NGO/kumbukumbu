@@ -247,6 +247,7 @@ export default {
     saved: "Saved · ends in …{{last4}}",
     notSaved: "Not saved",
     refused: "TensorX refused the key on {{when}}; its vaults are found by words until you replace it.",
+    server: "Provided by your server ({{labels}}): {{used}} tokens used this month.",
     replace: "Replace…",
     remove: "Remove…",
     add: "Add a key…",

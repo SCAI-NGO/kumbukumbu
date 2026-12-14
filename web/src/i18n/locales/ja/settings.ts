@@ -250,6 +250,7 @@ export default {
     saved: "保存済み · 末尾 …{{last4}}",
     notSaved: "未保存",
     refused: "TensorX は {{when}} にキーを拒否しました。キーを置き換えるまで、その保管庫は単語で検索されます。",
+    server: "サーバーが提供（{{labels}}）：今月は {{used}} トークンを使用。",
     replace: "置き換え…",
     remove: "削除…",
     add: "キーを追加…",

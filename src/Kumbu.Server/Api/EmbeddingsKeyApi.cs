@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Providers;
 using Kumbu.Server.Search;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -10,8 +11,14 @@ namespace Kumbu.Server.Api;
 
 /// <summary>Her own TensorX key (BYOK spec): <c>offered</c>, whether this server lets people bring one; <c>keySaved</c>,
 /// whether she saved one; <c>last4</c>, its last four characters, the only part ever shown again; <c>refusedAt</c>, when
-/// TensorX last refused it since the server started.</summary>
-public sealed record ByokView(bool Offered, bool KeySaved, string? Last4, DateTimeOffset? RefusedAt);
+/// TensorX last refused it since the server started. <c>page</c>: while the page sets search by meaning up, what it
+/// offers her; null while <c>.env</c> does.</summary>
+public sealed record ByokView(bool Offered, bool KeySaved, string? Last4, DateTimeOffset? RefusedAt, EmbeddingsPageView? Page = null);
+
+/// <summary>Search by meaning as the page offers it to her (the providers admin design §8): <c>server</c>, the labels of
+/// the connections whose server key would embed her vaults, one per provider type; <c>own</c>, whether she may bring a
+/// TensorX key; <c>used</c>, the tokens the server's keys spent on her vaults this month (UTC), never a budget.</summary>
+public sealed record EmbeddingsPageView(IReadOnlyList<string> Server, bool Own, long Used);
 
 /// <summary><c>key</c>: the TensorX API key, printable ASCII without spaces, 8 to 512 characters.</summary>
 public sealed record SetEmbeddingsKeyRequest(string Key);
@@ -37,14 +44,22 @@ public static class EmbeddingsKeyApi
         account.MapDelete("/embeddings-key", RemoveAsync).Errors(401, 403, 503);
     }
 
-    private static async Task<Ok<ByokView>> GetAsync(RequestCaller caller, EmbeddingsKeys keys, ByokDrivers drivers, IOptions<KumbuOptions> options, CancellationToken ct) =>
-        TypedResults.Ok(View(options.Value.Embeddings.ByokOffered, (await keys.GetAsync(caller.User!.Id, caller.UserKey!, ct))?.Key, drivers));
+    private static async Task<Ok<ByokView>> GetAsync(
+        RequestCaller caller, EmbeddingsKeys keys, ByokDrivers drivers, SearchIndex index, ProviderUsage usage, IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        var page = index.Providers.Page is { } access ? await access.PageAsync(ct) : null;
+        var key = (await keys.GetAsync(caller.User!.Id, caller.UserKey!, ct))?.Key;
+        if (page is null) return TypedResults.Ok(View(options.Value.Embeddings.ByokOffered, key, drivers));
+        return TypedResults.Ok(View(page.OwnKeys, key, drivers) with { Page = await PageViewAsync(caller.User!, page, usage, ct) });
+    }
 
     private static async Task<Results<Ok<ByokView>, JsonHttpResult<ApiError>>> SetAsync(
         SetEmbeddingsKeyRequest body, RequestCaller caller, EmbeddingsKeys keys, ByokDrivers drivers, VaultCatalog catalog, SearchIndex index,
-        MongoDB.Driver.IMongoDatabase db, AccountLimits limits, IOptions<KumbuOptions> options, CancellationToken ct)
+        MongoDB.Driver.IMongoDatabase db, AccountLimits limits, ProviderUsage usage, IOptions<KumbuOptions> options, CancellationToken ct)
     {
-        if (!options.Value.Embeddings.ByokOffered) throw ApiErrors.BadRequest(NotOfferedSentence);
+        // While the page decides, a TensorX row that allows own keys offers them; else .env's switch, as before the page.
+        var page = index.Providers.Page is { } access ? await access.PageAsync(ct) : null;
+        if (!(page?.OwnKeys ?? options.Value.Embeddings.ByokOffered)) throw ApiErrors.BadRequest(NotOfferedSentence);
         if (!Byok.IsKey(body.Key)) throw ApiErrors.BadRequest(MalformedSentence);
         if (limits.EmbeddingsKeyCheck(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
         switch (await drivers.CheckAsync(body.Key, ct))
@@ -66,7 +81,8 @@ public static class EmbeddingsKeyApi
             if (old.Key != body.Key) drivers.Drop(old.Key);
         }
 
-        return TypedResults.Ok(View(true, body.Key, drivers));
+        var view = View(true, body.Key, drivers);
+        return TypedResults.Ok(page is null ? view : view with { Page = await PageViewAsync(caller.User!, page, usage, ct) });
     }
 
     private static async Task<NoContent> RemoveAsync(
@@ -106,6 +122,9 @@ public static class EmbeddingsKeyApi
             }
         }
     }
+
+    private static async Task<EmbeddingsPageView> PageViewAsync(User user, EmbeddingsPage page, ProviderUsage usage, CancellationToken ct) => new(
+        [.. page.ServingFor(user.Id).Select(c => c.Connection.Label)], page.OwnKeys, (await usage.ViewAsync(user, Capabilities.Embeddings, ct)).Used);
 
     private static ByokView View(bool offered, string? key, ByokDrivers drivers) =>
         new(offered, key is not null, key?[^4..], key is null ? null : drivers.RefusedAt(key));

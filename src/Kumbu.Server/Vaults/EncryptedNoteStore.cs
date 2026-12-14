@@ -1238,7 +1238,8 @@ public sealed class EncryptedNoteStore(
         var scheme = index.Bound.Scheme;
         var searched = false;
         // One request per provider, at the same time: a search waits for the slowest provider, not for all of them in turn.
-        var queries = await Task.WhenAll(groups.Select(g => EmbedQueryAsync(g.First().Vault, query, ct)));
+        // Its tokens go to the vaults' owner where they have one, else to everyone's only: never to a member who searches.
+        var queries = await Task.WhenAll(groups.Select(g => EmbedQueryAsync(g.First().Vault, query, SingleOwner(g), ct)));
         foreach (var (group, (state, reason, vector)) in groups.Zip(queries))
         {
             if (vector is null)
@@ -1367,7 +1368,8 @@ public sealed class EncryptedNoteStore(
             var vault = access.Vault;
             if (index.Providers.Resolve(vault) is not { } provider)
             {
-                unconfigured.Add(access.Name);
+                if (vault.EmbeddingsUnread) off.Add((access.Name, UnreadReason));
+                else unconfigured.Add(access.Name);
                 continue;
             }
 
@@ -1431,7 +1433,7 @@ public sealed class EncryptedNoteStore(
             timeout.CancelAfter(MeaningTimeout);
             try
             {
-                embedded = await EmbedQueryAsync(access.Vault, text, timeout.Token, throwTimeouts: true);
+                embedded = await EmbedQueryAsync(access.Vault, text, access.Vault.Owner, timeout.Token, throwTimeouts: true);
                 break;
             }
             catch (Search.EmbeddingUnavailableException e) when (e.TimedOut)
@@ -1507,9 +1509,14 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>Whether the caller's searches may go to the provider of <paramref name="access"/>'s vault: her own vault's
     /// always; a shared one's once she has acknowledged the provider it has now (<c>providerSeen</c>). Fails closed: a
-    /// membership without one hasn't.</summary>
+    /// membership without one hasn't. The name the vault stored counts as well where the page reads it as a type
+    /// (<see cref="UnlockedVault.EmbeddingAlias"/>): a <c>.env</c> provider <c>my-tx</c> moved to the page is the same
+    /// provider and model, so her OK of it holds. A vault whose settings weren't read at its unlock sends nothing anywhere,
+    /// so nothing waits for her OK; it gives its own reason.</summary>
     internal static bool ProviderConsented(VaultAccess access) =>
-        access.Membership is not { } membership || string.Equals(membership.ProviderSeen, access.Vault.EmbeddingProvider, StringComparison.Ordinal);
+        access.Membership is not { } membership || access.Vault.EmbeddingsUnread
+        || string.Equals(membership.ProviderSeen, access.Vault.EmbeddingProvider, StringComparison.Ordinal)
+        || (access.Vault.EmbeddingAlias is { } alias && string.Equals(membership.ProviderSeen, alias, StringComparison.Ordinal));
 
     /// <summary>Why a shared vault is left out of the member's search by meaning, in the result's words.</summary>
     internal static string UnconsentedReason(string provider) =>
@@ -1527,19 +1534,34 @@ public sealed class EncryptedNoteStore(
     private static bool InScope(VaultPath scope, VaultPath path) =>
         scope.IsRoot || path == scope || path.Value.StartsWith(scope.Value + "/", StringComparison.Ordinal);
 
-    /// <summary>The query's vector by one provider, or why there is none; with <paramref name="throwTimeouts"/>, a provider
-    /// that didn't answer in time throws its <see cref="Search.EmbeddingUnavailableException"/>, for the caller to try again.</summary>
-    private async Task<(Kumbu.Core.Search.SemanticState State, string? Reason, float[]? Vector)> EmbedQueryAsync(UnlockedVault vault, string query, CancellationToken ct, bool throwTimeouts = false)
+    /// <summary>Why a vault whose search-by-meaning settings weren't read at its unlock is searched by words.</summary>
+    private const string UnreadReason = "the server couldn't read its search-by-meaning settings when it was unlocked; it is searched by words until it is unlocked again";
+
+    /// <summary>The owner every vault of <paramref name="group"/> has, or null where they have several or none.</summary>
+    private static string? SingleOwner(IEnumerable<VaultAccess> group)
     {
-        if (index!.Providers.Resolve(vault)?.Driver is not { } driver)
+        var owners = group.Select(a => a.Vault.Owner).Distinct(StringComparer.Ordinal).Take(2).ToList();
+        return owners.Count == 1 ? owners[0] : null;
+    }
+
+    /// <summary>The query's vector by one provider, or why there is none; with <paramref name="throwTimeouts"/>, a provider
+    /// that didn't answer in time throws its <see cref="Search.EmbeddingUnavailableException"/>, for the caller to try again.
+    /// A server key's tokens are charged to <paramref name="chargeTo"/>, or to everyone's only where it is null.</summary>
+    private async Task<(Kumbu.Core.Search.SemanticState State, string? Reason, float[]? Vector)> EmbedQueryAsync(
+        UnlockedVault vault, string query, string? chargeTo, CancellationToken ct, bool throwTimeouts = false)
+    {
+        if (index!.Providers.Resolve(vault) is not { Driver: var driver } provider)
         {
+            if (vault.EmbeddingsUnread) return (Kumbu.Core.Search.SemanticState.Off, UnreadReason, null);
             return (Kumbu.Core.Search.SemanticState.Off, $"its embedding provider '{vault.EmbeddingProvider}' isn't configured on this server any more (the vault's owner can pick another)", null);
         }
 
         if (driver.State != Kumbu.Core.Search.SemanticState.Ready) return (driver.State, driver.Reason ?? "search by meaning isn't available", null);
         try
         {
-            return (Kumbu.Core.Search.SemanticState.Ready, null, (await driver.EmbedAsync([query], query: true, ct))[0]);
+            var embedded = await driver.EmbedCountedAsync([query], query: true, ct);
+            await index.ChargeAsync(provider, chargeTo, embedded.Tokens, CancellationToken.None);
+            return (Kumbu.Core.Search.SemanticState.Ready, null, embedded.Vectors[0]);
         }
         catch (Search.EmbeddingUnavailableException e) when (!(throwTimeouts && e.TimedOut))
         {

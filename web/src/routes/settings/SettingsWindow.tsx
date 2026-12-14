@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Outlet, useLocation } from "react-router-dom";
 import { useAi } from "../../ai/api";
-import { useByok } from "../../api/notes";
+import { offersSemanticSearch, useByok } from "../../api/notes";
 import NeedsConnection from "../../offline/NeedsConnection";
 import TabbedWindow from "../../windows/TabbedWindow";
 import type { NavEntry } from "../../windows/WindowNav";
@@ -35,13 +35,13 @@ const entries = (t: TFunction): NavEntry[] => [
 ];
 
 /**
- * The settings. External holds the services outside this server: semantic search with a key of one's own, voice,
- * fetching from the web, and a language model for AI actions; where the server offers none of them, the entry goes.
- * Admin is for admins only.
+ * The settings. External holds the services outside this server: semantic search with a key of one's own or the
+ * server's, voice, fetching from the web, and a language model for AI actions; where the server offers none of them, the
+ * entry goes. Admin is for admins only.
  */
 export default function SettingsWindow() {
   const { t } = useTranslation();
-  const byok = useByok().data?.offered === true;
+  const byok = offersSemanticSearch(useByok().data);
   const voice = useVoice().data != null;
   const fetching = useCurlEnabled();
   const ai = useAi().data != null;

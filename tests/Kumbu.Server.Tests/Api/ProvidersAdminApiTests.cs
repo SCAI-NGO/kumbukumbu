@@ -22,12 +22,17 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
     private const string Seeded = "c_seed_anthropic";
     private const string VoiceSeed = "c_seed_elevenlabs";
     private const string VoiceKey = "sk_eleven_admin_key_0077";
+    private const string TensorXSeed = "c_seed_tensorx";
+    private const string MistralSeed = "c_seed_mistral";
+    private const string EmbeddingsKey = "sk-tensorx-embed-0001";
 
     private static readonly string SealingKeyText = Convert.ToBase64String(Enumerable.Repeat((byte)5, 32).ToArray());
 
     private readonly List<WebApplicationFactory<Program>> _apis = [];
 
     private readonly FakeElevenLabs _elevenLabs = new();
+
+    private readonly FakeEmbeddings _embeddings = new();
 
     public async ValueTask DisposeAsync()
     {
@@ -70,6 +75,27 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         }
     }
 
+    /// <summary>TensorX's embeddings API that knows one key: one vector of 1024 values per text, 401 for every other key.</summary>
+    private sealed class FakeEmbeddings : HttpMessageHandler
+    {
+        public List<(string Url, string? Key, int Texts)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var texts = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["input"]!.AsArray().Count;
+            var key = request.Headers.Authorization?.Parameter;
+            lock (Requests) Requests.Add((request.RequestUri!.ToString(), key, texts));
+            if (key != EmbeddingsKey) return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            var data = new JsonArray([.. Enumerable.Range(0, texts).Select(i => (JsonNode)new JsonObject
+            {
+                ["index"] = i,
+                ["embedding"] = new JsonArray([.. Enumerable.Range(0, 1024).Select(d => (JsonNode)(d == 0 ? 1.0 : 0.0))]),
+            })]);
+            var answer = new JsonObject { ["data"] = data, ["usage"] = new JsonObject { ["total_tokens"] = texts * 3 } };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
+        }
+    }
+
     private WebApplicationFactory<Program> Api(bool sealing = true, params (string Key, string Value)[] settings) =>
         Api(app.NewDatabase().DatabaseNamespace.DatabaseName, sealing ? SealingKeyText : null, settings);
 
@@ -85,6 +111,10 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
             {
                 services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(new FakeProvider());
                 services.AddHttpClient(Kumbu.Server.Voice.ElevenLabs.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _elevenLabs);
+                foreach (var seed in new[] { TensorXSeed, MistralSeed })
+                {
+                    services.AddHttpClient(Kumbu.Server.Search.EmbeddingDrivers.HttpClientName(seed)).ConfigurePrimaryHttpMessageHandler(() => _embeddings);
+                }
             });
         });
         _apis.Add(api);
@@ -348,6 +378,247 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Equal(HttpStatusCode.Conflict, row.StatusCode);
     }
 
+    [Theory]
+    [InlineData("ollama", "Ollama")]
+    [InlineData("provider", "wire")]
+    [InlineData("default", "wire")]
+    [InlineData("byok", "TensorX")]
+    public async Task Each_embeddings_variable_keeps_every_write_409(string variable, string by)
+    {
+        (string, string)[] provider = [("Kumbu:Embeddings:Providers:wire:Driver", "openai-compatible"), ("Kumbu:Embeddings:Providers:wire:BaseUrl", "http://127.0.0.1:9/v1"), ("Kumbu:Embeddings:Providers:wire:Model", "test-model")];
+        (string, string)[] settings = variable switch
+        {
+            "ollama" => [("Kumbu:Embeddings:Ollama:Url", "http://127.0.0.1:9")],
+            "provider" => provider,
+            "default" => [.. provider, ("Kumbu:Embeddings:Default", "wire")],
+            _ => [("Kumbu:Embeddings:Byok", "true")],
+        };
+        var api = Api(sealing: true, settings);
+        var admin = await AdminAsync(api);
+        var person = await RestClient.NewAsync(api);
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var ollama = (await RestClient.JsonAsync(added))["id"]!.GetValue<string>();
+
+        HttpResponseMessage[] writes =
+        [
+            await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 }),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { own = true } } }),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { serves = "all" } } }),
+            await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key", new { key = EmbeddingsKey }),
+            await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key"),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{ollama}", new { ollamaModel = "4b" }),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{ollama}", new { keepAliveMinutes = 10 }),
+            await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "embeddings" } }),
+            await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { budgets = new Dictionary<string, long?> { ["embeddings"] = 10 } }),
+        ];
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        foreach (var write in writes)
+        {
+            using (write)
+            {
+                Assert.Equal(HttpStatusCode.Conflict, write.StatusCode);
+                Assert.Equal($"Search by meaning is already handled via {by} on the instance installation level.", await ErrorAsync(write));
+            }
+        }
+
+        Assert.Equal(by, view["locked"]!["embeddings"]!.GetValue<string>());
+        Assert.Equal("off", Connection(view, TensorXSeed)["rows"]!["embeddings"]!["serves"]!.GetValue<string>());
+        Assert.False(Connection(view, TensorXSeed)["rows"]!["embeddings"]!["own"]!.GetValue<bool>());
+        Assert.Equal("8b", Connection(view, ollama)["ollama"]!["model"]!.GetValue<string>());
+        Assert.Null(view["capabilities"]!["embeddings"]!["personBudget"]);
+        Assert.Empty(_embeddings.Requests);
+    }
+
+    [Fact]
+    public async Task Embeddings_rows_and_budgets_can_be_changed_once_no_variable_is_set()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var person = await RestClient.NewAsync(api);
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        await store.ReadAsync(TestContext.Current.CancellationToken);
+        await store.SetKeyAsync(TensorXSeed, null, "sk-tensorx-server-0009", TestContext.Current.CancellationToken);
+
+        using var row = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { serves = "pick", own = true } } });
+        using var block = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { defaultConnection = TensorXSeed, personBudget = 50_000, poolBudget = 2_000_000 });
+        using var group = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { maxGroup = PriceGroups.All[0] });
+        using var picked = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "embeddings" }, budgets = new Dictionary<string, long?> { ["embeddings"] = 10_000 } });
+        var view = await ViewAsync(admin);
+        var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, row.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, block.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, group.StatusCode);
+        Assert.Equal("Only AI actions have a price group.", await ErrorAsync(group));
+        Assert.Equal(HttpStatusCode.NoContent, picked.StatusCode);
+        Assert.Null(view["locked"]!["embeddings"]);
+        var embeddings = Connection(view, TensorXSeed)["rows"]!["embeddings"]!;
+        Assert.Equal("pick", embeddings["serves"]!.GetValue<string>());
+        Assert.True(embeddings["own"]!.GetValue<bool>());
+        var capability = view["capabilities"]!["embeddings"]!;
+        Assert.Equal(TensorXSeed, capability["defaultConnection"]!.GetValue<string>());
+        Assert.Equal(50_000, capability["personBudget"]!.GetValue<long>());
+        Assert.Equal(2_000_000, capability["poolBudget"]!.GetValue<long>());
+        // The picked set is read anew at once: the pick row serves her, and nobody else.
+        Assert.Equal(TensorXSeed, page.For("tensorx", person.User.Id)?.Connection.Id);
+        Assert.Null(page.For("tensorx", admin.User.Id));
+        Assert.True(page.OwnKeys);
+    }
+
+    [Fact]
+    public async Task Own_keys_for_search_by_meaning_are_refused_on_mistral()
+    {
+        var admin = await AdminAsync(Api());
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var ollama = (await RestClient.JsonAsync(added))["id"]!.GetValue<string>();
+
+        using var mistral = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{MistralSeed}", new { rows = new { embeddings = new { own = true } } });
+        using var endpoint = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{ollama}", new { rows = new { embeddings = new { own = true } } });
+        using var tensorx = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { own = true } } });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.BadRequest, mistral.StatusCode);
+        Assert.Equal("People can bring their own key for search by meaning only to TensorX in this version.", await ErrorAsync(mistral));
+        Assert.Equal(HttpStatusCode.BadRequest, endpoint.StatusCode);
+        Assert.Equal("People can't bring a key of their own to the admin's endpoint.", await ErrorAsync(endpoint));
+        Assert.Equal(HttpStatusCode.NoContent, tensorx.StatusCode);
+        Assert.False(Connection(view, MistralSeed)["rows"]!["embeddings"]!["own"]!.GetValue<bool>());
+        Assert.True(Connection(view, TensorXSeed)["rows"]!["embeddings"]!["own"]!.GetValue<bool>());
+        string[] OwnKeys(string type) =>
+            [.. view["types"]!.AsArray().Single(t => t!["id"]!.GetValue<string>() == type)!["ownKeys"]!.AsArray().Select(c => c!.GetValue<string>())];
+        Assert.Equal(["embeddings", "llm"], OwnKeys("tensorx"));
+        Assert.Equal(["llm"], OwnKeys("mistral"));
+        Assert.Empty(OwnKeys("ollama"));
+    }
+
+    [Fact]
+    public async Task A_tensorx_embeddings_key_is_checked_with_one_query_embedding()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key", new { key = "sk-someone-elses-0002" });
+        var sent = _embeddings.Requests.Count;
+        using var saved = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key", new { key = EmbeddingsKey });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("TensorX refused this key.", await ErrorAsync(refused));
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(("https://api.tensorx.ai/v1/embeddings", (string?)EmbeddingsKey, 1), Assert.Single(_embeddings.Requests.Skip(sent)));
+        var row = Connection(view, TensorXSeed)["rows"]!["embeddings"]!;
+        Assert.Equal("0001", row["keyLast4"]!.GetValue<string>());
+        // The row's key only: the connection's key, which AI actions use, stays as it was.
+        Assert.Null(Connection(view, TensorXSeed)["keyLast4"]);
+    }
+
+    [Fact]
+    public async Task Ollama_model_and_keep_alive_are_saved_and_shown()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var created = await RestClient.JsonAsync(added);
+        var id = created["id"]!.GetValue<string>();
+        var before = await ViewAsync(admin);
+
+        using var set = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { ollamaModel = "4b", keepAliveMinutes = 10 });
+        // A rename, a move, a row and a key that don't name them leave them as they are.
+        using var other = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { label = "Ollama downstairs", order = 0, rows = new { embeddings = new { serves = "all" } } });
+        using var keyRemoved = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{id}/key");
+        var after = await ViewAsync(admin);
+        using var wrongModel = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { ollamaModel = "70b" });
+        using var tooLong = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { keepAliveMinutes = 61 });
+        using var negative = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { keepAliveMinutes = -1 });
+        using var notOllama = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { ollamaModel = "4b" });
+        using var off = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { keepAliveMinutes = 0 });
+        var stored = (await api.Services.GetRequiredService<ProviderStore>().ReadAsync(TestContext.Current.CancellationToken)).Connections.Single(c => c.Id == id);
+
+        Assert.Equal("8b", created["ollama"]!["model"]!.GetValue<string>());
+        Assert.Equal(4, created["ollama"]!["keepAliveMinutes"]!.GetValue<int>());
+        Assert.Equal("8b", Connection(before, id)["ollama"]!["model"]!.GetValue<string>());
+        Assert.Null(Connection(before, Seeded)["ollama"]);
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, other.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, keyRemoved.StatusCode);
+        Assert.Equal("Ollama downstairs", Connection(after, id)["label"]!.GetValue<string>());
+        Assert.Equal("all", Connection(after, id)["rows"]!["embeddings"]!["serves"]!.GetValue<string>());
+        Assert.Equal("4b", Connection(after, id)["ollama"]!["model"]!.GetValue<string>());
+        Assert.Equal(10, Connection(after, id)["ollama"]!["keepAliveMinutes"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.BadRequest, wrongModel.StatusCode);
+        Assert.Equal("ollamaModel is one of 0.6b, 4b, 8b.", await ErrorAsync(wrongModel));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Equal("keepAliveMinutes is 0 to 60.", await ErrorAsync(tooLong));
+        Assert.Equal(HttpStatusCode.BadRequest, negative.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, notOllama.StatusCode);
+        Assert.Equal("Only an Ollama connection has a model and a keep-alive.", await ErrorAsync(notOllama));
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.Equal("4b", stored.OllamaModel);
+        Assert.Equal(0, stored.KeepAliveMinutes);
+    }
+
+    [Fact]
+    public async Task Saving_the_embeddings_block_without_a_default_connection_keeps_the_carried_default()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        var ct = TestContext.Current.CancellationToken;
+        await store.ReadAsync(ct);
+        // As a locked start under KUMBU_EMBEDDINGS_DEFAULT=my-tx (a TensorX preset) and the move after it leave them.
+        await api.Services.GetRequiredService<MongoDB.Driver.IMongoDatabase>().GetCollection<MongoDB.Bson.BsonDocument>(ProviderStore.CollectionName).InsertOneAsync(
+            new MongoDB.Bson.BsonDocument
+            {
+                { "_id", Kumbu.Server.Search.EmbeddingsCarryOver.MarkerId }, { "kind", "marker" }, { "scope", "instance" }, { "locked", false },
+                { "aliases", new MongoDB.Bson.BsonDocument("my-tx", "tensorx") }, { "default", "my-tx" }, { "byok", false },
+            }, cancellationToken: ct);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, d => d.LegacyDefault = "my-tx", ct);
+        var before = await ViewAsync(admin);
+
+        using var saved = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 });
+        var after = await ViewAsync(admin);
+        var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(ct);
+
+        // Shown as its type, so the admin sees what the vaults that never chose run on.
+        Assert.Equal("tensorx", before["capabilities"]!["embeddings"]!["legacyDefault"]!.GetValue<string>());
+        Assert.Null(before["capabilities"]!["llm"]!["legacyDefault"]);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(1000, after["capabilities"]!["embeddings"]!["personBudget"]!.GetValue<long>());
+        Assert.Equal("tensorx", after["capabilities"]!["embeddings"]!["legacyDefault"]!.GetValue<string>());
+        Assert.Equal("my-tx", (await store.ReadAsync(ct)).Capabilities[Capabilities.Embeddings].LegacyDefault);
+        Assert.Equal("my-tx", page.DefaultFor(null));
+    }
+
+    [Fact]
+    public async Task Naming_a_default_connection_for_search_by_meaning_drops_the_carried_default()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        var ct = TestContext.Current.CancellationToken;
+        await store.ReadAsync(ct);
+        await store.SetKeyAsync(TensorXSeed, null, "sk-tensorx-server-0009", ct);
+        await store.ChangeAsync(TensorXSeed, c => c.Rows[Capabilities.Embeddings].Serves = "all", ct);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, d => d.LegacyDefault = "tensorx", ct);
+
+        using var llm = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { personBudget = 1000 });
+        var kept = (await store.ReadAsync(ct)).Capabilities[Capabilities.Embeddings].LegacyDefault;
+        using var saved = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { defaultConnection = TensorXSeed });
+        var after = await store.ReadAsync(ct);
+        var view = await ViewAsync(admin);
+        var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, llm.StatusCode);
+        Assert.Equal("tensorx", kept);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Null(after.Capabilities[Capabilities.Embeddings].LegacyDefault);
+        Assert.Equal(TensorXSeed, after.Capabilities[Capabilities.Embeddings].DefaultConnection);
+        Assert.Null(view["capabilities"]!["embeddings"]!["legacyDefault"]);
+        Assert.Null(page.LegacyDefault);
+        Assert.Equal("tensorx", page.DefaultFor(null));
+    }
+
     [Fact]
     public async Task Voice_shows_locked_when_voice_is_on()
     {
@@ -431,8 +702,8 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
 
         Assert.Equal(HttpStatusCode.NoContent, own.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, budget.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, embeddings.StatusCode);
-        Assert.Equal("Search by meaning comes to this page in a later version; set it up in .env for now.", await ErrorAsync(embeddings));
+        Assert.Equal(HttpStatusCode.NoContent, embeddings.StatusCode);
+        Assert.Equal(1000, view["capabilities"]!["embeddings"]!["personBudget"]!.GetValue<long>());
         var rows = Connection(view, VoiceSeed)["rows"]!;
         Assert.True(rows["read"]!["own"]!.GetValue<bool>());
         Assert.True(rows["dictate"]!["own"]!.GetValue<bool>());

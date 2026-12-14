@@ -10,6 +10,7 @@ using Kumbu.Core.Search;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Attachments;
 using Kumbu.Server.Metrics;
+using Kumbu.Server.Providers;
 using Kumbu.Server.Vaults;
 using MongoDB.Driver;
 
@@ -35,6 +36,7 @@ public sealed class SearchIndex : BackgroundService
     private readonly ILogger<SearchIndex> _log;
     private readonly PdfAnalyses? _analyses;
     private readonly ChunkTokenizer? _tokenizer;
+    private readonly ProviderUsage? _usage;
     // A queue per route (EmbeddingProviders.RouteOf): per provider, and per key for BYOK. The configured providers' are
     // made with the index, a key's when its first vault is queued; each runs from ExecuteAsync on, serving owners in turn.
     private readonly ConcurrentDictionary<string, OwnerQueue> _queues = new(StringComparer.Ordinal);
@@ -63,11 +65,16 @@ public sealed class SearchIndex : BackgroundService
 
     /// <param name="analyses">Where the text of PDFs is read from; without it, PDFs aren't indexed.</param>
     /// <param name="tokenizer">What bounds the chunks; without it, the fallback bound.</param>
+    /// <param name="page">The page's search-by-meaning settings: whenever they change, every open vault catches up, so a
+    /// connection that starts serving indexes its vaults without an unlock (and one that stops leaves them as they are), and
+    /// a vault whose settings weren't read at its unlock is resolved.</param>
+    /// <param name="usage">Where the tokens the page's server keys spend are counted (<see cref="ChargeAsync"/>); without it,
+    /// nothing is.</param>
     public SearchIndex(
         VaultCatalog catalog, EmbeddingProviders providers, ILogger<SearchIndex> log, PdfAnalyses? analyses = null, ChunkTokenizer? tokenizer = null,
-        TimeProvider? time = null)
+        TimeProvider? time = null, EmbeddingsAccess? page = null, ProviderUsage? usage = null)
     {
-        (_catalog, _providers, _log, _analyses, _tokenizer) = (catalog, providers, log, analyses, tokenizer);
+        (_catalog, _providers, _log, _analyses, _tokenizer, _usage) = (catalog, providers, log, analyses, tokenizer, usage);
         _written = new(WriteQuiet, WriteCeiling, time ?? TimeProvider.System, (key, vault) =>
         {
             try
@@ -82,10 +89,41 @@ public sealed class SearchIndex : BackgroundService
         // A queue per provider: one that is down or still loading holds up its own vaults only.
         foreach (var provider in providers.All) Queue(provider);
         catalog.Unlocked += CatchUp;
+        if (page is not null)
+        {
+            page.Changed += () =>
+            {
+                foreach (var vault in catalog.OpenVaults)
+                {
+                    // One whose settings weren't read at its unlock is resolved now, which catches it up (Unlocked).
+                    if (vault.EmbeddingsUnread) _ = catalog.ResolveUnreadAsync(vault, _stopping.Token);
+                    else CatchUp(vault);
+                }
+            };
+        }
         if (analyses is not null) analyses.Stored += OnAnalysed;
     }
 
     public EmbeddingProviders Providers => _providers;
+
+    /// <summary>
+    /// Counts the <paramref name="tokens"/> a server key of the page spent (<see cref="EmbeddingProvider.Charged"/>) for
+    /// <paramref name="owner"/>, the vault's owner, and for everyone; for everyone only without an owner. The budgets of
+    /// search by meaning only warn the admin (design §6), so nothing here refuses, and a count that fails is logged and
+    /// dropped: counting never stops embedding.
+    /// </summary>
+    internal async Task ChargeAsync(EmbeddingProvider provider, string? owner, long tokens, CancellationToken ct)
+    {
+        if (!provider.Charged || _usage is null) return;
+        try
+        {
+            await _usage.AddAsync(owner, Kumbu.Server.Providers.Capabilities.Embeddings, tokens, ct);
+        }
+        catch (Exception e)
+        {
+            _log.LogWarning("Counting {Tokens} tokens of search by meaning failed: {Error}", tokens, e.GetType().Name);
+        }
+    }
 
     /// <summary>The bound chunks are made with (<see cref="ChunkTokenizer.Bound"/>).</summary>
     public ChunkBound Bound => _tokenizer?.Bound ?? ChunkBound.Fallback;
@@ -176,6 +214,8 @@ public sealed class SearchIndex : BackgroundService
         foreach (var key in _failed.Keys.Where(k => k.Vault == vault.Id)) _failed.TryRemove(key, out _);
         if (_providers.Resolve(vault) is not { } provider)
         {
+            // Not read at its unlock: the catalog logged why, and resolves it once the page reads again.
+            if (vault.EmbeddingsUnread) return;
             _log.LogWarning("Vault {VaultId} uses the embedding provider {Provider}, which isn't configured; it isn't indexed", vault.Id, vault.EmbeddingProvider);
             return;
         }
@@ -499,11 +539,11 @@ public sealed class SearchIndex : BackgroundService
             // provider, and nothing it answered is kept. The catch-up of the switch embeds the note with the new one.
             // Nor does anything more of a vault being deleted or re-keyed.
             if (_providers.RouteOf(vault) != provider || !MayIndex(vault, path)) return;
-            float[][] vectors;
+            Embedded embedded;
             var started = Stopwatch.GetTimestamp();
             try
             {
-                vectors = await driver.EmbedAsync([.. batch.Select(i => texts[i])], query: false, embedding.Token);
+                embedded = await driver.EmbedCountedAsync([.. batch.Select(i => texts[i])], query: false, embedding.Token);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -518,6 +558,9 @@ public sealed class SearchIndex : BackgroundService
                 throw;
             }
 
+            // Spent once answered, whether or not the vectors are kept: counted even if the call is cancelled now.
+            await ChargeAsync(configured, vault.Owner, embedded.Tokens, CancellationToken.None);
+            var vectors = embedded.Vectors;
             for (var k = 0; k < batch.Length; k++) known[hashes[batch[k]]] = vectors[k];
             KumbuMetrics.EmbeddingBatchDone(kind, Stopwatch.GetElapsedTime(started));
         }

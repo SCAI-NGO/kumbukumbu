@@ -233,7 +233,7 @@ public sealed class InvitationApiTests(KumbuAppFactory app)
         Assert.Equal("\"AliceExample\"", json["owner"]!.GetValue<string>());
         Assert.Equal(alice.Username, json["ownerUsername"]!.GetValue<string>());
         Assert.Equal("read", json["role"]!.GetValue<string>());
-        Assert.Equal(catalog.DefaultEmbeddingProvider, json["embeddingProvider"]!.GetValue<string>());
+        Assert.Equal(await catalog.DefaultEmbeddingProviderAsync(null, Ct), json["embeddingProvider"]!.GetValue<string>());
         Assert.True(json["confirm"]!.GetValue<bool>());
         Assert.Equal(before, catalog.UnlockedCount);
         // Nothing changed: the invitation is still open.
@@ -419,7 +419,7 @@ public sealed class InvitationApiTests(KumbuAppFactory app)
         Assert.NotNull(doc.RedeemedAt);
         Assert.Null(doc.InviteLookup);
         Assert.Null(doc.ExpiresAt);
-        Assert.Equal(Api.Services.GetRequiredService<VaultCatalog>().DefaultEmbeddingProvider, doc.ProviderSeen);
+        Assert.Equal(await Api.Services.GetRequiredService<VaultCatalog>().DefaultEmbeddingProviderAsync(null, Ct), doc.ProviderSeen);
         // The pin names the key his private key is the key of.
         var user = await app.Database.GetCollection<UserDocument>("users").Find(u => u.Id == bob.User.Id).SingleAsync(Ct);
         byte[] hybridPublic = [.. user.PublicKey!, .. user.KemPublicKey!];
