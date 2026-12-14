@@ -122,7 +122,7 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
                 </span>
               )}
               <span className="truncate text-text">{r.title}</span>
-              <VaultKindMark mark={mark} />
+              <VaultKindMark mark={mark} adult={r.vault.adult} />
               {mark && <span className="sr-only">{t(`shell.vaultSwitcher.kind.${mark}`)}</span>}
               {r.title === active && <span className="flex-none rounded-full bg-raised px-2 py-0.5 text-[0.75rem] text-text-body">{t("vaults.list.openNow")}</span>}
             </span>

@@ -26,7 +26,11 @@ const connection = (id: string, type: string, label: string, extra: Partial<Prov
   ...extra,
 });
 
-const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null };
+const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null, voice: null };
+const readVoice = { region: "default", zeroRetention: false, model: null, defaultVoice: null, defaultModel: "eleven_flash_v2_5" };
+const dictateVoice = { region: "default", zeroRetention: false, model: "scribe_v2_realtime", defaultVoice: null, defaultModel: "scribe_v3_live" };
+const read = { ...none, voice: readVoice };
+const dictate = { ...none, voice: dictateVoice };
 const groups = { "almost-free": ["DeepSeek Flash"], cheap: ["GLM Flash"], low: ["Claude Haiku"], medium: ["Kimi"], high: ["Claude Sonnet"], frontier: ["Claude Opus"] };
 
 function view(extra: Partial<ProvidersAdmin> = {}): ProvidersAdmin {
@@ -35,7 +39,7 @@ function view(extra: Partial<ProvidersAdmin> = {}): ProvidersAdmin {
     keysUnopenable: false,
     types: types as ProvidersAdmin["types"],
     connections: [connection("c1", "anthropic", "Anthropic"), connection("c2", "tensorx", "TensorX"), connection("c3", "ollama", "Ollama", { endpoint: "http://ollama:11434" })],
-    capabilities: { embeddings: none, read: none, dictate: none, llm: { ...none, poolUsed: 12400, groups } },
+    capabilities: { embeddings: none, read, dictate, llm: { ...none, poolUsed: 12400, groups } },
     locked: { embeddings: null, read: null, dictate: null, llm: null },
     ...extra,
   };
@@ -63,7 +67,7 @@ afterEach(() => {
 
 describe("Admin › External providers", () => {
   it("shows the sealing notice and no key fields without a sealing key", async () => {
-    const off = { embeddings: none, read: none, dictate: none, llm: none };
+    const off = { embeddings: none, read, dictate, llm: none };
     api({ current: view({ sealing: false, capabilities: off }) });
     renderApp("/settings/admin/providers");
     expect(await screen.findByRole("region", { name: "People's own keys only, for now" })).toBeInTheDocument();
@@ -73,7 +77,7 @@ describe("Admin › External providers", () => {
     expect(screen.queryByLabelText(/^Key/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Token/)).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /Server key serves/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Capabilities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "AI actions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Price groups" })).not.toBeInTheDocument();
     expect(screen.queryByText(/a month/)).not.toBeInTheDocument();
   });
@@ -112,9 +116,113 @@ describe("Admin › External providers", () => {
     expect(block.getByText("Search by meaning is already handled via Ollama / TensorX on the instance installation level.")).toBeInTheDocument();
     expect(block.queryByRole("textbox")).not.toBeInTheDocument();
     expect(block.queryByRole("spinbutton")).not.toBeInTheDocument();
-    // Voice isn't on this page yet, and says so.
+    // Voice is set up here; only search by meaning waits for a later version.
     const reading = within(screen.getByRole("group", { name: "Reading aloud" }));
-    expect(reading.getByText("Coming to this page in a later version; set up in .env for now.")).toBeInTheDocument();
+    expect(reading.getByLabelText("Region")).toHaveValue("default");
+    expect(reading.getByLabelText("Per person, a month (characters)")).toBeInTheDocument();
+    expect(reading.queryByText("Coming to this page in a later version; set up in .env for now.")).not.toBeInTheDocument();
+  });
+
+  it("shows reading aloud and dictation settings without a sealing key", async () => {
+    api({ current: view({ sealing: false, capabilities: { embeddings: none, read, dictate, llm: none } }) });
+    renderApp("/settings/admin/providers");
+    const section = within(await screen.findByRole("region", { name: "Capabilities" }));
+    expect(section.queryByRole("group", { name: "Search by meaning" })).not.toBeInTheDocument();
+    expect(section.queryByRole("group", { name: "AI actions" })).not.toBeInTheDocument();
+    const reading = within(section.getByRole("group", { name: "Reading aloud" }));
+    expect(reading.getByRole("combobox", { name: "Region" })).toHaveValue("default");
+    expect(reading.getByRole("option", { name: "European Union" })).toBeInTheDocument();
+    expect(reading.getByRole("checkbox", { name: "Zero retention: ElevenLabs keeps nothing of it" })).not.toBeChecked();
+    // No model chosen: the field stays empty and shows the code's, which an update may change.
+    expect(reading.getByRole("textbox", { name: "Model" })).toHaveValue("");
+    expect(reading.getByRole("textbox", { name: "Model" })).toHaveAttribute("placeholder", "eleven_flash_v2_5");
+    expect(reading.getByRole("textbox", { name: "Model" })).toHaveAccessibleDescription("Left empty, it follows Kumbu²'s default, which an update may change.");
+    expect(reading.getByRole("textbox", { name: "Default voice" })).toHaveValue("");
+    expect(reading.getByText("Region and zero retention apply to reading aloud and dictation.")).toBeInTheDocument();
+    expect(reading.queryByRole("spinbutton")).not.toBeInTheDocument();
+    expect(reading.queryByLabelText("Default connection")).not.toBeInTheDocument();
+    const dictation = within(section.getByRole("group", { name: "Dictation" }));
+    expect(dictation.getByRole("textbox", { name: "Model" })).toHaveValue("scribe_v2_realtime");
+    expect(dictation.queryByRole("textbox", { name: "Default voice" })).not.toBeInTheDocument();
+  });
+
+  it("saves the region for both voice capabilities", async () => {
+    const state = { current: view() };
+    const fetch = api(state, {
+      "PUT /api/admin/providers/capabilities/read/voice": async (r) => {
+        const body = await r.clone().json();
+        const c = state.current.capabilities;
+        const shared = { region: body.region, zeroRetention: body.zeroRetention };
+        state.current = {
+          ...state.current,
+          capabilities: { ...c, read: { ...c.read, voice: { ...c.read.voice!, ...shared, model: body.model, defaultVoice: body.defaultVoice } }, dictate: { ...c.dictate, voice: { ...c.dictate.voice!, ...shared } } },
+        };
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/providers");
+    await userEvent.type(within(await screen.findByRole("group", { name: "Dictation" })).getByRole("textbox", { name: "Model" }), "_x");
+    const reading = within(within(await screen.findByRole("group", { name: "Reading aloud" })).getByRole("form", { name: "Voice settings" }));
+    await userEvent.selectOptions(reading.getByRole("combobox", { name: "Region" }), "eu");
+    await userEvent.click(reading.getByRole("checkbox", { name: "Zero retention: ElevenLabs keeps nothing of it" }));
+    await userEvent.type(reading.getByRole("textbox", { name: "Default voice" }), "voice_42");
+    await userEvent.click(reading.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent(fetch, "PUT", "/api/admin/providers/capabilities/read/voice")).toHaveLength(1));
+    expect(await sent(fetch, "PUT", "/api/admin/providers/capabilities/read/voice")[0].json()).toEqual({
+      region: "eu",
+      zeroRetention: true,
+      model: null,
+      defaultVoice: "voice_42",
+    });
+    const dictation = within(screen.getByRole("group", { name: "Dictation" }));
+    await waitFor(() => expect(dictation.getByRole("combobox", { name: "Region" })).toHaveValue("eu"));
+    // The other block's unsaved model stays as typed.
+    expect(dictation.getByRole("textbox", { name: "Model" })).toHaveValue("scribe_v2_realtime_x");
+    expect(dictation.getByRole("checkbox", { name: "Zero retention: ElevenLabs keeps nothing of it" })).toBeChecked();
+    expect(within(screen.getByRole("group", { name: "Reading aloud" })).getByText("Saved")).toBeInTheDocument();
+  });
+
+  it("sets the dictation budget in minutes", async () => {
+    const state = { current: view() };
+    state.current.capabilities.dictate = { ...dictate, poolUsed: 42 };
+    const fetch = api(state, { "PUT /api/admin/providers/capabilities/dictate": () => noContent() });
+    renderApp("/settings/admin/providers");
+    const block = within(await screen.findByRole("group", { name: "Dictation" }));
+    expect(block.getByText("Used this month by everyone: 42 min")).toBeInTheDocument();
+    expect(block.queryByLabelText("Server keys reach up to")).not.toBeInTheDocument();
+    const keys = within(block.getByRole("form", { name: "Server keys" }));
+    await userEvent.type(keys.getByLabelText("Per person, a month (minutes)"), "15");
+    await userEvent.type(keys.getByLabelText("Everyone together, a month (minutes)"), "600");
+    await userEvent.click(keys.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent(fetch, "PUT", "/api/admin/providers/capabilities/dictate")).toHaveLength(1));
+    expect(await sent(fetch, "PUT", "/api/admin/providers/capabilities/dictate")[0].json()).toEqual({
+      defaultConnection: null,
+      personBudget: 15,
+      poolBudget: 600,
+      maxGroup: null,
+    });
+  });
+
+  it("shows voice locked with the sentence when KUMBU_VOICE is on", async () => {
+    const elevenlabs = { id: "elevenlabs", name: "ElevenLabs", keyUrl: "https://elevenlabs.io/app/settings/api-keys", capabilities: ["read", "dictate"], endpoint: false };
+    const voiceConnection = connection("c4", "elevenlabs", "ElevenLabs", { rows: { read: row(), dictate: row() } });
+    api({
+      current: view({
+        types: [...types, elevenlabs] as ProvidersAdmin["types"],
+        connections: [...view().connections, voiceConnection],
+        locked: { embeddings: null, read: "ElevenLabs", dictate: "ElevenLabs", llm: null },
+      }),
+    });
+    renderApp("/settings/admin/providers");
+    const reading = within(await screen.findByRole("group", { name: "Reading aloud" }));
+    expect(reading.getByText("Reading aloud is already handled via ElevenLabs on the instance installation level.")).toBeInTheDocument();
+    expect(reading.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(reading.queryByRole("spinbutton")).not.toBeInTheDocument();
+    const dictation = within(screen.getByRole("group", { name: "Dictation" }));
+    expect(dictation.getByText("Dictation is already handled via ElevenLabs on the instance installation level.")).toBeInTheDocument();
+    const card = await connectionGroup("ElevenLabs");
+    expect(card.queryByRole("combobox", { name: "Server key serves Reading aloud" })).not.toBeInTheDocument();
+    expect(card.getByText("Dictation is already handled via ElevenLabs on the instance installation level.")).toBeInTheDocument();
   });
 
   it("adds a second ollama connection", async () => {

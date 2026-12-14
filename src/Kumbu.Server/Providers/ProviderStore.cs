@@ -92,6 +92,21 @@ public sealed class CapabilityDocument
 
     [BsonElement("maxGroup"), BsonIgnoreIfNull]
     public string? MaxGroup { get; set; }
+
+    /// <summary>The ElevenLabs region (<c>cap:read</c> and <c>cap:dictate</c>).</summary>
+    [BsonElement("region"), BsonIgnoreIfNull]
+    public string? Region { get; set; }
+
+    [BsonElement("zeroRetention"), BsonIgnoreIfNull]
+    public bool? ZeroRetention { get; set; }
+
+    /// <summary>The text-to-speech model on <c>cap:read</c>, the speech-to-text model on <c>cap:dictate</c>.</summary>
+    [BsonElement("model"), BsonIgnoreIfNull]
+    public string? Model { get; set; }
+
+    /// <summary>The voice that reads aloud (<c>cap:read</c> only).</summary>
+    [BsonElement("defaultVoice"), BsonIgnoreIfNull]
+    public string? DefaultVoice { get; set; }
 }
 
 public sealed record ProvidersView(bool Sealing, IReadOnlyList<ConnectionDocument> Connections, IReadOnlyDictionary<string, CapabilityDocument> Capabilities);
@@ -109,9 +124,18 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
 
     private const string SeededMarker = "seeded";
 
+    /// <summary>Its own marker: databases seeded by the LLM step already carry <see cref="SeededMarker"/>.</summary>
+    private const string ElevenLabsSeededMarker = "seeded:elevenlabs";
+
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
 
     private bool _ready;
+    private long _version;
+
+    /// <summary>Raised by every write of this instance, so that readers can cache the page until it changes.</summary>
+    public long Version => Interlocked.Read(ref _version);
+
+    private void Touch() => Interlocked.Increment(ref _version);
 
     private IMongoCollection<ConnectionDocument> Connections => db.GetCollection<ConnectionDocument>(CollectionName);
 
@@ -135,23 +159,47 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     }
 
     /// <summary>
-    /// The starting state, once. The ids are fixed, so servers seeding at once insert the same documents and the
-    /// duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a deleted
-    /// connection stays deleted once the marker is there. Own keys are allowed on every type: each carries a curated model.
+    /// The starting state, once per marker. The ids are fixed, so servers seeding at once insert the same documents and
+    /// the duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a
+    /// deleted connection stays deleted once the marker is there. Own keys are allowed on every LLM type: each carries a
+    /// curated model. ElevenLabs is seeded closed (its own marker, so older databases get it once): own voice keys work
+    /// today only under <c>KUMBU_VOICE_BYOK</c>, so anything else would open voice on upgrade.
     /// </summary>
     private async Task SeedAsync(CancellationToken ct)
     {
         var marker = db.GetCollection<BsonDocument>(CollectionName);
-        if (await marker.CountDocumentsAsync(new BsonDocument("_id", SeededMarker), cancellationToken: ct) > 0) return;
-        var order = 0;
-        var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
-            .Select(t =>
-            {
-                var c = New(t, t.Name, null, order++);
-                c.Id = "c_seed_" + t.Id;
-                c.Rows[Capabilities.Llm].Own = true;
-                return c;
-            });
+        if (!await HasMarkerAsync(marker, SeededMarker, ct))
+        {
+            var order = 0;
+            var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
+                .Select(t =>
+                {
+                    var c = New(t, t.Name, null, order++);
+                    c.Id = "c_seed_" + t.Id;
+                    c.Rows[Capabilities.Llm].Own = true;
+                    return c;
+                });
+            await InsertSeedsAsync(seeds, ct);
+            await InsertMarkerAsync(marker, SeededMarker, ct);
+        }
+
+        if (!await HasMarkerAsync(marker, ElevenLabsSeededMarker, ct))
+        {
+            var last = await Connections.Find(c => c.Kind == ConnectionKind).SortByDescending(c => c.Order).FirstOrDefaultAsync(ct);
+            var type = ProviderTypes.Find("elevenlabs")!;
+            var c = New(type, type.Name, null, (last?.Order ?? -1) + 1);
+            c.Id = "c_seed_elevenlabs";
+            foreach (var row in c.Rows.Values) row.Own = false;
+            await InsertSeedsAsync([c], ct);
+            await InsertMarkerAsync(marker, ElevenLabsSeededMarker, ct);
+        }
+    }
+
+    private static async Task<bool> HasMarkerAsync(IMongoCollection<BsonDocument> marker, string id, CancellationToken ct) =>
+        await marker.CountDocumentsAsync(new BsonDocument("_id", id), cancellationToken: ct) > 0;
+
+    private async Task InsertSeedsAsync(IEnumerable<ConnectionDocument> seeds, CancellationToken ct)
+    {
         try
         {
             await Connections.InsertManyAsync(seeds, new InsertManyOptions { IsOrdered = false }, ct);
@@ -159,10 +207,13 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         catch (MongoBulkWriteException e) when (e.WriteErrors.All(w => w.Category == ServerErrorCategory.DuplicateKey))
         {
         }
+    }
 
+    private static async Task InsertMarkerAsync(IMongoCollection<BsonDocument> marker, string id, CancellationToken ct)
+    {
         try
         {
-            await marker.InsertOneAsync(new BsonDocument { { "_id", SeededMarker }, { "kind", "marker" } }, cancellationToken: ct);
+            await marker.InsertOneAsync(new BsonDocument { { "_id", id }, { "kind", "marker" } }, cancellationToken: ct);
         }
         catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
@@ -176,7 +227,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         Label = label,
         Order = order,
         Endpoint = endpoint,
-        Rows = new() { [Capabilities.Llm] = new RowDocument() },
+        Rows = type.Capabilities.Where(c => c != Capabilities.Embeddings).ToDictionary(c => c, _ => new RowDocument()),
     };
 
     private static string NewId() => "c_" + string.Create(12, 0, static (span, _) =>
@@ -192,7 +243,10 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         await ReadAsync(ct);
         var last = await Connections.Find(c => c.Kind == ConnectionKind).SortByDescending(c => c.Order).FirstOrDefaultAsync(ct);
         var doc = New(t, label, endpoint, (last?.Order ?? -1) + 1);
+        // A voice connection starts closed, as the seed does: own keys would open voice to everyone at once.
+        if (t.Id == "elevenlabs") foreach (var row in doc.Rows.Values) row.Own = false;
         await Connections.InsertOneAsync(doc, cancellationToken: ct);
+        Touch();
         return doc;
     }
 
@@ -203,10 +257,14 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         change(doc);
         doc.Id = id;
         await Connections.ReplaceOneAsync(c => c.Id == id, doc, cancellationToken: ct);
+        Touch();
     }
 
-    public Task RemoveAsync(string id, CancellationToken ct) =>
-        Connections.DeleteOneAsync(c => c.Id == id && c.Kind == ConnectionKind, ct);
+    public async Task RemoveAsync(string id, CancellationToken ct)
+    {
+        await Connections.DeleteOneAsync(c => c.Id == id && c.Kind == ConnectionKind, ct);
+        Touch();
+    }
 
     /// <summary>Seals <paramref name="key"/> for the connection, or for one capability's row; null removes it.</summary>
     public async Task SetKeyAsync(string id, string? capability, string? key, CancellationToken ct)
@@ -235,6 +293,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         change(doc);
         doc.Id = id;
         await Caps.ReplaceOneAsync(c => c.Id == id, doc, new ReplaceOptions { IsUpsert = true }, ct);
+        Touch();
     }
 
     /// <summary>

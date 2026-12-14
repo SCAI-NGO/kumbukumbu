@@ -269,6 +269,9 @@ export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner ==
  */
 export type VaultMark = "sharedWithMe" | "drive" | "sharedByMe";
 
+/** Whether its owner marked the vault adult (ADR 0186); a vault only a copy on this device holds says nothing. */
+export const isAdult = (vault: ShownVault) => !vault.fromCopy && vault.adult === true;
+
 export function vaultMark(vault: ShownVault): VaultMark | null {
   if (vault.fromCopy) return null;
   if (vault.owner != null) return "sharedWithMe";

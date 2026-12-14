@@ -89,11 +89,21 @@ describe("the shortcuts window", () => {
 
   it("lists dictation where voice is offered", async () => {
     platform("Linux x86_64");
-    const voice = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: null, byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null };
+    const voice = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: null, byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null, read: true, dictate: true, page: null };
     api({ "GET /api/voice": () => json(200, voice) });
     renderApp("/shortcuts");
     const row = await within(await window()).findByRole("row", { name: /Start or stop dictating/ });
     expect(within(row).getAllByText(/./, { selector: "kbd" }).map((k) => k.textContent)).toEqual(["Ctrl", "Shift", "D"]);
+  });
+
+  it("lists no dictation where only reading aloud is offered", async () => {
+    platform("Linux x86_64");
+    const voice = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: null, byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null, read: true, dictate: false, page: null };
+    api({ "GET /api/voice": () => json(200, voice) });
+    renderApp("/shortcuts");
+    const dialog = await window();
+    await within(dialog).findByRole("row", { name: /Open the command palette/ });
+    expect(within(dialog).queryByRole("row", { name: /Start or stop dictating/ })).toBeNull();
   });
 
   it("opens with ? over the notes, and closes on Escape", async () => {

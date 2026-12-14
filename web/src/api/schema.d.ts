@@ -21406,6 +21406,8 @@ export interface components {
             notForAi: boolean;
             /** @default false */
             notForAiMine: boolean;
+            /** @default false */
+            adult: boolean;
         };
         VersionEntry: {
             path: string;

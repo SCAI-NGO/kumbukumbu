@@ -54,7 +54,7 @@ export default function ReadAloud({
   clicked: RefObject<number | null>;
   onEnd(): void;
 }) {
-  const info = useVoiceReady();
+  const info = useVoiceReady("read");
   const [chosen] = useChosenVoice();
   const voices = useVoices(!!info);
   const voice = info && voiceToUse(info, chosen, voices.data?.voices);

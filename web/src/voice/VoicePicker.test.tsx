@@ -33,6 +33,9 @@ const info: VoiceInfo = {
   zeroRetention: false,
   region: "default",
   usage: null,
+  read: true,
+  dictate: true,
+  page: null,
 };
 
 const voices = [

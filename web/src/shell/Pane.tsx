@@ -136,7 +136,7 @@ export default function Pane({
 
   // Read aloud, in Read mode where voice is offered (voice spec, decision 8): until a second press, the end, another
   // note or Write mode.
-  const voice = useVoiceReady();
+  const voice = useVoiceReady("read");
   const [readingPath, setReadingPath] = useState<string | null>(null);
   const reading = readingPath === path && !writing;
   const endReading = useCallback(() => setReadingPath(null), []);

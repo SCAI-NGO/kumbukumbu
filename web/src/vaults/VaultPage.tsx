@@ -133,7 +133,7 @@ export default function VaultPage() {
           <div className="min-w-0 flex-1">
             <h2 className="flex items-center gap-2 text-[1.375rem] font-bold break-words text-text">
               <span className="min-w-0">{vault.name}</span>
-              <VaultKindMark mark={vaultMark(vault)} size={18} />
+              <VaultKindMark mark={vaultMark(vault)} adult={vault.adult} size={18} />
             </h2>
             <p className="text-[0.875rem] text-muted">{summaryOf(vault, bytesOf(vault))}</p>
           </div>

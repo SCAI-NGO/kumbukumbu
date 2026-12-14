@@ -136,7 +136,10 @@ builder.Services.AddSingleton<NotForAiVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.ElevenLabs>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceAccess>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceUsage>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceMeter>();
+builder.Services.AddHostedService<Kumbu.Server.Voice.VoiceCarryOver>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiStore>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiRuns>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider, Kumbu.Server.Ai.AnthropicProvider>();
@@ -411,9 +414,10 @@ if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Proxy.Truste
 }
 
 var publicUrl = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.PublicUrl is { Length: > 0 } url ? url : null;
-// Voice's one host joins connect-src only while voice is offered (ADR 0099); off, the policy is the one of before.
-var voiceOptions = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Voice;
-app.UseSecurityHeaders(publicUrl, voiceOptions.Offered ? voiceOptions.Host : null);
+// Voice's one host joins connect-src only while voice is offered (ADR 0099); off, the policy is the one of before. The
+// page can switch voice on or off, so each response asks.
+var voiceAccess = app.Services.GetRequiredService<Kumbu.Server.Voice.VoiceAccess>();
+app.UseSecurityHeaders(publicUrl, voiceAccess.PolicyHostAsync);
 app.Use(ApiErrors.FaultsAsync);
 app.Use(ApiErrors.BadRequestsAsync);
 // Dot segments in an /api URL are refused as the client sent them: Kestrel resolves them before routing.

@@ -128,6 +128,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "PUT /api/admin/providers/connections/{id}/rows/{cap}/key",
         "PUT /api/admin/providers/users/{id}",
         "PUT /api/admin/providers/capabilities/{cap}",
+        "PUT /api/admin/providers/capabilities/{cap}/voice",
         "POST /api/admin/providers/connections",
         "PATCH /api/admin/providers/connections/{id}",
         "POST /api/account/fetch-sites",

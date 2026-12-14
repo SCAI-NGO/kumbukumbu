@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { useDrivesAllowed } from "../api/drives";
 import { useFavourites } from "../api/favourites";
-import { groupVaults, useShownVaults, vaultMark, type ShownVault, type VaultView } from "../api/notes";
+import { groupVaults, isAdult, useShownVaults, vaultMark, type ShownVault, type VaultView } from "../api/notes";
 import Badge from "../calendar/Badge";
 import { useBadge, type Share } from "../calendar/useBadge";
 import AddDriveDialog from "../drives/AddDriveDialog";
@@ -51,7 +51,7 @@ function VaultEntry({ vault, current, share, notKept, onChoose }: { vault: Shown
           {notKept && <span className="text-[0.8125rem] text-muted">{t("shell.vaultSwitcher.notKept")}</span>}
         </span>
         {share && <Badge count={share.count} overdue={share.overdue} />}
-        <VaultKindMark mark={mark} />
+        <VaultKindMark mark={mark} adult={isAdult(vault)} />
       </button>
     </li>
   );
@@ -288,7 +288,7 @@ export default function VaultSwitcher({
               {active ?? t("shell.treeDrawer.noVault")}
             </span>
           </span>
-          <VaultKindMark mark={mark} size={18} />
+          <VaultKindMark mark={mark} adult={!!current && isAdult(current)} size={18} />
           <ChevronsUpDown size={18} aria-hidden className="flex-none text-muted" />
         </button>
       </h2>

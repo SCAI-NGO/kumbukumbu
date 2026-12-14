@@ -21,6 +21,8 @@ export type Row = {
   emoji?: string;
   /** A vault's kind, after its name (vault kinds design, ADR 0174). */
   mark?: VaultMark;
+  /** A vault its owner marked adult (ADR 0186), shown as "18+" beside its kind. */
+  adult?: boolean;
   /** An external note's source type, its mark after its name (external notes design §6). */
   source?: string;
   favourite?: FavouriteInput;
@@ -131,7 +133,7 @@ export function vaultRows(vaults: VaultView[], icons: Record<string, string> = {
     const row = (favourite: FavouriteInput, label: string, to: string, where = name): Row => ({ key: favouriteKey(favourite), group: "Vaults", name: label, place: where, favourite, run: { to } });
     const at = encodeURIComponent(name);
     return [
-      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, i18n.t("palette.place.vault")), drill: { kind: "vault", vault: name }, ...(icons[name] ? { emoji: icons[name] } : {}), ...(mark ? { mark } : {}) },
+      { ...row({ kind: "vault", vault: name }, name, `/notes/${at}`, i18n.t("palette.place.vault")), drill: { kind: "vault", vault: name }, ...(icons[name] ? { emoji: icons[name] } : {}), ...(mark ? { mark } : {}), ...(vault.adult ? { adult: true } : {}) },
       row({ kind: "board", vault: name }, i18n.t("palette.command.board"), `/board/${at}`),
       row({ kind: "calendar", vault: name }, i18n.t("palette.command.calendar"), `/calendar/${at}`),
       row({ kind: "gallery", vault: name }, i18n.t("palette.command.gallery"), `/gallery/${at}`),
