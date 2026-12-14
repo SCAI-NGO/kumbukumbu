@@ -11,7 +11,7 @@ namespace Kumbu.Server.Search;
 /// a minute. After a quiet interval it embeds one fixed text, never note text, and discards the vectors. The interval
 /// counts from the last request to Ollama, its own included, so it only fills quiet stretches.
 /// <para>
-/// While <c>.env</c> locks search by meaning, that is the Ollama mode's one provider, as before the page. Otherwise it is
+/// While <c>.env</c> locks semantic search, that is the Ollama mode's one provider, as before the page. Otherwise it is
 /// each Ollama connection of the page whose driver is kept (<see cref="PageEmbeddingDrivers.KeptAlive"/>), at the
 /// connection's own interval: the loop looks every <see cref="Every"/>.
 /// </para>

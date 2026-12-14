@@ -215,7 +215,7 @@ describe("Settings, External: Semantic search with your own key", () => {
     expect(screen.queryByRole("region", { name: "Which model each vault uses" })).not.toBeInTheDocument();
   });
 
-  describe("where the admin's page sets search by meaning up", () => {
+  describe("where the admin's page sets semantic search up", () => {
     const page = (server: string[], own: boolean, used = 0) => ({ server, own, used });
 
     it("shows what the server provides and the tokens used", async () => {

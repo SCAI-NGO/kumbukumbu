@@ -45,7 +45,7 @@ export default function Server() {
   const { deletionsListed, defaultQuota, privacyContact } = server.data;
   const p256 = Number(server.data.keySlotsP256);
   const total = p256 + Number(server.data.keySlotsHybrid);
-  // Null while .env sets search by meaning up, or no threshold is set.
+  // Null while .env sets semantic search up, or no threshold is set.
   const warnings = server.data.embeddingsWarnings ?? null;
   const n = (value: number) => Number(value).toLocaleString(formatLocale());
   return (
@@ -62,7 +62,7 @@ export default function Server() {
           {p256 === 0 ? t("admin.server.postQuantumOk") : t("admin.server.postQuantumPending", { pending: p256, total })}
         </Check>
         {warnings && (
-          // A threshold only warns: search by meaning goes on past it.
+          // A threshold only warns: semantic search goes on past it.
           <Check title={t("admin.server.embeddingsBudgets")} ok={warnings.length === 0} fix={providersHelp} fixLabel={t("admin.server.learnMore")}>
             {warnings.length === 0
               ? t("admin.server.embeddingsBudgetsOk")

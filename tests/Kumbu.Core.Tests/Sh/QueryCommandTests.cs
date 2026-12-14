@@ -804,7 +804,7 @@ public class QueryCommandTests
         var result = await sh.RunAsync("query execute Related --param topic=sync", CancellationToken.None);
 
         Assert.True(result.IsError);
-        Assert.Equal("query: /V/Queries/Related.md: meaning-unavailable: Search by meaning isn't available: search by meaning is off on this server.", result.Output);
+        Assert.Equal("query: /V/Queries/Related.md: meaning-unavailable: Semantic search isn't available: semantic search is off on this server.", result.Output);
     }
 
     [Fact]

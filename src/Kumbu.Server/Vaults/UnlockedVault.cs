@@ -289,7 +289,7 @@ public sealed class UnlockedVault
         return LinkExtract.Of(path, content);
     }
 
-    /// <summary>The embeddings of the notes, for search by meaning; filled and kept current by the search index.</summary>
+    /// <summary>The embeddings of the notes, for semantic search; filled and kept current by the search index.</summary>
     public ImmutableDictionary<VaultPath, NoteEmbeddings> Embeddings { get; set; } = ImmutableDictionary<VaultPath, NoteEmbeddings>.Empty;
 
     /// <summary>

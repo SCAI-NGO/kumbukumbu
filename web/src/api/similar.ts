@@ -8,7 +8,7 @@ import { inVault, vaultOf } from "./paths";
 
 /** A suggested link: the other note, the 1-based line its closest section starts on, that section's first line, its cosine. */
 export type SimilarNote = { path: string; line: number; text: string; score: number };
-/** `unindexed`: the note has no embeddings yet; `preparing`: the model is loading; `off`: no search by meaning for this vault. */
+/** `unindexed`: the note has no embeddings yet; `preparing`: the model is loading; `off`: no semantic search for this vault. */
 export type SimilarState = "ready" | "unindexed" | "preparing" | "off";
 export type SimilarNotesView = { state: SimilarState; notes: SimilarNote[]; pending: number };
 type Written = { path: string; version: string };

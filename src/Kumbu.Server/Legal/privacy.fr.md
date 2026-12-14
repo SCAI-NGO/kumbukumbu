@@ -51,7 +51,7 @@ Seulement si vous ou l’exploitant le décidez :
 - **Récupération depuis le web.** Si vous autorisez un agent à récupérer depuis le web, ce serveur demande aux sites que vous avez saisis, avec les clés que vous avez enregistrées, ce que l’agent indique. Les sites voient la requête venir de ce serveur. Un journal des récupérations (qui, quand, quel site, combien) est conservé 90 jours.
 <!-- end -->
 <!-- if:embeddings -->
-- **Recherche par le sens chez un fournisseur externe.** Par défaut, la recherche se fait sur ce serveur. Si le propriétaire d’un coffre, ou l’exploitant, a choisi un fournisseur externe pour un coffre, le texte de ses notes et ses requêtes de recherche vont à ce fournisseur.
+- **Recherche sémantique chez un fournisseur externe.** Par défaut, la recherche se fait sur ce serveur. Si le propriétaire d’un coffre, ou l’exploitant, a choisi un fournisseur externe pour un coffre, le texte de ses notes et ses requêtes de recherche vont à ce fournisseur.
 <!-- end -->
 <!-- if:voice -->
 - **Dictée et lecture à voix haute.** Pendant que vous dictez, le son de votre micro va directement de votre navigateur à ElevenLabs (ElevenLabs Inc.), qui le transforme en texte ; pendant que vous faites lire une note, son texte y va et revient sous forme de parole. L’adresse IP de votre navigateur l’accompagne. Rien ne part tant que vous ne faites ni l’un ni l’autre, et rien ne passe par ce serveur.

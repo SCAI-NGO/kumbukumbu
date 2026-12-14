@@ -1207,7 +1207,7 @@ public sealed class EncryptedNoteStore(
     public Kumbu.Core.Search.ChunkBound Bound => index?.Bound ?? Kumbu.Core.Search.ChunkBound.Fallback;
 
     /// <summary>
-    /// Search by meaning over the embeddings of the credential's vaults: the query's vector against every chunk's, in
+    /// Semantic search over the embeddings of the credential's vaults: the query's vector against every chunk's, in
     /// memory. Each vault is searched with its own provider's model, so the query is embedded once per provider in the
     /// scope; a provider that is unavailable leaves its vaults to the words (<see cref="Kumbu.Core.Search.SemanticResult.WordsOnlyVaults"/>),
     /// and the result says so in its reason.
@@ -1222,7 +1222,7 @@ public sealed class EncryptedNoteStore(
     /// </summary>
     public async Task<Kumbu.Core.Search.SemanticResult> SearchAsync(VaultPath scope, string query, int limit, CancellationToken ct)
     {
-        if (index is null) return new(Kumbu.Core.Search.SemanticState.Off, [], 0, "search by meaning is off on this server");
+        if (index is null) return new(Kumbu.Core.Search.SemanticState.Off, [], 0, "semantic search is off on this server");
 
         IEnumerable<VaultAccess> vaults = scope.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(scope, ct) is { } v ? [v] : [];
         var unavailable = new List<(Kumbu.Core.Search.SemanticState State, string Reason, IReadOnlyList<VaultAccess> Vaults)>();
@@ -1257,7 +1257,7 @@ public sealed class EncryptedNoteStore(
 
         // Chunks are matched by the bound they were made with; until it has settled, nothing compares.
         if (groups.Count > 0 && !index.TokenizerSettled)
-            return new(Kumbu.Core.Search.SemanticState.Preparing, [], 0, "search by meaning is getting ready (the tokenizer is loading)");
+            return new(Kumbu.Core.Search.SemanticState.Preparing, [], 0, "semantic search is getting ready (the tokenizer is loading)");
 
         var hits = new List<Kumbu.Core.Search.SemanticHit>();
         var stale = new List<VaultPath>();
@@ -1381,8 +1381,8 @@ public sealed class EncryptedNoteStore(
     /// </summary>
     public async Task<Kumbu.Core.Search.StoredVectors> VectorsAsync(VaultPath scope, CancellationToken ct)
     {
-        if (index is null) return new(Kumbu.Core.Search.SemanticState.Off, [], 0, "search by meaning is off on this server");
-        if (!index.TokenizerSettled) return new(Kumbu.Core.Search.SemanticState.Preparing, [], 0, "search by meaning is getting ready (the tokenizer is loading)");
+        if (index is null) return new(Kumbu.Core.Search.SemanticState.Off, [], 0, "semantic search is off on this server");
+        if (!index.TokenizerSettled) return new(Kumbu.Core.Search.SemanticState.Preparing, [], 0, "semantic search is getting ready (the tokenizer is loading)");
 
         IReadOnlyList<VaultAccess> vaults = scope.IsRoot ? [.. await AllVaultsAsync(ct)] : await VaultAsync(scope, ct) is { } v ? [v] : [];
         var chunks = new List<Kumbu.Core.Search.ChunkVector>();
@@ -1400,11 +1400,11 @@ public sealed class EncryptedNoteStore(
                 continue;
             }
 
-            // A model that is off (search by meaning switched off, say) is off for comparing too, as for a search:
+            // A model that is off (semantic search switched off, say) is off for comparing too, as for a search:
             // the vectors it stored earlier aren't handed out. One that is still loading compares what it stored.
             if (provider.Driver.State == Kumbu.Core.Search.SemanticState.Off)
             {
-                off.Add((access.Name, provider.Driver.Reason ?? "search by meaning is off"));
+                off.Add((access.Name, provider.Driver.Reason ?? "semantic search is off"));
                 continue;
             }
 
@@ -1446,8 +1446,8 @@ public sealed class EncryptedNoteStore(
     {
         static Kumbu.Core.Search.MeaningResult Not(Kumbu.Core.Search.SemanticState state, string reason) => new(state, null, new Dictionary<VaultPath, float[]>(), reason);
 
-        if (index is null) return Not(Kumbu.Core.Search.SemanticState.Off, "search by meaning is off on this server");
-        if (!index.TokenizerSettled) return Not(Kumbu.Core.Search.SemanticState.Preparing, "search by meaning is getting ready (the tokenizer is loading)");
+        if (index is null) return Not(Kumbu.Core.Search.SemanticState.Off, "semantic search is off on this server");
+        if (!index.TokenizerSettled) return Not(Kumbu.Core.Search.SemanticState.Preparing, "semantic search is getting ready (the tokenizer is loading)");
         if (await VaultAsync(vault, ct) is not { } access) return Not(Kumbu.Core.Search.SemanticState.Off, $"there is no vault {vault.Value}");
         if (!ProviderConsented(access)) return Not(Kumbu.Core.Search.SemanticState.Off, UnconsentedReason(access.Vault.EmbeddingProvider));
         if (access.Vault.EmbeddingProvider == Search.Byok.Provider && catalog.OwnerInactive(access.Id))
@@ -1500,7 +1500,7 @@ public sealed class EncryptedNoteStore(
     /// <summary>
     /// For each semantic property of the vault (<see cref="UnlockedVault.Semantic"/>, in its order), how many notes
     /// have a text for it (<c>Total</c>) and how many of those have its vector of the current model and of that text
-    /// (<c>Embedded</c>), as <see cref="MeaningAsync"/> would use it. Without search by meaning none is embedded.
+    /// (<c>Embedded</c>), as <see cref="MeaningAsync"/> would use it. Without semantic search none is embedded.
     /// Null for a vault the caller can't open.
     /// </summary>
     public async Task<IReadOnlyDictionary<string, (int Embedded, int Total)>?> SemanticProgressAsync(VaultPath vault, CancellationToken ct)
@@ -1545,7 +1545,7 @@ public sealed class EncryptedNoteStore(
         || string.Equals(membership.ProviderSeen, access.Vault.EmbeddingProvider, StringComparison.Ordinal)
         || (access.Vault.EmbeddingAlias is { } alias && string.Equals(membership.ProviderSeen, alias, StringComparison.Ordinal));
 
-    /// <summary>Why a shared vault is left out of the member's search by meaning, in the result's words.</summary>
+    /// <summary>Why a shared vault is left out of the member's semantic search, in the result's words.</summary>
     internal static string UnconsentedReason(string provider) =>
         $"its owner changed its embedding provider to '{provider}', and your searches don't go there until you OK the change";
 
@@ -1583,7 +1583,7 @@ public sealed class EncryptedNoteStore(
             return (Kumbu.Core.Search.SemanticState.Off, $"its embedding provider '{vault.EmbeddingProvider}' isn't configured on this server any more (the vault's owner can pick another)", null);
         }
 
-        if (driver.State != Kumbu.Core.Search.SemanticState.Ready) return (driver.State, driver.Reason ?? "search by meaning isn't available", null);
+        if (driver.State != Kumbu.Core.Search.SemanticState.Ready) return (driver.State, driver.Reason ?? "semantic search isn't available", null);
         try
         {
             var embedded = await driver.EmbedCountedAsync([query], query: true, ct);

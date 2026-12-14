@@ -16,7 +16,7 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Api;
 
-/// <summary>What owners and members are offered for search by meaning once the page sets it up (the providers admin
+/// <summary>What owners and members are offered for semantic search once the page sets it up (the providers admin
 /// design §2.5, §8): the list, the choice, own TensorX keys, the person's view, a member's OK, the privacy statement and
 /// the deletion receipt. Each host has a database of its own, without any embeddings variable unless a test sets one.</summary>
 [Collection("app")]
@@ -26,7 +26,7 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
     private const string Mistral = "c_seed_mistral";
     private const string ServerKey = "sk-page-server-key-0001";
     private const string OwnKey = "sk-tensorx-own-key-0002";
-    private const string Section = "Search by meaning with an external provider";
+    private const string Section = "Semantic search with an external provider";
 
     private static readonly string SealingKeyText = Convert.ToBase64String(Enumerable.Repeat((byte)13, 32).ToArray());
 
@@ -72,7 +72,7 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
         return store;
     }
 
-    /// <summary>The connection's server key serving <paramref name="serves"/> for search by meaning.</summary>
+    /// <summary>The connection's server key serving <paramref name="serves"/> for semantic search.</summary>
     private static async Task ServeAsync(WebApplicationFactory<Program> api, string connection, string serves = "all", string? key = ServerKey)
     {
         var store = await StoreAsync(api);
@@ -86,7 +86,7 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
     private static async Task AllowOwnAsync(WebApplicationFactory<Program> api, bool own = true) =>
         await (await StoreAsync(api)).ChangeAsync(TensorX, c => c.Rows[Capabilities.Embeddings].Own = own, Ct);
 
-    /// <summary>Picks <paramref name="user"/> for search by meaning, as the admin's picks do.</summary>
+    /// <summary>Picks <paramref name="user"/> for semantic search, as the admin's picks do.</summary>
     private static async Task PickAsync(RestClient user)
     {
         await user.Api.Services.GetRequiredService<IMongoDatabase>().GetCollection<UserDocument>("users").UpdateOneAsync(
@@ -261,7 +261,7 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
     [Fact]
     public async Task Own_tensorx_keys_follow_the_page_and_a_legacy_key_works_as_one()
     {
-        // Saved while KUMBU_EMBEDDINGS_BYOK locked search by meaning, on the same database.
+        // Saved while KUMBU_EMBEDDINGS_BYOK locked semantic search, on the same database.
         var locked = Api(settings: [("Kumbu:Embeddings:Byok", "true")]);
         var anna = await RestClient.NewAsync(locked, "Garten");
         using (var saved = await SaveKeyAsync(anna, OwnKey)) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);

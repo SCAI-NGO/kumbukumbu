@@ -86,7 +86,7 @@ public sealed class SearchIndexTests(MongoFixture fixture)
     [Fact]
     public async Task Stored_vectors_are_off_while_the_vaults_model_is_off()
     {
-        // Search by meaning switched off on the server: the vectors stored earlier stay unused, as for a search.
+        // Semantic search switched off on the server: the vectors stored earlier stay unused, as for a search.
         var s = await StartAsync(embedder: new FakeEmbedder(SemanticState.Off));
         await s.Store.TryCreateAsync(New("/Work/farm.md", "Cats, dogs, hens and ducks.\n"), Ct);
 
@@ -172,7 +172,7 @@ public sealed class SearchIndexTests(MongoFixture fixture)
             await Task.Delay(200, Ct);
 
             var waiting = await s.Store.SearchAsync(P("/Work"), "alpha", 10, Ct);
-            Assert.Equal((SemanticState.Preparing, "search by meaning is getting ready (the tokenizer is loading)"), (waiting.State, waiting.Reason));
+            Assert.Equal((SemanticState.Preparing, "semantic search is getting ready (the tokenizer is loading)"), (waiting.State, waiting.Reason));
             Assert.Equal(0, s.Embedder.Embedded);
             Assert.Same(ChunkBound.Fallback, s.Store.Bound);
 

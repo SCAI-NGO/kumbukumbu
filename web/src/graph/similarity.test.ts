@@ -102,7 +102,7 @@ describe("edgeSimilarities", () => {
 
   it("is the placeholder everywhere without an answer or when the server can't measure", () => {
     expect(edgeSimilarities([[A, B]], undefined)).toEqual([{ score: 0.5, measured: false }]);
-    expect(edgeSimilarities([[A, B]], view([], "off", "search by meaning is off on this server"))).toEqual([{ score: 0.5, measured: false }]);
+    expect(edgeSimilarities([[A, B]], view([], "off", "semantic search is off on this server"))).toEqual([{ score: 0.5, measured: false }]);
   });
 });
 
@@ -126,7 +126,7 @@ describe("similarityLine", () => {
   });
 
   it("gives the server's reason when it can't measure", () => {
-    expect(similarityLine(2, 0, { state: "off", reason: "search by meaning is off on this server", pairs: [] })).toBe("Similarity not measured: search by meaning is off on this server");
+    expect(similarityLine(2, 0, { state: "off", reason: "semantic search is off on this server", pairs: [] })).toBe("Similarity not measured: semantic search is off on this server");
     expect(similarityLine(2, 0, { state: "preparing", reason: null, pairs: [] })).toBe("Similarity not measured yet: semantic search is getting ready");
     expect(similarityLine(2, 0, { state: "ready", reason: "Work: its embedding provider isn't configured on this server any more", pairs: [] })).toBe(
       "Similarity not measured: Work: its embedding provider isn't configured on this server any more",

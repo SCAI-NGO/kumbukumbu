@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   preview: "preview",
-  empty: "A drive shows the files of a WebDAV server, such as Nextcloud, beside your vaults: read live, searched by meaning, never copied. This preview reads only.",
+  empty: "A drive shows the files of a WebDAV server, such as Nextcloud, beside your vaults: read live, searched semantically, never copied. This preview reads only.",
   add: {
     title: "Add a drive",
     step1: "Step 1 of 2",

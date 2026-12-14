@@ -31,7 +31,7 @@ The PIN hides vaults in the web app; it doesn't encrypt them. Agents, synced dev
 
 - The running server works with your notes in memory; that is how search works. So whoever operates your Kumbu² server is trusted: choose who runs it.
 - Your AI's provider sees what your AI reads and writes, under the provider's own terms. This is not end-to-end encryption.
-- Search by meaning runs on the server itself, unless your server offers an external provider and you choose it for a vault (then the vault's ⋯ menu → **Search by meaning…**). That provider then receives the vault's text.
+- Semantic search runs on the server itself, unless your server offers an external provider and you choose it for a vault (then the vault's ⋯ menu → **Semantic search…**). That provider then receives the vault's text.
 
 ## Deleting is for good
 

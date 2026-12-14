@@ -43,11 +43,11 @@ public sealed record SectionHit(Chunk Chunk, double? Score)
     public string? WhyUnavailable { get; init; }
 }
 
-/// <param name="Semantic">The search by meaning, or null for <see cref="SearchMode.Words"/>.</param>
+/// <param name="Semantic">The semantic search, or null for <see cref="SearchMode.Words"/>.</param>
 /// <param name="FellBackToWords">Ranked by words because nothing had a cosine yet (first indexing, a model switch).</param>
 public sealed record SectionSearchResult(IReadOnlyList<SectionHit> Hits, SemanticResult? Semantic, bool FellBackToWords)
 {
-    /// <summary>Asked for meaning only, but search by meaning isn't available.</summary>
+    /// <summary>Asked for meaning only, but semantic search isn't available.</summary>
     public bool MeaningUnavailable { get; init; }
 }
 

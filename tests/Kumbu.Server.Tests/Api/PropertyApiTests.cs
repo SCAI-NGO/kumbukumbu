@@ -42,7 +42,7 @@ public sealed class PropertyApiTests(KumbuAppFactory app)
         Assert.Equal("number", rating["guess"]!.GetValue<string>());
         Assert.Equal(0, rating["misfits"]!["number"]!["count"]!.GetValue<int>());
         Assert.Equal(["text", "multitext", "number", "checkbox", "date", "datetime"], rating["misfits"]!.AsObject().Select(m => m.Key));
-        // A semantic property says how far it is embedded; this server has no search by meaning.
+        // A semantic property says how far it is embedded; this server has no semantic search.
         Assert.Equal(1, Property(list, "summary")["semantic"]!["total"]!.GetValue<int>());
     }
 

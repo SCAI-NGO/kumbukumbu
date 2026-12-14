@@ -90,7 +90,7 @@ export default {
       byOwner: "{{owner}} marked {{vault}} Not for AI, for everyone who shares it.",
     },
     giveAccess: "Give an agent access…",
-    searchOff: "Search by meaning is off on this server: {{vault}} is found by words.",
+    searchOff: "Semantic search is off on this server: {{vault}} is found by words.",
     model: "Model",
     embedding_one: "Being embedded anew: {{n}} note left. Until it is, it is found by its words.",
     embedding_other: "Being embedded anew: {{n}} notes left. Until they are, they are found by their words.",

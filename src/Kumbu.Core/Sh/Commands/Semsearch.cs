@@ -165,7 +165,7 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
             { MeaningUnavailable: true } r => (null, r.Semantic, false),
             var r => (r.Hits, r.Semantic, r.FellBackToWords),
         };
-        if (listed is null) return ShellResult.Error($"semsearch: {semantic!.Reason ?? "search by meaning isn't available"}; without --meaning, it ranks by words");
+        if (listed is null) return ShellResult.Error($"semsearch: {semantic!.Reason ?? "semantic search isn't available"}; without --meaning, it ranks by words");
 
         var lines = new List<string>();
         if (listed.Count == 0)

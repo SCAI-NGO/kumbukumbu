@@ -99,7 +99,7 @@ export default {
       byOwner: "{{owner}} ha contrassegnato {{vault}} «Non per l’IA», per tutti quelli che lo condividono.",
     },
     giveAccess: "Dai accesso a un agente…",
-    searchOff: "La ricerca per significato è disattivata su questo server: {{vault}} si trova per parole.",
+    searchOff: "La ricerca semantica è disattivata su questo server: {{vault}} si trova per parole.",
     model: "Modello",
     embedding_one: "Nuovo embedding in corso: manca {{n}} nota. Fino ad allora si trova tramite le sue parole.",
     embedding_many: "Nuovo embedding in corso: mancano {{n}} note. Fino ad allora si trovano tramite le loro parole.",

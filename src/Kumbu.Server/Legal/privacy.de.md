@@ -51,7 +51,7 @@ Nur wenn du oder der Betrieb es so entscheiden:
 - **Abrufen aus dem Web.** Wenn du einem Agenten erlaubst, aus dem Web abzurufen, fragt dieser Server die Seiten, die du eingetragen hast, mit den Schlüsseln, die du gespeichert hast, nach dem, was der Agent nennt. Die Seiten sehen die Anfrage von diesem Server kommen. Ein Protokoll der Abrufe (wer, wann, welche Seite, wie viel) wird 90 Tage aufbewahrt.
 <!-- end -->
 <!-- if:embeddings -->
-- **Suche nach Bedeutung bei einem externen Anbieter.** Standardmäßig läuft die Suche auf diesem Server. Hat die Eigentümerin oder der Eigentümer eines Vaults, oder der Betrieb, für einen Vault einen externen Anbieter gewählt, gehen der Text seiner Notizen und seine Suchanfragen an diesen Anbieter.
+- **Semantische Suche bei einem externen Anbieter.** Standardmäßig läuft die Suche auf diesem Server. Hat die Eigentümerin oder der Eigentümer eines Vaults, oder der Betrieb, für einen Vault einen externen Anbieter gewählt, gehen der Text seiner Notizen und seine Suchanfragen an diesen Anbieter.
 <!-- end -->
 <!-- if:voice -->
 - **Diktieren und Vorlesen.** Während du diktierst, geht der Ton deines Mikrofons von deinem Browser direkt an ElevenLabs (ElevenLabs Inc.), das ihn in Text umwandelt; während du dir eine Notiz vorlesen lässt, geht ihr Text dorthin und kommt als Sprache zurück. Die IP-Adresse deines Browsers geht mit. Solange du keins von beiden tust, geht nichts, und nichts davon läuft über diesen Server.

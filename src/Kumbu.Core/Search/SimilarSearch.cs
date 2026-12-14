@@ -81,7 +81,7 @@ public static class SimilarSearch
         }
 
         var stored = await index.VectorsAsync(query.Scope, ct);
-        if (stored.State != SemanticState.Ready) return Failed(stored.Reason ?? "search by meaning isn't available");
+        if (stored.State != SemanticState.Ready) return Failed(stored.Reason ?? "semantic search isn't available");
 
         var archive = ArchiveFolder.Shown(query.Scope, query.Archive);
         var sourcePaths = sources.Select(s => s.Source.Path).ToHashSet();
@@ -129,7 +129,7 @@ public static class SimilarSearch
         }
 
         var stored = await index.VectorsAsync(path, ct);
-        if (stored.State != SemanticState.Ready) return (null, stored.Reason ?? "search by meaning isn't available");
+        if (stored.State != SemanticState.Ready) return (null, stored.Reason ?? "semantic search isn't available");
         var own = FirstChunks(stored.Chunks
             .Where(v => v.Path == path && (overlapping is null || overlapping.Any(c => c.StartLine <= v.StartLine && v.StartLine < c.EndLine))))
             .ToList();

@@ -61,7 +61,7 @@ describe("Admin › Server", () => {
     expect(check.getByRole("link", { name: "How to fix" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu#privacy-requests");
   });
 
-  it("warns about people past their search by meaning threshold", async () => {
+  it("warns about people past their semantic search threshold", async () => {
     api({
       ...healthy,
       embeddingsWarnings: [
@@ -70,17 +70,17 @@ describe("Admin › Server", () => {
       ],
     });
     renderApp("/settings/admin/server");
-    const check = within(await row("Search by meaning budgets"));
+    const check = within(await row("Semantic search budgets"));
     expect(check.getByRole("img", { name: "Needs attention" })).toBeInTheDocument();
     expect(check.getByText("Everyone together used 5,200,000 of 5,000,000 tokens this month.")).toBeInTheDocument();
     expect(check.getByText("Bob used 612,000 of 500,000 tokens this month.")).toBeInTheDocument();
     expect(check.getByRole("link", { name: "Learn more" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu#external-providers");
   });
 
-  it("ticks the search by meaning budgets while no one is past a threshold", async () => {
+  it("ticks the semantic search budgets while no one is past a threshold", async () => {
     api({ ...healthy, embeddingsWarnings: [] });
     renderApp("/settings/admin/server");
-    const check = within(await row("Search by meaning budgets"));
+    const check = within(await row("Semantic search budgets"));
     expect(check.getByText("No one is past a threshold this month.")).toBeInTheDocument();
     expect(check.getByRole("img", { name: "OK" })).toBeInTheDocument();
     expect(check.queryByRole("link")).not.toBeInTheDocument();
@@ -90,7 +90,7 @@ describe("Admin › Server", () => {
     api({ ...healthy, embeddingsWarnings: null });
     renderApp("/settings/admin/server");
     await row("Post-quantum key wrapping");
-    expect(screen.queryByRole("group", { name: "Search by meaning budgets" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Semantic search budgets" })).not.toBeInTheDocument();
   });
 
   it("shows the configuration read-only, each value with where it is set", async () => {

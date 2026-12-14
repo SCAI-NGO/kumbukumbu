@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Kumbu.Server.Tests.Api;
 
-/// <summary>Admin › Server's warning about search by meaning (the providers admin design §6): its budgets only warn the
+/// <summary>Admin › Server's warning about semantic search (the providers admin design §6): its budgets only warn the
 /// admin, here, once a person's or everyone's month has reached them. Each host has a database of its own.</summary>
 [Collection("app")]
 public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
@@ -77,7 +77,7 @@ public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal(HttpStatusCode.NoContent, none.StatusCode);
         }
 
-        // Another capability's −1 leaves her threshold for search by meaning as it is.
+        // Another capability's −1 leaves her threshold for semantic search as it is.
         using (var other = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{heavy.User.Id}", new { budgets = new Dictionary<string, long?> { ["llm"] = -1 } }))
         {
             Assert.Equal(HttpStatusCode.NoContent, other.StatusCode);

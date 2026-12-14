@@ -117,7 +117,7 @@ public sealed class CapabilityDocument
     public string? DefaultVoice { get; set; }
 
     /// <summary>
-    /// The default <c>.env</c> had before the page took search by meaning over, under the name <c>.env</c> gave it (a
+    /// The default <c>.env</c> had before the page took semantic search over, under the name <c>.env</c> gave it (a
     /// provider type, or a name the page reads as one; <c>cap:embeddings</c> only): vaults that never chose keep it until
     /// the admin names a default connection.
     /// </summary>
@@ -143,7 +143,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     /// <summary>Its own marker: databases seeded by the LLM step already carry <see cref="SeededMarker"/>.</summary>
     private const string ElevenLabsSeededMarker = "seeded:elevenlabs";
 
-    /// <summary>Its own marker: connections made before search by meaning came to the page lack the row.</summary>
+    /// <summary>Its own marker: connections made before semantic search came to the page lack the row.</summary>
     private const string EmbeddingsSeededMarker = "seeded:embeddings";
 
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
@@ -271,7 +271,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         Label = label,
         Order = order,
         Endpoint = endpoint,
-        // Search by meaning starts closed: own keys there would hand everyone their own key on adding a TensorX connection.
+        // Semantic search starts closed: own keys there would hand everyone their own key on adding a TensorX connection.
         Rows = type.Capabilities.ToDictionary(c => c, c => c == Capabilities.Embeddings ? ClosedRow() : new RowDocument()),
     };
 

@@ -461,12 +461,12 @@ public sealed class EmbeddingApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Contains("/Arbeit/gate.md", paths);
             Assert.Null(found["results"]!.AsArray().First(r => r!["path"]!.GetValue<string>() == "/Garten/hens.md")!["score"]);
             Assert.Equal(
-                "Search by meaning isn't available for some vaults, so their notes are ranked by words (Garten: the embedding provider Remote AI answered 503 Service Unavailable).",
+                "Semantic search isn't available for some vaults, so their notes are ranked by words (Garten: the embedding provider Remote AI answered 503 Service Unavailable).",
                 found["notice"]!.GetValue<string>());
 
             var byMeaning = await JsonAsync(meaning);
             Assert.DoesNotContain(byMeaning["results"]!.AsArray(), r => r!["path"]!.GetValue<string>() == "/Garten/hens.md");
-            Assert.StartsWith("Search by meaning isn't available for some vaults, so their notes aren't in these results", byMeaning["notice"]!.GetValue<string>());
+            Assert.StartsWith("Semantic search isn't available for some vaults, so their notes aren't in these results", byMeaning["notice"]!.GetValue<string>());
         }
         finally
         {
@@ -493,7 +493,7 @@ public sealed class EmbeddingApiTests(KumbuAppFactory app) : IAsyncDisposable
             var words = await JsonAsync(hybrid);
             Assert.Equal("/Remote/diary.md", words["results"]![0]!["path"]!.GetValue<string>());
             Assert.Equal("Ranked by words only: the embedding provider Remote AI answered 503 Service Unavailable.", words["notice"]!.GetValue<string>());
-            Assert.Equal("Search by meaning isn't available: the embedding provider Remote AI answered 503 Service Unavailable.", (await JsonAsync(meaning))["notice"]!.GetValue<string>());
+            Assert.Equal("Semantic search isn't available: the embedding provider Remote AI answered 503 Service Unavailable.", (await JsonAsync(meaning))["notice"]!.GetValue<string>());
         }
         finally
         {

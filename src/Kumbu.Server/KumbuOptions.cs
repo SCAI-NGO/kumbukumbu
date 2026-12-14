@@ -575,8 +575,8 @@ public sealed class EmbeddingProviderOptions
 
 public sealed class SearchOptions
 {
-    /// <summary>Search by meaning with the internal model (semsearch); without it, the vaults that use it rank by
-    /// words only. Vaults that use an external provider still search by meaning.</summary>
+    /// <summary>Semantic search with the internal model (semsearch); without it, the vaults that use it rank by
+    /// words only. Vaults that use an external provider still semantic search.</summary>
     public bool Enabled { get; set; } = true;
 
     /// <summary>Where the embedding model is kept; downloaded there on the first start.</summary>

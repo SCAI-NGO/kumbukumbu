@@ -485,7 +485,7 @@ function VoiceAllowanceDialog({ user, quota, defaults, onClose }: { user: AdminU
 const allowance = { unlimited: "admin.voice.unlimited", custom: "admin.voice.custom", none: "admin.voice.noLimit" } as const;
 
 /** Per capability, the pick's sentence, the budget's legend, its unit, and the words for no limit and one of its own.
- * Search by meaning's budget only warns the admin (providers admin design §6), so it is worded as a threshold. */
+ * Semantic search's budget only warns the admin (providers admin design §6), so it is worded as a threshold. */
 const personTexts = {
   embeddings: {
     picked: "admin.userProviders.pickedEmbeddings",

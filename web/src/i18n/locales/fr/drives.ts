@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 export default {
   preview: "aperçu",
-  empty: "Un lecteur affiche les fichiers d'un serveur WebDAV, comme Nextcloud, à côté de vos coffres : lus en direct, recherchés par le sens, jamais copiés. Cet aperçu ne fait que lire.",
+  empty: "Un lecteur affiche les fichiers d'un serveur WebDAV, comme Nextcloud, à côté de vos coffres : lus en direct, recherchés sémantiquement, jamais copiés. Cet aperçu ne fait que lire.",
   add: {
     title: "Ajouter un lecteur",
     step1: "Étape 1 sur 2",

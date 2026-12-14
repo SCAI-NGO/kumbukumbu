@@ -8,7 +8,7 @@ using MongoDB.Driver;
 namespace Kumbu.Server.Search;
 
 /// <summary>
-/// Carries search by meaning from <c>.env</c> to the page (the providers admin design §4, the vault migration). Every
+/// Carries semantic search from <c>.env</c> to the page (the providers admin design §4, the vault migration). Every
 /// locked start records in a marker which provider names of <c>.env</c> are a type's preset, the default (under its own
 /// name), and whether people's own TensorX keys were on. The first unlocked start after it carries the default as the
 /// page's legacy default (unless the page has a default connection) and, after BYOK, lets every TensorX connection take
@@ -45,7 +45,7 @@ public sealed class EmbeddingsCarryOver(IMongoDatabase db, ProviderStore store, 
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                log.LogWarning(e, "Carrying search by meaning from .env to the page failed; trying again in {Seconds} s", RetryAfter.TotalSeconds);
+                log.LogWarning(e, "Carrying semantic search from .env to the page failed; trying again in {Seconds} s", RetryAfter.TotalSeconds);
             }
 
             await Task.Delay(RetryAfter, stopping);
@@ -110,7 +110,7 @@ public sealed class EmbeddingsCarryOver(IMongoDatabase db, ProviderStore store, 
         var claimed = await Markers.FindOneAndUpdateAsync(
             new BsonDocument { { "_id", MarkerId }, { "locked", true } },
             new BsonDocument("$set", new BsonDocument("locked", false)), cancellationToken: ct);
-        if (claimed is not null) log.LogInformation("Carried search by meaning from .env to the page (default {Default})", fallback);
+        if (claimed is not null) log.LogInformation("Carried semantic search from .env to the page (default {Default})", fallback);
     }
 
     /// <summary>The stored vault names the page reads as a provider type (the last locked start's presets), and the
