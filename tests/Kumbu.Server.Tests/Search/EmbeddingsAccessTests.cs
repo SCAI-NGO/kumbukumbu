@@ -371,27 +371,29 @@ public sealed class EmbeddingsAccessTests(MongoFixture fixture)
         await access.PageAsync(Ct);
         Assert.Equal(1, changed);
 
-        // A new label, read again after 30 seconds: nothing the page resolves differs.
+        // A new label differs: the driver's reasons name the connection by it, so its old driver must go.
         await store.ChangeAsync(TensorX, c => c.Label = "TensorX (EU)", Ct);
         await access.PageAsync(Ct);
+        Assert.Equal(2, changed);
+        // Read again after 30 seconds, nothing changed: nothing the page resolves differs.
         time.Advance(TimeSpan.FromSeconds(30));
         await access.PageAsync(Ct);
-        Assert.Equal(1, changed);
+        Assert.Equal(2, changed);
 
         // A new key differs, as do a new default and a new pick.
         await store.SetKeyAsync(TensorX, null, "server-key-2", Ct);
         await access.PageAsync(Ct);
-        Assert.Equal(2, changed);
+        Assert.Equal(3, changed);
         // Even one that ends in the same four characters.
         await store.SetKeyAsync(TensorX, null, "other-key-2", Ct);
         await access.PageAsync(Ct);
-        Assert.Equal(3, changed);
+        Assert.Equal(4, changed);
         await store.SetCapabilityAsync(Capabilities.Embeddings, c => c.DefaultConnection = TensorX, Ct);
         await access.PageAsync(Ct);
-        Assert.Equal(4, changed);
+        Assert.Equal(5, changed);
         await PickAsync(db, "u1", Capabilities.Embeddings);
         store.Touched();
         await access.PageAsync(Ct);
-        Assert.Equal(5, changed);
+        Assert.Equal(6, changed);
     }
 }
