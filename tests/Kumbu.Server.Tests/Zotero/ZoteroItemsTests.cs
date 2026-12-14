@@ -418,6 +418,27 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         Assert.Equal([(false, true), (true, false)], state.Blocks.Select(b => (b.Frozen, b.MayUpdate)));
     }
 
+    /// <summary>A block is named by its library item, never by its place: one that went meanwhile can't make a removal
+    /// take another person's.</summary>
+    [Fact]
+    public async Task Remove_names_the_block_by_its_library_item()
+    {
+        Anna();
+        Ben();
+        var (anna, ben) = await SharedAsync();
+        await anna.Items.AddAsync([Doi], "/Papers", Ct);
+        await ben.Items.AddAsync([Doi], "/Shared", Ct);
+        // The owner's bar showed Ben's block second; Ben removes his own meanwhile.
+        var shown = await anna.Items.StateAsync(Paper, Ct);
+        Assert.Equal([("users/101", "ANNAITM1"), ("users/202", "BENITEM1")], shown.Blocks.Select(b => (b.Library, b.Key)));
+        await ben.Items.RemoveBlockAsync(Shared, "users/202", "BENITEM1", Ct);
+
+        var gone = await Assert.ThrowsAsync<ZoteroRefusedException>(() => anna.Items.RemoveBlockAsync(Paper, shown.Blocks[1].Library, shown.Blocks[1].Key, Ct));
+        Assert.Equal(ZoteroRefusedException.NotItem, gone.Code);
+        // Her own block is there still.
+        Assert.Equal(["users/101"], Work(await NoteAsync(anna, Paper)).Blocks.Select(b => b.Library));
+    }
+
     [Fact]
     public async Task Remove_own_block_needs_write_any_block_maintain()
     {
@@ -427,17 +448,17 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         await anna.Items.AddAsync([Doi], "/Papers", Ct);
         await ben.Items.AddAsync([Doi], "/Shared", Ct);
 
-        var refused = await Assert.ThrowsAsync<ZoteroRefusedException>(() => ben.Items.RemoveBlockAsync(Shared, 0, Ct));
+        var refused = await Assert.ThrowsAsync<ZoteroRefusedException>(() => ben.Items.RemoveBlockAsync(Shared, "users/101", "ANNAITM1", Ct));
         Assert.Equal((ZoteroRefusedException.ReadOnly, "Only maintainers remove another person's annotations."), (refused.Code, refused.Message));
-        await ben.Items.RemoveBlockAsync(Shared, 1, Ct);
+        await ben.Items.RemoveBlockAsync(Shared, "users/202", "BENITEM1", Ct);
         var work = Work(await NoteAsync(anna, Paper));
         Assert.Equal(["users/101"], work.Blocks.Select(b => b.Library));
         Assert.DoesNotContain("Multi-head attention", (await NoteAsync(anna, Paper)).Content, StringComparison.Ordinal);
 
         // The owner maintains: she removes his block, and then her own; the note stays, frozen, with her metadata and PDF.
         await ben.Items.AddAsync([Doi], "/Shared", Ct);
-        await anna.Items.RemoveBlockAsync(Paper, 1, Ct);
-        await anna.Items.RemoveBlockAsync(Paper, 0, Ct);
+        await anna.Items.RemoveBlockAsync(Paper, "users/202", "BENITEM1", Ct);
+        await anna.Items.RemoveBlockAsync(Paper, "users/101", "ANNAITM1", Ct);
         var frozen = await NoteAsync(anna, Paper);
         Assert.Empty(Work(frozen).Blocks);
         Assert.Equal(-1, Work(frozen).Home);
@@ -563,7 +584,7 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
 
         foreach (var call in new Func<Task>[]
                  {
-                     () => off.Items.AddAsync(["ANNAITM1"], "/Papers", Ct), () => off.Items.UpdateAsync(Paper, null, Ct), () => off.Items.RemoveBlockAsync(Paper, 0, Ct),
+                     () => off.Items.AddAsync(["ANNAITM1"], "/Papers", Ct), () => off.Items.UpdateAsync(Paper, null, Ct), () => off.Items.RemoveBlockAsync(Paper, "users/101", "ANNAITM1", Ct),
                      () => off.Items.SearchAsync("Attention", null, null, false, null, Ct),
                  })
         {

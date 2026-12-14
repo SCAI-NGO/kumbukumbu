@@ -5926,6 +5926,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get?: never;
+        put?: never;
         post: {
             parameters: {
                 query?: never;
@@ -5995,8 +5997,6 @@ export interface paths {
                 };
             };
         };
-        get?: never;
-        put?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6021,7 +6021,7 @@ export interface paths {
             };
             requestBody?: {
                 content: {
-                    "application/json": components["schemas"]["UpdateZoteroItemsRequest"];
+                    "application/json": null | components["schemas"]["UpdateZoteroItemsRequest"];
                 };
             };
             responses: {
@@ -6110,7 +6110,8 @@ export interface paths {
             parameters: {
                 query?: {
                     path?: string;
-                    block?: number | string;
+                    library?: string;
+                    key?: string;
                 };
                 header?: never;
                 path?: never;
@@ -6186,8 +6187,8 @@ export interface paths {
         };
         get: {
             parameters: {
-                query: {
-                    path: string;
+                query?: {
+                    path?: string;
                 };
                 header?: never;
                 path?: never;
@@ -6250,8 +6251,8 @@ export interface paths {
         };
         get: {
             parameters: {
-                query: {
-                    vault: string;
+                query?: {
+                    vault?: string;
                 };
                 header?: never;
                 path?: never;
@@ -19205,7 +19206,7 @@ export interface components {
             folder: null | string;
         };
         AddZoteroItemsRequest: {
-            inputs: null | (null | string)[];
+            inputs: null | string[];
             folder: null | string;
         };
         AddOutcome: {
@@ -21115,8 +21116,8 @@ export interface components {
             connected: boolean;
             username?: null | string;
             libraries?: null | components["schemas"]["ZoteroLibraryView"][];
-            notes?: boolean | null;
-            write?: boolean | null;
+            notes?: null | boolean;
+            write?: null | boolean;
         };
         ZoteroCollection: {
             key: string;
@@ -21147,7 +21148,8 @@ export interface components {
             input: string;
             path: null | string;
             refusal: null | string;
-            unchanged?: boolean;
+            /** @default false */
+            unchanged: boolean;
             code?: null | string;
             line?: null | string;
             proposal?: null | string;
@@ -21157,6 +21159,8 @@ export interface components {
             mine: boolean;
             frozen: boolean;
             mayUpdate: boolean;
+            library: string;
+            key: string;
         };
         ZoteroPrivateView: {
             /** Format: int32 */

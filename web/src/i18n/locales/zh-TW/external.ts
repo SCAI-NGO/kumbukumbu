@@ -48,6 +48,8 @@ export default {
       writeAbout: "為此撰寫筆記",
       removeMine: "移除我的註記",
       removed: "已移除你的註記。",
+      removeTheirs: "移除這些註記",
+      removedTheirs: "已移除這些註記。",
       frozen: "{{heading}} · 離開後未再更新",
       notEdited: "Zotero 項目不在此編輯。",
       pdfOf: "{{name}} 的 PDF",

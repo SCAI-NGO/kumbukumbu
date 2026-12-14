@@ -11,8 +11,9 @@ namespace Kumbu.Server.Api;
 /// <summary>A library her Zotero key reaches: <c>ref</c> is <c>users/{id}</c> or <c>groups/{id}</c>.</summary>
 public sealed record ZoteroLibraryView(string Ref, string Name);
 
-/// <summary>Settings › External › Zotero. <c>offered</c>: whether the server offers Zotero (<c>KUMBU_ZOTERO</c>); then
-/// <c>connected</c>, and for a connection the account's name, the libraries its key reaches, whether it reads notes and
+/// <summary>Settings › External › Zotero. <c>offered</c>: whether the server offers Zotero (<c>KUMBU_ZOTERO</c>);
+/// <c>connected</c>, whether she has a key stored (also while it is off, so that she can forget it); and, while offered,
+/// for a connection the account's name, the libraries its key reaches, whether it reads notes and
 /// annotations, and whether it could write (Kumbu² never does). The key itself is never shown again.</summary>
 public sealed record ZoteroAccountView(
     bool Offered, bool Connected, string? Username = null, IReadOnlyList<ZoteroLibraryView>? Libraries = null, bool? Notes = null, bool? Write = null);
@@ -134,12 +135,14 @@ public static partial class ZoteroApi
         return TypedResults.Ok(await items.UpdateAsync(path, folder, ct));
     }
 
-    /// <summary>Its note and block by query, as a DELETE carries no body every client sends.</summary>
-    private static async Task<NoContent> RemoveBlockAsync(string? path, int? block, ZoteroItems items, CancellationToken ct)
+    /// <summary>Its note and block by query, as a DELETE carries no body every client sends; the block by its library item,
+    /// which stays the same whatever other block goes meanwhile.</summary>
+    private static async Task<NoContent> RemoveBlockAsync(string? path, string? library, string? key, ZoteroItems items, CancellationToken ct)
     {
         var note = Required(path, "path", WikipediaApi.MaxPath);
-        if (block is not { } index) throw ApiErrors.BadRequest("Give 'block', the block's number from 0.");
-        await items.RemoveBlockAsync(note, index, ct);
+        if (Library(Required(library, "library", 40)) is not { } from) throw ApiErrors.BadRequest("Give 'library'.");
+        if (key is null || !CollectionShape().IsMatch(key)) throw ApiErrors.BadRequest("Give 'key', the block's Zotero item key.");
+        await items.RemoveBlockAsync(note, from, key, ct);
         return TypedResults.NoContent();
     }
 
@@ -156,8 +159,12 @@ public static partial class ZoteroApi
 
     internal static bool Offered(IOptions<KumbuOptions> options) => options.Value.Zotero.Enabled;
 
-    private static async Task<Ok<ZoteroAccountView>> GetAsync(RequestCaller caller, ZoteroKeys keys, IOptions<KumbuOptions> options, CancellationToken ct) =>
-        TypedResults.Ok(Offered(options) ? View(await keys.ConnectionAsync(caller.User!.Id, caller.UserKey!, ct)) : new ZoteroAccountView(false, false));
+    /// <summary>Switched off, only whether a key is stored is said, so that she can still forget it (Disconnect).</summary>
+    private static async Task<Ok<ZoteroAccountView>> GetAsync(RequestCaller caller, ZoteroKeys keys, IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        var connection = await keys.ConnectionAsync(caller.User!.Id, caller.UserKey!, ct);
+        return TypedResults.Ok(Offered(options) ? View(connection) : new ZoteroAccountView(false, connection is not null));
+    }
 
     private static async Task<Ok<ZoteroAccountView>> SetAsync(
         SetZoteroKeyRequest body, RequestCaller caller, ZoteroKeys keys, IZotero zotero, IOptions<KumbuOptions> options, CancellationToken ct)
@@ -203,6 +210,7 @@ public static partial class ZoteroApi
     [GeneratedRegex(@"\A(users|groups)/[1-9][0-9]{0,15}\z")]
     private static partial Regex LibraryShape();
 
+    /// <summary>A Zotero key of a collection or an item: 8 of its characters.</summary>
     [GeneratedRegex(@"\A[A-Z0-9]{8}\z")]
     private static partial Regex CollectionShape();
 

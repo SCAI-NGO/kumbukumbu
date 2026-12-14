@@ -48,6 +48,8 @@ export default {
       writeAbout: "Пиши за това",
       removeMine: "Премахни моите анотации",
       removed: "Анотациите ви бяха премахнати.",
+      removeTheirs: "Премахни тези анотации",
+      removedTheirs: "Анотациите бяха премахнати.",
       frozen: "{{heading}} · не е обновяван, откакто този човек напусна",
       notEdited: "Записите от Zotero не се редактират тук.",
       pdfOf: "PDF на {{name}}",

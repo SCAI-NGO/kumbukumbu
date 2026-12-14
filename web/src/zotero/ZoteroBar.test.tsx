@@ -22,7 +22,15 @@ const PDF = "/Papers/.zotero/Attention Is All You Need/Attention Is All You Need
 const URL_ = "https://www.zotero.org/anna/items/ANNAITM1";
 const text = "---\ntitle: Attention Is All You Need\nzotero: https://www.zotero.org/anna/items/ANNAITM1\n---\n\n# Attention Is All You Need\n\nThe dominant sequence transduction models.\n";
 const entry = (path: string, extra: Record<string, unknown> = {}) => ({ name: path.split("/").at(-1)!, path, size: 10, kind: "note", mediaType: "text/markdown", ...extra });
-const block = (heading: string, extra: Partial<{ mine: boolean; frozen: boolean; mayUpdate: boolean }> = {}) => ({ heading, mine: false, frozen: false, mayUpdate: false, ...extra });
+const block = (heading: string, extra: Partial<{ mine: boolean; frozen: boolean; mayUpdate: boolean }> = {}) => ({
+  heading,
+  mine: false,
+  frozen: false,
+  mayUpdate: false,
+  library: `users/${heading.length}`,
+  key: `${heading.toUpperCase().padEnd(4, "X").slice(0, 4)}ITM1`,
+  ...extra,
+});
 
 type State = { home: string | null; blocks: ReturnType<typeof block>[]; mayUpdateHome: boolean };
 
@@ -62,7 +70,9 @@ function server(
     "DELETE /api/zotero/items/blocks": (r) => {
       const query = new URL(r.url).searchParams;
       expect(query.get("path")).toBe(ITEM);
-      asked.removed.push(query.get("block")!);
+      // A block is named by its library item, never by its place, which may be stale.
+      expect(query.get("block")).toBeNull();
+      asked.removed.push(`${query.get("library")}/${query.get("key")}`);
       return noContent();
     },
   });
@@ -108,7 +118,7 @@ it("offers another contributor Update my annotations, and Remove my annotations 
   await userEvent.click(update);
   await waitFor(() => expect(asked.updates).toEqual([{ path: ITEM }]));
   await userEvent.click(remove[0]!);
-  await waitFor(() => expect(asked.removed).toEqual(["1"]));
+  await waitFor(() => expect(asked.removed).toEqual(["users/3/BENXITM1"]));
 });
 
 it("tells everyone else who can update it, with Write about this, and still opens it in Zotero", async () => {
@@ -137,6 +147,29 @@ it("offers no Remove my annotations to a reader", async () => {
   const region = await bar();
   await within(region).findByRole("link", { name: /^Open in Zotero/ });
   expect(within(region).queryByRole("button", { name: "Remove my annotations" })).toBeNull();
+});
+
+it("offers a maintainer Remove these annotations on another person's block, named by its library item", async () => {
+  const asked = server({ home: "Anna", blocks: [block("Anna", { mine: true }), block("Ben"), block("Carl", { frozen: true })], mayUpdateHome: false }, { level: "maintain" });
+  renderApp(`/notes${ITEM}`);
+  const region = await bar();
+
+  const theirs = await within(region).findAllByRole("button", { name: "Remove these annotations" });
+  expect(theirs).toHaveLength(2);
+  expect(within(region).getAllByRole("button", { name: "Remove my annotations" })).toHaveLength(1);
+  // Ben's block, the second, shows its heading beside its button.
+  expect(within(region).getByText("Ben")).toBeInTheDocument();
+  await userEvent.click(theirs[0]!);
+  await waitFor(() => expect(asked.removed).toEqual(["users/3/BENXITM1"]));
+  expect(await within(region).findByText("The annotations were removed.")).toBeInTheDocument();
+});
+
+it("offers a writer no Remove these annotations on another person's block", async () => {
+  server({ home: "Anna", blocks: [block("Anna"), block("Ben", { mine: true })], mayUpdateHome: false }, { level: "write" });
+  renderApp(`/notes${ITEM}`);
+  const region = await bar();
+  await within(region).findByRole("button", { name: "Remove my annotations" });
+  expect(within(region).queryByRole("button", { name: "Remove these annotations" })).toBeNull();
 });
 
 describe("Open in Zotero, always (§7.2)", () => {

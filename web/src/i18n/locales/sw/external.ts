@@ -48,6 +48,8 @@ export default {
       writeAbout: "Andika kuhusu hili",
       removeMine: "Ondoa maelezo yangu",
       removed: "Maelezo yako yameondolewa.",
+      removeTheirs: "Ondoa maelezo haya",
+      removedTheirs: "Maelezo yameondolewa.",
       frozen: "{{heading}} · hakijasasishwa tangu alipoondoka",
       notEdited: "Vipengee vya Zotero havihaririwi hapa.",
       pdfOf: "PDF ya {{name}}",

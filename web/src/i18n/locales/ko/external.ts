@@ -48,6 +48,8 @@ export default {
       writeAbout: "이것에 대해 쓰기",
       removeMine: "내 주석 제거",
       removed: "내 주석을 제거했습니다.",
+      removeTheirs: "이 주석 제거",
+      removedTheirs: "주석을 제거했습니다.",
       frozen: "{{heading}} · 떠난 뒤로 업데이트되지 않음",
       notEdited: "Zotero 항목은 여기서 편집하지 않습니다.",
       pdfOf: "{{name}}의 PDF",

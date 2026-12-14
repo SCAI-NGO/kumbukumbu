@@ -74,6 +74,8 @@ export function useAddZoteroItems() {
 
 /** A Zotero item's note for its bar: whose library it comes from, its blocks, what she may update, and where Open in Zotero goes. */
 export type ZoteroState = components["schemas"]["ZoteroState"];
+/** One block of it: whose, whether her person left, whether she may update it, and its library item. */
+export type ZoteroBlockState = components["schemas"]["ZoteroBlockState"];
 
 /** Asked once as the item opens, as an article's state is; the server reads the stored note and asks Zotero only what her own key reaches. */
 export const useZoteroState = (path: string, enabled: boolean) =>
@@ -102,11 +104,12 @@ export function useUpdateZoteroItem(path: string) {
   });
 }
 
-/** Takes her block, by its number in the state's order, out of the note. */
+/** Takes a block out of the note, named by its library item, which stays the same whatever block goes meanwhile: her own
+ * with write, anyone's with maintain (§5). */
 export function useRemoveZoteroBlock(path: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (block: number) => call(api.DELETE("/api/zotero/items/blocks", { params: { query: { path, block } } })),
+    mutationFn: ({ library, key }: Pick<ZoteroBlockState, "library" | "key">) => call(api.DELETE("/api/zotero/items/blocks", { params: { query: { path, library, key } } })),
     onSuccess: () => refreshItem(queryClient, path),
   });
 }

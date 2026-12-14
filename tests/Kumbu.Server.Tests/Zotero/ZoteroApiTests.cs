@@ -107,7 +107,7 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal("already-here", outcome["code"]!.GetValue<string>());
         }
 
-        using (var remove = await anna.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?block=0&path=" + Uri.EscapeDataString(Note)))
+        using (var remove = await anna.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?library=users/101&key=ANNAITM1&path=" + Uri.EscapeDataString(Note)))
         {
             Assert.Equal(HttpStatusCode.NoContent, remove.StatusCode);
         }
@@ -135,9 +135,14 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal("not-in-library", (await JsonAsync(other, HttpStatusCode.NotFound))["code"]!.GetValue<string>());
         }
 
-        using (var block = await anna.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?block=3&path=" + Uri.EscapeDataString(Note)))
+        using (var block = await anna.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?library=users/101&key=NOSUCHK1&path=" + Uri.EscapeDataString(Note)))
         {
             Assert.Equal(HttpStatusCode.NotFound, block.StatusCode);
+        }
+
+        using (var shape = await anna.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?library=users/101&key=../x&path=" + Uri.EscapeDataString(Note)))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, shape.StatusCode);
         }
 
         using (var notItem = await anna.GetAsync("/api/zotero/state?path=/Papers/Nothing.md")) Assert.Equal(HttpStatusCode.NotFound, notItem.StatusCode);
@@ -174,7 +179,7 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
                  {
                      await mallory.GetAsync("/api/zotero/state?path=" + Uri.EscapeDataString(Note)),
                      await mallory.SendAsync(HttpMethod.Post, "/api/zotero/update", new { path = Note }),
-                     await mallory.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?block=0&path=" + Uri.EscapeDataString(Note)),
+                     await mallory.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?library=users/101&key=ANNAITM1&path=" + Uri.EscapeDataString(Note)),
                  })
         {
             using (refused) Assert.Equal("not-an-item", (await JsonAsync(refused, HttpStatusCode.NotFound))["code"]!.GetValue<string>());
@@ -202,7 +207,7 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
                  {
                      await off.SendAsync(HttpMethod.Post, "/api/zotero/items", new { inputs = new[] { "ANNAITM1" }, folder = "/Papers" }),
                      await off.SendAsync(HttpMethod.Post, "/api/zotero/update", new { path = Note }),
-                     await off.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?block=0&path=" + Uri.EscapeDataString(Note)),
+                     await off.SendAsync(HttpMethod.Delete, "/api/zotero/items/blocks?library=users/101&key=ANNAITM1&path=" + Uri.EscapeDataString(Note)),
                      await off.GetAsync("/api/zotero/search?q=Attention"),
                  })
         {

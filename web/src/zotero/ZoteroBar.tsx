@@ -11,7 +11,7 @@ import { NEEDS_CONNECTION, useOffline } from "../offline/mode";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
 import { useWriteAbout } from "../wikipedia/api";
 import { zoteroAddress } from "./address";
-import { useRemoveZoteroBlock, useUpdateZoteroItem, useZoteroAccount, type ZoteroState } from "./api";
+import { useRemoveZoteroBlock, useUpdateZoteroItem, useZoteroAccount, type ZoteroBlockState, type ZoteroState } from "./api";
 
 /** Zotero away or failing (502) says so in the server's own sentence; everything else as the app says it. */
 const sentence = (error: unknown) => (error instanceof HttpError && error.status === 502 && error.message ? error.message : errorText(error));
@@ -20,8 +20,9 @@ const sentence = (error: unknown) => (error instanceof HttpError && error.status
  * Above a Zotero item, in place of the edit tools (Zotero items design §7.2): the Z and whose library its text is from;
  * Open in Zotero always, from the note's own address until the state says otherwise, and to Zotero only; Update for
  * the home's person, Update my annotations for another contributor whose key reaches her block, or for everyone else
- * the line that says who can (§5), as the server says she may (`state`, asked once as the item opens). Each block whose person left says it isn't updated any more; her own blocks can be taken out with
- * write. Write about this, always. Offline the bar shows what it knows, and what needs Zotero or a write says it needs a
+ * the line that says who can (§5), as the server says she may (`state`, asked once as the item opens). Each block whose
+ * person left says it isn't updated any more; her own blocks can be taken out with write, anyone's with maintain, each
+ * named by its library item. Write about this, always. Offline the bar shows what it knows, and what needs Zotero or a write says it needs a
  * connection. `hint`: she typed into the item, which isn't edited here.
  */
 export default function ZoteroBar({
@@ -40,8 +41,11 @@ export default function ZoteroBar({
   const offline = useOffline();
   const update = useUpdateZoteroItem(path);
   const remove = useRemoveZoteroBlock(path);
-  // Taking her block out writes the note: with write, and while the server offers Zotero (`KUMBU_ZOTERO`).
-  const mayRemove = atLeast(useLevel(vaultOf(path)), "write") && useZoteroAccount().data?.offered === true;
+  // Taking a block out writes the note: her own with write, anyone's with maintain (§5), while the server offers Zotero
+  // (`KUMBU_ZOTERO`).
+  const level = useLevel(vaultOf(path));
+  const offered = useZoteroAccount().data?.offered === true;
+  const mayRemove = (block: ZoteroBlockState) => offered && atLeast(level, block.mine ? "write" : "maintain");
   const writeAbout = useWriteAbout();
   const openNote = useOpenNote();
   const side = useContext(PaneSide) ?? "left";
@@ -56,9 +60,12 @@ export default function ZoteroBar({
       onError: (error) => setSaid(sentence(error)),
     });
   };
-  const removeBlock = (block: number) => {
+  const removeBlock = (block: ZoteroBlockState) => {
     setSaid(null);
-    remove.mutate(block, { onSuccess: () => setSaid(t("external.zotero.item.removed")), onError: (error) => setSaid(errorText(error)) });
+    remove.mutate(block, {
+      onSuccess: () => setSaid(t(block.mine ? "external.zotero.item.removed" : "external.zotero.item.removedTheirs")),
+      onError: (error) => setSaid(errorText(error)),
+    });
   };
   const write = () => {
     setSaid(null);
@@ -73,8 +80,8 @@ export default function ZoteroBar({
       {t("external.zotero.item.writeAbout")}
     </button>
   );
-  // Her own blocks and those whose person left, each with what there is to say of it.
-  const blocks = (state?.blocks ?? []).map((block, index) => ({ block, index })).filter(({ block }) => block.frozen || (block.mine && mayRemove));
+  // The blocks whose person left and those she may take out, each with what there is to say of it.
+  const blocks = (state?.blocks ?? []).filter((block) => block.frozen || mayRemove(block));
 
   return (
     <section aria-label={t("external.zotero.item.label")} className="flex flex-none flex-col border-b border-line bg-surface pr-1.5 pl-4 text-[0.8125rem] text-muted print:hidden">
@@ -84,12 +91,12 @@ export default function ZoteroBar({
         {/* One line as it is read: the space before the dot stays in the text, where the gap alone would drop it. */}
         {state?.home && <span>{` · ${t("external.zotero.item.from", { home: state.home })}`}</span>}
       </div>
-      {blocks.map(({ block, index }) => (
-        <div key={index} className="flex min-h-11 flex-wrap items-center gap-x-1">
+      {blocks.map((block) => (
+        <div key={`${block.library}/${block.key}`} className="flex min-h-11 flex-wrap items-center gap-x-1">
           <p className="text-text-body">{block.frozen ? t("external.zotero.item.frozen", { heading: block.heading }) : block.heading}</p>
-          {block.mine && mayRemove && (
-            <button type="button" onClick={() => removeBlock(index)} {...offlineProps(remove.isPending)}>
-              {t("external.zotero.item.removeMine")}
+          {mayRemove(block) && (
+            <button type="button" onClick={() => removeBlock(block)} {...offlineProps(remove.isPending)}>
+              {t(block.mine ? "external.zotero.item.removeMine" : "external.zotero.item.removeTheirs")}
             </button>
           )}
         </div>

@@ -48,6 +48,8 @@ export default {
       writeAbout: "Darüber schreiben",
       removeMine: "Meine Anmerkungen entfernen",
       removed: "Deine Anmerkungen wurden entfernt.",
+      removeTheirs: "Diese Anmerkungen entfernen",
+      removedTheirs: "Die Anmerkungen wurden entfernt.",
       frozen: "{{heading}} · nicht mehr aktualisiert, seit die Person gegangen ist",
       notEdited: "Zotero-Einträge werden hier nicht bearbeitet.",
       pdfOf: "PDF von {{name}}",

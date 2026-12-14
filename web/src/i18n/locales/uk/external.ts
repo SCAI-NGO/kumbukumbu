@@ -54,6 +54,8 @@ export default {
       writeAbout: "Написати про це",
       removeMine: "Вилучити мої анотації",
       removed: "Ваші анотації вилучено.",
+      removeTheirs: "Вилучити ці анотації",
+      removedTheirs: "Анотації вилучено.",
       frozen: "{{heading}} · не оновлюється відтоді, як ця особа пішла",
       notEdited: "Записи Zotero тут не редагуються.",
       pdfOf: "PDF для {{name}}",

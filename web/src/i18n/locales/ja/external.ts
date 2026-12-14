@@ -48,6 +48,8 @@ export default {
       writeAbout: "これについて書く",
       removeMine: "自分の注釈を削除",
       removed: "あなたの注釈を削除しました。",
+      removeTheirs: "この注釈を削除",
+      removedTheirs: "注釈を削除しました。",
       frozen: "{{heading}} · 退出後は更新されていません",
       notEdited: "Zotero アイテムはここでは編集できません。",
       pdfOf: "{{name}} の PDF",

@@ -39,8 +39,8 @@ public sealed record ZoteroOutcome(
     string Input, string? Path, string? Refusal, bool Unchanged = false, string? Code = null, string? Line = null, string? Proposal = null);
 
 /// <summary>A block of a work's note as the reading bar shows it: its heading, whether it is the caller's, whether its
-/// person has left (nobody updates it), and whether the caller may update it now.</summary>
-public sealed record ZoteroBlockState(string Heading, bool Mine, bool Frozen, bool MayUpdate);
+/// person has left (nobody updates it), and whether the caller may update it now; its library item names it for a removal.</summary>
+public sealed record ZoteroBlockState(string Heading, bool Mine, bool Frozen, bool MayUpdate, string Library, string Key);
 
 /// <summary>A work's note for its reading bar: the home's heading (null once the last block is gone), the blocks in the
 /// order they joined, whether the caller may update the home's metadata and PDF, the stored PDF's path, and where Open in
@@ -434,17 +434,21 @@ public sealed partial class ZoteroItems(
 
     // ----- Remove a block
 
-    /// <summary>Removes block <paramref name="block"/> of the note at <paramref name="path"/>: her own with write, anyone's
-    /// with maintain. Nothing is asked of Zotero. The home passes on if it was hers; the note's last block gone, the note
-    /// stays as it is, frozen, until someone adds the work again.</summary>
-    public async Task RemoveBlockAsync(string path, int block, CancellationToken ct)
+    /// <summary>Removes the block of library item <paramref name="library"/>/<paramref name="key"/> from the note at
+    /// <paramref name="path"/>: her own with write, anyone's with maintain. The block is named by its item, never by its
+    /// place, and found again under the lock, so a block that went meanwhile can't make it take another. Nothing is asked
+    /// of Zotero. The home passes on if it was hers; the note's last block gone, the note stays as it is, frozen, until
+    /// someone adds the work again.</summary>
+    public async Task RemoveBlockAsync(string path, string library, string key, CancellationToken ct)
     {
         RequireOffered();
         var (vault, at) = await NoteVaultAsync(path, ct);
         if (await notes.GetAsync(at, ct) is not { Source.Zotero: { } work } note) throw NotItem(path);
-        if (block < 0 || block >= work.Blocks.Count) throw new ZoteroRefusedException(ZoteroRefusedException.NotItem, $"{path} has no block {block}.");
+        bool Named(ZoteroBlock b) => b.Library == library && b.Key == key;
+        ZoteroRefusedException NoBlock() => new(ZoteroRefusedException.NotItem, $"{path} has no annotations from {library}/{key}.");
+        if (work.Blocks.FirstOrDefault(Named) is not { } named) throw NoBlock();
         var people = await PeopleAsync(vault, ct);
-        var mine = work.Blocks[block].AddedBy == people.Me;
+        var mine = named.AddedBy == people.Me;
         if (vault.Level < (mine ? AccessLevel.Write : AccessLevel.Maintain))
         {
             throw new ZoteroRefusedException(ZoteroRefusedException.ReadOnly, mine ? $"Nothing was changed: {Sentence(vault)}." : "Only maintainers remove another person's annotations.");
@@ -455,6 +459,8 @@ public sealed partial class ZoteroItems(
         var outcome = await LockedAsync(vault, async () =>
         {
             if (await notes.GetAsync(at, ct) is not { Source.Zotero: { } now } current || current.Version != note.Version) return Changed(path, null);
+            var block = Enumerable.Range(0, now.Blocks.Count).FirstOrDefault(i => Named(now.Blocks[i]), -1);
+            if (block < 0) return Changed(path, null);
             List<ZoteroBlock> blocks = [.. now.Blocks.Where((_, i) => i != block)];
             var home = now.Home == block ? -1 : now.Home > block ? now.Home - 1 : now.Home;
             var settled = Settled(blocks, people);
@@ -595,7 +601,7 @@ public sealed partial class ZoteroItems(
         var home = HomeOf(blocks, people, work.Home);
         return new ZoteroState(
             home >= 0 ? blocks[home].Heading : null,
-            [.. blocks.Select(b => new ZoteroBlockState(b.Heading, b.AddedBy == people.Me, b.Frozen, May(b)))],
+            [.. blocks.Select(b => new ZoteroBlockState(b.Heading, b.AddedBy == people.Me, b.Frozen, May(b), b.Library, b.Key))],
             home >= 0 && May(blocks[home]),
             work.PdfPath is null ? null : ZoteroPaths.PdfFor(at).Value,
             ZoteroNote.OpenAddress(work));

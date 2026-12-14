@@ -51,6 +51,8 @@ export default {
       writeAbout: "Écrire à ce sujet",
       removeMine: "Retirer mes annotations",
       removed: "Vos annotations ont été retirées.",
+      removeTheirs: "Retirer ces annotations",
+      removedTheirs: "Les annotations ont été retirées.",
       frozen: "{{heading}} · plus mis à jour depuis son départ",
       notEdited: "Les documents Zotero ne se modifient pas ici.",
       pdfOf: "PDF de {{name}}",

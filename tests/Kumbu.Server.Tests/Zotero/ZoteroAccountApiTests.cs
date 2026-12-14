@@ -119,6 +119,27 @@ public sealed class ZoteroAccountApiTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Null((await UserDocAsync(user)).ZoteroKey);
     }
 
+    /// <summary>A key she stored before the server switched Zotero off can still be forgotten: the view says it is
+    /// there, and Disconnect works.</summary>
+    [Fact]
+    public async Task Switched_off_still_disconnects_a_stored_key()
+    {
+        World.Account(ApiKey, 475425, "ada");
+        var api = Api(enabled: false);
+        var user = await RestClient.NewAsync(api);
+        await api.Services.GetRequiredService<ZoteroKeys>().SetAsync(user.User.Id, user.UserKey, ApiKey, await World.KeyAsync(ApiKey, Ct), Ct);
+
+        var view = await JsonAsync(await user.GetAsync("/api/account/zotero"), HttpStatusCode.OK);
+        Assert.False(view["offered"]!.GetValue<bool>());
+        Assert.True(view["connected"]!.GetValue<bool>());
+        // Nothing else of it is shown while Zotero is off.
+        Assert.Null(view["username"]);
+
+        using (var delete = await user.SendAsync(HttpMethod.Delete, "/api/account/zotero")) Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+        Assert.False((await JsonAsync(await user.GetAsync("/api/account/zotero"), HttpStatusCode.OK))["connected"]!.GetValue<bool>());
+        Assert.Null((await UserDocAsync(user)).ZoteroKey);
+    }
+
     [Fact]
     public async Task Agents_cant_reach_the_settings()
     {
