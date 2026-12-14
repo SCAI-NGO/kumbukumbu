@@ -29,6 +29,8 @@ export interface AiRun {
   upstream: string | null;
   effort: string | null;
   phase: RunPhase;
+  /** The characters of reasoning so far, as the server last said. */
+  thought: number;
   text: string;
   startedAt: number;
   endedAt: number | null;
@@ -90,6 +92,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"])
       upstream: null,
       effort: null,
       phase: "thinking",
+      thought: 0,
       text: "",
       startedAt: Date.now(),
       endedAt: null,
@@ -108,6 +111,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"])
     const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}) };
     for await (const frame of runAction(body, controller.signal)) {
       if (frame.t === "start") update(id, (run) => ({ model: frame.model, upstream: frame.upstream, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && "path" in run.prompt && frame.name ? frame.name : run.name }));
+      else if (frame.t === "thinking") update(id, { thought: frame.n });
       else if (frame.t === "text") update(id, (run) => ({ phase: run.phase === "stopped" ? run.phase : "writing", text: run.text + frame.d }));
       else if (frame.t === "done")
         return end(frame.stop === "refusal" ? { phase: "failed", stop: frame.stop, error: i18n.t("ai.result.refusal", upstream()) } : { phase: "done", stop: frame.stop });

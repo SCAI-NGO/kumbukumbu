@@ -268,7 +268,7 @@ one more of those. Levels and the personal glossary sit with it so that there is
 ### 10.1 The call
 
 - **The server makes the call** and streams to the browser, as reading aloud does (`application/x-ndjson`): one frame
-  per event, `{"t":"thinking"}`, `{"t":"text","d":"…"}`, `{"t":"done","stop":"end_turn","in":…,"out":…}`,
+  per event, `{"t":"thinking","n":…}`, `{"t":"text","d":"…"}`, `{"t":"done","stop":"end_turn","in":…,"out":…}`,
   `{"t":"error","kind":"…"}`. The key never reaches the browser; the CSP doesn't change.
 - `POST /api/ai/run` with the vault, the path, the note version, the action (`proofread`, `fair-copy`, `summary`,
   `translate`, or `prompt` with the prompt's path, or `prompt` with its text, mode and level for a run of an unsaved
@@ -281,6 +281,13 @@ one more of those. Levels and the personal glossary sit with it so that there is
   never cuts a fair copy short; the body limit keeps a call well inside the context window.
 - No server-side refusal fallback: a refusal shows as one, with the text so far. *Why:* a silent switch to another
   model changes level and cost the person chose; Run again is one tap.
+- **Thinking shows its progress:** `n` is how many characters of reasoning came so far (0 where the upstream streams
+  none), sent when thinking starts and then at most once a second. *Why:* a reasoning model can think for minutes before
+  its first word (GLM 5.3 Flash at medium effort thinks about nine tokens for each one it writes); a seconds counter
+  alone looked like a hang, a growing count shows the call is alive, and the line to the browser never goes quiet.
+- **An upstream silent for 90 seconds ends the call** with the error kind `timeout`: no answer, no reasoning, no
+  keep-alive in that time. *Why:* reasoning streams keep a long call sending, so only an upstream that stopped answering is
+  quiet that long; before, such a call waited for ever with nothing on screen.
 - **At most 2 running actions per person and 20 per server**; a run is cancelled when the browser goes away.
 - **Never logged:** note content, prompt text, key. Logged: provider, model, effort, token counts, duration, error kind.
 

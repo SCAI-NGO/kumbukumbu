@@ -52,7 +52,8 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         {
             lock (Calls) Calls.Add(call);
             await Task.Yield();
-            yield return LlmEvent.Thinking;
+            yield return LlmEvent.Thinking(12);
+            yield return LlmEvent.Thinking(40);
             yield return LlmEvent.Delta("Fixed ");
             yield return LlmEvent.Delta("text.");
             yield return LlmEvent.Done("end_turn", 10, 3);
@@ -137,7 +138,9 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         var frames = await FramesAsync(run);
 
         Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+        // Reasoning reaches the browser at once, then at most once a second.
         Assert.Equal(["start", "thinking", "text", "text", "done"], frames.Select(f => f["t"]!.GetValue<string>()));
+        Assert.Equal(12, frames[1]["n"]!.GetValue<long>());
         Assert.Equal(("Claude Opus 5.5", "high", "replace"), (frames[0]["model"]!.GetValue<string>(), frames[0]["effort"]!.GetValue<string>(), frames[0]["mode"]!.GetValue<string>()));
         Assert.Equal("Anthropic · Claude", frames[0]["upstream"]!.GetValue<string>());
         var call = Assert.Single(_provider.Calls);

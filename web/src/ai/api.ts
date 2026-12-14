@@ -13,7 +13,7 @@ export type AiAction = "proofread" | "fair-copy" | "summary" | "translate";
 export type AiRunAction = AiAction | "prompt";
 export type AiMode = "replace" | "insert" | "new" | "show";
 export type AiStop = "end_turn" | "max_tokens" | "refusal";
-export type AiErrorKind = "key" | "rate" | "too-long" | "unavailable";
+export type AiErrorKind = "key" | "rate" | "too-long" | "unavailable" | "timeout";
 
 export const levels: readonly AiLevel[] = ["quick", "balanced", "thorough"];
 export const actions: readonly AiAction[] = ["proofread", "fair-copy", "summary", "translate"];
@@ -164,7 +164,8 @@ export interface AiSettingsBody {
 /** One line of a run's answer. */
 export type Frame =
   | { t: "start"; level: AiLevel; model: string; upstream: string | null; effort: string | null; mode: AiMode; name?: string }
-  | { t: "thinking" }
+  /** `n`: the characters of reasoning so far, 0 where the upstream shows none. */
+  | { t: "thinking"; n: number }
   | { t: "text"; d: string }
   | { t: "done"; stop: AiStop; in: number; out: number }
   | { t: "error"; kind: AiErrorKind };
@@ -336,7 +337,7 @@ export function useSaveAiVault(vault: string) {
 const levelSet = new Set<string>(levels);
 const modeSet = new Set<string>(modes);
 const stops = new Set(["end_turn", "max_tokens", "refusal"]);
-const kinds = new Set(["key", "rate", "too-long", "unavailable"]);
+const kinds = new Set(["key", "rate", "too-long", "unavailable", "timeout"]);
 
 /** A line of the answer as a frame, or null for one this app doesn't know (a later server's) or can't read. */
 function frameOf(line: string): Frame | null {
@@ -364,7 +365,7 @@ function frameOf(line: string): Frame | null {
           }
         : null;
     case "thinking":
-      return { t: "thinking" };
+      return { t: "thinking", n: Number(f.n) || 0 };
     case "text":
       return text(f.d) ? { t: "text", d: f.d as string } : null;
     case "done":

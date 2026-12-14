@@ -104,6 +104,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
     running
       ? t(run.phase === "thinking" ? "ai.result.thinking" : "ai.result.writing", { seconds: Math.floor(seconds) })
       : t(run.phase === "done" ? "ai.result.done" : "ai.result.stopped", { seconds: tenths }),
+    run.phase === "thinking" && run.thought > 0 && t("ai.result.thought", { chars: run.thought.toLocaleString(formatLocale()) }),
     t(`ai.levels.${run.level}`),
     run.model && run.upstream ? t("ai.via", { model: run.model, upstream: run.upstream }) : run.model,
     effort,

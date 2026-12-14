@@ -13,10 +13,13 @@ namespace Kumbu.Server.Ai;
 /// <c>GET {base}/models</c> and <c>POST {base}/chat/completions</c> with <c>stream: true</c>, the effort as
 /// <c>reasoning_effort</c>. Its base URL (ending in <c>/</c>) is fixed in the code by whoever registers it, or is the
 /// admin's endpoint (<see cref="AiUpstreams"/>). Streamed
-/// reasoning (<c>reasoning_content</c> or <c>reasoning</c>) shows as thinking only.
+/// reasoning (<c>reasoning_content</c> or <c>reasoning</c>) shows as thinking only, with how much of it came. An upstream
+/// silent for <see cref="LlmErrors.Silence"/> (or <paramref name="silence"/>) ends the call with a timeout.
 /// </summary>
-public sealed class OpenAiCompatibleProvider(string id, string name, string keyUrl, Uri baseUrl) : ILlmProvider
+public sealed class OpenAiCompatibleProvider(string id, string name, string keyUrl, Uri baseUrl, TimeSpan? silence = null) : ILlmProvider
 {
+    private readonly TimeSpan _silence = silence ?? LlmErrors.Silence;
+
     // No redirects, as the server's other outbound clients follow none: a 307 or 308 would carry the note and the key to
     // wherever the answer points.
     private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -85,11 +88,14 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
 
         using var request = Request(HttpMethod.Post, "chat/completions", key);
         request.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
+        // Cancelled when the upstream stays silent too long; the caller's own cancellation goes through it unchanged.
+        using var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        quiet.CancelAfter(_silence);
         HttpResponseMessage? response = null;
         string? failure = null;
         try
         {
-            response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+            response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, quiet.Token);
             failure = response.StatusCode switch
             {
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => LlmErrors.Key,
@@ -103,6 +109,10 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
         {
             failure = LlmErrors.Unavailable;
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            failure = LlmErrors.Timeout;
+        }
 
         if (failure is not null || response is null)
         {
@@ -115,10 +125,28 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
         {
             using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
             string stop = "end_turn";
-            long input = 0, output = 0;
-            var thinking = false;
-            while (await reader.ReadLineAsync(ct) is { } line)
+            long input = 0, output = 0, thought = 0;
+            while (true)
             {
+                string? line;
+                quiet.CancelAfter(_silence);
+                try
+                {
+                    line = await reader.ReadLineAsync(quiet.Token);
+                }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    line = null;
+                    failure = LlmErrors.Timeout;
+                }
+
+                if (failure is not null)
+                {
+                    yield return LlmEvent.Failed(failure);
+                    yield break;
+                }
+
+                if (line is null) break;
                 if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
                 var data = line[5..].Trim();
                 if (data == "[DONE]") break;
@@ -135,10 +163,10 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
                 if (chunk?["choices"]?.AsArray().FirstOrDefault() is not JsonObject choice) continue;
                 if (choice["finish_reason"]?.GetValue<string>() is { } reason) stop = Stop(reason);
                 var delta = choice["delta"];
-                if (!thinking && (delta?["reasoning_content"] ?? delta?["reasoning"]) is JsonValue)
+                if ((delta?["reasoning_content"] ?? delta?["reasoning"]) is JsonValue reasoning && reasoning.TryGetValue<string>(out var thinking))
                 {
-                    thinking = true;
-                    yield return LlmEvent.Thinking;
+                    thought += thinking.Length;
+                    yield return LlmEvent.Thinking(thought);
                 }
 
                 if (delta?["content"]?.GetValue<string>() is { Length: > 0 } text) yield return LlmEvent.Delta(text);

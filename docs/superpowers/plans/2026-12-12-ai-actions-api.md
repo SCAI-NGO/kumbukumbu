@@ -62,10 +62,10 @@ Then `200 application/x-ndjson`, one JSON object a line:
 | Frame | Meaning |
 |---|---|
 | `{"t":"start","level":"quick","model":"Claude Haiku 5.5","effort":"low","mode":"replace"}` | first, always |
-| `{"t":"thinking"}` | the model is thinking (sent once, when thinking starts) |
+| `{"t":"thinking","n":…}` | the model is thinking: `n` characters of reasoning so far (sent when thinking starts, then at most once a second) |
 | `{"t":"text","d":"…"}` | text to append |
 | `{"t":"done","stop":"end_turn","in":1234,"out":567}` | finished; `stop` is `end_turn`, `max_tokens` (cut short) or `refusal` |
-| `{"t":"error","kind":"key"}` | ended by an error: `key` (refused key), `rate` (rate limit), `too-long`, `unavailable` |
+| `{"t":"error","kind":"key"}` | ended by an error: `key` (refused key), `rate` (rate limit), `too-long`, `unavailable`, `timeout` (the upstream silent for 90 s) |
 
 Closing the response (abort) cancels the run on the server.
 
