@@ -387,6 +387,39 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
     }
 
     [Fact]
+    public async Task An_elevenlabs_connection_cannot_be_added_while_KUMBU_VOICE_is_on()
+    {
+        var admin = await AdminAsync(Api(sealing: true, ("Kumbu:Voice:Enabled", "true")));
+
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "elevenlabs", label = "Second" });
+        using var llm = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "anthropic", label = "Claude" });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.Conflict, added.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(added));
+        Assert.Equal(HttpStatusCode.Created, llm.StatusCode);
+        Assert.Single(view["connections"]!.AsArray(), c => c!["type"]!.GetValue<string>() == "elevenlabs");
+    }
+
+    [Fact]
+    public async Task An_added_elevenlabs_connection_starts_closed()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "elevenlabs", label = "Second" });
+        var created = await RestClient.JsonAsync(added);
+        var stored = Connection(await ViewAsync(admin), created["id"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        foreach (var rows in new[] { created["rows"]!, stored["rows"]! })
+        {
+            Assert.False(rows["read"]!["own"]!.GetValue<bool>());
+            Assert.False(rows["dictate"]!["own"]!.GetValue<bool>());
+            Assert.Equal("off", rows["read"]!["serves"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
     public async Task Voice_rows_can_be_changed_once_KUMBU_VOICE_is_unset()
     {
         var admin = await AdminAsync(Api());

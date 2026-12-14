@@ -243,6 +243,8 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         await ReadAsync(ct);
         var last = await Connections.Find(c => c.Kind == ConnectionKind).SortByDescending(c => c.Order).FirstOrDefaultAsync(ct);
         var doc = New(t, label, endpoint, (last?.Order ?? -1) + 1);
+        // A voice connection starts closed, as the seed does: own keys would open voice to everyone at once.
+        if (t.Id == "elevenlabs") foreach (var row in doc.Rows.Values) row.Own = false;
         await Connections.InsertOneAsync(doc, cancellationToken: ct);
         Touch();
         return doc;

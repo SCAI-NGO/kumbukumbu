@@ -31,12 +31,13 @@ public sealed class VoiceMeter(VoiceUsage legacy, ProviderUsage usage, IOptions<
     }
 
     /// <summary>The seconds a new dictation session gets. With or without a limit a server key's session is the same
-    /// (<see cref="VoiceUsage.QuotaSessionSeconds"/>, charged), so the count means the same either way.</summary>
+    /// (<see cref="VoiceUsage.QuotaSessionSeconds"/>, or <c>KUMBU_VOICE_MAX_DICTATION_SECONDS</c> where that is shorter;
+    /// charged), so the count means the same either way.</summary>
     public async Task<int> GrantDictationAsync(User user, VoiceKey key, CancellationToken ct)
     {
         if (!key.Page) return await legacy.GrantSecondsAsync(user.Id, ct);
         if (!Charged(key)) return options.Value.Voice.MaxDictationSeconds;
-        return (int)await Spent(Capabilities.Dictate, key, () => usage.GrantAsync(user, Capabilities.Dictate, VoiceUsage.QuotaSessionSeconds, MinSessionSeconds, ct));
+        return (int)await Spent(Capabilities.Dictate, key, () => usage.GrantAsync(user, Capabilities.Dictate, Math.Min(VoiceUsage.QuotaSessionSeconds, options.Value.Voice.MaxDictationSeconds), MinSessionSeconds, ct));
     }
 
     private async Task Spent(string capability, VoiceKey key, Func<Task> call) => await Spent(capability, key, async () => { await call(); return 0; });

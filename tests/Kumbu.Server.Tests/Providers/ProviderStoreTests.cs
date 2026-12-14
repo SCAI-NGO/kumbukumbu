@@ -73,7 +73,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
     }
 
     [Fact]
-    public async Task A_new_elevenlabs_connection_has_read_and_dictate_rows_with_the_defaults()
+    public async Task A_new_elevenlabs_connection_has_read_and_dictate_rows_closed_like_the_seed()
     {
         var store = Store(fixture.NewDatabase(), null);
 
@@ -83,7 +83,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
         Assert.All(added.Rows.Values, r =>
         {
             Assert.Equal("off", r.Serves);
-            Assert.True(r.Own);
+            Assert.False(r.Own);
         });
     }
 

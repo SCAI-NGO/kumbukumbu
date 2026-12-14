@@ -250,13 +250,13 @@ function KeyDialog({ replacing, onClose }: { replacing: boolean; onClose(): void
   );
 }
 
-/** `page` where the admin's page decides: only the capabilities without a server key stop with the key. */
 function removeTextKey(page: VoicePage) {
   const read = page.read.own && !page.read.server;
   const dictate = page.dictate.own && !page.dictate.server;
   return read && dictate ? "voice.settings.removeBoth" : read ? "voice.settings.removeRead" : dictate ? "voice.settings.removeDictate" : "voice.settings.removeNone";
 }
 
+/** `page` where the admin's page decides: only the capabilities without a server key stop with the key. */
 function RemoveDialog({ page, onClose }: { page?: VoicePage; onClose(): void }) {
   const { t } = useTranslation();
   const id = useId();

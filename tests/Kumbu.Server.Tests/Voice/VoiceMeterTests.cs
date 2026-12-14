@@ -98,6 +98,18 @@ public sealed class VoiceMeterTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task A_page_server_session_is_no_longer_than_the_servers_dictation_limit()
+    {
+        var (meter, store, db) = await MakeAsync(fixture, v => v.MaxDictationSeconds = 60);
+        var key = new VoiceKey("k", false, true, false);
+
+        Assert.Equal(60, await meter.GrantDictationAsync(Person(), key, Ct));
+
+        var usage = new ProviderUsage(db, store, new FakeTimeProvider(Start));
+        Assert.Equal(60, (await usage.ViewAsync(Person(), Capabilities.Dictate, Ct)).Used);
+    }
+
+    [Fact]
     public async Task The_refusal_names_the_renewal_and_points_to_own_keys_only_where_allowed()
     {
         var (meter, store, _) = await MakeAsync(fixture);

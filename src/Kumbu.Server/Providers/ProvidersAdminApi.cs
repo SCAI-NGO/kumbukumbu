@@ -180,6 +180,7 @@ public static class ProvidersAdminApi
     {
         var acting = await deps.RequireAdminAsync(caller, ct);
         var type = (body.Type is null ? null : ProviderTypes.Find(body.Type)) ?? throw ApiErrors.BadRequest($"A type is one of {string.Join(", ", ProviderTypes.All.Select(t => t.Id))}.");
+        CheckKeyTarget(null, Locked(deps.Options.Value), type);
         var label = Label(body.Label);
         string? endpoint = null;
         if (type.Endpoint) endpoint = Endpoint(body.Endpoint);
