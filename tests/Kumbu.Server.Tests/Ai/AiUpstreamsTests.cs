@@ -72,8 +72,8 @@ public sealed class AiUpstreamsTests(MongoFixture fixture)
         var key = await upstreams.KeyForAsync(Person(), WithKey("anthropic", "own-key"), "anthropic", Ct);
 
         Assert.Equal(new UpstreamKey("own-key", false, null), key);
-        Assert.Equal(["anthropic"], (await upstreams.OfferedAsync(Person(), Ct)).Select(p => p.Id));
-        Assert.Null(await upstreams.KeyForAsync(Person(), WithKey("tensorx", "own-key"), "tensorx", Ct));
+        Assert.Equal(["anthropic", "tensorx"], (await upstreams.OfferedAsync(Person(), Ct)).Select(p => p.Id));
+        Assert.Equal(new UpstreamKey("own-key", false, null), await upstreams.KeyForAsync(Person(), WithKey("tensorx", "own-key"), "tensorx", Ct));
         Assert.Equal(["anthropic"], (await upstreams.OrderAsync(Person(), WithKey("anthropic", "own-key"), Ct)).Select(u => u.Id));
         Assert.Null(await upstreams.KeyForAsync(Person(), AiState.Empty(), "anthropic", Ct));
     }
@@ -86,7 +86,7 @@ public sealed class AiUpstreamsTests(MongoFixture fixture)
 
         Assert.Null(await upstreams.KeyForAsync(Person(), WithKey("anthropic", "own-key"), "anthropic", Ct));
         Assert.False(await upstreams.OwnKeysAsync("anthropic", Ct));
-        Assert.Empty(await upstreams.OfferedAsync(Person(), Ct));
+        Assert.Equal(["tensorx"], (await upstreams.OfferedAsync(Person(), Ct)).Select(p => p.Id));
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed class AiUpstreamsTests(MongoFixture fixture)
         Assert.Empty(await upstreams.OrderAsync(Person(), AiState.Empty(), Ct));
 
         await store.ChangeAsync(Anthropic, c => c.Rows[Capabilities.Llm].Own = false, Ct);
-        Assert.Empty(await upstreams.OfferedAsync(Person(), Ct));
+        Assert.Equal(["tensorx"], (await upstreams.OfferedAsync(Person(), Ct)).Select(p => p.Id));
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public sealed class AiUpstreamsTests(MongoFixture fixture)
 
         var offered = await upstreams.OfferedAsync(Person(), Ct);
 
-        Assert.Equal(["anthropic", id], offered.Select(p => p.Id));
+        Assert.Equal(["anthropic", "tensorx", id], offered.Select(p => p.Id));
         Assert.Equal("Ollama at home", offered[^1].Name);
         Assert.Equal(new UpstreamKey("", true, ollama.Id), await upstreams.KeyForAsync(Person(), AiState.Empty(), id, Ct));
 

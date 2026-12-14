@@ -28,7 +28,28 @@ public sealed class ModelChoiceTests
         Assert.Equal("anthropic/claude-opus-5-5", shipped.Match("elsewhere", "Anthropic/Claude-Opus-5.5").Id);
         var unknown = shipped.Match("elsewhere", "mystery-7b");
         Assert.Equal(("elsewhere/mystery-7b", ModelRegistry.Unknown, 0), (unknown.Id, unknown.Creator, unknown.Score("quick")));
-        Assert.All(shipped.Models, m => Assert.Contains(m.DefaultEffort.Values, e => m.Efforts.Contains(e)));
+        Assert.All(shipped.Models, m => Assert.All(m.DefaultEffort.Values, e => Assert.Contains(e, m.Efforts)));
+    }
+
+    [Fact]
+    public void The_shipped_models_have_a_known_price_group_and_aliases_only_for_known_provider_types()
+    {
+        Assert.All(ModelRegistry.Shipped.Models, m =>
+        {
+            Assert.Contains(m.PriceGroup, PriceGroups.All);
+            Assert.All(m.Aliases.Keys, upstream => Assert.NotNull(Kumbu.Server.Providers.ProviderTypes.Find(upstream)));
+        });
+    }
+
+    [Fact]
+    public void The_curated_models_match_by_their_names_at_each_upstream()
+    {
+        var shipped = ModelRegistry.Shipped;
+
+        Assert.Equal("z-ai/glm-5-3-flash", shipped.Match("ollama-cloud", "glm-5.3-flash").Id);
+        Assert.Equal("mistralai/mistral-large-4", shipped.Match("openrouter", "mistralai/mistral-large-4-0").Id);
+        Assert.Equal("amazon/ergo-1-0", shipped.Match("nano-gpt", "amazon/ergo-1.0").Id);
+        Assert.Empty(shipped.Find("amazon/ergo-1-0")!.Efforts);
     }
 
     [Fact]
@@ -92,7 +113,7 @@ public sealed class ModelChoiceTests
         var text = Preambles.Wrap("PROMPT", new ModelQuirks(Preamble: "OWN", LanguageGuard: true), adult: true);
         var plain = Preambles.Wrap("PROMPT", null, adult: false);
 
-        Assert.True(text.IndexOf("OWN") < text.IndexOf("private vault of adult writing") && text.IndexOf("adult writing") < text.IndexOf("PROMPT"));
+        Assert.True(text.IndexOf("OWN") < text.IndexOf("vault of adult writing") && text.IndexOf("adult writing") < text.IndexOf("PROMPT"));
         Assert.Contains("minors", text);
         Assert.EndsWith(Preambles.LanguageGuard, text);
         Assert.Equal("PROMPT", plain);

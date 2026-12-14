@@ -466,6 +466,39 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Equal("Erst\n", (await store.GetAsync(P("/A/Notiz.md"), Ct))!.Content);
     }
 
+    /// <summary>A plain note she put where an article stood before it went to the trash stays hers: the restore leaves it
+    /// as it is and names the article, as for an article that has left; a restore of that path alone is refused.</summary>
+    [Fact]
+    public async Task Checkpoint_restore_leaves_a_note_now_at_a_trashed_articles_path_as_it_is()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store);
+        using (var made = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints", new { name = "before" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        }
+
+        using (var removed = await user.SendAsync(HttpMethod.Delete, "/api/notes/A/Schiller.md")) Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.True(await store.TryCreateAsync(Note("/A/Schiller.md", "Meins\n", Session), Ct));
+
+        var caller = RequestCaller.ForSession(user.User, user.UserKey, DateTime.UtcNow, true, app.PublicApi.Services.GetRequiredService<VaultCatalog>());
+        var session = new EncryptedNoteStore(app.PublicApi.Services.GetRequiredService<VaultCatalog>(), caller.Credential);
+        await caller.OpenVaultsAsync(Ct);
+        var shell = new Kumbu.Core.Sh.Shell(session, new NoteWriter(session, TimeProvider.System, caller), new NoteMover(session, TimeProvider.System, caller));
+        var single = await shell.RunAsync("restore --checkpoint before /A/Schiller.md", Ct);
+        Assert.True(single.IsError);
+        Assert.Equal(
+            "restore: /A/Schiller.md was a Wikipedia article in checkpoint 'before', and only Wikipedia writes its text: restore it from the trash or add it again",
+            single.Output);
+
+        using var preview = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/checkpoints/before/preview", new { });
+        Assert.Equal(HttpStatusCode.OK, preview.StatusCode);
+        var previewed = await RestClient.JsonAsync(preview);
+        Assert.Equal(["/A/Schiller.md"], previewed["skipped"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Empty(previewed["changes"]!.AsArray());
+        Assert.Equal("Meins\n", (await store.GetAsync(P("/A/Schiller.md"), Ct))!.Content);
+    }
+
     /// <summary>An article whose text changed since the checkpoint only by a rename's link rewrite isn't Wikipedia's change:
     /// the restore moves the note back and rewrites the article's link with it, and leaves no article out.</summary>
     [Fact]

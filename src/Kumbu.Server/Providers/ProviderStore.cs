@@ -137,8 +137,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     /// <summary>
     /// The starting state, once. The ids are fixed, so servers seeding at once insert the same documents and the
     /// duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a deleted
-    /// connection stays deleted once the marker is there. Own keys are allowed for Anthropic only, the one upstream before
-    /// (ADR 0187); the other types wait until their models are curated.
+    /// connection stays deleted once the marker is there. Own keys are allowed on every type: each carries a curated model.
     /// </summary>
     private async Task SeedAsync(CancellationToken ct)
     {
@@ -150,7 +149,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
             {
                 var c = New(t, t.Name, null, order++);
                 c.Id = "c_seed_" + t.Id;
-                c.Rows[Capabilities.Llm].Own = t.Id == "anthropic";
+                c.Rows[Capabilities.Llm].Own = true;
                 return c;
             });
         try

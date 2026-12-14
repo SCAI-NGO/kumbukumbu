@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Mvc.Testing.Handlers;
 
 namespace Kumbu.Server.Tests.Metrics;
 
-[Collection("app")]
+[Collection("app alone")]
 public sealed class HttpMetricsTests(KumbuAppFactory app)
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

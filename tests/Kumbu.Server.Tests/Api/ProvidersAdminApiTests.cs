@@ -183,6 +183,106 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
     }
 
     [Fact]
+    public async Task Removing_a_connections_key_switches_off_the_rows_that_lose_their_key_and_clears_the_default()
+    {
+        var admin = await AdminAsync(Api());
+        var url = $"/api/admin/providers/connections/{Seeded}";
+        using var saved = await admin.SendAsync(HttpMethod.Put, $"{url}/key", new { key = Key });
+        using var serve = await admin.SendAsync(HttpMethod.Patch, url, new { rows = new { llm = new { serves = "pick" } } });
+        using var defaults = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { defaultConnection = Seeded });
+
+        using var removed = await admin.SendAsync(HttpMethod.Delete, $"{url}/key");
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, serve.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, defaults.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal("off", Connection(view, Seeded)["rows"]!["llm"]!["serves"]!.GetValue<string>());
+        Assert.Null(view["capabilities"]!["llm"]!["defaultConnection"]);
+    }
+
+    [Fact]
+    public async Task A_row_with_a_key_of_its_own_keeps_serving_when_the_connections_key_goes()
+    {
+        var admin = await AdminAsync(Api());
+        var url = $"/api/admin/providers/connections/{Seeded}";
+        using var saved = await admin.SendAsync(HttpMethod.Put, $"{url}/key", new { key = Key });
+        using var own = await admin.SendAsync(HttpMethod.Put, $"{url}/rows/llm/key", new { key = Key });
+        using var serve = await admin.SendAsync(HttpMethod.Patch, url, new { rows = new { llm = new { serves = "all" } } });
+        using var defaults = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { defaultConnection = Seeded });
+
+        using var removed = await admin.SendAsync(HttpMethod.Delete, $"{url}/key");
+        var kept = await ViewAsync(admin);
+        using var rowRemoved = await admin.SendAsync(HttpMethod.Delete, $"{url}/rows/llm/key");
+        var gone = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, defaults.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal("all", Connection(kept, Seeded)["rows"]!["llm"]!["serves"]!.GetValue<string>());
+        Assert.Equal(Seeded, kept["capabilities"]!["llm"]!["defaultConnection"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.NoContent, rowRemoved.StatusCode);
+        Assert.Equal("off", Connection(gone, Seeded)["rows"]!["llm"]!["serves"]!.GetValue<string>());
+        Assert.Null(gone["capabilities"]!["llm"]!["defaultConnection"]);
+    }
+
+    [Fact]
+    public async Task Switching_a_connection_off_for_a_capability_clears_the_default_that_named_it()
+    {
+        var admin = await AdminAsync(Api());
+        var url = $"/api/admin/providers/connections/{Seeded}";
+        using var saved = await admin.SendAsync(HttpMethod.Put, $"{url}/key", new { key = Key });
+        using var serve = await admin.SendAsync(HttpMethod.Patch, url, new { rows = new { llm = new { serves = "all" } } });
+        using var defaults = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { defaultConnection = Seeded });
+
+        using var off = await admin.SendAsync(HttpMethod.Patch, url, new { rows = new { llm = new { serves = "off" } } });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, defaults.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.Null(view["capabilities"]!["llm"]!["defaultConnection"]);
+    }
+
+    [Fact]
+    public async Task Removing_the_token_of_an_endpoint_leaves_its_row_serving()
+    {
+        var admin = await AdminAsync(Api());
+        using var created = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var id = (await RestClient.JsonAsync(created))["id"]!.GetValue<string>();
+        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { rows = new { llm = new { serves = "all" } } });
+        using var defaults = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { defaultConnection = id });
+
+        using var removed = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{id}/key");
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, serve.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, defaults.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal("all", Connection(view, id)["rows"]!["llm"]!["serves"]!.GetValue<string>());
+        Assert.Equal(id, view["capabilities"]!["llm"]!["defaultConnection"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("\u202EClaude")]
+    [InlineData("Cla\u2066ude")]
+    [InlineData("Cla\u200Dude")]
+    [InlineData("Cla\u0007ude")]
+    [InlineData("Cla\u2028ude")]
+    [InlineData("Cla\u2029ude")]
+    public async Task A_label_with_an_invisible_or_control_character_is_refused(string label)
+    {
+        var admin = await AdminAsync(Api());
+
+        using var create = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "anthropic", label });
+        using var rename = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{Seeded}", new { label });
+
+        Assert.Equal(HttpStatusCode.BadRequest, create.StatusCode);
+        Assert.Equal(ProvidersAdminApi.LabelSentence, await ErrorAsync(create));
+        Assert.Equal(HttpStatusCode.BadRequest, rename.StatusCode);
+        Assert.Equal(ProvidersAdminApi.LabelSentence, await ErrorAsync(rename));
+    }
+
+    [Fact]
     public async Task An_endpoint_with_credentials_is_refused()
     {
         var admin = await AdminAsync(Api());

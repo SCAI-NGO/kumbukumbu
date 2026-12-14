@@ -69,7 +69,7 @@ describe("Admin › External providers", () => {
     expect(await screen.findByRole("region", { name: "People's own keys only, for now" })).toBeInTheDocument();
     expect(screen.getByText("KUMBU_PROVIDERS_SEALING_KEY_FILE")).toBeInTheDocument();
     const anthropic = await connectionGroup("Anthropic");
-    expect(anthropic.getByRole("checkbox", { name: "People's own keys for AI actions" })).toBeInTheDocument();
+    expect(anthropic.getByRole("checkbox", { name: "People may use their own keys" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Key/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/^Token/)).not.toBeInTheDocument();
     expect(screen.queryByRole("combobox", { name: /Server key serves/ })).not.toBeInTheDocument();
@@ -83,7 +83,7 @@ describe("Admin › External providers", () => {
     const fetch = api(state, { "PATCH /api/admin/providers/connections/c1": () => noContent() });
     renderApp("/settings/admin/providers");
     const anthropic = await connectionGroup("Anthropic");
-    await userEvent.click(anthropic.getByRole("checkbox", { name: "People's own keys for AI actions" }));
+    await userEvent.click(anthropic.getByRole("checkbox", { name: "People may use their own keys" }));
     await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c1")).toHaveLength(1));
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c1")[0].json()).toEqual({ rows: { llm: { own: true } } });
   });
@@ -245,5 +245,29 @@ describe("Admin › External providers", () => {
     await userEvent.selectOptions(serves, "off");
     await waitFor(() => expect(sent(fetch, "PATCH", "/api/admin/providers/connections/c2")).toHaveLength(1));
     expect(await sent(fetch, "PATCH", "/api/admin/providers/connections/c2")[0].json()).toEqual({ rows: { llm: { serves: "off" } } });
+  });
+
+  it("labels the key field and the own-keys checkbox visibly", async () => {
+    api({ current: view() });
+    renderApp("/settings/admin/providers");
+    const tensorx = await connectionGroup("TensorX");
+    expect(tensorx.getByLabelText("Key of TensorX")).toBe(tensorx.getByText("Key of TensorX").closest("form")!.querySelector("input"));
+    expect(tensorx.getByLabelText("Key of TensorX")).toBeVisible();
+    expect(tensorx.getByText("Key of TensorX").tagName).toBe("LABEL");
+    expect(tensorx.getByLabelText("People may use their own keys")).toHaveAttribute("type", "checkbox");
+  });
+
+  it("says why a budget with a decimal can't be saved", async () => {
+    api({ current: view() });
+    renderApp("/settings/admin/providers");
+    const llm = within(await screen.findByRole("group", { name: "AI actions" }));
+    await userEvent.type(llm.getByLabelText("Per person, a month (tokens)"), "1.5");
+    expect(await llm.findByRole("alert")).toHaveTextContent("Enter a whole number, 0 or more.");
+    expect(llm.getByLabelText("Per person, a month (tokens)")).toHaveAccessibleDescription("Enter a whole number, 0 or more.");
+    expect(llm.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.clear(llm.getByLabelText("Per person, a month (tokens)"));
+    await userEvent.type(llm.getByLabelText("Per person, a month (tokens)"), "15");
+    expect(llm.queryByRole("alert")).not.toBeInTheDocument();
+    expect(llm.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 });
