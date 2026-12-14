@@ -153,10 +153,12 @@ const key = ["admin", "providers"] as const;
 export const useProvidersAdmin = (enabled = true) =>
   useQuery({ queryKey: key, queryFn: () => call(providersApi.GET("/api/admin/providers")), enabled });
 
-/** What the admin's own use follows: the voice info (voice/api.ts), not the list of voices beneath it, and the search by
- * meaning providers and own key her vaults are offered (api/notes.ts). */
+/** What the admin's own use follows: the voice info (voice/api.ts), not the list of voices beneath it, the search by
+ * meaning providers and own key her vaults are offered (api/notes.ts), and AI actions with every vault's levels (ai/api.ts),
+ * which are kept for the session and would otherwise wait for a reload. */
 const invalidateOwnUse = (queryClient: QueryClient) =>
   Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["ai"] }),
     queryClient.invalidateQueries({ queryKey: ["voice"], exact: true }),
     queryClient.invalidateQueries({ queryKey: ["embeddings"] }),
     queryClient.invalidateQueries({ queryKey: ["byok"] }),
