@@ -127,6 +127,7 @@ export default {
     personWarn: "Avertir au-delà de, par personne et par mois (jetons)",
     poolWarn: "Avertir au-delà de, tout le monde ensemble, par mois (jetons)",
     neverStopped: "La recherche par le sens n’est jamais arrêtée : au-delà d’un seuil, Admin › Serveur affiche un avertissement.",
+    carriedDefault: "Les coffres dont le propriétaire n’a jamais choisi fonctionnent avec {{type}}, le choix par défaut de .env, jusqu’à ce que vous choisissiez une connexion par défaut.",
     ownTensorxOnly: "Une clé personnelle pour la recherche par le sens ne peut être apportée qu’à TensorX.",
     ollamaSettings: "Recherche par le sens sur ce serveur",
     ollamaModelHint: "Un autre modèle réindexe les coffres qu’il sert.",
@@ -218,6 +219,9 @@ export default {
     pickedEmbeddings: "Les clés du serveur servent cette personne pour la recherche par le sens, là où une connexion sert les personnes que je choisis",
     budgetEmbeddings: "Recherche par le sens : avertir au-delà de, par mois",
     warnAbove: "Avertir au-delà de (jetons par mois)",
+    noWarning: "Aucun avertissement",
+    ownThreshold: "Un seuil propre",
+    noWarningAmount: "aucun avertissement",
   },
   users: {
     setLimit: "Définir la limite de stockage…",

@@ -792,7 +792,11 @@ describe("Admin users: external providers", () => {
     await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm", "embeddings"] }]));
     const threshold = within(dialog.getByRole("group", { name: "Search by meaning: warn above, a month" }));
     expect(threshold.getByRole("radio", { name: "The server's default (500,000 tokens)" })).toBeChecked();
-    await userEvent.click(threshold.getByRole("radio", { name: "An allowance of its own" }));
+    // Thresholds only warn: no wording of an allowance.
+    expect(threshold.getByRole("radio", { name: "No warning" })).toBeInTheDocument();
+    expect(threshold.queryByRole("radio", { name: "Unlimited" })).not.toBeInTheDocument();
+    expect(threshold.queryByRole("radio", { name: "An allowance of its own" })).not.toBeInTheDocument();
+    await userEvent.click(threshold.getByRole("radio", { name: "A threshold of its own" }));
     await userEvent.type(threshold.getByRole("spinbutton", { name: "Warn above (tokens a month)" }), "2000000{Enter}");
     await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm", "embeddings"] }, { budgets: { embeddings: 2000000 } }]));
     expect(dialog.getByRole("checkbox", { name: "The server's keys serve them for AI actions, where a connection serves people I pick" })).toBeChecked();

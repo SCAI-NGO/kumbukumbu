@@ -122,6 +122,7 @@ export default {
     personWarn: "Warnen ab, pro Person und Monat (Tokens)",
     poolWarn: "Warnen ab, alle zusammen pro Monat (Tokens)",
     neverStopped: "Die Suche nach Bedeutung wird nie gestoppt: Ab einer Schwelle zeigt Admin › Server eine Warnung.",
+    carriedDefault: "Vaults, deren Eigentümer nie gewählt haben, laufen auf {{type}}, dem Standard aus .env, bis du eine Standardverbindung wählst.",
     ownTensorxOnly: "Einen eigenen Schlüssel für die Suche nach Bedeutung können Leute nur zu TensorX mitbringen.",
     ollamaSettings: "Suche nach Bedeutung auf diesem Server",
     ollamaModelHint: "Ein anderes Modell bettet die Tresore, die es bedient, neu ein.",
@@ -213,6 +214,9 @@ export default {
     pickedEmbeddings: "Die Schlüssel des Servers bedienen diese Person bei der Suche nach Bedeutung, wo eine Verbindung Leute bedient, die ich auswähle",
     budgetEmbeddings: "Suche nach Bedeutung: warnen ab, pro Monat",
     warnAbove: "Warnen ab (Tokens pro Monat)",
+    noWarning: "Keine Warnung",
+    ownThreshold: "Eine eigene Schwelle",
+    noWarningAmount: "keine Warnung",
   },
   users: {
     setLimit: "Speicherlimit festlegen…",

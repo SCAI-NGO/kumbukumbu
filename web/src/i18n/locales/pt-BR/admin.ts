@@ -127,6 +127,7 @@ export default {
     personWarn: "Avisar acima de, por pessoa, por mês (tokens)",
     poolWarn: "Avisar acima de, todos juntos, por mês (tokens)",
     neverStopped: "A busca por significado nunca é interrompida: passado um limite, Administração › Servidor mostra um aviso.",
+    carriedDefault: "Os cofres cujos donos nunca escolheram rodam em {{type}}, o padrão do .env, até você escolher uma conexão padrão.",
     ownTensorxOnly: "Só dá para trazer a própria chave da busca por significado para a TensorX.",
     ollamaSettings: "Busca por significado neste servidor",
     ollamaModelHint: "Outro modelo indexa de novo os cofres que ele atende.",
@@ -218,6 +219,9 @@ export default {
     pickedEmbeddings: "As chaves do servidor atendem esta pessoa na busca por significado, onde uma conexão atende pessoas que eu escolho",
     budgetEmbeddings: "Busca por significado: avisar acima de, por mês",
     warnAbove: "Avisar acima de (tokens por mês)",
+    noWarning: "Sem aviso",
+    ownThreshold: "Um limite próprio",
+    noWarningAmount: "sem aviso",
   },
   users: {
     setLimit: "Definir limite de armazenamento…",

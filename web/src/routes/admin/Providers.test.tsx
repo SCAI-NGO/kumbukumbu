@@ -376,7 +376,8 @@ describe("Admin › External providers", () => {
     const fetch = api(state, { "PUT /api/admin/providers/capabilities/embeddings": () => noContent() });
     renderApp("/settings/admin/providers");
     const block = within(await screen.findByRole("group", { name: "Search by meaning" }));
-    expect(block.queryByText("Coming to this page in a later version; set up in .env for now.")).not.toBeInTheDocument();
+    expect(block.queryByText(/is already handled via/)).not.toBeInTheDocument();
+    expect(block.queryByText(/the default from \.env/)).not.toBeInTheDocument();
     expect(block.getByText("Used this month by everyone: 1,830,000 tokens")).toBeInTheDocument();
     expect(block.getByText("Search by meaning is never stopped: past a threshold, Admin › Server shows a warning.")).toBeInTheDocument();
     expect(block.queryByLabelText("Per person, a month (tokens)")).not.toBeInTheDocument();
@@ -390,6 +391,26 @@ describe("Admin › External providers", () => {
       defaultConnection: "c2",
       personBudget: 500000,
       poolBudget: 5000000,
+      maxGroup: null,
+    });
+  });
+
+  it("shows the default .env had, which saving the thresholds alone keeps", async () => {
+    const state = { current: view() };
+    state.current.connections[1] = connection("c2", "tensorx", "TensorX", { keyLast4: "3f9a", rows: { embeddings: row({ serves: "all" }), llm: row() } });
+    state.current.capabilities.embeddings = { ...none, legacyDefault: "tensorx" };
+    const fetch = api(state, { "PUT /api/admin/providers/capabilities/embeddings": () => noContent() });
+    renderApp("/settings/admin/providers");
+    const block = within(await screen.findByRole("group", { name: "Search by meaning" }));
+    expect(block.getByText("Vaults whose owners never chose run on TensorX, the default from .env, until you choose a default connection.")).toBeInTheDocument();
+    expect(block.getByLabelText("Default connection")).toHaveValue("");
+    await userEvent.type(block.getByLabelText("Warn above, per person a month (tokens)"), "500000");
+    await userEvent.click(block.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent(fetch, "PUT", "/api/admin/providers/capabilities/embeddings")).toHaveLength(1));
+    expect(await sent(fetch, "PUT", "/api/admin/providers/capabilities/embeddings")[0].json()).toEqual({
+      defaultConnection: null,
+      personBudget: 500000,
+      poolBudget: null,
       maxGroup: null,
     });
   });

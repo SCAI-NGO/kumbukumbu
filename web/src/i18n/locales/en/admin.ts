@@ -120,6 +120,7 @@ export default {
     personWarn: "Warn above, per person a month (tokens)",
     poolWarn: "Warn above, everyone together a month (tokens)",
     neverStopped: "Search by meaning is never stopped: past a threshold, Admin › Server shows a warning.",
+    carriedDefault: "Vaults whose owners never chose run on {{type}}, the default from .env, until you choose a default connection.",
     ownTensorxOnly: "People can bring their own key for search by meaning only to TensorX.",
     ollamaSettings: "Search by meaning on this server",
     ollamaModelHint: "Another model embeds the vaults it serves anew.",
@@ -211,6 +212,9 @@ export default {
     pickedEmbeddings: "The server's keys serve them for search by meaning, where a connection serves people I pick",
     budgetEmbeddings: "Search by meaning: warn above, a month",
     warnAbove: "Warn above (tokens a month)",
+    noWarning: "No warning",
+    ownThreshold: "A threshold of its own",
+    noWarningAmount: "no warning",
   },
   users: {
     setLimit: "Set storage limit…",

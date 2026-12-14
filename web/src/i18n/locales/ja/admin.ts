@@ -122,6 +122,7 @@ export default {
     personWarn: "警告の基準、1 人あたり月間（トークン）",
     poolWarn: "警告の基準、全員合計で月間（トークン）",
     neverStopped: "意味で検索が止まることはありません。基準を超えると、管理 › サーバーに警告が表示されます。",
+    carriedDefault: "所有者が一度も選んでいない保管庫は、.env の既定である {{type}} で動きます。既定の接続を選ぶまでそのままです。",
     ownTensorxOnly: "意味で検索に各自のキーを使えるのは TensorX だけです。",
     ollamaSettings: "このサーバーでの意味で検索",
     ollamaModelHint: "別のモデルにすると、このサーバーが担当する保管庫を埋め込み直します。",
@@ -213,6 +214,9 @@ export default {
     pickedEmbeddings: "「選んだ人」に提供する接続で、サーバーのキーがこの人の意味で検索に使われます",
     budgetEmbeddings: "意味で検索: 月間の警告の基準",
     warnAbove: "警告の基準（月間トークン）",
+    noWarning: "警告しない",
+    ownThreshold: "個別の基準",
+    noWarningAmount: "警告なし",
   },
   users: {
     setLimit: "ストレージ上限を設定…",

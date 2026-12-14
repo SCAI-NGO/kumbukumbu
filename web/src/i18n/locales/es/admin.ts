@@ -127,6 +127,7 @@ export default {
     personWarn: "Avisar por encima de, por persona y mes (tokens)",
     poolWarn: "Avisar por encima de, todos juntos, por mes (tokens)",
     neverStopped: "La búsqueda por significado nunca se detiene: al pasar un umbral, Administración › Servidor muestra un aviso.",
+    carriedDefault: "Las bóvedas cuyos dueños nunca eligieron funcionan con {{type}}, el predeterminado de .env, hasta que elijas una conexión predeterminada.",
     ownTensorxOnly: "Las personas solo pueden traer su propia clave para la búsqueda por significado a TensorX.",
     ollamaSettings: "Búsqueda por significado en este servidor",
     ollamaModelHint: "Otro modelo vuelve a indexar las bóvedas a las que sirve.",
@@ -218,6 +219,9 @@ export default {
     pickedEmbeddings: "Las claves del servidor sirven a esta persona para la búsqueda por significado, donde una conexión sirve a las personas que elijo",
     budgetEmbeddings: "Búsqueda por significado: avisar por encima de, al mes",
     warnAbove: "Avisar por encima de (tokens al mes)",
+    noWarning: "Sin aviso",
+    ownThreshold: "Un umbral propio",
+    noWarningAmount: "sin aviso",
   },
   users: {
     setLimit: "Fijar límite de almacenamiento…",

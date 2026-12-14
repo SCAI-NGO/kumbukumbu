@@ -127,6 +127,7 @@ export default {
     personWarn: "Avvisa oltre, per persona al mese (token)",
     poolWarn: "Avvisa oltre, tutti insieme al mese (token)",
     neverStopped: "La ricerca per significato non viene mai fermata: oltre una soglia, Amministrazione › Server mostra un avviso.",
+    carriedDefault: "I vault i cui proprietari non hanno mai scelto usano {{type}}, il predefinito di .env, finché non scegli una connessione predefinita.",
     ownTensorxOnly: "Una chiave propria per la ricerca per significato si può portare solo a TensorX.",
     ollamaSettings: "Ricerca per significato su questo server",
     ollamaModelHint: "Un altro modello indicizza di nuovo le casseforti che serve.",
@@ -218,6 +219,9 @@ export default {
     pickedEmbeddings: "Le chiavi del server servono questa persona per la ricerca per significato, dove una connessione serve le persone che scelgo",
     budgetEmbeddings: "Ricerca per significato: avvisa oltre, al mese",
     warnAbove: "Avvisa oltre (token al mese)",
+    noWarning: "Nessun avviso",
+    ownThreshold: "Una soglia propria",
+    noWarningAmount: "nessun avviso",
   },
   users: {
     setLimit: "Imposta limite di spazio…",

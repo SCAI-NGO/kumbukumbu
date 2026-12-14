@@ -72,6 +72,9 @@ export interface CapabilitySettings {
   groups: Record<PriceGroup, string[]> | null;
   /** For read and dictate, with or without a sealing key. */
   voice: VoiceSettings | null;
+  /** For embeddings only: the provider type of the default `.env` had, which vaults that never chose run on until the
+   * admin names a default connection. */
+  legacyDefault?: string | null;
 }
 
 export interface ProvidersAdmin {

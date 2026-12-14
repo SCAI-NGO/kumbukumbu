@@ -122,6 +122,7 @@ export default {
     personWarn: "Onya zaidi ya, kwa kila mtu kwa mwezi (tokeni)",
     poolWarn: "Onya zaidi ya, wote kwa pamoja kwa mwezi (tokeni)",
     neverStopped: "Utafutaji kwa maana hausimamishwi kamwe: ukipita kizingiti, Usimamizi › Seva huonyesha onyo.",
+    carriedDefault: "Maghala ambayo wamiliki wake hawajawahi kuchagua yanatumia {{type}}, chaguo-msingi kutoka .env, hadi utakapochagua muunganisho chaguo-msingi.",
     ownTensorxOnly: "Watu wanaweza kuleta ufunguo wao wenyewe wa utafutaji kwa maana kwa TensorX pekee.",
     ollamaSettings: "Utafutaji kwa maana kwenye seva hii",
     ollamaModelHint: "Modeli nyingine huziweka upya hifadhi zinazohudumiwa nayo.",
@@ -213,6 +214,9 @@ export default {
     pickedEmbeddings: "Funguo za seva zinamhudumia mtu huyu kwa utafutaji kwa maana, pale muunganisho unapohudumia watu ninaowachagua",
     budgetEmbeddings: "Utafutaji kwa maana: onya zaidi ya, kwa mwezi",
     warnAbove: "Onya zaidi ya (tokeni kwa mwezi)",
+    noWarning: "Hakuna onyo",
+    ownThreshold: "Kizingiti chake mwenyewe",
+    noWarningAmount: "hakuna onyo",
   },
   users: {
     setLimit: "Weka kikomo cha nafasi…",

@@ -122,6 +122,7 @@ export default {
     personWarn: "경고 기준, 1인당 월(토큰)",
     poolWarn: "경고 기준, 전체 합계 월(토큰)",
     neverStopped: "의미로 찾기는 멈추지 않습니다. 기준을 넘으면 관리자 › 서버에 경고가 표시됩니다.",
+    carriedDefault: "소유자가 한 번도 고르지 않은 보관함은 .env의 기본값인 {{type}}(으)로 동작해요. 기본 연결을 고를 때까지 그대로예요.",
     ownTensorxOnly: "의미로 찾기에 각자의 키를 쓸 수 있는 곳은 TensorX뿐입니다.",
     ollamaSettings: "이 서버의 의미로 찾기",
     ollamaModelHint: "다른 모델로 바꾸면 이 서버가 맡은 보관함을 다시 임베딩합니다.",
@@ -213,6 +214,9 @@ export default {
     pickedEmbeddings: "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 의미로 찾기에 쓰입니다",
     budgetEmbeddings: "의미로 찾기: 월 경고 기준",
     warnAbove: "경고 기준(월 토큰)",
+    noWarning: "경고 안 함",
+    ownThreshold: "개별 기준",
+    noWarningAmount: "경고 없음",
   },
   users: {
     setLimit: "저장 공간 한도 설정…",

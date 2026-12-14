@@ -274,6 +274,12 @@ function ServerKeySettings({
       )}
       <p className="text-[0.875rem] text-text-body">{t(labels.used, { n: n(Number(settings.poolUsed)) })}</p>
       {cap === "embeddings" && <p className="text-[0.875rem] text-text-body">{t("admin.providers.neverStopped")}</p>}
+      {/* What the vaults that never chose run on: a save without a default connection keeps it. */}
+      {cap === "embeddings" && settings.legacyDefault && (
+        <p className="text-[0.875rem] text-text-body">
+          {t("admin.providers.carriedDefault", { type: view.types.find((type) => type.id === settings.legacyDefault)?.name ?? settings.legacyDefault })}
+        </p>
+      )}
       {field(
         "default",
         t("admin.providers.defaultConnection"),

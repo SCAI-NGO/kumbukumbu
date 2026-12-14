@@ -482,18 +482,23 @@ function VoiceAllowanceDialog({ user, quota, defaults, onClose }: { user: AdminU
   );
 }
 
-/** Per capability, the pick's sentence, the budget's legend, and its unit. Search by meaning's budget only warns the admin
- * (providers admin design §6). */
+const allowance = { unlimited: "admin.voice.unlimited", custom: "admin.voice.custom", none: "admin.voice.noLimit" } as const;
+
+/** Per capability, the pick's sentence, the budget's legend, its unit, and the words for no limit and one of its own.
+ * Search by meaning's budget only warns the admin (providers admin design §6), so it is worded as a threshold. */
 const personTexts = {
   embeddings: {
     picked: "admin.userProviders.pickedEmbeddings",
     budget: "admin.userProviders.budgetEmbeddings",
     amount: "admin.userProviders.warnAbove",
     amountOf: "admin.userProviders.amountTokens",
+    unlimited: "admin.userProviders.noWarning",
+    custom: "admin.userProviders.ownThreshold",
+    none: "admin.userProviders.noWarningAmount",
   },
-  llm: { picked: "admin.userProviders.picked", budget: "admin.userProviders.budget", amount: "admin.userProviders.tokens", amountOf: "admin.userProviders.amountTokens" },
-  read: { picked: "admin.userProviders.pickedRead", budget: "admin.userProviders.budgetRead", amount: "admin.voice.characters", amountOf: "admin.voice.amountCharacters" },
-  dictate: { picked: "admin.userProviders.pickedDictate", budget: "admin.userProviders.budgetDictate", amount: "admin.voice.minutes", amountOf: "admin.voice.amountMinutes" },
+  llm: { picked: "admin.userProviders.picked", budget: "admin.userProviders.budget", amount: "admin.userProviders.tokens", amountOf: "admin.userProviders.amountTokens", ...allowance },
+  read: { picked: "admin.userProviders.pickedRead", budget: "admin.userProviders.budgetRead", amount: "admin.voice.characters", amountOf: "admin.voice.amountCharacters", ...allowance },
+  dictate: { picked: "admin.userProviders.pickedDictate", budget: "admin.userProviders.budgetDictate", amount: "admin.voice.minutes", amountOf: "admin.voice.amountMinutes", ...allowance },
 } as const;
 
 /**
@@ -554,8 +559,10 @@ function ProvidersDialog({
                 <AllowanceField
                   legend={t(texts.budget)}
                   defaultLabel={t("admin.voice.default", {
-                    amount: defaultBudget == null ? t("admin.voice.noLimit") : t(texts.amountOf, { n: n(defaultBudget) }),
+                    amount: defaultBudget == null ? t(texts.none) : t(texts.amountOf, { n: n(defaultBudget) }),
                   })}
+                  unlimitedLabel={t(texts.unlimited)}
+                  customLabel={t(texts.custom)}
                   amountLabel={t(texts.amount)}
                   value={budget == null ? "default" : budget === -1 ? "unlimited" : budget}
                   onChange={(value) => save.mutate({ budgets: { [cap]: value === "default" ? null : value === "unlimited" ? -1 : value } })}
@@ -572,10 +579,13 @@ function ProvidersDialog({
   );
 }
 
-/** One allowance: the server's default, unlimited, or a whole number of its own, with this month's use beneath if known. */
+/** One allowance: the server's default, unlimited, or a whole number of its own, with this month's use beneath if known.
+ * A threshold that only warns passes its own words for the last two. */
 function AllowanceField({
   legend,
   defaultLabel,
+  unlimitedLabel,
+  customLabel,
   amountLabel,
   used,
   value,
@@ -583,6 +593,8 @@ function AllowanceField({
 }: {
   legend: string;
   defaultLabel: string;
+  unlimitedLabel?: string;
+  customLabel?: string;
   amountLabel: string;
   used?: string;
   value: Allowance;
@@ -600,7 +612,11 @@ function AllowanceField({
     setApplied(amount);
     onChange(number);
   };
-  const labels: Record<QuotaKind, string> = { default: defaultLabel, unlimited: t("admin.voice.unlimited"), custom: t("admin.voice.custom") };
+  const labels: Record<QuotaKind, string> = {
+    default: defaultLabel,
+    unlimited: unlimitedLabel ?? t("admin.voice.unlimited"),
+    custom: customLabel ?? t("admin.voice.custom"),
+  };
   return (
     <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
       <legend className="mb-1 font-medium text-text">{legend}</legend>
