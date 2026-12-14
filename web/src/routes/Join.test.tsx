@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { QueryClient } from "@tanstack/react-query";
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { focusManager, onlineManager, QueryClient } from "@tanstack/react-query";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
@@ -12,6 +12,8 @@ const valid = { role: "user", expiresAt: "2026-11-01T00:00:00Z", valid: true };
 
 afterEach(() => {
   cleanup();
+  focusManager.setFocused(undefined);
+  onlineManager.setOnline(true);
   vi.unstubAllGlobals();
   useSession.getState().reset();
   useEditor.getState().reset();
@@ -41,6 +43,32 @@ describe("Join", () => {
     expect(await requests[0].json()).toEqual({ code });
     expect(await requests[1].json()).toEqual({ code, username: "ada", password: "correct horse battery" });
     expect(router.state.location.search).toBe("");
+  });
+
+  it("keeps the recovery key on screen when the tab regains focus after joining", async () => {
+    // The invitation is used up by the join: a second look would say so and must not replace the key.
+    let peeks = 0;
+    fakeApi({
+      "POST /api/invitations/peek": () => json(200, ++peeks === 1 ? valid : { ...valid, valid: false, reason: "used" }),
+      "POST /api/join": () => json(200, { user, recoveryKey: "RK-1234" }),
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp(`/join#${code}`, queryClient);
+    await userEvent.type(await screen.findByLabelText("Username"), "ada");
+    await userEvent.type(screen.getByLabelText("Password"), "correct horse battery");
+    await userEvent.click(screen.getByRole("button", { name: "Create account" }));
+    expect(await screen.findByText("RK-1234")).toBeInTheDocument();
+
+    // Off to another app to store the key, and back.
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    onlineManager.setOnline(false);
+    onlineManager.setOnline(true);
+    // React Query schedules its reaction to these events on a zero-delay timer: let that timer run.
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(queryClient.isFetching()).toBe(0);
+    expect(peeks).toBe(1);
+    expect(screen.getByText("RK-1234")).toBeInTheDocument();
   });
 
   it("says why an invitation can't be used", async () => {
