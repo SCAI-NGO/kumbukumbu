@@ -11,12 +11,14 @@ export default {
     copyReply: "Antwort kopieren",
     notListed:
       "Diese Löschung steht nicht auf der Löschliste, daher fällt eine Wiederherstellung, die das Konto zurückbringt, nicht auf. Die Antwort lässt das Versprechen weg, es erneut zu löschen; bewahre die Benutzer-ID auf und prüfe nach jeder Wiederherstellung, ob sie wieder da ist.",
-    copyFailed: "Kopieren hat nicht geklappt. Lade den Beleg herunter und schreib die Antwort von Hand.",
+    copyFailed:
+      "Kopieren hat nicht geklappt. Lade den Beleg herunter und schreib die Antwort von Hand.",
   },
   invitationReveal: {
     lock: "Kopiere zuerst den Einladungslink",
     leaveTitle: "Du hast den Einladungslink nicht gespeichert",
-    leaveText: "Du siehst diesen Link nie wieder. Ohne ihn musst du eine neue Einladung erstellen.",
+    leaveText:
+      "Du siehst diesen Link nie wieder. Ohne ihn musst du eine neue Einladung erstellen.",
     title: "Deine neue Einladung",
     lead: "Er wird nur jetzt angezeigt. Schick den Link oder lass die Person den Code scannen.",
     link: "Link",
@@ -24,23 +26,27 @@ export default {
     copy: "Link kopieren",
     qr: "QR-Code für den Einladungslink",
     mail: "E-Mail an {{to}} schreiben",
-    copyFailed: "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn von Hand.",
+    copyFailed:
+      "Kopieren hat nicht geklappt. Markiere den Link und kopiere ihn von Hand.",
   },
   accessRequests: {
     title: "Zugangsanfragen",
     things: "Anfragen",
-    empty: "Keine offenen Anfragen. Zugang anfragen kann man auf der Anmeldeseite.",
+    empty:
+      "Keine offenen Anfragen. Zugang anfragen kann man auf der Anmeldeseite.",
     meta: "angefragt {{asked}} · unbeantwortet gelöscht {{expires}}",
     invite: "Einladen",
     decline: "Ablehnen",
     declineQuestion: "Die Anfrage von {{name}} ablehnen?",
-    declineConsequence: "Die Anfrage wird gelöscht. Kumbu² sagt der Person nichts.",
+    declineConsequence:
+      "Die Anfrage wird gelöscht. Kumbu² sagt der Person nichts.",
     full_zero: "Die Liste ist voll: Noch keine Anfrage wurde abgewiesen.",
     full_one: "Die Liste ist voll: {{n}} Anfrage wurde abgewiesen.",
     full_other: "Die Liste ist voll: {{n}} Anfragen wurden abgewiesen.",
     declineAll: "Alle ablehnen…",
     declineAllTitle: "Alle offenen Anfragen ablehnen?",
-    declineAllText: "Jede offene Anfrage wird gelöscht, und Kumbu² sagt den Leuten nichts. Neue Anfragen werden wieder angenommen.",
+    declineAllText:
+      "Jede offene Anfrage wird gelöscht, und Kumbu² sagt den Leuten nichts. Neue Anfragen werden wieder angenommen.",
     declineAllAction: "Alle ablehnen",
   },
   roles: { user: "Benutzer", admin: "Admin", primary_admin: "Haupt-Admin" },
@@ -66,10 +72,12 @@ export default {
     revoke: "Widerrufen…",
     title: "Einladungen",
     things: "Einladungen",
-    empty: "Hier erscheinen die Einladungen, die du erstellst, bis sie benutzt werden oder ablaufen.",
+    empty:
+      "Hier erscheinen die Einladungen, die du erstellst, bis sie benutzt werden oder ablaufen.",
     new: "Neue Einladung…",
     revokeTitle: "Diese Einladung widerrufen?",
-    revokeText: "Der Link funktioniert sofort nicht mehr. Das lässt sich nicht rückgängig machen.",
+    revokeText:
+      "Der Link funktioniert sofort nicht mehr. Das lässt sich nicht rückgängig machen.",
     revokeConfirm: "Widerrufen",
   },
   newInvitation: {
@@ -79,27 +87,32 @@ export default {
     title: "Neue Einladung",
     role: "Rolle",
     password: "Dein Passwort",
-    passwordHint: "Ein Admin kann hier jedes Konto verwalten: Dein Passwort bestätigt die Einladung.",
+    passwordHint:
+      "Ein Admin kann hier jedes Konto verwalten: Dein Passwort bestätigt die Einladung.",
     validFor: "Gültig für",
     note: "Notiz (optional)",
-    noteHint: "Nur du und andere Admins sehen sie, damit ihr wisst, für wen die Einladung ist.",
+    noteHint:
+      "Nur du und andere Admins sehen sie, damit ihr wisst, für wen die Einladung ist.",
     create: "Einladung erstellen",
   },
   server: {
     health: "Zustand des Servers",
     deletions: "Liste gelöschter Benutzer",
-    deletionsOk: "Außerhalb der Datenbank geführt, daher fällt auf, wenn eine Wiederherstellung aus dem Backup einen gelöschten Benutzer zurückbringt.",
+    deletionsOk:
+      "Außerhalb der Datenbank geführt, daher fällt auf, wenn eine Wiederherstellung aus dem Backup einen gelöschten Benutzer zurückbringt.",
     deletionsMissing:
       "Der Server führt keine Liste gelöschter Benutzer außerhalb der Datenbank, daher fällt nicht auf, wenn eine Wiederherstellung aus dem Backup einen zurückbringt. Setze <code>Kumbu:Deletions:Path</code>.",
     postQuantum: "Post-Quanten-Verpackung der Schlüssel",
-    postQuantumOk: "Jeder Schlüssel eines geteilten Vaults und einer App, die aus dem Web abruft, ist mit P-256 und ML-KEM-768 zusammen verpackt.",
+    postQuantumOk:
+      "Jeder Schlüssel eines geteilten Vaults und einer App, die aus dem Web abruft, ist mit P-256 und ML-KEM-768 zusammen verpackt.",
     postQuantumPending:
       "{{pending}} von {{total}} Schlüsseln geteilter Vaults und von Apps sind noch nur mit P-256 verpackt. Jeder wechselt von selbst zu ML-KEM-768, sobald sich sein Mitglied das nächste Mal anmeldet oder seine App das nächste Mal abruft oder ihre Verbindung erneuert.",
     config: "Konfiguration aus .env",
     quota: "Standard-Speicherlimit",
     noLimit: "Kein Limit",
     privacy: "Datenschutzkontakt",
-    privacyMissing: "Nicht gesetzt: Die Antwort auf eine Datenschutzanfrage endet mit einem Platzhalter",
+    privacyMissing:
+      "Nicht gesetzt: Die Antwort auf eine Datenschutzanfrage endet mit einem Platzhalter",
     ok: "OK",
     attention: "Braucht Aufmerksamkeit",
     howToFix: "So behebst du es",
@@ -107,26 +120,40 @@ export default {
     setIn: "gesetzt in .env (<code>{{variable}}</code>)",
     embeddingsBudgets: "Budgets der semantischen Suche",
     embeddingsBudgetsOk: "Diesen Monat ist niemand über einer Schwelle.",
-    embeddingsBudgetReached: "{{who}}: {{used}} von {{threshold}} Tokens diesen Monat verbraucht.",
+    embeddingsBudgetReached:
+      "{{who}}: {{used}} von {{threshold}} Tokens diesen Monat verbraucht.",
     everyone: "Alle zusammen",
   },
   providers: {
     lead: "Was die Leute je Fähigkeit bekommen, und die Verbindungen, die es liefern. Budgets zählen nur die Schlüssel des Servers, in der Einheit der jeweiligen Fähigkeit; der eigene Schlüssel einer Person wird nie begrenzt.",
     noSealingTitle: "Vorerst nur eigene Schlüssel der Leute",
-    noSealingText: "Unten legst du fest, welche Anbieter die Leute mit ihren eigenen Schlüsseln nutzen dürfen. Damit auch die Schlüssel des Servers den Leuten dienen, mit Budgets, setze <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (ein Docker-Secret) und starte neu: Diese Schlüssel werden versiegelt unter einem Schlüssel aufbewahrt, den die Datenbank nie hat.",
+    noSealingText:
+      "Unten legst du fest, welche Anbieter die Leute mit ihren eigenen Schlüsseln nutzen dürfen. Damit auch die Schlüssel des Servers den Leuten dienen, mit Budgets, setze <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (ein Docker-Secret) und starte neu: Diese Schlüssel werden versiegelt unter einem Schlüssel aufbewahrt, den die Datenbank nie hat.",
     howToSeal: "So setzt du einen Versiegelungsschlüssel",
-    unopenable: "Einige Schlüssel lassen sich mit diesem Versiegelungsschlüssel nicht mehr öffnen. Gib sie neu ein; bis dahin hört auf, was sie bedienen.",
-    names: { embeddings: "Semantische Suche", read: "Vorlesen", dictate: "Diktieren", llm: "KI-Aktionen" },
-    locked: "{{capability}} wird bereits über {{by}} auf Ebene der Instanz-Installation bereitgestellt.",
+    unopenable:
+      "Einige Schlüssel lassen sich mit diesem Versiegelungsschlüssel nicht mehr öffnen. Gib sie neu ein; bis dahin hört auf, was sie bedienen.",
+    names: {
+      embeddings: "Semantische Suche",
+      read: "Vorlesen",
+      dictate: "Diktieren",
+      llm: "KI-Aktionen",
+    },
+    locked:
+      "{{capability}} wird bereits über {{by}} auf Ebene der Instanz-Installation bereitgestellt.",
     personWarn: "Warnen ab, pro Person und Monat (Tokens)",
     poolWarn: "Warnen ab, alle zusammen pro Monat (Tokens)",
-    neverStopped: "Die semantische Suche wird nie gestoppt: Ab einer Schwelle zeigt Admin › Server eine Warnung.",
-    carriedDefault: "Vaults, deren Eigentümer nie gewählt haben, laufen auf {{type}}, dem Standard aus .env, bis du eine Standardverbindung wählst.",
-    ownTensorxOnly: "Einen eigenen Schlüssel für die semantische Suche können Leute nur zu TensorX mitbringen.",
+    neverStopped:
+      "Die semantische Suche wird nie gestoppt: Ab einer Schwelle zeigt Admin › Server eine Warnung.",
+    carriedDefault:
+      "Vaults, deren Eigentümer nie gewählt haben, laufen auf {{type}}, dem Standard aus .env, bis du eine Standardverbindung wählst.",
+    ownTensorxOnly:
+      "Einen eigenen Schlüssel für die semantische Suche können Leute nur zu TensorX mitbringen.",
     ollamaSettings: "Semantische Suche auf diesem Server",
-    ollamaModelHint: "Ein anderes Modell bettet die Tresore, die es bedient, neu ein.",
+    ollamaModelHint:
+      "Ein anderes Modell bettet die Tresore, die es bedient, neu ein.",
     keepAlive: "Keep-alive (Minuten)",
-    keepAliveHint: "Wie lange Ollama das Modell nach der Nutzung geladen hält; 0 ist aus.",
+    keepAliveHint:
+      "Wie lange Ollama das Modell nach der Nutzung geladen hält; 0 ist aus.",
     keepAliveRange: "Gib eine ganze Zahl von 0 bis 60 ein.",
     poolUsed: "Diesen Monat von allen verbraucht: {{n}} Tokens",
     defaultConnection: "Standardverbindung",
@@ -149,7 +176,8 @@ export default {
     voiceShared: "Region und Zero Retention gelten für Vorlesen und Diktieren.",
     model: "Modell",
     defaultVoice: "Standardstimme",
-    modelHint: "Leer folgt es dem Standard von Kumbu², den ein Update ändern kann.",
+    modelHint:
+      "Leer folgt es dem Standard von Kumbu², den ein Update ändern kann.",
     noLimit: "Kein Limit",
     wholeNumber: "Gib eine ganze Zahl ab 0 ein.",
     save: "Speichern",
@@ -160,7 +188,8 @@ export default {
     type: "Typ",
     label: "Bezeichnung",
     address: "Adresse",
-    addressHint: "Ein Ollama-Server, den du betreibst. Er bedient Leute, sobald ein Versiegelungsschlüssel gesetzt ist und du wählst, wen.",
+    addressHint:
+      "Ein Ollama-Server, den du betreibst. Er bedient Leute, sobald ein Versiegelungsschlüssel gesetzt ist und du wählst, wen.",
     addAction: "Hinzufügen",
     keyOf: "Schlüssel von {{connection}}",
     tokenOf: "Token von {{connection}} (optional)",
@@ -170,44 +199,74 @@ export default {
     unopenableKey: "Lässt sich nicht mehr öffnen: gib ihn neu ein.",
     removeKey: "Schlüssel entfernen…",
     removeKeyTitle: "Den Schlüssel von {{connection}} entfernen?",
-    removeKeyText: "Was der Schlüssel bedient, hört sofort auf, außer bei Fähigkeiten mit eigenem Schlüssel.",
+    removeKeyText:
+      "Was der Schlüssel bedient, hört sofort auf, außer bei Fähigkeiten mit eigenem Schlüssel.",
     removeConnection: "Verbindung entfernen…",
     moveUp: "{{connection}} nach oben schieben",
     moveDown: "{{connection}} nach unten schieben",
     rename: "Umbenennen",
     labelOf: "Bezeichnung von {{connection}}",
     removeTitle: "{{connection}} entfernen?",
-    removeText: "Die Schlüssel der Verbindung werden gelöscht, und was sie bedient, hört sofort auf. Schlüssel, die Leute selbst gespeichert haben, bleiben ihre.",
+    removeText:
+      "Die Schlüssel der Verbindung werden gelöscht, und was sie bedient, hört sofort auf. Schlüssel, die Leute selbst gespeichert haben, bleiben ihre.",
     remove: "Entfernen",
     serves: "Server-Schlüssel bedient",
     servesFor: "Server-Schlüssel bedient {{capability}}",
     serve: { off: "Aus", all: "Für alle", pick: "Für Leute, die ich auswähle" },
     needsKey: "Braucht zuerst einen Schlüssel.",
-    waitsForSealing: "Bedient Leute, sobald ein Versiegelungsschlüssel gesetzt ist.",
-    notForEndpoint: "Zu einem Server, den du betreibst, kann niemand einen eigenen Schlüssel mitbringen.",
+    waitsForSealing:
+      "Bedient Leute, sobald ein Versiegelungsschlüssel gesetzt ist.",
+    notForEndpoint:
+      "Zu einem Server, den du betreibst, kann niemand einen eigenen Schlüssel mitbringen.",
     rowKeyOf: "Eigener Schlüssel für {{capability}} von {{connection}}",
     rowKeyEnding: "Eigener Schlüssel endet auf {{last4}}",
     set: "Setzen",
     useConnections: "Den der Verbindung verwenden…",
-    removeRowKeyTitle: "Für {{capability}} wieder den Schlüssel von {{connection}} verwenden?",
+    removeRowKeyTitle:
+      "Für {{capability}} wieder den Schlüssel von {{connection}} verwenden?",
     removeRowKeyText: "Der eigene Schlüssel für {{capability}} wird gelöscht.",
     priceGroups: "Preisgruppen",
-    priceGroupsLead: "Jedes kuratierte Modell bekommt seine Gruppe von Hand; Preise werden keine gespeichert. Eigene Schlüssel der Leute und Server, die du betreibst, erreichen jedes Modell.",
+    priceGroupsLead:
+      "Jedes kuratierte Modell bekommt seine Gruppe von Hand; Preise werden keine gespeichert. Eigene Schlüssel der Leute und Server, die du betreibst, erreichen jedes Modell.",
     group: "Gruppe",
     models: "Modelle",
-    groups: { "almost-free": "Fast kostenlos", cheap: "Günstig", low: "Niedrig", medium: "Mittel", high: "Hoch", frontier: "Spitzenklasse" },
+    groups: {
+      "almost-free": "Fast kostenlos",
+      cheap: "Günstig",
+      low: "Niedrig",
+      medium: "Mittel",
+      high: "Hoch",
+      frontier: "Spitzenklasse",
+    },
     sections: "Externe Anbieter",
     voice: "Stimme",
-    listLead: "Die erste Verbindung der Liste, die eine Fähigkeit bedient, wird genutzt, außer die Fähigkeit nennt eine Standardverbindung. Wähle eine, um ihren Schlüssel zu ändern und was sie bedient.",
+    listLead:
+      "Die erste Verbindung der Liste, die eine Fähigkeit bedient, wird genutzt, außer die Fähigkeit nennt eine Standardverbindung. Wähle eine, um ihren Schlüssel zu ändern und was sie bedient.",
     yourServer: "Dein Server",
     keyBroken: "Schlüssel lässt sich nicht öffnen",
     noKey: "Kein Schlüssel",
-    chip: { all: "{{capability}}: alle", pick: "{{capability}}: ausgewählte Leute", own: "{{capability}}: eigene Schlüssel" },
-    reach: { all: "Für alle", pick: "Für Leute, die ich auswähle", own: "Nur eigene Schlüssel" },
+    keylessExists:
+      "{{label}} gibt es schon ohne Schlüssel: Gib dort den Schlüssel ein, statt ein zweites {{label}} anzulegen.",
+    openExisting: "{{label}} öffnen",
+    chip: {
+      all: "{{capability}}: alle",
+      pick: "{{capability}}: ausgewählte Leute",
+      own: "{{capability}}: eigene Schlüssel",
+    },
+    reach: {
+      all: "Für alle",
+      pick: "Für Leute, die ich auswähle",
+      own: "Nur eigene Schlüssel",
+    },
     notInUse: "Nicht in Gebrauch",
-    legend: { all: "Server-Schlüssel bedient alle", pick: "Server-Schlüssel bedient ausgewählte Leute", own: "Nur eigene Schlüssel der Leute" },
+    legend: {
+      all: "Server-Schlüssel bedient alle",
+      pick: "Server-Schlüssel bedient ausgewählte Leute",
+      own: "Nur eigene Schlüssel der Leute",
+    },
     servedBy: "Bedient von",
-    noneOffers: "Noch keine Verbindung bietet das an. Füge unter Verbindungen eine hinzu.",
+    noneOffers:
+      "Noch keine Verbindung bietet das an. Füge unter Verbindungen eine hinzu.",
     isDefault: "Standard",
     where: "{{type}} · {{n}} von {{of}} in der Liste",
     whatItDoes: "Was sie tut",
@@ -217,19 +276,24 @@ export default {
     ownAllowedFor: "Leute dürfen eigene Schlüssel für {{capability}} nutzen",
     rowKeys: "Ein Schlüssel je Fähigkeit",
     rowKeysInUse: "Ein Schlüssel je Fähigkeit (in Gebrauch)",
-    rowKeysLead: "Selten nötig: Eine Fähigkeit nutzt den Schlüssel der Verbindung, außer du setzt hier einen eigenen.",
+    rowKeysLead:
+      "Selten nötig: Eine Fähigkeit nutzt den Schlüssel der Verbindung, außer du setzt hier einen eigenen.",
   },
   userProviders: {
     title: "Externe Anbieter von {{name}}",
-    picked: "Die Schlüssel des Servers bedienen diese Person für KI-Aktionen, wo eine Verbindung Leute bedient, die ich auswähle",
+    picked:
+      "Die Schlüssel des Servers bedienen diese Person für KI-Aktionen, wo eine Verbindung Leute bedient, die ich auswähle",
     budget: "KI-Aktionen pro Monat",
     tokens: "Tokens pro Monat",
-    pickedRead: "Die Schlüssel des Servers bedienen diese Person beim Vorlesen, wo eine Verbindung Leute bedient, die ich auswähle",
-    pickedDictate: "Die Schlüssel des Servers bedienen diese Person beim Diktieren, wo eine Verbindung Leute bedient, die ich auswähle",
+    pickedRead:
+      "Die Schlüssel des Servers bedienen diese Person beim Vorlesen, wo eine Verbindung Leute bedient, die ich auswähle",
+    pickedDictate:
+      "Die Schlüssel des Servers bedienen diese Person beim Diktieren, wo eine Verbindung Leute bedient, die ich auswähle",
     budgetRead: "Vorlesen pro Monat",
     budgetDictate: "Diktieren pro Monat",
     amountTokens: "{{n}} Tokens",
-    pickedEmbeddings: "Die Schlüssel des Servers bedienen diese Person bei der semantischen Suche, wo eine Verbindung Leute bedient, die ich auswähle",
+    pickedEmbeddings:
+      "Die Schlüssel des Servers bedienen diese Person bei der semantischen Suche, wo eine Verbindung Leute bedient, die ich auswähle",
     budgetEmbeddings: "Semantische Suche: warnen ab, pro Monat",
     warnAbove: "Warnen ab (Tokens pro Monat)",
     noWarning: "Keine Warnung",
@@ -250,8 +314,10 @@ export default {
     storage: "Speicher",
     lastActive: "Zuletzt aktiv",
     never: "Nie",
-    restored_one: "Eine Wiederherstellung aus dem Backup hat {{n}} gelöschten Benutzer zurückgebracht: {{names}}. Erneut löschen?",
-    restored_other: "Eine Wiederherstellung aus dem Backup hat {{n}} gelöschte Benutzer zurückgebracht: {{names}}. Erneut löschen?",
+    restored_one:
+      "Eine Wiederherstellung aus dem Backup hat {{n}} gelöschten Benutzer zurückgebracht: {{names}}. Erneut löschen?",
+    restored_other:
+      "Eine Wiederherstellung aus dem Backup hat {{n}} gelöschte Benutzer zurückgebracht: {{names}}. Erneut löschen?",
     deleteAgainItem: "Erneut löschen…",
     title: "Benutzer",
     things: "Benutzer",
@@ -280,7 +346,13 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} Min.",
     figureMinutesFree: "{{used}} Min.",
   },
-  webdav: { title: "WebDAV-Laufwerke von {{name}}", legend: "WebDAV-Laufwerke", default: "Wie der Server", allowed: "Erlaubt", denied: "Nicht erlaubt" },
+  webdav: {
+    title: "WebDAV-Laufwerke von {{name}}",
+    legend: "WebDAV-Laufwerke",
+    default: "Wie der Server",
+    allowed: "Erlaubt",
+    denied: "Nicht erlaubt",
+  },
   limit: {
     title: "Speicherlimit von {{name}}",
     legend: "Speicherlimit",
@@ -294,8 +366,10 @@ export default {
     text: "Bevor du weitermachst: Stell sicher, dass die Anfrage wirklich von dieser Person kommt, und antworte innerhalb eines Monats (DSGVO Art. 12 Abs. 3). Das Konto ist endgültig weg, mit jedem Vault und jeder Notiz, dem Verlauf, Papierkorb und den Checkpoints, den API-Schlüsseln und App-Verbindungen. Niemand kann es zurückholen. Backups sind davon nicht betroffen.",
     action: "Löschen",
     shared: "Geteilte Vaults der Person",
-    sharedIntro_one: "{{name}} hat 1 Vault mit anderen geteilt. Eine Entscheidung für ihn.",
-    sharedIntro_other: "{{name}} hat {{n}} Vaults mit anderen geteilt. Eine Entscheidung für alle.",
+    sharedIntro_one:
+      "{{name}} hat 1 Vault mit anderen geteilt. Eine Entscheidung für ihn.",
+    sharedIntro_other:
+      "{{name}} hat {{n}} Vaults mit anderen geteilt. Eine Entscheidung für alle.",
   },
   repeat: {
     title_one: "{{n}} wiederhergestellten Benutzer erneut löschen?",

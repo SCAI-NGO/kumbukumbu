@@ -11,12 +11,14 @@ export default {
     copyReply: "Nakili jibu",
     notListed:
       "Ufutaji huu haumo kwenye orodha ya ufutaji, kwa hiyo urejeshaji wa nakala rudufu utakaorudisha akaunti hautagunduliwa. Jibu linaacha ahadi ya kuifuta tena; weka kitambulisho cha mtumiaji na ukiangalie baada ya kila urejeshaji.",
-    copyFailed: "Kunakili hakukufanya kazi. Pakua risiti na uandike jibu mwenyewe.",
+    copyFailed:
+      "Kunakili hakukufanya kazi. Pakua risiti na uandike jibu mwenyewe.",
   },
   invitationReveal: {
     lock: "Nakili kiungo cha mwaliko kwanza",
     leaveTitle: "Hujahifadhi kiungo cha mwaliko",
-    leaveText: "Hutakiona kiungo hiki tena. Bila hicho, utahitaji kutengeneza mwaliko mpya.",
+    leaveText:
+      "Hutakiona kiungo hiki tena. Bila hicho, utahitaji kutengeneza mwaliko mpya.",
     title: "Mwaliko wako mpya",
     lead: "Unaonyeshwa sasa tu. Tuma kiungo, au mwache mhusika achanganue msimbo.",
     link: "Kiungo",
@@ -24,12 +26,14 @@ export default {
     copy: "Nakili kiungo",
     qr: "Msimbo wa QR wa kiungo cha mwaliko",
     mail: "Mwandikie {{to}} barua pepe",
-    copyFailed: "Kunakili hakukufanya kazi. Chagua kiungo na ukinakili mwenyewe.",
+    copyFailed:
+      "Kunakili hakukufanya kazi. Chagua kiungo na ukinakili mwenyewe.",
   },
   accessRequests: {
     title: "Maombi ya ufikiaji",
     things: "maombi",
-    empty: "Hakuna maombi yaliyo wazi. Watu huomba ufikiaji kwenye ukurasa wa kuingia.",
+    empty:
+      "Hakuna maombi yaliyo wazi. Watu huomba ufikiaji kwenye ukurasa wa kuingia.",
     meta: "liliombwa {{asked}} · litafutwa bila kujibiwa {{expires}}",
     invite: "Alika",
     decline: "Kataa",
@@ -40,10 +44,15 @@ export default {
     full_other: "Orodha imejaa: maombi {{n}} yalikataliwa.",
     declineAll: "Kataa yote…",
     declineAllTitle: "Ukatae maombi yote yaliyo wazi?",
-    declineAllText: "Kila ombi lililo wazi linafutwa, na Kumbu² haiwaambii watu chochote. Maombi mapya yanapokelewa tena.",
+    declineAllText:
+      "Kila ombi lililo wazi linafutwa, na Kumbu² haiwaambii watu chochote. Maombi mapya yanapokelewa tena.",
     declineAllAction: "Kataa yote",
   },
-  roles: { user: "Mtumiaji", admin: "Msimamizi", primary_admin: "Msimamizi mkuu" },
+  roles: {
+    user: "Mtumiaji",
+    admin: "Msimamizi",
+    primary_admin: "Msimamizi mkuu",
+  },
   invitations: {
     withinADay: "muda unaisha ndani ya siku moja",
     expiresIn_one: "muda unaisha baada ya siku {{n}}",
@@ -66,10 +75,12 @@ export default {
     revoke: "Batilisha…",
     title: "Mialiko",
     things: "mialiko",
-    empty: "Mialiko utakayotengeneza itaonekana hapa, hadi itakapotumika au muda wake kuisha.",
+    empty:
+      "Mialiko utakayotengeneza itaonekana hapa, hadi itakapotumika au muda wake kuisha.",
     new: "Mwaliko mpya…",
     revokeTitle: "Ubatilishe mwaliko huu?",
-    revokeText: "Kiungo kitaacha kufanya kazi mara moja. Hili haliwezi kutenduliwa.",
+    revokeText:
+      "Kiungo kitaacha kufanya kazi mara moja. Hili haliwezi kutenduliwa.",
     revokeConfirm: "Batilisha",
   },
   newInvitation: {
@@ -79,27 +90,32 @@ export default {
     title: "Mwaliko mpya",
     role: "Jukumu",
     password: "Nenosiri lako",
-    passwordHint: "Msimamizi anaweza kusimamia kila akaunti hapa: nenosiri lako linathibitisha mwaliko.",
+    passwordHint:
+      "Msimamizi anaweza kusimamia kila akaunti hapa: nenosiri lako linathibitisha mwaliko.",
     validFor: "Unafanya kazi kwa",
     note: "Maelezo (si lazima)",
-    noteHint: "Ni wewe na wasimamizi wengine tu mnaoyaona, ili kukumbuka mwaliko ni wa nani.",
+    noteHint:
+      "Ni wewe na wasimamizi wengine tu mnaoyaona, ili kukumbuka mwaliko ni wa nani.",
     create: "Tengeneza mwaliko",
   },
   server: {
     health: "Hali ya seva",
     deletions: "Orodha ya watumiaji waliofutwa",
-    deletionsOk: "Inahifadhiwa nje ya hifadhidata, kwa hiyo urejeshaji wa nakala rudufu unaorudisha mtumiaji aliyefutwa utagunduliwa.",
+    deletionsOk:
+      "Inahifadhiwa nje ya hifadhidata, kwa hiyo urejeshaji wa nakala rudufu unaorudisha mtumiaji aliyefutwa utagunduliwa.",
     deletionsMissing:
       "Seva haihifadhi orodha ya watumiaji waliofutwa nje ya hifadhidata, kwa hiyo urejeshaji wa nakala rudufu unaomrudisha mmoja wao hautagunduliwa. Weka <code>Kumbu:Deletions:Path</code>.",
     postQuantum: "Ufungaji wa funguo usioathiriwa na kompyuta za kwanta",
-    postQuantumOk: "Kila ufunguo wa ghala lililoshirikiwa na wa programu inayopakua kutoka mtandaoni umefungwa kwa P-256 na ML-KEM-768 pamoja.",
+    postQuantumOk:
+      "Kila ufunguo wa ghala lililoshirikiwa na wa programu inayopakua kutoka mtandaoni umefungwa kwa P-256 na ML-KEM-768 pamoja.",
     postQuantumPending:
       "Funguo {{pending}} kati ya {{total}} za maghala yaliyoshirikiwa na za programu bado zimefungwa kwa P-256 pekee. Kila mmoja unahamia ML-KEM-768 wenyewe mwanachama wake anapoingia tena, au programu yake inapopakua tena au kufanya upya muunganisho wake.",
     config: "Usanidi kutoka .env",
     quota: "Kikomo cha nafasi cha chaguo-msingi",
     noLimit: "Hakuna kikomo",
     privacy: "Mawasiliano ya faragha",
-    privacyMissing: "Haijawekwa: jibu la ombi la faragha litaishia na kishika-nafasi",
+    privacyMissing:
+      "Haijawekwa: jibu la ombi la faragha litaishia na kishika-nafasi",
     ok: "Sawa",
     attention: "Inahitaji kushughulikiwa",
     howToFix: "Jinsi ya kurekebisha",
@@ -107,26 +123,40 @@ export default {
     setIn: "weka kwenye .env (<code>{{variable}}</code>)",
     embeddingsBudgets: "Bajeti za utafutaji wa kimaana",
     embeddingsBudgetsOk: "Hakuna aliyepita kizingiti mwezi huu.",
-    embeddingsBudgetReached: "{{who}}: tokeni {{used}} kati ya {{threshold}} zimetumika mwezi huu.",
+    embeddingsBudgetReached:
+      "{{who}}: tokeni {{used}} kati ya {{threshold}} zimetumika mwezi huu.",
     everyone: "Wote kwa pamoja",
   },
   providers: {
     lead: "Watu wanapata nini kwa kila uwezo, na miunganisho inayokitoa. Bajeti zinahesabu funguo za seva tu, kwa kipimo cha kila uwezo; ufunguo wa mtu mwenyewe hauwekewi kikomo kamwe.",
     noSealingTitle: "Funguo za watu wenyewe tu, kwa sasa",
-    noSealingText: "Hapa chini unaamua ni watoa huduma gani watu wanaweza kutumia kwa funguo zao wenyewe. Ili funguo za seva nazo ziwahudumie watu, pamoja na bajeti, weka <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (siri ya Docker) kisha uanzishe upya: funguo hizo hutunzwa zikiwa zimefungwa chini ya ufunguo ambao hifadhidata haina kamwe.",
+    noSealingText:
+      "Hapa chini unaamua ni watoa huduma gani watu wanaweza kutumia kwa funguo zao wenyewe. Ili funguo za seva nazo ziwahudumie watu, pamoja na bajeti, weka <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (siri ya Docker) kisha uanzishe upya: funguo hizo hutunzwa zikiwa zimefungwa chini ya ufunguo ambao hifadhidata haina kamwe.",
     howToSeal: "Jinsi ya kuweka ufunguo wa kufunga",
-    unopenable: "Baadhi ya funguo haziwezi tena kufunguliwa kwa ufunguo huu wa kufunga. Ziingize tena; hadi hapo, wanachohudumia kinasimama.",
-    names: { embeddings: "Utafutaji wa kimaana", read: "Kusoma kwa sauti", dictate: "Kuandika kwa sauti", llm: "Vitendo vya AI" },
-    locked: "{{capability}} tayari kinashughulikiwa kupitia {{by}} kwenye ngazi ya usakinishaji wa seva.",
+    unopenable:
+      "Baadhi ya funguo haziwezi tena kufunguliwa kwa ufunguo huu wa kufunga. Ziingize tena; hadi hapo, wanachohudumia kinasimama.",
+    names: {
+      embeddings: "Utafutaji wa kimaana",
+      read: "Kusoma kwa sauti",
+      dictate: "Kuandika kwa sauti",
+      llm: "Vitendo vya AI",
+    },
+    locked:
+      "{{capability}} tayari kinashughulikiwa kupitia {{by}} kwenye ngazi ya usakinishaji wa seva.",
     personWarn: "Onya zaidi ya, kwa kila mtu kwa mwezi (tokeni)",
     poolWarn: "Onya zaidi ya, wote kwa pamoja kwa mwezi (tokeni)",
-    neverStopped: "Utafutaji wa kimaana hausimamishwi kamwe: ukipita kizingiti, Usimamizi › Seva huonyesha onyo.",
-    carriedDefault: "Maghala ambayo wamiliki wake hawajawahi kuchagua yanatumia {{type}}, chaguo-msingi kutoka .env, hadi utakapochagua muunganisho chaguo-msingi.",
-    ownTensorxOnly: "Watu wanaweza kuleta ufunguo wao wenyewe wa utafutaji wa kimaana kwa TensorX pekee.",
+    neverStopped:
+      "Utafutaji wa kimaana hausimamishwi kamwe: ukipita kizingiti, Usimamizi › Seva huonyesha onyo.",
+    carriedDefault:
+      "Maghala ambayo wamiliki wake hawajawahi kuchagua yanatumia {{type}}, chaguo-msingi kutoka .env, hadi utakapochagua muunganisho chaguo-msingi.",
+    ownTensorxOnly:
+      "Watu wanaweza kuleta ufunguo wao wenyewe wa utafutaji wa kimaana kwa TensorX pekee.",
     ollamaSettings: "Utafutaji wa kimaana kwenye seva hii",
-    ollamaModelHint: "Modeli nyingine huziweka upya hifadhi zinazohudumiwa nayo.",
+    ollamaModelHint:
+      "Modeli nyingine huziweka upya hifadhi zinazohudumiwa nayo.",
     keepAlive: "Keep-alive (dakika)",
-    keepAliveHint: "Muda ambao Ollama huiweka modeli ikiwa imepakiwa baada ya matumizi; 0 ni kuzima.",
+    keepAliveHint:
+      "Muda ambao Ollama huiweka modeli ikiwa imepakiwa baada ya matumizi; 0 ni kuzima.",
     keepAliveRange: "Weka nambari nzima kuanzia 0 hadi 60.",
     poolUsed: "Kilichotumiwa mwezi huu na wote: tokeni {{n}}",
     defaultConnection: "Muunganisho chaguo-msingi",
@@ -145,11 +175,14 @@ export default {
     serverKeys: "Funguo za seva",
     voiceSettings: "Mipangilio ya sauti",
     region: "Eneo",
-    zeroRetention: "Zero retention: ElevenLabs haihifadhi chochote kati ya hayo",
-    voiceShared: "Eneo na zero retention vinahusu kusoma kwa sauti na kuandika kwa sauti.",
+    zeroRetention:
+      "Zero retention: ElevenLabs haihifadhi chochote kati ya hayo",
+    voiceShared:
+      "Eneo na zero retention vinahusu kusoma kwa sauti na kuandika kwa sauti.",
     model: "Modeli",
     defaultVoice: "Sauti chaguo-msingi",
-    modelHint: "Ikiachwa tupu, inafuata chaguo-msingi la Kumbu², ambalo sasisho linaweza kubadilisha.",
+    modelHint:
+      "Ikiachwa tupu, inafuata chaguo-msingi la Kumbu², ambalo sasisho linaweza kubadilisha.",
     noLimit: "Bila kikomo",
     wholeNumber: "Weka nambari nzima, 0 au zaidi.",
     save: "Hifadhi",
@@ -160,7 +193,8 @@ export default {
     type: "Aina",
     label: "Jina",
     address: "Anwani",
-    addressHint: "Seva ya Ollama unayoiendesha wewe. Inawahudumia watu mara ufunguo wa kufunga ukiwekwa na ukichagua nani.",
+    addressHint:
+      "Seva ya Ollama unayoiendesha wewe. Inawahudumia watu mara ufunguo wa kufunga ukiwekwa na ukichagua nani.",
     addAction: "Ongeza",
     keyOf: "Ufunguo wa {{connection}}",
     tokenOf: "Tokeni ya {{connection}} (si lazima)",
@@ -170,44 +204,73 @@ export default {
     unopenableKey: "Hauwezi kufunguliwa tena: uingize tena.",
     removeKey: "Ondoa ufunguo…",
     removeKeyTitle: "Uondoe ufunguo wa {{connection}}?",
-    removeKeyText: "Kile ufunguo unachohudumia kinasimama mara moja, isipokuwa kwa uwezo wenye ufunguo wake mwenyewe.",
+    removeKeyText:
+      "Kile ufunguo unachohudumia kinasimama mara moja, isipokuwa kwa uwezo wenye ufunguo wake mwenyewe.",
     removeConnection: "Ondoa muunganisho…",
     moveUp: "Sogeza {{connection}} juu",
     moveDown: "Sogeza {{connection}} chini",
     rename: "Badilisha jina",
     labelOf: "Jina la {{connection}}",
     removeTitle: "Uondoe {{connection}}?",
-    removeText: "Funguo zake zinafutwa, na kile unachohudumia kinasimama mara moja. Funguo ambazo watu walihifadhi wenyewe zinabaki zao.",
+    removeText:
+      "Funguo zake zinafutwa, na kile unachohudumia kinasimama mara moja. Funguo ambazo watu walihifadhi wenyewe zinabaki zao.",
     remove: "Ondoa",
     serves: "Ufunguo wa seva unahudumia",
     servesFor: "Ufunguo wa seva unahudumia {{capability}}",
     serve: { off: "Imezimwa", all: "Kwa wote", pick: "Kwa watu ninaowachagua" },
     needsKey: "Unahitaji ufunguo kwanza.",
     waitsForSealing: "Unawahudumia watu mara ufunguo wa kufunga ukiwekwa.",
-    notForEndpoint: "Hakuna anayeweza kuleta ufunguo wake mwenyewe kwenye seva unayoiendesha wewe.",
+    notForEndpoint:
+      "Hakuna anayeweza kuleta ufunguo wake mwenyewe kwenye seva unayoiendesha wewe.",
     rowKeyOf: "Ufunguo maalum wa {{capability}} wa {{connection}}",
     rowKeyEnding: "Ufunguo maalum unaoishia na {{last4}}",
     set: "Weka",
     useConnections: "Tumia wa muunganisho…",
-    removeRowKeyTitle: "Utumie tena ufunguo wa {{connection}} kwa {{capability}}?",
+    removeRowKeyTitle:
+      "Utumie tena ufunguo wa {{connection}} kwa {{capability}}?",
     removeRowKeyText: "Ufunguo maalum wa {{capability}} unafutwa.",
     priceGroups: "Makundi ya bei",
-    priceGroupsLead: "Kila modeli iliyochaguliwa inapewa kundi lake kwa mkono; hakuna bei zinazohifadhiwa. Funguo za watu wenyewe na seva unazoziendesha zinafikia kila modeli.",
+    priceGroupsLead:
+      "Kila modeli iliyochaguliwa inapewa kundi lake kwa mkono; hakuna bei zinazohifadhiwa. Funguo za watu wenyewe na seva unazoziendesha zinafikia kila modeli.",
     group: "Kundi",
     models: "Modeli",
-    groups: { "almost-free": "Karibu bure", cheap: "Nafuu", low: "Chini", medium: "Kati", high: "Juu", frontier: "Kiwango cha juu kabisa" },
+    groups: {
+      "almost-free": "Karibu bure",
+      cheap: "Nafuu",
+      low: "Chini",
+      medium: "Kati",
+      high: "Juu",
+      frontier: "Kiwango cha juu kabisa",
+    },
     sections: "Watoa huduma wa nje",
     voice: "Sauti",
-    listLead: "Muunganisho wa kwanza kwenye orodha unaohudumia uwezo hutumika, isipokuwa uwezo huo utaje chaguo-msingi. Chagua mmoja kubadilisha ufunguo wake na kile unachohudumia.",
+    listLead:
+      "Muunganisho wa kwanza kwenye orodha unaohudumia uwezo hutumika, isipokuwa uwezo huo utaje chaguo-msingi. Chagua mmoja kubadilisha ufunguo wake na kile unachohudumia.",
     yourServer: "Seva yako",
     keyBroken: "Ufunguo haufunguki",
     noKey: "Hakuna ufunguo",
-    chip: { all: "{{capability}}: wote", pick: "{{capability}}: watu waliochaguliwa", own: "{{capability}}: funguo zao" },
-    reach: { all: "Kwa wote", pick: "Kwa watu ninaowachagua", own: "Funguo zao tu" },
+    keylessExists:
+      "{{label}} tayari ipo bila ufunguo: weka ufunguo hapo badala ya kuongeza {{label}} ya pili.",
+    openExisting: "Fungua {{label}}",
+    chip: {
+      all: "{{capability}}: wote",
+      pick: "{{capability}}: watu waliochaguliwa",
+      own: "{{capability}}: funguo zao",
+    },
+    reach: {
+      all: "Kwa wote",
+      pick: "Kwa watu ninaowachagua",
+      own: "Funguo zao tu",
+    },
     notInUse: "Hautumiki",
-    legend: { all: "Ufunguo wa seva unahudumia wote", pick: "Ufunguo wa seva unahudumia watu waliochaguliwa", own: "Funguo za watu wenyewe tu" },
+    legend: {
+      all: "Ufunguo wa seva unahudumia wote",
+      pick: "Ufunguo wa seva unahudumia watu waliochaguliwa",
+      own: "Funguo za watu wenyewe tu",
+    },
     servedBy: "Unahudumiwa na",
-    noneOffers: "Bado hakuna muunganisho unaotoa hili. Ongeza mmoja chini ya Miunganisho.",
+    noneOffers:
+      "Bado hakuna muunganisho unaotoa hili. Ongeza mmoja chini ya Miunganisho.",
     isDefault: "Chaguo-msingi",
     where: "{{type}} · {{n}} kati ya {{of}} kwenye orodha",
     whatItDoes: "Unachofanya",
@@ -217,19 +280,24 @@ export default {
     ownAllowedFor: "Watu wanaweza kutumia funguo zao kwa {{capability}}",
     rowKeys: "Ufunguo kwa kila uwezo",
     rowKeysInUse: "Ufunguo kwa kila uwezo (unatumika)",
-    rowKeysLead: "Huhitajika mara chache: uwezo hutumia ufunguo wa muunganisho isipokuwa uweke wake hapa.",
+    rowKeysLead:
+      "Huhitajika mara chache: uwezo hutumia ufunguo wa muunganisho isipokuwa uweke wake hapa.",
   },
   userProviders: {
     title: "Watoa huduma wa nje wa {{name}}",
-    picked: "Funguo za seva zinamhudumia mtu huyu kwa vitendo vya AI, pale muunganisho unapohudumia watu ninaowachagua",
+    picked:
+      "Funguo za seva zinamhudumia mtu huyu kwa vitendo vya AI, pale muunganisho unapohudumia watu ninaowachagua",
     budget: "Vitendo vya AI kwa mwezi",
     tokens: "Tokeni kwa mwezi",
-    pickedRead: "Funguo za seva zinamhudumia mtu huyu kwa kusoma kwa sauti, pale muunganisho unapohudumia watu ninaowachagua",
-    pickedDictate: "Funguo za seva zinamhudumia mtu huyu kwa kuandika kwa sauti, pale muunganisho unapohudumia watu ninaowachagua",
+    pickedRead:
+      "Funguo za seva zinamhudumia mtu huyu kwa kusoma kwa sauti, pale muunganisho unapohudumia watu ninaowachagua",
+    pickedDictate:
+      "Funguo za seva zinamhudumia mtu huyu kwa kuandika kwa sauti, pale muunganisho unapohudumia watu ninaowachagua",
     budgetRead: "Kusoma kwa sauti kwa mwezi",
     budgetDictate: "Kuandika kwa sauti kwa mwezi",
     amountTokens: "Tokeni {{n}}",
-    pickedEmbeddings: "Funguo za seva zinamhudumia mtu huyu kwa utafutaji wa kimaana, pale muunganisho unapohudumia watu ninaowachagua",
+    pickedEmbeddings:
+      "Funguo za seva zinamhudumia mtu huyu kwa utafutaji wa kimaana, pale muunganisho unapohudumia watu ninaowachagua",
     budgetEmbeddings: "Utafutaji wa kimaana: onya zaidi ya, kwa mwezi",
     warnAbove: "Onya zaidi ya (tokeni kwa mwezi)",
     noWarning: "Hakuna onyo",
@@ -250,8 +318,10 @@ export default {
     storage: "Nafasi",
     lastActive: "Alionekana mwisho",
     never: "Kamwe",
-    restored_one: "Urejeshaji wa nakala rudufu umerudisha mtumiaji {{n}} aliyefutwa: {{names}}. Umfute tena?",
-    restored_other: "Urejeshaji wa nakala rudufu umerudisha watumiaji {{n}} waliofutwa: {{names}}. Uwafute tena?",
+    restored_one:
+      "Urejeshaji wa nakala rudufu umerudisha mtumiaji {{n}} aliyefutwa: {{names}}. Umfute tena?",
+    restored_other:
+      "Urejeshaji wa nakala rudufu umerudisha watumiaji {{n}} waliofutwa: {{names}}. Uwafute tena?",
     deleteAgainItem: "Futa tena…",
     title: "Watumiaji",
     things: "watumiaji",
@@ -280,7 +350,13 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} dak",
     figureMinutesFree: "dak {{used}}",
   },
-  webdav: { title: "Diski za WebDAV za {{name}}", legend: "Diski za WebDAV", default: "Kama seva", allowed: "Zinaruhusiwa", denied: "Haziruhusiwi" },
+  webdav: {
+    title: "Diski za WebDAV za {{name}}",
+    legend: "Diski za WebDAV",
+    default: "Kama seva",
+    allowed: "Zinaruhusiwa",
+    denied: "Haziruhusiwi",
+  },
   limit: {
     title: "Kikomo cha nafasi cha {{name}}",
     legend: "Kikomo cha nafasi",
@@ -294,8 +370,10 @@ export default {
     text: "Kabla ya kuendelea: hakikisha ombi hili kweli linatoka kwa mtu huyu, na ujibu ndani ya mwezi mmoja (GDPR Art. 12(3)). Akaunti yake itaondoka kabisa, pamoja na kila ghala na dokezo, historia, tupio na vituo vya ukaguzi, funguo zake za API na miunganisho ya programu. Hakuna anayeweza kuirudisha. Nakala rudufu haziguswi.",
     action: "Futa",
     shared: "Maghala yake yanayoshirikiwa",
-    sharedIntro_one: "{{name}} ana ghala 1 linaloshirikiwa na wengine. Chaguo moja kwa ajili yake.",
-    sharedIntro_other: "{{name}} ana maghala {{n}} yanayoshirikiwa na wengine. Chaguo moja kwa yote.",
+    sharedIntro_one:
+      "{{name}} ana ghala 1 linaloshirikiwa na wengine. Chaguo moja kwa ajili yake.",
+    sharedIntro_other:
+      "{{name}} ana maghala {{n}} yanayoshirikiwa na wengine. Chaguo moja kwa yote.",
   },
   repeat: {
     title_one: "Umfute tena mtumiaji {{n}} aliyerejeshwa?",

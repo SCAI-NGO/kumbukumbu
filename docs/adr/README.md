@@ -194,7 +194,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0181](0181-custom-prompts-are-notes-in-prompts-without-parameters.md) | Custom prompts are notes in `Prompts/`, without parameters | Proposed |
 | [0182](0182-one-ai-entry-point-the-bee-menu.md) | One AI entry point: the bee menu | Proposed |
 | [0183](0183-upstreams-are-an-ordered-list-that-resolves-models-offered-more-than-once.md) | Upstreams are an ordered list that resolves models offered more than once | Proposed |
-| [0184](0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) | A shipped model registry with maker-qualified ids, scores and quirks as data | Proposed |
+| [0184](0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) | A shipped model registry with maker-qualified ids, scores and quirks as data | Superseded in part by [0207](0207-only-curated-models-are-offered-except-on-the-admins-own-server.md) |
 | [0185](0185-a-level-is-auto-by-score-or-pinned.md) | A level is Auto by score, or pinned | Proposed |
 | [0186](0186-adult-vaults-keep-restricted-makers-out-and-hold-a-hard-line-on-minors.md) | Adult vaults keep restricted makers out and hold a hard line on minors | Proposed |
 | [0187](0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) | Each AI upstream has a mode of its own, apart from the embeddings | Superseded by 0196 |
@@ -217,5 +217,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0204](0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md) | Nextcloud sign-in runs Login Flow v2 on the server | Proposed |
 | [0205](0205-a-vault-names-its-embeddings-provider-by-type-and-the-page-picks-the-connection.md) | A vault names its embeddings provider by type, and the page picks the connection | Proposed |
 | [0206](0206-an-agent-may-write-a-drives-text-into-a-vault.md) | An agent may write a drive's text into a vault | Proposed |
+| [0207](0207-only-curated-models-are-offered-except-on-the-admins-own-server.md) | Only curated models are offered, except on the admin's own server | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

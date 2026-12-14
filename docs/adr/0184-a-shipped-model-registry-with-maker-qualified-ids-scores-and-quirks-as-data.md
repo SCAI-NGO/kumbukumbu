@@ -1,7 +1,7 @@
 # 0184. A shipped model registry with maker-qualified ids, scores and quirks as data
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Superseded in part by [0207](0207-only-curated-models-are-offered-except-on-the-admins-own-server.md)
 - **Decided by:** Chris, with Claude
 - **Spec:** [More AI providers](../superpowers/specs/2026-12-12-more-ai-providers-design.md)
 

@@ -11,12 +11,14 @@ export default {
     copyReply: "返信をコピー",
     notListed:
       "この削除は削除リストに載っていないため、アカウントを復活させる復元が行われても検知されません。返信には再削除の約束を含めていません。ユーザー ID を控えておき、復元を行うたびに確認してください。",
-    copyFailed: "コピーできませんでした。受領書をダウンロードして、返信は手動で作成してください。",
+    copyFailed:
+      "コピーできませんでした。受領書をダウンロードして、返信は手動で作成してください。",
   },
   invitationReveal: {
     lock: "先に招待リンクをコピーしてください",
     leaveTitle: "招待リンクを保存していません",
-    leaveText: "このリンクは二度と表示されません。リンクがないと、新しい招待を作成する必要があります。",
+    leaveText:
+      "このリンクは二度と表示されません。リンクがないと、新しい招待を作成する必要があります。",
     title: "新しい招待",
     lead: "これは今だけ表示されます。リンクを送るか、相手にコードをスキャンしてもらってください。",
     link: "リンク",
@@ -24,23 +26,27 @@ export default {
     copy: "リンクをコピー",
     qr: "招待リンクの QR コード",
     mail: "{{to}} にメールを書く",
-    copyFailed: "コピーできませんでした。リンクを選択して手動でコピーしてください。",
+    copyFailed:
+      "コピーできませんでした。リンクを選択して手動でコピーしてください。",
   },
   accessRequests: {
     title: "アクセスリクエスト",
     things: "リクエスト",
-    empty: "未対応のリクエストはありません。アクセスはサインイン画面からリクエストできます。",
+    empty:
+      "未対応のリクエストはありません。アクセスはサインイン画面からリクエストできます。",
     meta: "{{asked}} にリクエスト · 未返答のまま {{expires}} に削除",
     invite: "招待",
     decline: "辞退",
     declineQuestion: "{{name}} さんのリクエストを辞退しますか？",
-    declineConsequence: "リクエストは削除されます。Kumbu² から相手には何も伝えません。",
+    declineConsequence:
+      "リクエストは削除されます。Kumbu² から相手には何も伝えません。",
     full_zero: "リストがいっぱいです：まだ断られたリクエストはありません。",
     full_one: "リストがいっぱいです：{{n}} 件のリクエストが断られました。",
     full_other: "リストがいっぱいです：{{n}} 件のリクエストが断られました。",
     declineAll: "すべて辞退…",
     declineAllTitle: "未対応のリクエストをすべて辞退しますか？",
-    declineAllText: "未対応のリクエストはすべて削除され、Kumbu² は相手に何も伝えません。新しいリクエストは再び受け付けられます。",
+    declineAllText:
+      "未対応のリクエストはすべて削除され、Kumbu² は相手に何も伝えません。新しいリクエストは再び受け付けられます。",
     declineAllAction: "すべて辞退",
   },
   roles: { user: "ユーザー", admin: "管理者", primary_admin: "主管理者" },
@@ -79,27 +85,32 @@ export default {
     title: "新しい招待",
     role: "ロール",
     password: "パスワード",
-    passwordHint: "管理者はここにあるすべてのアカウントを管理できます。パスワードを入力して招待を確定してください。",
+    passwordHint:
+      "管理者はここにあるすべてのアカウントを管理できます。パスワードを入力して招待を確定してください。",
     validFor: "有効期間",
     note: "メモ（任意）",
-    noteHint: "あなたとほかの管理者だけに表示されます。誰への招待かを覚えておくためのものです。",
+    noteHint:
+      "あなたとほかの管理者だけに表示されます。誰への招待かを覚えておくためのものです。",
     create: "招待を作成",
   },
   server: {
     health: "サーバーの状態",
     deletions: "削除済みユーザーのリスト",
-    deletionsOk: "データベースの外に保管されているため、削除済みユーザーを復活させるバックアップの復元が行われても検知できます。",
+    deletionsOk:
+      "データベースの外に保管されているため、削除済みユーザーを復活させるバックアップの復元が行われても検知できます。",
     deletionsMissing:
       "サーバーはデータベースの外に削除済みユーザーのリストを保管していないため、バックアップの復元で削除済みユーザーが復活しても検知されません。<code>Kumbu:Deletions:Path</code> を設定してください。",
     postQuantum: "鍵の耐量子ラッピング",
-    postQuantumOk: "共有された保管庫の鍵と、Web から取得するアプリの鍵は、すべて P-256 と ML-KEM-768 の両方でラップされています。",
+    postQuantumOk:
+      "共有された保管庫の鍵と、Web から取得するアプリの鍵は、すべて P-256 と ML-KEM-768 の両方でラップされています。",
     postQuantumPending:
       "共有された保管庫とアプリの鍵 {{total}} 個のうち {{pending}} 個は、まだ P-256 だけでラップされています。メンバーが次にサインインしたとき、またはアプリが次に取得するか接続を更新したときに、それぞれ自動で ML-KEM-768 に移行します。",
     config: ".env による設定",
     quota: "既定のストレージ上限",
     noLimit: "上限なし",
     privacy: "プライバシー窓口",
-    privacyMissing: "未設定：プライバシーに関する請求への返信の末尾がプレースホルダーになります",
+    privacyMissing:
+      "未設定：プライバシーに関する請求への返信の末尾がプレースホルダーになります",
     ok: "OK",
     attention: "要対応",
     howToFix: "対処方法",
@@ -107,26 +118,40 @@ export default {
     setIn: ".env で設定（<code>{{variable}}</code>）",
     embeddingsBudgets: "セマンティック検索の予算",
     embeddingsBudgetsOk: "今月、基準を超えた人はいません。",
-    embeddingsBudgetReached: "{{who}}: 今月 {{threshold}} トークン中 {{used}} トークンを使用しました。",
+    embeddingsBudgetReached:
+      "{{who}}: 今月 {{threshold}} トークン中 {{used}} トークンを使用しました。",
     everyone: "全員合計",
   },
   providers: {
     lead: "機能ごとに利用者が得られるもの、そしてそれを提供する接続です。予算はサーバーのキーだけを数え、単位は機能ごとに異なります。個人のキーは制限されません。",
     noSealingTitle: "当面は各自のキーのみ",
-    noSealingText: "下の設定で、各自のキーで使えるプロバイダーを決めます。サーバーのキーも予算付きで利用者に提供するには、<code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code>（Docker シークレット）を設定して再起動してください。これらのキーは、データベースが持つことのないキーで封印して保管されます。",
+    noSealingText:
+      "下の設定で、各自のキーで使えるプロバイダーを決めます。サーバーのキーも予算付きで利用者に提供するには、<code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code>（Docker シークレット）を設定して再起動してください。これらのキーは、データベースが持つことのないキーで封印して保管されます。",
     howToSeal: "封印キーの設定方法",
-    unopenable: "一部のキーはこの封印キーで開けなくなりました。もう一度入力してください。それまでは、そのキーが提供していたものは止まります。",
-    names: { embeddings: "セマンティック検索", read: "読み上げ", dictate: "音声入力", llm: "AI アクション" },
-    locked: "{{capability}}は、インスタンスのインストールレベルで {{by}} によってすでに提供されています。",
+    unopenable:
+      "一部のキーはこの封印キーで開けなくなりました。もう一度入力してください。それまでは、そのキーが提供していたものは止まります。",
+    names: {
+      embeddings: "セマンティック検索",
+      read: "読み上げ",
+      dictate: "音声入力",
+      llm: "AI アクション",
+    },
+    locked:
+      "{{capability}}は、インスタンスのインストールレベルで {{by}} によってすでに提供されています。",
     personWarn: "警告の基準、1 人あたり月間（トークン）",
     poolWarn: "警告の基準、全員合計で月間（トークン）",
-    neverStopped: "セマンティック検索が止まることはありません。基準を超えると、管理 › サーバーに警告が表示されます。",
-    carriedDefault: "所有者が一度も選んでいない保管庫は、.env の既定である {{type}} で動きます。既定の接続を選ぶまでそのままです。",
-    ownTensorxOnly: "セマンティック検索に各自のキーを使えるのは TensorX だけです。",
+    neverStopped:
+      "セマンティック検索が止まることはありません。基準を超えると、管理 › サーバーに警告が表示されます。",
+    carriedDefault:
+      "所有者が一度も選んでいない保管庫は、.env の既定である {{type}} で動きます。既定の接続を選ぶまでそのままです。",
+    ownTensorxOnly:
+      "セマンティック検索に各自のキーを使えるのは TensorX だけです。",
     ollamaSettings: "このサーバーでのセマンティック検索",
-    ollamaModelHint: "別のモデルにすると、このサーバーが担当する保管庫を埋め込み直します。",
+    ollamaModelHint:
+      "別のモデルにすると、このサーバーが担当する保管庫を埋め込み直します。",
     keepAlive: "キープアライブ（分）",
-    keepAliveHint: "使用後に Ollama がモデルを読み込んだままにしておく時間。0 でオフ。",
+    keepAliveHint:
+      "使用後に Ollama がモデルを読み込んだままにしておく時間。0 でオフ。",
     keepAliveRange: "0 から 60 までの整数を入力してください。",
     poolUsed: "今月の全員の使用量: {{n}} トークン",
     defaultConnection: "既定の接続",
@@ -146,10 +171,12 @@ export default {
     voiceSettings: "音声の設定",
     region: "リージョン",
     zeroRetention: "ゼロリテンション: ElevenLabs は何も保存しません",
-    voiceShared: "リージョンとゼロリテンションは読み上げと音声入力の両方に適用されます。",
+    voiceShared:
+      "リージョンとゼロリテンションは読み上げと音声入力の両方に適用されます。",
     model: "モデル",
     defaultVoice: "既定の音声",
-    modelHint: "空欄のままにすると Kumbu² の既定に従います。既定はアップデートで変わることがあります。",
+    modelHint:
+      "空欄のままにすると Kumbu² の既定に従います。既定はアップデートで変わることがあります。",
     noLimit: "上限なし",
     wholeNumber: "0以上の整数を入力してください。",
     save: "保存",
@@ -160,7 +187,8 @@ export default {
     type: "種類",
     label: "ラベル",
     address: "アドレス",
-    addressHint: "あなたが運用する Ollama サーバーです。封印キーが設定され、対象者を選ぶと利用者に提供されます。",
+    addressHint:
+      "あなたが運用する Ollama サーバーです。封印キーが設定され、対象者を選ぶと利用者に提供されます。",
     addAction: "追加",
     keyOf: "{{connection}} のキー",
     tokenOf: "{{connection}} のトークン（任意）",
@@ -170,44 +198,69 @@ export default {
     unopenableKey: "開けなくなりました。もう一度入力してください。",
     removeKey: "キーを削除…",
     removeKeyTitle: "{{connection}} のキーを削除しますか？",
-    removeKeyText: "このキーが提供していたものはすぐに止まります。専用のキーがある機能は除きます。",
+    removeKeyText:
+      "このキーが提供していたものはすぐに止まります。専用のキーがある機能は除きます。",
     removeConnection: "接続を削除…",
     moveUp: "{{connection}} を上へ移動",
     moveDown: "{{connection}} を下へ移動",
     rename: "名前を変更",
     labelOf: "{{connection}} のラベル",
     removeTitle: "{{connection}} を削除しますか？",
-    removeText: "キーは削除され、この接続が提供していたものはすぐに止まります。利用者が自分で保存したキーはそのまま残ります。",
+    removeText:
+      "キーは削除され、この接続が提供していたものはすぐに止まります。利用者が自分で保存したキーはそのまま残ります。",
     remove: "削除",
     serves: "サーバーのキーの提供先",
     servesFor: "サーバーのキーの提供先: {{capability}}",
     serve: { off: "オフ", all: "全員", pick: "選んだ人" },
     needsKey: "先にキーが必要です。",
     waitsForSealing: "封印キーが設定されると利用者に提供されます。",
-    notForEndpoint: "あなたが運用するサーバーには、各自のキーを持ち込めません。",
+    notForEndpoint:
+      "あなたが運用するサーバーには、各自のキーを持ち込めません。",
     rowKeyOf: "{{connection}} の{{capability}}専用キー",
     rowKeyEnding: "末尾が {{last4}} の専用キー",
     set: "設定",
     useConnections: "接続のキーを使う…",
-    removeRowKeyTitle: "{{capability}}に再び {{connection}} のキーを使いますか？",
+    removeRowKeyTitle:
+      "{{capability}}に再び {{connection}} のキーを使いますか？",
     removeRowKeyText: "{{capability}}専用のキーは削除されます。",
     priceGroups: "価格帯",
-    priceGroupsLead: "厳選した各モデルには手作業で価格帯を割り当てています。価格は保存しません。各自のキーとあなたが運用するサーバーは、すべてのモデルに届きます。",
+    priceGroupsLead:
+      "厳選した各モデルには手作業で価格帯を割り当てています。価格は保存しません。各自のキーとあなたが運用するサーバーは、すべてのモデルに届きます。",
     group: "価格帯",
     models: "モデル",
-    groups: { "almost-free": "ほぼ無料", cheap: "安価", low: "低", medium: "中", high: "高", frontier: "最上位" },
+    groups: {
+      "almost-free": "ほぼ無料",
+      cheap: "安価",
+      low: "低",
+      medium: "中",
+      high: "高",
+      frontier: "最上位",
+    },
     sections: "外部プロバイダー",
     voice: "音声",
-    listLead: "機能を提供するリスト内の最初の接続が使われます。機能で既定の接続を指定した場合はそちらが使われます。接続を選ぶと、キーと提供範囲を変更できます。",
+    listLead:
+      "機能を提供するリスト内の最初の接続が使われます。機能で既定の接続を指定した場合はそちらが使われます。接続を選ぶと、キーと提供範囲を変更できます。",
     yourServer: "あなたのサーバー",
     keyBroken: "キーを開けません",
     noKey: "キーなし",
-    chip: { all: "{{capability}}: 全員", pick: "{{capability}}: 選んだ人", own: "{{capability}}: 各自のキー" },
+    keylessExists:
+      "{{label}} はキーなしですでにあります。2つ目の {{label}} を追加せず、そこにキーを入力してください。",
+    openExisting: "{{label}} を開く",
+    chip: {
+      all: "{{capability}}: 全員",
+      pick: "{{capability}}: 選んだ人",
+      own: "{{capability}}: 各自のキー",
+    },
     reach: { all: "全員", pick: "選んだ人", own: "各自のキーのみ" },
     notInUse: "未使用",
-    legend: { all: "サーバーのキーで全員に提供", pick: "サーバーのキーで選んだ人に提供", own: "各自のキーのみ" },
+    legend: {
+      all: "サーバーのキーで全員に提供",
+      pick: "サーバーのキーで選んだ人に提供",
+      own: "各自のキーのみ",
+    },
     servedBy: "提供元",
-    noneOffers: "この機能を提供する接続はまだありません。「接続」で追加してください。",
+    noneOffers:
+      "この機能を提供する接続はまだありません。「接続」で追加してください。",
     isDefault: "既定",
     where: "{{type}} · リストの {{n}} / {{of}}",
     whatItDoes: "できること",
@@ -217,19 +270,24 @@ export default {
     ownAllowedFor: "{{capability}} に各自のキーを使用可",
     rowKeys: "機能ごとのキー",
     rowKeysInUse: "機能ごとのキー（使用中）",
-    rowKeysLead: "めったに必要ありません: ここで専用のキーを設定しない限り、機能は接続のキーを使います。",
+    rowKeysLead:
+      "めったに必要ありません: ここで専用のキーを設定しない限り、機能は接続のキーを使います。",
   },
   userProviders: {
     title: "{{name}} の外部プロバイダー",
-    picked: "「選んだ人」に提供する接続で、サーバーのキーがこの人の AI アクションに使われます",
+    picked:
+      "「選んだ人」に提供する接続で、サーバーのキーがこの人の AI アクションに使われます",
     budget: "AI アクションの月間上限",
     tokens: "月間トークン数",
-    pickedRead: "「選んだ人」に提供する接続で、サーバーのキーがこの人の読み上げに使われます",
-    pickedDictate: "「選んだ人」に提供する接続で、サーバーのキーがこの人の音声入力に使われます",
+    pickedRead:
+      "「選んだ人」に提供する接続で、サーバーのキーがこの人の読み上げに使われます",
+    pickedDictate:
+      "「選んだ人」に提供する接続で、サーバーのキーがこの人の音声入力に使われます",
     budgetRead: "読み上げの月間上限",
     budgetDictate: "音声入力の月間上限",
     amountTokens: "{{n}} トークン",
-    pickedEmbeddings: "「選んだ人」に提供する接続で、サーバーのキーがこの人のセマンティック検索に使われます",
+    pickedEmbeddings:
+      "「選んだ人」に提供する接続で、サーバーのキーがこの人のセマンティック検索に使われます",
     budgetEmbeddings: "セマンティック検索: 月間の警告の基準",
     warnAbove: "警告の基準（月間トークン）",
     noWarning: "警告しない",
@@ -250,8 +308,10 @@ export default {
     storage: "ストレージ",
     lastActive: "最終利用",
     never: "なし",
-    restored_one: "バックアップの復元により、削除済みユーザー {{n}} 人が復活しました：{{names}}。もう一度削除しますか？",
-    restored_other: "バックアップの復元により、削除済みユーザー {{n}} 人が復活しました：{{names}}。もう一度削除しますか？",
+    restored_one:
+      "バックアップの復元により、削除済みユーザー {{n}} 人が復活しました：{{names}}。もう一度削除しますか？",
+    restored_other:
+      "バックアップの復元により、削除済みユーザー {{n}} 人が復活しました：{{names}}。もう一度削除しますか？",
     deleteAgainItem: "再度削除…",
     title: "ユーザー",
     things: "ユーザー",
@@ -280,7 +340,13 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} 分",
     figureMinutesFree: "{{used}} 分",
   },
-  webdav: { title: "{{name}} の WebDAV ドライブ", legend: "WebDAV ドライブ", default: "サーバーの設定に従う", allowed: "許可", denied: "許可しない" },
+  webdav: {
+    title: "{{name}} の WebDAV ドライブ",
+    legend: "WebDAV ドライブ",
+    default: "サーバーの設定に従う",
+    allowed: "許可",
+    denied: "許可しない",
+  },
   limit: {
     title: "{{name}} のストレージ上限",
     legend: "ストレージ上限",
@@ -294,8 +360,10 @@ export default {
     text: "続ける前に、請求が本当にこの人からのものであることを確認し、1 か月以内に回答してください（GDPR 第 12 条第 3 項）。アカウントは、すべての保管庫とノート、履歴、ゴミ箱、チェックポイント、API キー、アプリの接続とともに完全に削除されます。誰も元に戻せません。バックアップは対象外です。",
     action: "削除",
     shared: "共有している保管庫",
-    sharedIntro_one: "{{name}} はほかの人と共有している保管庫を 1 個持っています。その扱いを選んでください。",
-    sharedIntro_other: "{{name}} はほかの人と共有している保管庫を {{n}} 個持っています。すべてに共通する扱いを 1 つ選んでください。",
+    sharedIntro_one:
+      "{{name}} はほかの人と共有している保管庫を 1 個持っています。その扱いを選んでください。",
+    sharedIntro_other:
+      "{{name}} はほかの人と共有している保管庫を {{n}} 個持っています。すべてに共通する扱いを 1 つ選んでください。",
   },
   repeat: {
     title_one: "復元されたユーザー {{n}} 人をもう一度削除しますか？",

@@ -11,12 +11,14 @@ export default {
     copyReply: "Copia la risposta",
     notListed:
       "Questa eliminazione non è nell’elenco delle eliminazioni, quindi un ripristino che riporti indietro l’account non verrà notato. La risposta omette la promessa di eliminarlo di nuovo; conserva l’ID utente e cercalo dopo ogni ripristino.",
-    copyFailed: "La copia non è riuscita. Scarica la ricevuta e scrivi la risposta a mano.",
+    copyFailed:
+      "La copia non è riuscita. Scarica la ricevuta e scrivi la risposta a mano.",
   },
   invitationReveal: {
     lock: "Copia prima il link di invito",
     leaveTitle: "Non hai salvato il link di invito",
-    leaveText: "Non vedrai più questo link. Senza di esso dovrai creare un nuovo invito.",
+    leaveText:
+      "Non vedrai più questo link. Senza di esso dovrai creare un nuovo invito.",
     title: "Il tuo nuovo invito",
     lead: "Viene mostrato solo adesso. Invia il link, oppure fai scansionare il codice alla persona.",
     link: "Link",
@@ -29,22 +31,29 @@ export default {
   accessRequests: {
     title: "Richieste di accesso",
     things: "richieste",
-    empty: "Nessuna richiesta aperta. L’accesso si richiede nella pagina di accesso.",
+    empty:
+      "Nessuna richiesta aperta. L’accesso si richiede nella pagina di accesso.",
     meta: "richiesto il {{asked}} · cancellato senza risposta il {{expires}}",
     invite: "Invita",
     decline: "Rifiuta",
     declineQuestion: "Rifiutare la richiesta di {{name}}?",
-    declineConsequence: "La richiesta viene cancellata. Kumbu² non dice nulla alla persona.",
+    declineConsequence:
+      "La richiesta viene cancellata. Kumbu² non dice nulla alla persona.",
     full_zero: "L'elenco è pieno: ancora nessuna richiesta è stata respinta.",
     full_one: "L'elenco è pieno: {{n}} richiesta è stata respinta.",
     full_many: "L'elenco è pieno: {{n}} richieste sono state respinte.",
     full_other: "L'elenco è pieno: {{n}} richieste sono state respinte.",
     declineAll: "Rifiuta tutte…",
     declineAllTitle: "Rifiutare tutte le richieste aperte?",
-    declineAllText: "Ogni richiesta aperta viene eliminata e Kumbu² non dice nulla alle persone. Le nuove richieste vengono di nuovo accettate.",
+    declineAllText:
+      "Ogni richiesta aperta viene eliminata e Kumbu² non dice nulla alle persone. Le nuove richieste vengono di nuovo accettate.",
     declineAllAction: "Rifiuta tutte",
   },
-  roles: { user: "Utente", admin: "Amministratore", primary_admin: "Amministratore principale" },
+  roles: {
+    user: "Utente",
+    admin: "Amministratore",
+    primary_admin: "Amministratore principale",
+  },
   invitations: {
     withinADay: "scade entro un giorno",
     expiresIn_one: "scade tra {{n}} giorno",
@@ -71,10 +80,12 @@ export default {
     revoke: "Revoca…",
     title: "Inviti",
     things: "inviti",
-    empty: "Qui compaiono gli inviti che crei, finché non vengono usati o scadono.",
+    empty:
+      "Qui compaiono gli inviti che crei, finché non vengono usati o scadono.",
     new: "Nuovo invito…",
     revokeTitle: "Revocare questo invito?",
-    revokeText: "Il link smette subito di funzionare. L’operazione non si può annullare.",
+    revokeText:
+      "Il link smette subito di funzionare. L’operazione non si può annullare.",
     revokeConfirm: "Revoca",
   },
   newInvitation: {
@@ -84,27 +95,32 @@ export default {
     title: "Nuovo invito",
     role: "Ruolo",
     password: "La tua password",
-    passwordHint: "Un amministratore può gestire ogni account qui: la tua password conferma l’invito.",
+    passwordHint:
+      "Un amministratore può gestire ogni account qui: la tua password conferma l’invito.",
     validFor: "Valido per",
     note: "Nota (facoltativa)",
-    noteHint: "La vedi solo tu e gli altri amministratori, per ricordare a chi è destinato l’invito.",
+    noteHint:
+      "La vedi solo tu e gli altri amministratori, per ricordare a chi è destinato l’invito.",
     create: "Crea invito",
   },
   server: {
     health: "Stato del server",
     deletions: "Elenco degli utenti eliminati",
-    deletionsOk: "Conservato fuori dal database, così un ripristino da backup che riporti indietro un utente eliminato viene notato.",
+    deletionsOk:
+      "Conservato fuori dal database, così un ripristino da backup che riporti indietro un utente eliminato viene notato.",
     deletionsMissing:
       "Il server non conserva un elenco degli utenti eliminati fuori dal database, quindi un ripristino da backup che ne riporti indietro uno non verrà notato. Imposta <code>Kumbu:Deletions:Path</code>.",
     postQuantum: "Incapsulamento post-quantistico delle chiavi",
-    postQuantumOk: "Ogni chiave di un vault condiviso e di un’app che scarica dal web è incapsulata con P-256 e ML-KEM-768 insieme.",
+    postQuantumOk:
+      "Ogni chiave di un vault condiviso e di un’app che scarica dal web è incapsulata con P-256 e ML-KEM-768 insieme.",
     postQuantumPending:
       "{{pending}} chiavi su {{total}} di vault condivisi e di app sono ancora incapsulate solo con P-256. Ognuna passa da sola a ML-KEM-768 quando il suo membro accede di nuovo, o la sua app scarica di nuovo o rinnova la connessione.",
     config: "Configurazione da .env",
     quota: "Limite di spazio predefinito",
     noLimit: "Nessun limite",
     privacy: "Contatto per la privacy",
-    privacyMissing: "Non impostato: la risposta a una richiesta sulla privacy termina con un segnaposto",
+    privacyMissing:
+      "Non impostato: la risposta a una richiesta sulla privacy termina con un segnaposto",
     ok: "OK",
     attention: "Richiede attenzione",
     howToFix: "Come risolvere",
@@ -112,26 +128,40 @@ export default {
     setIn: "impostato in .env (<code>{{variable}}</code>)",
     embeddingsBudgets: "Budget della ricerca semantica",
     embeddingsBudgetsOk: "Questo mese nessuno ha superato una soglia.",
-    embeddingsBudgetReached: "{{who}}: {{used}} di {{threshold}} token usati questo mese.",
+    embeddingsBudgetReached:
+      "{{who}}: {{used}} di {{threshold}} token usati questo mese.",
     everyone: "Tutti insieme",
   },
   providers: {
     lead: "Che cosa ottiene ciascuno per capacità, e le connessioni che lo forniscono. I budget contano solo le chiavi del server, nell’unità di ciascuna capacità; la chiave personale di qualcuno non è mai limitata.",
     noSealingTitle: "Per ora, solo chiavi personali",
-    noSealingText: "Qui sotto decidi quali fornitori ciascuno può usare con la propria chiave. Perché anche le chiavi del server servano le persone, con budget, imposta <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (un secret Docker) e riavvia: quelle chiavi restano sigillate sotto una chiave che il database non ha mai.",
+    noSealingText:
+      "Qui sotto decidi quali fornitori ciascuno può usare con la propria chiave. Perché anche le chiavi del server servano le persone, con budget, imposta <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (un secret Docker) e riavvia: quelle chiavi restano sigillate sotto una chiave che il database non ha mai.",
     howToSeal: "Come impostare una chiave di sigillatura",
-    unopenable: "Alcune chiavi non si aprono più con questa chiave di sigillatura. Inseriscile di nuovo; fino ad allora, ciò che servono si ferma.",
-    names: { embeddings: "Ricerca semantica", read: "Lettura ad alta voce", dictate: "Dettatura", llm: "Azioni IA" },
-    locked: "{{capability}} è già gestita tramite {{by}} a livello di installazione dell’istanza.",
+    unopenable:
+      "Alcune chiavi non si aprono più con questa chiave di sigillatura. Inseriscile di nuovo; fino ad allora, ciò che servono si ferma.",
+    names: {
+      embeddings: "Ricerca semantica",
+      read: "Lettura ad alta voce",
+      dictate: "Dettatura",
+      llm: "Azioni IA",
+    },
+    locked:
+      "{{capability}} è già gestita tramite {{by}} a livello di installazione dell’istanza.",
     personWarn: "Avvisa oltre, per persona al mese (token)",
     poolWarn: "Avvisa oltre, tutti insieme al mese (token)",
-    neverStopped: "La ricerca semantica non viene mai fermata: oltre una soglia, Amministrazione › Server mostra un avviso.",
-    carriedDefault: "I vault i cui proprietari non hanno mai scelto usano {{type}}, il predefinito di .env, finché non scegli una connessione predefinita.",
-    ownTensorxOnly: "Una chiave propria per la ricerca semantica si può portare solo a TensorX.",
+    neverStopped:
+      "La ricerca semantica non viene mai fermata: oltre una soglia, Amministrazione › Server mostra un avviso.",
+    carriedDefault:
+      "I vault i cui proprietari non hanno mai scelto usano {{type}}, il predefinito di .env, finché non scegli una connessione predefinita.",
+    ownTensorxOnly:
+      "Una chiave propria per la ricerca semantica si può portare solo a TensorX.",
     ollamaSettings: "Ricerca semantica su questo server",
-    ollamaModelHint: "Un altro modello indicizza di nuovo le casseforti che serve.",
+    ollamaModelHint:
+      "Un altro modello indicizza di nuovo le casseforti che serve.",
     keepAlive: "Keep-alive (minuti)",
-    keepAliveHint: "Per quanto Ollama tiene il modello caricato dopo l’uso; 0 lo disattiva.",
+    keepAliveHint:
+      "Per quanto Ollama tiene il modello caricato dopo l’uso; 0 lo disattiva.",
     keepAliveRange: "Inserisci un numero intero da 0 a 60.",
     poolUsed: "Usati questo mese da tutti: {{n}} token",
     defaultConnection: "Connessione predefinita",
@@ -151,10 +181,12 @@ export default {
     voiceSettings: "Impostazioni della voce",
     region: "Regione",
     zeroRetention: "Zero retention: ElevenLabs non ne conserva nulla",
-    voiceShared: "Regione e zero retention valgono per la lettura ad alta voce e la dettatura.",
+    voiceShared:
+      "Regione e zero retention valgono per la lettura ad alta voce e la dettatura.",
     model: "Modello",
     defaultVoice: "Voce predefinita",
-    modelHint: "Se lasciato vuoto, segue il predefinito di Kumbu², che un aggiornamento può cambiare.",
+    modelHint:
+      "Se lasciato vuoto, segue il predefinito di Kumbu², che un aggiornamento può cambiare.",
     noLimit: "Nessun limite",
     wholeNumber: "Inserisci un numero intero, 0 o più.",
     save: "Salva",
@@ -165,7 +197,8 @@ export default {
     type: "Tipo",
     label: "Etichetta",
     address: "Indirizzo",
-    addressHint: "Un server Ollama che gestisci tu. Serve le persone una volta impostata una chiave di sigillatura e scelto chi.",
+    addressHint:
+      "Un server Ollama che gestisci tu. Serve le persone una volta impostata una chiave di sigillatura e scelto chi.",
     addAction: "Aggiungi",
     keyOf: "Chiave di {{connection}}",
     tokenOf: "Token di {{connection}} (facoltativo)",
@@ -175,44 +208,78 @@ export default {
     unopenableKey: "Non si apre più: inseriscila di nuovo.",
     removeKey: "Rimuovi chiave…",
     removeKeyTitle: "Rimuovere la chiave di {{connection}}?",
-    removeKeyText: "Ciò che la chiave serve si ferma subito, tranne per le capacità con una chiave propria.",
+    removeKeyText:
+      "Ciò che la chiave serve si ferma subito, tranne per le capacità con una chiave propria.",
     removeConnection: "Rimuovi connessione…",
     moveUp: "Sposta {{connection}} in su",
     moveDown: "Sposta {{connection}} in giù",
     rename: "Rinomina",
     labelOf: "Etichetta di {{connection}}",
     removeTitle: "Rimuovere {{connection}}?",
-    removeText: "Le sue chiavi vengono eliminate e ciò che serve si ferma subito. Le chiavi salvate dalle persone stesse restano loro.",
+    removeText:
+      "Le sue chiavi vengono eliminate e ciò che serve si ferma subito. Le chiavi salvate dalle persone stesse restano loro.",
     remove: "Rimuovi",
     serves: "La chiave del server serve",
     servesFor: "La chiave del server serve {{capability}}",
-    serve: { off: "Disattivata", all: "Per tutti", pick: "Per le persone che scelgo" },
+    serve: {
+      off: "Disattivata",
+      all: "Per tutti",
+      pick: "Per le persone che scelgo",
+    },
     needsKey: "Prima serve una chiave.",
-    waitsForSealing: "Serve le persone una volta impostata una chiave di sigillatura.",
-    notForEndpoint: "Nessuno può portare una propria chiave a un server che gestisci tu.",
+    waitsForSealing:
+      "Serve le persone una volta impostata una chiave di sigillatura.",
+    notForEndpoint:
+      "Nessuno può portare una propria chiave a un server che gestisci tu.",
     rowKeyOf: "Chiave propria per {{capability}} di {{connection}}",
     rowKeyEnding: "Chiave propria che termina con {{last4}}",
     set: "Imposta",
     useConnections: "Usa quella della connessione…",
-    removeRowKeyTitle: "Usare di nuovo la chiave di {{connection}} per {{capability}}?",
+    removeRowKeyTitle:
+      "Usare di nuovo la chiave di {{connection}} per {{capability}}?",
     removeRowKeyText: "La chiave propria per {{capability}} viene eliminata.",
     priceGroups: "Gruppi di prezzo",
-    priceGroupsLead: "Ogni modello selezionato riceve il suo gruppo a mano; nessun prezzo viene salvato. Le chiavi personali e i server che gestisci tu raggiungono ogni modello.",
+    priceGroupsLead:
+      "Ogni modello selezionato riceve il suo gruppo a mano; nessun prezzo viene salvato. Le chiavi personali e i server che gestisci tu raggiungono ogni modello.",
     group: "Gruppo",
     models: "Modelli",
-    groups: { "almost-free": "Quasi gratis", cheap: "Economico", low: "Basso", medium: "Medio", high: "Alto", frontier: "Di punta" },
+    groups: {
+      "almost-free": "Quasi gratis",
+      cheap: "Economico",
+      low: "Basso",
+      medium: "Medio",
+      high: "Alto",
+      frontier: "Di punta",
+    },
     sections: "Fornitori esterni",
     voice: "Voce",
-    listLead: "Si usa la prima connessione dell'elenco che serve una funzione, a meno che la funzione non indichi una predefinita. Selezionane una per cambiarne la chiave e ciò che serve.",
+    listLead:
+      "Si usa la prima connessione dell'elenco che serve una funzione, a meno che la funzione non indichi una predefinita. Selezionane una per cambiarne la chiave e ciò che serve.",
     yourServer: "Il tuo server",
     keyBroken: "Chiave non apribile",
     noKey: "Nessuna chiave",
-    chip: { all: "{{capability}}: tutti", pick: "{{capability}}: persone scelte", own: "{{capability}}: chiavi proprie" },
-    reach: { all: "Per tutti", pick: "Per le persone che scelgo", own: "Solo chiavi proprie" },
+    keylessExists:
+      "{{label}} c’è già senza chiave: inserisci lì la chiave invece di aggiungere un secondo {{label}}.",
+    openExisting: "Apri {{label}}",
+    chip: {
+      all: "{{capability}}: tutti",
+      pick: "{{capability}}: persone scelte",
+      own: "{{capability}}: chiavi proprie",
+    },
+    reach: {
+      all: "Per tutti",
+      pick: "Per le persone che scelgo",
+      own: "Solo chiavi proprie",
+    },
     notInUse: "Non in uso",
-    legend: { all: "La chiave del server serve tutti", pick: "La chiave del server serve le persone scelte", own: "Solo le chiavi proprie delle persone" },
+    legend: {
+      all: "La chiave del server serve tutti",
+      pick: "La chiave del server serve le persone scelte",
+      own: "Solo le chiavi proprie delle persone",
+    },
     servedBy: "Servito da",
-    noneOffers: "Nessuna connessione lo offre ancora. Aggiungine una in Connessioni.",
+    noneOffers:
+      "Nessuna connessione lo offre ancora. Aggiungine una in Connessioni.",
     isDefault: "Predefinita",
     where: "{{type}} · {{n}} di {{of}} nell'elenco",
     whatItDoes: "Cosa fa",
@@ -222,19 +289,24 @@ export default {
     ownAllowedFor: "Ognuno può usare la propria chiave per {{capability}}",
     rowKeys: "Una chiave per funzione",
     rowKeysInUse: "Una chiave per funzione (in uso)",
-    rowKeysLead: "Serve di rado: una funzione usa la chiave della connessione, a meno che tu non ne imposti una propria qui.",
+    rowKeysLead:
+      "Serve di rado: una funzione usa la chiave della connessione, a meno che tu non ne imposti una propria qui.",
   },
   userProviders: {
     title: "Fornitori esterni di {{name}}",
-    picked: "Le chiavi del server servono questa persona per le azioni IA, dove una connessione serve le persone che scelgo",
+    picked:
+      "Le chiavi del server servono questa persona per le azioni IA, dove una connessione serve le persone che scelgo",
     budget: "Azioni IA al mese",
     tokens: "Token al mese",
-    pickedRead: "Le chiavi del server servono questa persona per la lettura ad alta voce, dove una connessione serve le persone che scelgo",
-    pickedDictate: "Le chiavi del server servono questa persona per la dettatura, dove una connessione serve le persone che scelgo",
+    pickedRead:
+      "Le chiavi del server servono questa persona per la lettura ad alta voce, dove una connessione serve le persone che scelgo",
+    pickedDictate:
+      "Le chiavi del server servono questa persona per la dettatura, dove una connessione serve le persone che scelgo",
     budgetRead: "Lettura ad alta voce al mese",
     budgetDictate: "Dettatura al mese",
     amountTokens: "{{n}} token",
-    pickedEmbeddings: "Le chiavi del server servono questa persona per la ricerca semantica, dove una connessione serve le persone che scelgo",
+    pickedEmbeddings:
+      "Le chiavi del server servono questa persona per la ricerca semantica, dove una connessione serve le persone che scelgo",
     budgetEmbeddings: "Ricerca semantica: avvisa oltre, al mese",
     warnAbove: "Avvisa oltre (token al mese)",
     noWarning: "Nessun avviso",
@@ -255,9 +327,12 @@ export default {
     storage: "Spazio",
     lastActive: "Ultima attività",
     never: "Mai",
-    restored_one: "Un ripristino da backup ha riportato indietro {{n}} utente eliminato: {{names}}. Eliminarlo di nuovo?",
-    restored_many: "Un ripristino da backup ha riportato indietro {{n}} utenti eliminati: {{names}}. Eliminarli di nuovo?",
-    restored_other: "Un ripristino da backup ha riportato indietro {{n}} utenti eliminati: {{names}}. Eliminarli di nuovo?",
+    restored_one:
+      "Un ripristino da backup ha riportato indietro {{n}} utente eliminato: {{names}}. Eliminarlo di nuovo?",
+    restored_many:
+      "Un ripristino da backup ha riportato indietro {{n}} utenti eliminati: {{names}}. Eliminarli di nuovo?",
+    restored_other:
+      "Un ripristino da backup ha riportato indietro {{n}} utenti eliminati: {{names}}. Eliminarli di nuovo?",
     deleteAgainItem: "Elimina di nuovo…",
     title: "Utenti",
     things: "utenti",
@@ -286,7 +361,13 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
-  webdav: { title: "Unità WebDAV di {{name}}", legend: "Unità WebDAV", default: "Come il server", allowed: "Consentite", denied: "Non consentite" },
+  webdav: {
+    title: "Unità WebDAV di {{name}}",
+    legend: "Unità WebDAV",
+    default: "Come il server",
+    allowed: "Consentite",
+    denied: "Non consentite",
+  },
   limit: {
     title: "Limite di spazio di {{name}}",
     legend: "Limite di spazio",
@@ -300,9 +381,12 @@ export default {
     text: "Prima di continuare: assicurati che la richiesta provenga davvero da questa persona, e rispondi entro un mese (art. 12, par. 3 GDPR). Il suo account viene eliminato definitivamente, con ogni vault e nota, la cronologia, il cestino e i punti di ripristino, le sue chiavi API e i collegamenti alle app. Nessuno può recuperarlo. I backup non vengono toccati.",
     action: "Elimina",
     shared: "I suoi vault condivisi",
-    sharedIntro_one: "{{name}} ha 1 vault condiviso con altri. Una scelta per esso.",
-    sharedIntro_many: "{{name}} ha {{n}} vault condivisi con altri. Una scelta per tutti.",
-    sharedIntro_other: "{{name}} ha {{n}} vault condivisi con altri. Una scelta per tutti.",
+    sharedIntro_one:
+      "{{name}} ha 1 vault condiviso con altri. Una scelta per esso.",
+    sharedIntro_many:
+      "{{name}} ha {{n}} vault condivisi con altri. Una scelta per tutti.",
+    sharedIntro_other:
+      "{{name}} ha {{n}} vault condivisi con altri. Una scelta per tutti.",
   },
   repeat: {
     title_one: "Eliminare di nuovo {{n}} utente ripristinato?",

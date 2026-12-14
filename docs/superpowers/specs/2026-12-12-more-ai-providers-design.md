@@ -95,6 +95,9 @@ Beside the models, `restrictedInAdult`: the makers never used in an adult vault 
   through `aliases`, then mechanically (maker prefix dropped, dots and dashes aligned, lowercase). What doesn't match is
   listed as a model of its own with score 0 and `creator: unknown`.
 - **Score 0** models are never picked automatically, but can be pinned.
+- **Uncurated models** (ADR 0207, 2026-12-14): what doesn't match the registry is not offered at all, neither shown nor
+  pinnable, except on the admin's own server (an Ollama endpoint). Reason: trying the pre-release, a provider's dozens
+  of unknown models crowded the choice and confused; the curated set is what was tried and scored.
 - An admin's registry extension for their own endpoints comes with the admin endpoints.
 
 ## 4. How a level finds its model

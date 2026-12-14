@@ -11,12 +11,14 @@ export default {
     copyReply: "답장 복사",
     notListed:
       "이 삭제는 삭제 목록에 없어서, 복원으로 계정이 되살아나도 알아챌 수 없어요. 답장에는 다시 삭제하겠다는 약속을 넣지 않았어요. 사용자 ID를 적어 두고, 복원할 때마다 확인하세요.",
-    copyFailed: "복사하지 못했어요. 확인서를 다운로드하고 답장은 직접 작성하세요.",
+    copyFailed:
+      "복사하지 못했어요. 확인서를 다운로드하고 답장은 직접 작성하세요.",
   },
   invitationReveal: {
     lock: "먼저 초대 링크를 복사하세요",
     leaveTitle: "초대 링크를 아직 저장하지 않았어요",
-    leaveText: "이 링크는 다시 볼 수 없어요. 링크가 없으면 새 초대를 만들어야 해요.",
+    leaveText:
+      "이 링크는 다시 볼 수 없어요. 링크가 없으면 새 초대를 만들어야 해요.",
     title: "새 초대",
     lead: "지금만 표시돼요. 링크를 보내거나 상대방에게 코드를 스캔하게 하세요.",
     link: "링크",
@@ -34,13 +36,15 @@ export default {
     invite: "초대",
     decline: "거절",
     declineQuestion: "{{name}} 님의 신청을 거절할까요?",
-    declineConsequence: "신청이 삭제돼요. Kumbu²는 상대방에게 아무것도 알리지 않아요.",
+    declineConsequence:
+      "신청이 삭제돼요. Kumbu²는 상대방에게 아무것도 알리지 않아요.",
     full_zero: "목록이 가득 찼어요: 아직 돌려보낸 신청은 없어요.",
     full_one: "목록이 가득 찼어요: 신청 {{n}}건을 돌려보냈어요.",
     full_other: "목록이 가득 찼어요: 신청 {{n}}건을 돌려보냈어요.",
     declineAll: "모두 거절…",
     declineAllTitle: "열린 신청을 모두 거절할까요?",
-    declineAllText: "열린 신청은 모두 삭제되고, Kumbu²는 상대에게 아무것도 알리지 않아요. 새 신청은 다시 받아요.",
+    declineAllText:
+      "열린 신청은 모두 삭제되고, Kumbu²는 상대에게 아무것도 알리지 않아요. 새 신청은 다시 받아요.",
     declineAllAction: "모두 거절",
   },
   roles: { user: "사용자", admin: "관리자", primary_admin: "최고 관리자" },
@@ -79,27 +83,32 @@ export default {
     title: "새 초대",
     role: "역할",
     password: "내 비밀번호",
-    passwordHint: "관리자는 여기 있는 모든 계정을 관리할 수 있어요. 비밀번호를 입력해서 초대를 확인하세요.",
+    passwordHint:
+      "관리자는 여기 있는 모든 계정을 관리할 수 있어요. 비밀번호를 입력해서 초대를 확인하세요.",
     validFor: "유효 기간",
     note: "메모(선택)",
-    noteHint: "나와 다른 관리자만 볼 수 있어요. 누구를 위한 초대인지 기억하는 용도예요.",
+    noteHint:
+      "나와 다른 관리자만 볼 수 있어요. 누구를 위한 초대인지 기억하는 용도예요.",
     create: "초대 만들기",
   },
   server: {
     health: "서버 상태",
     deletions: "삭제된 사용자 목록",
-    deletionsOk: "데이터베이스 밖에 보관하므로, 백업 복원으로 삭제된 사용자가 되살아나면 알아챌 수 있어요.",
+    deletionsOk:
+      "데이터베이스 밖에 보관하므로, 백업 복원으로 삭제된 사용자가 되살아나면 알아챌 수 있어요.",
     deletionsMissing:
       "서버가 데이터베이스 밖에 삭제된 사용자 목록을 보관하지 않아서, 백업 복원으로 삭제된 사용자가 되살아나도 알아챌 수 없어요. <code>Kumbu:Deletions:Path</code>를 설정하세요.",
     postQuantum: "키의 양자 내성 래핑",
-    postQuantumOk: "공유 보관함의 키와 웹에서 가져오는 앱의 키는 모두 P-256과 ML-KEM-768을 함께 써서 래핑돼 있어요.",
+    postQuantumOk:
+      "공유 보관함의 키와 웹에서 가져오는 앱의 키는 모두 P-256과 ML-KEM-768을 함께 써서 래핑돼 있어요.",
     postQuantumPending:
       "공유 보관함과 앱의 키 {{total}}개 중 {{pending}}개는 아직 P-256만으로 래핑돼 있어요. 멤버가 다음에 로그인하거나 앱이 다음에 가져오기를 하거나 연결을 갱신하면 각각 저절로 ML-KEM-768로 옮겨가요.",
     config: ".env 설정",
     quota: "기본 저장 공간 한도",
     noLimit: "한도 없음",
     privacy: "개인정보 담당 연락처",
-    privacyMissing: "설정 안 됨: 개인정보 요청에 대한 답장이 자리표시자로 끝나요",
+    privacyMissing:
+      "설정 안 됨: 개인정보 요청에 대한 답장이 자리표시자로 끝나요",
     ok: "정상",
     attention: "확인 필요",
     howToFix: "해결 방법",
@@ -107,26 +116,39 @@ export default {
     setIn: ".env에서 설정(<code>{{variable}}</code>)",
     embeddingsBudgets: "의미 검색 예산",
     embeddingsBudgetsOk: "이번 달에 기준을 넘은 사람이 없습니다.",
-    embeddingsBudgetReached: "{{who}}: 이번 달 {{threshold}} 토큰 중 {{used}} 토큰을 사용했습니다.",
+    embeddingsBudgetReached:
+      "{{who}}: 이번 달 {{threshold}} 토큰 중 {{used}} 토큰을 사용했습니다.",
     everyone: "전체 합계",
   },
   providers: {
     lead: "기능별로 사람들이 받는 것과 그것을 제공하는 연결입니다. 예산은 서버의 키만 기능별 단위로 셉니다. 개인의 키는 제한하지 않습니다.",
     noSealingTitle: "당분간은 각자의 키만",
-    noSealingText: "아래에서 사람들이 자신의 키로 쓸 수 있는 제공자를 정합니다. 서버의 키로도 예산과 함께 사람들에게 제공하려면 <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code>(Docker 시크릿)을 설정하고 다시 시작하세요. 이 키들은 데이터베이스가 결코 갖지 않는 키로 봉인되어 보관됩니다.",
+    noSealingText:
+      "아래에서 사람들이 자신의 키로 쓸 수 있는 제공자를 정합니다. 서버의 키로도 예산과 함께 사람들에게 제공하려면 <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code>(Docker 시크릿)을 설정하고 다시 시작하세요. 이 키들은 데이터베이스가 결코 갖지 않는 키로 봉인되어 보관됩니다.",
     howToSeal: "봉인 키 설정 방법",
-    unopenable: "일부 키를 이 봉인 키로 더 이상 열 수 없습니다. 다시 입력하세요. 그때까지 그 키가 제공하던 것은 멈춥니다.",
-    names: { embeddings: "의미 검색", read: "소리 내어 읽기", dictate: "받아쓰기", llm: "AI 작업" },
-    locked: "{{capability}} 기능은 이미 인스턴스 설치 수준에서 {{by}}(으)로 처리되고 있습니다.",
+    unopenable:
+      "일부 키를 이 봉인 키로 더 이상 열 수 없습니다. 다시 입력하세요. 그때까지 그 키가 제공하던 것은 멈춥니다.",
+    names: {
+      embeddings: "의미 검색",
+      read: "소리 내어 읽기",
+      dictate: "받아쓰기",
+      llm: "AI 작업",
+    },
+    locked:
+      "{{capability}} 기능은 이미 인스턴스 설치 수준에서 {{by}}(으)로 처리되고 있습니다.",
     personWarn: "경고 기준, 1인당 월(토큰)",
     poolWarn: "경고 기준, 전체 합계 월(토큰)",
-    neverStopped: "의미 검색은 멈추지 않습니다. 기준을 넘으면 관리자 › 서버에 경고가 표시됩니다.",
-    carriedDefault: "소유자가 한 번도 고르지 않은 보관함은 .env의 기본값인 {{type}}(으)로 동작해요. 기본 연결을 고를 때까지 그대로예요.",
+    neverStopped:
+      "의미 검색은 멈추지 않습니다. 기준을 넘으면 관리자 › 서버에 경고가 표시됩니다.",
+    carriedDefault:
+      "소유자가 한 번도 고르지 않은 보관함은 .env의 기본값인 {{type}}(으)로 동작해요. 기본 연결을 고를 때까지 그대로예요.",
     ownTensorxOnly: "의미 검색에 각자의 키를 쓸 수 있는 곳은 TensorX뿐입니다.",
     ollamaSettings: "이 서버의 의미 검색",
-    ollamaModelHint: "다른 모델로 바꾸면 이 서버가 맡은 보관함을 다시 임베딩합니다.",
+    ollamaModelHint:
+      "다른 모델로 바꾸면 이 서버가 맡은 보관함을 다시 임베딩합니다.",
     keepAlive: "킵얼라이브(분)",
-    keepAliveHint: "사용 후 Ollama가 모델을 불러 둔 채로 두는 시간입니다. 0이면 꺼집니다.",
+    keepAliveHint:
+      "사용 후 Ollama가 모델을 불러 둔 채로 두는 시간입니다. 0이면 꺼집니다.",
     keepAliveRange: "0부터 60까지의 정수를 입력하세요.",
     poolUsed: "이번 달 전체 사용량: {{n}} 토큰",
     defaultConnection: "기본 연결",
@@ -146,10 +168,12 @@ export default {
     voiceSettings: "음성 설정",
     region: "리전",
     zeroRetention: "데이터 보존 없음: ElevenLabs는 아무것도 보관하지 않습니다",
-    voiceShared: "리전과 데이터 보존 없음은 소리 내어 읽기와 받아쓰기에 함께 적용됩니다.",
+    voiceShared:
+      "리전과 데이터 보존 없음은 소리 내어 읽기와 받아쓰기에 함께 적용됩니다.",
     model: "모델",
     defaultVoice: "기본 음성",
-    modelHint: "비워 두면 Kumbu²의 기본값을 따르며, 기본값은 업데이트로 바뀔 수 있습니다.",
+    modelHint:
+      "비워 두면 Kumbu²의 기본값을 따르며, 기본값은 업데이트로 바뀔 수 있습니다.",
     noLimit: "제한 없음",
     wholeNumber: "0 이상의 정수를 입력하세요.",
     save: "저장",
@@ -160,7 +184,8 @@ export default {
     type: "유형",
     label: "이름",
     address: "주소",
-    addressHint: "직접 운영하는 Ollama 서버입니다. 봉인 키가 설정되고 대상을 고르면 사람들에게 제공됩니다.",
+    addressHint:
+      "직접 운영하는 Ollama 서버입니다. 봉인 키가 설정되고 대상을 고르면 사람들에게 제공됩니다.",
     addAction: "추가",
     keyOf: "{{connection}}의 키",
     tokenOf: "{{connection}}의 토큰(선택)",
@@ -170,14 +195,16 @@ export default {
     unopenableKey: "더 이상 열 수 없습니다. 다시 입력하세요.",
     removeKey: "키 삭제…",
     removeKeyTitle: "{{connection}}의 키를 삭제할까요?",
-    removeKeyText: "이 키가 제공하던 것은 바로 멈춥니다. 전용 키가 있는 기능은 예외입니다.",
+    removeKeyText:
+      "이 키가 제공하던 것은 바로 멈춥니다. 전용 키가 있는 기능은 예외입니다.",
     removeConnection: "연결 삭제…",
     moveUp: "{{connection}} 위로 이동",
     moveDown: "{{connection}} 아래로 이동",
     rename: "이름 바꾸기",
     labelOf: "{{connection}}의 이름",
     removeTitle: "{{connection}}을(를) 삭제할까요?",
-    removeText: "키가 삭제되고 이 연결이 제공하던 것은 바로 멈춥니다. 사람들이 직접 저장한 키는 그대로 남습니다.",
+    removeText:
+      "키가 삭제되고 이 연결이 제공하던 것은 바로 멈춥니다. 사람들이 직접 저장한 키는 그대로 남습니다.",
     remove: "삭제",
     serves: "서버 키 제공 대상",
     servesFor: "서버 키 제공 대상: {{capability}}",
@@ -192,20 +219,40 @@ export default {
     removeRowKeyTitle: "{{capability}}에 다시 {{connection}}의 키를 쓸까요?",
     removeRowKeyText: "{{capability}} 전용 키가 삭제됩니다.",
     priceGroups: "가격 그룹",
-    priceGroupsLead: "엄선한 각 모델에는 그룹을 직접 지정합니다. 가격은 저장하지 않습니다. 각자의 키와 직접 운영하는 서버는 모든 모델에 닿습니다.",
+    priceGroupsLead:
+      "엄선한 각 모델에는 그룹을 직접 지정합니다. 가격은 저장하지 않습니다. 각자의 키와 직접 운영하는 서버는 모든 모델에 닿습니다.",
     group: "그룹",
     models: "모델",
-    groups: { "almost-free": "거의 무료", cheap: "저렴", low: "낮음", medium: "중간", high: "높음", frontier: "최상위" },
+    groups: {
+      "almost-free": "거의 무료",
+      cheap: "저렴",
+      low: "낮음",
+      medium: "중간",
+      high: "높음",
+      frontier: "최상위",
+    },
     sections: "외부 제공자",
     voice: "음성",
-    listLead: "기능을 제공하는 목록의 첫 번째 연결이 사용됩니다. 기능에 기본 연결을 지정하면 그 연결이 사용됩니다. 연결을 선택하면 키와 제공 범위를 바꿀 수 있습니다.",
+    listLead:
+      "기능을 제공하는 목록의 첫 번째 연결이 사용됩니다. 기능에 기본 연결을 지정하면 그 연결이 사용됩니다. 연결을 선택하면 키와 제공 범위를 바꿀 수 있습니다.",
     yourServer: "내 서버",
     keyBroken: "키를 열 수 없음",
     noKey: "키 없음",
-    chip: { all: "{{capability}}: 모두", pick: "{{capability}}: 선택한 사람", own: "{{capability}}: 개인 키" },
+    keylessExists:
+      "{{label}}이(가) 키 없이 이미 있습니다. 두 번째 {{label}}을(를) 추가하지 말고 거기에 키를 입력하세요.",
+    openExisting: "{{label}} 열기",
+    chip: {
+      all: "{{capability}}: 모두",
+      pick: "{{capability}}: 선택한 사람",
+      own: "{{capability}}: 개인 키",
+    },
     reach: { all: "모두에게", pick: "내가 선택한 사람에게", own: "개인 키만" },
     notInUse: "사용 안 함",
-    legend: { all: "서버 키가 모두에게 제공", pick: "서버 키가 선택한 사람에게 제공", own: "개인 키만" },
+    legend: {
+      all: "서버 키가 모두에게 제공",
+      pick: "서버 키가 선택한 사람에게 제공",
+      own: "개인 키만",
+    },
     servedBy: "제공 연결",
     noneOffers: "아직 이 기능을 제공하는 연결이 없습니다. 연결에서 추가하세요.",
     isDefault: "기본",
@@ -217,19 +264,24 @@ export default {
     ownAllowedFor: "{{capability}}에 개인 키 사용 허용",
     rowKeys: "기능별 키",
     rowKeysInUse: "기능별 키(사용 중)",
-    rowKeysLead: "거의 필요하지 않음: 여기서 별도의 키를 설정하지 않으면 기능은 연결의 키를 사용합니다.",
+    rowKeysLead:
+      "거의 필요하지 않음: 여기서 별도의 키를 설정하지 않으면 기능은 연결의 키를 사용합니다.",
   },
   userProviders: {
     title: "{{name}}의 외부 제공자",
-    picked: "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 AI 작업에 쓰입니다",
+    picked:
+      "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 AI 작업에 쓰입니다",
     budget: "월 AI 작업 한도",
     tokens: "월 토큰",
-    pickedRead: "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 소리 내어 읽기에 쓰입니다",
-    pickedDictate: "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 받아쓰기에 쓰입니다",
+    pickedRead:
+      "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 소리 내어 읽기에 쓰입니다",
+    pickedDictate:
+      "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 받아쓰기에 쓰입니다",
     budgetRead: "월 소리 내어 읽기 한도",
     budgetDictate: "월 받아쓰기 한도",
     amountTokens: "{{n}} 토큰",
-    pickedEmbeddings: "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 의미 검색에 쓰입니다",
+    pickedEmbeddings:
+      "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 의미 검색에 쓰입니다",
     budgetEmbeddings: "의미 검색: 월 경고 기준",
     warnAbove: "경고 기준(월 토큰)",
     noWarning: "경고 안 함",
@@ -250,8 +302,10 @@ export default {
     storage: "저장 공간",
     lastActive: "마지막 활동",
     never: "없음",
-    restored_one: "백업 복원으로 삭제된 사용자 {{n}}명이 되살아났어요: {{names}}. 다시 삭제할까요?",
-    restored_other: "백업 복원으로 삭제된 사용자 {{n}}명이 되살아났어요: {{names}}. 다시 삭제할까요?",
+    restored_one:
+      "백업 복원으로 삭제된 사용자 {{n}}명이 되살아났어요: {{names}}. 다시 삭제할까요?",
+    restored_other:
+      "백업 복원으로 삭제된 사용자 {{n}}명이 되살아났어요: {{names}}. 다시 삭제할까요?",
     deleteAgainItem: "다시 삭제…",
     title: "사용자",
     things: "사용자",
@@ -280,7 +334,13 @@ export default {
     figureMinutes: "{{used}} / {{allowed}}분",
     figureMinutesFree: "{{used}}분",
   },
-  webdav: { title: "{{name}}의 WebDAV 드라이브", legend: "WebDAV 드라이브", default: "서버 설정에 따름", allowed: "허용", denied: "허용 안 함" },
+  webdav: {
+    title: "{{name}}의 WebDAV 드라이브",
+    legend: "WebDAV 드라이브",
+    default: "서버 설정에 따름",
+    allowed: "허용",
+    denied: "허용 안 함",
+  },
   limit: {
     title: "{{name}} 님의 저장 공간 한도",
     legend: "저장 공간 한도",
@@ -294,8 +354,10 @@ export default {
     text: "계속하기 전에, 요청이 정말 이 사람에게서 온 것인지 확인하고 한 달 안에 답하세요(GDPR 제12조 제3항). 계정은 모든 보관함과 노트, 기록, 휴지통, 체크포인트, API 키, 앱 연결과 함께 영구 삭제돼요. 누구도 되살릴 수 없어요. 백업은 대상이 아니에요.",
     action: "삭제",
     shared: "공유 중인 보관함",
-    sharedIntro_one: "{{name}} 님에게는 다른 사람과 공유 중인 보관함이 1개 있어요. 처리 방법을 선택하세요.",
-    sharedIntro_other: "{{name}} 님에게는 다른 사람과 공유 중인 보관함이 {{n}}개 있어요. 모두에 적용할 처리 방법을 하나 선택하세요.",
+    sharedIntro_one:
+      "{{name}} 님에게는 다른 사람과 공유 중인 보관함이 1개 있어요. 처리 방법을 선택하세요.",
+    sharedIntro_other:
+      "{{name}} 님에게는 다른 사람과 공유 중인 보관함이 {{n}}개 있어요. 모두에 적용할 처리 방법을 하나 선택하세요.",
   },
   repeat: {
     title_one: "복원된 사용자 {{n}}명을 다시 삭제할까요?",
