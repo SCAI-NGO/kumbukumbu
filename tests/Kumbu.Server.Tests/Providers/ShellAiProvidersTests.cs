@@ -3,6 +3,7 @@ using Kumbu.Core.Sh;
 using Kumbu.Server.Ai;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Providers;
+using Kumbu.Server.Search;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Voice;
@@ -19,6 +20,7 @@ namespace Kumbu.Server.Tests.Providers;
 public sealed class ShellAiProvidersTests(KumbuAppFactory app) : IAsyncDisposable
 {
     private const string ElevenLabsSeed = "c_seed_elevenlabs";
+    private const string TensorXSeed = "c_seed_tensorx";
 
     private static readonly string SealingKeyText = Convert.ToBase64String(Enumerable.Repeat((byte)8, 32).ToArray());
 
@@ -50,13 +52,16 @@ public sealed class ShellAiProvidersTests(KumbuAppFactory app) : IAsyncDisposabl
         var services = api.Services;
         var person = await RestClient.NewAsync(api);
         var caller = RequestCaller.ForSession(person.User, person.UserKey, DateTime.UtcNow, windowOpen: false, services.GetRequiredService<VaultCatalog>());
-        var providers = new ShellAiProviders(
-            caller, services.GetRequiredService<AiUpstreams>(), services.GetRequiredService<ProviderUsage>(), services.GetRequiredService<VoiceAccess>(),
-            services.GetRequiredService<IOptions<KumbuOptions>>());
+        var providers = Providers(services, caller);
         await services.GetRequiredService<ProviderUsage>().AddAsync(person.User.Id, Capabilities.Read, 41_200, Ct);
         await services.GetRequiredService<ProviderUsage>().AddAsync(person.User.Id, Capabilities.Dictate, 120, Ct);
+        await services.GetRequiredService<ProviderUsage>().AddAsync(person.User.Id, Capabilities.Embeddings, 12_345, Ct);
         return await providers.ListAsync(Ct);
     }
+
+    private static ShellAiProviders Providers(IServiceProvider services, RequestCaller caller) => new(
+        caller, services.GetRequiredService<AiUpstreams>(), services.GetRequiredService<ProviderUsage>(), services.GetRequiredService<VoiceAccess>(),
+        services.GetRequiredService<EmbeddingsAccess>(), services.GetRequiredService<IOptions<KumbuOptions>>());
 
     [Fact]
     public async Task Embeddings_on_the_internal_model_are_served_by_the_server()
@@ -65,8 +70,7 @@ public sealed class ShellAiProvidersTests(KumbuAppFactory app) : IAsyncDisposabl
         var caller = RequestCaller.ForDevToken(KumbuAppFactory.Token, services.GetRequiredService<VaultCatalog>());
         var options = services.GetRequiredService<IOptions<KumbuOptions>>();
         Assert.Null(ProvidersAdminApi.Locked(options.Value)[Capabilities.Embeddings]);
-        var providers = new ShellAiProviders(
-            caller, services.GetRequiredService<AiUpstreams>(), services.GetRequiredService<ProviderUsage>(), services.GetRequiredService<VoiceAccess>(), options);
+        var providers = Providers(services, caller);
 
         var lines = await providers.ListAsync(Ct);
 
@@ -136,5 +140,47 @@ public sealed class ShellAiProvidersTests(KumbuAppFactory app) : IAsyncDisposabl
             Assert.Equal(unit, line.Unit);
             Assert.Empty(line.OwnKeyTypes);
         }
+    }
+
+    [Fact]
+    public async Task Embeddings_on_the_page_show_the_server_and_no_limit()
+    {
+        var api = Api();
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        await store.ReadAsync(Ct);
+        await store.SetKeyAsync(TensorXSeed, null, "sk-tensorx-server-0009", Ct);
+        await store.ChangeAsync(TensorXSeed, c => c.Rows[Capabilities.Embeddings].Serves = "all", Ct);
+        // A threshold only warns the admin: the person and her agent see no limit.
+        await store.SetCapabilityAsync(Capabilities.Embeddings, c => c.PersonBudget = 10, Ct);
+
+        var lines = await LinesAsync(api);
+        var person = await RestClient.NewAsync(api);
+        var caller = RequestCaller.ForSession(person.User, person.UserKey, DateTime.UtcNow, windowOpen: false, api.Services.GetRequiredService<VaultCatalog>());
+        var shown = await new Kumbu.Core.Sh.Commands.AiCommand(Providers(api.Services, caller)).RunAsync(["providers"], null, Ct);
+
+        var line = lines.Single(l => l.Capability == Capabilities.Embeddings);
+        Assert.Null(line.LockedBy);
+        Assert.Equal(["TensorX"], line.ServerNames);
+        Assert.Equal(12_345, line.Used);
+        Assert.Null(line.Allowed);
+        Assert.Equal("tokens", line.Unit);
+        Assert.Empty(line.OwnKeyTypes);
+        Assert.Contains("embeddings  server: TensorX, no limit", shown.Output);
+    }
+
+    [Fact]
+    public async Task Own_tensorx_keys_are_named()
+    {
+        var api = Api();
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        await store.ReadAsync(Ct);
+        await store.ChangeAsync(TensorXSeed, c => c.Rows[Capabilities.Embeddings].Own = true, Ct);
+
+        var lines = await LinesAsync(api);
+
+        var line = lines.Single(l => l.Capability == Capabilities.Embeddings);
+        Assert.Null(line.LockedBy);
+        Assert.Empty(line.ServerNames);
+        Assert.Equal(["TensorX"], line.OwnKeyTypes);
     }
 }

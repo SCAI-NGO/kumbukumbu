@@ -7,11 +7,13 @@ using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Metrics;
+using Kumbu.Server.Providers;
 using Kumbu.Server.Search;
 using Kumbu.Server.Sync;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.Api;
 
@@ -187,8 +189,16 @@ public sealed record DeletionsView(bool Configured, IReadOnlyList<RestoredUserVi
 /// noticed. <c>defaultQuota</c>: <c>Kumbu:Quota:Default</c> in bytes, null for no limit. <c>privacyContact</c>:
 /// <c>Kumbu:Privacy:Contact</c>, which signs the reply to a privacy request, or null. <c>keySlotsP256</c> and
 /// <c>keySlotsHybrid</c>: the member slots and apps' fetch slots wrapped with P-256 alone, and with P-256 and ML-KEM-768
-/// (ADR 0149); the first falls to zero as their holders come by. Nothing secret: no key, token or password is among them.</summary>
-public sealed record AdminServerView(bool DeletionsListed, long? DefaultQuota, string? PrivacyContact, long KeySlotsP256, long KeySlotsHybrid);
+/// (ADR 0149); the first falls to zero as their holders come by. <c>embeddingsWarnings</c>: the thresholds of search by
+/// meaning reached this month, everyone's first (the providers admin design §6); null while <c>.env</c> sets search by
+/// meaning up, or no threshold is set, neither the capability's nor any person's own. Nothing secret: no key, token or
+/// password is among them.</summary>
+public sealed record AdminServerView(
+    bool DeletionsListed, long? DefaultQuota, string? PrivacyContact, long KeySlotsP256, long KeySlotsHybrid,
+    IReadOnlyList<BudgetWarningView>? EmbeddingsWarnings = null);
+
+/// <summary>A threshold reached: <c>username</c> and <c>display</c> null for everyone together; tokens this month.</summary>
+public sealed record BudgetWarningView(string? Username, string? Display, long Used, long Threshold);
 
 /// <summary>Deleting again every user a restore brought back: the admin's own current password, or <c>code</c>.</summary>
 public sealed record RepeatDeletionsRequest(string? Password = null, string? Code = null);
@@ -797,7 +807,8 @@ public static class AccountApi
             restored.Configured, (await restored.ListAsync(caller.User!, ct)).Select(u => new RestoredUserView(u.Id, u.Username, u.Display)).ToArray()));
 
     private static async Task<Ok<AdminServerView>> ServerAsync(
-        RequestCaller caller, Admin admin, RestoredDeletions restored, StorageQuota quota, Sharing.Memberships memberships, IOptions<KumbuOptions> options, CancellationToken ct)
+        RequestCaller caller, Admin admin, RestoredDeletions restored, StorageQuota quota, Sharing.Memberships memberships, IOptions<KumbuOptions> options,
+        EmbeddingsAccess embeddings, ProviderStore providers, ProviderUsage usage, IMongoDatabase db, CancellationToken ct)
     {
         await admin.RequireAdminAsync(caller.User!, ct);
         var contact = options.Value.Privacy.Contact;
@@ -805,7 +816,29 @@ public static class AccountApi
         return TypedResults.Ok(new AdminServerView(
             restored.Configured, quota.Default, string.IsNullOrWhiteSpace(contact) ? null : contact.Trim(),
             slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.P256).Sum(s => s.Value),
-            slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.Hybrid).Sum(s => s.Value)));
+            slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.Hybrid).Sum(s => s.Value),
+            embeddings.Locked ? null : await EmbeddingsWarningsAsync(providers, usage, db, ct)));
+    }
+
+    /// <summary>Null where no threshold is set; a person's own −1 is none. A person since deleted is left out: her use still
+    /// counts in everyone's.</summary>
+    private static async Task<IReadOnlyList<BudgetWarningView>?> EmbeddingsWarningsAsync(
+        ProviderStore providers, ProviderUsage usage, IMongoDatabase db, CancellationToken ct)
+    {
+        var page = await providers.ReadAsync(ct);
+        var cap = page.Capabilities.GetValueOrDefault(Capabilities.Embeddings);
+        var users = db.GetCollection<UserDocument>("users");
+        var own = Builders<UserDocument>.Filter.Gte("budgets." + Capabilities.Embeddings, 0L);
+        if (cap?.PersonBudget is null && cap?.PoolBudget is null && await users.CountDocumentsAsync(own, new CountOptions { Limit = 1 }, ct) == 0) return null;
+
+        var warnings = await usage.WarningsAsync(Capabilities.Embeddings, page, ct);
+        var ids = warnings.Select(w => w.UserId).OfType<string>().ToList();
+        var people = (await users.Find(u => ids.Contains(u.Id)).ToListAsync(ct)).ToDictionary(u => u.Id);
+        return [.. warnings
+            .Where(w => w.UserId is null || people.ContainsKey(w.UserId))
+            .Select(w => w.UserId is { } id
+                ? new BudgetWarningView(people[id].Username, people[id].Display, w.Used, w.Threshold)
+                : new BudgetWarningView(null, null, w.Used, w.Threshold))];
     }
 
     /// <summary>After a restore: every user it brought back is deleted again, one receipt each.</summary>

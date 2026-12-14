@@ -10,17 +10,23 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Providers;
 
-/// <summary>A provider type the admin can add: its capabilities, and whether it is an endpoint (an address, no key a person
-/// could bring).</summary>
-public sealed record ProviderTypeView(string Id, string Name, string KeyUrl, IReadOnlyList<string> Capabilities, bool Endpoint);
+/// <summary>A provider type the admin can add: its capabilities, whether it is an endpoint (an address, no key a person
+/// could bring), and the capabilities people may bring a key of their own for.</summary>
+public sealed record ProviderTypeView(string Id, string Name, string KeyUrl, IReadOnlyList<string> Capabilities, bool Endpoint, IReadOnlyList<string> OwnKeys);
 
 /// <summary>What one connection does for one capability. <c>serves</c>: <c>off</c>, <c>all</c> or <c>pick</c>, always
 /// <c>off</c> without a sealing key; <c>keyLast4</c>: the row's own key's last four characters, if it has one.</summary>
 public sealed record RowView(string Serves, bool Own, string? KeyLast4, bool KeyUnopenable);
 
-/// <summary>A connection. <c>keyUnopenable</c>: a key is stored that the sealing key no longer opens: enter it again.</summary>
+/// <summary>An Ollama connection's Qwen3-Embedding size and how many minutes it keeps the model loaded (0: not kept), as it
+/// embeds with them: the code's defaults where none is set.</summary>
+public sealed record OllamaSettingsView(string Model, int KeepAliveMinutes);
+
+/// <summary>A connection. <c>keyUnopenable</c>: a key is stored that the sealing key no longer opens: enter it again.
+/// <c>ollama</c>: for an Ollama connection only.</summary>
 public sealed record ConnectionView(
-    string Id, string Type, string Label, string? Endpoint, string? KeyLast4, bool KeyUnopenable, Dictionary<string, RowView> Rows);
+    string Id, string Type, string Label, string? Endpoint, string? KeyLast4, bool KeyUnopenable, Dictionary<string, RowView> Rows,
+    OllamaSettingsView? Ollama = null);
 
 /// <summary>The voice settings of the capability: the region and zero retention (shared by reading aloud and dictation, the
 /// code's defaults where none is set), the model the admin chose or null, the default voice (reading aloud only), and the
@@ -46,8 +52,10 @@ public sealed record CreateConnectionRequest(string? Type, string? Label, string
 
 public sealed record RowChange(string? Serves = null, bool? Own = null);
 
-/// <summary>Any of them. <c>order</c>: the connection's new place in the list, from 0.</summary>
-public sealed record ChangeConnectionRequest(string? Label = null, int? Order = null, Dictionary<string, RowChange>? Rows = null);
+/// <summary>Any of them. <c>order</c>: the connection's new place in the list, from 0. <c>ollamaModel</c> (one of
+/// <see cref="OllamaOptions.Models"/>) and <c>keepAliveMinutes</c> (0 to 60): an Ollama connection's search by meaning.</summary>
+public sealed record ChangeConnectionRequest(
+    string? Label = null, int? Order = null, Dictionary<string, RowChange>? Rows = null, string? OllamaModel = null, int? KeepAliveMinutes = null);
 
 public sealed record SetProviderKeyRequest(string? Key);
 
@@ -69,8 +77,7 @@ public sealed record SetUserProvidersRequest(List<string>? Picks = null, Diction
 /// <summary>
 /// Admin › External providers (the providers admin design §2–§5, §10): admins only, in their session. Keys go in and never
 /// come out, but for their last four characters; they are checked with one request to the provider when saved, and need
-/// a sealing key. A capability the environment set up (spec §4) refuses every write, and in this version search by
-/// meaning (embeddings) is not configured here yet.
+/// a sealing key. A capability the environment set up (spec §4) refuses every write.
 /// </summary>
 public static class ProvidersAdminApi
 {
@@ -79,10 +86,12 @@ public static class ProvidersAdminApi
     public const string EndpointSentence = "An address is an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434.";
     public const string KeySentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
+    public const string OwnEmbeddingsKeySentence = "People can bring their own key for search by meaning only to TensorX in this version.";
 
     public const long MaxBudget = 1_000_000_000_000;
 
     private const string ElevenLabsType = "elevenlabs";
+    private const string OllamaType = "ollama";
 
     private static readonly Dictionary<string, string> Names = new(StringComparer.Ordinal)
     {
@@ -120,8 +129,8 @@ public static class ProvidersAdminApi
 
     /// <summary>What every handler needs, in one parameter.</summary>
     internal sealed record Deps(
-        IMongoDatabase Db, ProviderStore Store, SealingKey Sealing, AiUpstreams Upstreams, VoiceAccess Voice, ElevenLabs ElevenLabs, AccountLimits Limits,
-        IOptions<KumbuOptions> Options, ILoggerFactory Logs)
+        IMongoDatabase Db, ProviderStore Store, SealingKey Sealing, AiUpstreams Upstreams, VoiceAccess Voice, ElevenLabs ElevenLabs,
+        Search.PageEmbeddingDrivers Embeddings, AccountLimits Limits, IOptions<KumbuOptions> Options, ILoggerFactory Logs)
     {
         public ILogger Log => Logs.CreateLogger(typeof(ProvidersAdminApi).FullName!);
 
@@ -131,6 +140,9 @@ public static class ProvidersAdminApi
 
     /// <summary>The code's voice settings, which a call goes out with where none is set.</summary>
     private static readonly VoiceOptions VoiceDefaults = new();
+
+    /// <summary>The code's Ollama settings, which a connection embeds with where none is set.</summary>
+    private static readonly OllamaOptions OllamaDefaults = new();
 
     private static async Task<Ok<ProvidersAdminView>> ViewAsync(
         RequestCaller caller, [AsParameters] Deps deps, ProviderUsage usage, ModelRegistry registry, CancellationToken ct)
@@ -147,7 +159,8 @@ public static class ProvidersAdminApi
             return new ConnectionView(
                 c.Id, c.Type, c.Label, c.Endpoint, sealing ? c.KeyLast4 : null, Unopenable(c.Key, c.KeyId),
                 c.Rows.ToDictionary(r => r.Key, r => new RowView(
-                    sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, Unopenable(r.Value.Key, r.Value.KeyId))));
+                    sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, Unopenable(r.Value.Key, r.Value.KeyId))),
+                Ollama(c));
         }).ToList();
 
         var setup = deps.Voice.Locked ? await deps.Voice.SetupAsync(ct) : deps.Voice.SetupOn(view);
@@ -172,7 +185,7 @@ public static class ProvidersAdminApi
 
         return TypedResults.Ok(new ProvidersAdminView(
             sealing, connections.Any(c => c.KeyUnopenable || c.Rows.Values.Any(r => r.KeyUnopenable)),
-            [.. ProviderTypes.All.Select(t => new ProviderTypeView(t.Id, t.Name, t.KeyUrl, t.Capabilities, t.Endpoint))],
+            [.. ProviderTypes.All.Select(t => new ProviderTypeView(t.Id, t.Name, t.KeyUrl, t.Capabilities, t.Endpoint, t.OwnKeys))],
             connections, capabilities, Locked(deps.Options.Value)));
     }
 
@@ -190,8 +203,14 @@ public static class ProvidersAdminApi
         deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, c.Id);
         return TypedResults.Created(
             $"/api/admin/providers/connections/{c.Id}",
-            new ConnectionView(c.Id, c.Type, c.Label, c.Endpoint, null, false, c.Rows.ToDictionary(r => r.Key, r => new RowView(r.Value.Serves, r.Value.Own && !type.Endpoint, null, false))));
+            new ConnectionView(
+                c.Id, c.Type, c.Label, c.Endpoint, null, false, c.Rows.ToDictionary(r => r.Key, r => new RowView(r.Value.Serves, r.Value.Own && !type.Endpoint, null, false)),
+                Ollama(c)));
     }
+
+    private static OllamaSettingsView? Ollama(ConnectionDocument c) => c.Type == OllamaType
+        ? new OllamaSettingsView(c.OllamaModel ?? OllamaDefaults.Model, c.KeepAliveMinutes ?? (int)OllamaDefaults.KeepAlive.TotalMinutes)
+        : null;
 
     private static async Task<NoContent> ChangeAsync(string id, ChangeConnectionRequest body, RequestCaller caller, [AsParameters] Deps deps, CancellationToken ct)
     {
@@ -212,13 +231,24 @@ public static class ProvidersAdminApi
             }
 
             if (change.Own == true && type.Endpoint) throw ApiErrors.BadRequest("People can't bring a key of their own to the admin's endpoint.");
+            // Only search by meaning on Mistral comes here: today's own-key store and drivers know TensorX alone.
+            if (change.Own == true && !type.OwnKeys.Contains(cap)) throw ApiErrors.BadRequest(OwnEmbeddingsKeySentence);
         }
 
         if (body.Order is { } order && (order < 0 || order >= view.Connections.Count)) throw ApiErrors.BadRequest($"order is 0 to {view.Connections.Count - 1}.");
+        if (body.OllamaModel is not null || body.KeepAliveMinutes is not null)
+        {
+            if (type.Id != OllamaType) throw ApiErrors.BadRequest("Only an Ollama connection has a model and a keep-alive.");
+            CheckCapability(Capabilities.Embeddings, locked, type);
+            if (body.OllamaModel is { } model && !OllamaOptions.Models.Contains(model)) throw ApiErrors.BadRequest($"ollamaModel is one of {string.Join(", ", OllamaOptions.Models)}.");
+            if (body.KeepAliveMinutes is < 0 or > 60) throw ApiErrors.BadRequest("keepAliveMinutes is 0 to 60.");
+        }
 
         await deps.Store.ChangeAsync(id, doc =>
         {
             if (label is not null) doc.Label = label;
+            if (body.OllamaModel is { } model) doc.OllamaModel = model;
+            if (body.KeepAliveMinutes is { } minutes) doc.KeepAliveMinutes = minutes;
             foreach (var (cap, change) in body.Rows ?? [])
             {
                 if (!doc.Rows.TryGetValue(cap, out var row)) doc.Rows[cap] = row = new RowDocument();
@@ -278,6 +308,15 @@ public static class ProvidersAdminApi
         if (deps.Limits.AiKeyCheck(acting.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
 
         if (type.Id == ElevenLabsType) await CheckVoiceKeyAsync(key, deps, ct);
+        else if (cap == Capabilities.Embeddings && !type.Endpoint)
+        {
+            // As a search query is embedded: an LLM check wouldn't show that the key may embed.
+            switch (await deps.Embeddings.CheckAsync(new Search.EmbeddingConnection(c, type, "all", key), key, ct))
+            {
+                case Search.KeyCheck.Refused: throw ApiErrors.BadRequest($"{type.Name} refused this key.");
+                case Search.KeyCheck.Unreachable: throw new ApiException(StatusCodes.Status502BadGateway, $"{type.Name} can't be reached; try again in a moment.");
+            }
+        }
         else
         {
             ILlmProvider provider = type.Endpoint
@@ -363,7 +402,11 @@ public static class ProvidersAdminApi
         }
 
         await deps.Store.SetCapabilityAsync(cap, d =>
-            (d.DefaultConnection, d.PersonBudget, d.PoolBudget, d.MaxGroup) = (body.DefaultConnection, body.PersonBudget, body.PoolBudget, body.MaxGroup), ct);
+        {
+            (d.DefaultConnection, d.PersonBudget, d.PoolBudget, d.MaxGroup) = (body.DefaultConnection, body.PersonBudget, body.PoolBudget, body.MaxGroup);
+            // The admin has decided: vaults that never chose follow her default from now on, not the one .env had.
+            if (cap == Capabilities.Embeddings) d.LegacyDefault = null;
+        }, ct);
         deps.Log.LogInformation("admin {AdminId} changed provider capability {Capability}", acting.Id, cap);
         return TypedResults.NoContent();
     }
@@ -457,14 +500,13 @@ public static class ProvidersAdminApi
         };
     }
 
-    /// <summary>A capability the caller may write: known, offered by <paramref name="type"/> if given, not set up by the
-    /// environment (409), and on this page in this version, which is all but search by meaning.</summary>
+    /// <summary>A capability the caller may write: known, offered by <paramref name="type"/> if given, and not set up by the
+    /// environment (409).</summary>
     private static void CheckCapability(string cap, Dictionary<string, string?> locked, ProviderType? type = null)
     {
         if (!Names.TryGetValue(cap, out var name)) throw ApiErrors.BadRequest("A capability is embeddings, read, dictate or llm.");
         if (type is not null && !type.Capabilities.Contains(cap)) throw ApiErrors.BadRequest($"{type.Name} doesn't offer {name.ToLowerInvariant()}.");
         if (locked[cap] is { } by) throw new ApiException(StatusCodes.Status409Conflict, $"{name} is already handled via {by} on the instance installation level.");
-        if (cap == Capabilities.Embeddings) throw ApiErrors.BadRequest($"{name} comes to this page in a later version; set it up in .env for now.");
     }
 
     /// <summary>A key is set or removed for <paramref name="cap"/>, or for the whole connection if null: a connection whose
