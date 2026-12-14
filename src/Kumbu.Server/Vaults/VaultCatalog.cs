@@ -295,6 +295,8 @@ public sealed partial class VaultCatalog(
         string name, string secret, Func<string, string, Task>? saveRecoveryKey, CancellationToken ct)
     {
         await EnsureReadyAsync(ct);
+        // Before anything is written: a page that can't be read fails the create, not a vault already made.
+        var (provider, alias) = await NewVaultProviderAsync(null, ct);
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var vaultKey = VaultCrypto.NewKey();
         var recoveryKey = saveRecoveryKey is null ? null : RecoveryKey.New();
@@ -314,7 +316,7 @@ public sealed partial class VaultCatalog(
             }, cancellationToken: ct);
         }
 
-        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { EmbeddingProvider = await DefaultEmbeddingProviderAsync(null, ct) };
+        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { EmbeddingProvider = provider, EmbeddingAlias = alias };
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -416,6 +418,8 @@ public sealed partial class VaultCatalog(
     public async Task<UnlockedVault> CreateForUserAsync(string name, string userId, byte[] userKey, CancellationToken ct, DateTime? credentialReadAt = null, string? kind = null)
     {
         await EnsureReadyAsync(ct);
+        // Before anything is written: a page that can't be read fails the create, not a vault already made.
+        var (provider, alias) = await NewVaultProviderAsync(userId, ct);
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var vaultKey = VaultCrypto.NewKey();
 
@@ -480,7 +484,7 @@ public sealed partial class VaultCatalog(
             throw;
         }
 
-        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { Owner = userId, EmbeddingProvider = await DefaultEmbeddingProviderAsync(userId, ct), Kind = kind };
+        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { Owner = userId, EmbeddingProvider = provider, EmbeddingAlias = alias, Kind = kind };
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -1321,9 +1325,16 @@ public sealed partial class VaultCatalog(
     }
 
     /// <summary>The embedding provider of a vault of <paramref name="owner"/> who never chose one; its meta keeps no name
-    /// for it. Unlocked, the page's (<see cref="Search.EmbeddingsPage.DefaultFor"/>), read now.</summary>
+    /// for it. Unlocked, the page's (<see cref="Search.EmbeddingsPage.DefaultFor"/>) read as a type, read now.</summary>
     public async Task<string> DefaultEmbeddingProviderAsync(string? owner, CancellationToken ct) =>
-        await EmbeddingsPageAsync(ct) is { } page ? page.DefaultFor(owner) : options.Value.Embeddings.EffectiveDefault;
+        (await NewVaultProviderAsync(owner, ct)).Provider;
+
+    /// <summary>What a new vault of <paramref name="owner"/> runs on, as a vault that never chose (<see cref="Provider"/>).</summary>
+    private async Task<(string Provider, string? Alias)> NewVaultProviderAsync(string? owner, CancellationToken ct)
+    {
+        var (provider, _, _, alias) = Provider(new VaultMeta(""), null, owner, await EmbeddingsPageAsync(ct));
+        return (provider, alias);
+    }
 
     /// <summary>The page's search-by-meaning settings, read once for the caller; null while <c>.env</c> locks them (or
     /// in a catalog built without them), when <c>.env</c>'s rules apply.</summary>
@@ -1375,12 +1386,13 @@ public sealed partial class VaultCatalog(
     /// of an own key keeps its id, so that it isn't taken for dead; the next unlock resolves the vault
     /// (<see cref="ResolveUnreadAsync"/>).
     /// </summary>
-    private static (string Provider, string? Key, string? KeyId, string? Alias, bool Unread) Unread(VaultMeta meta, string? ownerKeyId)
+    /// A vault that never chose is shown under the default of the page last read, where one was.
+    private (string Provider, string? Key, string? KeyId, string? Alias, bool Unread) Unread(VaultMeta meta, string? ownerKeyId, string? owner)
     {
         var keyId = meta.EmbeddingsKey is not null && meta.EmbeddingsKeyId is { } id && id == ownerKeyId ? id : null;
-        return meta.Embeddings == Search.EmbeddingProviders.Internal
-            ? (Search.EmbeddingProviders.Internal, null, keyId, null, false)
-            : (meta.Embeddings ?? Search.EmbeddingProviders.Internal, null, keyId, null, true);
+        if (meta.Embeddings == Search.EmbeddingProviders.Internal) return (Search.EmbeddingProviders.Internal, null, keyId, null, false);
+        var shown = meta.Embeddings ?? (embeddings is { Reads: > 0, Current: var last } ? last.Name(last.DefaultFor(owner)) : Search.EmbeddingProviders.Internal);
+        return (shown, null, keyId, null, true);
     }
 
     /// <summary>What a vault runs on, from its meta and the page read now; when the page can't be read, <see cref="Unread"/>.</summary>
@@ -1396,7 +1408,7 @@ public sealed partial class VaultCatalog(
         catch (Exception e) when (e is not OperationCanceledException)
         {
             log.LogWarning("Reading the search-by-meaning settings for vault {VaultId} failed; it is searched by words until its next unlock ({Error})", vaultId, e.Message);
-            return Unread(meta, ownerKeyId);
+            return Unread(meta, ownerKeyId, owner);
         }
 
         var (provider, key, keyId, alias) = Provider(meta, ownerKeyId, owner, page);
@@ -1404,18 +1416,50 @@ public sealed partial class VaultCatalog(
     }
 
     /// <summary>
-    /// A vault held whose settings weren't read at its unlock (<see cref="Unread"/>) is resolved at its next unlock: its
-    /// stored meta and the page are read, and the index catches it up. Should the page still be away, it stays as it is.
-    /// Under <c>_loading</c>, as a load.
+    /// Resolves a vault held whose settings weren't read at its unlock (<see cref="Unread"/>), once the page has been read
+    /// since (<see cref="Search.EmbeddingsAccess.Reads"/>): at its next unlock, or when the page changes (the search index
+    /// asks then). Its stored meta and the page are read, and the index catches it up. Nothing here fails an unlock: should
+    /// the database still be away, the vault stays as it is, searched by words.
     /// </summary>
-    private async Task ResolveUnreadAsync(UnlockedVault vault, CancellationToken ct)
+    internal async Task ResolveUnreadAsync(UnlockedVault vault, CancellationToken ct)
     {
-        var doc = await Vaults.Find(v => v.Id == vault.Id).FirstOrDefaultAsync(ct);
-        if (doc is null || doc.RekeyStartedAt is not null) return;
-        var meta = OpenStoredMeta(vault, doc.Meta);
-        var (provider, key, keyId, alias, unread) = await ProviderAtUnlockAsync(vault.Id, meta, vault.Owner, ct);
-        if (unread) return;
-        (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId, vault.EmbeddingAlias, vault.EmbeddingsUnread) = (provider, key, keyId, alias, false);
+        await EnterLoadingAsync(vault.Id, ct);
+        try
+        {
+            if (ReferenceEquals(Current(vault.Id), vault)) await TryResolveUnreadAsync(vault, ct);
+        }
+        finally
+        {
+            _loading.Release();
+        }
+    }
+
+    /// <summary>As <see cref="ResolveUnreadAsync"/>, under <c>_loading</c>.</summary>
+    private async Task TryResolveUnreadAsync(UnlockedVault vault, CancellationToken ct)
+    {
+        if (!vault.EmbeddingsUnread || embeddings is null || embeddings.Reads == vault.EmbeddingsTriedAt) return;
+        var reads = embeddings.Reads;
+        try
+        {
+            var doc = await Vaults.Find(v => v.Id == vault.Id).FirstOrDefaultAsync(ct);
+            if (doc is null || doc.RekeyStartedAt is not null) return;
+            var meta = OpenStoredMeta(vault, doc.Meta);
+            var (provider, key, keyId, alias, unread) = await ProviderAtUnlockAsync(vault.Id, meta, vault.Owner, ct);
+            if (unread)
+            {
+                vault.EmbeddingsTriedAt = reads;
+                return;
+            }
+
+            (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId, vault.EmbeddingAlias, vault.EmbeddingsUnread) = (provider, key, keyId, alias, false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            vault.EmbeddingsTriedAt = reads;
+            log.LogWarning("Resolving the search-by-meaning settings of vault {VaultId} failed; it stays searched by words ({Error})", vault.Id, e.Message);
+            return;
+        }
+
         Unlocked?.Invoke(vault);
     }
 
@@ -1869,7 +1913,7 @@ public sealed partial class VaultCatalog(
             {
                 if (CryptographicOperations.FixedTimeEquals(cached.KeyId, VaultCrypto.Derive(vaultKey, "kumbu/v1/key-id", [])))
                 {
-                    if (cached.EmbeddingsUnread) await ResolveUnreadAsync(cached, ct);
+                    await TryResolveUnreadAsync(cached, ct);
                     return cached;
                 }
 
@@ -1895,14 +1939,15 @@ public sealed partial class VaultCatalog(
             var owner = await OwnerOfAsync(id, ct);
             // Unlocked, the page is read now, not taken from a snapshot that may not have been loaded yet: a vault that
             // never chose would otherwise go to the internal model for that alone.
+            var reads = embeddings?.Reads ?? 0;
             var (provider, key, keyId, alias, unread) = await ProviderAtUnlockAsync(id, meta, owner, ct);
 
             // In its two-key period: named, so that it isn't reported missing or created again, and nothing else.
             // Never in the working set, never with a current key id, never announced to the search index.
             // Under its display name too: beside a new vault of the stored name, the stored one would name two vaults.
-            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
+            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
 
-            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
+            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
             // A dead copy (of a key the owner replaced or removed meanwhile) goes now; should another writer come
             // between, the next unlock tries again. It counts for nothing either way.
             if (meta.EmbeddingsKey is not null && keyId is null)

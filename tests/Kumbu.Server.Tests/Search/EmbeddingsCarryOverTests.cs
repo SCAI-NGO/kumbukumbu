@@ -228,8 +228,9 @@ public sealed class EmbeddingsCarryOverTests(MongoFixture fixture)
         // words with their vectors kept (Task 5), never embedded anew on the internal model.
         Assert.Empty(page.Serving);
         Assert.Null(page.For("tensorx", "someone"));
-        Assert.Equal("tensorx", page.LegacyDefault);
-        Assert.Equal("tensorx", page.DefaultFor("someone"));
+        // Carried under its own name, which the vaults that followed it carry in their vectors' model key; read as TensorX.
+        Assert.Equal("my-tx", page.LegacyDefault);
+        Assert.Equal("my-tx", page.DefaultFor("someone"));
         Assert.Equal("tensorx", page.Name("my-tx"));
 
         var options = Unlocked();
@@ -238,11 +239,11 @@ public sealed class EmbeddingsCarryOverTests(MongoFixture fixture)
 
         page = await access.PageAsync(Ct);
 
-        Assert.Equal("tensorx", page.LegacyDefault);
+        Assert.Equal("my-tx", page.LegacyDefault);
         Assert.Equal("tensorx", page.Name("my-tx"));
         var alias = Assert.Single(page.Aliases);
         Assert.Equal(("my-tx", "tensorx"), (alias.Key, alias.Value));
-        Assert.Equal("tensorx", page.DefaultFor("someone"));
+        Assert.Equal("my-tx", page.DefaultFor("someone"));
     }
 
     [Fact]

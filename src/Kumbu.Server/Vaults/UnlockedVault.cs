@@ -297,6 +297,10 @@ public sealed class UnlockedVault
     /// searched by words, its vectors kept, until the next unlock reads them; never put on the internal model for it.</summary>
     public bool EmbeddingsUnread { get; set; }
 
+    /// <summary>While <see cref="EmbeddingsUnread"/>: the page's count of reads (<see cref="Search.EmbeddingsAccess.Reads"/>)
+    /// when it was last tried, so it is tried again only once a read has worked since.</summary>
+    internal long EmbeddingsTriedAt { get; set; }
+
     /// <summary>The owner's own TensorX key while the vault is on <see cref="Search.Byok.Provider"/> (BYOK spec, "How the
     /// key is kept"): a copy sealed in the vault's meta, so the vault can be embedded while its owner isn't signed in.
     /// Null for every other provider. Never logged.</summary>

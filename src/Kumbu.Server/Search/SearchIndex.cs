@@ -64,7 +64,8 @@ public sealed class SearchIndex : BackgroundService
     /// <param name="analyses">Where the text of PDFs is read from; without it, PDFs aren't indexed.</param>
     /// <param name="tokenizer">What bounds the chunks; without it, the fallback bound.</param>
     /// <param name="page">The page's search-by-meaning settings: whenever they change, every open vault catches up, so a
-    /// connection that starts serving indexes its vaults without an unlock (and one that stops leaves them as they are).</param>
+    /// connection that starts serving indexes its vaults without an unlock (and one that stops leaves them as they are), and
+    /// a vault whose settings weren't read at its unlock is resolved.</param>
     public SearchIndex(
         VaultCatalog catalog, EmbeddingProviders providers, ILogger<SearchIndex> log, PdfAnalyses? analyses = null, ChunkTokenizer? tokenizer = null,
         TimeProvider? time = null, EmbeddingsAccess? page = null)
@@ -88,7 +89,12 @@ public sealed class SearchIndex : BackgroundService
         {
             page.Changed += () =>
             {
-                foreach (var vault in catalog.OpenVaults) CatchUp(vault);
+                foreach (var vault in catalog.OpenVaults)
+                {
+                    // One whose settings weren't read at its unlock is resolved now, which catches it up (Unlocked).
+                    if (vault.EmbeddingsUnread) _ = catalog.ResolveUnreadAsync(vault, _stopping.Token);
+                    else CatchUp(vault);
+                }
             };
         }
         if (analyses is not null) analyses.Stored += OnAnalysed;
@@ -183,6 +189,8 @@ public sealed class SearchIndex : BackgroundService
         foreach (var key in _failed.Keys.Where(k => k.Vault == vault.Id)) _failed.TryRemove(key, out _);
         if (_providers.Resolve(vault) is not { } provider)
         {
+            // Not read at its unlock: the catalog logged why, and resolves it once the page reads again.
+            if (vault.EmbeddingsUnread) return;
             _log.LogWarning("Vault {VaultId} uses the embedding provider {Provider}, which isn't configured; it isn't indexed", vault.Id, vault.EmbeddingProvider);
             return;
         }

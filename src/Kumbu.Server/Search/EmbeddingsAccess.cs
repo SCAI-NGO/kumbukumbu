@@ -51,7 +51,8 @@ public sealed record EmbeddingsPage(
     }
 
     /// <summary>What a vault of <paramref name="owner"/> that never chose uses: the default connection's type where it
-    /// serves her; else the default <c>.env</c> had while there is one; else the internal model.</summary>
+    /// serves her; else the default <c>.env</c> had while there is one, under the name <c>.env</c> gave it (read through
+    /// <see cref="Name"/>, so its vaults keep the model key of that name); else the internal model.</summary>
     public string DefaultFor(string? owner) =>
         Serving.FirstOrDefault(s => s.Connection.Id == DefaultConnection) is { } d && ServesOwner(d, owner)
             ? d.Type.Id
@@ -95,6 +96,8 @@ public sealed class EmbeddingsAccess(
 
     private volatile bool _moved;
 
+    private long _reads;
+
     public bool Locked { get; } = ProvidersAdminApi.Locked(options.Value)[Capabilities.Embeddings] is not null;
 
     /// <summary>For tests: whether the loop runs. Test hosts share one database; tests read through <see cref="PageAsync"/>.</summary>
@@ -102,6 +105,9 @@ public sealed class EmbeddingsAccess(
 
     /// <summary>The page as last read; <see cref="EmbeddingsPage.Empty"/> until then, and always while locked.</summary>
     public EmbeddingsPage Current => Volatile.Read(ref _kept)?.Page ?? EmbeddingsPage.Empty;
+
+    /// <summary>How many reads have been kept so far: a reader that saw a read fail can tell whether one has worked since.</summary>
+    public long Reads => Interlocked.Read(ref _reads);
 
     /// <summary>Raised after a read whose page differs from the kept one. A subscriber that throws is logged and passed over.</summary>
     public event Action? Changed;
@@ -157,6 +163,7 @@ public sealed class EmbeddingsAccess(
             if (_kept is { } kept && (version < kept.Version || (version == kept.Version && at < kept.At))) return kept.Page;
             changed = fingerprint != (_kept?.Fingerprint ?? EmptyFingerprint);
             Volatile.Write(ref _kept, new Snapshot(version, at, page, fingerprint));
+            Interlocked.Increment(ref _reads);
         }
 
         if (changed) RaiseChanged();

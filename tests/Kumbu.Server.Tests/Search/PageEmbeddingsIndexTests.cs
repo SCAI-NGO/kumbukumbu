@@ -8,6 +8,8 @@ using Kumbu.Core.Search;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Providers;
 using Kumbu.Server.Search;
+using Kumbu.Server.Sharing;
+using Kumbu.Server.Tests.Sharing;
 using Kumbu.Server.Tests.Vaults;
 using Kumbu.Server.Vaults;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -24,8 +26,16 @@ namespace Kumbu.Server.Tests.Search;
 /// process over the test's own database, with a sealing key; the embedding providers are faked per client name.
 /// </summary>
 [Collection("mongo")]
-public sealed class PageEmbeddingsIndexTests(MongoFixture fixture)
+public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
 {
+    // The key files of the .env providers, removed after each test.
+    private readonly List<string> _keyFiles = [];
+
+    public void Dispose()
+    {
+        foreach (var file in _keyFiles) File.Delete(file);
+    }
+
     private const string TensorX = "c_seed_tensorx";
     private const string ServerKey = "sk-server-key-0001";
     private const string OwnKey = "sk-key-of-u1-0001";
@@ -137,10 +147,11 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture)
     };
 
     /// <summary>A <c>.env</c> provider set up as TensorX's preset, under <paramref name="name"/>, as the default or not.</summary>
-    private static KumbuOptions TensorXInEnv(string name, bool isDefault)
+    private KumbuOptions TensorXInEnv(string name, bool isDefault)
     {
         var file = Path.Combine(Path.GetTempPath(), $"kumbu-test-{Guid.NewGuid():N}.key");
         File.WriteAllText(file, "sk-env-key-0001");
+        _keyFiles.Add(file);
         return new KumbuOptions
         {
             Providers = new ProvidersOptions { SealingKey = SealingKeyText },
@@ -397,6 +408,64 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task A_never_chosen_vault_under_an_env_default_of_another_name_keeps_its_vectors()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var locked = await StartAsync(world, http, TensorXInEnv("my-tx", isDefault: true));
+        await CreateAsync(locked, "u1", "Anna");
+        await WriteAsync(locked, "u1", "/Anna/hens.md");
+        const string aliased = "my-tx:qwen/qwen3-embedding-8b@1024";
+        Assert.Equal(aliased, (await locked.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/hens.md")].Model);
+        var sent = http.Requests.Count;
+
+        // KUMBU_EMBEDDINGS_DEFAULT=my-tx removed; the page's TensorX connection serves everyone, no default connection.
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+
+        var anna = await s.VaultAsync("u1", "Anna");
+        await s.IdleAsync();
+
+        Assert.Equal(("tensorx", (string?)"my-tx"), (anna.EmbeddingProvider, anna.EmbeddingAlias));
+        Assert.Equal(aliased, s.Index.Providers.Resolve(anna)!.Driver.ModelKey);
+        Assert.Equal(sent, http.Requests.Count);
+        // Shown as its type wherever a default is compared with one.
+        Assert.Equal("tensorx", await s.Catalog.DefaultEmbeddingProviderAsync("u1", Ct));
+        await CreateAsync(s, "u2", "Bert");
+        Assert.Equal(("tensorx", (string?)"my-tx"), ((await s.VaultAsync("u2", "Bert")).EmbeddingProvider, (await s.VaultAsync("u2", "Bert")).EmbeddingAlias));
+    }
+
+    [Fact]
+    public async Task A_member_keeps_her_ok_of_a_vault_whose_env_provider_had_another_name()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var locked = await StartAsync(world, http, TensorXInEnv("my-tx", isDefault: false));
+        var vault = await CreateAsync(locked, "u1", "Gartenarbeit", "my-tx");
+        await WriteAsync(locked, "u1", "/Gartenarbeit/hens.md");
+        // She OKs the provider it has when she joins: my-tx.
+        await Share.GrantAsync(locked.Catalog, world.Memberships(locked.Catalog), ("u1", UserKeys["u1"]), vault.Id, ("u2", UserKeys["u2"]), "Garten", MemberRole.Write);
+        var sent = http.Requests.Count;
+
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+
+        var access = (await s.Catalog.OpenForUserAsync("u2", UserKeys["u2"], Ct)).Single(v => v.Name == "Garten");
+        Assert.Equal("my-tx", access.Membership!.ProviderSeen);
+        Assert.Equal(("tensorx", (string?)"my-tx"), (access.Vault.EmbeddingProvider, access.Vault.EmbeddingAlias));
+
+        // Searched by meaning without a new OK, on the connection that serves the vault's owner, with the server key.
+        var result = await s.Notes("u2").SearchAsync(P("/Garten"), "eggs", 5, Ct);
+        Assert.Equal(SemanticState.Ready, result.State);
+        Assert.Equal(P("/Garten/hens.md"), result.Hits[0].Path);
+        var provider = s.Index.Providers.Resolve(access.Vault)!;
+        Assert.Equal("u1", access.Vault.Owner);
+        Assert.True(provider.Charged);
+        Assert.StartsWith($"my-tx#{TensorX}#", provider.Name, StringComparison.Ordinal);
+        Assert.All(http.Requests.Skip(sent), r => Assert.Equal((EmbeddingDrivers.HttpClientName(TensorX), (string?)ServerKey), r));
+    }
+
+    [Fact]
     public async Task A_byok_vault_runs_on_the_owners_key_once_tensorx_allows_own_keys()
     {
         var world = new VaultWorld(fixture.NewDatabase());
@@ -490,9 +559,21 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture)
         Assert.Equal(SemanticState.Off, words.State);
         Assert.Contains("couldn't read its search-by-meaning settings", words.Reason, StringComparison.Ordinal);
         Assert.Equal(sent, http.Requests.Count);
+        // Shown under the default of the page last read: the start's own read failed, so none yet.
+        Assert.Equal(EmbeddingProviders.Internal, anna.EmbeddingProvider);
 
-        // The next unlock reads the page again.
+        // Opened again before any read worked since: not tried again.
+        Assert.Same(anna, await s.VaultAsync("u1", "Anna"));
+        Assert.True(anna.EmbeddingsUnread);
+        // A read worked since (kept a minute ago, so the next asks again), and the database still refuses: the open
+        // tries, fails, and still answers with the vault, searched by words.
+        s.Access.Keep(s.Store.Version, DateTimeOffset.UtcNow.AddMinutes(-1), EmbeddingsPage.Empty);
+        Assert.Same(anna, await s.VaultAsync("u1", "Anna"));
+        Assert.True(anna.EmbeddingsUnread);
+
+        // The page reads again (as the background loop does): the vault is resolved, at the latest on its next unlock.
         await providers.DeleteOneAsync(new BsonDocument("_id", "c_unreadable"), Ct);
+        await s.Access.PageAsync(Ct);
         anna = await s.VaultAsync("u1", "Anna");
         await s.IdleAsync();
 

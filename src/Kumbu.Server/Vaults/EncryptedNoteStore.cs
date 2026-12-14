@@ -1434,9 +1434,14 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>Whether the caller's searches may go to the provider of <paramref name="access"/>'s vault: her own vault's
     /// always; a shared one's once she has acknowledged the provider it has now (<c>providerSeen</c>). Fails closed: a
-    /// membership without one hasn't.</summary>
+    /// membership without one hasn't. The name the vault stored counts as well where the page reads it as a type
+    /// (<see cref="UnlockedVault.EmbeddingAlias"/>): a <c>.env</c> provider <c>my-tx</c> moved to the page is the same
+    /// provider and model, so her OK of it holds. A vault whose settings weren't read at its unlock sends nothing anywhere,
+    /// so nothing waits for her OK; it gives its own reason.</summary>
     internal static bool ProviderConsented(VaultAccess access) =>
-        access.Membership is not { } membership || string.Equals(membership.ProviderSeen, access.Vault.EmbeddingProvider, StringComparison.Ordinal);
+        access.Membership is not { } membership || access.Vault.EmbeddingsUnread
+        || string.Equals(membership.ProviderSeen, access.Vault.EmbeddingProvider, StringComparison.Ordinal)
+        || (access.Vault.EmbeddingAlias is { } alias && string.Equals(membership.ProviderSeen, alias, StringComparison.Ordinal));
 
     /// <summary>Why a shared vault is left out of the member's search by meaning, in the result's words.</summary>
     internal static string UnconsentedReason(string provider) =>

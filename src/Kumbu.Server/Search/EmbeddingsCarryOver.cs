@@ -9,9 +9,10 @@ namespace Kumbu.Server.Search;
 
 /// <summary>
 /// Carries search by meaning from <c>.env</c> to the page (the providers admin design §4, the vault migration). Every
-/// locked start records in a marker which provider names of <c>.env</c> are a type's preset, the default, and whether
-/// people's own TensorX keys were on. The first unlocked start after it carries the default as the page's legacy default
-/// (unless the page has a default connection) and, after BYOK, lets every TensorX connection take people's own keys.
+/// locked start records in a marker which provider names of <c>.env</c> are a type's preset, the default (under its own
+/// name), and whether people's own TensorX keys were on. The first unlocked start after it carries the default as the
+/// page's legacy default (unless the page has a default connection) and, after BYOK, lets every TensorX connection take
+/// people's own keys.
 /// <para>
 /// Why carry them: the vaults that followed the old default, and those on their owners' keys, would otherwise be embedded
 /// anew on the internal model and again once the admin set the page up, spending the owners' tokens for a move only the
@@ -64,7 +65,9 @@ public sealed class EmbeddingsCarryOver(IMongoDatabase db, ProviderStore store, 
             if (type is not null) aliases[name] = type;
         }
 
-        var fallback = aliases.GetValue(embeddings.EffectiveDefault, EmbeddingProviders.Internal).AsString;
+        // The default under its own name, which the vaults that followed it carry in their vectors' model key; the page
+        // reads it as its type through the names (EmbeddingsPage.Name). Without a type's preset, the internal model.
+        var fallback = aliases.Contains(embeddings.EffectiveDefault) ? embeddings.EffectiveDefault : EmbeddingProviders.Internal;
         await Markers.UpdateOneAsync(
             new BsonDocument("_id", MarkerId),
             new BsonDocument("$set", new BsonDocument
@@ -87,7 +90,9 @@ public sealed class EmbeddingsCarryOver(IMongoDatabase db, ProviderStore store, 
 
         var view = await store.ReadAsync(ct);
         var fallback = marker.GetValue("default", EmbeddingProviders.Internal).AsString;
-        if (fallback != EmbeddingProviders.Internal && ProviderTypes.Find(fallback) is not null
+        // A recorded name, or a type itself (a marker recorded before the names were).
+        var names = marker.GetValue("aliases", new BsonDocument()) as BsonDocument ?? [];
+        if (fallback != EmbeddingProviders.Internal && (ProviderTypes.Find(fallback) is not null || names.Contains(fallback))
             && view.Capabilities.GetValueOrDefault(Capabilities.Embeddings)?.DefaultConnection is null)
         {
             await store.SetCapabilityAsync(Capabilities.Embeddings, c =>
