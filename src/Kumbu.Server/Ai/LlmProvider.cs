@@ -10,11 +10,12 @@ namespace Kumbu.Server.Ai;
 /// text, the user text and the output limit.</summary>
 public sealed record LlmCall(string Model, string? Effort, string System, string User, int MaxTokens);
 
-/// <summary>What a call streams: <c>thinking</c>, <c>text</c> (with <see cref="Text"/>), <c>done</c> (with the stop reason
-/// and token counts) or <c>error</c> (with a kind of <see cref="LlmErrors"/>).</summary>
+/// <summary>What a call streams: <c>thinking</c> (with how many characters of reasoning came so far, in <see cref="In"/>; 0
+/// where the upstream shows none), <c>text</c> (with <see cref="Text"/>), <c>done</c> (with the stop reason and token counts)
+/// or <c>error</c> (with a kind of <see cref="LlmErrors"/>).</summary>
 public sealed record LlmEvent(string Type, string? Text = null, string? Stop = null, long In = 0, long Out = 0, string? Error = null)
 {
-    public static readonly LlmEvent Thinking = new("thinking");
+    public static LlmEvent Thinking(long chars) => new("thinking", In: chars);
 
     public static LlmEvent Delta(string text) => new("text", text);
 
@@ -30,6 +31,13 @@ public static class LlmErrors
     public const string Rate = "rate";
     public const string TooLong = "too-long";
     public const string Unavailable = "unavailable";
+
+    /// <summary>The upstream sent nothing for <see cref="Silence"/>: no answer, no reasoning, no keep-alive.</summary>
+    public const string Timeout = "timeout";
+
+    /// <summary>How long an upstream may stay silent before a call ends: reasoning models stream their thinking, so a long
+    /// call keeps sending; only one that has stopped answering is quiet this long.</summary>
+    public static readonly TimeSpan Silence = TimeSpan.FromSeconds(90);
 }
 
 /// <summary>An upstream couldn't list its models: the key was refused (<see cref="Refused"/>) or it couldn't be reached.</summary>
@@ -69,8 +77,10 @@ public interface ILlmProvider
 /// and Sonnet 5.5 refuse it off); effort goes as <c>output_config.effort</c>. No refusal fallback (spec §10.1): a refusal
 /// ends as one, with the text so far.
 /// </summary>
-public sealed class AnthropicProvider : ILlmProvider
+public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
 {
+    private readonly TimeSpan _silence = silence ?? LlmErrors.Silence;
+
     public string Id => "anthropic";
 
     public string Name => "Anthropic · Claude";
@@ -132,10 +142,10 @@ public sealed class AnthropicProvider : ILlmProvider
             Messages = [new UserMessageParam { Content = call.User }],
         };
 
-        var events = Client(key).Messages.CreateStreaming(parameters, ct).GetAsyncEnumerator(ct);
+        using var silence = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var events = Client(key).Messages.CreateStreaming(parameters, silence.Token).GetAsyncEnumerator(silence.Token);
         string? stop = null;
-        long input = 0, output = 0;
-        var thinking = false;
+        long input = 0, output = 0, thought = 0;
         try
         {
             while (true)
@@ -144,20 +154,25 @@ public sealed class AnthropicProvider : ILlmProvider
                 string? failure = null;
                 try
                 {
+                    silence.CancelAfter(_silence);
                     if (!await events.MoveNextAsync()) break;
                     var e = events.Current;
                     if (e.TryPickStart(out var start))
                     {
                         input = start.Message.Usage.InputTokens;
                     }
-                    else if (e.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickThinking(out _) && !thinking)
+                    else if (e.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickThinking(out _))
                     {
-                        thinking = true;
-                        next = LlmEvent.Thinking;
+                        next = LlmEvent.Thinking(thought);
                     }
                     else if (e.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text))
                     {
                         next = LlmEvent.Delta(text.Text);
+                    }
+                    else if (e.TryPickContentBlockDelta(out var reasoning) && reasoning.Delta.TryPickThinking(out var thinking))
+                    {
+                        thought += thinking.Thinking.Length;
+                        next = LlmEvent.Thinking(thought);
                     }
                     else if (e.TryPickDelta(out var messageDelta))
                     {
@@ -171,6 +186,7 @@ public sealed class AnthropicProvider : ILlmProvider
                 catch (AnthropicBadRequestException e) when (e.Message.Contains("too long", StringComparison.OrdinalIgnoreCase)
                     || e.Message.Contains("context", StringComparison.OrdinalIgnoreCase)) { failure = LlmErrors.TooLong; }
                 catch (Exception e) when (e is AnthropicException or HttpRequestException) { failure = LlmErrors.Unavailable; }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { failure = LlmErrors.Timeout; }
 
                 if (failure is not null)
                 {

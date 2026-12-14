@@ -45,7 +45,7 @@
       "aliases": { "nano-gpt": "z-ai/glm-5.3-flash", "openrouter": "z-ai/glm-5.3-flash", "tensorx": "z-ai/glm-5.3-flash", "ollama-cloud": "glm-5.3-flash" },
       "scores": { "quick": 7, "balanced": 7, "thorough": 6 },
       "efforts": ["low", "medium", "high"],
-      "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
+      "defaultEffort": { "quick": "low", "balanced": "low", "thorough": "medium" },
       "quirks": { "stripThink": true },
       "openWeights": true,
       "priceGroup": "almost-free"

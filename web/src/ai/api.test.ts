@@ -27,10 +27,11 @@ async function all(stream: ReadableStream<Uint8Array>) {
 
 describe("the NDJSON frame reader", () => {
   it("reads a frame a line, several to a chunk", async () => {
-    const { stream } = streamOf(['{"t":"start","level":"quick","model":"Claude Haiku 5.5","upstream":"Anthropic","effort":"low","mode":"replace"}\n{"t":"thinking"}\n', '{"t":"text","d":"Hi"}\n{"t":"done","stop":"end_turn","in":3,"out":1}\n']);
+    const { stream } = streamOf(['{"t":"start","level":"quick","model":"Claude Haiku 5.5","upstream":"Anthropic","effort":"low","mode":"replace"}\n{"t":"thinking"}\n{"t":"thinking","n":120}\n', '{"t":"text","d":"Hi"}\n{"t":"done","stop":"end_turn","in":3,"out":1}\n']);
     expect(await all(stream)).toEqual([
       { t: "start", level: "quick", model: "Claude Haiku 5.5", upstream: "Anthropic", effort: "low", mode: "replace" },
-      { t: "thinking" },
+      { t: "thinking", n: 0 },
+      { t: "thinking", n: 120 },
       { t: "text", d: "Hi" },
       { t: "done", stop: "end_turn", in: 3, out: 1 },
     ]);

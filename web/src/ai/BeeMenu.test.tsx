@@ -139,7 +139,7 @@ describe("a run and its Accept (spec §8)", () => {
   const start = { t: "start", level: "quick", model: "Claude Haiku 5.5", upstream: "Anthropic", effort: "low", mode: "replace" };
 
   it("streams a proofread and replaces the body on top of the version it ran on", async () => {
-    const { runs, puts } = server({ run: () => stream(start, { t: "thinking" }, { t: "text", d: "# inbox\n\nWe met " }, { t: "text", d: "the team." }, { t: "done", stop: "end_turn", in: 9, out: 5 }) });
+    const { runs, puts } = server({ run: () => stream(start, { t: "thinking", n: 0 }, { t: "text", d: "# inbox\n\nWe met " }, { t: "text", d: "the team." }, { t: "done", stop: "end_turn", in: 9, out: 5 }) });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
     const view = within(await result());
@@ -233,6 +233,26 @@ describe("a run and its Accept (spec §8)", () => {
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
     expect(await within(await result()).findByRole("alert")).toHaveTextContent("Anthropic refused your key.");
+  });
+
+  it("shows how much reasoning came while the model thinks", async () => {
+    // Left open, as an upstream still thinking leaves it.
+    const open = () =>
+      new Response(
+        new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode([start, { t: "thinking", n: 0 }, { t: "thinking", n: 12345 }].map((f) => JSON.stringify(f) + "\n").join(""))) }),
+        { status: 200, headers: { "Content-Type": "application/x-ndjson" } },
+      );
+    server({ run: open });
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    expect(await within(await result()).findByRole("status")).toHaveTextContent(/^Thinking… \d+s · 12,345 characters of reasoning · Quick/);
+  });
+
+  it("says an upstream that stopped answering", async () => {
+    server({ run: () => stream(start, { t: "thinking", n: 40 }, { t: "error", kind: "timeout" }) });
+    renderApp("/notes/Work/inbox.md");
+    await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    expect(await within(await result()).findByRole("alert")).toHaveTextContent("Anthropic stopped answering. Run it again, or choose another model.");
   });
 
   it("says an error before the start frame with a neutral word for the provider", async () => {

@@ -449,17 +449,26 @@ public static class AiApi
         LlmEvent? last = null;
         var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0), action.MaxTokens);
         var strip = model.Quirks?.StripThink == true ? new ThinkStripper() : null;
+        // Reasoning comes in thousands of pieces: the browser hears of it at once, then at most once a second, so a long think
+        // shows that it goes on without flooding the line.
+        TimeSpan? thoughtAt = null;
         try
         {
             await foreach (var e in provider.StreamAsync(call, key, ct))
             {
+                if (e.Type == "thinking")
+                {
+                    if (thoughtAt is { } at && watch.Elapsed - at < TimeSpan.FromSeconds(1)) continue;
+                    thoughtAt = watch.Elapsed;
+                }
+
                 if (e.Type is "done" or "error") last = e;
                 if (strip is not null && e.Type is "done" or "error" && strip.Flush() is { Length: > 0 } rest) await WriteAsync(http, new { t = "text", d = rest }, ct);
                 var text = e.Type == "text" && strip is not null ? strip.Push(e.Text!) : e.Text;
                 if (e.Type == "text" && text is not { Length: > 0 }) continue;
                 object frame = e.Type switch
                 {
-                    "thinking" => new { t = "thinking" },
+                    "thinking" => new { t = "thinking", n = e.In },
                     "text" => new { t = "text", d = text },
                     "done" => new { t = "done", stop = e.Stop, @in = e.In, @out = e.Out },
                     _ => new { t = "error", kind = e.Error },

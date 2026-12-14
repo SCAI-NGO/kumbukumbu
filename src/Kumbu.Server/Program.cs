@@ -155,7 +155,7 @@ builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceMeter>();
 builder.Services.AddHostedService<Kumbu.Server.Voice.VoiceCarryOver>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiStore>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiRuns>();
-builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider, Kumbu.Server.Ai.AnthropicProvider>();
+builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider>(new Kumbu.Server.Ai.AnthropicProvider());
 // The other LLM types speak the OpenAI-compatible API at their fixed base URL; an endpoint connection gets its provider
 // from AiUpstreams. Each provider's id is its type's.
 foreach (var type in Kumbu.Server.Providers.ProviderTypes.All.Where(t => t.BaseUrl is not null && t.Capabilities.Contains(Kumbu.Server.Providers.Capabilities.Llm)))
