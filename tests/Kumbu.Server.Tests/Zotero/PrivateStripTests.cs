@@ -547,6 +547,28 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Checkpoint_whose_texts_were_read_before_a_strip_and_saved_after_it_keeps_no_private_text()
+    {
+        var anna = await AnnaAsync();
+        // The checkpoint's texts are read while the vault is hers alone, and it is saved once both strips of the
+        // invitation are done: what it saves of a source's note is that note as it is then.
+        var before = (await anna.Store.GetAsync(P(Paper), Ct))!;
+        Assert.True(Leaks(before.Content));
+
+        await InviteAsync(anna.Client);
+        Assert.True(await anna.Store.TryAddCheckpointAsync(
+            new Checkpoint("late", P("/Papers"), true, "Anna", Time.GetUtcNow().UtcDateTime, [new CheckpointNote(before.Path, before.Version)]) { Ref = WriterRef.Server },
+            [new Note(before.Path, before.Content)], Ct));
+
+        await AssertNothingPrivateAsync(anna);
+        var late = Assert.Single(await anna.Store.ListCheckpointsAsync(P("/Papers"), Ct), c => c.Name == "late");
+        var held = Assert.Single(await anna.Store.ReadCheckpointAsync(late, Ct));
+        var now = (await anna.Store.GetAsync(P(Paper), Ct))!;
+        Assert.Equal(now.Content, held.Content);
+        Assert.Equal(now.Version, Assert.Single(late.Notes).Version);
+    }
+
+    [Fact]
     public async Task No_private_text_anywhere_after_invite()
     {
         var anna = await AnnaAsync();

@@ -1640,12 +1640,6 @@ public sealed class EncryptedNoteStore(
         checkpoint = Stored(access, checkpoint);
         notes = [.. notes.Select(n => n with { Path = access.ToVault(n.Path) })];
         if (checkpoint.Folder && MayHide) (checkpoint, notes) = WithHidden(access, checkpoint, notes);
-        checkpoint = checkpoint with
-        {
-            Sources = checkpoint.Notes.Select(n => vault.Notes.TryGetValue(n.Path, out var held) ? held.Note : null)
-                .OfType<StoredNote>().Where(n => n.Source is not null).ToDictionary(n => n.Path, n => n.Source!.Type),
-        };
-        var textIds = notes.ToDictionary(n => n.Path, n => vault.TextId(n.Content));
         var marks = new Dictionary<VaultPath, Protection>();
         foreach (var path in checkpoint.Notes.Select(n => n.Path).Concat(checkpoint.Attachments.Select(f => f.Path)))
         {
@@ -1655,12 +1649,24 @@ public sealed class EncryptedNoteStore(
 
         return await WriteAsync(vault, [], async session =>
         {
+            // A source's note is saved as it is now, under the lock, not as its caller read it earlier: a strip of private
+            // parts (Zotero items design §6) may have written it since, and its later look at the checkpoints would have
+            // missed this one. An external note is the source's own text, which nobody else wrote.
+            var sources = checkpoint.Notes.Select(n => vault.Notes.TryGetValue(n.Path, out var held) ? held.Note : null)
+                .OfType<StoredNote>().Where(n => n.Source is not null).ToDictionary(n => n.Path);
+            var texts = notes.Select(n => sources.TryGetValue(n.Path, out var now) ? n with { Content = now.Content } : n).ToList();
+            var saved = checkpoint with
+            {
+                Notes = [.. checkpoint.Notes.Select(n => sources.TryGetValue(n.Path, out var now) ? n with { Version = VersionToken.Of(now.Content) } : n)],
+                Sources = sources.ToDictionary(n => n.Key, n => n.Value.Source!.Type),
+            };
+            var textIds = texts.ToDictionary(n => n.Path, n => vault.TextId(n.Content));
             var id = ObjectId.GenerateNewId();
             try
             {
                 await catalog.Checkpoints.InsertOneAsync(
                     session,
-                    new SealedDocument { Id = id, Vault = vault.Id, PathId = vault.NameId(checkpoint.Name), At = checkpoint.CreatedAt, Blob = vault.SealCheckpoint(id, checkpoint, textIds, marks) },
+                    new SealedDocument { Id = id, Vault = vault.Id, PathId = vault.NameId(saved.Name), At = saved.CreatedAt, Blob = vault.SealCheckpoint(id, saved, textIds, marks) },
                     cancellationToken: ct);
             }
             catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
@@ -1668,7 +1674,7 @@ public sealed class EncryptedNoteStore(
                 return null;
             }
 
-            foreach (var note in notes.DistinctBy(n => n.Content))
+            foreach (var note in texts.DistinctBy(n => n.Content))
             {
                 var textId = textIds[note.Path];
                 await catalog.CheckpointTexts.UpdateOneAsync(
@@ -1679,8 +1685,8 @@ public sealed class EncryptedNoteStore(
                     ct);
             }
 
-            await RequireBlobsAsync(session, vault, checkpoint.Attachments.Select(a => (a.Path, a.State.BlobId)), ct);
-            var stored = new StoredCheckpoint(id, checkpoint, textIds, marks);
+            await RequireBlobsAsync(session, vault, saved.Attachments.Select(a => (a.Path, a.State.BlobId)), ct);
+            var stored = new StoredCheckpoint(id, saved, textIds, marks);
             return () => vault.Checkpoints = vault.Checkpoints.Add(stored);
         }, ct, adding: RecordBytes + notes.DistinctBy(n => n.Content).Sum(n => Bytes(n.Content)));
     }
