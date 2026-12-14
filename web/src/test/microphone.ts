@@ -53,4 +53,4 @@ export function fakeMicrophone() {
 export const dictationSockets = () => FakeSocket.all.filter((s) => s.url.includes("/v1/speech-to-text/realtime"));
 
 /** `GET /api/voice` where voice is offered and this person may use it. */
-export const voiceReady = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: null, byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null };
+export const voiceReady = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: null, byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null, read: true, dictate: true, page: null };

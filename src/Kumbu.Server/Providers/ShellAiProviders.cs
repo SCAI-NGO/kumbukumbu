@@ -2,6 +2,7 @@
 using Kumbu.Core.Sh;
 using Kumbu.Server.Ai;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Voice;
 using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Providers;
@@ -9,10 +10,11 @@ namespace Kumbu.Server.Providers;
 /// <summary>
 /// <c>sh ai providers</c> for the request's caller (providers admin design §9): per capability what the environment set
 /// up, or which connections serve them on a server key with their month's use, and for which types they may add a key
-/// of their own. Embeddings, reading and dictation are on <c>.env</c> in this version; AI actions come from the page.
+/// of their own. Embeddings are on <c>.env</c> in this version; reading and dictation are on <c>.env</c> under
+/// <c>KUMBU_VOICE=true</c>, else from the page, as AI actions are.
 /// An agent can't read a person's own keys, which are sealed under their user key, so it is only told they may add one.
 /// </summary>
-public sealed class ShellAiProviders(RequestCaller caller, AiUpstreams upstreams, ProviderUsage usage, IOptions<KumbuOptions> options) : IAiProviders
+public sealed class ShellAiProviders(RequestCaller caller, AiUpstreams upstreams, ProviderUsage usage, VoiceAccess voice, IOptions<KumbuOptions> options) : IAiProviders
 {
     public async Task<IReadOnlyList<CapabilityLine>> ListAsync(CancellationToken ct)
     {
@@ -20,7 +22,24 @@ public sealed class ShellAiProviders(RequestCaller caller, AiUpstreams upstreams
         // Embeddings not set up on .env run on the internal model, which needs nothing from the person.
         CapabilityLine Env(string capability, string unit) =>
             new(capability, locked[capability] ?? (capability == Capabilities.Embeddings ? "the internal model" : null), [], null, null, unit, null, []);
-        return [Env(Capabilities.Embeddings, "requests"), Env(Capabilities.Read, "characters"), Env(Capabilities.Dictate, "minutes"), await LlmAsync(ct)];
+        return
+        [
+            Env(Capabilities.Embeddings, "requests"),
+            voice.Locked ? Env(Capabilities.Read, "characters") : await VoiceAsync(Capabilities.Read, "characters", ct),
+            voice.Locked ? Env(Capabilities.Dictate, "minutes") : await VoiceAsync(Capabilities.Dictate, "minutes", ct),
+            await LlmAsync(ct),
+        ];
+    }
+
+    private async Task<CapabilityLine> VoiceAsync(string capability, string unit, CancellationToken ct)
+    {
+        if (caller.User is not { } user) return new(capability, null, [], null, null, unit, null, []);
+        var offer = await voice.OfferAsync(user, capability, ct);
+        List<string> own = offer.Own ? ["ElevenLabs"] : [];
+        if (!offer.Server) return new(capability, null, [], null, null, unit, null, own);
+        var view = await usage.ViewAsync(user, capability, ct);
+        var per = ProviderUsage.PerUnit(capability);
+        return new(capability, null, ["ElevenLabs"], view.Used / per, view.Allowed / per, unit, null, own);
     }
 
     private async Task<CapabilityLine> LlmAsync(CancellationToken ct)

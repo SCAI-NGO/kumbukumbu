@@ -43,13 +43,14 @@ namespace Kumbu.Server.Api;
 /// <c>readOnlyOwner</c>: for a member, its owner marked it read-only. Either makes <c>canWrite</c> false.
 /// <c>notForAi</c>: its owner marked it Not for AI, for everyone who reaches it (ADR 0144); <c>notForAiMine</c>: the
 /// caller marked it Not for AI for herself, on a vault shared with her (only a session knows; false for a key).
+/// <c>adult</c>: its owner marked it adult (ADR 0186), for everyone who reaches it.
 /// <c>discreet</c>: the vault is one of her discreet vaults, so only ever true while her session shows them.
 /// <c>queued</c>: how many of its notes and PDFs wait to be embedded by its model, as while it is embedded anew after a
 /// switch; 0 once they all are, and while the vault has no search by meaning.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
-    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAi = false, bool NotForAiMine = false);
+    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAi = false, bool NotForAiMine = false, bool Adult = false);
 
 /// <summary>Not for AI (ADR 0144): the owner's mark on her own vault, or a member's mark for herself on a vault shared
 /// with her.</summary>
@@ -487,7 +488,7 @@ public static class NoteApi
             access.Membership is null && access.IsOwner ? vault.Kind : null,
             caller.Session?.IsDiscreet(access.Id) ?? false,
             vault.Pending ? 0 : index.QueuedIn(vault),
-            access.ReadOnlySeen.Mine, access.ReadOnlySeen.Owner, vault.NotForAi);
+            access.ReadOnlySeen.Mine, access.ReadOnlySeen.Owner, vault.NotForAi, Adult: vault.Adult);
     }
 
     /// <summary>The vaults the caller marked Not for AI for herself; none for a key, which has no user key to open them with.</summary>

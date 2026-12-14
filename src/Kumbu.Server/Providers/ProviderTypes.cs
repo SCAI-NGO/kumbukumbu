@@ -27,6 +27,7 @@ public static class ProviderTypes
         new("mistral", "Mistral", "https://console.mistral.ai/api-keys", new("https://api.mistral.ai/v1"), [Capabilities.Embeddings, Capabilities.Llm]),
         new("nano-gpt", "NanoGPT", "https://nano-gpt.com/api", new("https://api.nano-gpt.com/v1"), [Capabilities.Llm]),
         new("openrouter", "OpenRouter", "https://openrouter.ai/settings/keys", new("https://openrouter.ai/api/v1"), [Capabilities.Llm]),
+        new("elevenlabs", "ElevenLabs", "https://elevenlabs.io/app/settings/api-keys", null, [Capabilities.Read, Capabilities.Dictate]),
         new("ollama", "Ollama", "", null, [Capabilities.Embeddings, Capabilities.Llm], Endpoint: true),
     ];
 

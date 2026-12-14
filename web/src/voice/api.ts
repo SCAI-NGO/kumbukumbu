@@ -5,7 +5,11 @@ import { api, call, HttpError } from "../api/client";
 import type { components } from "../api/schema";
 import { sendSetting } from "../settings/account";
 
-export type VoiceInfo = components["schemas"]["VoiceInfo"];
+/** What the admin's page gives this person for one capability: a server key serves them (with this month's use, in characters for `read`, whole minutes for `dictate`; `allowed` null: no limit), and/or they may bring their own. */
+export type VoiceCapability = { server: boolean; own: boolean; used: number | null; allowed: number | null };
+export type VoicePage = { read: VoiceCapability; dictate: VoiceCapability };
+/** `read` and `dictate`: which of the two this person may use; `page`: the admin's view of them, null on a server with `KUMBU_VOICE` (today's screen). */
+export type VoiceInfo = components["schemas"]["VoiceInfo"] & { read: boolean; dictate: boolean; page: VoicePage | null };
 export type Voice = components["schemas"]["VoiceView"];
 export type VoiceUsage = components["schemas"]["VoiceUsageView"];
 
@@ -19,7 +23,8 @@ export const useVoice = () =>
     queryKey: ["voice"],
     queryFn: async (): Promise<VoiceInfo | null> => {
       try {
-        return await call(api.GET("/api/voice"));
+        // `schema.d.ts` lacks `read`, `dictate` and `page`; they are typed by hand above.
+        return (await call(api.GET("/api/voice"))) as VoiceInfo;
       } catch (e) {
         if (e instanceof HttpError && e.status === 404) return null;
         throw e;
@@ -29,10 +34,10 @@ export const useVoice = () =>
     retry: false,
   });
 
-/** Voice is offered and this person has a key to use: the buttons show. */
-export function useVoiceReady(): VoiceInfo | null {
+/** Voice is offered and this person has a key to use for `capability`: its buttons show. */
+export function useVoiceReady(capability: "read" | "dictate"): VoiceInfo | null {
   const { data } = useVoice();
-  return data?.ready ? data : null;
+  return data?.ready && data[capability] ? data : null;
 }
 
 /** A single-use token for one dictation socket, minted by the server with the key in force, and its session's length. */

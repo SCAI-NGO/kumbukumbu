@@ -190,7 +190,7 @@ export default function MarkdownEditor({
   useEffect(() => () => useEditor.getState().setFocusMode(false), []);
   // Dictation (voice spec, decision 7), where voice is offered: in the note's language, else the interface's. It stops
   // as the editor goes, leaving Write mode, and when another note opens in it.
-  const voice = useVoiceReady();
+  const voice = useVoiceReady("dictate");
   const dictated = useRef(false);
   const dictation = useDictation(voice, (text) => {
     if (!textarea.current) return;

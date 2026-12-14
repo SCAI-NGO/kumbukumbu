@@ -24,7 +24,7 @@ public sealed class Ls(INoteReader notes) : ICommand
           A vault where your changes wait for your user's approval says so: garten/ (shared by
           "Alice", write; changes wait for approval); see 'help untrusted'.
           A vault its owner marked Not for AI says so: diary/ (not for AI). Leave it alone unless
-          the user asks for it.
+          the user asks for it. One its owner marked adult says (adult): its content is for adults.
           A note's path lists just that path. An attachment is listed with its kind, an image's
           pixel size and its file size: shot.png  image 1440×3120 412 KB, data.csv  text 2 KB,
           report.docx  file 2.1 MB.
@@ -125,7 +125,7 @@ public sealed class Ls(INoteReader notes) : ICommand
     }
 
     /// <summary>What a vault's line says before its marks: who shares it with the caller and her role, the key's right
-    /// where it cuts that role, and why the vault is read-only while its owner is gone.</summary>
+    /// where it cuts that role, and why the vault is read-only while its owner is gone, and whether its owner marked it adult.</summary>
     private static IEnumerable<string> VaultWords(VaultRights? rights)
     {
         if (rights is null) yield break;
@@ -134,6 +134,7 @@ public sealed class Ls(INoteReader notes) : ICommand
         if (rights.Inactive == Refusals.OwnerInactive) yield return "owner deactivated";
         if (rights.Inactive == Refusals.Closing) yield return "closing";
         if (rights.NeedsApproval) yield return ApprovalWords;
+        if (rights.Adult) yield return "adult";
     }
 
     /// <summary>A vault an agent's changes wait in for its person's approval (ADR 0171).</summary>
@@ -190,6 +191,7 @@ public sealed class Ls(INoteReader notes) : ICommand
                 if (info is { ReadOnly: true }) marks.Add("read-only");
                 if (info is { NeedsApproval: true }) marks.Add(ApprovalWords);
                 if (info is { NotForAi: true }) marks.Add("not for AI");
+                if (info is { Adult: true }) marks.Add("adult");
                 lines.Add(marks.Count == 0 ? vault + "/" : $"{vault}/ ({string.Join("; ", marks)})");
             }
 
