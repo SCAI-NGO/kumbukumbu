@@ -117,7 +117,9 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("0042", info["connected"]![0]!["last4"]!.GetValue<string>());
         Assert.DoesNotContain(Key, await raw.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal("anthropic/claude-haiku-5-5", info["resolved"]!["quick"]!["model"]!.GetValue<string>());
-        Assert.Equal(4, info["models"]!.AsArray().Count);
+        // Only the curated models: claude-experimental, which the registry doesn't know, is left out.
+        Assert.Equal(["anthropic/claude-haiku-5-5", "anthropic/claude-sonnet-5-5", "anthropic/claude-opus-5-5"],
+            info["models"]!.AsArray().Select(m => m!["id"]!.GetValue<string>()));
 
         using var removed = await user.SendAsync(HttpMethod.Delete, "/api/ai/keys/anthropic");
         var after = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
@@ -205,9 +207,10 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         using var malformed = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { pins = new { quick = new { model = "x", effort = "low" } } });
         using var effort = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { pins = new { quick = new { model = "anthropic/claude-haiku-5-5", effort = "max" } } });
         using var order = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { upstreams = new[] { new { id = "elsewhere", on = true } } });
+        using var uncurated = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { pins = new { quick = new { model = "anthropic/claude-experimental", effort = (string?)null } } });
         using var saved = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new
         {
-            pins = new { quick = new { model = "anthropic/claude-experimental", effort = (string?)null } },
+            pins = new { quick = new { model = "anthropic/claude-opus-5-5", effort = (string?)null } },
             glossary = new[] { new { term = "Tidesson", note = "studio" } },
         });
         var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
@@ -217,12 +220,14 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, malformed.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, effort.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, order.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, uncurated.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
-        Assert.Equal(("anthropic/claude-experimental", true), (info["resolved"]!["quick"]!["model"]!.GetValue<string>(), info["resolved"]!["quick"]!["pinned"]!.GetValue<bool>()));
+        Assert.Equal(("anthropic/claude-opus-5-5", true), (info["resolved"]!["quick"]!["model"]!.GetValue<string>(), info["resolved"]!["quick"]!["pinned"]!.GetValue<bool>()));
         Assert.Equal("anthropic/claude-sonnet-5-5", info["resolved"]!["balanced"]!["model"]!.GetValue<string>());
         Assert.Equal("Tidesson", info["glossary"]![0]!["term"]!.GetValue<string>());
         var call = Assert.Single(_provider.Calls);
-        Assert.Equal(("claude-experimental", null), (call.Model, call.Effort));
+        // No effort pinned: the model's default for the level.
+        Assert.Equal(("claude-opus-5-5", "low"), (call.Model, call.Effort));
     }
 
     [Fact]

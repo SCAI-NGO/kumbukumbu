@@ -164,7 +164,8 @@ public static class AiApi
             foreach (var n in names)
             {
                 var model = registry.Match(u.Id, n);
-                if (model.Kind == "chat") offers.Add(new Offer(u.Id, provider.Name, model, n, server, AiUpstreams.IsEndpoint(u.Id)));
+                // Only the curated models (the registry's), but every model of the admin's own server, which no registry lists.
+                if (model.Kind == "chat" && (registry.Find(model.Id) is not null || AiUpstreams.IsEndpoint(u.Id))) offers.Add(new Offer(u.Id, provider.Name, model, n, server, AiUpstreams.IsEndpoint(u.Id)));
             }
         }
 
@@ -263,11 +264,12 @@ public static class AiApi
         return TypedResults.NoContent();
     }
 
-    /// <summary>A pin names a model the registry knows, or one an upstream offers that it doesn't (score 0, pinnable), and an
-    /// effort the model takes.</summary>
+    /// <summary>A pin names a model the registry knows, or one of the admin's own server (no registry lists those), and an
+    /// effort the model takes. Uncurated models of the providers are never offered, so never pinned either.</summary>
     private static void CheckPin(LevelPin pin, ModelRegistry registry)
     {
         if (pin.Model is not { Length: >= 3 and <= 200 } || !pin.Model.Contains('/')) throw ApiErrors.BadRequest("A pinned model is a model's id.");
+        if (registry.Find(pin.Model) is null && !AiUpstreams.IsEndpoint(pin.Model)) throw ApiErrors.BadRequest("Only the curated models can be pinned.");
         if (registry.Find(pin.Model) is { } known && pin.Effort is { } e && !known.Efforts.Contains(e))
         {
             throw ApiErrors.BadRequest($"{known.Name} takes the efforts {string.Join(", ", known.Efforts)}.");

@@ -8,12 +8,14 @@ export default {
     copyReply: "Copy reply",
     notListed:
       "This deletion isn't on the deletion list, so a restore that brings the account back won't be noticed. The reply leaves out the promise to delete it again; keep the user id and check for it after any restore.",
-    copyFailed: "Copying didn't work. Download the receipt and write the reply by hand.",
+    copyFailed:
+      "Copying didn't work. Download the receipt and write the reply by hand.",
   },
   invitationReveal: {
     lock: "Copy the invitation link first",
     leaveTitle: "You haven't saved the invitation link",
-    leaveText: "You won't see this link again. Without it, you'll need to make a new invitation.",
+    leaveText:
+      "You won't see this link again. Without it, you'll need to make a new invitation.",
     title: "Your new invitation",
     lead: "This is shown only now. Send the link, or let the person scan the code.",
     link: "Link",
@@ -37,7 +39,8 @@ export default {
     full_other: "The list is full: {{n}} requests were turned away.",
     declineAll: "Decline all…",
     declineAllTitle: "Decline all open requests?",
-    declineAllText: "Every open request is deleted, and Kumbu² tells the people nothing. New requests are taken again.",
+    declineAllText:
+      "Every open request is deleted, and Kumbu² tells the people nothing. New requests are taken again.",
     declineAllAction: "Decline all",
   },
   roles: { user: "User", admin: "Admin", primary_admin: "Primary admin" },
@@ -63,7 +66,8 @@ export default {
     revoke: "Revoke…",
     title: "Invitations",
     things: "invitations",
-    empty: "The invitations you make appear here, until they are used or expire.",
+    empty:
+      "The invitations you make appear here, until they are used or expire.",
     new: "New invitation…",
     revokeTitle: "Revoke this invitation?",
     revokeText: "The link stops working at once. This can't be undone.",
@@ -76,27 +80,32 @@ export default {
     title: "New invitation",
     role: "Role",
     password: "Your password",
-    passwordHint: "An admin can manage every account here: your password confirms the invitation.",
+    passwordHint:
+      "An admin can manage every account here: your password confirms the invitation.",
     validFor: "Valid for",
     note: "Note (optional)",
-    noteHint: "Only you and other admins see it, to remember who the invitation is for.",
+    noteHint:
+      "Only you and other admins see it, to remember who the invitation is for.",
     create: "Create invitation",
   },
   server: {
     health: "Server health",
     deletions: "List of deleted users",
-    deletionsOk: "Kept outside the database, so a backup restore that brings a deleted user back is noticed.",
+    deletionsOk:
+      "Kept outside the database, so a backup restore that brings a deleted user back is noticed.",
     deletionsMissing:
       "The server keeps no list of deleted users outside the database, so a backup restore that brings one back won't be noticed. Set <code>Kumbu:Deletions:Path</code>.",
     postQuantum: "Post-quantum key wrapping",
-    postQuantumOk: "Every key of a shared vault and of an app that fetches from the web is wrapped with P-256 and ML-KEM-768 together.",
+    postQuantumOk:
+      "Every key of a shared vault and of an app that fetches from the web is wrapped with P-256 and ML-KEM-768 together.",
     postQuantumPending:
       "{{pending}} of {{total}} keys of shared vaults and apps are still wrapped with P-256 alone. Each moves to ML-KEM-768 on its own when its member next signs in, or its app next fetches or renews its connection.",
     config: "Configuration from .env",
     quota: "Default storage limit",
     noLimit: "No limit",
     privacy: "Privacy contact",
-    privacyMissing: "Not set: the reply to a privacy request ends in a placeholder",
+    privacyMissing:
+      "Not set: the reply to a privacy request ends in a placeholder",
     ok: "OK",
     attention: "Needs attention",
     howToFix: "How to fix",
@@ -104,7 +113,8 @@ export default {
     setIn: "set in .env (<code>{{variable}}</code>)",
     embeddingsBudgets: "Semantic search budgets",
     embeddingsBudgetsOk: "No one is past a threshold this month.",
-    embeddingsBudgetReached: "{{who}} used {{used}} of {{threshold}} tokens this month.",
+    embeddingsBudgetReached:
+      "{{who}} used {{used}} of {{threshold}} tokens this month.",
     everyone: "Everyone together",
   },
   providers: {
@@ -113,18 +123,29 @@ export default {
     noSealingText:
       "Below you decide which providers people may use with their own keys. To let the server's keys serve people too, with budgets, set <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (a Docker secret) and restart: those keys are kept sealed under a key the database never holds.",
     howToSeal: "How to set a sealing key",
-    unopenable: "Some keys can't be opened with this sealing key any more. Enter them again; until then, what they serve stops.",
-    names: { embeddings: "Semantic search", read: "Reading aloud", dictate: "Dictation", llm: "AI actions" },
-    locked: "{{capability}} is already handled via {{by}} on the instance installation level.",
+    unopenable:
+      "Some keys can't be opened with this sealing key any more. Enter them again; until then, what they serve stops.",
+    names: {
+      embeddings: "Semantic search",
+      read: "Reading aloud",
+      dictate: "Dictation",
+      llm: "AI actions",
+    },
+    locked:
+      "{{capability}} is already handled via {{by}} on the instance installation level.",
     personWarn: "Warn above, per person a month (tokens)",
     poolWarn: "Warn above, everyone together a month (tokens)",
-    neverStopped: "Semantic search is never stopped: past a threshold, Admin › Server shows a warning.",
-    carriedDefault: "Vaults whose owners never chose run on {{type}}, the default from .env, until you choose a default connection.",
-    ownTensorxOnly: "People can bring their own key for semantic search only to TensorX.",
+    neverStopped:
+      "Semantic search is never stopped: past a threshold, Admin › Server shows a warning.",
+    carriedDefault:
+      "Vaults whose owners never chose run on {{type}}, the default from .env, until you choose a default connection.",
+    ownTensorxOnly:
+      "People can bring their own key for semantic search only to TensorX.",
     ollamaSettings: "Semantic search on this server",
     ollamaModelHint: "Another model embeds the vaults it serves anew.",
     keepAlive: "Keep-alive (minutes)",
-    keepAliveHint: "How long Ollama keeps the model loaded after use; 0 is off.",
+    keepAliveHint:
+      "How long Ollama keeps the model loaded after use; 0 is off.",
     keepAliveRange: "Enter a whole number from 0 to 60.",
     poolUsed: "Used this month by everyone: {{n}} tokens",
     defaultConnection: "Default connection",
@@ -144,10 +165,12 @@ export default {
     voiceSettings: "Voice settings",
     region: "Region",
     zeroRetention: "Zero retention: ElevenLabs keeps nothing of it",
-    voiceShared: "Region and zero retention apply to reading aloud and dictation.",
+    voiceShared:
+      "Region and zero retention apply to reading aloud and dictation.",
     model: "Model",
     defaultVoice: "Default voice",
-    modelHint: "Left empty, it follows Kumbu²'s default, which an update may change.",
+    modelHint:
+      "Left empty, it follows Kumbu²'s default, which an update may change.",
     noLimit: "No limit",
     wholeNumber: "Enter a whole number, 0 or more.",
     save: "Save",
@@ -158,7 +181,8 @@ export default {
     type: "Type",
     label: "Label",
     address: "Address",
-    addressHint: "An Ollama server you run. It serves people once a sealing key is set and you choose whom.",
+    addressHint:
+      "An Ollama server you run. It serves people once a sealing key is set and you choose whom.",
     addAction: "Add",
     keyOf: "Key of {{connection}}",
     tokenOf: "Token of {{connection}} (optional)",
@@ -168,14 +192,16 @@ export default {
     unopenableKey: "Can't be opened any more: enter it again.",
     removeKey: "Remove key…",
     removeKeyTitle: "Remove the key of {{connection}}?",
-    removeKeyText: "What the key serves stops at once, but for capabilities with a key of their own.",
+    removeKeyText:
+      "What the key serves stops at once, but for capabilities with a key of their own.",
     removeConnection: "Remove connection…",
     moveUp: "Move {{connection}} up",
     moveDown: "Move {{connection}} down",
     rename: "Rename",
     labelOf: "Label of {{connection}}",
     removeTitle: "Remove {{connection}}?",
-    removeText: "Its keys are deleted, and what it serves stops at once. Keys people saved themselves stay theirs.",
+    removeText:
+      "Its keys are deleted, and what it serves stops at once. Keys people saved themselves stay theirs.",
     remove: "Remove",
     serves: "Server key serves",
     servesFor: "Server key serves {{capability}}",
@@ -187,23 +213,48 @@ export default {
     rowKeyEnding: "Own key ending in {{last4}}",
     set: "Set",
     useConnections: "Use the connection's…",
-    removeRowKeyTitle: "Use the key of {{connection}} for {{capability}} again?",
+    removeRowKeyTitle:
+      "Use the key of {{connection}} for {{capability}} again?",
     removeRowKeyText: "The key of its own for {{capability}} is deleted.",
     priceGroups: "Price groups",
-    priceGroupsLead: "Each curated model is given a group by hand; no prices are stored. People's own keys and servers you run reach every model.",
+    priceGroupsLead:
+      "Each curated model is given a group by hand; no prices are stored. People's own keys and servers you run reach every model.",
     group: "Group",
     models: "Models",
-    groups: { "almost-free": "Almost free", cheap: "Cheap", low: "Low", medium: "Medium", high: "High", frontier: "Frontier" },
+    groups: {
+      "almost-free": "Almost free",
+      cheap: "Cheap",
+      low: "Low",
+      medium: "Medium",
+      high: "High",
+      frontier: "Frontier",
+    },
     sections: "External providers",
     voice: "Voice",
-    listLead: "The first connection in the list that serves a capability is used, unless the capability names a default. Select one to change its key and what it serves.",
+    listLead:
+      "The first connection in the list that serves a capability is used, unless the capability names a default. Select one to change its key and what it serves.",
     yourServer: "Your server",
     keyBroken: "Key can't be opened",
     noKey: "No key",
-    chip: { all: "{{capability}}: everyone", pick: "{{capability}}: people you pick", own: "{{capability}}: own keys" },
-    reach: { all: "For everyone", pick: "For people I pick", own: "Own keys only" },
+    keylessExists:
+      "{{label}} is already here without a key: give it the key rather than adding a second {{label}}.",
+    openExisting: "Open {{label}}",
+    chip: {
+      all: "{{capability}}: everyone",
+      pick: "{{capability}}: people you pick",
+      own: "{{capability}}: own keys",
+    },
+    reach: {
+      all: "For everyone",
+      pick: "For people I pick",
+      own: "Own keys only",
+    },
     notInUse: "Not in use",
-    legend: { all: "Server key serves everyone", pick: "Server key serves people you pick", own: "People's own keys only" },
+    legend: {
+      all: "Server key serves everyone",
+      pick: "Server key serves people you pick",
+      own: "People's own keys only",
+    },
     servedBy: "Served by",
     noneOffers: "No connection offers this yet. Add one under Connections.",
     isDefault: "Default",
@@ -215,19 +266,24 @@ export default {
     ownAllowedFor: "People may use their own keys for {{capability}}",
     rowKeys: "A key per capability",
     rowKeysInUse: "A key per capability (in use)",
-    rowKeysLead: "Rarely needed: a capability uses the connection's key unless you set one of its own here.",
+    rowKeysLead:
+      "Rarely needed: a capability uses the connection's key unless you set one of its own here.",
   },
   userProviders: {
     title: "External providers of {{name}}",
-    picked: "The server's keys serve them for AI actions, where a connection serves people I pick",
+    picked:
+      "The server's keys serve them for AI actions, where a connection serves people I pick",
     budget: "AI actions a month",
     tokens: "Tokens a month",
-    pickedRead: "The server's keys serve them for reading aloud, where a connection serves people I pick",
-    pickedDictate: "The server's keys serve them for dictation, where a connection serves people I pick",
+    pickedRead:
+      "The server's keys serve them for reading aloud, where a connection serves people I pick",
+    pickedDictate:
+      "The server's keys serve them for dictation, where a connection serves people I pick",
     budgetRead: "Reading aloud a month",
     budgetDictate: "Dictation a month",
     amountTokens: "{{n}} tokens",
-    pickedEmbeddings: "The server's keys serve them for semantic search, where a connection serves people I pick",
+    pickedEmbeddings:
+      "The server's keys serve them for semantic search, where a connection serves people I pick",
     budgetEmbeddings: "Semantic search: warn above, a month",
     warnAbove: "Warn above (tokens a month)",
     noWarning: "No warning",
@@ -248,8 +304,10 @@ export default {
     storage: "Storage",
     lastActive: "Last active",
     never: "Never",
-    restored_one: "A backup restore brought back {{n}} deleted user(s): {{names}}. Delete them again?",
-    restored_other: "A backup restore brought back {{n}} deleted user(s): {{names}}. Delete them again?",
+    restored_one:
+      "A backup restore brought back {{n}} deleted user(s): {{names}}. Delete them again?",
+    restored_other:
+      "A backup restore brought back {{n}} deleted user(s): {{names}}. Delete them again?",
     deleteAgainItem: "Delete again…",
     title: "Users",
     things: "users",
@@ -278,7 +336,13 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
-  webdav: { title: "WebDAV drives of {{name}}", legend: "WebDAV drives", default: "As the server", allowed: "Allowed", denied: "Not allowed" },
+  webdav: {
+    title: "WebDAV drives of {{name}}",
+    legend: "WebDAV drives",
+    default: "As the server",
+    allowed: "Allowed",
+    denied: "Not allowed",
+  },
   limit: {
     title: "Storage limit of {{name}}",
     legend: "Storage limit",
@@ -292,8 +356,10 @@ export default {
     text: "Before you go on: make sure the request really comes from this person, and answer within one month (GDPR Art. 12(3)). Their account goes for good, with every vault and note, the history, trash and checkpoints, their API keys and app connections. Nobody can bring it back. Backups are not reached.",
     action: "Delete",
     shared: "Their shared vaults",
-    sharedIntro_one: "{{name}} has 1 vault shared with others. One choice for it.",
-    sharedIntro_other: "{{name}} has {{n}} vaults shared with others. One choice for all of them.",
+    sharedIntro_one:
+      "{{name}} has 1 vault shared with others. One choice for it.",
+    sharedIntro_other:
+      "{{name}} has {{n}} vaults shared with others. One choice for all of them.",
   },
   repeat: {
     title_one: "Delete {{n}} restored user(s) again?",

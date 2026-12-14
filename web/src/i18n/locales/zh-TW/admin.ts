@@ -40,7 +40,8 @@ export default {
     full_other: "清單已滿：已有 {{n}} 個申請被擋下。",
     declineAll: "全部婉拒…",
     declineAllTitle: "要婉拒所有待處理的申請嗎？",
-    declineAllText: "所有待處理的申請都會被刪除，Kumbu² 不會通知對方。之後會再次接受新的申請。",
+    declineAllText:
+      "所有待處理的申請都會被刪除，Kumbu² 不會通知對方。之後會再次接受新的申請。",
     declineAllAction: "全部婉拒",
   },
   roles: { user: "使用者", admin: "管理員", primary_admin: "主要管理員" },
@@ -88,11 +89,13 @@ export default {
   server: {
     health: "伺服器狀態",
     deletions: "已刪除使用者清單",
-    deletionsOk: "保存在資料庫之外，所以如果還原備份讓已刪除的使用者又回來了，系統會發現。",
+    deletionsOk:
+      "保存在資料庫之外，所以如果還原備份讓已刪除的使用者又回來了，系統會發現。",
     deletionsMissing:
       "伺服器沒有在資料庫之外保存已刪除使用者的清單，所以如果還原備份讓某位使用者又回來了，系統不會發現。請設定 <code>Kumbu:Deletions:Path</code>。",
     postQuantum: "金鑰的後量子封裝",
-    postQuantumOk: "每把共用筆記庫的金鑰，以及每個從網路擷取資料的 App 的金鑰，都同時以 P-256 和 ML-KEM-768 封裝。",
+    postQuantumOk:
+      "每把共用筆記庫的金鑰，以及每個從網路擷取資料的 App 的金鑰，都同時以 P-256 和 ML-KEM-768 封裝。",
     postQuantumPending:
       "共用筆記庫和 App 的 {{total}} 把金鑰中，還有 {{pending}} 把只以 P-256 封裝。成員下次登入，或 App 下次擷取資料或更新連線時，每把都會自動改用 ML-KEM-768。",
     config: ".env 中的設定",
@@ -107,21 +110,30 @@ export default {
     setIn: "在 .env 中設定（<code>{{variable}}</code>）",
     embeddingsBudgets: "語意搜尋的預算",
     embeddingsBudgetsOk: "本月沒有人超過門檻。",
-    embeddingsBudgetReached: "{{who}} 本月已使用 {{threshold}} 個 token 中的 {{used}} 個。",
+    embeddingsBudgetReached:
+      "{{who}} 本月已使用 {{threshold}} 個 token 中的 {{used}} 個。",
     everyone: "所有人合計",
   },
   providers: {
     lead: "每項功能大家能得到什麼，以及提供它的連線。預算只計算伺服器的金鑰，以各功能的單位計算；個人自己的金鑰從不受限。",
     noSealingTitle: "目前僅限個人自己的金鑰",
-    noSealingText: "你可以在下方決定大家能用自己的金鑰使用哪些供應商。若要讓伺服器的金鑰也為大家服務並設定預算，請設定 <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code>（Docker secret）並重新啟動：這些金鑰會以資料庫從不持有的金鑰密封保存。",
+    noSealingText:
+      "你可以在下方決定大家能用自己的金鑰使用哪些供應商。若要讓伺服器的金鑰也為大家服務並設定預算，請設定 <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code>（Docker secret）並重新啟動：這些金鑰會以資料庫從不持有的金鑰密封保存。",
     howToSeal: "如何設定密封金鑰",
-    unopenable: "有些金鑰已無法用這把密封金鑰開啟。請重新輸入；在那之前，它們所服務的功能會停止。",
-    names: { embeddings: "語意搜尋", read: "朗讀", dictate: "聽寫", llm: "AI 動作" },
+    unopenable:
+      "有些金鑰已無法用這把密封金鑰開啟。請重新輸入；在那之前，它們所服務的功能會停止。",
+    names: {
+      embeddings: "語意搜尋",
+      read: "朗讀",
+      dictate: "聽寫",
+      llm: "AI 動作",
+    },
     locked: "{{capability}}已在執行個體的安裝層級透過 {{by}} 處理。",
     personWarn: "超過即警告，每人每月（token）",
     poolWarn: "超過即警告，所有人合計每月（token）",
     neverStopped: "語意搜尋永遠不會停止：超過門檻時，管理 › 伺服器會顯示警告。",
-    carriedDefault: "擁有者從未選擇的保管庫會使用 .env 的預設 {{type}}，直到您選擇預設連線為止。",
+    carriedDefault:
+      "擁有者從未選擇的保管庫會使用 .env 的預設 {{type}}，直到您選擇預設連線為止。",
     ownTensorxOnly: "語意搜尋只能對 TensorX 使用自己的金鑰。",
     ollamaSettings: "此伺服器上的語意搜尋",
     ollamaModelHint: "換成其他模型時，會重新嵌入它所服務的保管庫。",
@@ -160,7 +172,8 @@ export default {
     type: "類型",
     label: "名稱",
     address: "位址",
-    addressHint: "你自己架設的 Ollama 伺服器。設定密封金鑰並選好對象後，它就會為大家服務。",
+    addressHint:
+      "你自己架設的 Ollama 伺服器。設定密封金鑰並選好對象後，它就會為大家服務。",
     addAction: "新增",
     keyOf: "{{connection}} 的金鑰",
     tokenOf: "{{connection}} 的 token（選填）",
@@ -177,7 +190,8 @@ export default {
     rename: "重新命名",
     labelOf: "{{connection}} 的名稱",
     removeTitle: "要移除 {{connection}} 嗎？",
-    removeText: "它的金鑰會被刪除，它所服務的功能會立即停止。大家自己儲存的金鑰仍歸他們所有。",
+    removeText:
+      "它的金鑰會被刪除，它所服務的功能會立即停止。大家自己儲存的金鑰仍歸他們所有。",
     remove: "移除",
     serves: "伺服器金鑰服務對象",
     servesFor: "伺服器金鑰服務對象：{{capability}}",
@@ -192,20 +206,40 @@ export default {
     removeRowKeyTitle: "要讓{{capability}}再次使用 {{connection}} 的金鑰嗎？",
     removeRowKeyText: "{{capability}}的專屬金鑰會被刪除。",
     priceGroups: "價格組",
-    priceGroupsLead: "每個精選模型都由人工指定價格組；不儲存任何價格。個人自己的金鑰和你架設的伺服器可使用所有模型。",
+    priceGroupsLead:
+      "每個精選模型都由人工指定價格組；不儲存任何價格。個人自己的金鑰和你架設的伺服器可使用所有模型。",
     group: "組別",
     models: "模型",
-    groups: { "almost-free": "幾乎免費", cheap: "便宜", low: "低", medium: "中", high: "高", frontier: "頂級" },
+    groups: {
+      "almost-free": "幾乎免費",
+      cheap: "便宜",
+      low: "低",
+      medium: "中",
+      high: "高",
+      frontier: "頂級",
+    },
     sections: "外部供應商",
     voice: "語音",
-    listLead: "會使用清單中第一個提供該功能的連線，除非該功能指定了預設連線。選取一個連線即可更改其金鑰與服務對象。",
+    listLead:
+      "會使用清單中第一個提供該功能的連線，除非該功能指定了預設連線。選取一個連線即可更改其金鑰與服務對象。",
     yourServer: "你的伺服器",
     keyBroken: "無法開啟金鑰",
     noKey: "沒有金鑰",
-    chip: { all: "{{capability}}：所有人", pick: "{{capability}}：選定的人", own: "{{capability}}：自備金鑰" },
+    keylessExists:
+      "{{label}} 已存在但沒有金鑰：請在那裡輸入金鑰，而不是再新增一個 {{label}}。",
+    openExisting: "開啟 {{label}}",
+    chip: {
+      all: "{{capability}}：所有人",
+      pick: "{{capability}}：選定的人",
+      own: "{{capability}}：自備金鑰",
+    },
     reach: { all: "所有人", pick: "我選定的人", own: "僅限自備金鑰" },
     notInUse: "未使用",
-    legend: { all: "伺服器金鑰服務所有人", pick: "伺服器金鑰服務選定的人", own: "僅限各人自備金鑰" },
+    legend: {
+      all: "伺服器金鑰服務所有人",
+      pick: "伺服器金鑰服務選定的人",
+      own: "僅限各人自備金鑰",
+    },
     servedBy: "服務來源",
     noneOffers: "尚無連線提供此功能。請在「連線」中新增。",
     isDefault: "預設",
@@ -229,7 +263,8 @@ export default {
     budgetRead: "每月朗讀",
     budgetDictate: "每月聽寫",
     amountTokens: "{{n}} 個 token",
-    pickedEmbeddings: "在服務「我挑選的人」的連線上，伺服器的金鑰為此人提供語意搜尋",
+    pickedEmbeddings:
+      "在服務「我挑選的人」的連線上，伺服器的金鑰為此人提供語意搜尋",
     budgetEmbeddings: "語意搜尋：每月超過即警告",
     warnAbove: "超過即警告（每月 token）",
     noWarning: "不警告",
@@ -250,8 +285,10 @@ export default {
     storage: "儲存空間",
     lastActive: "上次活動",
     never: "從未",
-    restored_one: "還原備份讓 {{n}} 位已刪除的使用者又回來了：{{names}}。要再刪除一次嗎？",
-    restored_other: "還原備份讓 {{n}} 位已刪除的使用者又回來了：{{names}}。要再刪除一次嗎？",
+    restored_one:
+      "還原備份讓 {{n}} 位已刪除的使用者又回來了：{{names}}。要再刪除一次嗎？",
+    restored_other:
+      "還原備份讓 {{n}} 位已刪除的使用者又回來了：{{names}}。要再刪除一次嗎？",
     deleteAgainItem: "再刪除一次…",
     title: "使用者",
     things: "使用者",
@@ -280,7 +317,13 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} 分鐘",
     figureMinutesFree: "{{used}} 分鐘",
   },
-  webdav: { title: "{{name}} 的 WebDAV 雲端硬碟", legend: "WebDAV 雲端硬碟", default: "依伺服器設定", allowed: "允許", denied: "不允許" },
+  webdav: {
+    title: "{{name}} 的 WebDAV 雲端硬碟",
+    legend: "WebDAV 雲端硬碟",
+    default: "依伺服器設定",
+    allowed: "允許",
+    denied: "不允許",
+  },
   limit: {
     title: "{{name}} 的儲存空間上限",
     legend: "儲存空間上限",
@@ -295,7 +338,8 @@ export default {
     action: "刪除",
     shared: "對方的共用筆記庫",
     sharedIntro_one: "{{name}} 有 1 個與他人分享的筆記庫。請為它做出選擇。",
-    sharedIntro_other: "{{name}} 有 {{n}} 個與他人分享的筆記庫。請為全部做出一個選擇。",
+    sharedIntro_other:
+      "{{name}} 有 {{n}} 個與他人分享的筆記庫。請為全部做出一個選擇。",
   },
   repeat: {
     title_one: "要再次刪除 {{n}} 位被還原的使用者嗎？",
