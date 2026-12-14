@@ -18,7 +18,7 @@ import { formatLocale } from "../../i18n/i18n";
 import { date } from "../dates";
 import SharedVaultsChoiceField, { defaultSharedVaultsChoice, type SharedVaultsChoice } from "../../components/SharedVaultsChoice";
 import { useSession } from "../../state/session";
-import { useProvidersAdmin, useSaveUserProviders, useUserProviders } from "../../providers/api";
+import { capabilities, useProvidersAdmin, useSaveUserProviders, useUserProviders, type Capability, type CapabilitySettings } from "../../providers/api";
 import { useRemoveTwoFactor } from "../../twoFactor/api";
 import { useStepUp } from "../../twoFactor/stepUp";
 import { useIsAdmin } from "./AdminOnly";
@@ -69,9 +69,11 @@ export default function Users() {
     retry: false,
   });
   const quotas = new Map((voice.data?.users ?? []).map((q) => [q.id, q]));
-  // A person's picks and budget for AI actions, once server keys can serve (providers admin design §10).
+  // A person's picks and budgets, once server keys can serve (providers admin design §10), for each capability the page
+  // sets up and the environment doesn't.
   const providers = useProvidersAdmin(isAdmin);
-  const providersOpen = providers.data?.sealing === true && !providers.data.locked.llm;
+  const providerCaps = providers.data?.sealing ? personCapabilities.filter((cap) => !providers.data!.locked[cap]) : [];
+  const providersOpen = providerCaps.length > 0;
 
   const itemOf = (user: AdminUser): DataItem => {
     const self = user.id === me;
@@ -191,7 +193,7 @@ export default function Users() {
         <VoiceAllowanceDialog user={dialog.user} quota={quotas.get(dialog.user.id)!} defaults={voice.data} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "providers" && providersOpen && (
-        <ProvidersDialog user={dialog.user} defaultBudget={providers.data!.capabilities.llm.personBudget} onClose={() => setDialog(null)} />
+        <ProvidersDialog user={dialog.user} caps={providerCaps} settings={providers.data!.capabilities} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === "delete" && (
         <DeleteDialog
@@ -427,19 +429,47 @@ function VoiceAllowanceDialog({ user, quota, defaults, onClose }: { user: AdminU
   );
 }
 
+/** The capabilities a person is picked and budgeted for, in the page's order; search by meaning isn't on the page yet. */
+const personCapabilities = capabilities.filter((cap) => cap !== "embeddings");
+
+/** Per capability, the pick's sentence, the budget's legend, and its unit. */
+const personTexts = {
+  embeddings: null,
+  llm: { picked: "admin.userProviders.picked", budget: "admin.userProviders.budget", amount: "admin.userProviders.tokens", amountOf: "admin.userProviders.amountTokens" },
+  read: { picked: "admin.userProviders.pickedRead", budget: "admin.userProviders.budgetRead", amount: "admin.voice.characters", amountOf: "admin.voice.amountCharacters" },
+  dictate: { picked: "admin.userProviders.pickedDictate", budget: "admin.userProviders.budgetDictate", amount: "admin.voice.minutes", amountOf: "admin.voice.amountMinutes" },
+} as const;
+
 /**
- * A person's external providers (providers admin design §10): whether the server's keys serve them for AI actions where
- * a connection serves people the admin picks, and their own monthly budget in tokens over the server's default. Each
- * change applies at once, as voice allowances do; only AI actions are set up on the page in this version.
+ * A person's external providers (providers admin design §10): per capability whether the server's keys serve them where
+ * a connection serves people the admin picks, and their own monthly budget in the capability's unit over the server's
+ * default. Each change applies at once, as voice allowances do. A pick sends the whole list, the others kept.
  */
-function ProvidersDialog({ user, defaultBudget, onClose }: { user: AdminUser; defaultBudget: number | null; onClose(): void }) {
+function ProvidersDialog({
+  user,
+  caps,
+  settings,
+  onClose,
+}: {
+  user: AdminUser;
+  caps: Capability[];
+  settings: Record<Capability, CapabilitySettings>;
+  onClose(): void;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
   const stored = useUserProviders(user.id);
   const save = useSaveUserProviders(user.id);
+  // What was last sent: two ticks in a row each keep the other, before the stored list is asked again.
+  const [sentPicks, setSentPicks] = useState<Capability[] | null>(null);
+  const picks = sentPicks ?? stored.data?.picks ?? [];
+  const pick = (cap: Capability, on: boolean) => {
+    const next = [...picks.filter((c) => c !== cap), ...(on ? [cap] : [])];
+    setSentPicks(next);
+    save.mutate({ picks: next });
+  };
   const n = (value: number) => value.toLocaleString(formatLocale());
-  const budget = stored.data?.budgets.llm;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
       <div
@@ -453,28 +483,29 @@ function ProvidersDialog({ user, defaultBudget, onClose }: { user: AdminUser; de
           {t("admin.userProviders.title", { name: user.display })}
         </h2>
         {stored.isError && <FormError>{errorText(stored.error)}</FormError>}
-        {stored.data && (
-          <>
-            <label className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
-              <input
-                type="checkbox"
-                defaultChecked={stored.data.picks.includes("llm")}
-                onChange={(e) => save.mutate({ picks: e.target.checked ? ["llm"] : [] })}
-                className="size-5 shrink-0 accent-accent"
-              />
-              {t("admin.userProviders.picked")}
-            </label>
-            <AllowanceField
-              legend={t("admin.userProviders.budget")}
-              defaultLabel={t("admin.voice.default", {
-                amount: defaultBudget == null ? t("admin.voice.noLimit") : t("admin.userProviders.amountTokens", { n: n(defaultBudget) }),
-              })}
-              amountLabel={t("admin.userProviders.tokens")}
-              value={budget == null ? "default" : budget === -1 ? "unlimited" : budget}
-              onChange={(value) => save.mutate({ budgets: { llm: value === "default" ? null : value === "unlimited" ? -1 : value } })}
-            />
-          </>
-        )}
+        {stored.data &&
+          caps.map((cap) => {
+            const texts = personTexts[cap]!;
+            const budget = stored.data.budgets[cap];
+            const defaultBudget = settings[cap].personBudget;
+            return (
+              <div key={cap} className="flex flex-col gap-1 border-t border-line pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-text">
+                  <input type="checkbox" checked={picks.includes(cap)} onChange={(e) => pick(cap, e.target.checked)} className="size-5 shrink-0 accent-accent" />
+                  {t(texts.picked)}
+                </label>
+                <AllowanceField
+                  legend={t(texts.budget)}
+                  defaultLabel={t("admin.voice.default", {
+                    amount: defaultBudget == null ? t("admin.voice.noLimit") : t(texts.amountOf, { n: n(defaultBudget) }),
+                  })}
+                  amountLabel={t(texts.amount)}
+                  value={budget == null ? "default" : budget === -1 ? "unlimited" : budget}
+                  onChange={(value) => save.mutate({ budgets: { [cap]: value === "default" ? null : value === "unlimited" ? -1 : value } })}
+                />
+              </div>
+            );
+          })}
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <button type="button" onClick={onClose} className={`${secondaryButtonClass} self-end`}>
           {t("common.done")}

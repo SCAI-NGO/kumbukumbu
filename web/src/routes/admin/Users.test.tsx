@@ -20,15 +20,21 @@ const row = (u: typeof root, extra = {}) => ({
   ...extra,
 });
 
-const providers = (sealing: boolean) => {
-  const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null };
+const providers = (sealing: boolean, voiceLocked = false) => {
+  const none = { defaultConnection: null, personBudget: null, poolBudget: null, maxGroup: null, poolUsed: 0, groups: null, voice: null };
+  const voice = { region: "default", zeroRetention: false, model: "eleven_flash_v2_5", defaultVoice: null };
   return {
     sealing,
     keysUnopenable: false,
     types: [],
     connections: [],
-    capabilities: { embeddings: none, read: none, dictate: none, llm: { ...none, personBudget: sealing ? 50000 : null } },
-    locked: { embeddings: null, read: null, dictate: null, llm: null },
+    capabilities: {
+      embeddings: none,
+      read: { ...none, personBudget: sealing ? 45000 : null, voice },
+      dictate: { ...none, voice: { ...voice, model: "scribe_v2_realtime" } },
+      llm: { ...none, personBudget: sealing ? 50000 : null },
+    },
+    locked: { embeddings: null, read: voiceLocked ? "ElevenLabs" : null, dictate: voiceLocked ? "ElevenLabs" : null, llm: null },
   };
 };
 
@@ -658,5 +664,74 @@ describe("Admin users: external providers", () => {
     await userEvent.type(budget.getByRole("spinbutton", { name: "Tokens a month" }), "1.5{Enter}");
     expect(await budget.findByRole("alert")).toHaveTextContent("Enter a whole number, 0 or more.");
     expect(puts).toEqual([]);
+  });
+
+  it("picks a person for dictation without dropping their AI pick", async () => {
+    const puts: unknown[] = [];
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: ["llm"], budgets: {} }),
+      "PUT /api/admin/providers/users/u2": async (r) => {
+        puts.push(await r.json());
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    const dictation = await dialog.findByRole("checkbox", { name: "The server's keys serve them for dictation, where a connection serves people I pick" });
+    expect(dictation).not.toBeChecked();
+    expect(dialog.getByRole("checkbox", { name: "The server's keys serve them for AI actions, where a connection serves people I pick" })).toBeChecked();
+    await userEvent.click(dictation);
+    await vi.waitFor(() => expect(puts).toEqual([{ picks: ["llm", "dictate"] }]));
+    await userEvent.click(dialog.getByRole("checkbox", { name: "The server's keys serve them for AI actions, where a connection serves people I pick" }));
+    await vi.waitFor(() => expect(puts.at(-1)).toEqual({ picks: ["dictate"] }));
+  });
+
+  it("sets a reading budget in characters", async () => {
+    const puts: unknown[] = [];
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: [], budgets: { dictate: 30 } }),
+      "PUT /api/admin/providers/users/u2": async (r) => {
+        puts.push(await r.json());
+        return noContent();
+      },
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    const reading = within(await dialog.findByRole("group", { name: "Reading aloud a month" }));
+    expect(reading.getByRole("radio", { name: "The server's default (45,000 characters)" })).toBeChecked();
+    const dictation = within(dialog.getByRole("group", { name: "Dictation a month" }));
+    expect(dictation.getByRole("radio", { name: "The server's default (no limit)" })).not.toBeChecked();
+    expect(dictation.getByRole("spinbutton", { name: "Minutes a month" })).toHaveValue(30);
+    await userEvent.click(reading.getByRole("radio", { name: "An allowance of its own" }));
+    await userEvent.type(reading.getByRole("spinbutton", { name: "Characters a month" }), "90000{Enter}");
+    await vi.waitFor(() => expect(puts).toEqual([{ budgets: { read: 90000 } }]));
+  });
+
+  it("offers no voice budgets where voice is locked, and keeps the legacy allowances", async () => {
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, providers(true, true)),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: [], budgets: {} }),
+      "GET /api/admin/voice": () =>
+        json(200, {
+          defaultCharacters: 45000,
+          defaultMinutes: null,
+          users: [{ id: "u2", characters: "default", minutes: "default", charactersAllowed: 45000, minutesAllowed: null, usedCharacters: 9000, usedSeconds: 0 }],
+        }),
+    });
+    renderApp("/settings/admin/users");
+    expect(await within(await screen.findByRole("row", { name: "Bob" })).findByText("9,000 / 45,000 characters")).toBeInTheDocument();
+    expect(within(await menuOf("Bob")).getByRole("menuitem", { name: "Set voice allowances…" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("menuitem", { name: "External providers…" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    expect(await dialog.findByRole("group", { name: "AI actions a month" })).toBeInTheDocument();
+    expect(dialog.queryByRole("group", { name: "Reading aloud a month" })).not.toBeInTheDocument();
+    expect(dialog.queryByRole("group", { name: "Dictation a month" })).not.toBeInTheDocument();
+    expect(dialog.getAllByRole("checkbox")).toHaveLength(1);
   });
 });

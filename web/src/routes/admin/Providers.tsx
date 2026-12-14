@@ -16,6 +16,8 @@ import {
   useRemoveProviderKey,
   useSaveCapability,
   useSaveProviderKey,
+  useSaveVoiceSettings,
+  voiceRegions,
   type Capability,
   type CapabilitySettings,
   type PriceGroup,
@@ -24,6 +26,7 @@ import {
   type ProvidersAdmin,
   type ProviderType,
   type Serves,
+  type VoiceSettings,
 } from "../../providers/api";
 import { Section } from "../settings/Section";
 import { useIsAdmin } from "./AdminOnly";
@@ -57,8 +60,8 @@ type Asking =
 /**
  * Admin › External providers (providers admin design §3–§5, §7): the capabilities' settings, the connections with what
  * each does per capability, and the price groups. Without a sealing key only people's own keys are offered (§3); a
- * capability the environment set up shows why instead of its controls (§4), and in this version only AI actions are
- * set up here.
+ * capability the environment set up shows why instead of its controls (§4), and in this version all but search by
+ * meaning are set up here.
  */
 export default function Providers() {
   const { t } = useTranslation();
@@ -90,13 +93,14 @@ export default function Providers() {
           <span>{t("admin.providers.unopenable")}</span>
         </p>
       )}
-      {view.sealing && (
-        <Section title={t("admin.providers.capabilities")}>
-          {capabilities.map((cap) => (
+      <Section title={t("admin.providers.capabilities")}>
+        {/* Without a sealing key only the voice settings remain, which own keys go out with too. */}
+        {capabilities
+          .filter((cap) => view.sealing || isVoice(cap))
+          .map((cap) => (
             <CapabilityBlock key={cap} cap={cap} view={view} />
           ))}
-        </Section>
-      )}
+      </Section>
       <Section
         title={t("admin.providers.connections")}
         aside={
@@ -130,18 +134,31 @@ function useNotHere(view: ProvidersAdmin) {
   return (cap: Capability) => {
     const by = view.locked[cap];
     if (by) return t("admin.providers.locked", { capability: t(`admin.providers.names.${cap}`), by });
-    return cap === "llm" ? null : t("admin.providers.later");
+    return cap === "embeddings" ? t("admin.providers.later") : null;
   };
 }
 
-/** A capability's block (§2.4): for AI actions the default connection, the highest price group and the two budgets. */
+const isVoice = (cap: Capability): cap is "read" | "dictate" => cap === "read" || cap === "dictate";
+
+/** The labels of a capability's use and budgets, in its unit (spec §2.1); dictation counts in minutes. */
+const unitLabels = {
+  embeddings: { used: "admin.providers.poolUsed", person: "admin.providers.personBudget", pool: "admin.providers.poolBudget" },
+  llm: { used: "admin.providers.poolUsed", person: "admin.providers.personBudget", pool: "admin.providers.poolBudget" },
+  read: { used: "admin.providers.poolUsedCharacters", person: "admin.providers.personBudgetCharacters", pool: "admin.providers.poolBudgetCharacters" },
+  dictate: { used: "admin.providers.poolUsedMinutes", person: "admin.providers.personBudgetMinutes", pool: "admin.providers.poolBudgetMinutes" },
+} as const;
+
+/** A capability's block (§2.4): the server keys' settings (default connection, for AI actions the highest price group,
+ * the two budgets), and for reading aloud and dictation the voice settings, saved on their own and shown without a
+ * sealing key too. */
 function CapabilityBlock({ cap, view }: { cap: Capability; view: ProvidersAdmin }) {
   const { t } = useTranslation();
   const id = useId();
   const notHere = useNotHere(view)(cap);
-  const settings = view.capabilities[cap];
-  // Here, not in the form: the form is made anew from what the server took, after the save's answer.
-  const [saved, setSaved] = useState(false);
+  const { voice, ...settings } = view.capabilities[cap];
+  // Here, not in the forms: each form is made anew from what the server took, after the save's answer.
+  const [savedKeys, setSavedKeys] = useState(false);
+  const [savedVoice, setSavedVoice] = useState(false);
   return (
     <div role="group" aria-labelledby={id} className="flex flex-col gap-3 border-t border-line pt-3 first:border-t-0 first:pt-0">
       <h3 id={id} className="font-medium text-text">
@@ -150,8 +167,21 @@ function CapabilityBlock({ cap, view }: { cap: Capability; view: ProvidersAdmin 
       {notHere ? (
         <p className="text-[0.875rem] text-text-body">{notHere}</p>
       ) : (
-        // Anew after a save, from what the server took.
-        <LlmSettings key={JSON.stringify(settings)} settings={settings} view={view} saved={saved} setSaved={setSaved} />
+        <>
+          {view.sealing && (
+            // Anew after a save, from what the server took.
+            <ServerKeySettings
+              key={JSON.stringify(settings)}
+              cap={cap}
+              settings={settings}
+              view={view}
+              titled={isVoice(cap)}
+              saved={savedKeys}
+              setSaved={setSavedKeys}
+            />
+          )}
+          {isVoice(cap) && voice && <VoiceSettingsForm key={JSON.stringify(voice)} cap={cap} voice={voice} saved={savedVoice} setSaved={setSavedVoice} />}
+        </>
       )}
     </div>
   );
@@ -161,22 +191,28 @@ const budgetText = (n: number | null) => (n == null ? "" : String(n));
 const budgetOf = (text: string) => (text.trim() === "" ? null : Number(text));
 const validBudget = (text: string) => text.trim() === "" || (Number.isInteger(Number(text)) && Number(text) >= 0);
 
-/** The settings of AI actions, saved together: the server replaces them whole. Budgets in tokens; empty is no limit. */
-function LlmSettings({
+/** The settings of the server's keys for a capability, saved together: the server replaces them whole. Budgets in the
+ * capability's unit; empty is no limit. Only AI actions have a highest price group. */
+function ServerKeySettings({
+  cap,
   settings,
   view,
+  titled,
   saved,
   setSaved,
 }: {
-  settings: CapabilitySettings;
+  cap: Capability;
+  settings: Omit<CapabilitySettings, "voice">;
   view: ProvidersAdmin;
+  titled: boolean;
   saved: boolean;
   setSaved(saved: boolean): void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const save = useSaveCapability();
-  const serving = view.connections.filter((c) => (c.rows.llm?.serves ?? "off") !== "off");
+  const labels = unitLabels[cap];
+  const serving = view.connections.filter((c) => (c.rows[cap]?.serves ?? "off") !== "off");
   const [defaultConnection, setDefault] = useState(serving.some((c) => c.id === settings.defaultConnection) ? settings.defaultConnection! : "");
   const [maxGroup, setMaxGroup] = useState<PriceGroup | "">(settings.maxGroup ?? "");
   const [person, setPerson] = useState(budgetText(settings.personBudget));
@@ -188,8 +224,8 @@ function LlmSettings({
     if (!valid) return;
     save.mutate(
       {
-        cap: "llm",
-        body: { defaultConnection: defaultConnection || null, personBudget: budgetOf(person), poolBudget: budgetOf(pool), maxGroup: maxGroup || null },
+        cap,
+        body: { defaultConnection: defaultConnection || null, personBudget: budgetOf(person), poolBudget: budgetOf(pool), maxGroup: (cap === "llm" && maxGroup) || null },
       },
       { onSuccess: () => setSaved(true) },
     );
@@ -230,8 +266,13 @@ function LlmSettings({
   const reached = maxGroup && settings.groups ? priceGroups.slice(0, priceGroups.indexOf(maxGroup) + 1).flatMap((g) => settings.groups![g]) : null;
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3">
-      <p className="text-[0.875rem] text-text-body">{t("admin.providers.poolUsed", { n: n(Number(settings.poolUsed)) })}</p>
+    <form onSubmit={submit} aria-labelledby={titled ? `${id}-title` : undefined} className="flex flex-col gap-3">
+      {titled && (
+        <h4 id={`${id}-title`} className={labelClass}>
+          {t("admin.providers.serverKeys")}
+        </h4>
+      )}
+      <p className="text-[0.875rem] text-text-body">{t(labels.used, { n: n(Number(settings.poolUsed)) })}</p>
       {field(
         "default",
         t("admin.providers.defaultConnection"),
@@ -244,34 +285,123 @@ function LlmSettings({
           ))}
         </select>,
       )}
-      {field(
-        "group",
-        t("admin.providers.maxGroup"),
-        <select id={`${id}-group`} value={maxGroup} onChange={(e) => change(setMaxGroup)(e.target.value as PriceGroup | "")} className={inputClass}>
-          <option value="">{t("admin.providers.everyGroup")}</option>
-          {priceGroups.map((g) => (
-            <option key={g} value={g}>
-              {t(`admin.providers.groups.${g}`)}
-            </option>
-          ))}
-        </select>,
-      )}
+      {cap === "llm" &&
+        field(
+          "group",
+          t("admin.providers.maxGroup"),
+          <select id={`${id}-group`} value={maxGroup} onChange={(e) => change(setMaxGroup)(e.target.value as PriceGroup | "")} className={inputClass}>
+            <option value="">{t("admin.providers.everyGroup")}</option>
+            {priceGroups.map((g) => (
+              <option key={g} value={g}>
+                {t(`admin.providers.groups.${g}`)}
+              </option>
+            ))}
+          </select>,
+        )}
       {reached && <p className="text-[0.875rem] text-muted">{t("admin.providers.includes", { models: reached.join(", ") || "–" })}</p>}
       {field(
         "person",
-        t("admin.providers.personBudget"),
+        t(labels.person),
         budgetInput("person", person, setPerson),
         budgetError(person),
       )}
       {field(
         "pool",
-        t("admin.providers.poolBudget"),
+        t(labels.pool),
         budgetInput("pool", pool, setPool),
         budgetError(pool),
       )}
       {save.isError && <FormError>{errorText(save.error)}</FormError>}
       <div className="flex items-center gap-3">
         <button type="submit" disabled={save.isPending || !valid} className={accentButtonClass}>
+          {t("admin.providers.save")}
+        </button>
+        {saved && <span className="text-sm text-muted">{t("admin.providers.saved")}</span>}
+      </div>
+    </form>
+  );
+}
+
+/** The voice settings of reading aloud or dictation (§2.4), which own keys go out with too: the region and zero retention,
+ * which the server writes to both, the model, and for reading aloud the default voice. An empty model is the code's default. */
+function VoiceSettingsForm({
+  cap,
+  voice,
+  saved,
+  setSaved,
+}: {
+  cap: "read" | "dictate";
+  voice: VoiceSettings;
+  saved: boolean;
+  setSaved(saved: boolean): void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const save = useSaveVoiceSettings();
+  const [region, setRegion] = useState(voice.region);
+  const [zeroRetention, setZeroRetention] = useState(voice.zeroRetention);
+  const [model, setModel] = useState(voice.model);
+  const [defaultVoice, setDefaultVoice] = useState(voice.defaultVoice ?? "");
+  const change = <T,>(set: (value: T) => void) => (value: T) => {
+    setSaved(false);
+    set(value);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate(
+      {
+        cap,
+        body: { region, zeroRetention, model: model.trim() || null, defaultVoice: cap === "read" ? defaultVoice.trim() || null : null },
+      },
+      { onSuccess: () => setSaved(true) },
+    );
+  };
+  const nameInputProps = { maxLength: 64, autoComplete: "off", autoCapitalize: "none", autoCorrect: "off", spellCheck: false } as const;
+  return (
+    <form onSubmit={submit} aria-labelledby={`${id}-title`} className="flex flex-col gap-3">
+      <h4 id={`${id}-title`} className={labelClass}>
+        {t("admin.providers.voiceSettings")}
+      </h4>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-region`} className={labelClass}>
+          {t("admin.providers.region")}
+        </label>
+        <select id={`${id}-region`} value={region} onChange={(e) => change(setRegion)(e.target.value)} className={inputClass}>
+          {voiceRegions.map((r) => (
+            <option key={r} value={r}>
+              {t(`voice.settings.regions.${r}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <label className="flex min-h-11 items-center gap-2 text-text">
+        <input type="checkbox" checked={zeroRetention} onChange={(e) => change(setZeroRetention)(e.target.checked)} className="size-5 shrink-0 accent-accent" />
+        {t("admin.providers.zeroRetention")}
+      </label>
+      <p className="text-sm text-muted">{t("admin.providers.voiceShared")}</p>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-model`} className={labelClass}>
+          {t("admin.providers.model")}
+        </label>
+        <input id={`${id}-model`} value={model} onChange={(e) => change(setModel)(e.target.value)} {...nameInputProps} className={`${inputClass} font-mono`} />
+      </div>
+      {cap === "read" && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-voice`} className={labelClass}>
+            {t("admin.providers.defaultVoice")}
+          </label>
+          <input
+            id={`${id}-voice`}
+            value={defaultVoice}
+            onChange={(e) => change(setDefaultVoice)(e.target.value)}
+            {...nameInputProps}
+            className={`${inputClass} font-mono`}
+          />
+        </div>
+      )}
+      {save.isError && <FormError>{errorText(save.error)}</FormError>}
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={save.isPending} className={accentButtonClass}>
           {t("admin.providers.save")}
         </button>
         {saved && <span className="text-sm text-muted">{t("admin.providers.saved")}</span>}

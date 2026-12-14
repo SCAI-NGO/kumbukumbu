@@ -41,6 +41,18 @@ export interface ProviderConnection {
   rows: Partial<Record<Capability, ProviderRow>>;
 }
 
+/** The regions an ElevenLabs key may belong to; the hosts stay in the server's code. */
+export const voiceRegions = ["default", "us", "eu", "in", "sg"] as const;
+
+/** The voice settings a call goes out with, the code's defaults where none is set; region and zero retention are shared by
+ * reading aloud and dictation, the default voice is reading aloud's only. */
+export interface VoiceSettings {
+  region: string;
+  zeroRetention: boolean;
+  model: string;
+  defaultVoice: string | null;
+}
+
 /** A capability's settings, each null without a sealing key; budgets in the capability's unit, null for no limit. */
 export interface CapabilitySettings {
   defaultConnection: string | null;
@@ -50,6 +62,8 @@ export interface CapabilitySettings {
   poolUsed: number;
   /** For llm with a sealing key: the curated models of each price group, by name. */
   groups: Record<PriceGroup, string[]> | null;
+  /** For read and dictate, with or without a sealing key. */
+  voice: VoiceSettings | null;
 }
 
 export interface ProvidersAdmin {
@@ -68,6 +82,8 @@ export interface UserProviders {
   budgets: Partial<Record<Capability, number>>;
 }
 
+/** The voice settings as saved: a model left null goes back to the code's default; a default voice only for read. */
+export type VoiceBody = Omit<VoiceSettings, "model"> & { model: string | null };
 export type CapabilityBody = Pick<CapabilitySettings, "defaultConnection" | "personBudget" | "poolBudget" | "maxGroup">;
 export type ConnectionChange = { label?: string; order?: number; rows?: Partial<Record<Capability, { serves?: Serves; own?: boolean }>> };
 
@@ -104,6 +120,7 @@ interface ProvidersPaths {
     delete: Bodiless<RowParameter, NoContent>;
   };
   "/api/admin/providers/capabilities/{cap}": { parameters: CapParameter; put: Operation<CapParameter, CapabilityBody, NoContent> };
+  "/api/admin/providers/capabilities/{cap}/voice": { parameters: CapParameter; put: Operation<CapParameter, VoiceBody, NoContent> };
   "/api/admin/providers/users/{id}": {
     parameters: IdParameter;
     get: Bodiless<IdParameter, Answer<UserProviders>>;
@@ -119,10 +136,14 @@ const key = ["admin", "providers"] as const;
 export const useProvidersAdmin = (enabled = true) =>
   useQuery({ queryKey: key, queryFn: () => call(providersApi.GET("/api/admin/providers")), enabled });
 
-/** A write of the page; the view is asked again after it, as what serves is the server's to say. */
+/** A write of the page; the view is asked again after it, as what serves is the server's to say, and so is what voice the
+ * admin's own buttons offer. */
 function useWrite<V>(write: (variables: V) => Promise<unknown>) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: write, onSuccess: () => queryClient.invalidateQueries({ queryKey: key }) });
+  return useMutation({
+    mutationFn: write,
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: key }), queryClient.invalidateQueries({ queryKey: ["voice"] })]),
+  });
 }
 
 export const useAddConnection = () =>
@@ -161,6 +182,12 @@ export const useSaveCapability = () =>
     call(providersApi.PUT("/api/admin/providers/capabilities/{cap}", { params: { path: { cap } }, body })),
   );
 
+/** Replaces the voice settings of read or dictate; region and zero retention go to both, a model left null to the code's default. */
+export const useSaveVoiceSettings = () =>
+  useWrite(({ cap, body }: { cap: "read" | "dictate"; body: VoiceBody }) =>
+    call(providersApi.PUT("/api/admin/providers/capabilities/{cap}/voice", { params: { path: { cap } }, body })),
+  );
+
 export const useUserProviders = (id: string) =>
   useQuery({ queryKey: ["admin", "providers", "users", id], queryFn: () => call(providersApi.GET("/api/admin/providers/users/{id}", { params: { path: { id } } })) });
 
@@ -170,6 +197,8 @@ export function useSaveUserProviders(id: string) {
   return useMutation({
     mutationFn: (body: { picks?: Capability[]; budgets?: Partial<Record<Capability, number | null>> }) =>
       call(providersApi.PUT("/api/admin/providers/users/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "providers", "users", id] }),
+    // The admin may pick herself, and her own voice buttons follow.
+    onSuccess: () =>
+      Promise.all([queryClient.invalidateQueries({ queryKey: ["admin", "providers", "users", id] }), queryClient.invalidateQueries({ queryKey: ["voice"] })]),
   });
 }
