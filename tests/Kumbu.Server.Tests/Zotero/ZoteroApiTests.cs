@@ -84,6 +84,14 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(anna.User.Display, state["home"]!.GetValue<string>());
         Assert.True(state["mayUpdateHome"]!.GetValue<bool>());
         Assert.Equal("/Papers/.zotero/Attention Is All You Need/Attention Is All You Need.pdf", state["pdf"]!.GetValue<string>());
+        Assert.Equal("https://www.zotero.org/anna/items/ANNAITM1", state["url"]!.GetValue<string>());
+
+        // The tree and the note say which source wrote it, so the web app shows a Z, not a W, and the item's bar.
+        var tree = await JsonAsync(await anna.GetAsync("/api/vaults/Papers/tree"), HttpStatusCode.OK);
+        var entry = tree["root"]!["notes"]!.AsArray().Single(n => n!["path"]!.GetValue<string>() == Note)!;
+        Assert.Equal((true, "zotero"), (entry["source"]!.GetValue<bool>(), entry["external"]!.GetValue<string>()));
+        var read = await JsonAsync(await anna.GetAsync("/api/notes/Papers/" + Uri.EscapeDataString("Attention Is All You Need.md")), HttpStatusCode.OK);
+        Assert.Equal("zotero", read["external"]!.GetValue<string>());
         var block = Assert.Single(state["blocks"]!.AsArray())!;
         Assert.Equal((true, false, true), (block["mine"]!.GetValue<bool>(), block["frozen"]!.GetValue<bool>(), block["mayUpdate"]!.GetValue<bool>()));
 

@@ -10,7 +10,7 @@ import { deviceOf } from "../api/activity";
 import { errorText, isNotFound } from "../api/error-text";
 import { collectFromDrop } from "../upload/collectFiles";
 import type { NoteVersion } from "../api/history";
-import { mayChange, useBacklinks, useFileMarks, useIsArticle, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
+import { mayChange, useBacklinks, useFileMarks, useSourceType, useMayChange, useCreateNote, useDeleteNote, useLevel, useLinks, useNote, useSaveNote, useVaults, treeQuery, type TreeView } from "../api/notes";
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
@@ -73,6 +73,8 @@ import { useKeptWritable, useNotKeptHere } from "../offline/writing";
 import { useOffline } from "../offline/mode";
 import ArticleBar, { ArticleAttribution } from "../wikipedia/ArticleBar";
 import { useArticleState, useArticleText } from "../wikipedia/api";
+import ZoteroBar from "../zotero/ZoteroBar";
+import { useZoteroState } from "../zotero/api";
 import QueryEditorDialog from "../queries/edit/QueryEditor";
 import { startWrite } from "../shell/ModeToggle";
 import { carriedTo, dropCarried } from "../shell/carriedScroll";
@@ -218,8 +220,9 @@ export default function NoteView({
   const known = !!vaults.data || kept !== null;
   // A read-only mark on the note (ADR 0147) keeps it as one that can't be changed, whatever the level.
   const marked = !!useFileMarks(path).sentence;
-  // An article's text is its source's (mount vaults design §3.3): read here, never written.
-  const isArticle = useIsArticle(path);
+  // An external note's text is its source's (mount vaults design §3.3): read here, never written. Its bar is its source's.
+  const sourceType = useSourceType(path);
+  const isArticle = sourceType !== null;
   const changes = (!known || mayChange(level, path)) && !notKept && !marked && !isArticle;
   // Moving and adding properties rewrite the note's text: offered only once the level says it may be changed.
   const mayWrite = known && mayChange(level, path) && !notKept && !marked && !isArticle;
@@ -268,12 +271,13 @@ export default function NoteView({
   // An article's bar (§7.3): its state asked once as it opens, and another of its languages shown for this view only.
   // The view starts in her first stored language (external notes design §4), `view`, until she chooses another.
   const offline = useOffline();
-  const articleState = useArticleState(path, isArticle && !offline).data;
+  const articleState = useArticleState(path, sourceType === "wikipedia" && !offline).data;
+  const zoteroState = useZoteroState(path, sourceType === "zotero" && !offline).data;
   const [language, setLanguage] = useState<string | null>(null);
   const viewing = language ?? articleState?.view ?? null;
   // The main language is the note itself, never asked for.
   const other = viewing !== null && viewing !== articleState?.main ? viewing : null;
-  const alternateText = useArticleText(path, isArticle ? other : null, note.data?.version);
+  const alternateText = useArticleText(path, sourceType === "wikipedia" ? other : null, note.data?.version);
   const alternate = alternateText.data?.markdown;
   // Until its text is in, the main language is what is shown, and the bar says so.
   const shownLanguage = alternate === undefined ? null : other;
@@ -961,7 +965,8 @@ export default function NoteView({
       {note.data && card && !zen && <BoardLine column={card.column} since={card.since} />}
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
       {vault && !zen && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
-      {isArticle && !zen && <ArticleBar path={path} state={articleState} chosen={viewing} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
+      {sourceType === "wikipedia" && !zen && <ArticleBar path={path} state={articleState} chosen={viewing} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
+      {sourceType === "zotero" && !zen && <ZoteroBar path={path} state={zoteroState} hint={typed} />}
       {!zen && (
         <AgentBanner change={change} actions={bannerHasIt && offerRefresh ? refreshButton : null}>
           {bannerHasIt && failedText}
@@ -1085,7 +1090,7 @@ export default function NoteView({
             </NoteQuery>
             </RenderBoundary>
             {!zen && <WordCountLine body={parts.body} frontmatter={parts.frontmatter} />}
-            {zen && isArticle && <ArticleAttribution state={articleState} language={shownLanguage} />}
+            {zen && sourceType === "wikipedia" && <ArticleAttribution state={articleState} language={shownLanguage} />}
           </article>
         )}
         {note.data && !panel && !zen && (

@@ -43,8 +43,9 @@ public sealed record ZoteroOutcome(
 public sealed record ZoteroBlockState(string Heading, bool Mine, bool Frozen, bool MayUpdate);
 
 /// <summary>A work's note for its reading bar: the home's heading (null once the last block is gone), the blocks in the
-/// order they joined, whether the caller may update the home's metadata and PDF, and the stored PDF's path.</summary>
-public sealed record ZoteroState(string? Home, IReadOnlyList<ZoteroBlockState> Blocks, bool MayUpdateHome, string? Pdf);
+/// order they joined, whether the caller may update the home's metadata and PDF, the stored PDF's path, and where Open in
+/// Zotero goes (an <c>https</c> or <c>zotero://select/</c> address).</summary>
+public sealed record ZoteroState(string? Home, IReadOnlyList<ZoteroBlockState> Blocks, bool MayUpdateHome, string? Pdf, string Url);
 
 /// <summary>Why nothing was asked or written; <see cref="Code"/> says which, with its sentence (Zotero items design §5, §7.1).</summary>
 public sealed class ZoteroRefusedException(string code, string message) : Exception(message)
@@ -596,7 +597,8 @@ public sealed partial class ZoteroItems(
             home >= 0 ? blocks[home].Heading : null,
             [.. blocks.Select(b => new ZoteroBlockState(b.Heading, b.AddedBy == people.Me, b.Frozen, May(b)))],
             home >= 0 && May(blocks[home]),
-            work.PdfPath is null ? null : ZoteroPaths.PdfFor(at).Value);
+            work.PdfPath is null ? null : ZoteroPaths.PdfFor(at).Value,
+            ZoteroNote.OpenAddress(work));
     }
 
     // ----- Relinking

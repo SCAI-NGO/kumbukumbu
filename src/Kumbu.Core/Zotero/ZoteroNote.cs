@@ -32,6 +32,10 @@ public static partial class ZoteroNote
     public static string PdfLeftOutLine(ZoteroItem item) =>
         $"PDF left out: larger than 15 MB. [Open in Zotero ↗]({Destination(Address(item.Address) ?? Fallback(item))})";
 
+    /// <summary>Where Open in Zotero goes for the work: the home item's page as the API named it, else the item as Zotero's
+    /// desktop app opens it.</summary>
+    public static string OpenAddress(ZoteroSource source) => Address(source.Address) ?? Fallback(source.HomeItem);
+
     /// <summary>The note's name for the item: its title as an article's is (<see cref="ArticleNote.FileName"/>), its key when
     /// nothing is left of it.</summary>
     public static string Name(ZoteroItem item) => ArticleNote.FileName(ZoteroWork.Text(item.Data, "title") ?? "") is { Length: > 0 } name ? name : item.Key;
@@ -42,7 +46,7 @@ public static partial class ZoteroNote
     {
         var item = source.HomeItem;
         var title = ZoteroWork.Text(item.Data, "title") ?? item.Key;
-        var address = Address(source.Address) ?? Fallback(item);
+        var address = OpenAddress(source);
 
         List<(string Key, string? Yaml)> keys = [("title", FrontmatterWrites.Scalar(Flat(title)))];
         var authors = Authors(item);

@@ -8,10 +8,11 @@ import { MirrorLinks } from "eidolon-core/read/links";
 import { MirrorSearch, NoSuchTagError } from "eidolon-core/read/search";
 import { locate, NotOnDeviceError, readFile, readNote, treeOf, vaultByName } from "eidolon-core/read/tree";
 import { HttpError } from "../api/client";
-import type { NoteView, TreeFolder, TreeView } from "../api/notes";
+import type { NoteView, TreeFolder, TreeNote, TreeView } from "../api/notes";
 import { i18n } from "../i18n/i18n";
 import type { LinkView } from "../note/wikiLinks";
 import type { SearchView } from "../search/useSearch";
+import { zoteroPdfOf } from "../vaults/sourceFolders";
 import { useOfflineCopy } from "./copy";
 
 declare module "eidolon-core/store/vault" {
@@ -21,6 +22,8 @@ declare module "eidolon-core/store/vault" {
      * §6). The sync protocol carries content only, so the copy learns which notes are articles here.
      */
     articles?: string[];
+    /** The host's: which of `articles` are Zotero items, for their Z and their bar; the rest are Wikipedia's. */
+    zotero?: string[];
   }
 }
 
@@ -28,11 +31,21 @@ declare module "eidolon-core/store/vault" {
  * The articles the vault's meta keeps. The core keeps the meta to itself and isn't changed for a field of the host's
  * (its sync part is vendored into the Obsidian plugin), so the host reads its own field through it.
  */
-const articlesOf = (vault: VaultMirror): ReadonlySet<string> => new Set((vault as unknown as { meta: VaultMeta }).meta.articles);
+const metaOf = (vault: VaultMirror): VaultMeta => (vault as unknown as { meta: VaultMeta }).meta;
 
-/** The tree's notes that are articles, by their paths in the vault. */
-function articlePaths(folder: TreeFolder, prefix: string): string[] {
-  return [...folder.notes.filter((n) => n.source).map((n) => n.path.slice(prefix.length)), ...folder.folders.flatMap((f) => articlePaths(f, prefix))];
+/** Each article's source type, by its path in the vault; undefined for her own notes. */
+function sourcesOf(vault: VaultMirror): (inVault: string) => string | undefined {
+  const articles = new Set(metaOf(vault).articles);
+  const zotero = new Set(metaOf(vault).zotero);
+  return (inVault) => (!articles.has(inVault) ? undefined : zotero.has(inVault) ? "zotero" : "wikipedia");
+}
+
+/** The tree's notes that are articles of the source `type` (any source when undefined), by their paths in the vault. */
+function articlePaths(folder: TreeFolder, prefix: string, type?: string): string[] {
+  return [
+    ...folder.notes.filter((n) => n.source && (type === undefined || n.external === type)).map((n) => n.path.slice(prefix.length)),
+    ...folder.folders.flatMap((f) => articlePaths(f, prefix, type)),
+  ];
 }
 
 /**
@@ -45,16 +58,33 @@ export async function keepArticles(vault: string, tree: TreeView): Promise<void>
   const held = vaultByName(mirror, vault);
   if (held === undefined) return;
   const articles = articlePaths(tree.root, `${tree.root.path}/`).sort();
-  const kept = articlesOf(held);
-  if (articles.length !== kept.size || articles.some((a) => !kept.has(a))) await held.setMeta({ articles });
+  const zotero = articlePaths(tree.root, `${tree.root.path}/`, "zotero").sort();
+  const same = (a: string[], b: string[] | undefined) => a.length === (b?.length ?? 0) && a.every((p, i) => p === b![i]);
+  if (!same(articles, metaOf(held).articles) || !same(zotero, metaOf(held).zotero)) await held.setMeta({ articles, zotero });
 }
 
-/** The tree with its articles marked as the server marks them. */
-function marked(folder: TreeFolder, articles: ReadonlySet<string>, prefix: string): TreeFolder {
+/**
+ * A Zotero item's PDF as the tree lists a file, if the copy holds its entry: the core's tree leaves out the source's
+ * folder it lies in, as every folder whose name starts with a dot, so the item's note carries it (Zotero items design §3.3).
+ */
+function itemPdf(vault: VaultMirror, prefix: string, note: string): TreeNote | undefined {
+  const path = zoteroPdfOf(note);
+  const entry = vault.entry(path.slice(prefix.length));
+  if (entry === undefined || vault.removedHere(path.slice(prefix.length))) return undefined;
+  const version = entry.local?.version ?? entry.remote?.version;
+  return { name: path.slice(path.lastIndexOf("/") + 1), path, size: entry.local?.size ?? entry.remote?.size ?? 0, kind: "pdf", mediaType: "application/pdf", ...(version !== undefined ? { version } : {}) };
+}
+
+/** The tree with its articles marked as the server marks them, and each Zotero item with its PDF. */
+function marked(folder: TreeFolder, vault: VaultMirror, sourceOf: (inVault: string) => string | undefined, prefix: string): TreeFolder {
   return {
     ...folder,
-    notes: folder.notes.map((n) => (articles.has(n.path.slice(prefix.length)) ? { ...n, source: true } : n)),
-    folders: folder.folders.map((f) => marked(f, articles, prefix)),
+    notes: folder.notes.map((n) => {
+      const source = sourceOf(n.path.slice(prefix.length));
+      const pdf = source === "zotero" ? itemPdf(vault, prefix, n.path) : undefined;
+      return source ? { ...n, source: true, external: source, ...(pdf ? { pdf } : {}) } : n;
+    }),
+    folders: folder.folders.map((f) => marked(f, vault, sourceOf, prefix)),
   };
 }
 
@@ -88,7 +118,7 @@ export class OfflineSource {
     // As the server's 404 for a vault the caller hasn't, in the words of design §3a for one not kept here.
     if (held === undefined) throw new HttpError(404, i18n.t("offline.notKept", { vault }));
     const tree = treeOf(held, vault) as TreeView;
-    return { ...tree, root: marked(tree.root, articlesOf(held), `${tree.root.path}/`) };
+    return { ...tree, root: marked(tree.root, held, sourcesOf(held), `${tree.root.path}/`) };
   }
 
   async note(path: string): Promise<NoteView> {
@@ -97,7 +127,8 @@ export class OfflineSource {
     // The copy keeps no read-only marks (ADR 0147): the server refuses a write they hold, once it is sent. Whether it
     // is an article, the vault's meta keeps from the tree (`keepArticles`).
     const found = locate(this.mirror, path)!;
-    return { ...note, readOnlyMine: false, readOnlyOwner: false, notForAiMine: false, notForAiOwner: false, source: articlesOf(found.vault).has(found.inVault) };
+    const source = sourcesOf(found.vault)(found.inVault);
+    return { ...note, readOnlyMine: false, readOnlyOwner: false, notForAiMine: false, notForAiOwner: false, source: source !== undefined, external: source ?? null };
   }
 
   linksOf(path: string, content: string): Promise<LinkView[]> {

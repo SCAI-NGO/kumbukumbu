@@ -294,13 +294,18 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         using var tree = await user.GetAsync($"/api/vaults/{Vault}/tree");
         var notes = (await OkAsync(tree))["root"]!["notes"]!.AsArray();
-        Assert.True(notes.Single(n => n!["name"]!.GetValue<string>() == "Friedrich Schiller.md")!["source"]!.GetValue<bool>());
+        var schiller = notes.Single(n => n!["name"]!.GetValue<string>() == "Friedrich Schiller.md")!;
+        Assert.Equal((true, "wikipedia"), (schiller["source"]!.GetValue<bool>(), schiller["external"]!.GetValue<string>()));
         Assert.Null(notes.Single(n => n!["name"]!.GetValue<string>() == "Mine.md")!["source"]);
+        Assert.Null(notes.Single(n => n!["name"]!.GetValue<string>() == "Mine.md")!["external"]);
 
         using var article = await user.GetAsync("/api/notes/Wikipedia/Friedrich%20Schiller.md");
-        Assert.True((await OkAsync(article))["source"]!.GetValue<bool>());
+        var read = await OkAsync(article);
+        Assert.Equal((true, "wikipedia"), (read["source"]!.GetValue<bool>(), read["external"]!.GetValue<string>()));
         using var mine = await user.GetAsync("/api/notes/Wikipedia/Mine.md");
-        Assert.False((await OkAsync(mine))["source"]!.GetValue<bool>());
+        var plain = await OkAsync(mine);
+        Assert.False(plain["source"]!.GetValue<bool>());
+        Assert.Null(plain["external"]);
     }
 
     [Fact]

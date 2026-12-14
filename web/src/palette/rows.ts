@@ -149,8 +149,8 @@ export function noteRows(vault: string, root: TreeFolder): Row[] {
       const inside = inVault(note.path);
       if (fileKindOfEntry(note) !== "note" || inside.startsWith("_archive/")) continue;
       const favourite: FavouriteInput = { kind: "note", vault, path: inside };
-      // The tree marks an article only, Wikipedia's (external notes design §3).
-      const source = note.source ? { source: "wikipedia" } : {};
+      // An external note carries its source's mark (external notes design §3); a server before Zotero named none: Wikipedia's.
+      const source = note.source ? { source: note.external ?? "wikipedia" } : {};
       rows.push({ key: favouriteKey(favourite), group: "Notes", name: titleOf(note.path), place: crumbOf(note.path), favourite, run: { to: noteUrl(note.path) }, ...source });
     }
     folder.folders.forEach(walk);

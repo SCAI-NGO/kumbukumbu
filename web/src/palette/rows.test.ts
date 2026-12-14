@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import type { TreeFolder, VaultView } from "../api/notes";
+import type { TreeFolder, TreeNote, VaultView } from "../api/notes";
 import { schemes } from "../theme/schemes";
 import { commandRows, noteRows, staleNotes, vaultRows } from "./rows";
 
 const note = (path: string, kind = "note") => ({ name: path.split("/").pop()!, path, size: 1, kind, mediaType: "text/markdown" });
-const folder = (path: string, notes: ReturnType<typeof note>[], folders: TreeFolder[] = []): TreeFolder => ({ name: path.split("/").pop()!, path, notes, folders });
+const folder = (path: string, notes: TreeNote[], folders: TreeFolder[] = []): TreeFolder => ({ name: path.split("/").pop()!, path, notes, folders });
 
 const off = { shared: false, marketplaces: false, external: false, fetching: false };
 
@@ -106,6 +106,15 @@ describe("noteRows", () => {
     expect(rows[1].favourite).toEqual({ kind: "note", vault: "Work", path: "projects/Big plan.md" });
     expect(rows[1].key).toBe("note:Work/projects/Big plan.md");
     expect(rows[1].run).toEqual({ to: "/notes/Work/projects/Big%20plan.md" });
+  });
+
+  it("carries an external note's source, for its mark", () => {
+    const root = folder("/Work", [
+      { ...note("/Work/Schiller.md"), source: true, external: "wikipedia" },
+      { ...note("/Work/Attention.md"), source: true, external: "zotero" },
+      note("/Work/plan.md"),
+    ]);
+    expect(noteRows("Work", root).map((r) => [r.name, r.source])).toEqual([["Schiller", "wikipedia"], ["Attention", "zotero"], ["plan", undefined]]);
   });
 });
 

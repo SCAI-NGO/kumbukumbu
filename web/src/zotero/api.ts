@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, call } from "../api/client";
+import { vaultOf } from "../api/paths";
 import type { components } from "../api/schema";
 
 /** Whether the server offers Zotero, and for her connection the account, its libraries and what its key may do. */
@@ -68,5 +69,44 @@ export function useAddZoteroItems() {
       void queryClient.invalidateQueries({ queryKey: ["tree", folder.split("/")[1]] });
       void queryClient.invalidateQueries({ queryKey: ["zotero-search"] });
     },
+  });
+}
+
+/** A Zotero item's note for its bar: whose library it comes from, its blocks, what she may update, and where Open in Zotero goes. */
+export type ZoteroState = components["schemas"]["ZoteroState"];
+
+/** Asked once as the item opens, as an article's state is; the server reads the stored note and asks Zotero only what her own key reaches. */
+export const useZoteroState = (path: string, enabled: boolean) =>
+  useQuery({
+    queryKey: ["zotero-state", path],
+    queryFn: () => call(api.GET("/api/zotero/state", { params: { query: { path } } })),
+    enabled,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
+
+/** What changed in the note, its state and the tree after an update or a block removed. */
+function refreshItem(queryClient: ReturnType<typeof useQueryClient>, path: string) {
+  void queryClient.invalidateQueries({ queryKey: ["note", path], exact: true });
+  void queryClient.invalidateQueries({ queryKey: ["zotero-state", path] });
+  void queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(path)] });
+}
+
+/** Updates what she may of the item, the home's part or her own block (§5), each with her own key. Not retried: a 429 says when. */
+export function useUpdateZoteroItem(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => call(api.POST("/api/zotero/update", { body: { path } })),
+    onSuccess: () => refreshItem(queryClient, path),
+  });
+}
+
+/** Takes her block, by its number in the state's order, out of the note. */
+export function useRemoveZoteroBlock(path: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (block: number) => call(api.DELETE("/api/zotero/items/blocks", { params: { query: { path, block } } })),
+    onSuccess: () => refreshItem(queryClient, path),
   });
 }

@@ -23,8 +23,11 @@ import { mediaTypeOf } from "eidolon-core/links/formats";
 
 type Gen = components["schemas"];
 // The tree's flag and folder times, by hand until the generated schema has them.
-/** A note or attachment of the tree; a note carries its flag. */
-export type TreeNote = Gen["TreeNote"] & { flag?: FlagName | null; createdAt?: string | null };
+/**
+ * A note or attachment of the tree; a note carries its flag. `pdf`, the app's own: a Zotero item's PDF, taken from its
+ * source folder to be shown under its note (`withoutSourceFolders`).
+ */
+export type TreeNote = Gen["TreeNote"] & { flag?: FlagName | null; createdAt?: string | null; pdf?: TreeNote };
 /** A folder of the tree; `writtenAt` is the newest write anywhere below it, `createdAt` the oldest creation. */
 export type TreeFolder = Omit<Gen["TreeFolder"], "folders" | "notes"> & { writtenAt?: string | null; createdAt?: string | null; folders: TreeFolder[]; notes: TreeNote[] };
 export type TreeView = Omit<Gen["TreeView"], "root"> & { root: TreeFolder };
@@ -149,15 +152,22 @@ export function useFileMarks(path: string | null): FileMarks & { sentence: strin
   return { ...marks, sentence: path && isMarked(marks) ? markSentence(marks, vaultOf(path)) : null, notForAi: notForAiOf(read ?? inTree) };
 }
 
+/** An external note's source type (`wikipedia`, `zotero`); null for any other note. A server before Zotero said only that a source wrote it: Wikipedia then. */
+const sourceTypeOf = (note: { source?: boolean | null; external?: string | null } | undefined): string | null | undefined =>
+  note === undefined ? undefined : note.source ? (note.external ?? "wikipedia") : null;
+
 /**
- * Whether the note is an article its source wrote (mount vaults design §3.3): not edited here, and marked. From what
- * the note's read and the tree hold already, asking nothing more, as `useFileMarks`.
+ * Which source wrote the note (mount vaults design §3.3, Zotero items design §7.2), null for her own: an external note
+ * isn't edited here, and is marked. From what the note's read and the tree hold already, asking nothing more, as `useFileMarks`.
  */
-export function useIsArticle(path: string | null): boolean {
-  const inTree = useQuery({ ...treeQuery(path ? vaultOf(path) : null), enabled: false, select: (tree: TreeView) => (path ? entryOf(tree, path)?.source : undefined) }).data;
-  const read = useQuery({ queryKey: ["note", path], queryFn: () => readNote(path!), enabled: false, select: (note: NoteView) => note.source }).data;
-  return !!(read || inTree);
+export function useSourceType(path: string | null): string | null {
+  const inTree = useQuery({ ...treeQuery(path ? vaultOf(path) : null), enabled: false, select: (tree: TreeView) => (path ? sourceTypeOf(entryOf(tree, path)) : undefined) }).data;
+  const read = useQuery({ queryKey: ["note", path], queryFn: () => readNote(path!), enabled: false, select: (note: NoteView) => sourceTypeOf(note) }).data;
+  return read || inTree || null;
 }
+
+/** Whether the note is an external note its source wrote: not edited here, and marked. */
+export const useIsArticle = (path: string | null): boolean => useSourceType(path) !== null;
 
 type MarkFields = { readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null };
 
@@ -387,8 +397,8 @@ export function findFolder(root: TreeFolder, path: string): TreeFolder | undefin
   return root.folders.map((f) => (path.startsWith(`${f.path}/`) || path === f.path ? findFolder(f, path) : undefined)).find(Boolean);
 }
 
-/** Whether `folder` or a folder in it holds an article its source wrote (the tree's W mark says the same). */
-export const hasArticle = (folder: TreeFolder): boolean => folder.notes.some((n) => n.source) || folder.folders.some(hasArticle);
+/** Whether `folder` or a folder in it holds a Wikipedia article (the tree's W mark says the same). */
+export const hasArticle = (folder: TreeFolder): boolean => folder.notes.some((n) => sourceTypeOf(n) === "wikipedia") || folder.folders.some(hasArticle);
 
 /** An empty note at `path`; one that is there already (its link was stale) is simply opened. */
 async function createEmpty(path: string) {
