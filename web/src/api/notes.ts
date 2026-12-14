@@ -374,6 +374,13 @@ export const useByok = () =>
     staleTime: 60_000,
   });
 
+/**
+ * Whether External has a Semantic search tab: her own key is offered, or the admin's page has the server's key embed her
+ * vaults (providers admin design §8), or a key is saved that the page no longer offers, which she can always remove.
+ */
+export const offersSemanticSearch = (view: ByokView | undefined) =>
+  !!view && (view.offered || (view.page != null && (view.page.server.length > 0 || view.keySaved)));
+
 /** The server's embedding providers, the internal model first. */
 export const useEmbeddingProviders = () =>
   useQuery({ queryKey: ["embeddings"], queryFn: () => call(api.GET("/api/embeddings")), staleTime: 60_000 });

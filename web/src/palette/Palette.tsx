@@ -6,7 +6,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { favouriteKey, useFavourites, type Favourite, type FavouriteInput } from "../api/favourites";
-import { treeQuery, useByok, useVaults, type TreeView } from "../api/notes";
+import { offersSemanticSearch, treeQuery, useByok, useVaults, type TreeView } from "../api/notes";
 import { useCurlEnabled } from "../routes/MayFetch";
 import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/paths";
 import { usePublishEnabled } from "../api/publications";
@@ -74,7 +74,7 @@ function useRows(typed: boolean, favourites: Favourite[]): { commands: Row[]; va
   const shared = usePublishEnabled() === true;
   const marketplaces = useMarketplaces().data?.enabled === true;
   // As the settings window decides External's tabs.
-  const external = useByok().data?.offered === true;
+  const external = offersSemanticSearch(useByok().data);
   const fetching = useCurlEnabled();
   const vaults = useVaults().data;
   const icons = useVaultIcons();

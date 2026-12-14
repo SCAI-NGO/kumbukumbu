@@ -74,6 +74,20 @@ describe("the settings window", () => {
     expect(await within(window).findByRole("region", { name: "Semantic search" })).toBeInTheDocument();
   });
 
+  it("adds External where only the server's key provides semantic search", async () => {
+    api({ offered: false, keySaved: false, last4: null, refusedAt: null, page: { server: ["TensorX"], own: false, used: 0 } });
+    renderApp("/settings/appearance");
+    const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
+    expect(await within(nav).findByRole("link", { name: "External" })).toHaveAttribute("href", "/settings/external");
+  });
+
+  it("keeps External for a saved key the page no longer offers", async () => {
+    api({ offered: false, keySaved: true, last4: "abcd", refusedAt: null, page: { server: [], own: false, used: 0 } });
+    renderApp("/settings/appearance");
+    const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
+    expect(await within(nav).findByRole("link", { name: "External" })).toBeInTheDocument();
+  });
+
   it("shows the semantic search tab where only the server provides it", async () => {
     api({ offered: false, keySaved: false, last4: null, refusedAt: null, page: { server: ["TensorX"], own: false, used: 0 } }, user, true);
     renderApp("/settings/external/semantic-search");

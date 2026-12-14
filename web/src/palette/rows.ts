@@ -43,7 +43,7 @@ const go = (id: string, place: string, name: string, to: string) => command(id, 
 
 /**
  * Follows the settings navigation, the tabs of Access, Skills, External and Account, and the routes of `router.tsx`.
- * `external`: the server offers a key of one's own for semantic search; `fetching`: it fetches from the web.
+ * `external`: External has a Semantic search tab (`offersSemanticSearch`); `fetching`: the server fetches from the web.
  */
 export function commandRows({
   admin,

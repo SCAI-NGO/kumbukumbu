@@ -2,7 +2,7 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useAi } from "../../ai/api";
-import { useByok } from "../../api/notes";
+import { offersSemanticSearch, useByok } from "../../api/notes";
 import { useVoice } from "../../voice/api";
 import { useCurlEnabled } from "../MayFetch";
 import ByokSection from "./ByokSection";
@@ -29,11 +29,7 @@ export default function External() {
   const ai = useAi();
   // Until the server says what it offers, no tab is chosen for an address without one.
   if (byok.isPending || offersVoice.isPending || ai.isPending) return <></>;
-  // Her own key, or the server's key for her vaults (providers admin design §8); a saved key no longer offered stays
-  // removable.
-  const page = byok.data?.page;
-  const searches = !!byok.data && (byok.data.offered || (page != null && (page.server.length > 0 || byok.data.keySaved)));
-  const tabs = [...(searches ? [semanticSearch(t)] : []), ...(offersVoice.data ? [voice(t)] : []), ...(ai.data ? [llm(t)] : []), ...(fetching ? [webFetching(t)] : [])];
+  const tabs = [...(offersSemanticSearch(byok.data) ? [semanticSearch(t)] : []), ...(offersVoice.data ? [voice(t)] : []), ...(ai.data ? [llm(t)] : []), ...(fetching ? [webFetching(t)] : [])];
   if (tabs.length === 0) return <p className="text-text-body">{t("settings.external.none")}</p>;
   return <RouteTabs label={t("settings.tabs.external")} base="/settings/external" tabs={tabs} />;
 }
