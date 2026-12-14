@@ -2,7 +2,7 @@
 // Admin › External providers (providers admin design §2–§5, §10): the connections, the capabilities' settings and a
 // person's picks and budgets. The types are written here by hand, as AI actions' are (ai/api.ts): schema.d.ts is
 // generated from a running server and isn't regenerated for these few endpoints.
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Client } from "openapi-fetch";
 import { api, call } from "../api/client";
 
@@ -14,13 +14,15 @@ export const capabilities: readonly Capability[] = ["embeddings", "read", "dicta
 export const priceGroups = ["almost-free", "cheap", "low", "medium", "high", "frontier"] as const;
 export type PriceGroup = (typeof priceGroups)[number];
 
-/** A provider type the admin can add; `endpoint`: an address the admin runs, no key a person could bring. */
+/** A provider type the admin can add; `endpoint`: an address the admin runs, no key a person could bring; `ownKeys`: the
+ * capabilities people may bring a key of their own for (search by meaning on TensorX alone). */
 export interface ProviderType {
   id: string;
   name: string;
   keyUrl: string;
   capabilities: Capability[];
   endpoint: boolean;
+  ownKeys: Capability[];
 }
 
 /** What one connection does for one capability; `serves` is always "off" without a sealing key. */
@@ -39,6 +41,24 @@ export interface ProviderConnection {
   keyLast4: string | null;
   keyUnopenable: boolean;
   rows: Partial<Record<Capability, ProviderRow>>;
+  /** An Ollama connection's search by meaning: the Qwen3-Embedding size and how long the model stays loaded (0: not kept). */
+  ollama: { model: string; keepAliveMinutes: number } | null;
+}
+
+/** The Qwen3-Embedding sizes an Ollama connection may embed with. */
+export const ollamaModels = ["0.6b", "4b", "8b"] as const;
+
+/** The regions an ElevenLabs key may belong to; the hosts stay in the server's code. */
+export const voiceRegions = ["default", "us", "eu", "in", "sg"] as const;
+
+/** The voice settings: region and zero retention, shared by reading aloud and dictation (the code's where none is set);
+ * the model the admin chose, null while calls follow the code's `defaultModel`; the default voice, reading aloud's only. */
+export interface VoiceSettings {
+  region: string;
+  zeroRetention: boolean;
+  model: string | null;
+  defaultVoice: string | null;
+  defaultModel: string;
 }
 
 /** A capability's settings, each null without a sealing key; budgets in the capability's unit, null for no limit. */
@@ -50,6 +70,11 @@ export interface CapabilitySettings {
   poolUsed: number;
   /** For llm with a sealing key: the curated models of each price group, by name. */
   groups: Record<PriceGroup, string[]> | null;
+  /** For read and dictate, with or without a sealing key. */
+  voice: VoiceSettings | null;
+  /** For embeddings only: the provider type of the default `.env` had, which vaults that never chose run on until the
+   * admin names a default connection. */
+  legacyDefault?: string | null;
 }
 
 export interface ProvidersAdmin {
@@ -68,8 +93,16 @@ export interface UserProviders {
   budgets: Partial<Record<Capability, number>>;
 }
 
+/** The voice settings as saved: a model left null follows the code's default; a default voice only for read. */
+export type VoiceBody = Omit<VoiceSettings, "defaultModel">;
 export type CapabilityBody = Pick<CapabilitySettings, "defaultConnection" | "personBudget" | "poolBudget" | "maxGroup">;
-export type ConnectionChange = { label?: string; order?: number; rows?: Partial<Record<Capability, { serves?: Serves; own?: boolean }>> };
+export type ConnectionChange = {
+  label?: string;
+  order?: number;
+  rows?: Partial<Record<Capability, { serves?: Serves; own?: boolean }>>;
+  ollamaModel?: string;
+  keepAliveMinutes?: number;
+};
 
 type Answer<T> = { headers: Record<string, unknown>; content: { "application/json": T } };
 type NoContent = { headers: Record<string, unknown>; content?: never };
@@ -104,6 +137,7 @@ interface ProvidersPaths {
     delete: Bodiless<RowParameter, NoContent>;
   };
   "/api/admin/providers/capabilities/{cap}": { parameters: CapParameter; put: Operation<CapParameter, CapabilityBody, NoContent> };
+  "/api/admin/providers/capabilities/{cap}/voice": { parameters: CapParameter; put: Operation<CapParameter, VoiceBody, NoContent> };
   "/api/admin/providers/users/{id}": {
     parameters: IdParameter;
     get: Bodiless<IdParameter, Answer<UserProviders>>;
@@ -119,10 +153,23 @@ const key = ["admin", "providers"] as const;
 export const useProvidersAdmin = (enabled = true) =>
   useQuery({ queryKey: key, queryFn: () => call(providersApi.GET("/api/admin/providers")), enabled });
 
-/** A write of the page; the view is asked again after it, as what serves is the server's to say. */
+/** What the admin's own use follows: the voice info (voice/api.ts), not the list of voices beneath it, and the search by
+ * meaning providers and own key her vaults are offered (api/notes.ts). */
+const invalidateOwnUse = (queryClient: QueryClient) =>
+  Promise.all([
+    queryClient.invalidateQueries({ queryKey: ["voice"], exact: true }),
+    queryClient.invalidateQueries({ queryKey: ["embeddings"] }),
+    queryClient.invalidateQueries({ queryKey: ["byok"] }),
+  ]);
+
+/** A write of the page; the view is asked again after it, as what serves is the server's to say, and so is what the
+ * admin's own buttons and vaults are offered. */
 function useWrite<V>(write: (variables: V) => Promise<unknown>) {
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: write, onSuccess: () => queryClient.invalidateQueries({ queryKey: key }) });
+  return useMutation({
+    mutationFn: write,
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: key }), invalidateOwnUse(queryClient)]),
+  });
 }
 
 export const useAddConnection = () =>
@@ -161,6 +208,12 @@ export const useSaveCapability = () =>
     call(providersApi.PUT("/api/admin/providers/capabilities/{cap}", { params: { path: { cap } }, body })),
   );
 
+/** Replaces the voice settings of read or dictate; region and zero retention go to both, a model left null to the code's default. */
+export const useSaveVoiceSettings = () =>
+  useWrite(({ cap, body }: { cap: "read" | "dictate"; body: VoiceBody }) =>
+    call(providersApi.PUT("/api/admin/providers/capabilities/{cap}/voice", { params: { path: { cap } }, body })),
+  );
+
 export const useUserProviders = (id: string) =>
   useQuery({ queryKey: ["admin", "providers", "users", id], queryFn: () => call(providersApi.GET("/api/admin/providers/users/{id}", { params: { path: { id } } })) });
 
@@ -170,6 +223,8 @@ export function useSaveUserProviders(id: string) {
   return useMutation({
     mutationFn: (body: { picks?: Capability[]; budgets?: Partial<Record<Capability, number | null>> }) =>
       call(providersApi.PUT("/api/admin/providers/users/{id}", { params: { path: { id } }, body })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["admin", "providers", "users", id] }),
+    // The admin may pick herself, and her own voice buttons and vaults follow.
+    onSuccess: () =>
+      Promise.all([queryClient.invalidateQueries({ queryKey: ["admin", "providers", "users", id] }), invalidateOwnUse(queryClient)]),
   });
 }

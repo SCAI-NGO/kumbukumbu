@@ -40,7 +40,7 @@ public static partial class PastedPaths
     {
         foreach (var candidate in Candidates(arg))
         {
-            if (VaultPath.TryParse(SectionAddress.Split(candidate).Path, out var path) && path.IsNote && await notes.ReadAsync(path, ct) is not null)
+            if (VaultPath.TryParse(SectionAddress.Split(candidate).Path, out var path) && path.IsNote && await DrivePaths.NoteExistsAsync(notes, path, ct))
             {
                 return candidate;
             }
@@ -111,7 +111,8 @@ public static partial class PastedPaths
     {
         lookups.Left--;
         if (!VaultPath.TryParse(SectionAddress.Split(arg).Path, out var path)) return false;
-        if (path.IsRoot || await notes.ReadAsync(path, ct) is not null || await StoreAttachments.GetAsync(notes, path, ct) is not null) return true;
+        // A drive's file by its listing: asking for its text would fetch it from the server.
+        if (path.IsRoot || await DrivePaths.NoteExistsAsync(notes, path, ct) || await StoreAttachments.GetAsync(notes, path, ct) is not null) return true;
         if ((await notes.ListNotesUnderAsync(path, ct)).Count > 0 || (await StoreAttachments.UnderAsync(notes, path, ct)).Count > 0) return true;
         return path.Segments.Count == 1 && (await notes.ListVaultsAsync(ct)).Contains(path.Segments[0]);
     }

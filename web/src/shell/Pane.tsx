@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { mayChange, refusalSentence, useFileMarks, useSourceType, useLevel, useNoteText, useVaults } from "../api/notes";
+import { isDrive, mayChange, refusalSentence, useFileMarks, useSourceType, useLevel, useNoteText, useVaults } from "../api/notes";
 import { handoffable, handoffState, openHandoff } from "../handoff/store";
 import { titleOf, vaultOf, type NoteAt } from "../api/paths";
 import { NO_SUCH_NOTE } from "../discreet/errorText";
@@ -43,7 +43,8 @@ export function useNoteAccess(path: string | null) {
   const refusal = path && refused && refused.path === path && vaults.dataUpdatedAt <= refused.at ? refusalSentence(refused.code, vaultOf(path), titleOf(path)) : null;
   // `banner`: what holds it but the article's own sentence, which its bar says (`SharedBanner` shows the rest).
   const banner = marked ?? refusal;
-  const held = marked ?? (source === "zotero" ? t("external.zotero.item.notEdited") : article ? t("wikipedia.article.notEdited") : null) ?? refusal;
+  const drive = !!path && isDrive(vaults.data?.find((v) => v.name === vaultOf(path)));
+  const held = marked ?? (source === "zotero" ? t("external.zotero.item.notEdited") : article ? t("wikipedia.article.notEdited") : drive ? t("note.drive.notWritten") : null) ?? refusal;
   const kept = useKeptWritable(path && vaultOf(path));
   const listed = !!path && (vaults.data ? vaults.data.some((v) => v.name === vaultOf(path)) : kept !== null);
   return { held, readOnly: !!held || (listed && !mayChange(level, path!)), changes: !!path && mayChange(level, path) && !marked, needsConnection: useNotKeptHere(path), article, banner };
@@ -136,7 +137,7 @@ export default function Pane({
 
   // Read aloud, in Read mode where voice is offered (voice spec, decision 8): until a second press, the end, another
   // note or Write mode.
-  const voice = useVoiceReady();
+  const voice = useVoiceReady("read");
   const [readingPath, setReadingPath] = useState<string | null>(null);
   const reading = readingPath === path && !writing;
   const endReading = useCallback(() => setReadingPath(null), []);

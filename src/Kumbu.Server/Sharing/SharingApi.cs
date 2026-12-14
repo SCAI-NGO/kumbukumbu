@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
@@ -105,6 +106,7 @@ public static class SharingApi
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
         var vaultId = await OwnVaultIdAsync(vault, caller, catalog, ct);
         if ((await caller.OpenVaultsAsync(ct)).Any(v => v.Id == vaultId && v.IsSkillsVault)) throw new ApiException(StatusCodes.Status409Conflict, SharingRefusedException.SkillsVault().Message);
+        if ((await caller.OpenVaultsAsync(ct)).FirstOrDefault(v => v.Id == vaultId) is { } mount && VaultKinds.IsMount(mount.Vault.Kind)) throw new ApiException(StatusCodes.Status409Conflict, SharingRefusedException.MountVault(mount.Vault.Kind).Message, code: Refusals.MountVault);
         // An open invitation counts: the private parts of its Zotero items go before anyone can read it (Zotero items design §6).
         await strip.StripVaultsAsync([vaultId], membersOnly: false, ct);
         var invite = await memberships.InviteAsync(caller.User!.Id, caller.UserKey!, vaultId, body.Label, role, TimeSpan.FromDays(days), body.Confirm, ct);
@@ -302,8 +304,8 @@ public static class SharingApi
     private static async Task<NoContent> ProviderSeenAsync(
         string id, ProviderSeenRequest body, RequestCaller caller, Memberships memberships, Search.SearchIndex index, CancellationToken ct)
     {
-        var byok = body.Provider == Search.Byok.Provider && index.Providers.Byok is not null;
-        if (!byok && index.Providers.Get(body.Provider) is null) throw ApiErrors.BadRequest($"This server has no embedding provider '{body.Provider}'.");
+        var page = index.Providers.Page is { } access ? await access.PageAsync(ct) : null;
+        if (!index.Providers.Known(body.Provider, page)) throw ApiErrors.BadRequest($"This server has no embedding provider '{body.Provider}'.");
         if (await caller.HidesMembershipAsync(id, ct)) throw new MembershipNotFoundException();
         await memberships.ProviderSeenAsync(caller.User!.Id, id, body.Provider, ct);
         return TypedResults.NoContent();

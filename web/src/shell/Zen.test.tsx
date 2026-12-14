@@ -31,7 +31,7 @@ afterEach(() => {
 const PLAN = "/Work/plan.md";
 const ROAD = "/Work/road.md";
 const plan = ["---", "status: draft", "---", "# Plan", "", "See [[road]].", "", "## Steps", "", "First."].join("\n");
-const info = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: "v1", byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null };
+const info = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: "v1", byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null, read: true, dictate: true, page: null };
 
 function open(voice = false) {
   fakeApi({

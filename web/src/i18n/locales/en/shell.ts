@@ -75,6 +75,11 @@ export default {
     exportTitle: "Export {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexing {{done}} of {{total}}",
+      outOfSpace: "Index stopped: out of space",
+      unauthorised: "The server refused the password. Replace it in the drive's settings.",
+    },
     sections: {
       views: "Calendar & tasks",
       files: "Files",
@@ -190,9 +195,12 @@ export default {
     onDevice: "On this device",
     yours: "Your vaults",
     sharedWithMe: "Shared with me",
+    drives: "Drives",
+    addDrive: "Add a drive (WebDAV)",
     kind: {
       sharedByMe: "Shared by you",
       sharedWithMe: "Shared with you",
+      drive: "A drive, read live from its server (preview)",
     },
     yourName: "Your name for this vault…",
     newVault: "New vault",
@@ -209,6 +217,8 @@ export default {
     example: "Start from the example: {{name}}",
     choices: "What to start with",
     empty: "An empty vault",
+    drive: "A drive (WebDAV)",
+    driveNote: "The files of a server such as Nextcloud, read live",
   },
   deleteVault: {
     notes_one: "{{n}} note",

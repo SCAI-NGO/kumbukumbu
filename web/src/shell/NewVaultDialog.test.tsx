@@ -13,12 +13,13 @@ afterEach(() => {
 
 const own = { name: "Work", notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner", shared: false };
 
-function setup({ created = { name: "Ideas", notes: 0 } as unknown }: { created?: unknown } = {}) {
+function setup({ created = { name: "Ideas", notes: 0 } as unknown, drives }: { created?: unknown; drives?: boolean } = {}) {
   const posted: unknown[] = [];
   fakeApi({
     "GET /api/vaults": () => json(200, [own]),
     "GET /api/account/embeddings-key": () => json(200, { offered: false, keySaved: false, last4: null, refusedAt: null }),
     "GET /api/account/wikipedia": () => json(200, { languages: null, all: ["en", "de"], offered: true }),
+    ...(drives === undefined ? {} : { "GET /api/account/drives": () => json(200, { allowed: drives }) }),
     "POST /api/vaults": async (r) => {
       posted.push(await r.json());
       return json(201, created);
@@ -51,6 +52,21 @@ describe("NewVaultDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Create vault" }));
     await vi.waitFor(() => expect(onCreated).toHaveBeenCalledWith("Ideas"));
     expect(posted).toEqual([{ name: "Ideas" }]);
+  });
+
+  it("offers a drive where the admin allows drives, and goes on to adding one", async () => {
+    setup({ drives: true });
+    await userEvent.click(await screen.findByRole("radio", { name: /A drive \(WebDAV\)/ }));
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("dialog", { name: "Add a drive" })).toBeInTheDocument();
+  });
+
+  it("leaves the drive out where the admin doesn't allow drives", async () => {
+    setup({ drives: false });
+    await screen.findByRole("radio", { name: /An empty vault/ });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.queryByRole("radio", { name: /drive/ })).not.toBeInTheDocument();
   });
 
   it("moves between the choices with the arrow keys", async () => {

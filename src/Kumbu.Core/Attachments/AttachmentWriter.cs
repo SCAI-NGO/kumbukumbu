@@ -136,6 +136,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         if (!TryParse(Upload, pathText, out var path, out var error)) return (path, null, null, new WriteResult(error with { Kind = ShellErrorKind.Invalid }));
 
         if (caller.Refuse(Upload, path) is { } refused) return (path, null, null, new WriteResult(refused with { Kind = ShellErrorKind.Refused }));
+        if (await TreeWriter.DriveRefusalAsync(notes, ToolOf(path), path, path, ct) is { } drive) return (path, null, null, new WriteResult(drive));
         if (FolderMarker.Is(path) && path.Segments.Count == 2)
         {
             return (path, null, null, Fail(ShellErrorKind.Invalid, $"mkdir: {Shown(path)}: {FolderMarker.InVaultRoot}"));
@@ -344,6 +345,8 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
     {
         const string tool = "rm";
         if (caller.RefuseFolder(tool, folder) is { } refused) return refused;
+        // A drive's folder holds its server's files: the drive's refusal says so, not a count of them.
+        if (await TreeWriter.DriveRefusalAsync(notes, tool, folder, folder, ct) is { } drive) return drive;
         // Empty only as the caller sees it: a file hidden from it (ADR 0148) keeps the folder.
         if (await notes.HidesAnyAsync(folder, ct)) return Refusals.Hidden(tool);
 

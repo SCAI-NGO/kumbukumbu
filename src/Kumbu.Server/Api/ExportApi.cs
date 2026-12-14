@@ -178,6 +178,8 @@ public static class ExportApi
         foreach (var root in roots)
         {
             await NoteApi.RequireVaultAsync(store, root, ct);
+            // A drive's files are on its server already, and Kumbu² keeps no copy to export (WebDAV drives design §7).
+            if (await store.VaultInfoAsync(root.Segments[0], ct) is { Drive: true }) continue;
             var entries = new List<ExportEntry>();
             foreach (var path in await store.ListNotesUnderAsync(root, ct))
             {

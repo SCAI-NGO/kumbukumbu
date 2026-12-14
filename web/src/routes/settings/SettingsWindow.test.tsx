@@ -6,14 +6,14 @@ import { useEditor } from "../../state/editor";
 import { useSession } from "../../state/session";
 import { fakeApi, json, renderApp, user } from "../../test/app";
 
-function api(byok = false, who: { role: string } = user, curl = false) {
+function api(byok: boolean | object = false, who: { role: string } = user, curl = false) {
   return fakeApi({
     "GET /api/account/fetch-sites": () => json(200, { sites: [], unopenable: false, anyHostOffered: false, anyHost: false }),
     "GET /api/admin/users": () => json(200, []),
     "GET /api/admin/deletions": () => json(200, { configured: true, restored: [] }),
     "GET /api/admin/invitations": () => json(200, []),
     "GET /api/admin/server": () => json(200, { deletionsListed: true, defaultQuota: null, privacyContact: null, keySlotsP256: 0, keySlotsHybrid: 0 }),
-    "GET /api/account/embeddings-key": () => json(200, { offered: byok, keySaved: false, last4: null, refusedAt: null }),
+    "GET /api/account/embeddings-key": () => json(200, typeof byok === "boolean" ? { offered: byok, keySaved: false, last4: null, refusedAt: null } : byok),
     "GET /api/session": () => json(200, { user: who, previousSignInAt: null, curlEnabled: curl }),
     "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }]),
     "GET /api/embeddings": () => json(200, []),
@@ -72,6 +72,29 @@ describe("the settings window", () => {
     const tabs = await within(window).findByRole("tablist", { name: "External" });
     expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Semantic search"]);
     expect(await within(window).findByRole("region", { name: "Semantic search" })).toBeInTheDocument();
+  });
+
+  it("adds External where only the server's key provides semantic search", async () => {
+    api({ offered: false, keySaved: false, last4: null, refusedAt: null, page: { server: ["TensorX"], own: false, used: 0 } });
+    renderApp("/settings/appearance");
+    const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
+    expect(await within(nav).findByRole("link", { name: "External" })).toHaveAttribute("href", "/settings/external");
+  });
+
+  it("keeps External for a saved key the page no longer offers", async () => {
+    api({ offered: false, keySaved: true, last4: "abcd", refusedAt: null, page: { server: [], own: false, used: 0 } });
+    renderApp("/settings/appearance");
+    const nav = within(await settings()).getByRole("navigation", { name: "Settings" });
+    expect(await within(nav).findByRole("link", { name: "External" })).toBeInTheDocument();
+  });
+
+  it("shows the semantic search tab where only the server provides it", async () => {
+    api({ offered: false, keySaved: false, last4: null, refusedAt: null, page: { server: ["TensorX"], own: false, used: 0 } }, user, true);
+    renderApp("/settings/external/semantic-search");
+    const window = await settings();
+    const tabs = await within(window).findByRole("tablist", { name: "External" });
+    expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["Semantic search", "Web fetching"]);
+    expect(await within(window).findByRole("region", { name: "Semantic search" })).toHaveTextContent("Provided by your server (TensorX)");
   });
 
   it("adds External, with Web fetching on it, where the server fetches from the web", async () => {

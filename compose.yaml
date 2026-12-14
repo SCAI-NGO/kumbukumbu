@@ -120,6 +120,10 @@ services:
       # Zotero items as notes, each person with her own key, to api.zotero.org only. Off, nobody connects Zotero or adds and
       # updates its items; its notes stay readable.
       Kumbu__Zotero__Enabled: ${KUMBU_ZOTERO:-true}
+      # Mount vaults: may people add WebDAV drives. Off by default: a drive makes the server fetch from an address a person chose.
+      Kumbu__Mounts__WebDav: ${KUMBU_MOUNTS_WEBDAV:-false}
+      # The private networks drives may reach, as CIDR ranges (192.168.1.0/24, fd00:1::/64); empty: public addresses only.
+      Kumbu__Drives__PrivateNetworks: ${KUMBU_DRIVES_PRIVATE_NETWORKS:-}
       # WebDAV on /dav/ with a share's username and password, over https. Off, /dav/ answers 404; the shares stay.
       Kumbu__Dav__Enabled: ${KUMBU_DAV_ENABLED:-true}
       # The storage each user's own vaults may take unless an admin set their own, e.g. 2GB; empty or 0: no limit.

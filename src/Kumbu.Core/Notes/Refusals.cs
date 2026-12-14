@@ -57,6 +57,26 @@ public static class Refusals
     /// <summary>The refusal of <paramref name="command"/> that would put an external note into a skills location.</summary>
     public static ShellResult ArticleIntoSkills(string command) => Of(command, NotForSkills, ArticleInSkills) with { Kind = ShellErrorKind.Refused };
 
+    /// <summary>A drive never leaves its owner's Kumbu²: not shared, synced to Obsidian, served over WebDAV or published,
+    /// and its files not copied or moved into a vault (the WebDAV drives design §7).</summary>
+    public const string MountVault = "mount-vault";
+
+    /// <summary>The sentence of a <see cref="MountVault"/> refusal, for the mount kind <paramref name="kind"/>.</summary>
+    public static string MountStays(string? kind) =>
+        $"A {(kind == "webdav" ? "drive" : "mount")} vault stays in your Kumbu²: it isn't shared, synced to Obsidian, served over WebDAV or published.";
+
+    /// <summary>A drive is read-only in this preview: every write to it is refused in the store (the WebDAV drives design, §6.2).</summary>
+    public const string DriveReadOnly = "drive-read-only";
+
+    /// <summary>The sentence of a <see cref="DriveReadOnly"/> refusal of a write to the drive <paramref name="driveName"/>.</summary>
+    public static string DriveIsReadOnly(string driveName) =>
+        $"{driveName} is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.";
+
+    /// <summary>The sentence of the <see cref="MountVault"/> refusal of copying or moving a file of the drive
+    /// <paramref name="driveName"/> into a vault (the WebDAV drives design §7): it would keep the file's text.</summary>
+    public static string DriveFileStays(string driveName) =>
+        $"{driveName} is a drive: its files stay on its server, so they aren't copied or moved into a vault. Write a note of your own about it instead.";
+
     /// <summary>A copy of a source's note into a vault that holds its item already (external notes design §3): one item,
     /// one note per vault.</summary>
     public const string SourceCopied = "source-copy";

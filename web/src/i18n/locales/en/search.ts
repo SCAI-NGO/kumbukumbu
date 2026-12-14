@@ -15,6 +15,8 @@ export default {
   },
   result: {
     score: "Score",
+    drive: "drive, read live",
+    excerptUnavailable: "Excerpt unavailable",
   },
   tags: {
     title: "Tags",

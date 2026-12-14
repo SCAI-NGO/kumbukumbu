@@ -52,10 +52,12 @@ public static class VaultKinds
     /// <summary>The vault that holds its owner's skills.</summary>
     public const string Skills = "skills";
 
-    /// <summary>True for a kind that mounts an outside source into the vault; not for <see cref="Skills"/>. None yet: the
-    /// WebDAV client will be the first (mount vaults design §10.1); Wikipedia articles are external notes in any vault
-    /// (external notes design §3).</summary>
-    public static bool IsMount(string? kind) => false;
+    /// <summary>A WebDAV drive: a read-only view of a server's files through its owner's credentials (the WebDAV drives design).</summary>
+    public const string WebDav = "webdav";
+
+    /// <summary>True for a kind that mounts an outside source into the vault; not for <see cref="Skills"/>. WebDAV drives
+    /// alone: Wikipedia articles are external notes in any vault (external notes design §3).</summary>
+    public static bool IsMount(string? kind) => kind == WebDav;
 }
 
 /// <summary>A key slot: the vault key, wrapped with a key derived from one credential.</summary>

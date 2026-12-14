@@ -78,6 +78,11 @@ export default {
     exportTitle: "Hamisha nje {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Inaorodhesha {{done}} kati ya {{total}}",
+      outOfSpace: "Uorodheshaji umesimama: nafasi imejaa",
+      unauthorised: "Seva imekataa nenosiri. Libadilishe katika mipangilio ya diski.",
+    },
     sections: {
       views: "Kalenda na kazi",
       files: "Faili",
@@ -193,9 +198,12 @@ export default {
     onDevice: "Kwenye kifaa hiki",
     yours: "Maghala yako",
     sharedWithMe: "Yaliyoshirikiwa nami",
+    drives: "Diski",
+    addDrive: "Ongeza diski (WebDAV)",
     kind: {
       sharedByMe: "Umeshiriki wewe",
       sharedWithMe: "Umeshirikiwa",
+      drive: "Diski, inayosomwa moja kwa moja kutoka seva yake (onyesho la awali)",
     },
     yourName: "Jina lako la ghala hili…",
     newVault: "Ghala jipya",
@@ -212,6 +220,8 @@ export default {
     example: "Anza na mfano: {{name}}",
     choices: "Anza na nini",
     empty: "Ghala tupu",
+    drive: "Diski (WebDAV)",
+    driveNote: "Faili za seva kama Nextcloud, zinazosomwa moja kwa moja",
   },
   deleteVault: {
     notes_one: "dokezo {{n}}",

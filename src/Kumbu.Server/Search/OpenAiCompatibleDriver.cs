@@ -2,6 +2,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Kumbu.Core.Search;
 
@@ -94,9 +95,14 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
         return left > TimeSpan.Zero ? _delay(left, ct) : Task.CompletedTask;
     }
 
-    public async Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct)
+    public async Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct) =>
+        (await EmbedCountedAsync(texts, query, ct)).Vectors;
+
+    /// <summary>The tokens are the answer's <c>usage.total_tokens</c>, else its <c>usage.prompt_tokens</c>; a provider that
+    /// reports neither is charged a quarter of the characters sent, the query prompt included, rounded up.</summary>
+    public async Task<Embedded> EmbedCountedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct)
     {
-        if (texts.Count == 0) return [];
+        if (texts.Count == 0) return new([], 0);
         if (texts.Count > MaxBatch) throw new ArgumentException($"At most {MaxBatch} texts per call", nameof(texts));
         if (PausedFor(query) is { } paused) throw new EmbeddingUnavailableException(paused.Reason, providerDown: true);
 
@@ -121,7 +127,12 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
                 http.Timeout = Timeout.InfiniteTimeSpan;
                 http.MaxResponseContentBufferSize = MaxAnswerBytes;
                 using var response = await http.SendAsync(request, timeout.Token);
-                if (response.IsSuccessStatusCode) return Vectors(await response.Content.ReadFromJsonAsync<EmbeddingsResponse>(timeout.Token), texts.Count, query);
+                if (response.IsSuccessStatusCode)
+                {
+                    var answer = await response.Content.ReadFromJsonAsync<EmbeddingsResponse>(timeout.Token);
+                    var tokens = Count(answer?.Usage, "total_tokens") ?? Count(answer?.Usage, "prompt_tokens") ?? (input.Sum(t => (long)t.Length) + 3) / 4;
+                    return new(Vectors(answer, texts.Count, query), tokens);
+                }
 
                 // The body isn't read: an error message may quote the input. Nor the reason phrase, the provider's own words:
                 // the standard phrase of the status says the same.
@@ -231,7 +242,15 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
         public string EncodingFormat => "float";
     }
 
-    private sealed record EmbeddingsResponse([property: JsonPropertyName("data")] List<EmbeddingItem>? Data);
+    private sealed record EmbeddingsResponse(
+        [property: JsonPropertyName("data")] List<EmbeddingItem>? Data,
+        [property: JsonPropertyName("usage")] JsonElement? Usage);
+
+    /// <summary>A count in <c>usage</c>, read leniently: one of another shape (a fraction, a string, no object at all) is
+    /// estimated instead, so an answer that embedded before the counting still does.</summary>
+    private static long? Count(JsonElement? usage, string name) =>
+        usage is { ValueKind: JsonValueKind.Object } u && u.TryGetProperty(name, out var n) && n.ValueKind == JsonValueKind.Number
+        && n.TryGetInt64(out var count) && count >= 0 ? count : null;
 
     private sealed record EmbeddingItem(
         [property: JsonPropertyName("index")] int Index,

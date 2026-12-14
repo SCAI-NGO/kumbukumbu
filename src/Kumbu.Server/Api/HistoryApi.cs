@@ -464,7 +464,9 @@ public static class HistoryApi
         if (limits.HistoryScan(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, AccountLimits.HistoryScansRefused);
         await NoteApi.RequireVaultAsync(store, root, ct);
         var notes = new List<StoredNote>();
-        foreach (var path in await store.ListNotesUnderAsync(root, ct))
+        // A drive's files are written on its server, not here: no activity of theirs to read, file by file (WebDAV drives design §6.4).
+        var drive = await store.VaultInfoAsync(root.Segments[0], ct) is { Drive: true };
+        foreach (var path in drive ? [] : await store.ListNotesUnderAsync(root, ct))
         {
             if (await store.GetAsync(path, ct) is { } note) notes.Add(note);
         }

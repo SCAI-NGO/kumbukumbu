@@ -837,6 +837,8 @@ public sealed partial class WikipediaArticles(
             throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, $"{folder} isn't a folder of a vault you have.");
         }
 
+        RequireNoDrive(found.Vault);
+
         if (await notes.GetForUpkeepAsync(found.At, ct) is not null)
         {
             throw new WikipediaRefusedException(WikipediaRefusedException.NotFolder, $"{found.At.Value} is a note, not a folder; articles are added to a folder.");
@@ -851,8 +853,20 @@ public sealed partial class WikipediaArticles(
         return found;
     }
 
-    private async Task<(VaultAccess Vault, VaultPath At)> ArticleVaultAsync(string path, CancellationToken ct) =>
-        await LocateAsync(path, ct) ?? throw NotArticle(path);
+    private async Task<(VaultAccess Vault, VaultPath At)> ArticleVaultAsync(string path, CancellationToken ct)
+    {
+        var found = await LocateAsync(path, ct) ?? throw NotArticle(path);
+        RequireNoDrive(found.Vault);
+        return found;
+    }
+
+    /// <summary>A drive holds no articles and takes none (the WebDAV drives design §6.2): refused before anything of it is
+    /// read, as each of its files would be read live from its server.</summary>
+    private static void RequireNoDrive(VaultAccess vault)
+    {
+        if (vault.Vault.Kind == VaultKinds.WebDav)
+            throw new WikipediaRefusedException(Refusals.DriveReadOnly, $"Nothing was changed: {Refusals.DriveIsReadOnly(vault.Name)}");
+    }
 
     /// <summary>Whether <paramref name="path"/> lies under <paramref name="folder"/>, at any depth.</summary>
     private static bool Under(VaultPath path, VaultPath folder) => path.Value.StartsWith(folder.Value + "/", StringComparison.Ordinal);
@@ -876,6 +890,8 @@ public sealed partial class WikipediaArticles(
     /// <see cref="StoredNote.Hidden"/>: for one item one note and for the links, never to be shown or written.</summary>
     private async Task<List<StoredNote>> ArticlesAsync(VaultAccess vault, CancellationToken ct, bool hidden = false)
     {
+        // A drive's files would each be read live from its server, and none is an article.
+        if (vault.Vault.Kind == VaultKinds.WebDav) return [];
         var root = VaultPath.Root.Child(vault.Name);
         var articles = new List<StoredNote>();
         foreach (var path in await notes.ListNotesUnderAsync(root, ct))

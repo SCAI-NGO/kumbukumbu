@@ -272,7 +272,9 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
     private async Task<Snapshot> SnapshotAsync(VaultPath root, CancellationToken ct)
     {
         var notes = new Dictionary<VaultPath, StoredNote>();
-        foreach (var path in await store.ListNotesUnderAsync(root, ct))
+        // A drive is written on its server only: no changeset of its to revert, and each file read would ask the server.
+        var drive = await store.VaultInfoAsync(root.Segments[0], ct) is { Drive: true };
+        foreach (var path in drive ? [] : await store.ListNotesUnderAsync(root, ct))
         {
             if (await store.GetAsync(path, ct) is { } note) notes[path] = note;
         }

@@ -251,6 +251,7 @@ export default {
     saved: "Umehifadhiwa · unaishia na …{{last4}}",
     notSaved: "Haujahifadhiwa",
     refused: "TensorX ilikataa ufunguo {{when}}; maghala yake yanapatikana kwa maneno hadi utakapoubadilisha.",
+    server: "Hutolewa na seva yako ({{labels}}): tokeni {{used}} zimetumika mwezi huu.",
     replace: "Badilisha…",
     remove: "Ondoa…",
     add: "Ongeza ufunguo…",

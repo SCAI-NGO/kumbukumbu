@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Alama",
+    drive: "diski, imesomwa moja kwa moja",
+    excerptUnavailable: "Dondoo halipatikani",
   },
   tags: {
     title: "Lebo",

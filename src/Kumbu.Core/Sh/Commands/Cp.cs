@@ -70,16 +70,18 @@ public sealed class Cp(INoteStore notes, TreeWriter trees) : ICommand
 
     private async Task<ShellResult> CopyOneAsync(VaultPath source, bool sourceIsFolder, VaultPath target, bool targetIsFolder, CancellationToken ct)
     {
-        if (await SourceProblemAsync(notes, Name, source, sourceIsFolder, ct) is { } problem) return problem;
+        if (await SourceProblemAsync(notes, Name, source, sourceIsFolder, target, ct) is { } problem) return problem;
         var to = await CopyTarget.ResolveAsync(notes, source, sourceIsFolder, target, targetIsFolder, freeName: false, ct);
         var change = to.Vault == source.Vault ? await trees.CopyAsync(source, to, deep: true, overwrite: false, ct) : await trees.CopyAcrossAsync(source, to, ct);
         return change.Result;
     }
 
     /// <summary>The trailing '/' says "the folder", as in mv: a mistyped note name never copies or moves a folder. Null
-    /// when the source is what its '/' says.</summary>
-    public static async Task<ShellResult?> SourceProblemAsync(INoteStore notes, string command, VaultPath source, bool sourceIsFolder, CancellationToken ct)
+    /// when the source is what its '/' says. A copy or move out of a drive or into one is refused first, before the source
+    /// is read (<see cref="TreeWriter"/>).</summary>
+    public static async Task<ShellResult?> SourceProblemAsync(INoteStore notes, string command, VaultPath source, bool sourceIsFolder, VaultPath target, CancellationToken ct)
     {
+        if (await TreeWriter.DriveRefusalAsync(notes, command, source, target, ct) is { } drive) return drive;
         var file = await notes.GetAsync(source, ct) is not null || await Attachments.StoreAttachments.GetAsync(notes, source, ct) is not null;
         if (sourceIsFolder != file) return null;
         if (!file && (await notes.ListNotesUnderAsync(source, ct)).Count == 0 && (await Attachments.StoreAttachments.UnderAsync(notes, source, ct)).Count == 0)

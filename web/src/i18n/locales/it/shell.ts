@@ -78,6 +78,11 @@ export default {
     exportTitle: "Esportare {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indicizzazione {{done}} di {{total}}",
+      outOfSpace: "Indice fermo: spazio esaurito",
+      unauthorised: "Il server ha rifiutato la password. Sostituiscila nelle impostazioni dell'unità.",
+    },
     sections: {
       views: "Calendario e attività",
       files: "File",
@@ -202,9 +207,12 @@ export default {
     onDevice: "Su questo dispositivo",
     yours: "I tuoi vault",
     sharedWithMe: "Condivisi con me",
+    drives: "Unità",
+    addDrive: "Aggiungi un'unità (WebDAV)",
     kind: {
       sharedByMe: "Condivisa da te",
       sharedWithMe: "Condivisa con te",
+      drive: "Un'unità, letta dal vivo dal suo server (anteprima)",
     },
     yourName: "Il tuo nome per questo vault…",
     newVault: "Nuovo vault",
@@ -221,6 +229,8 @@ export default {
     example: "Parti dall’esempio: {{name}}",
     choices: "Da dove iniziare",
     empty: "Un vault vuoto",
+    drive: "Un'unità (WebDAV)",
+    driveNote: "I file di un server come Nextcloud, letti dal vivo",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

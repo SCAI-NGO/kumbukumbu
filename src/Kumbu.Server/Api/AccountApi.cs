@@ -5,12 +5,15 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Skills;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Drives;
 using Kumbu.Server.Metrics;
+using Kumbu.Server.Providers;
 using Kumbu.Server.Search;
 using Kumbu.Server.Sync;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.Extensions.Options;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.Api;
 
@@ -142,15 +145,19 @@ public sealed record CreatedDavShareView(string Password, DavShareView Share);
 /// session, the latest visit (its first request after 30 minutes without one); not the last request. <c>sharedVaults</c>:
 /// how many of their vaults have an active member (a count, never a name). <c>quota</c>: <c>default</c>, <c>unlimited</c> or
 /// <c>custom</c>, the override the admin set (WebDAV design §3.10); <c>limitBytes</c>: the limit that applies, the default's
-/// or the override's, null for none.</summary>
+/// or the override's, null for none. <c>webdav</c>: whether she may add WebDAV drives; <c>webdavOverride</c>: the admin's
+/// word for her (the WebDAV drives design, §9), null while the server's setting applies.</summary>
 public sealed record AdminUserView(
     string Id, string Username, string Display, string Role, bool Active, DateTime CreatedAt, DateTime? LastActiveAt, int Vaults, long BytesStored, int SharedVaults,
-    string Quota, long? LimitBytes, bool TwoFactor = false);
+    string Quota, long? LimitBytes, bool TwoFactor = false, [property: System.Text.Json.Serialization.JsonPropertyName("webdav")] bool WebDav = false,
+    [property: System.Text.Json.Serialization.JsonPropertyName("webdavOverride")] bool? WebDavOverride = null);
 
 /// <summary>Any of them; the role is <c>user</c> or <c>admin</c>. Making someone an admin needs <c>password</c>, the
 /// acting admin's own, or <c>code</c>, a current one of the admin's second factor. <c>quota</c>: <c>"default"</c>, <c>"unlimited"</c> or a number of bytes, 0 or more (0: no write
-/// that adds data).</summary>
-public sealed record UpdateUserRequest(bool? Active = null, string? Role = null, string? Password = null, System.Text.Json.JsonElement? Quota = null, string? Code = null);
+/// that adds data). <c>mounts</c>: the kinds of mount vault she may make, now <c>webdav</c> alone: <c>true</c>, <c>false</c>, or null
+/// for the server's setting.</summary>
+public sealed record UpdateUserRequest(
+    bool? Active = null, string? Role = null, string? Password = null, System.Text.Json.JsonElement? Quota = null, string? Code = null, Dictionary<string, bool?>? Mounts = null);
 
 /// <summary>What the session's own vaults take in the database, in bytes, and the limit that applies to them (null: none).
 /// <c>archive</c>: what the archives of her own vaults hold, in bytes as <c>du</c> counts them (a part of what <c>used</c>
@@ -182,8 +189,16 @@ public sealed record DeletionsView(bool Configured, IReadOnlyList<RestoredUserVi
 /// noticed. <c>defaultQuota</c>: <c>Kumbu:Quota:Default</c> in bytes, null for no limit. <c>privacyContact</c>:
 /// <c>Kumbu:Privacy:Contact</c>, which signs the reply to a privacy request, or null. <c>keySlotsP256</c> and
 /// <c>keySlotsHybrid</c>: the member slots and apps' fetch slots wrapped with P-256 alone, and with P-256 and ML-KEM-768
-/// (ADR 0149); the first falls to zero as their holders come by. Nothing secret: no key, token or password is among them.</summary>
-public sealed record AdminServerView(bool DeletionsListed, long? DefaultQuota, string? PrivacyContact, long KeySlotsP256, long KeySlotsHybrid);
+/// (ADR 0149); the first falls to zero as their holders come by. <c>embeddingsWarnings</c>: the thresholds of search by
+/// meaning reached this month, everyone's first (the providers admin design §6); null while <c>.env</c> sets search by
+/// meaning up, or no threshold is set, neither the capability's nor any person's own. Nothing secret: no key, token or
+/// password is among them.</summary>
+public sealed record AdminServerView(
+    bool DeletionsListed, long? DefaultQuota, string? PrivacyContact, long KeySlotsP256, long KeySlotsHybrid,
+    IReadOnlyList<BudgetWarningView>? EmbeddingsWarnings = null);
+
+/// <summary>A threshold reached: <c>username</c> and <c>display</c> null for everyone together; tokens this month.</summary>
+public sealed record BudgetWarningView(string? Username, string? Display, long Used, long Threshold);
 
 /// <summary>Deleting again every user a restore brought back: the admin's own current password, or <c>code</c>.</summary>
 public sealed record RepeatDeletionsRequest(string? Password = null, string? Code = null);
@@ -533,15 +548,20 @@ public static class AccountApi
         return TypedResults.Ok(new RecoveryKeyView(recoveryKey));
     }
 
-    /// <summary>Everything of the account goes, this session too: the cookie is cleared with it.</summary>
+    /// <summary>Everything of the account goes, this session too: the cookie is cleared with it. The app passwords sign-ins
+    /// made for her drives are revoked on their servers afterwards, best effort (WebDAV drives design §8).</summary>
     private static async Task<NoContent> DeleteAccountAsync(
-        DeleteAccountRequest body, HttpContext http, RequestCaller caller, Deletion deletion, AccountLimits limits, Pairings pairings, CancellationToken ct)
+        DeleteAccountRequest body, HttpContext http, RequestCaller caller, Deletion deletion, AccountLimits limits, Pairings pairings, DriveStore drives,
+        NextcloudLogin login, ILogger<DriveStore> log, CancellationToken ct)
     {
         var user = caller.User!;
         if (limits.PasswordCheck(user.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
         var shared = SharedVaultChoice(body.SharedVaults);
         var proof = new StepUp(body.Password, body.Code);
+        // Read before the deletion takes them; only her own key opens them, so an admin's deletion of her can't.
+        var signedIn = await DrivesApi.SignedInDrivesAsync(caller, drives, log, ct);
         if (!await deletion.DeleteOwnAccountAsync(user, caller.UserKey!, proof, body.Confirm, ct, shared)) throw new WrongPasswordException(proof.Wrong());
+        DrivesApi.RevokeInBackground(signedIn, login);
         pairings.DropAll(user.Id);
         ClearSessionCookie(http);
         return TypedResults.NoContent();
@@ -689,11 +709,15 @@ public static class AccountApi
     private static async Task<NoContent> RevokeDavShareAsync(string id, RequestCaller caller, DavShares shares, CancellationToken ct) =>
         await shares.RevokeAsync(caller.User!, id, ct) ? TypedResults.NoContent() : throw ApiErrors.NotFound("You have no such WebDAV share that isn't revoked.");
 
-    private static async Task<Ok<AdminUserView[]>> ListUsersAsync(RequestCaller caller, Admin admin, StorageQuota quota, CancellationToken ct) =>
+    private static async Task<Ok<AdminUserView[]>> ListUsersAsync(RequestCaller caller, Admin admin, StorageQuota quota, IOptions<KumbuOptions> options, CancellationToken ct) =>
         TypedResults.Ok((await admin.ListUsersAsync(caller.User!, ct))
-            .Select(u => new AdminUserView(
-                u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastActiveAt, u.Vaults, u.BytesStored, u.SharedVaults,
-                StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor))
+            .Select(u =>
+            {
+                bool? webdav = u.Mounts is not null && u.Mounts.TryGetValue(VaultKinds.WebDav, out var drives) ? drives : null;
+                return new AdminUserView(
+                    u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastActiveAt, u.Vaults, u.BytesStored, u.SharedVaults,
+                    StorageQuota.Kind(u.Quota), quota.Effective(u.Quota), u.TwoFactor, Wikipedia.MountPolicy.Effective(VaultKinds.WebDav, u.Mounts, options.Value), webdav);
+            })
             .ToArray());
 
     /// <summary>The session's own storage (Settings shows it; the shell's notice asks once a minute, and only when the
@@ -734,7 +758,9 @@ public static class AccountApi
         string id, UpdateUserRequest body, HttpContext http, RequestCaller caller, Admin admin, StorageQuota quota, Pairings pairings, UserCatalog users,
         Sessions sessions, AccountLimits limits, CancellationToken ct)
     {
-        if (body is { Active: null, Role: null, Quota: null }) throw ApiErrors.BadRequest("Give 'active', 'role', 'quota' or more of them.");
+        if (body is { Active: null, Role: null, Quota: null, Mounts: null }) throw ApiErrors.BadRequest("Give 'active', 'role', 'quota', 'mounts' or more of them.");
+        // Before anything is written, as the quota: drives are the one kind there is to switch.
+        if (body.Mounts is { } mounts && (mounts.Count == 0 || mounts.Keys.Any(k => k != VaultKinds.WebDav))) throw ApiErrors.BadRequest("'mounts' switches 'webdav' alone.");
         // Before anything is written: a quota that doesn't read refuses the whole request.
         var newQuota = body.Quota is { } given ? QuotaOf(given) : null;
         // Every change to another account needs the window: deactivating or demoting destroys that account's
@@ -749,6 +775,7 @@ public static class AccountApi
         // makes herself a user in the same request).
         if (body.Active is false && id == caller.User!.Id) throw new NotPermittedException("You can't deactivate yourself.");
         var quotaChange = body.Quota is null ? null : await admin.PrepareQuotaAsync(caller.User!, id, ct) ?? throw NoSuchUser();
+        var mountChange = body.Mounts is null ? null : await admin.PrepareQuotaAsync(caller.User!, id, ct, "mounts") ?? throw NoSuchUser();
         if (body.Role is { } role && !await admin.SetRoleAsync(caller.User!, id, role, ct)) throw NoSuchUser();
         if (body.Active is { } active && !await admin.SetActiveAsync(caller.User!, id, active, ct)) throw NoSuchUser();
         if (body.Active is false) pairings.DropAll(id);
@@ -757,6 +784,14 @@ public static class AccountApi
             if (!await admin.SetQuotaAsync(quotaChange!, newQuota, ct)) throw NoSuchUser();
             // At once in this process: the next write of hers is checked against the new limit.
             await quota.RecountAsync(id);
+        }
+
+        if (body.Mounts is { } switches)
+        {
+            foreach (var (kind, allowed) in switches)
+            {
+                if (!await admin.SetMountAsync(mountChange!, kind, allowed, ct)) throw NoSuchUser();
+            }
         }
 
         return TypedResults.NoContent();
@@ -770,13 +805,14 @@ public static class AccountApi
         IOptions<KumbuOptions> options, Pairings pairings, CancellationToken ct)
     {
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
+        var page = await ReceiptPageAsync(index, ct);
         // A wrong password throws; null is a right one and no such user.
         var shared = SharedVaultChoice(body.SharedVaults);
         var deleted = await deletion.DeleteUserAsync(caller.User!, caller.UserKey!, new(body.Password, body.Code), id, body.Confirm, ct, shared);
         await PasswordGivenAsync(http, sessions, ct);
         if (deleted is null) throw ApiErrors.NotFound("There is no such user.");
         pairings.DropAll(deleted.Id);
-        return TypedResults.Ok(ReceiptView(deleted, index, options.Value));
+        return TypedResults.Ok(ReceiptView(deleted, index, options.Value, page));
     }
 
     private static async Task<Ok<DeletionsView>> ListDeletionsAsync(RequestCaller caller, RestoredDeletions restored, CancellationToken ct) =>
@@ -784,7 +820,8 @@ public static class AccountApi
             restored.Configured, (await restored.ListAsync(caller.User!, ct)).Select(u => new RestoredUserView(u.Id, u.Username, u.Display)).ToArray()));
 
     private static async Task<Ok<AdminServerView>> ServerAsync(
-        RequestCaller caller, Admin admin, RestoredDeletions restored, StorageQuota quota, Sharing.Memberships memberships, IOptions<KumbuOptions> options, CancellationToken ct)
+        RequestCaller caller, Admin admin, RestoredDeletions restored, StorageQuota quota, Sharing.Memberships memberships, IOptions<KumbuOptions> options,
+        EmbeddingsAccess embeddings, ProviderStore providers, ProviderUsage usage, IMongoDatabase db, CancellationToken ct)
     {
         await admin.RequireAdminAsync(caller.User!, ct);
         var contact = options.Value.Privacy.Contact;
@@ -792,7 +829,29 @@ public static class AccountApi
         return TypedResults.Ok(new AdminServerView(
             restored.Configured, quota.Default, string.IsNullOrWhiteSpace(contact) ? null : contact.Trim(),
             slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.P256).Sum(s => s.Value),
-            slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.Hybrid).Sum(s => s.Value)));
+            slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.Hybrid).Sum(s => s.Value),
+            embeddings.Locked ? null : await EmbeddingsWarningsAsync(providers, usage, db, ct)));
+    }
+
+    /// <summary>Null where no threshold is set; a person's own −1 is none. A person since deleted is left out: her use still
+    /// counts in everyone's.</summary>
+    private static async Task<IReadOnlyList<BudgetWarningView>?> EmbeddingsWarningsAsync(
+        ProviderStore providers, ProviderUsage usage, IMongoDatabase db, CancellationToken ct)
+    {
+        var page = await providers.ReadAsync(ct);
+        var cap = page.Capabilities.GetValueOrDefault(Capabilities.Embeddings);
+        var users = db.GetCollection<UserDocument>("users");
+        var own = Builders<UserDocument>.Filter.Gte("budgets." + Capabilities.Embeddings, 0L);
+        if (cap?.PersonBudget is null && cap?.PoolBudget is null && await users.CountDocumentsAsync(own, new CountOptions { Limit = 1 }, ct) == 0) return null;
+
+        var warnings = await usage.WarningsAsync(Capabilities.Embeddings, page, ct);
+        var ids = warnings.Select(w => w.UserId).OfType<string>().ToList();
+        var people = (await users.Find(u => ids.Contains(u.Id)).ToListAsync(ct)).ToDictionary(u => u.Id);
+        return [.. warnings
+            .Where(w => w.UserId is null || people.ContainsKey(w.UserId))
+            .Select(w => w.UserId is { } id
+                ? new BudgetWarningView(people[id].Username, people[id].Display, w.Used, w.Threshold)
+                : new BudgetWarningView(null, null, w.Used, w.Threshold))];
     }
 
     /// <summary>After a restore: every user it brought back is deleted again, one receipt each.</summary>
@@ -801,18 +860,27 @@ public static class AccountApi
         IOptions<KumbuOptions> options, Pairings pairings, CancellationToken ct)
     {
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
+        var page = await ReceiptPageAsync(index, ct);
         var deleted = await deletion.RepeatAsync(caller.User!, caller.UserKey!, new(body.Password, body.Code), ct);
         await PasswordGivenAsync(http, sessions, ct);
         foreach (var user in deleted) pairings.DropAll(user.Id);
-        return TypedResults.Ok(deleted.Select(d => ReceiptView(d, index, options.Value)).ToArray());
+        return TypedResults.Ok(deleted.Select(d => ReceiptView(d, index, options.Value, page)).ToArray());
     }
 
-    internal static DeletionReceiptView ReceiptView(DeletedUser deleted, SearchIndex index, KumbuOptions options) => new(
+    /// <summary>The page's search-by-meaning settings for a receipt, read before the deletion so that a failed read
+    /// deletes nothing; null while <c>.env</c> locks them.</summary>
+    private static async Task<Search.EmbeddingsPage?> ReceiptPageAsync(SearchIndex index, CancellationToken ct) =>
+        index.Providers.Page is { } access ? await access.PageAsync(ct) : null;
+
+    /// <param name="page">The page's settings while they decide search by meaning; null while <c>.env</c> does.</param>
+    internal static DeletionReceiptView ReceiptView(DeletedUser deleted, SearchIndex index, KumbuOptions options, Search.EmbeddingsPage? page) => new(
         deleted.Id, deleted.Username, deleted.DeletedBy, deleted.DeletedAt, deleted.Summary.Vaults, deleted.Summary.Notes, deleted.Summary.Attachments, deleted.Summary.ApiKeys,
         deleted.Summary.Connections, deleted.Summary.Invitations,
-        // Where a vault's text may have gone: the admin's providers, and TensorX with people's own keys where offered, or
-        // where this user had saved one, also once BYOK is switched off.
-        [.. index.Providers.All.Where(p => p.External).Select(p => p.Label), .. index.Providers.Byok is null && !deleted.HadOwnEmbeddingsKey ? Array.Empty<string>() : [Search.Byok.Preset.Label!]],
+        // Where a vault's text may have gone: the admin's providers (the page's connections that serve), and TensorX with
+        // people's own keys where offered, or where this user had saved one, also once own keys are switched off.
+        page is null
+            ? [.. index.Providers.All.Where(p => p.External).Select(p => p.Label), .. index.Providers.Byok is null && !deleted.HadOwnEmbeddingsKey ? Array.Empty<string>() : [Search.Byok.Preset.Label!]]
+            : [.. page.Serving.Select(s => s.Connection.Label).Concat(!page.OwnKeys && !deleted.HadOwnEmbeddingsKey ? [] : [Search.Byok.Preset.Label!]).Distinct(StringComparer.Ordinal)],
         string.IsNullOrWhiteSpace(options.Privacy.Contact) ? null : options.Privacy.Contact.Trim(), deleted.Listed,
         deleted.Summary.Memberships, deleted.Summary.SharedVaults, deleted.Summary.Memberships > 0 ? SharedNotesSentence : null,
         [.. (deleted.Summary.Closing?.Values ?? []).Order()]);

@@ -36,7 +36,7 @@ afterEach(() => {
 
 const PLAN = "/Work/plan.md";
 const source = ["---", "lang: de", "---", "# Plan [draft]", "", "First step.", "", "Second."].join("\n");
-const info = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: "v1", byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null };
+const info = { host: "api.elevenlabs.io", ttsModel: "eleven_v4_turbo", sttModel: "scribe_v3_live", defaultVoice: "v1", byok: false, ready: true, last4: null, zeroRetention: false, region: "default", usage: null, read: true, dictate: true, page: null };
 
 function open(voice: () => Response, content = source) {
   fakeApi({
@@ -66,6 +66,17 @@ describe("Read aloud", () => {
     cleanup();
     vi.unstubAllGlobals();
     open(() => json(200, { ...info, ready: false }));
+    await screen.findByRole("heading", { name: "Plan [draft]" });
+    expect(screen.queryByRole("button", { name: "Read aloud" })).toBeNull();
+  });
+
+  it("offers read aloud where only reading is offered", async () => {
+    open(() => json(200, { ...info, dictate: false }));
+    expect(await screen.findByRole("button", { name: "Read aloud" })).toBeInTheDocument();
+  });
+
+  it("is not offered where only dictation is", async () => {
+    open(() => json(200, { ...info, read: false }));
     await screen.findByRole("heading", { name: "Plan [draft]" });
     expect(screen.queryByRole("button", { name: "Read aloud" })).toBeNull();
   });

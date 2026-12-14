@@ -2,7 +2,7 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { errorText } from "../api/error-text";
-import { useVaults } from "../api/notes";
+import { isDrive, useVaults } from "../api/notes";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale } from "../i18n/i18n";
@@ -19,11 +19,13 @@ export default function ExportDialog({ onClose }: { onClose(): void }) {
   const id = useId();
   const dialog = useDialog<HTMLFormElement>(onClose);
   const vaults = useVaults();
+  // A drive's files are on its server, and its settings hold a credential: the export leaves drives out (WebDAV drives design §7).
+  const listed = vaults.data?.filter((v) => !isDrive(v));
   // The unticked ones, so a vault that appears while the dialog is open starts ticked like the rest.
   const [unticked, setUnticked] = useState<ReadonlySet<string>>(new Set());
   const stepUp = useStepUp();
   const exporting = useExport();
-  const chosen = (vaults.data ?? []).filter((v) => !v.pending && !unticked.has(v.name)).map((v) => v.name);
+  const chosen = (listed ?? []).filter((v) => !v.pending && !unticked.has(v.name)).map((v) => v.name);
 
   const toggle = (name: string) =>
     setUnticked((current) => {
@@ -52,10 +54,10 @@ export default function ExportDialog({ onClose }: { onClose(): void }) {
         <p className="text-text-body">{t("data.export.intro")}</p>
         {vaults.isPending && <p className="text-muted">{t("data.export.loading")}</p>}
         {vaults.isError && <FormError>{errorText(vaults.error)}</FormError>}
-        {vaults.data?.length === 0 && <p className="text-muted">{t("data.export.none")}</p>}
-        {vaults.data && vaults.data.length > 0 && (
+        {listed?.length === 0 && <p className="text-muted">{t("data.export.none")}</p>}
+        {listed && listed.length > 0 && (
           <ul className="flex flex-col gap-2">
-            {vaults.data.map((vault) => (
+            {listed.map((vault) => (
               <li key={vault.name}>
                 <label className="flex items-center gap-3">
                   <input

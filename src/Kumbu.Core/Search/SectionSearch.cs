@@ -30,6 +30,17 @@ public sealed record SectionHit(Chunk Chunk, double? Score)
 
     /// <summary>With <see cref="Page"/>: the part of the page's best-ranking chunk (<see cref="PageChunk.Part"/>).</summary>
     public int? PagePart { get; init; }
+
+    /// <summary>A section of a drive's file, or a page of a drive's PDF (the WebDAV drives design §6.3), ranked by its stored
+    /// embedding and read live.</summary>
+    public bool Drive { get; init; }
+
+    /// <summary>With <see cref="Drive"/>: the file couldn't be read live, so <see cref="Chunk"/> holds its path and start
+    /// line, and no text.</summary>
+    public bool ExcerptUnavailable { get; init; }
+
+    /// <summary>With <see cref="ExcerptUnavailable"/>: why, in a few words (<see cref="LiveReadException.Why"/>).</summary>
+    public string? WhyUnavailable { get; init; }
 }
 
 /// <param name="Semantic">The search by meaning, or null for <see cref="SearchMode.Words"/>.</param>
@@ -58,10 +69,14 @@ public static class SectionSearch
     /// with <paramref name="archive"/> or a scope inside it; leaving archived notes out is the caller's. With
     /// <paramref name="alternate"/>, which gives a Wikipedia article's text in another stored language
     /// (<see cref="Wikipedia.ArticleNote.Searchable"/>), the hits in those languages rank too, by meaning, as chunks
-    /// that carry their <see cref="Chunk.Lang"/>; without it they are left out.</summary>
+    /// that carry their <see cref="Chunk.Lang"/>; without it they are left out. With <paramref name="drives"/>, the
+    /// reader that tells drives and reads their files, the sections of drive files the index found rank among them too
+    /// (the WebDAV drives design §6.3): by their cosine and their file name, as Kumbu² keeps no text of them; those
+    /// listed are read live for their text, each file once; without it they are left out.</summary>
     public static async Task<SectionSearchResult> RankAsync(
         IReadOnlyList<Note> notes, VaultPath scope, string query, SearchMode mode, int max, ISearchIndex index, CancellationToken ct, bool pages = false,
-        bool archive = false, Func<VaultPath, bool>? leftOut = null, Func<VaultPath, string, CancellationToken, Task<Note?>>? alternate = null)
+        bool archive = false, Func<VaultPath, bool>? leftOut = null, Func<VaultPath, string, CancellationToken, Task<Note?>>? alternate = null,
+        INoteReader? drives = null)
     {
         // The same bound as the stored chunks, so that the boundaries match theirs.
         var bound = index.Bound;
@@ -72,6 +87,7 @@ public static class SectionSearch
         var fellBack = false;
         List<(Chunk Chunk, double? Score)> ranked;
         var pageChunks = new Dictionary<Chunk, (int Page, int Part)>(ReferenceEqualityComparer.Instance);
+        var driveChunks = new HashSet<Chunk>(ReferenceEqualityComparer.Instance);
         if (mode == SearchMode.Words) ranked = RankByWords(chunks, query);
         else
         {
@@ -88,6 +104,10 @@ public static class SectionSearch
                 var alternates = alternate is null ? [] : await AlternatesAsync(byMeaning, semantic, bound, alternate, ct);
                 ranked = RankByMeaning([.. byMeaning, .. alternates], semantic, query, mode == SearchMode.Meaning);
                 if (pages) ranked = WithPages(ranked, semantic, pageChunks, ArchiveFolder.Shown(scope, archive), leftOut);
+                if (drives is not null)
+                {
+                    ranked = await WithDrivesAsync(ranked, chunks, semantic, drives, query, mode == SearchMode.Meaning, driveChunks, ArchiveFolder.Shown(scope, archive), leftOut, ct);
+                }
 
                 // Right after a model switch or on first indexing nothing has a cosine yet; the words still find something.
                 if (ranked.Count == 0 && semantic.Pending > 0 && mode != SearchMode.Meaning)
@@ -108,9 +128,41 @@ public static class SectionSearch
         var listed = ranked.Where(r => !IsHeadingOnly(r.Chunk)).Take(max)
             .Select(r => pageChunks.TryGetValue(r.Chunk, out var page)
                 ? new SectionHit(r.Chunk, r.Score) { Page = page.Page, PagePart = page.Part }
-                : new SectionHit(r.Chunk, r.Score)).ToList();
+                : new SectionHit(r.Chunk, r.Score) { Drive = driveChunks.Contains(r.Chunk) }).ToList();
+        if (driveChunks.Count > 0) listed = await ReadLiveAsync(listed, drives!, bound, ct);
+        // A drive's PDF pages are marked too; the command reads their text live.
+        if (drives is not null && pageChunks.Count > 0)
+        {
+            var isDrive = new Dictionary<string, bool>(StringComparer.Ordinal);
+            for (var i = 0; i < listed.Count; i++)
+            {
+                if (listed[i].Page is null || listed[i].Chunk.Path.Vault is not { } vault) continue;
+                if (!isDrive.TryGetValue(vault, out var drive)) isDrive[vault] = drive = await drives.VaultInfoAsync(vault, ct) is { Drive: true };
+                if (drive) listed[i] = listed[i] with { Drive = true };
+            }
+        }
+
         return new SectionSearchResult(listed, semantic, fellBack);
     }
+
+    /// <summary>The drives below <paramref name="scope"/>, by name: what a search by words, tags or exact text leaves out.</summary>
+    public static async Task<IReadOnlyList<string>> DrivesInAsync(INoteReader notes, VaultPath scope, CancellationToken ct)
+    {
+        IEnumerable<string> vaults = scope.IsRoot ? await notes.ListVaultsAsync(ct) : [scope.Segments[0]];
+        var drives = new List<string>();
+        foreach (var vault in vaults)
+        {
+            if (await notes.VaultInfoAsync(vault, ct) is { Drive: true }) drives.Add(vault);
+        }
+
+        return drives;
+    }
+
+    /// <summary>The line that says a search <paramref name="by"/> words, tags or exact text left <paramref name="drives"/>
+    /// out, and what finds their files instead (the WebDAV drives design §6.3).</summary>
+    public static string DrivesLeftOut(IReadOnlyList<string> drives, string by, string instead) =>
+        $"{(drives.Count == 1 ? $"the drive {drives[0]} is" : $"the drives {string.Join(", ", drives)} are")} left out: "
+        + $"Kumbu² keeps no text or tags of a drive's files, so {by} can't search them; {instead} finds them by meaning";
 
     /// <summary>
     /// <c>rg -F -i</c> over the notes, grouped by section: each section (chunk) with a line containing
@@ -240,6 +292,69 @@ public static class SectionSearch
             .OrderBy(p => p.Chunk.Path.Value, TextOrder.Default).ThenBy(p => p.Chunk.StartLine);
         return [.. ranked.Select(r => (r.Chunk, r.Score, List: 0)).Concat(found.Select(p => (p.Chunk, p.Score, List: 1)))
             .OrderByDescending(r => r.Score).ThenBy(r => r.List).Select(r => (r.Chunk, r.Score))];
+    }
+
+    /// <summary>
+    /// The sections of drive files among the hits, merged into <paramref name="ranked"/> by score, a vault's section first
+    /// on a tie: by the best cosine of each (start line, part), plus the word bonus for the query's words in the file's
+    /// name, which counts as a title. Each holds its path and start line, no text, until <see cref="ReadLiveAsync"/> reads
+    /// it. A hit is a drive's when its vault, which has no note among <paramref name="chunks"/>, says it is a drive.
+    /// </summary>
+    private static async Task<List<(Chunk, double?)>> WithDrivesAsync(
+        List<(Chunk Chunk, double? Score)> ranked, List<Chunk> chunks, SemanticResult semantic, INoteReader drives, string query, bool meaningOnly,
+        HashSet<Chunk> driveChunks, bool archived, Func<VaultPath, bool>? leftOut, CancellationToken ct)
+    {
+        var known = chunks.Select(c => c.Path).ToHashSet();
+        var candidates = semantic.Hits.Where(h => !AttachmentFormat.IsPdf(h.Path) && !known.Contains(h.Path)).ToList();
+        if (candidates.Count == 0) return ranked;
+        var isDrive = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var vault in candidates.Select(h => h.Path.Vault!).Distinct(StringComparer.Ordinal))
+        {
+            isDrive[vault] = await drives.VaultInfoAsync(vault, ct) is { Drive: true };
+        }
+
+        var best = new Dictionary<(VaultPath, int, int), double>();
+        foreach (var hit in candidates)
+        {
+            if (!isDrive[hit.Path.Vault!] || (!archived && ArchiveFolder.Contains(hit.Path)) || leftOut?.Invoke(hit.Path) == true) continue;
+            var key = (hit.Path, hit.StartLine, hit.Part);
+            best[key] = Math.Max(best.GetValueOrDefault(key, double.MinValue), hit.Score);
+        }
+
+        if (best.Count == 0) return ranked;
+        var terms = meaningOnly ? [] : Bm25.QueryTerms(query);
+        var found = new List<(Chunk Chunk, double? Score)>();
+        foreach (var ((path, line, part), cosine) in best.OrderBy(b => b.Key.Item1.Value, TextOrder.Default).ThenBy(b => b.Key.Item2).ThenBy(b => b.Key.Item3))
+        {
+            var chunk = new Chunk(path, "", line, line + 1, "", "") { Part = part };
+            driveChunks.Add(chunk);
+            found.Add((chunk, Fusion.Score(cosine, terms, Bm25.Terms(Title(path)).ToHashSet())));
+        }
+
+        return [.. ranked.Select(r => (r.Chunk, r.Score, List: 0)).Concat(found.Select(f => (f.Chunk, f.Score, List: 1)))
+            .OrderByDescending(r => r.Score).ThenBy(r => r.List).Select(r => (r.Chunk, r.Score))];
+
+        static string Title(VaultPath path) => path.Name.LastIndexOf('.') is var dot and > 0 ? path.Name[..dot] : path.Name;
+    }
+
+    /// <summary>
+    /// The hits with the drive files' sections read live (<see cref="LiveReads"/>): each file listed once, its section found
+    /// again by start line and part as indexing split it (or the section that now holds that line). A file that can't be read, or no longer
+    /// holds the line, keeps its hit with <see cref="SectionHit.ExcerptUnavailable"/>.
+    /// </summary>
+    private static async Task<List<SectionHit>> ReadLiveAsync(List<SectionHit> listed, INoteReader drives, ChunkBound bound, CancellationToken ct)
+    {
+        var (texts, unavailable) = await LiveReads.ReadAsync(drives, listed.Where(h => h.Drive).Select(h => h.Chunk.Path), ct);
+        var files = texts.ToDictionary(t => t.Key, t => t.Value is { } text ? Chunker.Split(new Note(t.Key, text), bound) : null);
+        return [.. listed.Select(h =>
+        {
+            if (!h.Drive) return h;
+            var (line, part) = (h.Chunk.StartLine, h.Chunk.Part);
+            var chunk = files.GetValueOrDefault(h.Chunk.Path) is { } split
+                ? split.FirstOrDefault(c => c.StartLine == line && c.Part == part) ?? split.FirstOrDefault(c => c.StartLine <= line && line < c.EndLine)
+                : null;
+            return chunk is null ? h with { ExcerptUnavailable = true, WhyUnavailable = unavailable.GetValueOrDefault(h.Chunk.Path) } : h with { Chunk = chunk };
+        })];
     }
 
     /// <summary>

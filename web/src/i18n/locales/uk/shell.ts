@@ -78,6 +78,11 @@ export default {
     exportTitle: "Експортувати {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Індексування {{done}} з {{total}}",
+      outOfSpace: "Індекс зупинено: немає місця",
+      unauthorised: "Сервер відхилив пароль. Замініть його в налаштуваннях диска.",
+    },
     sections: {
       views: "Календар і завдання",
       files: "Файли",
@@ -211,9 +216,12 @@ export default {
     onDevice: "На цьому пристрої",
     yours: "Ваші сховища",
     sharedWithMe: "Надані мені",
+    drives: "Диски",
+    addDrive: "Додати диск (WebDAV)",
     kind: {
       sharedByMe: "Ви надали доступ",
       sharedWithMe: "Надано вам",
+      drive: "Диск, що читається наживо з його сервера (попередній перегляд)",
     },
     yourName: "Ваша назва для цього сховища…",
     newVault: "Нове сховище",
@@ -230,6 +238,8 @@ export default {
     example: "Почати з прикладу: {{name}}",
     choices: "З чого почати",
     empty: "Порожнє сховище",
+    drive: "Диск (WebDAV)",
+    driveNote: "Файли сервера, як-от Nextcloud, що читаються наживо",
   },
   deleteVault: {
     notes_one: "{{n}} нотатка",

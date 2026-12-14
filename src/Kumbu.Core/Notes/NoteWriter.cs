@@ -186,6 +186,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
 
         if (NotText(tool, path, skillsVault) is { } attachment) return await MeantAsync(attachment, pathText, ct);
         if (caller.Refuse(tool, path) is { } refused) return refused;
+        if (await TreeWriter.DriveRefusalAsync(store, tool, path, path, ct) is { } drive) return drive;
         content = Normalize(content);
         if (TooLarge(tool, content) is { } sizeError) return sizeError;
 
@@ -245,6 +246,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
 
         if (NotText(tool, path, skillsVault) is { } attachment) return await MeantAsync(attachment, pathText, ct);
         if (caller.Refuse(tool, path) is { } refused) return refused;
+        if (await TreeWriter.DriveRefusalAsync(store, tool, path, path, ct) is { } drive) return drive;
         if (replaceSection && fragment is null)
         {
             return ShellResult.Error("edit: replace_section needs a section in the path, e.g. /Work/plan.md#Goals");
@@ -380,6 +382,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         if (!TryParse(tool, notePath, out var path, out var error)) return error;
         if (NotText(tool, path, await store.SkillsVaultAsync(ct)) is { } attachment) return await MeantAsync(attachment, pathText, ct);
         if (caller.Refuse(tool, path) is { } refused) return refused;
+        if (await TreeWriter.DriveRefusalAsync(store, tool, path, path, ct) is { } drive) return drive;
 
         var existing = await store.GetAsync(path, ct);
         if (existing is null) return await MeantAsync(await MissingAsync(tool, path, ct), pathText, ct);
@@ -451,6 +454,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     public async Task<ShellResult> RemoveAsync(VaultPath path, CancellationToken ct, string? version = null)
     {
         if (caller.RefuseFolder("rm", path) is { } refused) return refused;
+        if (await TreeWriter.DriveRefusalAsync(store, "rm", path, path, ct) is { } drive) return drive;
         var existing = await store.GetAsync(path, ct);
         if (existing is null)
         {
@@ -692,6 +696,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         const string tool = "edit";
         if (ForAttachments() is not { } files) return ShellResult.Error($"{tool}: {path.Name}: this server keeps no files besides notes") with { Kind = ShellErrorKind.Invalid };
         if (caller.Refuse(tool, path) is { } refused) return refused;
+        if (await TreeWriter.DriveRefusalAsync(store, tool, path, path, ct) is { } drive) return drive;
         if (newText.Contains('\0')) return ShellResult.Error($"{tool}: {path.Name} contains a NUL byte; {tool} keeps text only") with { Kind = ShellErrorKind.Invalid };
         if (store is not IAttachmentStore attachments || await attachments.GetAttachmentAsync(path, ct) is not { } existing)
         {

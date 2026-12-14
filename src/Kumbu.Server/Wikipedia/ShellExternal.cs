@@ -89,13 +89,16 @@ internal sealed class ShellExternal(
     public Task<ExternalOutcome> UnjoinAsync(string note, CancellationToken ct) =>
         ZoteroAsync(async z => Outcome(await z.UnjoinAsync(note, ct)));
 
+    /// <summary>The source of the note at <paramref name="note"/>; not read from a drive, whose files are read live from its
+    /// server and are no source's.</summary>
     private async Task<string?> SourceOfAsync(string note, CancellationToken ct) =>
-        notes is not null && VaultPath.TryParse(note, out var at) && !at.IsRoot && await notes.GetAsync(at, ct) is { Source: { } source } ? source.Type : null;
+        notes is not null && VaultPath.TryParse(note, out var at) && !at.IsRoot && await notes.VaultInfoAsync(at.Segments[0], ct) is not { Drive: true }
+        && await notes.GetAsync(at, ct) is { Source: { } source } ? source.Type : null;
 
     /// <summary>The vaults the caller may write, or an agent's change there would wait for approval in; not her skills
-    /// vault, where no source's note may go.</summary>
+    /// vault, where no source's note may go, nor a drive, whose files are read live from its server.</summary>
     private async Task<IEnumerable<VaultAccess>> WritableAsync(CancellationToken ct) =>
-        (await caller.OpenVaultsAsync(ct)).Where(v => !(v.Vault.Kind == VaultKinds.Skills && v.IsOwner && v.Membership is null) &&
+        (await caller.OpenVaultsAsync(ct)).Where(v => !(v.Vault.Kind == VaultKinds.Skills && v.IsOwner && v.Membership is null) && v.Vault.Kind != VaultKinds.WebDav &&
             (caller.IsAgent && v.ReadOnlyCode == Refusals.NeedsApproval ? v with { ReadOnlyCode = null } : v).Protected(caller.Kind == CallerKind.Session).Writable);
 
     private Task<IReadOnlyList<ExternalOutcome>> WikipediaUpdateAsync(string? note, string? folder, CancellationToken ct) =>

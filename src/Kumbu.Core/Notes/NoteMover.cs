@@ -43,6 +43,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
     {
         if (target.Segments.Count < 2) return ShellResult.Error($"mv: {target.Value}/ is a vault; a vault can't be replaced");
         if (caller.RefuseFolder("rm", target) is { } refused) return refused;
+        // Before anything is read: the source's note would be fetched from its drive's server.
+        if (await TreeWriter.DriveRefusalAsync(store, "mv", source, target, ct) is { } drive) return drive;
         var replaced = new NoteBatch();
         if (!await TreeWriter.TrashAsync(store, replaced, target, ct)) return Changed("mv", target);
         return await store.GetAsync(source, ct) is not null || await StoreAttachments.GetAsync(store, source, ct) is not null
@@ -57,6 +59,7 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
     {
         // As a folder: a folder named without its '/' is refused below as one, but a structural refusal comes first.
         if (caller.RefuseFolder(command, source) is { } refused) return refused;
+        if (await TreeWriter.DriveRefusalAsync(store, command, source, target, ct) is { } drive) return drive;
         var existing = await store.GetAsync(source, ct);
         if (existing is null && await StoreAttachments.GetAsync(store, source, ct) is null)
         {
@@ -96,6 +99,7 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
     {
         if (caller.RefuseFolder(command, source) is { } refused) return refused;
         if (source.Segments.Count < 2) return ShellResult.Error($"{command}: {source.Value}/ is a vault; a vault can't be moved");
+        if (await TreeWriter.DriveRefusalAsync(store, command, source, target, ct) is { } drive) return drive;
         var notes = await store.ListNotesUnderAsync(source, ct);
         var attachments = (await StoreAttachments.UnderAsync(store, source, ct)).Select(a => a.Path).ToList();
         if (notes.Count == 0 && attachments.Count == 0)

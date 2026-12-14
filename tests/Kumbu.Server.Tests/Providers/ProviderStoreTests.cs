@@ -24,24 +24,233 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
     private static ConnectionDocument Of(ProvidersView view, string type) => view.Connections.Single(c => c.Type == type);
 
     [Fact]
-    public async Task First_read_seeds_one_keyless_llm_connection_per_type_with_own_keys_allowed()
+    public async Task First_read_seeds_the_llm_connections_and_a_closed_elevenlabs_connection()
     {
         var view = await Store(fixture.NewDatabase(), null).ReadAsync(Ct);
 
-        Assert.Equal(["anthropic", "tensorx", "ollama-cloud", "mistral", "nano-gpt", "openrouter"], view.Connections.Select(c => c.Type));
-        Assert.All(view.Connections, c =>
+        Assert.Equal(["anthropic", "tensorx", "ollama-cloud", "mistral", "nano-gpt", "openrouter", "elevenlabs"], view.Connections.Select(c => c.Type));
+        Assert.All(view.Connections.Where(c => c.Type != "elevenlabs"), c =>
         {
             Assert.Equal("instance", c.Scope);
             Assert.Null(c.Key);
-            var row = Assert.Single(c.Rows);
-            Assert.Equal("llm", row.Key);
-            Assert.Equal("off", row.Value.Serves);
-            Assert.True(row.Value.Own);
+            var row = c.Rows["llm"];
+            Assert.Equal("off", row.Serves);
+            Assert.True(row.Own);
         });
-        Assert.Equal([0, 1, 2, 3, 4, 5], view.Connections.Select(c => c.Order));
+        Assert.All(view.Connections.Where(c => c.Type is not ("elevenlabs" or "tensorx" or "mistral")), c => Assert.Equal(["llm"], c.Rows.Keys));
+        Assert.All(["c_seed_tensorx", "c_seed_mistral"], id =>
+        {
+            var c = view.Connections.Single(c => c.Id == id);
+            Assert.Equal(["embeddings", "llm"], c.Rows.Keys.Order());
+            Assert.Equal("off", c.Rows["embeddings"].Serves);
+            Assert.False(c.Rows["embeddings"].Own);
+        });
+        var voice = Of(view, "elevenlabs");
+        Assert.Equal("instance", voice.Scope);
+        Assert.Null(voice.Key);
+        Assert.Equal(["dictate", "read"], voice.Rows.Keys.Order());
+        Assert.All(voice.Rows.Values, r =>
+        {
+            Assert.Equal("off", r.Serves);
+            Assert.False(r.Own);
+        });
+        Assert.Equal([0, 1, 2, 3, 4, 5, 6], view.Connections.Select(c => c.Order));
         Assert.Equal("Anthropic", Of(view, "anthropic").Label);
+        Assert.Equal("ElevenLabs", voice.Label);
         Assert.DoesNotContain(view.Connections, c => c.Type == "ollama");
         Assert.False(view.Sealing);
+    }
+
+    [Fact]
+    public async Task A_database_seeded_before_voice_gets_the_elevenlabs_connection_once()
+    {
+        var db = fixture.NewDatabase();
+        var raw = db.GetCollection<BsonDocument>("providers");
+        await raw.InsertManyAsync(
+        [
+            new BsonDocument { { "_id", "c_seed_anthropic" }, { "kind", "connection" }, { "scope", "instance" }, { "type", "anthropic" }, { "label", "Anthropic" }, { "order", 0 } },
+            new BsonDocument { { "_id", "seeded" }, { "kind", "marker" } },
+        ], cancellationToken: Ct);
+
+        await Store(db, null).ReadAsync(Ct);
+        var view = await Store(db, null).ReadAsync(Ct);
+
+        Assert.Equal(["anthropic", "elevenlabs"], view.Connections.Select(c => c.Type));
+        Assert.Equal(1, Of(view, "elevenlabs").Order);
+    }
+
+    [Fact]
+    public async Task A_new_elevenlabs_connection_has_read_and_dictate_rows_closed_like_the_seed()
+    {
+        var store = Store(fixture.NewDatabase(), null);
+
+        var added = await store.AddAsync("elevenlabs", "Second", null, Ct);
+
+        Assert.Equal(["dictate", "read"], added.Rows.Keys.Order());
+        Assert.All(added.Rows.Values, r =>
+        {
+            Assert.Equal("off", r.Serves);
+            Assert.False(r.Own);
+        });
+    }
+
+    [Fact]
+    public async Task A_database_seeded_before_embeddings_gets_closed_rows_once()
+    {
+        var db = fixture.NewDatabase();
+        var raw = db.GetCollection<BsonDocument>("providers");
+        BsonDocument Connection(string id, string type, int order) => new()
+        {
+            { "_id", id }, { "kind", "connection" }, { "scope", "instance" }, { "type", type }, { "label", type }, { "order", order },
+            { "rows", new BsonDocument("llm", new BsonDocument { { "serves", "all" }, { "own", true } }) },
+        };
+        await raw.InsertManyAsync(
+        [
+            Connection("c_seed_tensorx", "tensorx", 0),
+            Connection("c_seed_anthropic", "anthropic", 1),
+            Connection("c_addedtensorx", "tensorx", 2),
+            new BsonDocument { { "_id", "seeded" }, { "kind", "marker" } },
+            new BsonDocument { { "_id", "seeded:elevenlabs" }, { "kind", "marker" } },
+        ], cancellationToken: Ct);
+
+        await Store(db, null).ReadAsync(Ct);
+        // A connection written without the row after the marker is left alone: the marker makes the migration run once.
+        await raw.InsertOneAsync(Connection("c_latetensorx", "tensorx", 3), cancellationToken: Ct);
+        var view = await Store(db, null).ReadAsync(Ct);
+
+        Assert.All(["c_seed_tensorx", "c_addedtensorx"], id =>
+        {
+            var c = view.Connections.Single(c => c.Id == id);
+            Assert.Equal(["embeddings", "llm"], c.Rows.Keys.Order());
+            Assert.Equal(("off", false), (c.Rows["embeddings"].Serves, c.Rows["embeddings"].Own));
+            Assert.Equal(("all", true), (c.Rows["llm"].Serves, c.Rows["llm"].Own));
+        });
+        Assert.Equal(["llm"], view.Connections.Single(c => c.Id == "c_seed_anthropic").Rows.Keys);
+        Assert.Equal(["llm"], view.Connections.Single(c => c.Id == "c_latetensorx").Rows.Keys);
+    }
+
+    [Fact]
+    public async Task A_new_tensorx_connection_has_a_closed_embeddings_row_and_its_llm_row()
+    {
+        var store = Store(fixture.NewDatabase(), null);
+
+        var added = await store.AddAsync("tensorx", "Second", null, Ct);
+
+        Assert.Equal(["embeddings", "llm"], added.Rows.Keys.Order());
+        Assert.Equal(("off", false), (added.Rows["embeddings"].Serves, added.Rows["embeddings"].Own));
+        Assert.Equal(("off", true), (added.Rows["llm"].Serves, added.Rows["llm"].Own));
+    }
+
+    [Fact]
+    public async Task A_new_ollama_connection_has_closed_embeddings_and_an_llm_row()
+    {
+        var store = Store(fixture.NewDatabase(), null);
+
+        await store.AddAsync("ollama", "Home", "http://localhost:11434", Ct);
+
+        var stored = Of(await store.ReadAsync(Ct), "ollama");
+        Assert.Equal(["embeddings", "llm"], stored.Rows.Keys.Order());
+        Assert.Equal(("off", false), (stored.Rows["embeddings"].Serves, stored.Rows["embeddings"].Own));
+        Assert.Equal("off", stored.Rows["llm"].Serves);
+        Assert.Null(stored.OllamaModel);
+        Assert.Null(stored.KeepAliveMinutes);
+    }
+
+    [Fact]
+    public async Task Ollama_settings_round_trip()
+    {
+        var db = fixture.NewDatabase();
+        var store = Store(db, null);
+        var added = await store.AddAsync("ollama", "Home", "http://localhost:11434", Ct);
+        var raw = db.GetCollection<BsonDocument>("providers");
+        var fresh = await raw.Find(new BsonDocument("_id", added.Id)).SingleAsync(Ct);
+        Assert.False(fresh.Contains("ollamaModel"));
+        Assert.False(fresh.Contains("keepAliveMinutes"));
+
+        await store.ChangeAsync(added.Id, c => (c.OllamaModel, c.KeepAliveMinutes) = ("4b", 0), Ct);
+
+        var stored = Of(await store.ReadAsync(Ct), "ollama");
+        Assert.Equal(("4b", 0), (stored.OllamaModel, stored.KeepAliveMinutes));
+        var written = await raw.Find(new BsonDocument("_id", added.Id)).SingleAsync(Ct);
+        Assert.Equal("4b", written["ollamaModel"].AsString);
+        Assert.Equal(0, written["keepAliveMinutes"].AsInt32);
+    }
+
+    [Fact]
+    public async Task The_embeddings_capability_keeps_its_legacy_default()
+    {
+        var store = Store(fixture.NewDatabase(), null);
+
+        await store.SetCapabilityAsync("embeddings", c => c.LegacyDefault = "ollama", Ct);
+        Assert.Equal("ollama", (await store.ReadAsync(Ct)).Capabilities["embeddings"].LegacyDefault);
+
+        await store.SetCapabilityAsync("embeddings", c => c.LegacyDefault = null, Ct);
+        Assert.Null((await store.ReadAsync(Ct)).Capabilities["embeddings"].LegacyDefault);
+    }
+
+    [Fact]
+    public async Task Touched_raises_the_version_and_the_event()
+    {
+        var store = Store(fixture.NewDatabase(), null);
+        var raised = 0;
+        store.Written += () => raised++;
+        var seen = store.Version;
+
+        store.Touched();
+
+        Assert.True(store.Version > seen);
+        Assert.Equal(1, raised);
+        await store.AddAsync("tensorx", "Second", null, Ct);
+        Assert.Equal(2, raised);
+    }
+
+    [Fact]
+    public void Own_keys_per_type()
+    {
+        string[] Own(string type) => [.. ProviderTypes.Find(type)!.OwnKeys.Order()];
+
+        Assert.Equal(["embeddings", "llm"], Own("tensorx"));
+        Assert.Equal(["llm"], Own("mistral"));
+        Assert.Equal(["llm"], Own("anthropic"));
+        Assert.Equal(["llm"], Own("ollama-cloud"));
+        Assert.Equal(["llm"], Own("nano-gpt"));
+        Assert.Equal(["llm"], Own("openrouter"));
+        Assert.Equal(["dictate", "read"], Own("elevenlabs"));
+        Assert.Empty(Own("ollama"));
+    }
+
+    [Fact]
+    public async Task Every_write_raises_the_version()
+    {
+        var store = Store(fixture.NewDatabase(), NewKey(1));
+        var added = await store.AddAsync("elevenlabs", "Voice", null, Ct);
+        var seen = store.Version;
+
+        async Task Raises(Func<Task> write)
+        {
+            await write();
+            Assert.True(store.Version > seen);
+            seen = store.Version;
+        }
+
+        await Raises(() => store.ChangeAsync(added.Id, c => c.Label = "Renamed", Ct));
+        await Raises(() => store.SetKeyAsync(added.Id, null, "voice-key-1234", Ct));
+        await Raises(() => store.SetCapabilityAsync("read", c => c.Region = "eu", Ct));
+        await Raises(() => store.RemoveAsync(added.Id, Ct));
+        await Raises(() => store.AddAsync("tensorx", "Again", null, Ct));
+    }
+
+    [Fact]
+    public async Task Voice_settings_on_a_capability_round_trip()
+    {
+        var store = Store(fixture.NewDatabase(), null);
+
+        await store.SetCapabilityAsync("read", c => (c.Region, c.ZeroRetention, c.Model, c.DefaultVoice) = ("eu", true, "tts-model", "voice-1"), Ct);
+        await store.SetCapabilityAsync("dictate", c => (c.Region, c.Model) = ("us", "stt-model"), Ct);
+
+        var caps = (await store.ReadAsync(Ct)).Capabilities;
+        Assert.Equal(("eu", true, "tts-model", "voice-1"), (caps["read"].Region, caps["read"].ZeroRetention, caps["read"].Model, caps["read"].DefaultVoice));
+        Assert.Equal(("us", null, "stt-model", null), (caps["dictate"].Region, caps["dictate"].ZeroRetention, caps["dictate"].Model, caps["dictate"].DefaultVoice));
     }
 
     [Fact]
@@ -51,7 +260,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
 
         await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => Store(db, null).ReadAsync(Ct)));
 
-        Assert.Equal(6, (await Store(db, null).ReadAsync(Ct)).Connections.Count);
+        Assert.Equal(7, (await Store(db, null).ReadAsync(Ct)).Connections.Count);
     }
 
     [Fact]
@@ -72,7 +281,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
 
         var view = await Store(db, null).ReadAsync(Ct);
 
-        Assert.Equal(6, view.Connections.Count);
+        Assert.Equal(7, view.Connections.Count);
     }
 
     [Fact]
@@ -196,7 +405,7 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
         Assert.Equal("Lab", Of(view, "ollama").Label);
         Assert.Equal("http://localhost:11434", Of(view, "ollama").Endpoint);
         Assert.Equal("cheap", view.Capabilities["llm"].MaxGroup);
-        Assert.Equal(6, Of(view, "ollama").Order);
+        Assert.Equal(7, Of(view, "ollama").Order);
 
         await store.RemoveAsync(added.Id, Ct);
         Assert.DoesNotContain((await store.ReadAsync(Ct)).Connections, c => c.Type == "ollama");

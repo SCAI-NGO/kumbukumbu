@@ -85,6 +85,11 @@ describe("vaultRows", () => {
     expect(rows.filter((r) => r.mark).map((r) => [r.key, r.mark])).toEqual([["vault:Team", "sharedByMe"], ["vault:Garden", "sharedWithMe"]]);
   });
 
+  it("marks the vault's own row adult where its owner did (ADR 0186)", () => {
+    const rows = vaultRows([{ name: "Work" } as VaultView, { name: "Story", adult: true } as VaultView]);
+    expect(rows.filter((r) => r.adult).map((r) => r.key)).toEqual(["vault:Story"]);
+  });
+
   it("lists the vault, its board, calendar, gallery and History hub", () => {
     const rows = vaultRows([{ name: "Work" } as VaultView]);
     expect(rows.map((r) => r.key)).toEqual(["vault:Work", "board:Work", "calendar:Work", "gallery:Work", "vault-history:Work"]);

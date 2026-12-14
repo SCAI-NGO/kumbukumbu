@@ -63,6 +63,14 @@ public sealed class ConnectionDocument
     [BsonElement("endpoint"), BsonIgnoreIfNull]
     public string? Endpoint { get; set; }
 
+    /// <summary>The Qwen3-Embedding size an Ollama connection embeds with, one of <see cref="OllamaOptions.Models"/>; null is <c>8b</c>.</summary>
+    [BsonElement("ollamaModel"), BsonIgnoreIfNull]
+    public string? OllamaModel { get; set; }
+
+    /// <summary>How long an Ollama connection keeps the model loaded, 0 to 60 minutes; null is 4, 0 is off.</summary>
+    [BsonElement("keepAliveMinutes"), BsonIgnoreIfNull]
+    public int? KeepAliveMinutes { get; set; }
+
     [BsonElement("rows")]
     public Dictionary<string, RowDocument> Rows { get; set; } = [];
 }
@@ -92,6 +100,29 @@ public sealed class CapabilityDocument
 
     [BsonElement("maxGroup"), BsonIgnoreIfNull]
     public string? MaxGroup { get; set; }
+
+    /// <summary>The ElevenLabs region (<c>cap:read</c> and <c>cap:dictate</c>).</summary>
+    [BsonElement("region"), BsonIgnoreIfNull]
+    public string? Region { get; set; }
+
+    [BsonElement("zeroRetention"), BsonIgnoreIfNull]
+    public bool? ZeroRetention { get; set; }
+
+    /// <summary>The text-to-speech model on <c>cap:read</c>, the speech-to-text model on <c>cap:dictate</c>.</summary>
+    [BsonElement("model"), BsonIgnoreIfNull]
+    public string? Model { get; set; }
+
+    /// <summary>The voice that reads aloud (<c>cap:read</c> only).</summary>
+    [BsonElement("defaultVoice"), BsonIgnoreIfNull]
+    public string? DefaultVoice { get; set; }
+
+    /// <summary>
+    /// The default <c>.env</c> had before the page took search by meaning over, under the name <c>.env</c> gave it (a
+    /// provider type, or a name the page reads as one; <c>cap:embeddings</c> only): vaults that never chose keep it until
+    /// the admin names a default connection.
+    /// </summary>
+    [BsonElement("legacyDefault"), BsonIgnoreIfNull]
+    public string? LegacyDefault { get; set; }
 }
 
 public sealed record ProvidersView(bool Sealing, IReadOnlyList<ConnectionDocument> Connections, IReadOnlyDictionary<string, CapabilityDocument> Capabilities);
@@ -109,9 +140,31 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
 
     private const string SeededMarker = "seeded";
 
+    /// <summary>Its own marker: databases seeded by the LLM step already carry <see cref="SeededMarker"/>.</summary>
+    private const string ElevenLabsSeededMarker = "seeded:elevenlabs";
+
+    /// <summary>Its own marker: connections made before search by meaning came to the page lack the row.</summary>
+    private const string EmbeddingsSeededMarker = "seeded:embeddings";
+
     private const string IdAlphabet = "abcdefghijklmnopqrstuvwxyz234567";
 
     private bool _ready;
+    private long _version;
+
+    /// <summary>Raised by every write of this instance, so that readers can cache the page until it changes.</summary>
+    public long Version => Interlocked.Read(ref _version);
+
+    /// <summary>Raised after every write of this instance, for readers that refresh at once rather than on their next read.</summary>
+    public event Action? Written;
+
+    private void Touch()
+    {
+        Interlocked.Increment(ref _version);
+        Written?.Invoke();
+    }
+
+    /// <summary>For writes to the page made outside this store (a person's picks): raises <see cref="Version"/> and <see cref="Written"/>.</summary>
+    public void Touched() => Touch();
 
     private IMongoCollection<ConnectionDocument> Connections => db.GetCollection<ConnectionDocument>(CollectionName);
 
@@ -135,23 +188,62 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     }
 
     /// <summary>
-    /// The starting state, once. The ids are fixed, so servers seeding at once insert the same documents and the
-    /// duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a deleted
-    /// connection stays deleted once the marker is there. Own keys are allowed on every type: each carries a curated model.
+    /// The starting state, once per marker. The ids are fixed, so servers seeding at once insert the same documents and
+    /// the duplicates are ignored; the marker comes last, so a crash in between is completed by the next read, and a
+    /// deleted connection stays deleted once the marker is there. Own keys are allowed on every LLM type: each carries a
+    /// curated model. ElevenLabs is seeded closed (its own marker, so older databases get it once): own voice keys work
+    /// today only under <c>KUMBU_VOICE_BYOK</c>, so anything else would open voice on upgrade. The search-by-meaning
+    /// rows come closed for the same reason, to every connection that lacks one (its own marker again).
     /// </summary>
     private async Task SeedAsync(CancellationToken ct)
     {
         var marker = db.GetCollection<BsonDocument>(CollectionName);
-        if (await marker.CountDocumentsAsync(new BsonDocument("_id", SeededMarker), cancellationToken: ct) > 0) return;
-        var order = 0;
-        var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
-            .Select(t =>
-            {
-                var c = New(t, t.Name, null, order++);
-                c.Id = "c_seed_" + t.Id;
-                c.Rows[Capabilities.Llm].Own = true;
-                return c;
-            });
+        if (!await HasMarkerAsync(marker, SeededMarker, ct))
+        {
+            var order = 0;
+            var seeds = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Llm) && !t.Endpoint)
+                .Select(t =>
+                {
+                    var c = New(t, t.Name, null, order++);
+                    c.Id = "c_seed_" + t.Id;
+                    c.Rows[Capabilities.Llm].Own = true;
+                    return c;
+                });
+            await InsertSeedsAsync(seeds, ct);
+            await InsertMarkerAsync(marker, SeededMarker, ct);
+        }
+
+        if (!await HasMarkerAsync(marker, ElevenLabsSeededMarker, ct))
+        {
+            var last = await Connections.Find(c => c.Kind == ConnectionKind).SortByDescending(c => c.Order).FirstOrDefaultAsync(ct);
+            var type = ProviderTypes.Find("elevenlabs")!;
+            var c = New(type, type.Name, null, (last?.Order ?? -1) + 1);
+            c.Id = "c_seed_elevenlabs";
+            foreach (var row in c.Rows.Values) row.Own = false;
+            await InsertSeedsAsync([c], ct);
+            await InsertMarkerAsync(marker, ElevenLabsSeededMarker, ct);
+        }
+
+        if (!await HasMarkerAsync(marker, EmbeddingsSeededMarker, ct))
+        {
+            // Closed, as on a new connection: the vaults' providers stay what they were until the admin opens a row.
+            var types = ProviderTypes.All.Where(t => t.Capabilities.Contains(Capabilities.Embeddings)).Select(t => t.Id).ToList();
+            var f = Builders<ConnectionDocument>.Filter;
+            await Connections.UpdateManyAsync(
+                f.Eq(c => c.Kind, ConnectionKind) & f.In(c => c.Type, types) & f.Exists("rows." + Capabilities.Embeddings, false),
+                Builders<ConnectionDocument>.Update.Set("rows." + Capabilities.Embeddings, ClosedRow()),
+                cancellationToken: ct);
+            await InsertMarkerAsync(marker, EmbeddingsSeededMarker, ct);
+        }
+    }
+
+    private static RowDocument ClosedRow() => new() { Serves = "off", Own = false };
+
+    private static async Task<bool> HasMarkerAsync(IMongoCollection<BsonDocument> marker, string id, CancellationToken ct) =>
+        await marker.CountDocumentsAsync(new BsonDocument("_id", id), cancellationToken: ct) > 0;
+
+    private async Task InsertSeedsAsync(IEnumerable<ConnectionDocument> seeds, CancellationToken ct)
+    {
         try
         {
             await Connections.InsertManyAsync(seeds, new InsertManyOptions { IsOrdered = false }, ct);
@@ -159,10 +251,13 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         catch (MongoBulkWriteException e) when (e.WriteErrors.All(w => w.Category == ServerErrorCategory.DuplicateKey))
         {
         }
+    }
 
+    private static async Task InsertMarkerAsync(IMongoCollection<BsonDocument> marker, string id, CancellationToken ct)
+    {
         try
         {
-            await marker.InsertOneAsync(new BsonDocument { { "_id", SeededMarker }, { "kind", "marker" } }, cancellationToken: ct);
+            await marker.InsertOneAsync(new BsonDocument { { "_id", id }, { "kind", "marker" } }, cancellationToken: ct);
         }
         catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)
         {
@@ -176,7 +271,8 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         Label = label,
         Order = order,
         Endpoint = endpoint,
-        Rows = new() { [Capabilities.Llm] = new RowDocument() },
+        // Search by meaning starts closed: own keys there would hand everyone their own key on adding a TensorX connection.
+        Rows = type.Capabilities.ToDictionary(c => c, c => c == Capabilities.Embeddings ? ClosedRow() : new RowDocument()),
     };
 
     private static string NewId() => "c_" + string.Create(12, 0, static (span, _) =>
@@ -192,7 +288,10 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         await ReadAsync(ct);
         var last = await Connections.Find(c => c.Kind == ConnectionKind).SortByDescending(c => c.Order).FirstOrDefaultAsync(ct);
         var doc = New(t, label, endpoint, (last?.Order ?? -1) + 1);
+        // A voice connection starts closed, as the seed does: own keys would open voice to everyone at once.
+        if (t.Id == "elevenlabs") foreach (var row in doc.Rows.Values) row.Own = false;
         await Connections.InsertOneAsync(doc, cancellationToken: ct);
+        Touch();
         return doc;
     }
 
@@ -203,10 +302,14 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         change(doc);
         doc.Id = id;
         await Connections.ReplaceOneAsync(c => c.Id == id, doc, cancellationToken: ct);
+        Touch();
     }
 
-    public Task RemoveAsync(string id, CancellationToken ct) =>
-        Connections.DeleteOneAsync(c => c.Id == id && c.Kind == ConnectionKind, ct);
+    public async Task RemoveAsync(string id, CancellationToken ct)
+    {
+        await Connections.DeleteOneAsync(c => c.Id == id && c.Kind == ConnectionKind, ct);
+        Touch();
+    }
 
     /// <summary>Seals <paramref name="key"/> for the connection, or for one capability's row; null removes it.</summary>
     public async Task SetKeyAsync(string id, string? capability, string? key, CancellationToken ct)
@@ -235,6 +338,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         change(doc);
         doc.Id = id;
         await Caps.ReplaceOneAsync(c => c.Id == id, doc, new ReplaceOptions { IsUpsert = true }, ct);
+        Touch();
     }
 
     /// <summary>

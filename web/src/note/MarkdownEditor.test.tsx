@@ -2081,6 +2081,12 @@ describe("Dictation", () => {
     expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
   });
 
+  it("shows no microphone where only reading is offered", async () => {
+    voiceApi({ ...voiceReady, dictate: false });
+    await openInWrite();
+    expect(screen.queryByRole("button", { name: "Dictate" })).toBeNull();
+  });
+
   it("shows what is said greyed above the text, and types each committed passage at the caret, spaced", async () => {
     voiceApi();
     const { track } = fakeMicrophone();

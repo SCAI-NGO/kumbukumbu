@@ -257,6 +257,7 @@ export default {
     saved: "Gespeichert · endet auf …{{last4}}",
     notSaved: "Nicht gespeichert",
     refused: "TensorX hat den Schlüssel am {{when}} abgelehnt; seine Vaults werden nach Wörtern durchsucht, bis du ihn ersetzt.",
+    server: "Von deinem Server bereitgestellt ({{labels}}): {{used}} Tokens in diesem Monat genutzt.",
     replace: "Ersetzen…",
     remove: "Entfernen…",
     add: "Schlüssel hinzufügen…",

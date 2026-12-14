@@ -37,7 +37,15 @@ public interface IEmbeddingDriver
     /// its query prompt; notes are embedded as they are. Throws <see cref="EmbeddingUnavailableException"/> when the
     /// texts can't be embedded now.</summary>
     Task<float[][]> EmbedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct);
+
+    /// <summary>As <see cref="EmbedAsync"/>, with the tokens the call cost; 0 for a driver that pays none (the internal
+    /// model).</summary>
+    async Task<Embedded> EmbedCountedAsync(IReadOnlyList<string> texts, bool query, CancellationToken ct) =>
+        new(await EmbedAsync(texts, query, ct), 0);
 }
+
+/// <summary>The vectors of one call and the tokens the provider reported for it (or an estimate where it reported none).</summary>
+public sealed record Embedded(float[][] Vectors, long Tokens);
 
 /// <summary>
 /// Embedding failed. The message is safe to show and to log: it names the provider and what went wrong, never a
@@ -57,7 +65,8 @@ public sealed class EmbeddingUnavailableException(string message, bool providerD
 /// <param name="Description">What the owner should know before sending notes there (e.g. "EU, zero data retention").</param>
 /// <param name="Encrypted">Whether the text of notes travels encrypted, or not at all: false only for the operator's
 /// Ollama over plain http to another machine (<see cref="OllamaOptions.Encrypted"/>).</param>
-public sealed record EmbeddingProvider(string Name, string Label, string? Description, IEmbeddingDriver Driver, bool Encrypted = true)
+/// <param name="Charged">A server key of the page, not the admin's Ollama: the tokens it spends are counted.</param>
+public sealed record EmbeddingProvider(string Name, string Label, string? Description, IEmbeddingDriver Driver, bool Encrypted = true, bool Charged = false)
 {
     public bool External => Name != EmbeddingProviders.Internal;
 }
@@ -74,9 +83,15 @@ public sealed class EmbeddingProviders
 
     private readonly Dictionary<string, EmbeddingProvider> _byName;
 
+    private readonly ByokDrivers? _byok;
+
+    // Unlocked only (FromPage): the page's settings and the drivers of its connections; null while .env locks them.
+    private EmbeddingsAccess? _page;
+    private PageEmbeddingDrivers? _pageDrivers;
+
     public EmbeddingProviders(IEnumerable<EmbeddingProvider> providers, ByokDrivers? byok = null)
     {
-        Byok = byok;
+        _byok = byok;
         All = [.. providers];
         _byName = All.ToDictionary(p => p.Name, StringComparer.Ordinal);
         if (!_byName.ContainsKey(Internal)) throw new ArgumentException("The internal provider is missing", nameof(providers));
@@ -107,26 +122,86 @@ public sealed class EmbeddingProviders
             })]);
     }
 
-    /// <summary>The drivers of people's own keys; null when the instance doesn't offer BYOK.</summary>
-    public ByokDrivers? Byok { get; }
+    /// <summary>
+    /// Unlocked (no embeddings variable in <c>.env</c>): the internal model, and the page's connections as its snapshot
+    /// has them (<see cref="EmbeddingsAccess.Current"/>, the providers admin design §2.5). <see cref="All"/> is the
+    /// internal provider alone; people's own TensorX keys run on <paramref name="byok"/> while a TensorX row allows them.
+    /// </summary>
+    public static EmbeddingProviders FromPage(IEmbeddingDriver internalDriver, EmbeddingsAccess page, PageEmbeddingDrivers drivers, ByokDrivers byok)
+    {
+        var providers = Of(internalDriver, byok);
+        (providers._page, providers._pageDrivers) = (page, drivers);
+        return providers;
+    }
+
+    /// <summary>The page's search-by-meaning settings while they decide (<see cref="FromPage"/>); null while <c>.env</c>
+    /// locks them, when every endpoint behaves as before the page.</summary>
+    public EmbeddingsAccess? Page => _page;
+
+    /// <summary>The drivers of people's own keys; null when the instance doesn't offer BYOK: locked, without
+    /// <c>KUMBU_EMBEDDINGS_BYOK</c>; unlocked, while no TensorX row allows own keys (as last read).</summary>
+    public ByokDrivers? Byok => _page is null || _page.Current.OwnKeys ? _byok : null;
+
+    /// <summary>Unlocked, as <see cref="Byok"/> by <paramref name="page"/>, read for the request.</summary>
+    public ByokDrivers? ByokOn(EmbeddingsPage page) => page.OwnKeys ? _byok : null;
 
     /// <summary>
     /// The provider that embeds <paramref name="vault"/> now: the one its meta names, or, for a vault on
     /// <see cref="Search.Byok.Provider"/>, one named by its route (<see cref="ByokDrivers.Route"/>) with the driver of the
     /// owner's key; the internal one for a vault known to be discreet, whose text stays on this server whatever its meta
     /// says. Null for a provider that isn't configured (any more), or a BYOK vault the instance can't embed.
+    /// <para>
+    /// Unlocked, a vault named by a provider type runs on the connection that serves its owner
+    /// (<see cref="EmbeddingsPage.For"/>), with the driver of the name it stored (<see cref="UnlockedVault.EmbeddingAlias"/>),
+    /// so its vectors keep their model key; null while none serves her: it is found by words, its vectors kept, and never
+    /// put on the internal model for it. Null too for a vault whose settings couldn't be read at its unlock.
+    /// </para>
     /// </summary>
     public EmbeddingProvider? Resolve(UnlockedVault vault)
     {
-        if (vault.EmbeddingProvider != Search.Byok.Provider) return Get(vault.EmbeddingProvider);
+        if (_page is not null && vault.EmbeddingsUnread) return null;
+        if (vault.EmbeddingProvider != Search.Byok.Provider)
+        {
+            if (_page is null || vault.EmbeddingProvider == Internal) return Get(vault.EmbeddingProvider);
+            return OnPage(_page.Current, vault);
+        }
+
         if (vault.Discreet) return InternalProvider;
         if (Byok is not { } byok || vault.EmbeddingKey is not { } key) return null;
         return new EmbeddingProvider(ByokDrivers.Route(key), Search.Byok.Preset.Label!, Search.Byok.Preset.Description, byok.For(key));
     }
 
+    private EmbeddingProvider? OnPage(EmbeddingsPage page, UnlockedVault vault) =>
+        page.For(vault.EmbeddingProvider, vault.Owner) is { } c ? OnPage(c, PageEmbeddingDrivers.Route(c, vault.EmbeddingAlias), vault.EmbeddingAlias) : null;
+
+    private EmbeddingProvider? OnPage(EmbeddingConnection c, string name, string? alias)
+    {
+        // Null for a connection the page stopped serving with since the snapshot was taken.
+        if (_pageDrivers!.For(c, alias) is not { } driver) return null;
+        var preset = EmbeddingPresets.For(c);
+        // Only the admin's Ollama address can be plain http to another machine; the types' own addresses are https.
+        var encrypted = !c.Type.Endpoint || new OllamaOptions { Url = c.Connection.Endpoint ?? "" }.Encrypted;
+        // The admin's own Ollama costs no tokens: only TensorX's and Mistral's server keys count, as for AI actions.
+        return new EmbeddingProvider(name, c.Connection.Label, preset.Description, driver, encrypted, Charged: !c.Type.Endpoint);
+    }
+
+    /// <summary>Unlocked: what <paramref name="owner"/> may put a vault on besides the internal model, one provider per type
+    /// that serves her on <paramref name="page"/> (<see cref="EmbeddingsPage.ServingFor"/>), named by its type as a vault
+    /// names it, with the label of the connection that would embed it. Empty while <c>.env</c> locks search by meaning.</summary>
+    public IReadOnlyList<EmbeddingProvider> OfferedOn(EmbeddingsPage page, string? owner) =>
+        _pageDrivers is null ? [] : [.. page.ServingFor(owner).Select(c => OnPage(c, c.Type.Id, null)).OfType<EmbeddingProvider>()];
+
+    /// <summary>Whether a vault may name <paramref name="name"/> now: locked, a configured provider or offered own keys;
+    /// unlocked, what <paramref name="page"/> (read for the request), else the page as last read, offers
+    /// (<see cref="EmbeddingsPage.Offers"/>).</summary>
+    public bool Known(string name, EmbeddingsPage? page = null) =>
+        _page is null ? Get(name) is not null || (name == Search.Byok.Provider && Byok is not null) : (page ?? _page.Current).Offers(name);
+
     /// <summary>What the index queues and the search groups <paramref name="vault"/> by: one queue and one query per
-    /// provider, and per key for BYOK.</summary>
-    public string RouteOf(UnlockedVault vault) => Resolve(vault)?.Name ?? vault.EmbeddingProvider;
+    /// provider, and per key for BYOK. A vault whose settings weren't read at its unlock goes apart, with its own reason,
+    /// never beside the vaults its name would otherwise group it with.</summary>
+    public string RouteOf(UnlockedVault vault) =>
+        Resolve(vault)?.Name ?? (vault.EmbeddingsUnread && _page is not null ? "unread#" + vault.EmbeddingProvider : vault.EmbeddingProvider);
 
     /// <summary>Internal first, then the external ones by name.</summary>
     public IReadOnlyList<EmbeddingProvider> All { get; }

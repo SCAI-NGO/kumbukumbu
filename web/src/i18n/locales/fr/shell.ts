@@ -78,6 +78,11 @@ export default {
     exportTitle: "Exporter {{vault}} ?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexation {{done}} sur {{total}}",
+      outOfSpace: "Index arrêté : plus d'espace",
+      unauthorised: "Le serveur a refusé le mot de passe. Remplacez-le dans les réglages du lecteur.",
+    },
     sections: {
       views: "Calendrier et tâches",
       files: "Fichiers",
@@ -202,9 +207,12 @@ export default {
     onDevice: "Sur cet appareil",
     yours: "Vos coffres",
     sharedWithMe: "Partagés avec moi",
+    drives: "Lecteurs",
+    addDrive: "Ajouter un lecteur (WebDAV)",
     kind: {
       sharedByMe: "Partagé par vous",
       sharedWithMe: "Partagé avec vous",
+      drive: "Un lecteur, lu en direct depuis son serveur (aperçu)",
     },
     yourName: "Votre nom pour ce coffre…",
     newVault: "Nouveau coffre",
@@ -221,6 +229,8 @@ export default {
     example: "Partir de l’exemple : {{name}}",
     choices: "Par quoi commencer",
     empty: "Un coffre vide",
+    drive: "Un lecteur (WebDAV)",
+    driveNote: "Les fichiers d'un serveur comme Nextcloud, lus en direct",
   },
   deleteVault: {
     notes_one: "{{n}} note",

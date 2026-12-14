@@ -56,12 +56,16 @@ export function roleOf(vault: VaultView | undefined): Level {
 /** Whether a read-only mark holds the vault for the caller (ADR 0147): her own, or its owner's. */
 export const vaultMarked = (vault: Pick<VaultView, "readOnlyMine" | "readOnlyOwner"> | undefined) => !!(vault?.readOnlyMine || vault?.readOnlyOwner);
 
+/** A drive (WebDAV drives design §6.1): read live from its server, and read-only in this preview. */
+export const isDrive = (vault: Pick<VaultView, "kind"> | undefined) => vault?.kind === "webdav";
+
 /**
  * The caller's level in `vault` for what she may change: her role (`roleOf`), but read while a read-only mark holds the
- * vault (ADR 0147). The owner still manages it, as the role says: its members, its name, the mark itself.
+ * vault (ADR 0147), and in a drive, which Kumbu² 1.1.0 doesn't write to. The owner still manages it, as the role says:
+ * its members, its name, the mark itself, a drive's settings.
  */
 export function levelOf(vault: VaultView | undefined): Level {
-  return vaultMarked(vault) ? "read" : roleOf(vault);
+  return vaultMarked(vault) || isDrive(vault) ? "read" : roleOf(vault);
 }
 
 export const atLeast = (level: Level, least: Level) => levels.indexOf(level) >= levels.indexOf(least);
@@ -95,7 +99,8 @@ export function refusalSentence(code: RefusalCode, vault: string, name = vault):
 /** Why the caller can't change `path` in `vault`, from the vault list (`refusalSentence`), or null if she can. */
 export function refusalOf(vault: VaultView | undefined, path: string): string | null {
   const level = levelOf(vault);
-  if (mayChange(level, path)) return null;
+  // A drive's file says it itself, in the reader's own line (`useNoteAccess`), not in a banner about its vault.
+  if (mayChange(level, path) || isDrive(vault)) return null;
   const name = vault?.name ?? vaultOf(path);
   if (vaultMarked(vault)) return markSentence({ mine: false, owner: false, vault: vault?.readOnlyMine ? "mine" : "owner" }, name);
   const code: RefusalCode = vault?.closingAt ? "closing" : vault?.ownerInactive ? "owner-inactive" : !atLeast(level, "write") ? "read-only" : "structural";
@@ -268,23 +273,29 @@ export const goneOwner = "the owner";
 export const ownerAtStart = (vault: Pick<VaultView, "owner">) => (vault.owner === goneOwner ? i18n.t("api.owner.gone") : (vault.owner ?? ""));
 
 /**
- * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, or her own that others
- * reach too. Her own vault, the norm, has none; nor has one the offline copy holds, which doesn't know.
+ * A vault's kind as the vault lists mark it (vault kinds design, ADR 0174): one shared with her, a drive (WebDAV drives
+ * design §10), or her own that others reach too. Her own vault, the norm, has none; nor has one the offline copy holds,
+ * which doesn't know.
  */
-export type VaultMark = "sharedWithMe" | "sharedByMe";
+export type VaultMark = "sharedWithMe" | "drive" | "sharedByMe";
+
+/** Whether its owner marked the vault adult (ADR 0186); a vault only a copy on this device holds says nothing. */
+export const isAdult = (vault: ShownVault) => !vault.fromCopy && vault.adult === true;
 
 export function vaultMark(vault: ShownVault): VaultMark | null {
   if (vault.fromCopy) return null;
   if (vault.owner != null) return "sharedWithMe";
+  if (vault.kind === "webdav") return "drive";
   return vault.shared ? "sharedByMe" : null;
 }
 
 /**
- * The caller's own vaults, and those shared with her grouped by owner: by the owner's username, never by her display
- * name, which anyone may choose; in text order of what is shown.
+ * The caller's own vaults, her drives (a WebDAV server's), and those shared with her grouped by owner: by the owner's
+ * username, never by her display name, which anyone may choose; in text order of what is shown.
  */
 export function groupVaults(vaults: VaultView[]) {
-  const own = vaults.filter((v) => v.owner == null);
+  const own = vaults.filter((v) => v.owner == null && v.kind !== "webdav");
+  const drives = vaults.filter((v) => v.owner == null && v.kind === "webdav");
   const byOwner = new Map<string, VaultView[]>();
   for (const v of vaults) {
     if (v.owner == null) continue;
@@ -294,7 +305,7 @@ export function groupVaults(vaults: VaultView[]) {
   const shared = [...byOwner]
     .map(([key, list]) => ({ key, owner: ownerLabel(list[0]), vaults: list }))
     .sort((a, b) => textOrder(a.owner, b.owner));
-  return { own, shared };
+  return { own, drives, shared };
 }
 
 /** `{ vault, path }` of the `/api/…/{vault}/{path}` endpoints for a note path (`/Work/plan.md`). */
@@ -359,8 +370,26 @@ export function useShownVaults(): UseQueryResult<ShownVault[]> | { data: ShownVa
 /** The provider of the person's own TensorX key (BYOK). */
 export const byokProvider = "tensorx-byok";
 
+/** Search by meaning as the admin's page offers it to her: the labels of the connections whose server key embeds her vaults, whether she may bring a TensorX key, and the tokens the server's keys spent on her vaults this month (never a budget). */
+export type EmbeddingsPage = { server: string[]; own: boolean; used: number };
+/** `page`: null (or absent) while `.env` sets search by meaning up, and then the screen is today's. */
+export type ByokView = components["schemas"]["ByokView"] & { page?: EmbeddingsPage | null };
+
 /** Her own TensorX key: whether the server offers one, whether she saved one, and its last four characters. */
-export const useByok = () => useQuery({ queryKey: ["byok"], queryFn: () => call(api.GET("/api/account/embeddings-key")), staleTime: 60_000 });
+export const useByok = () =>
+  useQuery({
+    queryKey: ["byok"],
+    // `schema.d.ts` lacks `page`; it is typed by hand above.
+    queryFn: async () => (await call(api.GET("/api/account/embeddings-key"))) as ByokView,
+    staleTime: 60_000,
+  });
+
+/**
+ * Whether External has a Semantic search tab: her own key is offered, or the admin's page has the server's key embed her
+ * vaults (providers admin design §8), or a key is saved that the page no longer offers, which she can always remove.
+ */
+export const offersSemanticSearch = (view: ByokView | undefined) =>
+  !!view && (view.offered || (view.page != null && (view.page.server.length > 0 || view.keySaved)));
 
 /** The server's embedding providers, the internal model first. */
 export const useEmbeddingProviders = () =>

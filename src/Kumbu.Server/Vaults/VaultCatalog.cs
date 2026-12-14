@@ -22,7 +22,9 @@ namespace Kumbu.Server.Vaults;
 /// in-memory working set with an idle timeout and a memory cap, and creates new vaults. Vault keys exist
 /// only here, in memory; MongoDB holds them only wrapped.
 /// </summary>
-public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOptions> options, TimeProvider time, ILogger<VaultCatalog> log)
+/// <param name="embeddings">The page's search-by-meaning settings; null, or locked by <c>.env</c>, for the rules of <c>.env</c>.</param>
+public sealed partial class VaultCatalog(
+    IMongoDatabase db, IOptions<KumbuOptions> options, TimeProvider time, ILogger<VaultCatalog> log, Search.EmbeddingsAccess? embeddings = null)
 {
     private const string LookupLabel = "kumbu/v1/key-lookup";
     private const string KeyKekLabel = "kumbu/v1/key-kek";
@@ -239,6 +241,15 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
 
     private IMongoCollection<SealedDocument> PdfJobsByVault { get; } = db.GetCollection<SealedDocument>("pdf_jobs");
 
+    /// <summary>A drive's settings, one per vault under <see cref="UnlockedVault.DriveSettingsId"/> (<see cref="Drives.DriveStore"/>).</summary>
+    internal IMongoCollection<SealedDocument> Drives { get; } = db.GetCollection<SealedDocument>("drives");
+
+    /// <summary>A drive's listing, in parts of one generation (<c>rev</c>) at a time, loaded with the vault.</summary>
+    internal IMongoCollection<SealedDocument> DriveListings { get; } = db.GetCollection<SealedDocument>("drive_listings");
+
+    /// <summary>A drive's link targets, one document per indexed Markdown file under its path id, loaded with the vault.</summary>
+    internal IMongoCollection<SealedDocument> DriveLinks { get; } = db.GetCollection<SealedDocument>("drive_links");
+
     internal DateTime Now => time.GetUtcNow().UtcDateTime;
 
     /// <summary>The write counts of the activity chart, which every committed write adds to (<see cref="Vaults.WriteActivity"/>).</summary>
@@ -296,6 +307,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         string name, string secret, Func<string, string, Task>? saveRecoveryKey, CancellationToken ct)
     {
         await EnsureReadyAsync(ct);
+        var (provider, alias, unread, reads) = await NewVaultProviderAsync(null, ct);
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var vaultKey = VaultCrypto.NewKey();
         var recoveryKey = saveRecoveryKey is null ? null : RecoveryKey.New();
@@ -315,7 +327,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             }, cancellationToken: ct);
         }
 
-        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { EmbeddingProvider = DefaultEmbeddingProvider };
+        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { EmbeddingProvider = provider, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads };
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -417,6 +429,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     public async Task<UnlockedVault> CreateForUserAsync(string name, string userId, byte[] userKey, CancellationToken ct, DateTime? credentialReadAt = null, string? kind = null)
     {
         await EnsureReadyAsync(ct);
+        var (provider, alias, unread, reads) = await NewVaultProviderAsync(userId, ct);
         var id = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var vaultKey = VaultCrypto.NewKey();
 
@@ -481,7 +494,10 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             throw;
         }
 
-        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id)) { Owner = userId, EmbeddingProvider = DefaultEmbeddingProvider, Kind = kind };
+        var vault = new UnlockedVault(id, name, vaultKey, Now, LocksFor(id))
+        {
+            Owner = userId, EmbeddingProvider = provider, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, Kind = kind, Drive = kind == VaultKinds.WebDav ? global::Kumbu.Server.Drives.DriveState.Empty : null,
+        };
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -854,12 +870,13 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
 
     /// <summary>The collections that hold a vault's documents (under their <c>vault</c> field), for storage figures.</summary>
     internal IEnumerable<IMongoCollection<SealedDocument>> ContentCollections =>
-        [Notes, Trash, Moves, Embeddings, Links, Checkpoints, CheckpointTexts, Attachments, AttachmentTrash, BlobsByVault, BlobChunksByVault, PdfPartsByVault, PdfJobsByVault, Publishing, PublicationsByVault, PublicationFilesByVault];
+        [Notes, Trash, Moves, Embeddings, Links, Checkpoints, CheckpointTexts, Attachments, AttachmentTrash, BlobsByVault, BlobChunksByVault, PdfPartsByVault, PdfJobsByVault, Publishing, PublicationsByVault, PublicationFilesByVault, Drives, DriveListings, DriveLinks];
 
     /// <summary>
     /// Deletes vaults for good: the vault documents, every slot on them (the owner's, API keys', WebDAV shares',
     /// the dev token's, recovery) and every document they hold (notes with their history, trash, moves, embeddings, checkpoints and
-    /// their texts, attachments with their trash, blobs and the analyses and jobs of PDFs, the publishing record and
+    /// their texts, attachments with their trash, blobs and the analyses and jobs of PDFs, a drive's settings, listing and
+    /// link targets, the publishing record and
     /// the published copies with their files and AI links), in one transaction together with <paramref name="alsoDelete"/>, which may throw to abort it all;
     /// the chunks of large files right after it.
     /// <para>
@@ -1213,6 +1230,34 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     /// <summary>A vault used this recently is never locked: a request may still be working with it.</summary>
     public static readonly TimeSpan InUse = TimeSpan.FromMinutes(1);
 
+    /// <summary>Per vault id, how many holds keep it from being locked (<see cref="KeepOpen"/>).</summary>
+    private readonly ConcurrentDictionary<string, int> _keptOpen = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Keeps <paramref name="vault"/> from being locked, by idle time or the memory cap, until the result is disposed:
+    /// the first index of a drive's pick, which holds it as a long request would (the WebDAV drives design §5). It
+    /// doesn't count as use: once let go, a vault idle meanwhile locks at the next sweep.
+    /// </summary>
+    public IDisposable KeepOpen(UnlockedVault vault)
+    {
+        _keptOpen.AddOrUpdate(vault.Id, 1, (_, n) => n + 1);
+        return new OpenHold(this, vault.Id);
+    }
+
+    private sealed class OpenHold(VaultCatalog catalog, string vaultId) : IDisposable
+    {
+        private int _released;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _released, 1) != 0) return;
+            // Removed at 0 only if still 0: a hold taken meanwhile stays.
+            if (catalog._keptOpen.AddOrUpdate(vaultId, 0, (_, n) => n - 1) == 0) catalog._keptOpen.TryRemove(new KeyValuePair<string, int>(vaultId, 0));
+        }
+    }
+
+    private bool IsKeptOpen(string vaultId) => _keptOpen.TryGetValue(vaultId, out var n) && n > 0;
+
     /// <summary>
     /// Runs once a minute (<see cref="VaultSweeper"/>). Locks vaults idle for longer than the timeout, then the
     /// least recently used ones while the working sets exceed the memory cap; a vault used within
@@ -1230,7 +1275,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         var now = Now;
         foreach (var (id, vault) in _open)
         {
-            if (now - vault.LastUsed > TimeSpan.FromMinutes(o.IdleMinutes) && now - vault.LastUsed > InUse && _open.TryRemove(id, out _))
+            if (now - vault.LastUsed > TimeSpan.FromMinutes(o.IdleMinutes) && now - vault.LastUsed > InUse && !IsKeptOpen(id) && _open.TryRemove(id, out _))
             {
                 KumbuMetrics.VaultLocked(KumbuMetrics.LockReason.Idle);
                 log.LogInformation("Locked vault {VaultId} after {Minutes} idle minutes", vault.Id, o.IdleMinutes);
@@ -1238,7 +1283,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         }
 
         var cap = o.MemoryLimitMegabytes * 1024L * 1024;
-        foreach (var vault in _open.Values.Where(v => now - v.LastUsed > InUse).OrderBy(v => v.LastUsed))
+        foreach (var vault in _open.Values.Where(v => now - v.LastUsed > InUse && !IsKeptOpen(v.Id)).OrderBy(v => v.LastUsed))
         {
             if (_open.Values.Sum(v => v.ApproxBytes) <= cap) break;
             if (_open.TryRemove(vault.Id, out _))
@@ -1321,37 +1366,165 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         }
     }
 
-    /// <summary>The embedding provider of a vault whose owner never chose one; its meta keeps no name for it.</summary>
-    public string DefaultEmbeddingProvider => options.Value.Embeddings.EffectiveDefault;
+    /// <summary>The embedding provider of a vault of <paramref name="owner"/> who never chose one; its meta keeps no name
+    /// for it. Unlocked, the page's (<see cref="Search.EmbeddingsPage.DefaultFor"/>) read as a type, read now; when the page
+    /// can't be read, the one a vault unlocked then is shown under (<see cref="Unread"/>).</summary>
+    public async Task<string> DefaultEmbeddingProviderAsync(string? owner, CancellationToken ct) =>
+        (await NewVaultProviderAsync(owner, ct)).Provider;
+
+    /// <summary>
+    /// What a new vault of <paramref name="owner"/> runs on, as a vault that never chose (<see cref="Provider"/>), with
+    /// the page's count of reads before it was read (<see cref="UnlockedVault.EmbeddingsTriedAt"/>). A page that can't be
+    /// read fails no create (the seeder's runs at the start): the vault is unread, searched by words, as an unlock leaves
+    /// it (<see cref="Unread"/>), and resolved once the page reads. Its meta names no provider either way, so nothing
+    /// stored contradicts that later read.
+    /// </summary>
+    private async Task<(string Provider, string? Alias, bool Unread, long Reads)> NewVaultProviderAsync(string? owner, CancellationToken ct)
+    {
+        var reads = embeddings?.Reads ?? 0;
+        var never = new VaultMeta("");
+        try
+        {
+            var (provider, _, _, alias) = Provider(never, null, owner, await EmbeddingsPageAsync(ct));
+            return (provider, alias, false, reads);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning("Reading the search-by-meaning settings for a new vault failed; it is searched by words until they read ({Error})", e.Message);
+            var (provider, _, _, _, unread) = Unread(never, null, owner);
+            return (provider, null, unread, reads);
+        }
+    }
+
+    /// <summary>The page's search-by-meaning settings, read once for the caller; null while <c>.env</c> locks them (or
+    /// in a catalog built without them), when <c>.env</c>'s rules apply.</summary>
+    private async Task<Search.EmbeddingsPage?> EmbeddingsPageAsync(CancellationToken ct) =>
+        embeddings is { Locked: false } e ? await e.PageAsync(ct) : null;
 
     /// <summary>
     /// The provider a vault runs on, from its meta and <paramref name="ownerKeyId"/>, the id of its owner's key now
-    /// (<see cref="OwnerKeyIdAsync"/>); with it the key and, for a copy that is still hers, its id. A copy of a key she
+    /// (<see cref="KeyIdOfAsync"/>); with it the key and, for a copy that is still hers, its id. A copy of a key she
     /// replaced or removed counts for nothing. A vault on BYOK while the admin no longer offers it, or without a live
     /// copy, runs on the internal model: it should never be left without search by meaning because of a switch its owner
     /// didn't touch. Its meta keeps a live copy, so offering BYOK again restores it.
     /// In the Ollama mode every vault on another external provider, BYOK included, runs on Ollama: the operator provides
     /// the embeddings for everyone (ADR 0076). Its meta keeps the choice, and the copy of a key, so the vault returns to
     /// them once the mode is off.
+    /// <para>
+    /// Unlocked (<paramref name="page"/> not null), a vault that never chose follows the page's default for
+    /// <paramref name="owner"/>, and a stored name the page reads as a provider type is that type, the stored name kept
+    /// as its alias (<see cref="UnlockedVault.EmbeddingAlias"/>). Any other name is kept as it is: the providers decide
+    /// whether a connection serves it, and a vault none serves is found by words, never moved to the internal model.
+    /// BYOK follows the rule above with the page's own keys.
+    /// </para>
     /// </summary>
-    private (string Provider, string? Key, string? KeyId) Provider(VaultMeta meta, string? ownerKeyId)
+    private (string Provider, string? Key, string? KeyId, string? Alias) Provider(VaultMeta meta, string? ownerKeyId, string? owner, Search.EmbeddingsPage? page)
     {
-        var provider = meta.Embeddings ?? DefaultEmbeddingProvider;
         var keyId = meta.EmbeddingsKey is not null && meta.EmbeddingsKeyId is { } id && id == ownerKeyId ? id : null;
-        if (options.Value.Embeddings.Ollama.On && provider is not (Search.EmbeddingProviders.Internal or OllamaOptions.Name))
+        if (page is null)
         {
-            return (OllamaOptions.Name, null, keyId);
+            var provider = meta.Embeddings ?? options.Value.Embeddings.EffectiveDefault;
+            if (options.Value.Embeddings.Ollama.On && provider is not (Search.EmbeddingProviders.Internal or OllamaOptions.Name))
+            {
+                return (OllamaOptions.Name, null, keyId, null);
+            }
+
+            if (provider != Search.Byok.Provider) return (provider, null, null, null);
+            return options.Value.Embeddings.ByokOffered && keyId is not null ? (provider, meta.EmbeddingsKey, keyId, null) : (Search.EmbeddingProviders.Internal, null, keyId, null);
         }
 
-        if (provider != Search.Byok.Provider) return (provider, null, null);
-        return options.Value.Embeddings.ByokOffered && keyId is not null ? (provider, meta.EmbeddingsKey, keyId) : (Search.EmbeddingProviders.Internal, null, keyId);
+        var stored = meta.Embeddings ?? page.DefaultFor(owner);
+        var name = page.Name(stored);
+        if (name != Search.Byok.Provider) return (name, null, null, name == stored ? null : stored);
+        return page.OwnKeys && keyId is not null ? (name, meta.EmbeddingsKey, keyId, null) : (Search.EmbeddingProviders.Internal, null, keyId, null);
     }
 
-    /// <summary>The id of the key of the vault's owner (<see cref="Accounts.UserDocument.EmbeddingsKeyId"/>), read
-    /// without her user key; null if she has none. Asked only for a meta that holds a copy.</summary>
-    private async Task<string?> OwnerKeyIdAsync(string vaultId, VaultMeta meta, CancellationToken ct) =>
-        meta.EmbeddingsKey is null ? null : await KeyIdOfAsync(await OwnerOfAsync(vaultId, ct), ct);
+    /// <summary>
+    /// The page couldn't be read at an unlock (the database away): the vault is searched by words for now, its vectors
+    /// kept and nothing embedded anew, rather than resolved against a page not read (which would put a vault that never
+    /// chose on the internal model) or failing the unlock. Only a choice of the internal model needs no page. The copy
+    /// of an own key keeps its id, so that it isn't taken for dead; the next unlock resolves the vault
+    /// (<see cref="ResolveUnreadAsync"/>). A vault that never chose is shown under the default of the page last read,
+    /// where one was.
+    /// </summary>
+    private (string Provider, string? Key, string? KeyId, string? Alias, bool Unread) Unread(VaultMeta meta, string? ownerKeyId, string? owner)
+    {
+        var keyId = meta.EmbeddingsKey is not null && meta.EmbeddingsKeyId is { } id && id == ownerKeyId ? id : null;
+        if (meta.Embeddings == Search.EmbeddingProviders.Internal) return (Search.EmbeddingProviders.Internal, null, keyId, null, false);
+        var shown = meta.Embeddings ?? (embeddings is { Reads: > 0, Current: var last } ? last.Name(last.DefaultFor(owner)) : Search.EmbeddingProviders.Internal);
+        return (shown, null, keyId, null, true);
+    }
 
+    /// <summary>What a vault runs on, from its meta and the page read now; when the page can't be read, <see cref="Unread"/>.</summary>
+    private async Task<(string Provider, string? Key, string? KeyId, string? Alias, bool Unread)> ProviderAtUnlockAsync(
+        string vaultId, VaultMeta meta, string? owner, CancellationToken ct)
+    {
+        var ownerKeyId = meta.EmbeddingsKey is null ? null : await KeyIdOfAsync(owner, ct);
+        Search.EmbeddingsPage? page;
+        try
+        {
+            page = await EmbeddingsPageAsync(ct);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning("Reading the search-by-meaning settings for vault {VaultId} failed; it is searched by words until its next unlock ({Error})", vaultId, e.Message);
+            return Unread(meta, ownerKeyId, owner);
+        }
+
+        var (provider, key, keyId, alias) = Provider(meta, ownerKeyId, owner, page);
+        return (provider, key, keyId, alias, false);
+    }
+
+    /// <summary>
+    /// Resolves a vault held whose settings weren't read at its unlock (<see cref="Unread"/>), once the page has been read
+    /// since (<see cref="Search.EmbeddingsAccess.Reads"/>): at its next unlock, or when the page changes (the search index
+    /// asks then). Its stored meta and the page are read, and the index catches it up. Nothing here fails an unlock: should
+    /// the database still be away, the vault stays as it is, searched by words.
+    /// </summary>
+    internal async Task ResolveUnreadAsync(UnlockedVault vault, CancellationToken ct)
+    {
+        await EnterLoadingAsync(vault.Id, ct);
+        try
+        {
+            if (ReferenceEquals(Current(vault.Id), vault)) await TryResolveUnreadAsync(vault, ct);
+        }
+        finally
+        {
+            _loading.Release();
+        }
+    }
+
+    /// <summary>As <see cref="ResolveUnreadAsync"/>, under <c>_loading</c>.</summary>
+    private async Task TryResolveUnreadAsync(UnlockedVault vault, CancellationToken ct)
+    {
+        if (!vault.EmbeddingsUnread || embeddings is null || embeddings.Reads == vault.EmbeddingsTriedAt) return;
+        var reads = embeddings.Reads;
+        try
+        {
+            var doc = await Vaults.Find(v => v.Id == vault.Id).FirstOrDefaultAsync(ct);
+            if (doc is null || doc.RekeyStartedAt is not null) return;
+            var meta = OpenStoredMeta(vault, doc.Meta);
+            var (provider, key, keyId, alias, unread) = await ProviderAtUnlockAsync(vault.Id, meta, vault.Owner, ct);
+            if (unread)
+            {
+                vault.EmbeddingsTriedAt = reads;
+                return;
+            }
+
+            (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId, vault.EmbeddingAlias, vault.EmbeddingsUnread) = (provider, key, keyId, alias, false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            vault.EmbeddingsTriedAt = reads;
+            log.LogWarning("Resolving the search-by-meaning settings of vault {VaultId} failed; it stays searched by words ({Error})", vault.Id, e.Message);
+            return;
+        }
+
+        Unlocked?.Invoke(vault);
+    }
+
+    /// <summary>The id of the key of <paramref name="owner"/> (<see cref="Accounts.UserDocument.EmbeddingsKeyId"/>), read
+    /// without her user key; null if she has none. Asked only for a meta that holds a copy.</summary>
     private async Task<string?> KeyIdOfAsync(string? owner, CancellationToken ct) =>
         owner is null ? null : await Users.Find(u => u.Id == owner).Project(u => u.EmbeddingsKeyId).FirstOrDefaultAsync(ct);
 
@@ -1467,6 +1640,8 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
     private async Task ChangeEmbeddingsAsync(UnlockedVault vault, Func<VaultMeta, VaultMeta?> change, CancellationToken ct)
     {
         CheckWritable(vault);
+        // Read before the gate, once: the provider the changed meta runs on is resolved against it.
+        var page = await EmbeddingsPageAsync(ct);
         await vault.Gate.WaitAsync(ct);
         try
         {
@@ -1487,7 +1662,8 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             // As at unlock, so that a vault the Ollama mode or a switched-off BYOK sets aside isn't put back on its
             // stored choice by a change of something else. The copy's id is taken as her key's, as before: this
             // doesn't ask her account, so a copy that died meanwhile goes at the next unlock.
-            (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId) = Provider(changed, changed.EmbeddingsKeyId);
+            (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId, vault.EmbeddingAlias) = Provider(changed, changed.EmbeddingsKeyId, vault.Owner, page);
+            vault.EmbeddingsUnread = false;
             vault.DisplayName = meta.DisplayName;
             vault.Semantic = changed.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults;
             vault.NotForAi = changed.NotForAi == true;
@@ -1795,7 +1971,12 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             if (IsDeleted(id)) return null;
             if (_open.TryGetValue(id, out var cached))
             {
-                if (CryptographicOperations.FixedTimeEquals(cached.KeyId, VaultCrypto.Derive(vaultKey, "kumbu/v1/key-id", []))) return cached;
+                if (CryptographicOperations.FixedTimeEquals(cached.KeyId, VaultCrypto.Derive(vaultKey, "kumbu/v1/key-id", [])))
+                {
+                    await TryResolveUnreadAsync(cached, ct);
+                    return cached;
+                }
+
                 // A key held from before a re-keying here (a request that opened its slot just before the finish, say).
                 if (WasRekeyed(id)) throw VaultBusyException.Just();
                 return null;
@@ -1816,14 +1997,17 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
             // Never chosen: the instance's default, so the vault follows it when the admin changes it.
             // The owner too: the search index serves owners in turn.
             var owner = await OwnerOfAsync(id, ct);
-            var (provider, key, keyId) = Provider(meta, meta.EmbeddingsKey is null ? null : await KeyIdOfAsync(owner, ct));
+            // Unlocked, the page is read now, not taken from a snapshot that may not have been loaded yet: a vault that
+            // never chose would otherwise go to the internal model for that alone.
+            var reads = embeddings?.Reads ?? 0;
+            var (provider, key, keyId, alias, unread) = await ProviderAtUnlockAsync(id, meta, owner, ct);
 
             // In its two-key period: named, so that it isn't reported missing or created again, and nothing else.
             // Never in the working set, never with a current key id, never announced to the search index.
             // Under its display name too: beside a new vault of the stored name, the stored one would name two vaults.
-            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
+            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
 
-            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
+            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
             // A dead copy (of a key the owner replaced or removed meanwhile) goes now; should another writer come
             // between, the next unlock tries again. It counts for nothing either way.
             if (meta.EmbeddingsKey is not null && keyId is null)
@@ -1879,6 +2063,7 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
                 .Select(d => (d.Id, Trashed: TryOpen(vault, () => vault.OpenAttachmentTrash(d), d)))
                 .Where(t => t.Trashed is not null)
                 .Select(t => (t.Id, t.Trashed!))];
+            if (doc.Kind == VaultKinds.WebDav) vault.Drive = await global::Kumbu.Server.Drives.DriveStore.LoadAsync(this, vault, ct);
 
             RecordKey(vault);
             // Outside its period (under _loading, as every start's and finish's change of state, and with no start in
@@ -2268,6 +2453,13 @@ public sealed partial class VaultCatalog(IMongoDatabase db, IOptions<KumbuOption
         await Publishing.Indexes.CreateOneAsync(
             new CreateIndexModel<SealedDocument>(sealedKeys.Ascending(d => d.Vault).Ascending(d => d.PathId), new CreateIndexOptions { Unique = true }),
             cancellationToken: ct);
+        foreach (var drive in new[] { Drives, DriveListings, DriveLinks })
+        {
+            await drive.Indexes.CreateOneAsync(
+                new CreateIndexModel<SealedDocument>(sealedKeys.Ascending(d => d.Vault).Ascending(d => d.PathId), new CreateIndexOptions { Unique = true }),
+                cancellationToken: ct);
+        }
+
         await Publications.Indexes.CreateManyAsync(
             [
                 new CreateIndexModel<PublicationDocument>(Builders<PublicationDocument>.IndexKeys.Ascending(d => d.Lookup), new CreateIndexOptions { Unique = true }),

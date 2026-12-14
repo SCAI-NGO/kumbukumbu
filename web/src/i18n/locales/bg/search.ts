@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Оценка",
+    drive: "диск, четен на живо",
+    excerptUnavailable: "Откъсът не е наличен",
   },
   tags: {
     title: "Етикети",

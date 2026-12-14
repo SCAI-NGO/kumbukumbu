@@ -807,7 +807,7 @@ public sealed class AccountApiTests(KumbuAppFactory app)
 
         Assert.Equal(HttpStatusCode.OK, server.StatusCode);
         var json = await JsonAsync(server);
-        Assert.Equal(["defaultQuota", "deletionsListed", "keySlotsHybrid", "keySlotsP256", "privacyContact"], json.AsObject().Select(p => p.Key).Order());
+        Assert.Equal(["defaultQuota", "deletionsListed", "embeddingsWarnings", "keySlotsHybrid", "keySlotsP256", "privacyContact"], json.AsObject().Select(p => p.Key).Order());
         // Counted over the whole instance, which other tests share: only that they are numbers (ADR 0149).
         Assert.True(json["keySlotsP256"]!.GetValue<long>() >= 0 && json["keySlotsHybrid"]!.GetValue<long>() >= 0);
         Assert.True(json["deletionsListed"]!.GetValue<bool>());
@@ -869,7 +869,7 @@ public sealed class AccountApiTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.OK, list.StatusCode);
         var row = (await JsonAsync(list)).AsArray().Single(u => u!["username"]!.GetValue<string>() == username)!.AsObject();
         Assert.Equal(
-            ["active", "bytesStored", "createdAt", "display", "id", "lastActiveAt", "limitBytes", "quota", "role", "sharedVaults", "twoFactor", "username", "vaults"],
+            ["active", "bytesStored", "createdAt", "display", "id", "lastActiveAt", "limitBytes", "quota", "role", "sharedVaults", "twoFactor", "username", "vaults", "webdav", "webdavOverride"],
             row.Select(p => p.Key).Order());
         Assert.NotNull(row["lastActiveAt"]?.GetValue<DateTime>());
         var id = row["id"]!.GetValue<string>();

@@ -78,6 +78,11 @@ export default {
     exportTitle: "Exportar {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexando {{done}} de {{total}}",
+      outOfSpace: "Índice parado: sem espaço",
+      unauthorised: "O servidor recusou a senha. Substitua-a nas configurações da unidade.",
+    },
     sections: {
       views: "Calendário e tarefas",
       files: "Arquivos",
@@ -202,9 +207,12 @@ export default {
     onDevice: "Neste dispositivo",
     yours: "Seus cofres",
     sharedWithMe: "Compartilhados comigo",
+    drives: "Unidades",
+    addDrive: "Adicionar uma unidade (WebDAV)",
     kind: {
       sharedByMe: "Compartilhado por você",
       sharedWithMe: "Compartilhado com você",
+      drive: "Uma unidade, lida ao vivo do seu servidor (prévia)",
     },
     yourName: "Seu nome para este cofre…",
     newVault: "Novo cofre",
@@ -221,6 +229,8 @@ export default {
     example: "Começar pelo exemplo: {{name}}",
     choices: "Como começar",
     empty: "Um cofre vazio",
+    drive: "Uma unidade (WebDAV)",
+    driveNote: "Os arquivos de um servidor como o Nextcloud, lidos ao vivo",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

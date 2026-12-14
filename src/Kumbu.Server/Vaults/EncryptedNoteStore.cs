@@ -71,8 +71,11 @@ public sealed class EncryptedNoteStore(
     public async Task<string?> ReadVersionAsync(VaultPath path, string version, CancellationToken ct) =>
         await GetAsync(path, ct) is { } note ? Versions.Find(note, version) : null;
 
-    public async Task<IReadOnlyList<VaultPath>> ListNotesUnderAsync(VaultPath dir, CancellationToken ct) =>
-        [.. (await NotesUnderAsync(dir, ct)).Select(n => n.Path)];
+    public async Task<IReadOnlyList<VaultPath>> ListNotesUnderAsync(VaultPath dir, CancellationToken ct)
+    {
+        if (await DriveAsync(dir, ct) is { } drive) return [.. DriveFilesUnder(drive, dir).Where(f => f.Path.IsNote).Select(f => f.Path)];
+        return [.. (await NotesUnderAsync(dir, ct)).Select(n => n.Path)];
+    }
 
     public async Task<IReadOnlyList<Note>> ReadNotesUnderAsync(VaultPath dir, CancellationToken ct) =>
         [.. (await NotesUnderAsync(dir, ct)).Select(n => new Note(n.Path, n.Content))];
@@ -80,6 +83,13 @@ public sealed class EncryptedNoteStore(
     /// <summary>From the working set, so no more than the listing costs.</summary>
     public async Task<IReadOnlyList<NoteStamp>> ListNoteStampsAsync(VaultPath dir, CancellationToken ct)
     {
+        if (await DriveAsync(dir, ct) is { } drive)
+        {
+            var listed = DriveFilesUnder(drive, dir);
+            if (!dir.IsRoot && drive.Vault.Drive!.Listing.Files.TryGetValue(drive.ToVault(dir), out var itself)) listed = listed.Prepend((dir, itself));
+            return [.. listed.Where(f => f.Path.IsNote).Select(f => new NoteStamp(f.Path, f.File.Size, f.File.Modified?.UtcDateTime, DriveReadOnly))];
+        }
+
         var below = await NotesUnderAsync(dir, ct);
         var own = dir.IsRoot ? null : await GetAsync(dir, ct);
         return [.. (own is null ? below : below.Prepend(own)).Select(n => new NoteStamp(n.Path, Encoding.UTF8.GetByteCount(n.Content), n.LastWriteAt, n.ReadOnly, n.NotForAi))];
@@ -100,7 +110,32 @@ public sealed class EncryptedNoteStore(
     public async Task<LinkGraph> GraphAsync(VaultPath vault, CancellationToken ct)
     {
         if (await VaultAsync(vault, ct) is not { } a) return LinkGraph.Build(vault.Segments[0], new Dictionary<VaultPath, LinkExtract>(), []);
-        return await a.Vault.GraphAsync(a.Name, ct);
+        return a.Vault.Drive is { } drive ? DriveGraph(a, drive, ct) : await a.Vault.GraphAsync(a.Name, ct);
+    }
+
+    /// <summary>
+    /// A drive's graph, from what its indexer keeps (the WebDAV drives design §4.1, §6.2): its Markdown files with their
+    /// links' targets and lines and their aliases, its other files as attachments. A kept target doesn't say whether it
+    /// was a wikilink or a Markdown link; it resolves as a wikilink, which differs only in that a bare name may be an alias.
+    /// </summary>
+    private static LinkGraph DriveGraph(VaultAccess a, Drives.DriveState drive, CancellationToken ct)
+    {
+        var notes = new Dictionary<VaultPath, LinkExtract>();
+        var attachments = new List<VaultPath>();
+        foreach (var path in drive.Listing.Files.Keys)
+        {
+            if (!path.IsNote)
+            {
+                attachments.Add(a.ToCaller(path));
+                continue;
+            }
+
+            var links = drive.Links.GetValueOrDefault(path);
+            notes[a.ToCaller(path)] = new LinkExtract(
+                [.. (links?.Targets ?? []).Select(t => new Kumbu.Core.Links.WikiLink(t.Line, 0, $"[[{t.Target}]]", false, t.Target, "", ""))], links?.Aliases ?? [], [], null, null);
+        }
+
+        return LinkGraph.Build(a.Name, notes, attachments, ct);
     }
 
     public async Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct)
@@ -149,8 +184,9 @@ public sealed class EncryptedNoteStore(
         if (!(await VaultsAsync(ct)).TryGetValue(vault, out var access)) return null;
         if (_infos.TryGetValue(vault, out var known)) return known;
         var info = access.Membership is { } membership
-            ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval)
-            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval);
+            ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult)
+            : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult,
+                Drive: access.Vault.Kind == VaultKinds.WebDav, DriveHost: access.Vault.Drive?.Host, DrivePicks: access.Vault.Drive?.Picks);
         return _infos[vault] = info;
     }
 
@@ -203,7 +239,7 @@ public sealed class EncryptedNoteStore(
         return _rights[vault] = new VaultRights(
             owner, await group.NameAsync(catalog, ct), isOwner, OwnerWrites: isOwner ? access.Writable : !seen.Owner && inactive is null,
             groupLevel, role, Key: access.Level < role && inactive is null ? access.Level : null, inactive,
-            new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval);
+            new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult);
     }
 
     public async Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct) =>
@@ -218,6 +254,7 @@ public sealed class EncryptedNoteStore(
     public async Task<StoredNote?> GetAsync(VaultPath path, CancellationToken ct)
     {
         if (await VaultAsync(path, ct) is not { } a) return null;
+        if (a.Vault.Drive is not null) return await DriveNoteAsync(a, path, ct);
         var (vault, stored) = (a.Vault, a.ToVault(path));
         if (!vault.Notes.ContainsKey(stored)) await RefreshDamagedAsync(vault, stored, ct);
         return vault.Notes.TryGetValue(stored, out var n) && !Hides(a, n.Note) ? Shown(a, n.Note) : null;
@@ -253,6 +290,7 @@ public sealed class EncryptedNoteStore(
     public async Task<bool> TryCreateAsync(StoredNote note, CancellationToken ct)
     {
         if (await VaultAsync(note.Path, ct) is not { } a) return false;
+        RequireNoDrive(a);
         var vault = a.Vault;
         note = Stored(a, note);
         note = note with { Authorship = Authorship.After(null, note), Protection = null, Source = SourceAfter(note.Ref, null, note) };
@@ -322,6 +360,7 @@ public sealed class EncryptedNoteStore(
         var asked = batch.Paths.ToList();
         if (asked.Select(p => p.Vault).Distinct().Count() != 1) throw new ArgumentException("A batch changes notes of one vault", nameof(batch));
         if (await VaultAsync(asked[0], ct) is not { } access) return asked;
+        RequireNoDrive(access);
         var vault = access.Vault;
         batch = Stored(access, batch);
         var paths = batch.Paths.ToList();
@@ -737,6 +776,11 @@ public sealed class EncryptedNoteStore(
     public async Task<StoredAttachment?> GetAttachmentAsync(VaultPath path, CancellationToken ct)
     {
         if (await VaultAsync(path, ct) is not { } access) return null;
+        if (access.Vault.Drive is { } drive)
+        {
+            return path.IsAttachment && drive.Listing.Files.TryGetValue(access.ToVault(path), out var file) ? DriveAttachment(access, path, file) : null;
+        }
+
         var (vault, stored) = (access.Vault, access.ToVault(path));
         if (!vault.Attachments.ContainsKey(stored)) await RefreshDamagedAsync(vault, stored, ct);
         return vault.Attachments.TryGetValue(stored, out var a) && !Hides(access, a.Attachment) ? Shown(access, a.Attachment) : null;
@@ -744,6 +788,7 @@ public sealed class EncryptedNoteStore(
 
     public async Task<IReadOnlyList<StoredAttachment>> ListAttachmentsUnderAsync(VaultPath folder, CancellationToken ct)
     {
+        if (await DriveAsync(folder, ct) is { } drive) return [.. DriveFilesUnder(drive, folder).Where(f => f.Path.IsAttachment).Select(f => DriveAttachment(drive, f.Path, f.File))];
         IEnumerable<VaultAccess> vaults = folder.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(folder, ct) is { } v ? [v] : [];
         var prefix = folder.IsRoot ? "/" : folder.Value + "/";
         return [.. vaults.SelectMany(v => v.Vault.Attachments.Values.Where(a => !Hides(v, a.Attachment)).Select(a => Shown(v, a.Attachment)))
@@ -768,6 +813,14 @@ public sealed class EncryptedNoteStore(
     /// </summary>
     public async Task<Stream?> OpenBlobAsync(string vault, string blobId, CancellationToken ct)
     {
+        if (blobId.StartsWith(DriveBlobPrefix, StringComparison.Ordinal))
+        {
+            if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: { Drive: { } drive } d } || DriveReader is not { } reader) return null;
+            var file = drive.Listing.Files.Keys.FirstOrDefault(p => DriveBlobId(d, p) == blobId)
+                ?? throw new Drives.DriveException(Drives.DriveException.Gone, "This file or folder is no longer on the server.");
+            return new Drives.DriveContent(await reader.OpenAsync(d, file, ct));
+        }
+
         if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v } || !TryParseBlobId(blobId, out var id)) return null;
         return await catalog.OpenBlobAsync(v, id, ct);
     }
@@ -784,7 +837,8 @@ public sealed class EncryptedNoteStore(
     public async Task<string> PutBlobAsync(string vault, ReadOnlyMemory<byte> bytes, CancellationToken ct)
     {
         if (bytes.Length > AttachmentFormat.MaxBytes) throw new ArgumentException("An attachment holds at most 15 MB.", nameof(bytes));
-        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v }) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v } a) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        RequireNoDrive(a);
         var id = v.BlobId(bytes.Span);
         var filter = Builders<BlobDocument>.Filter.Eq(d => d.Vault, v.Id) & Builders<BlobDocument>.Filter.Eq(d => d.BlobId, id);
 
@@ -850,7 +904,8 @@ public sealed class EncryptedNoteStore(
     public async Task<string> PutBlobAsync(string vault, ReadOnlyMemory<byte> head, Stream rest, long? declaredLength, CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(declaredLength ?? 0, nameof(declaredLength));
-        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v }) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        if (await VaultAsync(VaultPath.Root.Child(vault), ct) is not { Vault: var v } a) throw new ArgumentException($"There is no vault named '{vault}'.", nameof(vault));
+        RequireNoDrive(a);
         var bound = catalog.MaxFileBytes;
         if (declaredLength > bound) throw new FileTooLargeException(bound);
         catalog.CheckWritable(v, _byId.GetValueOrDefault(v.Id));
@@ -1106,6 +1161,7 @@ public sealed class EncryptedNoteStore(
     public async Task<bool> TryTrashAsync(StoredNote current, string deletedBy, WriterRef deletedByRef, DateTime deletedAt, CancellationToken ct)
     {
         if (await VaultAsync(current.Path, ct) is not { } a) return false;
+        RequireNoDrive(a);
         var vault = a.Vault;
         current = Stored(a, current);
         RequireUnprotected(a, new NoteBatch { Trashes = { current } });
@@ -1209,7 +1265,8 @@ public sealed class EncryptedNoteStore(
         var scheme = index.Bound.Scheme;
         var searched = false;
         // One request per provider, at the same time: a search waits for the slowest provider, not for all of them in turn.
-        var queries = await Task.WhenAll(groups.Select(g => EmbedQueryAsync(g.First().Vault, query, ct)));
+        // Its tokens go to the vaults' owner where they have one, else to everyone's only: never to a member who searches.
+        var queries = await Task.WhenAll(groups.Select(g => EmbedQueryAsync(g.First().Vault, query, SingleOwner(g), ct)));
         foreach (var (group, (state, reason, vector)) in groups.Zip(queries))
         {
             if (vector is null)
@@ -1275,6 +1332,24 @@ public sealed class EncryptedNoteStore(
                     }
                 }
 
+                // A drive's indexed files, as embedded for the listing's current version of each (the WebDAV drives design
+                // §6.3): by their cosine alone, as PDF pages, since their text isn't kept. Its indexer keeps them current,
+                // so none is queued here, and none counts as pending.
+                if (vault.Drive is { } drive)
+                {
+                    foreach (var (path, file) in drive.Listing.Files)
+                    {
+                        if (!file.Indexable || !InScope(within, path)) continue;
+                        if (!embeddings.TryGetValue(path, out var e) || e.Model != model || e.Version != Drives.DriveIndexer.Version(file)) continue;
+                        if (e.Chunks.Any(c => c.Vector.Length != vector.Length)) continue;
+                        var current = e.Scheme == scheme;
+                        foreach (var chunk in e.Chunks)
+                        {
+                            hits.Add(new(access.ToCaller(path), chunk.StartLine, Search.Vectors.Dot(vector, chunk.Vector)) { Part = current ? chunk.Part : 0 });
+                        }
+                    }
+                }
+
                 if (rechunk.Count > 0) index.Requeue(vault, rechunk);
             }
         }
@@ -1320,7 +1395,8 @@ public sealed class EncryptedNoteStore(
             var vault = access.Vault;
             if (index.Providers.Resolve(vault) is not { } provider)
             {
-                unconfigured.Add(access.Name);
+                if (vault.EmbeddingsUnread) off.Add((access.Name, UnreadReason));
+                else unconfigured.Add(access.Name);
                 continue;
             }
 
@@ -1384,7 +1460,7 @@ public sealed class EncryptedNoteStore(
             timeout.CancelAfter(MeaningTimeout);
             try
             {
-                embedded = await EmbedQueryAsync(access.Vault, text, timeout.Token, throwTimeouts: true);
+                embedded = await EmbedQueryAsync(access.Vault, text, access.Vault.Owner, timeout.Token, throwTimeouts: true);
                 break;
             }
             catch (Search.EmbeddingUnavailableException e) when (e.TimedOut)
@@ -1460,9 +1536,14 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>Whether the caller's searches may go to the provider of <paramref name="access"/>'s vault: her own vault's
     /// always; a shared one's once she has acknowledged the provider it has now (<c>providerSeen</c>). Fails closed: a
-    /// membership without one hasn't.</summary>
+    /// membership without one hasn't. The name the vault stored counts as well where the page reads it as a type
+    /// (<see cref="UnlockedVault.EmbeddingAlias"/>): a <c>.env</c> provider <c>my-tx</c> moved to the page is the same
+    /// provider and model, so her OK of it holds. A vault whose settings weren't read at its unlock sends nothing anywhere,
+    /// so nothing waits for her OK; it gives its own reason.</summary>
     internal static bool ProviderConsented(VaultAccess access) =>
-        access.Membership is not { } membership || string.Equals(membership.ProviderSeen, access.Vault.EmbeddingProvider, StringComparison.Ordinal);
+        access.Membership is not { } membership || access.Vault.EmbeddingsUnread
+        || string.Equals(membership.ProviderSeen, access.Vault.EmbeddingProvider, StringComparison.Ordinal)
+        || (access.Vault.EmbeddingAlias is { } alias && string.Equals(membership.ProviderSeen, alias, StringComparison.Ordinal));
 
     /// <summary>Why a shared vault is left out of the member's search by meaning, in the result's words.</summary>
     internal static string UnconsentedReason(string provider) =>
@@ -1480,19 +1561,34 @@ public sealed class EncryptedNoteStore(
     private static bool InScope(VaultPath scope, VaultPath path) =>
         scope.IsRoot || path == scope || path.Value.StartsWith(scope.Value + "/", StringComparison.Ordinal);
 
-    /// <summary>The query's vector by one provider, or why there is none; with <paramref name="throwTimeouts"/>, a provider
-    /// that didn't answer in time throws its <see cref="Search.EmbeddingUnavailableException"/>, for the caller to try again.</summary>
-    private async Task<(Kumbu.Core.Search.SemanticState State, string? Reason, float[]? Vector)> EmbedQueryAsync(UnlockedVault vault, string query, CancellationToken ct, bool throwTimeouts = false)
+    /// <summary>Why a vault whose search-by-meaning settings weren't read at its unlock is searched by words.</summary>
+    private const string UnreadReason = "the server couldn't read its search-by-meaning settings when it was unlocked; it is searched by words until it is unlocked again";
+
+    /// <summary>The owner every vault of <paramref name="group"/> has, or null where they have several or none.</summary>
+    private static string? SingleOwner(IEnumerable<VaultAccess> group)
     {
-        if (index!.Providers.Resolve(vault)?.Driver is not { } driver)
+        var owners = group.Select(a => a.Vault.Owner).Distinct(StringComparer.Ordinal).Take(2).ToList();
+        return owners.Count == 1 ? owners[0] : null;
+    }
+
+    /// <summary>The query's vector by one provider, or why there is none; with <paramref name="throwTimeouts"/>, a provider
+    /// that didn't answer in time throws its <see cref="Search.EmbeddingUnavailableException"/>, for the caller to try again.
+    /// A server key's tokens are charged to <paramref name="chargeTo"/>, or to everyone's only where it is null.</summary>
+    private async Task<(Kumbu.Core.Search.SemanticState State, string? Reason, float[]? Vector)> EmbedQueryAsync(
+        UnlockedVault vault, string query, string? chargeTo, CancellationToken ct, bool throwTimeouts = false)
+    {
+        if (index!.Providers.Resolve(vault) is not { Driver: var driver } provider)
         {
+            if (vault.EmbeddingsUnread) return (Kumbu.Core.Search.SemanticState.Off, UnreadReason, null);
             return (Kumbu.Core.Search.SemanticState.Off, $"its embedding provider '{vault.EmbeddingProvider}' isn't configured on this server any more (the vault's owner can pick another)", null);
         }
 
         if (driver.State != Kumbu.Core.Search.SemanticState.Ready) return (driver.State, driver.Reason ?? "search by meaning isn't available", null);
         try
         {
-            return (Kumbu.Core.Search.SemanticState.Ready, null, (await driver.EmbedAsync([query], query: true, ct))[0]);
+            var embedded = await driver.EmbedCountedAsync([query], query: true, ct);
+            await index.ChargeAsync(provider, chargeTo, embedded.Tokens, CancellationToken.None);
+            return (Kumbu.Core.Search.SemanticState.Ready, null, embedded.Vectors[0]);
         }
         catch (Search.EmbeddingUnavailableException e) when (!(throwTimeouts && e.TimedOut))
         {
@@ -1539,6 +1635,7 @@ public sealed class EncryptedNoteStore(
     {
         WriterRef.RequireStorable(checkpoint.Ref);
         if (await VaultAsync(checkpoint.Path, ct) is not { } access) return false;
+        RequireNoDrive(access);
         var vault = access.Vault;
         checkpoint = Stored(access, checkpoint);
         notes = [.. notes.Select(n => n with { Path = access.ToVault(n.Path) })];
@@ -1609,7 +1706,8 @@ public sealed class EncryptedNoteStore(
     /// attachments that nothing else references any more go with the next <see cref="BlobSweep"/>.</summary>
     public async Task<bool> TryRemoveCheckpointAsync(string vaultName, string name, CancellationToken ct)
     {
-        if (await VaultAsync(VaultPath.Root.Child(vaultName), ct) is not { Vault: var vault }) return false;
+        if (await VaultAsync(VaultPath.Root.Child(vaultName), ct) is not { Vault: var vault } a) return false;
+        RequireNoDrive(a);
         return await WriteAsync(vault, [], async session =>
         {
             if (vault.Checkpoints.FirstOrDefault(c => c.Checkpoint.Name == name) is not { } stored) return null;
@@ -1700,6 +1798,7 @@ public sealed class EncryptedNoteStore(
     public async Task<StoredNote?> TryRestoreFromTrashAsync(VaultPath path, string? version, string writer, WriterRef reference, DateTime at, Changeset changeset, CancellationToken ct)
     {
         if (await VaultAsync(path, ct) is not { } access) return null;
+        RequireNoDrive(access);
         var vault = access.Vault;
         path = access.ToVault(path);
         StoredNote? restored = null;
@@ -2494,6 +2593,66 @@ public sealed class EncryptedNoteStore(
             ? $"{paths[0]} is a {name} article: its text comes from {name} and isn't changed here. Write a note of your own about it beside it."
             : $"{string.Join(", ", paths)} are {name} articles: their text comes from {name} and isn't changed here. Write notes of your own about them beside them.");
     }
+
+    /// <summary>Reads a drive's files live (the WebDAV drives design §6.1); set for the request's store (Program.cs).
+    /// Without it, a drive's files are listed but don't open.</summary>
+    internal Drives.DriveReader? DriveReader { get; init; }
+
+    /// <summary>The start of a drive file's blob id: its bytes are read live, never stored (§4.3).</summary>
+    internal const string DriveBlobPrefix = "drive:";
+
+    /// <summary>Every file of a drive is read-only for everyone (§6.1), as its vault is.</summary>
+    private static readonly ReadOnlySeen DriveReadOnly = new(Mine: false, Owner: false, Vault: true);
+
+    /// <summary>Who a drive file is by: its drive, as a source's, so that its text counts as written by others (§6.2).</summary>
+    private static readonly WriterRef DriveWriter = WriterRef.ForSource(VaultKinds.WebDav);
+
+    /// <summary>
+    /// A drive is read-only in this preview (§6.2): every write to it is refused here, whatever route it came by. Its
+    /// vault holds no notes or attachments of its own, so only the refusal names it; the reads answer from its listing.
+    /// </summary>
+    private static void RequireNoDrive(VaultAccess a)
+    {
+        if (a.Vault.Kind == VaultKinds.WebDav) throw new VaultReadOnlyException(Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(a.Name));
+    }
+
+    /// <summary>The drive <paramref name="dir"/> is in, if it is in one; null for the root, whose listings of every vault
+    /// leave drives out (§6.4): what lists them all reads each one next.</summary>
+    private async Task<VaultAccess?> DriveAsync(VaultPath dir, CancellationToken ct) =>
+        !dir.IsRoot && await VaultAsync(dir, ct) is { Vault.Drive: not null } a ? a : null;
+
+    /// <summary>The listed files below <paramref name="dir"/>, in the caller's names.</summary>
+    private static IEnumerable<(VaultPath Path, Drives.DriveFile File)> DriveFilesUnder(VaultAccess a, VaultPath dir)
+    {
+        var prefix = a.ToVault(dir).Value + "/";
+        return a.Vault.Drive!.Listing.Files.Where(f => f.Key.Value.StartsWith(prefix, StringComparison.Ordinal)).Select(f => (a.ToCaller(f.Key), f.Value));
+    }
+
+    /// <summary>A listed Markdown or text file of a drive, read live; null if it isn't listed (outside the picked folders)
+    /// or the server no longer has it.</summary>
+    private async Task<StoredNote?> DriveNoteAsync(VaultAccess a, VaultPath path, CancellationToken ct)
+    {
+        var stored = a.ToVault(path);
+        if (DriveReader is not { } reader || !(path.IsNote || AttachmentFormat.IsDataName(path.Name)) || !a.Vault.Drive!.Listing.Files.TryGetValue(stored, out var file)) return null;
+        if (await reader.ReadTextAsync(a.Vault, stored, ct) is not { } read) return null;
+        return new StoredNote(path, read.Content, 1, a.Name, file.Modified?.UtcDateTime ?? catalog.Now, [], Ref: DriveWriter) { ReadOnly = DriveReadOnly };
+    }
+
+    /// <summary>A listed file of a drive as an attachment, from the listing alone: its media type by its name (text for
+    /// the data types, bytes for any other name), its version by the server's ETag.</summary>
+    private StoredAttachment DriveAttachment(VaultAccess a, VaultPath path, Drives.DriveFile file)
+    {
+        var format = AttachmentFormat.ForPath(path, null);
+        var type = format is null || format == AttachmentFormat.File
+            ? AttachmentFormat.IsDataName(path.Name) ? AttachmentFormat.TextMediaType : AttachmentFormat.OctetStream
+            : format.MediaType;
+        var version = VersionToken.Of($"{file.ETag}|{file.Size}|{file.Modified:O}");
+        var state = new AttachmentState(type, file.Size, null, null, version, DriveBlobId(a.Vault, a.ToVault(path)));
+        return new StoredAttachment(path, state, 1, a.Name, file.Modified?.UtcDateTime ?? catalog.Now, [], null, DriveWriter) { ReadOnly = DriveReadOnly };
+    }
+
+    /// <summary>A drive file's blob id: <see cref="DriveBlobPrefix"/> and its path id, which names no path.</summary>
+    private static string DriveBlobId(UnlockedVault v, VaultPath stored) => DriveBlobPrefix + System.Buffers.Text.Base64Url.EncodeToString(v.PathId(stored));
 
     private static bool IsSource(WriterRef? by) => by is { Owner: true, Kind: WriterRef.SourceKind };
 

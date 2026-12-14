@@ -10,6 +10,7 @@ using Kumbu.Core.Sh;
 using Kumbu.Core.Skills;
 using Kumbu.Core.Tags;
 using Kumbu.Server;
+using Kumbu.Server.Drives;
 using Kumbu.Server.Wikipedia;
 using Kumbu.Server.Zotero;
 using Kumbu.Server.Accounts;
@@ -82,6 +83,7 @@ builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<IMongoClient>().GetDatabase(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Mongo.Database));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VaultCatalog>();
+builder.Services.AddSingleton<MountPolicy>();
 builder.Services.AddSingleton<Memberships>();
 builder.Services.AddSingleton<Plans.Store>();
 // Each account's own: a plan token is no good to any other account.
@@ -100,6 +102,12 @@ builder.Services.AddSingleton(sp => new Kumbu.Server.Curl.CurlKey(sp.GetRequired
 builder.Services.AddSingleton<Kumbu.Server.Providers.SealingKey>();
 builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderStore>();
 builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderUsage>();
+// The page's search-by-meaning settings, read once per request and refreshed in the background; never read while .env locks them.
+// Records what .env sets while it locks them, and carries the default and own keys to the page on the first start without.
+builder.Services.AddSingleton<EmbeddingsCarryOver>();
+builder.Services.AddHostedService<EmbeddingsCarryOver>();
+builder.Services.AddSingleton<EmbeddingsAccess>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingsAccess>());
 builder.Services.AddSingleton<PdfAnalyses>();
 builder.Services.AddSingleton<PdfAnalysisRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PdfAnalysisRunner>());
@@ -109,10 +117,16 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<OnnxEmbedder>());
 // The internal model and the external providers the admin configured; each vault uses one of them.
 // People's own TensorX keys (Kumbu:Embeddings:Byok), a driver per key, used only while the instance offers BYOK.
 builder.Services.AddSingleton(sp => new ByokDrivers(sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<TimeProvider>()));
-builder.Services.AddSingleton(sp => EmbeddingProviders.FromOptions(
-    sp.GetRequiredService<IEmbeddingDriver>(), sp.GetRequiredService<IOptions<KumbuOptions>>().Value,
-    sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<ByokDrivers>()));
-// Keeps the model of the operator's Ollama loaded between requests; does nothing outside the Ollama mode.
+// Unlocked, the page's connections instead of the configured providers (EmbeddingProviders.FromPage).
+builder.Services.AddSingleton(sp => sp.GetRequiredService<EmbeddingsAccess>() is { Locked: false } page
+    ? EmbeddingProviders.FromPage(sp.GetRequiredService<IEmbeddingDriver>(), page, sp.GetRequiredService<PageEmbeddingDrivers>(), sp.GetRequiredService<ByokDrivers>())
+    : EmbeddingProviders.FromOptions(
+        sp.GetRequiredService<IEmbeddingDriver>(), sp.GetRequiredService<IOptions<KumbuOptions>>().Value,
+        sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILoggerFactory>(), sp.GetRequiredService<ByokDrivers>()));
+// The drivers of the page's connections that embed with a server key, one per connection, key and model.
+builder.Services.AddSingleton<PageEmbeddingDrivers>();
+// Keeps the model of the operator's Ollama loaded between requests: the Ollama mode's while .env locks search by
+// meaning, else each page Ollama connection's that keeps it loaded.
 builder.Services.AddHostedService<OllamaKeepAlive>();
 // The tokenizer chunks are bounded by, before the index that waits for it.
 builder.Services.AddHttpClient(ChunkTokenizer.HttpClientName);
@@ -135,7 +149,10 @@ builder.Services.AddSingleton<NotForAiVaults>();
 builder.Services.AddSingleton<EmbeddingsKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.ElevenLabs>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceAccess>();
 builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceUsage>();
+builder.Services.AddSingleton<Kumbu.Server.Voice.VoiceMeter>();
+builder.Services.AddHostedService<Kumbu.Server.Voice.VoiceCarryOver>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiStore>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiRuns>();
 builder.Services.AddSingleton<Kumbu.Server.Ai.ILlmProvider, Kumbu.Server.Ai.AnthropicProvider>();
@@ -181,6 +198,15 @@ builder.Services.AddZoteroClient();
 builder.Services.AddSingleton<Kumbu.Server.Zotero.ZoteroKeys>();
 builder.Services.AddScoped<ZoteroItems>();
 builder.Services.AddScoped<Kumbu.Server.Zotero.PrivateStrip>();
+builder.Services.AddWebDavClient();
+builder.Services.AddSingleton<DriveStore>();
+builder.Services.AddSingleton<DriveReader>();
+builder.Services.AddSingleton<DriveIndexer>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DriveIndexer>());
+builder.Services.AddSingleton<PendingConnections>();
+builder.Services.AddSingleton<NextcloudLogin>();
+builder.Services.AddSingleton<PendingSweep>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PendingSweep>());
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 builder.Services.AddSingleton<VaultLanguages>();
 // An agent's requests to external sources count against limits of their own, curl's defaults, whatever curl's
@@ -267,6 +293,7 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
         ApiKeyCredential => sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Path.StartsWithSegments("/api") == true,
         _ => false,
     },
+    DriveReader = sp.GetRequiredService<DriveReader>(),
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());
@@ -408,9 +435,10 @@ if (app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Proxy.Truste
 }
 
 var publicUrl = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.PublicUrl is { Length: > 0 } url ? url : null;
-// Voice's one host joins connect-src only while voice is offered (ADR 0099); off, the policy is the one of before.
-var voiceOptions = app.Services.GetRequiredService<IOptions<KumbuOptions>>().Value.Voice;
-app.UseSecurityHeaders(publicUrl, voiceOptions.Offered ? voiceOptions.Host : null);
+// Voice's one host joins connect-src only while voice is offered (ADR 0099); off, the policy is the one of before. The
+// page can switch voice on or off, so each response asks.
+var voiceAccess = app.Services.GetRequiredService<Kumbu.Server.Voice.VoiceAccess>();
+app.UseSecurityHeaders(publicUrl, voiceAccess.PolicyHostAsync);
 app.Use(ApiErrors.FaultsAsync);
 app.Use(ApiErrors.BadRequestsAsync);
 // Dot segments in an /api URL are refused as the client sent them: Kestrel resolves them before routing.
@@ -475,6 +503,7 @@ app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
 app.MapWikipediaApi();
 app.MapZoteroApi();
+app.MapDrivesApi();
 app.MapTwoFactorApi();
 app.MapAccessRequestApi();
 app.MapLegalApi();

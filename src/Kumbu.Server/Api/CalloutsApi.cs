@@ -64,6 +64,8 @@ public static class CalloutsApi
         var near = new List<(StoredNote Note, Callout Callout, string? Heading, bool MentionsYou)>();
         foreach (var vault in await store.ListVaultsAsync(ct))
         {
+            // Every note of a drive would be read live from its server (the WebDAV drives design §6.4).
+            if (await store.VaultInfoAsync(vault, ct) is { Drive: true }) continue;
             foreach (var path in await store.ListNotesUnderAsync(VaultPath.Root.Child(vault), ct))
             {
                 if (ArchiveFolder.Contains(path)) continue;

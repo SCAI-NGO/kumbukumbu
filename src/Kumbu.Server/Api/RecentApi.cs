@@ -52,6 +52,8 @@ public static class RecentApi
         var files = new List<(VaultPath Path, string Kind, string? Flag, string? Content, string Writer, WriterRef? Ref, DateTime At, string? External)>();
         foreach (var vault in vaults.Where(v => !off.Contains(v)))
         {
+            // Every note of a drive would be read live from its server (the WebDAV drives design §6.4).
+            if (await store.VaultInfoAsync(vault, ct) is { Drive: true }) continue;
             var root = VaultPath.Root.Child(vault);
             foreach (var path in await store.ListNotesUnderAsync(root, ct))
             {

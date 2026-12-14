@@ -259,6 +259,7 @@ export default {
     saved: "Salva · termina em …{{last4}}",
     notSaved: "Não salva",
     refused: "A TensorX recusou a chave em {{when}}; os cofres dela são encontrados por palavras até você substituí-la.",
+    server: "Fornecido pelo seu servidor ({{labels}}): {{used}} tokens usados neste mês.",
     replace: "Substituir…",
     remove: "Remover…",
     add: "Adicionar uma chave…",

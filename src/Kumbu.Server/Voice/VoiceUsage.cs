@@ -94,15 +94,19 @@ public sealed class VoiceUsage(IMongoDatabase db, IOptions<KumbuOptions> options
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var used = await Usage.Find(u => u.Id == Id(userId)).Project(u => (long?)u.Seconds).FirstOrDefaultAsync(ct);
+            // A document that reading created has no seconds yet: that counts as 0, and equality on 0 doesn't match it.
+            var unset = Builders<VoiceUsageDocument>.Filter.Or(
+                Builders<VoiceUsageDocument>.Filter.Eq(u => u.Seconds, 0), Builders<VoiceUsageDocument>.Filter.Exists("seconds", false));
             var grant = Math.Min(QuotaSessionSeconds, allowed - (used ?? 0));
             if (grant < MinSessionSeconds) throw new VoiceQuotaSpentException(MinutesSpent);
             // Charged only if nobody else charged meanwhile: two sessions at once can't overdraw.
             var update = Builders<VoiceUsageDocument>.Update.SetOnInsert(u => u.User, userId).Inc(u => u.Seconds, grant);
             try
             {
-                var result = used is { } before
-                    ? await Usage.UpdateOneAsync(u => u.Id == Id(userId) && u.Seconds == before, update, cancellationToken: ct)
-                    : await Usage.UpdateOneAsync(u => u.Id == Id(userId) && u.Seconds == 0, update, new UpdateOptions { IsUpsert = true }, ct);
+                var id = Builders<VoiceUsageDocument>.Filter.Eq(u => u.Id, Id(userId));
+                var result = used is > 0
+                    ? await Usage.UpdateOneAsync(id & Builders<VoiceUsageDocument>.Filter.Eq(u => u.Seconds, used), update, cancellationToken: ct)
+                    : await Usage.UpdateOneAsync(id & unset, update, new UpdateOptions { IsUpsert = true }, ct);
                 if (result.MatchedCount > 0 || result.UpsertedId is not null) return (int)grant;
             }
             catch (MongoWriteException e) when (e.WriteError.Category == ServerErrorCategory.DuplicateKey)

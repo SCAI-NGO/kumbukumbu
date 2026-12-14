@@ -29,7 +29,9 @@ const dialogClass = "flex max-h-full w-full max-w-sm flex-col gap-4 overflow-y-a
  * it, as a row whose actions open dialogs; then which model each of her vaults uses, each changed in place with the
  * vault's own "Semantic search" dialog (found in 0.9.0-pre.1: she looked for it here). After the first save the
  * app asks once which of her vaults go along, all ticked, and moves none silently, because from then on their text
- * leaves the server.
+ * leaves the server. Where the admin's page sets search by meaning up (providers admin design §8), it first names the
+ * server's connections that embed her vaults and the tokens they spent this month, never a budget; a saved key keeps
+ * Remove where it is no longer offered, as she can always take her own key back.
  */
 export default function ByokSection() {
   const { t } = useTranslation();
@@ -42,8 +44,12 @@ export default function ByokSection() {
   // The vault whose model is being changed.
   const [changing, setChanging] = useState<string | null>(null);
 
-  if (!byok.data?.offered) return null;
   const view = byok.data;
+  const page = view?.page ?? null;
+  const server = page?.server ?? [];
+  // Her key's row: where it is offered, or while one is saved, so that it can still be removed.
+  const keyed = !!view && (view.offered || (page !== null && view.keySaved));
+  if (!view || (!keyed && server.length === 0)) return null;
   const own = (vaults.data ?? []).filter((v) => v.level === "owner" && !v.pending);
 
   const saved = (first: boolean) => {
@@ -51,42 +57,53 @@ export default function ByokSection() {
     if (first && movable.length > 0) setOffer(movable);
   };
   // Without a key, and with every vault on the built-in model, the list would say "Built-in" four times over (§0.13).
-  const listed = view.keySaved || own.some((v) => v.embeddings === byokProvider);
+  // With the server's connections there is a choice to make, so the list shows from the start.
+  const listed = view.keySaved || own.some((v) => v.embeddings === byokProvider) || server.length > 0;
   const changed = own.find((v) => v.name === changing);
 
   return (
     <Section title={t("settings.byok.title")}>
-      <p className="text-text-body">{t("settings.byok.intro")}</p>
-      <p role="note" className="flex gap-2 rounded-[12px] border border-flag-blue/40 bg-flag-blue/10 p-3 text-sm text-text">
-        <Info aria-hidden="true" className="mt-0.5 size-4 flex-none text-flag-blue" />
-        {t("settings.byok.note")}
-      </p>
-      <div role="group" aria-labelledby={`${id}-key`} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
-        <KeyRound aria-hidden="true" className="size-5 flex-none text-muted" />
-        <div className="min-w-0 flex-1 basis-48">
-          <h3 id={`${id}-key`} className="font-medium text-text">
-            {t("settings.byok.key")}
-          </h3>
-          <p className="text-[0.875rem] text-text-body">{view.keySaved ? t("settings.byok.saved", { last4: view.last4 ?? "" }) : t("settings.byok.notSaved")}</p>
-          {view.keySaved && view.refusedAt && (
-            <p className="text-[0.875rem] text-warning">{t("settings.byok.refused", { when: when(view.refusedAt) })}</p>
+      {server.length > 0 && (
+        <p className="text-text-body">{t("settings.byok.server", { labels: server.join(", "), used: (page?.used ?? 0).toLocaleString(formatLocale()) })}</p>
+      )}
+      {/* Both speak of her own key: without its row they would offer what she can't add. */}
+      {keyed && <p className="text-text-body">{t("settings.byok.intro")}</p>}
+      {keyed && (
+        <p role="note" className="flex gap-2 rounded-[12px] border border-flag-blue/40 bg-flag-blue/10 p-3 text-sm text-text">
+          <Info aria-hidden="true" className="mt-0.5 size-4 flex-none text-flag-blue" />
+          {t("settings.byok.note")}
+        </p>
+      )}
+      {keyed && (
+        <div role="group" aria-labelledby={`${id}-key`} className="flex flex-wrap items-center gap-3 rounded-[12px] border border-line p-4">
+          <KeyRound aria-hidden="true" className="size-5 flex-none text-muted" />
+          <div className="min-w-0 flex-1 basis-48">
+            <h3 id={`${id}-key`} className="font-medium text-text">
+              {t("settings.byok.key")}
+            </h3>
+            <p className="text-[0.875rem] text-text-body">{view.keySaved ? t("settings.byok.saved", { last4: view.last4 ?? "" }) : t("settings.byok.notSaved")}</p>
+            {view.keySaved && view.refusedAt && (
+              <p className="text-[0.875rem] text-warning">{t("settings.byok.refused", { when: when(view.refusedAt) })}</p>
+            )}
+          </div>
+          {view.keySaved ? (
+            <div className="flex flex-wrap gap-2">
+              {view.offered && (
+                <button type="button" onClick={() => setAsking("key")} className={secondaryButtonClass}>
+                  {t("settings.byok.replace")}
+                </button>
+              )}
+              <button type="button" onClick={() => setAsking("remove")} className={dangerGhostClass}>
+                {t("settings.byok.remove")}
+              </button>
+            </div>
+          ) : (
+            <button type="button" onClick={() => setAsking("key")} className={accentButtonClass}>
+              {t("settings.byok.add")}
+            </button>
           )}
         </div>
-        {view.keySaved ? (
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => setAsking("key")} className={secondaryButtonClass}>
-              {t("settings.byok.replace")}
-            </button>
-            <button type="button" onClick={() => setAsking("remove")} className={dangerGhostClass}>
-              {t("settings.byok.remove")}
-            </button>
-          </div>
-        ) : (
-          <button type="button" onClick={() => setAsking("key")} className={accentButtonClass}>
-            {t("settings.byok.add")}
-          </button>
-        )}
-      </div>
+      )}
       {listed && (
         <ListView
           title={t("settings.byok.listTitle")}

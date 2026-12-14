@@ -155,10 +155,30 @@ Legacy configuration wins, for the whole capability, and the page says so in pla
 - Moving from `.env` to the page: the admin removes the variables and restarts; the page opens for that capability.
   People's own TensorX and ElevenLabs keys saved under the legacy BYOK switches keep working, now as own keys for the
   matching provider type (the build migrates them on first use; the person does nothing). Admin › Users' per-person voice
-  allowances carry over as per-person voice budgets.
+  allowances carry over as per-person voice budgets, where the page has none yet, whenever voice leaves the lock. The
+  server-wide defaults `KUMBU_VOICE_TTS_CHARACTERS` and `KUMBU_VOICE_STT_MINUTES` do not. *Why:* they belong to the
+  locked family (one source per capability, ADR 0197), and out of the box nothing is restricted on a server key (§6): no
+  server key serves until the admin enters one, in the same block where she sets the page's budgets. A person's explicit
+  allowance is her own setting and is kept; a default is the old source's, and isn't. Copying the defaults into the
+  page's per-person budget is a candidate for 1.2.0.
 - Vaults whose embeddings provider was named in `.env` (`ollama`, a provider name, `tensorx-byok`) move to the connection
-  of the same type and model, keeping their vectors; one with no match falls back to `internal` as a removed provider
-  does today. *Claude's call; the maintainer may overrule.*
+  of the same type and model, keeping their vectors (ADR 0205). A vault names the type, and the page picks the
+  connection per owner; a `.env` provider set up as a type's preset under another name (`my-tx`) is read as that type,
+  its name kept as the vault's alias, so its vectors' model key and its members' earlier OK still match. Every locked
+  start records these names, the default and the BYOK switch in the `embeddings-lock` marker, and the first unlocked
+  start carries the default (as the block's `legacyDefault`, until the admin chooses a default connection) and lets
+  TensorX take own keys. *Why only a chosen connection lets it go:* the block is one form with the budgets, so a save of
+  a threshold alone would move every vault that never chose to the internal model and embed it anew, for a choice the
+  admin never made; the block shows the carried default's type, so she sees what those vaults run on. A default
+  connection of the carried default's type keeps `.env`'s name for them (`my-tx`, from the marker), so choosing what
+  they already ran on embeds nothing anew and keeps members' OK. Moving them to the internal model on purpose would need
+  a default connection of no type; nobody has asked for it, so it is left out. A vault whose name no connection serves, one with no match included, is **found by words, its vectors kept**,
+  and is never moved to `internal`; once a connection of that type and model serves it, it is searched by meaning again
+  without a new embedding. So is a vault created or unlocked while the page can't be read, until it can. *Why:* falling
+  back to `internal` as a removed provider does would embed every such vault anew on the server, and again once the
+  admin has set the connection up, paying twice (in time, and in the owners' tokens for own keys) for a move only the
+  admin made; words with the reason are the honest interim. A default of a provider that matches no preset has nothing
+  to carry, and its vaults go to `internal`. *Claude's call; the maintainer may overrule.*
 - **Voice on without `KUMBU_VOICE`**: once the page offers voice, the Content Security Policy's `connect-src` and the
   privacy statement's voice section follow the page's current state (computed per response, not once at startup). With
   neither `KUMBU_VOICE` nor voice on the page, both stay exactly as today, ElevenLabs' host absent.
@@ -283,4 +303,6 @@ how the legacy BYOK keys move, the wording of messages beyond those quoted, and 
 connections and the matrix, superseding [0187](../../adr/0187-each-ai-upstream-has-a-mode-of-its-own-apart-from-the-embeddings.md) ·
 [0197](../../adr/0197-a-capability-configured-in-the-environment-is-locked-in-the-admin-page.md) environment locks ·
 [0198](../../adr/0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) budgets ·
-[0199](../../adr/0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) price groups.
+[0199](../../adr/0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) price groups ·
+[0205](../../adr/0205-a-vault-names-its-embeddings-provider-by-type-and-the-page-picks-the-connection.md) a vault names
+its embeddings provider by type.

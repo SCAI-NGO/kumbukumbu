@@ -1004,6 +1004,8 @@ public sealed partial class ZoteroItems(
             throw new ZoteroRefusedException(ZoteroRefusedException.NotFolder, $"{folder} isn't a folder of a vault you have.");
         }
 
+        RequireNoDrive(found.Vault);
+
         if (await notes.GetForUpkeepAsync(found.At, ct) is not null)
         {
             throw new ZoteroRefusedException(ZoteroRefusedException.NotFolder, $"{found.At.Value} is a note, not a folder; Zotero items are added to a folder.");
@@ -1017,7 +1019,20 @@ public sealed partial class ZoteroItems(
         return found;
     }
 
-    private async Task<(VaultAccess Vault, VaultPath At)> NoteVaultAsync(string path, CancellationToken ct) => await LocateAsync(path, ct) ?? throw NotItem(path);
+    private async Task<(VaultAccess Vault, VaultPath At)> NoteVaultAsync(string path, CancellationToken ct)
+    {
+        var found = await LocateAsync(path, ct) ?? throw NotItem(path);
+        RequireNoDrive(found.Vault);
+        return found;
+    }
+
+    /// <summary>A drive holds no Zotero items and takes none (the WebDAV drives design §6.2): refused before anything of it
+    /// is read, as each of its files would be read live from its server.</summary>
+    private static void RequireNoDrive(VaultAccess vault)
+    {
+        if (vault.Vault.Kind == VaultKinds.WebDav)
+            throw new ZoteroRefusedException(Refusals.DriveReadOnly, $"Nothing was changed: {Refusals.DriveIsReadOnly(vault.Name)}");
+    }
 
     /// <summary>The first free note path in <paramref name="folder"/> for the item's name, then numbered, and none
     /// <paramref name="taken"/> by a proposed note; its PDF's place free too.</summary>
@@ -1039,6 +1054,8 @@ public sealed partial class ZoteroItems(
     /// <summary>The works' notes of the vault, those hidden from an agent too (read as upkeep, marked hidden): one work, one note.</summary>
     private async Task<List<StoredNote>> WorksAsync(VaultAccess vault, CancellationToken ct, bool hidden = false)
     {
+        // A drive's files would each be read live from its server, and none is a work's note.
+        if (vault.Vault.Kind == VaultKinds.WebDav) return [];
         var root = VaultPath.Root.Child(vault.Name);
         var works = new List<StoredNote>();
         foreach (var path in await notes.ListNotesUnderAsync(root, ct))

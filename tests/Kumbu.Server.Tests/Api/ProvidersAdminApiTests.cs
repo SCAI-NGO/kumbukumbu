@@ -20,10 +20,19 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
 {
     private const string Key = "sk-ant-admin-key-0042";
     private const string Seeded = "c_seed_anthropic";
+    private const string VoiceSeed = "c_seed_elevenlabs";
+    private const string VoiceKey = "sk_eleven_admin_key_0077";
+    private const string TensorXSeed = "c_seed_tensorx";
+    private const string MistralSeed = "c_seed_mistral";
+    private const string EmbeddingsKey = "sk-tensorx-embed-0001";
 
     private static readonly string SealingKeyText = Convert.ToBase64String(Enumerable.Repeat((byte)5, 32).ToArray());
 
     private readonly List<WebApplicationFactory<Program>> _apis = [];
+
+    private readonly FakeElevenLabs _elevenLabs = new();
+
+    private readonly FakeEmbeddings _embeddings = new();
 
     public async ValueTask DisposeAsync()
     {
@@ -52,6 +61,41 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         }
     }
 
+    /// <summary>ElevenLabs that mints a dictation token for one key and refuses every other.</summary>
+    private sealed class FakeElevenLabs : HttpMessageHandler
+    {
+        public List<(string Url, string? Key)> Requests { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var key = request.Headers.TryGetValues("xi-api-key", out var values) ? values.Single() : null;
+            lock (Requests) Requests.Add((request.RequestUri!.ToString(), key));
+            if (key != VoiceKey) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"token":"sutkn_test"}""", System.Text.Encoding.UTF8, "application/json") });
+        }
+    }
+
+    /// <summary>TensorX's embeddings API that knows one key: one vector of 1024 values per text, 401 for every other key.</summary>
+    private sealed class FakeEmbeddings : HttpMessageHandler
+    {
+        public List<(string Url, string? Key, int Texts)> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var texts = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["input"]!.AsArray().Count;
+            var key = request.Headers.Authorization?.Parameter;
+            lock (Requests) Requests.Add((request.RequestUri!.ToString(), key, texts));
+            if (key != EmbeddingsKey) return new HttpResponseMessage(HttpStatusCode.Unauthorized);
+            var data = new JsonArray([.. Enumerable.Range(0, texts).Select(i => (JsonNode)new JsonObject
+            {
+                ["index"] = i,
+                ["embedding"] = new JsonArray([.. Enumerable.Range(0, 1024).Select(d => (JsonNode)(d == 0 ? 1.0 : 0.0))]),
+            })]);
+            var answer = new JsonObject { ["data"] = data, ["usage"] = new JsonObject { ["total_tokens"] = texts * 3 } };
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), System.Text.Encoding.UTF8, "application/json") };
+        }
+    }
+
     private WebApplicationFactory<Program> Api(bool sealing = true, params (string Key, string Value)[] settings) =>
         Api(app.NewDatabase().DatabaseNamespace.DatabaseName, sealing ? SealingKeyText : null, settings);
 
@@ -63,7 +107,15 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
             b.UseSetting("Kumbu:AiActions:Enabled", "true");
             if (sealingKey is not null) b.UseSetting("Kumbu:Providers:SealingKey", sealingKey);
             foreach (var (key, value) in settings) b.UseSetting(key, value);
-            b.ConfigureServices(services => services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(new FakeProvider()));
+            b.ConfigureServices(services =>
+            {
+                services.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(new FakeProvider());
+                services.AddHttpClient(Kumbu.Server.Voice.ElevenLabs.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => _elevenLabs);
+                foreach (var seed in new[] { TensorXSeed, MistralSeed })
+                {
+                    services.AddHttpClient(Kumbu.Server.Search.EmbeddingDrivers.HttpClientName(seed)).ConfigurePrimaryHttpMessageHandler(() => _embeddings);
+                }
+            });
         });
         _apis.Add(api);
         return api;
@@ -326,6 +378,247 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Equal(HttpStatusCode.Conflict, row.StatusCode);
     }
 
+    [Theory]
+    [InlineData("ollama", "Ollama")]
+    [InlineData("provider", "wire")]
+    [InlineData("default", "wire")]
+    [InlineData("byok", "TensorX")]
+    public async Task Each_embeddings_variable_keeps_every_write_409(string variable, string by)
+    {
+        (string, string)[] provider = [("Kumbu:Embeddings:Providers:wire:Driver", "openai-compatible"), ("Kumbu:Embeddings:Providers:wire:BaseUrl", "http://127.0.0.1:9/v1"), ("Kumbu:Embeddings:Providers:wire:Model", "test-model")];
+        (string, string)[] settings = variable switch
+        {
+            "ollama" => [("Kumbu:Embeddings:Ollama:Url", "http://127.0.0.1:9")],
+            "provider" => provider,
+            "default" => [.. provider, ("Kumbu:Embeddings:Default", "wire")],
+            _ => [("Kumbu:Embeddings:Byok", "true")],
+        };
+        var api = Api(sealing: true, settings);
+        var admin = await AdminAsync(api);
+        var person = await RestClient.NewAsync(api);
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var ollama = (await RestClient.JsonAsync(added))["id"]!.GetValue<string>();
+
+        HttpResponseMessage[] writes =
+        [
+            await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 }),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { own = true } } }),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { serves = "all" } } }),
+            await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key", new { key = EmbeddingsKey }),
+            await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key"),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{ollama}", new { ollamaModel = "4b" }),
+            await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{ollama}", new { keepAliveMinutes = 10 }),
+            await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "embeddings" } }),
+            await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { budgets = new Dictionary<string, long?> { ["embeddings"] = 10 } }),
+        ];
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        foreach (var write in writes)
+        {
+            using (write)
+            {
+                Assert.Equal(HttpStatusCode.Conflict, write.StatusCode);
+                Assert.Equal($"Search by meaning is already handled via {by} on the instance installation level.", await ErrorAsync(write));
+            }
+        }
+
+        Assert.Equal(by, view["locked"]!["embeddings"]!.GetValue<string>());
+        Assert.Equal("off", Connection(view, TensorXSeed)["rows"]!["embeddings"]!["serves"]!.GetValue<string>());
+        Assert.False(Connection(view, TensorXSeed)["rows"]!["embeddings"]!["own"]!.GetValue<bool>());
+        Assert.Equal("8b", Connection(view, ollama)["ollama"]!["model"]!.GetValue<string>());
+        Assert.Null(view["capabilities"]!["embeddings"]!["personBudget"]);
+        Assert.Empty(_embeddings.Requests);
+    }
+
+    [Fact]
+    public async Task Embeddings_rows_and_budgets_can_be_changed_once_no_variable_is_set()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var person = await RestClient.NewAsync(api);
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        await store.ReadAsync(TestContext.Current.CancellationToken);
+        await store.SetKeyAsync(TensorXSeed, null, "sk-tensorx-server-0009", TestContext.Current.CancellationToken);
+
+        using var row = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { serves = "pick", own = true } } });
+        using var block = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { defaultConnection = TensorXSeed, personBudget = 50_000, poolBudget = 2_000_000 });
+        using var group = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { maxGroup = PriceGroups.All[0] });
+        using var picked = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "embeddings" }, budgets = new Dictionary<string, long?> { ["embeddings"] = 10_000 } });
+        var view = await ViewAsync(admin);
+        var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NoContent, row.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, block.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, group.StatusCode);
+        Assert.Equal("Only AI actions have a price group.", await ErrorAsync(group));
+        Assert.Equal(HttpStatusCode.NoContent, picked.StatusCode);
+        Assert.Null(view["locked"]!["embeddings"]);
+        var embeddings = Connection(view, TensorXSeed)["rows"]!["embeddings"]!;
+        Assert.Equal("pick", embeddings["serves"]!.GetValue<string>());
+        Assert.True(embeddings["own"]!.GetValue<bool>());
+        var capability = view["capabilities"]!["embeddings"]!;
+        Assert.Equal(TensorXSeed, capability["defaultConnection"]!.GetValue<string>());
+        Assert.Equal(50_000, capability["personBudget"]!.GetValue<long>());
+        Assert.Equal(2_000_000, capability["poolBudget"]!.GetValue<long>());
+        // The picked set is read anew at once: the pick row serves her, and nobody else.
+        Assert.Equal(TensorXSeed, page.For("tensorx", person.User.Id)?.Connection.Id);
+        Assert.Null(page.For("tensorx", admin.User.Id));
+        Assert.True(page.OwnKeys);
+    }
+
+    [Fact]
+    public async Task Own_keys_for_search_by_meaning_are_refused_on_mistral()
+    {
+        var admin = await AdminAsync(Api());
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var ollama = (await RestClient.JsonAsync(added))["id"]!.GetValue<string>();
+
+        using var mistral = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{MistralSeed}", new { rows = new { embeddings = new { own = true } } });
+        using var endpoint = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{ollama}", new { rows = new { embeddings = new { own = true } } });
+        using var tensorx = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { rows = new { embeddings = new { own = true } } });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.BadRequest, mistral.StatusCode);
+        Assert.Equal("People can bring their own key for search by meaning only to TensorX in this version.", await ErrorAsync(mistral));
+        Assert.Equal(HttpStatusCode.BadRequest, endpoint.StatusCode);
+        Assert.Equal("People can't bring a key of their own to the admin's endpoint.", await ErrorAsync(endpoint));
+        Assert.Equal(HttpStatusCode.NoContent, tensorx.StatusCode);
+        Assert.False(Connection(view, MistralSeed)["rows"]!["embeddings"]!["own"]!.GetValue<bool>());
+        Assert.True(Connection(view, TensorXSeed)["rows"]!["embeddings"]!["own"]!.GetValue<bool>());
+        string[] OwnKeys(string type) =>
+            [.. view["types"]!.AsArray().Single(t => t!["id"]!.GetValue<string>() == type)!["ownKeys"]!.AsArray().Select(c => c!.GetValue<string>())];
+        Assert.Equal(["embeddings", "llm"], OwnKeys("tensorx"));
+        Assert.Equal(["llm"], OwnKeys("mistral"));
+        Assert.Empty(OwnKeys("ollama"));
+    }
+
+    [Fact]
+    public async Task A_tensorx_embeddings_key_is_checked_with_one_query_embedding()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key", new { key = "sk-someone-elses-0002" });
+        var sent = _embeddings.Requests.Count;
+        using var saved = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{TensorXSeed}/rows/embeddings/key", new { key = EmbeddingsKey });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("TensorX refused this key.", await ErrorAsync(refused));
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(("https://api.tensorx.ai/v1/embeddings", (string?)EmbeddingsKey, 1), Assert.Single(_embeddings.Requests.Skip(sent)));
+        var row = Connection(view, TensorXSeed)["rows"]!["embeddings"]!;
+        Assert.Equal("0001", row["keyLast4"]!.GetValue<string>());
+        // The row's key only: the connection's key, which AI actions use, stays as it was.
+        Assert.Null(Connection(view, TensorXSeed)["keyLast4"]);
+    }
+
+    [Fact]
+    public async Task Ollama_model_and_keep_alive_are_saved_and_shown()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+        var created = await RestClient.JsonAsync(added);
+        var id = created["id"]!.GetValue<string>();
+        var before = await ViewAsync(admin);
+
+        using var set = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { ollamaModel = "4b", keepAliveMinutes = 10 });
+        // A rename, a move, a row and a key that don't name them leave them as they are.
+        using var other = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { label = "Ollama downstairs", order = 0, rows = new { embeddings = new { serves = "all" } } });
+        using var keyRemoved = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{id}/key");
+        var after = await ViewAsync(admin);
+        using var wrongModel = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { ollamaModel = "70b" });
+        using var tooLong = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { keepAliveMinutes = 61 });
+        using var negative = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { keepAliveMinutes = -1 });
+        using var notOllama = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{TensorXSeed}", new { ollamaModel = "4b" });
+        using var off = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { keepAliveMinutes = 0 });
+        var stored = (await api.Services.GetRequiredService<ProviderStore>().ReadAsync(TestContext.Current.CancellationToken)).Connections.Single(c => c.Id == id);
+
+        Assert.Equal("8b", created["ollama"]!["model"]!.GetValue<string>());
+        Assert.Equal(4, created["ollama"]!["keepAliveMinutes"]!.GetValue<int>());
+        Assert.Equal("8b", Connection(before, id)["ollama"]!["model"]!.GetValue<string>());
+        Assert.Null(Connection(before, Seeded)["ollama"]);
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, other.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, keyRemoved.StatusCode);
+        Assert.Equal("Ollama downstairs", Connection(after, id)["label"]!.GetValue<string>());
+        Assert.Equal("all", Connection(after, id)["rows"]!["embeddings"]!["serves"]!.GetValue<string>());
+        Assert.Equal("4b", Connection(after, id)["ollama"]!["model"]!.GetValue<string>());
+        Assert.Equal(10, Connection(after, id)["ollama"]!["keepAliveMinutes"]!.GetValue<int>());
+        Assert.Equal(HttpStatusCode.BadRequest, wrongModel.StatusCode);
+        Assert.Equal("ollamaModel is one of 0.6b, 4b, 8b.", await ErrorAsync(wrongModel));
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+        Assert.Equal("keepAliveMinutes is 0 to 60.", await ErrorAsync(tooLong));
+        Assert.Equal(HttpStatusCode.BadRequest, negative.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, notOllama.StatusCode);
+        Assert.Equal("Only an Ollama connection has a model and a keep-alive.", await ErrorAsync(notOllama));
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.Equal("4b", stored.OllamaModel);
+        Assert.Equal(0, stored.KeepAliveMinutes);
+    }
+
+    [Fact]
+    public async Task Saving_the_embeddings_block_without_a_default_connection_keeps_the_carried_default()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        var ct = TestContext.Current.CancellationToken;
+        await store.ReadAsync(ct);
+        // As a locked start under KUMBU_EMBEDDINGS_DEFAULT=my-tx (a TensorX preset) and the move after it leave them.
+        await api.Services.GetRequiredService<MongoDB.Driver.IMongoDatabase>().GetCollection<MongoDB.Bson.BsonDocument>(ProviderStore.CollectionName).InsertOneAsync(
+            new MongoDB.Bson.BsonDocument
+            {
+                { "_id", Kumbu.Server.Search.EmbeddingsCarryOver.MarkerId }, { "kind", "marker" }, { "scope", "instance" }, { "locked", false },
+                { "aliases", new MongoDB.Bson.BsonDocument("my-tx", "tensorx") }, { "default", "my-tx" }, { "byok", false },
+            }, cancellationToken: ct);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, d => d.LegacyDefault = "my-tx", ct);
+        var before = await ViewAsync(admin);
+
+        using var saved = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 });
+        var after = await ViewAsync(admin);
+        var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(ct);
+
+        // Shown as its type, so the admin sees what the vaults that never chose run on.
+        Assert.Equal("tensorx", before["capabilities"]!["embeddings"]!["legacyDefault"]!.GetValue<string>());
+        Assert.Null(before["capabilities"]!["llm"]!["legacyDefault"]);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(1000, after["capabilities"]!["embeddings"]!["personBudget"]!.GetValue<long>());
+        Assert.Equal("tensorx", after["capabilities"]!["embeddings"]!["legacyDefault"]!.GetValue<string>());
+        Assert.Equal("my-tx", (await store.ReadAsync(ct)).Capabilities[Capabilities.Embeddings].LegacyDefault);
+        Assert.Equal("my-tx", page.DefaultFor(null));
+    }
+
+    [Fact]
+    public async Task Naming_a_default_connection_for_search_by_meaning_drops_the_carried_default()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var store = api.Services.GetRequiredService<ProviderStore>();
+        var ct = TestContext.Current.CancellationToken;
+        await store.ReadAsync(ct);
+        await store.SetKeyAsync(TensorXSeed, null, "sk-tensorx-server-0009", ct);
+        await store.ChangeAsync(TensorXSeed, c => c.Rows[Capabilities.Embeddings].Serves = "all", ct);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, d => d.LegacyDefault = "tensorx", ct);
+
+        using var llm = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm", new { personBudget = 1000 });
+        var kept = (await store.ReadAsync(ct)).Capabilities[Capabilities.Embeddings].LegacyDefault;
+        using var saved = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { defaultConnection = TensorXSeed });
+        var after = await store.ReadAsync(ct);
+        var view = await ViewAsync(admin);
+        var page = await api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>().PageAsync(ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, llm.StatusCode);
+        Assert.Equal("tensorx", kept);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Null(after.Capabilities[Capabilities.Embeddings].LegacyDefault);
+        Assert.Equal(TensorXSeed, after.Capabilities[Capabilities.Embeddings].DefaultConnection);
+        Assert.Null(view["capabilities"]!["embeddings"]!["legacyDefault"]);
+        Assert.Null(page.LegacyDefault);
+        Assert.Equal("tensorx", page.DefaultFor(null));
+    }
+
     [Fact]
     public async Task Voice_shows_locked_when_voice_is_on()
     {
@@ -339,6 +632,244 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Null(view["locked"]!["embeddings"]);
         Assert.Equal(HttpStatusCode.Conflict, budget.StatusCode);
         Assert.Equal("Dictation is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(budget));
+    }
+
+    [Fact]
+    public async Task Voice_writes_stay_409_while_KUMBU_VOICE_is_on()
+    {
+        var admin = await AdminAsync(Api(sealing: true, ("Kumbu:Voice:Enabled", "true")));
+
+        using var settings = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu" });
+        using var row = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{VoiceSeed}", new { rows = new { read = new { own = true } } });
+        using var key = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/key", new { key = VoiceKey });
+        using var rowKey = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/rows/dictate/key", new { key = VoiceKey });
+        using var keyRemoved = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{VoiceSeed}/key");
+        using var rowKeyRemoved = await admin.SendAsync(HttpMethod.Delete, $"/api/admin/providers/connections/{VoiceSeed}/rows/read/key");
+
+        Assert.Equal(HttpStatusCode.Conflict, settings.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(settings));
+        Assert.Equal(HttpStatusCode.Conflict, row.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, key.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, rowKey.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, keyRemoved.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(keyRemoved));
+        Assert.Equal(HttpStatusCode.Conflict, rowKeyRemoved.StatusCode);
+        Assert.Empty(_elevenLabs.Requests);
+    }
+
+    [Fact]
+    public async Task An_elevenlabs_connection_cannot_be_added_while_KUMBU_VOICE_is_on()
+    {
+        var admin = await AdminAsync(Api(sealing: true, ("Kumbu:Voice:Enabled", "true")));
+
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "elevenlabs", label = "Second" });
+        using var llm = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "anthropic", label = "Claude" });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.Conflict, added.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(added));
+        Assert.Equal(HttpStatusCode.Created, llm.StatusCode);
+        Assert.Single(view["connections"]!.AsArray(), c => c!["type"]!.GetValue<string>() == "elevenlabs");
+    }
+
+    [Fact]
+    public async Task An_added_elevenlabs_connection_starts_closed()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var added = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "elevenlabs", label = "Second" });
+        var created = await RestClient.JsonAsync(added);
+        var stored = Connection(await ViewAsync(admin), created["id"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        foreach (var rows in new[] { created["rows"]!, stored["rows"]! })
+        {
+            Assert.False(rows["read"]!["own"]!.GetValue<bool>());
+            Assert.False(rows["dictate"]!["own"]!.GetValue<bool>());
+            Assert.Equal("off", rows["read"]!["serves"]!.GetValue<string>());
+        }
+    }
+
+    [Fact]
+    public async Task Voice_rows_can_be_changed_once_KUMBU_VOICE_is_unset()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var own = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{VoiceSeed}", new { rows = new { read = new { own = true }, dictate = new { own = true } } });
+        using var budget = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read", new { personBudget = 90_000, poolBudget = 1_000_000 });
+        using var embeddings = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/embeddings", new { personBudget = 1000 });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, own.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, budget.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, embeddings.StatusCode);
+        Assert.Equal(1000, view["capabilities"]!["embeddings"]!["personBudget"]!.GetValue<long>());
+        var rows = Connection(view, VoiceSeed)["rows"]!;
+        Assert.True(rows["read"]!["own"]!.GetValue<bool>());
+        Assert.True(rows["dictate"]!["own"]!.GetValue<bool>());
+        Assert.Equal(90_000, view["capabilities"]!["read"]!["personBudget"]!.GetValue<long>());
+        Assert.Null(view["locked"]!["read"]);
+    }
+
+    [Fact]
+    public async Task An_elevenlabs_key_is_checked_with_a_dictation_token_in_the_page_region()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var region = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu" });
+        using var saved = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/key", new { key = VoiceKey });
+        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{VoiceSeed}", new { rows = new { read = new { serves = "all" } } });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, region.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, serve.StatusCode);
+        var (url, key) = Assert.Single(_elevenLabs.Requests);
+        Assert.Equal("https://api.eu.residency.elevenlabs.io/v1/single-use-token/realtime_scribe?max_session_duration_seconds=10", url);
+        Assert.Equal(VoiceKey, key);
+        Assert.Equal("0077", Connection(view, VoiceSeed)["keyLast4"]!.GetValue<string>());
+        Assert.Equal("all", Connection(view, VoiceSeed)["rows"]!["read"]!["serves"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_refused_elevenlabs_key_is_400()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{VoiceSeed}/rows/dictate/key", new { key = "sk_someone_elses_key" });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("ElevenLabs refused this key.", await ErrorAsync(refused));
+        Assert.Null(Connection(view, VoiceSeed)["rows"]!["dictate"]!["keyLast4"]);
+    }
+
+    [Fact]
+    public async Task Voice_settings_are_saved_without_a_sealing_key_and_the_region_applies_to_both()
+    {
+        var admin = await AdminAsync(Api(sealing: false));
+
+        var before = await ViewAsync(admin);
+        using var dictate = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { region = "eu", zeroRetention = true, model = "scribe_v2_live" });
+        using var read = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu", zeroRetention = true, defaultVoice = "premade1" });
+        using var again = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { region = "us", zeroRetention = false, model = "scribe_v2_live" });
+        var view = await ViewAsync(admin);
+
+        Assert.Equal("default", before["capabilities"]!["read"]!["voice"]!["region"]!.GetValue<string>());
+        // Unset, with the code's default beside it: a save that leaves the model alone keeps following the code.
+        Assert.Null(before["capabilities"]!["read"]!["voice"]!["model"]);
+        Assert.Equal("eleven_v4_turbo", before["capabilities"]!["read"]!["voice"]!["defaultModel"]!.GetValue<string>());
+        Assert.Null(before["capabilities"]!["dictate"]!["voice"]!["model"]);
+        Assert.Equal("scribe_v3_live", before["capabilities"]!["dictate"]!["voice"]!["defaultModel"]!.GetValue<string>());
+        Assert.Null(before["capabilities"]!["llm"]!["voice"]);
+        Assert.Equal(HttpStatusCode.NoContent, dictate.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
+        var readVoice = view["capabilities"]!["read"]!["voice"]!;
+        var dictateVoice = view["capabilities"]!["dictate"]!["voice"]!;
+        Assert.Equal("us", readVoice["region"]!.GetValue<string>());
+        Assert.Equal("us", dictateVoice["region"]!.GetValue<string>());
+        Assert.False(readVoice["zeroRetention"]!.GetValue<bool>());
+        Assert.False(dictateVoice["zeroRetention"]!.GetValue<bool>());
+        Assert.Null(readVoice["model"]);
+        Assert.Equal("eleven_v4_turbo", readVoice["defaultModel"]!.GetValue<string>());
+        Assert.Equal("premade1", readVoice["defaultVoice"]!.GetValue<string>());
+        Assert.Equal("scribe_v2_live", dictateVoice["model"]!.GetValue<string>());
+        Assert.Null(dictateVoice["defaultVoice"]);
+    }
+
+    /// <summary>The voice settings of both capabilities, as the view shows them.</summary>
+    private static async Task<string> VoiceSettingsAsync(RestClient admin)
+    {
+        var view = await ViewAsync(admin);
+        return view["capabilities"]!["read"]!["voice"]!.ToJsonString() + view["capabilities"]!["dictate"]!["voice"]!.ToJsonString();
+    }
+
+    /// <summary>Settings that are then refused, so that a refusal that stored anything would show.</summary>
+    private static async Task<RestClient> AdminWithVoiceSettingsAsync(WebApplicationFactory<Program> api)
+    {
+        var admin = await AdminAsync(api);
+        using var set = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "eu", zeroRetention = true, model = "eleven_v3", defaultVoice = "premade1" });
+        Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        return admin;
+    }
+
+    [Fact]
+    public async Task A_region_not_in_the_list_is_refused()
+    {
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "mars" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("region is one of default, us, eu, in, sg.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
+    }
+
+    [Fact]
+    public async Task A_model_that_is_no_id_is_refused()
+    {
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read/voice", new { region = "us", model = "bad id/.." });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("model is a model's id.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
+    }
+
+    [Fact]
+    public async Task Voice_settings_on_ai_actions_are_refused()
+    {
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/llm/voice", new { region = "us" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("Voice settings are for read or dictate.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
+    }
+
+    [Fact]
+    public async Task A_default_voice_on_dictation_is_refused()
+    {
+        var admin = await AdminWithVoiceSettingsAsync(Api());
+        var before = await VoiceSettingsAsync(admin);
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/dictate/voice", new { region = "us", defaultVoice = "premade1" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("Only reading aloud has a default voice.", await ErrorAsync(refused));
+        Assert.Equal(before, await VoiceSettingsAsync(admin));
+    }
+
+    [Fact]
+    public async Task A_price_group_on_reading_is_refused()
+    {
+        var admin = await AdminAsync(Api());
+
+        using var refused = await admin.SendAsync(HttpMethod.Put, "/api/admin/providers/capabilities/read", new { maxGroup = "medium" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal("Only AI actions have a price group.", await ErrorAsync(refused));
+    }
+
+    [Fact]
+    public async Task Dictation_pool_use_shows_in_minutes()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var usage = api.Services.GetRequiredService<ProviderUsage>();
+        await usage.AddAsync("someone", Capabilities.Dictate, 180, TestContext.Current.CancellationToken);
+        await usage.AddAsync("someone", Capabilities.Read, 1234, TestContext.Current.CancellationToken);
+
+        var view = await ViewAsync(admin);
+
+        Assert.Equal(3, view["capabilities"]!["dictate"]!["poolUsed"]!.GetValue<long>());
+        Assert.Equal(1234, view["capabilities"]!["read"]!["poolUsed"]!.GetValue<long>());
     }
 
     [Fact]
@@ -387,6 +918,32 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.True(Connection(view, Seeded)["keyUnopenable"]!.GetValue<bool>());
         Assert.Equal(HttpStatusCode.BadRequest, serveAgain.StatusCode);
         Assert.DoesNotContain(after["upstreams"]!.AsArray(), u => u!["shared"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_pick_of_a_capability_the_environment_locked_since_rides_along_untouched()
+    {
+        var database = app.NewDatabase().DatabaseNamespace.DatabaseName;
+        var open = Api(database, SealingKeyText);
+        var admin = await AdminAsync(open);
+        var person = await RestClient.NewAsync(open);
+        var other = await RestClient.NewAsync(open);
+        using (var set = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "read" } }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, set.StatusCode);
+        }
+
+        var locked = Api(database, SealingKeyText, ("Kumbu:Voice:Enabled", "true"));
+        using var llm = await admin.On(locked).SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "read", "llm" } });
+        var stored = await RestClient.JsonAsync(await admin.On(locked).GetAsync($"/api/admin/providers/users/{person.User.Id}"));
+        using var dropped = await admin.On(locked).SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{person.User.Id}", new { picks = new[] { "llm" } });
+        using var added = await admin.On(locked).SendAsync(HttpMethod.Put, $"/api/admin/providers/users/{other.User.Id}", new { picks = new[] { "llm", "read" } });
+
+        Assert.Equal(HttpStatusCode.NoContent, llm.StatusCode);
+        Assert.Equal(["read", "llm"], stored["picks"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.Equal(HttpStatusCode.Conflict, dropped.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, added.StatusCode);
+        Assert.Equal("Reading aloud is already handled via ElevenLabs on the instance installation level.", await ErrorAsync(added));
     }
 
     [Fact]

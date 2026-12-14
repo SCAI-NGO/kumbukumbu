@@ -23,6 +23,7 @@ import { useWikipediaAccount } from "../wikipedia/api";
 import UpdateAll from "../wikipedia/UpdateAll";
 import AccessList from "./AccessList";
 import ConnectObsidianDialog from "./ConnectObsidianDialog";
+import DriveSettings from "../drives/DriveSettings";
 import DeleteVaultDialog from "./DeleteVaultDialog";
 import { canChangeModel, VaultModelDialog } from "./EmbeddingsDialog";
 import MemberPanel, { LeaveVaultDialog } from "./MemberPanel";
@@ -71,9 +72,12 @@ export function useVaultMenu(
   // device with a vault shared with her, which comes later, it is the owner's alone; making a board wants `maintain`.
   const owner = roleOf(active) === "owner";
   const membership = active?.membership;
+  // A drive never leaves her Kumbu² (WebDAV drives design §7): no sharing and no Obsidian pairing. The server refuses
+  // both anyway; the menu doesn't offer what can't be done. The WebDAV share's vault list leaves it out as well.
+  const drive = active?.kind === "webdav";
   // External notes come into any vault she may write, where the server offers a source (external notes design §5.1).
-  // Not in the vault Skills: the server takes no article into skills.
-  const addFrom = useOfferedSources().sources.length > 0 && active?.kind !== "skills";
+  // Not in the vault Skills: the server takes no article into skills; nor in a drive, which is read-only.
+  const addFrom = useOfferedSources().sources.length > 0 && active?.kind !== "skills" && !drive;
   // Update all articles… where there is one to update, and Wikipedia is offered to update it from (§5.4).
   const updates = useWikipediaAccount().data?.offered === true && !!tree.data && hasArticle(tree.data.root);
   // Offline, all of the vault's own entries but the gallery need a connection (offline mode design §3).
@@ -97,12 +101,12 @@ export function useVaultMenu(
         ...(!hasBoard && atLeast(level, "maintain")
           ? [entry("vault.create-board", () => createBoard.mutate({ kind: "create" }, { onSuccess: () => leave(boardUrl(vault)) }), { needsConnection: true })]
           : []),
-        ...(owner ? [entry("vault.share", () => setDialog({ kind: "share", vault }), { needsConnection: true })] : []),
+        ...(owner && !drive ? [entry("vault.share", () => setDialog({ kind: "share", vault }), { needsConnection: true })] : []),
         // Her side of a vault shared with her: owner, role, provider, her name for it, and leaving.
         ...(membership ? [entry("vault.shared-with-you", () => setDialog({ kind: "member", vault }), { needsConnection: true })] : []),
         // For her own vault and one shared with her alike: a credential's right on it is capped at her role.
         entry("vault.agent-access", () => leave(agentAccess(vault).to, agentAccess(vault).state), { needsConnection: true }),
-        entry("vault.connect-obsidian", () => setDialog({ kind: "connect", vault }), { needsConnection: true }),
+        ...(drive ? [] : [entry("vault.connect-obsidian", () => setDialog({ kind: "connect", vault }), { needsConnection: true })]),
         ...keepOffline("").map((item) => ({ ...item, group: "share" })),
         // Only in the mode, as the switch in Settings: outside it the menu tells nothing.
         ...(revealed && active && active.kind !== "skills"
@@ -140,7 +144,8 @@ export function useVaultMenu(
           : []),
         // Her own emoji for it, sealed as her favourites (vault icons design §2.4).
         entry("vault.icon", () => setDialog({ kind: "icon", vault }), { needsConnection: true }),
-        entry("vault.export", () => setDialog({ kind: "export", vault }), { needsConnection: true }),
+        // A drive's files are on its server; the export leaves it out (§7).
+        ...(drive ? [] : [entry("vault.export", () => setDialog({ kind: "export", vault }), { needsConnection: true })]),
         ...(owner ? [entry("vault.rename", () => setDialog({ kind: "rename", vault }), { needsConnection: true })] : []),
         // The dialog Settings has, with the name typed and the password.
         ...(owner ? [entry("vault.delete", () => setDialog({ kind: "delete", vault }), { needsConnection: true })] : []),
@@ -158,7 +163,8 @@ export function useVaultMenu(
       {dialog.kind === "connect" && <ConnectObsidianDialog vault={dialog.vault} onClose={close} />}
       {dialog.kind === "export" && <ExportConfirm title={t("shell.vaultMenu.exportTitle", { vault: dialog.vault })} href={exportUrl([dialog.vault])} onClose={close} />}
       {dialog.kind === "rename" && <RenameVaultDialog vault={dialog.vault} onClose={close} />}
-      {dialog.kind === "delete" && <DeleteVaultDialog vault={dialog.vault} onClose={close} />}
+      {/* A drive's removal asks less and says more: nothing is lost that the server doesn't keep (§8). */}
+      {dialog.kind === "delete" && (of?.kind === "webdav" ? <DriveSettings vault={dialog.vault} removing onClose={close} /> : <DeleteVaultDialog vault={dialog.vault} onClose={close} />)}
       {dialog.kind === "leave" && <LeaveVaultDialog vault={dialog.vault} membership={dialog.membership} onClose={close} />}
       {dialog.kind === "embeddings" && of && <VaultModelDialog vault={of} onClose={close} />}
       {dialog.kind === "update-articles" && <UpdateAll folder={`/${dialog.vault}`} onClose={close} />}

@@ -4,6 +4,8 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Ai;
 using Kumbu.Server.Providers;
+using Kumbu.Server.Sharing;
+using Kumbu.Server.Tests.Sharing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -245,6 +247,25 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(LevelResolver.NoModel, adult["resolved"]!["quick"]!["reason"]!.GetValue<string>());
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         Assert.Single(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task An_adult_vault_lists_as_adult_for_its_owner_and_for_a_member()
+    {
+        var api = Api();
+        var owner = await RestClient.NewAsync(api, "Work");
+        var member = await RestClient.NewAsync(api, "Own");
+        await owner.ShareWithAsync(member, "Team", MemberRole.Read);
+        static async Task<bool?> ListedAdultAsync(RestClient user, string vault) =>
+            (await RestClient.JsonAsync(await user.GetAsync("/api/vaults"))).AsArray().Single(v => v!["name"]!.GetValue<string>() == vault)!["adult"]?.GetValue<bool>();
+
+        var before = (await ListedAdultAsync(owner, "Work"), await ListedAdultAsync(member, "Team"));
+        using var marked = await owner.SendAsync(HttpMethod.Put, "/api/ai/vaults/Work", new { adult = true });
+        var after = (await ListedAdultAsync(owner, "Work"), await ListedAdultAsync(member, "Team"));
+
+        Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
+        Assert.Equal((false, false), before);
+        Assert.Equal((true, true), after);
     }
 
     [Fact]

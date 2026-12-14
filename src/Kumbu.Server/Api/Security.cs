@@ -142,14 +142,12 @@ public static class Security
     /// pinned there, the browser would force https on every local port for a year. Never on plain http: a browser
     /// ignores it there, and on a plain-http localhost it would pin https for every local port.
     /// </summary>
-    public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app, string? publicUrl, string? voiceHost = null)
+    public static IApplicationBuilder UseSecurityHeaders(this IApplicationBuilder app, string? publicUrl, Func<CancellationToken, Task<string?>>? voiceHost = null)
     {
-        var appPolicy = WithVoice(ContentSecurityPolicy, voiceHost);
-        var sameOriginFramesPolicy = WithVoice(SameOriginFramesPolicy, voiceHost);
         var httpsPublicUrl = publicUrl is not null && publicUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
         return app.Use((context, next) =>
         {
-            context.Response.OnStarting(() =>
+            context.Response.OnStarting(async () =>
             {
                 var headers = context.Response.Headers;
                 headers.XContentTypeOptions = "nosniff";
@@ -166,13 +164,14 @@ public static class Security
                     headers.TryAdd("Referrer-Policy", "same-origin"); // unless stricter already, as on /oauth/authorize
                 }
 
+                // Voice's host is asked only for the two policies that carry it, and per response: the page can switch voice on or off.
                 var metadata = context.GetEndpoint()?.Metadata;
                 headers.ContentSecurityPolicy = metadata?.GetMetadata<FileContentMetadata>() is not null ? FileContentPolicy
                     : reader ? ReaderPagePolicy
-                    : metadata?.GetMetadata<SameOriginFramesMetadata>() is not null ? sameOriginFramesPolicy
+                    : metadata?.GetMetadata<SameOriginFramesMetadata>() is not null ? WithVoice(SameOriginFramesPolicy, await VoiceHostAsync())
                     : IsKdfWorker(context.Request.Path) ? KdfWorkerPolicy
                     : IsPythonWorker(context.Request.Path) ? PythonWorkerPolicy
-                    : appPolicy;
+                    : WithVoice(ContentSecurityPolicy, await VoiceHostAsync());
                 if (httpsPublicUrl || (context.Request.IsHttps && !IsLoopbackHost(context.Request.Host.Host))) headers.StrictTransportSecurity = StrictTransportSecurity;
                 // API answers are per user and some carry a secret shown once (keys, codes, recovery keys):
                 // no browser or proxy cache may keep them.
@@ -182,7 +181,8 @@ public static class Security
                     headers.CacheControl = "no-store";
                     headers["X-Kumbu-Version"] = BuildVersion.Full;
                 }
-                return Task.CompletedTask;
+
+                async Task<string?> VoiceHostAsync() => voiceHost is null ? null : await voiceHost(context.RequestAborted);
             });
             return next(context);
         });

@@ -78,6 +78,11 @@ export default {
     exportTitle: "要匯出 {{vault}} 嗎？",
   },
   treeDrawer: {
+    drive: {
+      indexing: "正在建立索引 {{done}} / {{total}}",
+      outOfSpace: "索引已停止：空間不足",
+      unauthorised: "伺服器拒絕了密碼。請在雲端硬碟設定中更換。",
+    },
     sections: {
       views: "行事曆與待辦事項",
       files: "檔案",
@@ -193,9 +198,12 @@ export default {
     onDevice: "在這台裝置上",
     yours: "你的筆記庫",
     sharedWithMe: "與我分享的",
+    drives: "雲端硬碟",
+    addDrive: "新增雲端硬碟（WebDAV）",
     kind: {
       sharedByMe: "由你分享",
       sharedWithMe: "與你分享",
+      drive: "從其伺服器即時讀取的雲端硬碟（預覽）",
     },
     yourName: "你為這個筆記庫取的名稱…",
     newVault: "新增筆記庫",
@@ -212,6 +220,8 @@ export default {
     example: "從範例開始：{{name}}",
     choices: "要從哪裡開始",
     empty: "空的筆記庫",
+    drive: "雲端硬碟（WebDAV）",
+    driveNote: "即時讀取 Nextcloud 等伺服器的檔案",
   },
   deleteVault: {
     notes_one: "{{n}} 則筆記",

@@ -96,8 +96,46 @@ public sealed class AttachmentPixels(
         }
     }
 
-    public async Task<IReadOnlyList<string>?> PageTextAsync(VaultPath path, AttachmentState state, int first, int last, CancellationToken ct) =>
-        await VaultAsync(path, state, ct) is var (vault, blobId) ? await analyses.TextAsync(vault, blobId, first, last, ct) : null;
+    public async Task<IReadOnlyList<string>?> PageTextAsync(VaultPath path, AttachmentState state, int first, int last, CancellationToken ct)
+    {
+        if (state.BlobId.StartsWith(EncryptedNoteStore.DriveBlobPrefix, StringComparison.Ordinal)) return await DrivePageTextAsync(path, state, first, last, ct);
+        return await VaultAsync(path, state, ct) is var (vault, blobId) ? await analyses.TextAsync(vault, blobId, first, last, ct) : null;
+    }
+
+    /// <summary>The pages of each drive PDF analysed in this request, by blob id and version: one download and one
+    /// analysis however many of its pages are asked for.</summary>
+    private readonly Dictionary<(string BlobId, string Version), IReadOnlyList<string>> _drivePages = [];
+
+    /// <summary>The sidecar said it was away or busy in this request: no drive PDF is sent to it again meanwhile.</summary>
+    private bool _sidecarAway;
+
+    /// <summary>
+    /// The pages of a drive's PDF, read live and analysed for this request alone, nothing of it stored (the WebDAV drives
+    /// design §4.2, §6.2), in one of the account's places at the sidecar, as its renders; null for pages it doesn't have.
+    /// A drive that can't be reached throws its <see cref="Drives.DriveException"/>.
+    /// </summary>
+    private async Task<IReadOnlyList<string>?> DrivePageTextAsync(VaultPath path, AttachmentState state, int first, int last, CancellationToken ct)
+    {
+        if (!_drivePages.TryGetValue((state.BlobId, state.Version), out var pages))
+        {
+            if (!analyses.CanAnalyse || _sidecarAway) throw new PixelsUnavailableException("PDF analysis is unavailable right now; try again later", PixelsProblem.Unavailable);
+            await using var pdf = await store.OpenBlobAsync(path.Segments[0], state.BlobId, ct);
+            if (pdf is null) return null;
+            try
+            {
+                pages = await InPlaceAsync(() => analyses.AnalyseTransientAsync(pdf, ct), ct);
+            }
+            catch (SidecarException)
+            {
+                _sidecarAway = true;
+                throw new PixelsUnavailableException("PDF analysis is unavailable right now; try again later", PixelsProblem.Unavailable);
+            }
+
+            _drivePages[(state.BlobId, state.Version)] = pages;
+        }
+
+        return last <= pages.Count ? [.. pages.Skip(first - 1).Take(last - first + 1)] : null;
+    }
 
     public async Task<IReadOnlyList<PageTextBoxes>> TextBoxesAsync(VaultPath path, AttachmentState state, IReadOnlyList<int> pages, CancellationToken ct)
     {
@@ -145,9 +183,35 @@ public sealed class AttachmentPixels(
     /// its record, before a byte is read (files spec, decision 12).</summary>
     private async Task<byte[]> BytesAsync(VaultPath path, AttachmentState state, CancellationToken ct) =>
         AttachmentFormat.IsLarge(state.Size) ? throw new PixelsUnavailableException($"{path} is {AttachmentFormat.NotRead}", PixelsProblem.TooLarge)
+        : state.BlobId.StartsWith(EncryptedNoteStore.DriveBlobPrefix, StringComparison.Ordinal) ? await DriveBytesAsync(path, state, ct)
         : await VaultAsync(path, state, ct) is var (vault, blobId) && await catalog.ReadBlobAsync(vault, blobId, ct) is { } bytes
             ? bytes
             : throw new PixelsUnavailableException($"the content of {path} is no longer stored");
+
+    /// <summary>The bytes of each drive file read in this request, by blob id and version: one download however many
+    /// pictures of it are asked for.</summary>
+    private readonly Dictionary<(string BlobId, string Version), byte[]> _driveBytes = [];
+
+    /// <summary>
+    /// A drive file's bytes, read live for this request alone and never stored (the WebDAV drives design §6.2), up to
+    /// <see cref="AttachmentFormat.MaxBytes"/> whatever its listing said. A drive that can't be reached throws its
+    /// <see cref="Drives.DriveException"/>; a file the server no longer has reads as gone.
+    /// </summary>
+    private async Task<byte[]> DriveBytesAsync(VaultPath path, AttachmentState state, CancellationToken ct)
+    {
+        if (_driveBytes.TryGetValue((state.BlobId, state.Version), out var kept)) return kept;
+        await using var file = await store.OpenBlobAsync(path.Segments[0], state.BlobId, ct)
+            ?? throw new PixelsUnavailableException($"{path} is no longer on its drive's server");
+        using var bytes = new MemoryStream();
+        var buffer = new byte[81920];
+        for (int read; (read = await file.ReadAsync(buffer, ct)) > 0;)
+        {
+            if (bytes.Length + read > AttachmentFormat.MaxBytes) throw new PixelsUnavailableException($"{path} is {AttachmentFormat.NotRead}", PixelsProblem.TooLarge);
+            bytes.Write(buffer, 0, read);
+        }
+
+        return _driveBytes[(state.BlobId, state.Version)] = bytes.ToArray();
+    }
 
     private static string TooLarge(VaultPath path, AttachmentState state, string? problem)
     {
