@@ -146,5 +146,12 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         Assert.False(read.IsError, read.Text);
         Assert.Contains("[/Cloud/Notes/plan.md: last written by another user]\n# Plan\nThe plan.\n", read.Text);
         Assert.Single(server.Requests, r => r is { Method: "GET", Path: "/Notes/plan.md" });
+
+        // What it read, the agent may write into the person's own vault (ADR 0206): cp refused it, the sentence says how.
+        Assert.Contains("cat it and write that into a vault", copied.Text);
+        var kept = await user.ToolAsync("write", new() { ["path"] = "/Arbeit/plan from Cloud.md", ["content"] = "# Plan\nThe plan.\n" }, key);
+        Assert.False(kept.IsError, Assert.IsType<TextContentBlock>(kept.Content[0]).Text);
+        var again = await user.ShAsync("cat \"/Arbeit/plan from Cloud.md\"", key);
+        Assert.Contains("The plan.", again.Text);
     }
 }
