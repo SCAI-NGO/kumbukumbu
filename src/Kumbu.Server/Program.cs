@@ -12,6 +12,7 @@ using Kumbu.Core.Tags;
 using Kumbu.Server;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Wikipedia;
+using Kumbu.Server.Zotero;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Attachments;
@@ -193,6 +194,10 @@ builder.Services.AddSingleton<Connections>();
 builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
 builder.Services.AddWikipediaClient();
+builder.Services.AddZoteroClient();
+builder.Services.AddSingleton<Kumbu.Server.Zotero.ZoteroKeys>();
+builder.Services.AddScoped<ZoteroItems>();
+builder.Services.AddScoped<Kumbu.Server.Zotero.PrivateStrip>();
 builder.Services.AddWebDavClient();
 builder.Services.AddSingleton<DriveStore>();
 builder.Services.AddSingleton<DriveReader>();
@@ -274,7 +279,11 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
     sp.GetRequiredService<RequestCaller>().User?.Id)
 {
     MineNotForAi = ct => NoteApi.MineNotForAiAsync(sp.GetRequiredService<RequestCaller>(), sp.GetRequiredService<NotForAiVaults>(), ct),
-    RelinkArticles = (vaultId, ct) => sp.GetRequiredService<WikipediaArticles>().RelinkAsync(vaultId, ct),
+    RelinkArticles = async (vaultId, ct) =>
+    {
+        await sp.GetRequiredService<WikipediaArticles>().RelinkAsync(vaultId, ct);
+        await sp.GetRequiredService<ZoteroItems>().RelinkAsync(vaultId, ct);
+    },
     // A client that can't keep a single file read-only doesn't see external notes (ADR 0190): an API key on the REST API,
     // whose Obsidian devices the server can't tell from agents' (agents read articles through sh on /mcp), and every
     // WebDAV share. A session, the web app's offline copy among them, sees them.
@@ -493,6 +502,7 @@ app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
 app.MapWikipediaApi();
+app.MapZoteroApi();
 app.MapDrivesApi();
 app.MapTwoFactorApi();
 app.MapAccessRequestApi();

@@ -78,13 +78,13 @@ public static partial class ArticleImages
         Raster.First(f => f.MediaType == (Renders.TryGetValue(mime, out var served) ? served[0] : "image/png"));
 
     /// <summary>The name a Commons file's picture is stored under in its note's folder: its name, underscores as spaces,
-    /// with what a path can't hold left out (<see cref="ArticleText.FileName"/>), the extension of its
+    /// with what a path can't hold left out (<see cref="Kumbu.Core.Wikipedia.ArticleNote.FileName"/>), the extension of its
     /// <paramref name="format"/>, numbered where <paramref name="taken"/> (compared as its caller set it up) has it
     /// already; added to <paramref name="taken"/>.</summary>
     public static string StoredName(string file, AttachmentFormat format, ISet<string> taken)
     {
         var dot = file.LastIndexOf('.');
-        var stem = ArticleText.FileName((dot > 0 ? file[..dot] : file).Replace('_', ' '));
+        var stem = Kumbu.Core.Wikipedia.ArticleNote.FileName((dot > 0 ? file[..dot] : file).Replace('_', ' '));
         // Room for a number and the extension within a name's 255 bytes.
         while (Encoding.UTF8.GetByteCount(stem) > 230) stem = stem[..^(char.IsLowSurrogate(stem[^1]) ? 2 : 1)].TrimEnd('.', ' ');
         if (stem.Length == 0) stem = "Image";

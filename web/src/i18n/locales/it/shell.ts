@@ -348,6 +348,7 @@ export default {
     confirmNote: "Vedi chi ha aperto il link, con il suo nome utente, e decidi allora.",
     writeNote: "I membri con <em>scrittura</em> possono modificare ed eliminare note. Le note eliminate restano nel cestino per 30 giorni, e le versioni precedenti nella cronologia, entro i suoi limiti.",
     newMembers: "I nuovi membri vedono tutto nel vault, anche ciò che è stato scritto prima che entrassero.",
+    zoteroPrivate: "Le annotazioni e le note con il tag «private» in Zotero lasciano questo vault, cronologia compresa, appena lo condividi.",
   },
   access: {
     count: {

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { ChevronLeft, ChevronRight, Download, Ellipsis, File as FileIcon, FilePlus, FolderInput, History, Info, Link2, Trash2, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Trans, useTranslation } from "react-i18next";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useCheckpointTree } from "../api/history";
 import { fileKindOfEntry, findFolder, isDrive, useAttachmentUrl, useFileInfo, useHistory, useMayChange, useTree, useVaults, type TreeFolder } from "../api/notes";
-import { checkpointUrl, fileAtUrl, fileKindOf, folderOf, inVault, titleOf, viewUrl, type FileAt, type LightboxState } from "../api/paths";
+import { checkpointUrl, fileAtUrl, fileKindOf, folderOf, inVault, noteUrl, titleOf, viewUrl, type FileAt, type LightboxState } from "../api/paths";
 import { noPreviewText } from "../components/fileKindIcon";
 import { Menu, type MenuItem } from "../components/Menu";
 import { download } from "../data/exportUrl";
@@ -27,6 +27,7 @@ import { TOO_COMPLEX } from "../reader/inlineSvg";
 import { useOpenedOnline } from "../offline/useOpenedOnline";
 import { useWindows } from "../windows/store";
 import { isNotebookPath } from "../jupyter/openNotebook";
+import { zoteroNoteOf } from "../vaults/sourceFolders";
 import { notebookErrorText, useOpenNotebook } from "../jupyter/useNotebook";
 
 const HistorySheet = lazy(() => import("../note/HistorySheet"));
@@ -73,8 +74,10 @@ export default function Lightbox() {
   const readOnly = !!(checkpoint || version);
   // Only the file as it is now: an older version or a checkpoint's is no copy to keep.
   useOpenedOnline(vault, path, !readOnly);
+  // A Zotero item's PDF is its note's (Zotero items design §3.3): it goes where the note goes, never on its own.
+  const itemNote = zoteroNoteOf(path);
   // Below `write` the file is looked at, linked to and its history read, never moved or deleted (collab design §12).
-  const writes = useMayChange(path);
+  const writes = useMayChange(path) && itemNote === null;
   const state = location.state as State | null;
   const given = state?.paths?.includes(path) ? state.paths : null;
   // An earlier version is shown on its own; a checkpoint's file pages through its folder as the checkpoint held it.
@@ -287,7 +290,19 @@ export default function Lightbox() {
           </Menu>
         </div>
         <div className="flex items-start justify-between gap-2">
-          {readOnlyText ? <p className={`${badgeClass} min-w-0 [overflow-wrap:anywhere]`}>{readOnlyText}</p> : <span />}
+          {readOnlyText ? (
+            <p className={`${badgeClass} min-w-0 [overflow-wrap:anywhere]`}>{readOnlyText}</p>
+          ) : itemNote ? (
+            <p className={`${pillClass} pointer-events-auto min-w-0 [overflow-wrap:anywhere]`}>
+              <Trans
+                i18nKey="external.zotero.item.pdfFrom"
+                values={{ note: titleOf(itemNote) }}
+                components={{ note: <Link to={noteUrl(itemNote)} className="underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-[#f0a848]" /> }}
+              />
+            </p>
+          ) : (
+            <span />
+          )}
           {kind === "pdf" && pdf ? (
             <span className={badgeClass}>
               {t("attachments.lightbox.page", { page: pdf.page, pages: pdf.pages })}

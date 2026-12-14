@@ -171,6 +171,7 @@ export default {
       client_revoked: "застосунок від’єднався",
       rights_changed: "його права змінено",
       rekeyed: "сховище перешифровано",
+      private_strip: "не вдалося прибрати приватні частини Zotero зі сховища",
     },
     waiting: "Очікування застосунку",
     needsReconnect: "Потрібне повторне під’єднання",

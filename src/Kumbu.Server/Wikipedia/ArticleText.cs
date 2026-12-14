@@ -14,29 +14,6 @@ namespace Kumbu.Server.Wikipedia;
 /// </summary>
 public static partial class ArticleText
 {
-    /// <summary>A note's name for <paramref name="title"/>: what Windows, Obsidian or a path can't hold replaced or left
-    /// out, at most 250 bytes. <see cref="NoteNames.Problem"/> still decides.</summary>
-    public static string FileName(string title)
-    {
-        var name = new StringBuilder(title.Length);
-        foreach (var rune in title.EnumerateRunes())
-        {
-            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
-            name.Append(rune.Value switch
-            {
-                ':' => " -",
-                '/' or '\\' or '|' or '<' or '>' => "-",
-                '"' => "'",
-                '?' or '*' => "",
-                _ => rune.ToString(),
-            });
-        }
-
-        var result = Spaces().Replace(name.ToString(), " ").Trim().TrimStart('.').TrimEnd('.', ' ');
-        while (Encoding.UTF8.GetByteCount(result) > 250) result = result[..^(char.IsLowSurrogate(result[^1]) ? 2 : 1)];
-        return result.TrimEnd('.', ' ');
-    }
-
     /// <summary>The title without Wikipedia's qualifier: "Schiller" for "Schiller (Band)". The note is named so first; the
     /// qualified title is the name when that one is taken (mount vaults design §7.6).</summary>
     public static string Plain(string title) => Qualifier().Replace(title, "") is { Length: > 0 } plain ? plain : title;
@@ -62,9 +39,6 @@ public static partial class ArticleText
             yield return (title, description.Length > 0 ? description : null);
         }
     }
-
-    [GeneratedRegex(@"\s+")]
-    private static partial Regex Spaces();
 
     [GeneratedRegex(@"\s+\([^()]+\)\z")]
     private static partial Regex Qualifier();

@@ -333,6 +333,7 @@ export default {
     confirmNote: "Unaona aliyefungua kiungo, pamoja na jina lake la mtumiaji, kisha unaamua.",
     writeNote: "Wanachama wenye ruhusa ya <em>kuandika</em> wanaweza kubadilisha na kufuta madokezo. Madokezo yaliyofutwa hukaa kwenye tupio kwa siku 30, na matoleo ya awali kwenye historia, kwa kadiri ya mipaka yake.",
     newMembers: "Wanachama wapya wanaona kila kitu kwenye ghala, hata kilichoandikwa kabla hawajajiunga.",
+    zoteroPrivate: "Maelezo na madokezo yenye lebo “private” katika Zotero huondoka kwenye ghala hili, pamoja na historia yake, mara tu unapolishiriki.",
   },
   access: {
     count: {

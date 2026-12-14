@@ -23,7 +23,7 @@ import { mixedVault, notForAiVaults, vaultSummary } from "./rights";
 type Connection = components["schemas"]["ConnectionView"];
 
 /** Why the server ended or interrupted a connection, in the words the user would use. */
-const reasons = ["revoked", "vault_deleted", "sharing_ended", "password_changed", "recovery", "deactivated", "refresh_reused", "code_reused", "client_revoked", "rights_changed", "rekeyed"] as const;
+const reasons = ["revoked", "vault_deleted", "sharing_ended", "password_changed", "recovery", "deactivated", "refresh_reused", "code_reused", "client_revoked", "rights_changed", "rekeyed", "private_strip"] as const;
 const isReason = (reason: string): reason is (typeof reasons)[number] => (reasons as readonly string[]).includes(reason);
 
 /** A live connection's state where it says something (spec §0.13): connected goes without saying. */

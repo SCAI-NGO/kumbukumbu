@@ -199,12 +199,13 @@ const PREVIEW = 4000;
 
 /**
  * An external note the agent added or updated (external notes design §7): its text comes from the source, so there is
- * nothing to compare. What it is (its title, languages and folder) and the start of its text, as plain text.
+ * nothing to compare. What it is (its title, its languages, which a Zotero item hasn't, and its folder) and the start
+ * of its text, as plain text.
  */
 function ProposedArticle({ article, text, agent }: { article: NonNullable<ProposalNote["source"]>; text: string; agent: string }) {
   const { t } = useTranslation();
   const name = useMemo(languageNamer, []);
-  const source = article.type === "wikipedia" ? "Wikipedia" : article.type;
+  const source = article.type === "wikipedia" ? "Wikipedia" : article.type === "zotero" ? "Zotero" : article.type;
   const about = t("proposals.review.about");
   const preview = t("proposals.review.preview");
   return (
@@ -217,12 +218,15 @@ function ProposedArticle({ article, text, agent }: { article: NonNullable<Propos
             [t("proposals.review.articleLanguages"), article.languages.map(name).join(" · ")],
             [t("proposals.review.articleFolder"), article.folder],
           ] as const
-        ).map(([label, value]) => (
-          <li key={label} className="contents">
-            <span className="text-muted">{label}</span>
-            <span className="break-all text-text">{value}</span>
-          </li>
-        ))}
+        )
+          // A Zotero item has no languages.
+          .filter(([, value]) => value !== "")
+          .map(([label, value]) => (
+            <li key={label} className="contents">
+              <span className="text-muted">{label}</span>
+              <span className="break-all text-text">{value}</span>
+            </li>
+          ))}
       </ul>
       <section aria-label={preview} className="flex flex-col gap-1">
         <h4 className="text-sm font-semibold text-text">{preview}</h4>

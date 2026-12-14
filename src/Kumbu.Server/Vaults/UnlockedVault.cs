@@ -10,6 +10,7 @@ using Kumbu.Core.Graph;
 using Kumbu.Core.Links;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Zotero;
 using Kumbu.Server.Publishing;
 using MongoDB.Bson;
 
@@ -1073,16 +1074,17 @@ internal sealed record SourcePayload(
     [property: JsonPropertyName("languages")] Dictionary<string, SourceLanguagePayload> Languages,
     [property: JsonPropertyName("main")] string Main,
     [property: JsonPropertyName("bodies")] Dictionary<string, string> Bodies,
-    [property: JsonPropertyName("images"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, SourceImagePayload>? Images = null)
+    [property: JsonPropertyName("images"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, SourceImagePayload>? Images = null,
+    [property: JsonPropertyName("zotero"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ZoteroSource? Zotero = null)
 {
     public static SourcePayload? From(NoteSource? s) => s is null ? null : new(
         s.Type, s.Item, s.Languages.ToDictionary(l => l.Key, l => new SourceLanguagePayload(l.Value.Title, l.Value.Revision, l.Value.At)), s.Main,
         s.Bodies.ToDictionary(b => b.Key, b => b.Value),
-        s.Images?.ToDictionary(i => i.Key, i => new SourceImagePayload(i.Value.Stored, i.Value.Sha1, i.Value.Author, i.Value.Licence)));
+        s.Images?.ToDictionary(i => i.Key, i => new SourceImagePayload(i.Value.Stored, i.Value.Sha1, i.Value.Author, i.Value.Licence)), s.Zotero);
 
     public NoteSource ToSource() => new(
         Type, Item, Languages.ToDictionary(l => l.Key, l => new SourceLanguage(l.Value.Title, l.Value.Revision, DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc))),
-        Main, Bodies, Images?.ToDictionary(i => i.Key, i => new SourceImage(i.Value.Stored, i.Value.Sha1, i.Value.Author, i.Value.Licence)));
+        Main, Bodies, Images?.ToDictionary(i => i.Key, i => new SourceImage(i.Value.Stored, i.Value.Sha1, i.Value.Author, i.Value.Licence)), Zotero);
 }
 
 internal sealed record SourceImagePayload(

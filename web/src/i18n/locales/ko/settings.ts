@@ -23,8 +23,9 @@ export default {
   currentPassword: "현재 비밀번호",
   account: { signIn: "로그인", keys: "키", privacy: "개인정보", data: "데이터" },
   admin: { users: "사용자", invitations: "초대", accessRequests: "사용 신청", accessRequestsCount: "사용 신청 ({{n}})", server: "서버", providers: "외부 제공자" },
-  external: { semanticSearch: "의미 검색", webFetching: "웹에서 가져오기", voice: "음성", none: "이 서버는 외부 서비스를 제공하지 않아요." },
+  external: { semanticSearch: "의미 검색", webFetching: "웹에서 가져오기", voice: "음성", zotero: "Zotero", none: "이 서버는 외부 서비스를 제공하지 않아요." },
   wikipedia: { title: "위키백과", lead: "위키백과 문서에 쓸 언어입니다. 문서는 그 문서가 가진 첫 번째 언어로 표시됩니다. 선택은 모든 기기에 적용됩니다.", languages: "내 언어: {{names}}", none: "아직 선택한 언어가 없습니다.", change: "언어 변경" },
+  zotero: { title: "Zotero", intro: "Zotero 라이브러리의 항목을 원하는 보관함에 추가하세요. Kumbu²는 읽기만 합니다. zotero.org › Settings › Security에서 라이브러리와 노트 접근은 허용하고 쓰기 접근은 허용하지 않는 키를 만드세요.", keyPage: "zotero.org › Settings › Security 열기", key: "Zotero 키", connect: "연결", connected: "{{username}}(으)로 연결됨", libraries: "라이브러리: {{names}}", accessNotes: "접근: 라이브러리와 노트", accessLibrary: "접근: 라이브러리만", writes: "이 키는 쓰기도 할 수 있습니다. Kumbu²는 절대 쓰지 않으므로 읽기 전용 키로 충분합니다.", noNotes: "노트 접근 권한이 없으면 Zotero 노트와 주석은 가져오지 않습니다.", disconnect: "연결 해제", off: "이 서버에서는 Zotero가 꺼져 있습니다. 항목은 계속 읽을 수 있지만 추가하거나 업데이트할 수 없습니다. 키는 아직 저장되어 있으니, 지우려면 연결을 해제하세요." },
   editor: {
     title: "다른 곳에서 바뀐 내용",
     refresh: "읽기 모드 자동 새로 고침",

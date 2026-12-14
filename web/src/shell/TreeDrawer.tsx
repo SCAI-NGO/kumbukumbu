@@ -81,20 +81,46 @@ export const sidebarId = "file-tree";
 
 export type Row =
   | { kind: "folder"; folder: TreeFolder; depth: number; count: number; open: boolean }
-  | { kind: "note"; path: string; depth: number; fileKind: FileKind; version?: string | null; flag?: string | null; readOnlyMine?: boolean | null; readOnlyOwner?: boolean | null; notForAiMine?: boolean | null; notForAiOwner?: boolean | null; source?: boolean | null };
+  | {
+      kind: "note";
+      path: string;
+      depth: number;
+      fileKind: FileKind;
+      version?: string | null;
+      flag?: string | null;
+      readOnlyMine?: boolean | null;
+      readOnlyOwner?: boolean | null;
+      notForAiMine?: boolean | null;
+      notForAiOwner?: boolean | null;
+      source?: boolean | null;
+      external?: string | null;
+      /** A Zotero item's note: its PDF, shown beneath it while `pdfOpen`. */
+      pdf?: string;
+      pdfOpen?: boolean;
+      /** A Zotero item's PDF, beneath its note: it goes where the note goes, so it has nothing of its own to move it by. */
+      of?: string;
+    };
 
 /** What a tree entry holds, as the server says (`kind`); an entry without one is a note. */
 
 const count = (f: TreeFolder): number => f.notes.length + f.folders.reduce((n, sub) => n + count(sub), 0);
 
-/** The visible rows in the order of `folder` (the server's, or `orderTree`'s): as `ls`, a level's folders first, then its notes and attachments. */
-export function rows(folder: TreeFolder, expanded: Record<string, boolean>, depth = 0): Row[] {
+/**
+ * The visible rows in the order of `folder` (the server's, or `orderTree`'s): as `ls`, a level's folders first, then its
+ * notes and attachments. A Zotero item's PDF one step in beneath its note (Zotero items design §3.3), unless `foldedPdfs`
+ * names the note.
+ */
+export function rows(folder: TreeFolder, expanded: Record<string, boolean>, depth = 0, foldedPdfs: Record<string, boolean> = {}): Row[] {
   return [
     ...folder.folders.flatMap((f): Row[] => {
       const open = !!expanded[f.path];
-      return [{ kind: "folder", folder: f, depth, count: count(f), open }, ...(open ? rows(f, expanded, depth + 1) : [])];
+      return [{ kind: "folder", folder: f, depth, count: count(f), open }, ...(open ? rows(f, expanded, depth + 1, foldedPdfs) : [])];
     }),
-    ...folder.notes.map((n): Row => ({ kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag, readOnlyMine: n.readOnlyMine, readOnlyOwner: n.readOnlyOwner, notForAiMine: n.notForAiMine, notForAiOwner: n.notForAiOwner, source: n.source })),
+    ...folder.notes.flatMap((n): Row[] => {
+      const pdfOpen = !foldedPdfs[n.path];
+      const note: Row = { kind: "note", path: n.path, depth, fileKind: fileKindOfEntry(n), version: n.version, flag: n.flag, readOnlyMine: n.readOnlyMine, readOnlyOwner: n.readOnlyOwner, notForAiMine: n.notForAiMine, notForAiOwner: n.notForAiOwner, source: n.source, external: n.external, ...(n.pdf ? { pdf: n.pdf.path, pdfOpen } : {}) };
+      return n.pdf && pdfOpen ? [note, { kind: "note", path: n.pdf.path, depth: depth + 1, fileKind: fileKindOfEntry(n.pdf), version: n.pdf.version, of: n.path }] : [note];
+    }),
   ];
 }
 
@@ -450,10 +476,11 @@ const otherPaneId = "tree-other-pane";
 
 /**
  * A note's row: the current note (the focused pane's) marked with a fill; the note in the split view's other pane
- * (`other`) with an outline only, described as such. An article (`source`) in the sources' colour with their W beside
- * it, so colour isn't the only sign (mount vaults design §7.5).
+ * (`other`) with an outline only, described as such. An external note (`source`, its source's type) in the sources'
+ * colour with their letter beside it, W or Z, so colour isn't the only sign (mount vaults design §7.5, Zotero items
+ * design §7.2); a Zotero item's PDF beneath its note in the sources' colour too.
  */
-function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, locked = false, hidden = false, source = false, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; locked?: boolean; hidden?: boolean; source?: boolean; onOpen(): void }) {
+function NoteButton({ path, fileKind, flag, current, other = false, query = false, unpublishable, locked = false, hidden = false, source = null, sourced = false, onOpen }: { path: string; fileKind: FileKind; flag?: string | null; current: boolean; other?: boolean; query?: boolean; unpublishable: boolean; locked?: boolean; hidden?: boolean; source?: string | null; sourced?: boolean; onOpen(): void }) {
   const { t } = useTranslation();
   const { ref, ...truncated } = useTruncated<HTMLSpanElement>(path);
   // A query note or `.base` file has a small table for its icon (5.7, Q3).
@@ -471,11 +498,11 @@ function NoteButton({ path, fileKind, flag, current, other = false, query = fals
       data-query={query || undefined}
       aria-label={query ? t("shell.treeDrawer.query", { title: titleOf(path) }) : undefined}
       {...truncated}
-      className={`${rowClass} pl-[1.375rem] ${current ? "bg-accent/15" : quiet ? "outline-1 -outline-offset-1 outline-accent/60" : ""} ${source ? "text-kind-source" : current ? "text-accent-text" : "text-text-body"}`}
+      className={`${rowClass} pl-[1.375rem] ${current ? "bg-accent/15" : quiet ? "outline-1 -outline-offset-1 outline-accent/60" : ""} ${source || sourced ? "text-kind-source" : current ? "text-accent-text" : "text-text-body"}`}
     >
       <Icon size={18} strokeWidth={1.8} aria-hidden className="flex-none" />
       <span ref={ref} className="min-w-0 flex-1 truncate">{titleOf(path)}</span>
-      {source && <SourceMark type="wikipedia" />}
+      {source && <SourceMark type={source} />}
       <FlagIcon flag={flag} size={14} />
       {unpublishable && <UnpublishableMark />}
       {/* Its own read-only mark (ADR 0147); the vault's shows in the vault's menu. */}
@@ -964,6 +991,13 @@ export default function TreeDrawer(props: {
     setOverlay("none");
     navigate(historyUrl(activeVault));
   };
+  // A Zotero item's PDF, folded away beneath its note by hand: open by default.
+  const [foldedPdfs, setFoldedPdfs] = useState<Record<string, boolean>>({});
+  /** A Zotero item's PDF opens on its own: its folder holds nothing else to page through. */
+  const openPdf = (path: string) => {
+    if (!docked) setOverlay("none");
+    navigate(viewUrl(path), { state: { paths: [path] } satisfies LightboxState });
+  };
   /** A note opens as the note; an attachment in the lightbox, which pages through its folder's attachments. */
   const openEntry = (path: string, fileKind: FileKind) => {
     if (!docked) setOverlay("none");
@@ -1052,12 +1086,12 @@ export default function TreeDrawer(props: {
               <SpecialFoldersButton count={grouped.length} open={specialOpen} onToggle={foldSpecial} />
             </li>
           )}
-          {[...(grouped.length && specialOpen ? rows({ ...ownRoot, folders: grouped, notes: [] }, expanded, 1) : []), ...rows(ownRoot, expanded)].map((row) => (
+          {[...(grouped.length && specialOpen ? rows({ ...ownRoot, folders: grouped, notes: [] }, expanded, 1, foldedPdfs) : []), ...rows(ownRoot, expanded, 0, foldedPdfs)].map((row) => (
             <li
               key={row.kind === "folder" ? row.folder.path : row.path}
               className="flex items-center"
               style={{ paddingLeft: row.depth * 18 }}
-              onKeyDown={row.kind === "note" ? (e) => fileKeys(e, row) : undefined}
+              onKeyDown={row.kind === "note" && !row.of ? (e) => fileKeys(e, row) : undefined}
             >
               {row.kind === "folder" ? (
                 <>
@@ -1084,10 +1118,22 @@ export default function TreeDrawer(props: {
                     unpublishable={!!marks?.includes(row.path)}
                     locked={!!(row.readOnlyMine || row.readOnlyOwner)}
                     hidden={!!(row.notForAiMine || row.notForAiOwner)}
-                    source={!!row.source}
-                    onOpen={() => openEntry(row.path, row.fileKind)}
+                    source={row.source ? (row.external ?? "wikipedia") : null}
+                    sourced={!!row.of}
+                    onOpen={() => (row.of ? openPdf(row.path) : openEntry(row.path, row.fileKind))}
                   />
-                  <FileMenu row={row} names={names} vault={active} level={level} publishing={publishingActions} copy={copied.copy} say={copied.say} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />
+                  {row.pdf && (
+                    <button
+                      type="button"
+                      aria-label={t("external.zotero.item.pdfOf", { name: titleOf(row.path) })}
+                      aria-expanded={row.pdfOpen}
+                      onClick={() => setFoldedPdfs((f) => ({ ...f, [row.path]: !f[row.path] }))}
+                      className={menuButtonClass}
+                    >
+                      <ChevronRight size={16} aria-hidden className={`transition-transform ${row.pdfOpen ? "rotate-90" : ""}`} />
+                    </button>
+                  )}
+                  {!row.of && <FileMenu row={row} names={names} vault={active} level={level} publishing={publishingActions} copy={copied.copy} say={copied.say} onCopyItem={copyItem} onMove={onMove} onDelete={onDelete} onDate={onDate} onRemoveDate={removeDate} onTask={switchTask} onFlag={onFlag} onGraph={onGraph} onOpenBeside={wide ? (path) => openNote(path, { side: "right" }) : undefined} onOpenInTab={docked ? (path) => openInNewTab(navigate, path) : undefined} />}
                 </>
               )}
             </li>

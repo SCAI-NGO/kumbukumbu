@@ -348,6 +348,7 @@ export default {
     confirmNote: "Vous voyez qui a ouvert le lien, avec son nom d’utilisateur, et décidez à ce moment-là.",
     writeNote: "Les membres avec <em>écriture</em> peuvent modifier et supprimer des notes. Les notes supprimées restent 30 jours dans la corbeille, et les versions antérieures dans l’historique, dans ses limites.",
     newMembers: "Les nouveaux membres voient tout le coffre, y compris ce qui a été écrit avant leur arrivée.",
+    zoteroPrivate: "Les annotations et notes marquées « private » dans Zotero quittent ce coffre, historique compris, dès que vous le partagez.",
   },
   access: {
     count: {

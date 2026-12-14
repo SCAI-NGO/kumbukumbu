@@ -5,8 +5,11 @@ using Kumbu.Server.Accounts;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.Wikipedia;
+using Kumbu.Server.Tests.Zotero;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
+using Kumbu.Core.Zotero;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
@@ -74,6 +77,44 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         Assert.True(one.IsError, one.Text);
         Assert.Contains(Sentence, one.Text);
         Assert.DoesNotContain(server.Requests, r => r.Method == "GET");
+    }
+
+    [Fact]
+    public async Task Zotero_items_read_nothing_of_a_drive()
+    {
+        var server = new FakeWebDav();
+        var zotero = new FakeZoteroWorld();
+        zotero.Account("AnnaKeyAnnaKeyAnnaKey001", 101, "anna").Add("ANNAITM1", "Attention Is All You Need", doi: "10.48550/arXiv.1706.03762", date: "2017");
+        await using var host = app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        {
+            s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);
+            s.AddHttpClient(WikipediaServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeWikipediaWorld());
+        }).ConfigureTestServices(s => s.AddSingleton<IZotero>(zotero)));
+        var (user, _) = await DriveAsync(host, server);
+        using (var connected = await user.SendAsync(HttpMethod.Put, "/api/account/zotero", new { key = "AnnaKeyAnnaKeyAnnaKey001" }))
+        {
+            Assert.Equal(System.Net.HttpStatusCode.OK, connected.StatusCode);
+        }
+
+        // An agent's key made after she connected Zotero carries her connection.
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/keys", new { name = "Claude", vaults = new Dictionary<string, string> { ["Arbeit"] = "write", ["Cloud"] = "write" } });
+        Assert.Equal(System.Net.HttpStatusCode.Created, created.StatusCode);
+        var key = (await RestClient.JsonAsync(created))["key"]!.GetValue<string>();
+
+        var added = await user.ShAsync("external add users/101/ANNAITM1 --to /Cloud/Notes", key);
+        var folder = await user.ShAsync("external update --all /Cloud/Notes", key);
+        var one = await user.ShAsync("external update /Cloud/Notes/plan.md", key);
+        var updated = await user.ShAsync("external update --all", key);
+
+        Assert.True(added.IsError, added.Text);
+        Assert.Contains(Sentence, added.Text);
+        Assert.True(one.IsError, one.Text);
+        Assert.Contains(Sentence, one.Text);
+        Assert.False(updated.IsError, updated.Text);
+        Assert.DoesNotContain("/Cloud", updated.Text);
+        Assert.DoesNotContain(server.Requests, r => r.Method == "GET");
+        Assert.True(folder.IsError, folder.Text);
+        Assert.Contains(Sentence, folder.Text);
     }
 
     [Fact]

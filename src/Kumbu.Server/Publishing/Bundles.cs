@@ -192,7 +192,7 @@ internal sealed partial class Publications
             // An image larger than 15 MB is kept, not read (files spec, decision 12): left out as a file is, by its name.
             && !AttachmentFormat.IsLarge(a.Current.Size) && !Covered(record.Unpublishable, p.Value)
             && !InSkillPlace(access.Vault, p);
-        return FairCopies.Make(source, note.Content, Attachment, MayCopy, ownOrigin, NoteLink);
+        return FairCopies.Make(source, Published(note, source), Attachment, MayCopy, ownOrigin, NoteLink);
     }
 
     /// <summary>The walk, refused past the note limit, and compared with what the publisher saw.</summary>

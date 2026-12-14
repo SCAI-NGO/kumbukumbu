@@ -76,6 +76,8 @@ public sealed class KumbuOptions
 
     public CurlOptions Curl { get; set; } = new();
 
+    public ZoteroOptions Zotero { get; set; } = new();
+
     public ProvidersOptions Providers { get; set; } = new();
 
     public FiltersOptions Filters { get; set; } = new();
@@ -294,6 +296,14 @@ public sealed class CurlOptions
         var key = Convert.FromBase64String(text.Trim());
         return key.Length == 32 ? key : throw new FormatException("not 32 bytes");
     }
+}
+
+/// <summary>Zotero items as external notes (Zotero items design §5.2): on by default, as the host is fixed and every request
+/// carries the person's own key, so there is nothing for an operator to pay or open up.</summary>
+public sealed class ZoteroOptions
+{
+    /// <summary>Off (<c>KUMBU_ZOTERO=false</c>), nobody connects Zotero or adds and updates its items; its notes stay readable.</summary>
+    public bool Enabled { get; set; } = true;
 }
 
 /// <summary>External providers (the providers admin design): the key that seals the server's provider keys in the database.</summary>

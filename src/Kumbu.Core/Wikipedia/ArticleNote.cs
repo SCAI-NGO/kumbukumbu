@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
+using System.Text;
 using System.Text.RegularExpressions;
 using Kumbu.Core.AgentTasks;
 using Kumbu.Core.Board;
@@ -46,6 +47,31 @@ public static partial class ArticleNote
             "due", "column", "rank", "moved", "type", "params", "meaning", "url", "target", "tags", "aliases", "cssclasses", "publish",
         ],
         StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>A note's name for <paramref name="title"/>: what Windows, Obsidian or a path can't hold replaced or left
+    /// out, at most 250 bytes. <see cref="Notes.NoteNames.Problem"/> still decides.</summary>
+    public static string FileName(string title)
+    {
+        var name = new StringBuilder(title.Length);
+        foreach (var rune in title.EnumerateRunes())
+        {
+            if (Rune.IsControl(rune) || Rune.GetUnicodeCategory(rune) is UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator) continue;
+            name.Append(rune.Value switch
+            {
+                ':' => " -",
+                '/' or '\\' or '|' or '<' or '>' => "-",
+                '"' => "'",
+                '?' or '*' => "",
+                _ => rune.ToString(),
+            });
+        }
+
+        var result = Spaces.Replace(name.ToString(), " ").Trim().TrimStart('.').TrimEnd('.', ' ');
+        while (Encoding.UTF8.GetByteCount(result) > 250) result = result[..^(char.IsLowSurrogate(result[^1]) ? 2 : 1)];
+        return result.TrimEnd('.', ' ');
+    }
+
+    private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
 
     /// <summary>
     /// The attribution line in the article's language (external notes design §5.2), for the languages of the app, the

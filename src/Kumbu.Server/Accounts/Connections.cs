@@ -43,6 +43,7 @@ public static class ConnectionReasons
     public const string ClientRevoked = "client_revoked";
     public const string RightsChanged = "rights_changed";
     public const string Rekeyed = "rekeyed";
+    public const string PrivateStrip = "private_strip";
 }
 
 /// <summary>The app a connection was authorised for. <c>Verified</c>: identified by a client metadata document,
@@ -367,6 +368,17 @@ public sealed class Connections(IMongoDatabase db, VaultCatalog catalog, TimePro
     /// <summary>Revokes one connection's tokens (slots deleted, records kept as tombstones), inside the caller's transaction (a reused refresh token or code, the client's revocation).</summary>
     internal Task RevokeConnectionTokensAsync(IClientSessionHandle session, string connectionId, string reason, CancellationToken ct) =>
         ConnectionRevocation.RevokeTokensAsync(db, session, Builders<ConnectionDocument>.Filter.Eq(c => c.Id, connectionId), reason, Now, ct);
+
+    /// <summary>As <see cref="RevokeConnectionTokensAsync"/>, in a transaction of its own: a consent taken back because the
+    /// private Zotero parts of its vaults couldn't be removed (Zotero items design §6).</summary>
+    internal async Task RevokeTokensAsync(string connectionId, string reason, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        using var session = await catalog.StartSessionAsync(ct);
+        await session.RunTransactionAsync(
+            (s, token) => ConnectionRevocation.RevokeTokensAsync(db, s, Builders<ConnectionDocument>.Filter.Eq(c => c.Id, connectionId), reason, Now, token),
+            cancellationToken: ct);
+    }
 
     internal async Task<ConnectionDocument?> FindAsync(string id, CancellationToken ct)
     {
@@ -799,6 +811,11 @@ public sealed class ConnectionDocument
     /// (<see cref="Curl.FetchKeys.SettleAsync"/>).</summary>
     [BsonElement("fetchPin"), BsonIgnoreIfNull]
     public byte[]? FetchPin { get; set; }
+
+    /// <summary>Her Zotero key, wrapped to <see cref="FetchPublicKey"/> (<see cref="Zotero.ZoteroKeys"/>) when a pin of her
+    /// fetch key vouches for it: while she has a Zotero connection, whatever its "May fetch".</summary>
+    [BsonElement("zoteroSlot"), BsonIgnoreIfNull]
+    public byte[]? ZoteroSlot { get; set; }
 }
 
 public sealed class ConnectionNameTakenException(string name) : Exception($"You already have an API key or connection named '{name}'.");

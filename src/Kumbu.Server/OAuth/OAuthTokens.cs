@@ -178,7 +178,7 @@ public sealed class OAuthTokens(
         };
         // A new key pair for the family this code starts (fetch keys at rest design §2 #3), its private key carried by the
         // code to the tokens; the connection's slot of her fetch key goes with the old public key, and the consent, which
-        // holds her fetch key, wraps it again.
+        // holds her fetch key, wraps it again; so does its slot of her Zotero key.
         var newPrivate = Curl.FetchKeys.NewPrivate();
         record.FetchPrivate = Curl.FetchKeys.SealPrivate(tokenId, code, newPrivate);
         var fetchPublic = Curl.FetchKeys.PublicOf(newPrivate);
@@ -235,7 +235,8 @@ public sealed class OAuthTokens(
                 await ConnectionDocs.UpdateOneAsync(
                     s,
                     c => c.Id == connectionId,
-                    Wrapped.Set(c => c.FetchPublicKey, fetchPublic).Set(c => c.FetchPin, Curl.FetchKeys.Pin(fetchKey, user.Id, Curl.FetchKeys.ConnectionKind, connectionId, fetchPublic)).Unset(c => c.FetchSlot),
+                    Wrapped.Set(c => c.FetchPublicKey, fetchPublic).Set(c => c.FetchPin, Curl.FetchKeys.Pin(fetchKey, user.Id, Curl.FetchKeys.ConnectionKind, connectionId, fetchPublic))
+                        .Unset(c => c.FetchSlot).Unset(c => c.ZoteroSlot),
                     cancellationToken: token);
                 return true;
             },
@@ -684,12 +685,16 @@ public sealed class OAuthTokens(
     /// <summary>The connection's public key set from the private key its new tokens carry; when it changes, its slot of her
     /// fetch key goes in the same write, so that a slot present always opens with the current tokens. A slot that only
     /// gains its ML-KEM half (the same scalar) is wrapped again to the new key in the same write (ADR 0149), so the agent
-    /// keeps fetching throughout.</summary>
+    /// keeps fetching throughout. Its slot of her Zotero key moves with it, or goes, likewise.</summary>
     private static UpdateDefinition<ConnectionDocument> FetchPublic(UpdateDefinition<ConnectionDocument> update, ConnectionDocument connection, (byte[]? Old, byte[] New) fetchPrivate)
     {
         var fetchPublic = Curl.FetchKeys.PublicOf(fetchPrivate.New);
         if (connection.FetchPublicKey is { } current && current.AsSpan().SequenceEqual(fetchPublic)) return update;
         update = update.Set(c => c.FetchPublicKey, fetchPublic);
+        update = connection.ZoteroSlot is { } zoteroSlot && fetchPrivate.Old is { } oldPrivate
+            && Zotero.ZoteroKeys.Rewrap(oldPrivate, fetchPrivate.New, zoteroSlot, connection.User, connection.Id) is { } zoteroMoved
+            ? update.Set(c => c.ZoteroSlot, zoteroMoved)
+            : update.Unset(c => c.ZoteroSlot);
         return connection.FetchSlot is { } slot && fetchPrivate.Old is { } old && Curl.FetchKeys.Rewrap(old, fetchPrivate.New, slot, connection.User, connection.Id) is { } moved
             ? update.Set(c => c.FetchSlot, moved.Slot).Set(c => c.FetchPin, moved.Pin)
             : update.Unset(c => c.FetchSlot);

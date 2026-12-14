@@ -72,7 +72,7 @@ Zotero is a **read-only source**: Kumbu² never writes to a library.
 ### 3.1 Identity
 
 A work is identified, in this order, by its **DOI**, else its **ISBN** (normalised to ISBN-13), else its **library and
-item key** (`users/22915020/WQVG5X4X`, `groups/123/ABCD2345`). This identity is the note's `Source.Item`; within one
+item key** (`users/1234567/WQVG5X4X`, `groups/123/ABCD2345`). This identity is the note's `Source.Item`; within one
 vault it lies once (external notes §3: one item, one note, per vault). Adding a work whose identity a note of the vault
 already has joins that note (§4); in another vault it is a note of its own.
 
@@ -258,7 +258,11 @@ external unjoin NOTE                      # removes the caller's own block
 ```
 
 - Autodetect as in §7.1; bare words with two sources fail with "can't tell where from: add --source wikipedia or
-  --source zotero".
+  --source zotero". Two sources are two the person can use: without her Zotero connection, words go to Wikipedia.
+  *(Claude's call, from the build: otherwise every agent of a person who never connected Zotero would have to add
+  `--source wikipedia` to each search the day Zotero comes; an error only where the input is really ambiguous.)* The
+  search flags `--library`, `--collection` and `--annotated` are Zotero's, so they tell the source too; an item as a
+  search names it (`users/1/ABCD2345`) is Zotero's input, so a row can be added as it stands.
 - The agent works with **its person's** Zotero connection; without one, "connect Zotero in Settings › Zotero first".
 - `update` refreshes what the person may update (§5) and says what changed: "updated: metadata, PDF unchanged, your
   annotations 3 → 4 (2 private left out)".

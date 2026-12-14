@@ -144,3 +144,40 @@ it("offline, a plain note beside it is written and trashed as before", async () 
   expect(trash).toBeEnabled();
   expect(trash).not.toHaveTextContent(HINT);
 });
+
+it("offline, a Zotero item keeps its Z and its bar, and its PDF stays beneath it with nothing to move it by", async () => {
+  const copy = await withCopy();
+  await copy.vaults.Work!.files().writeIf("Attention.md", null, "---\nzotero: https://www.zotero.org/anna/items/ANNAITM1\n---\n\n# Attention\n\nTransformers.\n");
+  await copy.vaults.Work!.files().writeIf(".zotero/Attention/Attention.pdf", null, "%PDF-1.4\n");
+  const tree = {
+    damaged: 0,
+    root: {
+      name: "Work",
+      path: "/Work",
+      folders: [],
+      notes: [note("Plan.md", false), note("Schiller.md", true), { ...note("Attention.md", true), external: "zotero" }],
+    },
+  };
+  const fetch = fakeApi({ "GET /api/vaults/Work/tree": () => json(200, tree) });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result, unmount } = renderHook(() => useTree("Work"), { wrapper });
+  await waitFor(() => expect(result.current.data).toBeDefined());
+  unmount();
+  expect(fetch).toHaveBeenCalled();
+  await waitFor(async () => expect((await new OfflineSource(useOfflineCopy.getState().mirror!).note("/Work/Attention.md")).external).toBe("zotero"));
+
+  const offline = await startOffline("/notes/Work/Attention.md");
+  const bar = await screen.findByRole("region", { name: "Zotero item" });
+  // Its address comes with the note: Open in Zotero stands without the state, which isn't asked for offline.
+  expect(await within(bar).findByRole("link", { name: /^Open in Zotero/ })).toHaveAttribute("href", "https://www.zotero.org/anna/items/ANNAITM1");
+  await userEvent.click(screen.getByRole("button", { name: "Files" }));
+  const drawer = await screen.findByRole("dialog", { name: "File tree" });
+  const item = await within(drawer).findByRole("button", { name: /^Attention\s*Zotero item$/ });
+  expect(within(item).getByRole("img", { name: "Zotero item" })).toHaveTextContent("Z");
+  expect(within(drawer).getByRole("img", { name: "Wikipedia article" })).toBeInTheDocument();
+  expect(within(drawer).getByRole("button", { name: "PDF of Attention" })).toHaveAttribute("aria-expanded", "true");
+  expect(within(drawer).getByRole("button", { name: /^Attention\.pdf/ })).toBeInTheDocument();
+  expect(within(drawer).queryByRole("button", { name: "Actions for Attention.pdf" })).toBeNull();
+  expect(offline.mock.calls.map(([r]) => new URL((r as Request).url).pathname).filter((p) => p.startsWith("/api/zotero"))).toEqual([]);
+});

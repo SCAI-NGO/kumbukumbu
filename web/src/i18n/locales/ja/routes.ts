@@ -167,6 +167,7 @@ export default {
       client_revoked: "アプリが接続を解除しました",
       rights_changed: "権限が変更されました",
       rekeyed: "保管庫が再暗号化されました",
+      private_strip: "保管庫から Zotero の非公開部分を削除できませんでした",
     },
     waiting: "アプリを待っています",
     needsReconnect: "再接続が必要",

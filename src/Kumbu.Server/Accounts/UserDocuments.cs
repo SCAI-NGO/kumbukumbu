@@ -261,6 +261,16 @@ public sealed class UserDocument
     [BsonElement("fetchKey"), BsonIgnoreIfNull]
     public byte[]? FetchKey { get; set; }
 
+    /// <summary>Her Zotero key (Zotero items design §5.1): 32 random bytes of its own, never her fetch key, sealed under a key
+    /// derived from the user key (<see cref="Zotero.ZoteroKeys"/>) and sealed again when the user key changes
+    /// (<see cref="UserKeyRotation"/>); her apps hold it in slots of their own. Null while she has no Zotero connection.</summary>
+    [BsonElement("zoteroKey"), BsonIgnoreIfNull]
+    public byte[]? ZoteroKey { get; set; }
+
+    /// <summary>Her Zotero API key and what it reaches as Zotero answered when she connected it, sealed under her Zotero key.</summary>
+    [BsonElement("zotero"), BsonIgnoreIfNull]
+    public byte[]? Zotero { get; set; }
+
     /// <summary>Her fetch sites, hosts and headers, sealed under her fetch key (<see cref="Curl.FetchSites"/>); null until
     /// she adds one, or while her sites are still the preview's (<see cref="PreviewFetchSites"/>).</summary>
     [BsonElement("fetchSitesSealed"), BsonIgnoreIfNull]

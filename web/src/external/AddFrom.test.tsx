@@ -10,7 +10,7 @@ import type { SearchRow } from "../wikipedia/api";
 import AddFrom from "./AddFrom";
 import { proposedLanguages } from "./WikipediaPane";
 
-// A second source, as Zotero will be: the switch shows only with more than one (external notes design §5.1).
+// A second source, a stand-in for Zotero's pane: the switch shows only with more than one (external notes design §5.1).
 const second = vi.hoisted(() => ({ offered: false }));
 vi.mock("./sources", async (original) => {
   const real = await original<typeof import("./sources")>();
@@ -79,6 +79,8 @@ function setup({
       if (reads++ > 0 && elsewhere && stored === null) stored = elsewhere;
       return json(200, { languages: stored, all: ["de", "en", "fr", "tlh"], offered: true });
     },
+    // Zotero, where a test offers it, is the mocked pane above.
+    "GET /api/account/zotero": () => json(200, { offered: false, connected: false }),
     "PUT /api/account/wikipedia": async (r) => {
       const body = (await r.json()) as { languages: string[] };
       saved.push(body);

@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
+using System.Text.Json;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Sharing;
+using Kumbu.Core.Zotero;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.Sharing;
 using Kumbu.Server.Vaults;
@@ -100,6 +102,31 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         Assert.Equal(expected.Languages.OrderBy(l => l.Key), source.Languages.OrderBy(l => l.Key));
         Assert.Equal(expected.Bodies.OrderBy(b => b.Key), source.Bodies.OrderBy(b => b.Key));
         Assert.All(source.Languages.Values, l => Assert.Equal(DateTimeKind.Utc, l.At.Kind));
+    }
+
+    [Fact]
+    public async Task Zotero_source_round_trips_sealed()
+    {
+        var (user, store) = await NewAsync();
+        var data = new Dictionary<string, JsonElement> { ["title"] = JsonSerializer.SerializeToElement("Paper"), ["DOI"] = JsonSerializer.SerializeToElement((string?)null) };
+        var annotation = new ZoteroChild("ANNO0001", "annotation", "PDF00001", new Dictionary<string, JsonElement> { ["annotationText"] = JsonSerializer.SerializeToElement("quoted") });
+        var item = new ZoteroItem("users/1", "ABCD2345", 7, data, [annotation]);
+        var zotero = new ZoteroSource("zotero:item:users/1/ABCD2345", 0, [new ZoteroBlock("users/1", "ABCD2345", "Anna", "alice", 7, [annotation], [], ["ANNO0001"], false)],
+            item, "/A/paper.pdf", null, ["Reading"], "https://www.zotero.org/anna/items/ABCD2345");
+        var source = new NoteSource(NoteSources.Zotero, zotero.Identity, new Dictionary<string, SourceLanguage>(), "", new Dictionary<string, string>(), Zotero: zotero);
+        Assert.True(await store.TryCreateAsync(Note("/A/Paper.md", "x\n", WriterRef.ForSource(NoteSources.Zotero), source), Ct));
+
+        var read = (await Reopened(user).GetAsync(P("/A/Paper.md"), Ct))!.Source!.Zotero!;
+
+        Assert.Equal(zotero.Identity, read.Identity);
+        Assert.Equal((zotero.PdfPath, zotero.Address), (read.PdfPath, read.Address));
+        Assert.Equal(zotero.Collections, read.Collections);
+        Assert.Equal("Paper", read.HomeItem.Data["title"].GetString());
+        var block = Assert.Single(read.Blocks);
+        Assert.Equal(("Anna", "alice", 7), (block.Heading, block.AddedBy, block.Version));
+        Assert.Equal(["ANNO0001"], block.PrivateKeys);
+        Assert.Equal("quoted", Assert.Single(block.Annotations).Data["annotationText"].GetString());
+        Assert.Equal(NoteSources.Zotero, (await Reopened(user).GetAsync(P("/A/Paper.md"), Ct))!.Source!.Type);
     }
 
     [Fact]

@@ -117,6 +117,9 @@ services:
       Kumbu__Python__Enabled: ${KUMBU_PYTHON:-true}
       # Wikipedia articles as external notes. Off, articles can't be added or updated; those stored stay readable.
       Kumbu__Wikipedia__Enabled: ${KUMBU_WIKIPEDIA:-true}
+      # Zotero items as notes, each person with her own key, to api.zotero.org only. Off, nobody connects Zotero or adds and
+      # updates its items; its notes stay readable.
+      Kumbu__Zotero__Enabled: ${KUMBU_ZOTERO:-true}
       # Mount vaults: may people add WebDAV drives. Off by default: a drive makes the server fetch from an address a person chose.
       Kumbu__Mounts__WebDav: ${KUMBU_MOUNTS_WEBDAV:-false}
       # The private networks drives may reach, as CIDR ranges (192.168.1.0/24, fd00:1::/64); empty: public addresses only.

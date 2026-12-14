@@ -169,6 +169,7 @@ export default {
       client_revoked: "l’app s’est déconnectée",
       rights_changed: "ses droits ont été modifiés",
       rekeyed: "un coffre a été rechiffré",
+      private_strip: "des parties privées de Zotero n'ont pas pu être retirées d'un coffre",
     },
     waiting: "En attente de l’app",
     needsReconnect: "À reconnecter",

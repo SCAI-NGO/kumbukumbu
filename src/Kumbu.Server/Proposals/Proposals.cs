@@ -261,6 +261,39 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
         return result.MatchedCount == 1;
     }
 
+    /// <summary>
+    /// The notes of the vault's open proposals that carry a source of <paramref name="type"/> go (Zotero items design §6: a
+    /// Zotero item's proposal may hold private parts, which leave a vault the moment it is shared); a proposal left with
+    /// none is withdrawn, its content deleted. Each as it was read; false if one changed meanwhile every time it was tried.
+    /// </summary>
+    internal async Task<bool> DropSourceNotesAsync(UnlockedVault vault, string type, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var clean = true;
+            foreach (var doc in await Docs.Find(f.Eq(d => d.Vault, vault.Id) & f.Eq(d => d.State, ProposalStates.Open)).ToListAsync(ct))
+            {
+                var content = Open(vault, doc);
+                List<SealedProposalNote> kept = [.. content.Notes.Where(n => n.Source?.Type != type)];
+                if (kept.Count == content.Notes.Count) continue;
+                var now = Now;
+                var update = kept.Count == 0
+                    ? Builders<ProposalDocument>.Update.Set(d => d.State, ProposalStates.Withdrawn).Unset(d => d.Blob).Set(d => d.DeleteAt, now + DecidedKept)
+                    : Builders<ProposalDocument>.Update.Set(d => d.Blob, vault.SealProposal(Serialised(content with { Notes = kept }), Aad(doc))).Set(d => d.Notes, kept.Count);
+                var result = await Docs.UpdateOneAsync(
+                    f.Eq(d => d.Id, doc.Id) & f.Eq(d => d.Revision, doc.Revision) & f.Eq(d => d.State, ProposalStates.Open),
+                    update.Set(d => d.UpdatedAt, now).Inc(d => d.Revision, 1), cancellationToken: ct);
+                clean &= result.MatchedCount == 1;
+            }
+
+            if (clean) return true;
+        }
+
+        return false;
+    }
+
     /// <summary>Opens a proposal an approval took again, with the notes it didn't reach: a write in between stopped it.
     /// False if it was already gone (expired meanwhile).</summary>
     internal async Task<bool> ReopenAsync(ProposalDocument doc, UnlockedVault vault, ProposalContent rest, CancellationToken ct)

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
@@ -42,6 +42,12 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
   const [asking, setAsking] = useState(false);
   const [link, setLink] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  // Zotero annotations and notes tagged private leave the vault the moment it is shared (Zotero items design §6).
+  const zoteroPrivate = useQuery({
+    queryKey: ["zotero-private", vault],
+    queryFn: () => call(api.GET("/api/zotero/private", { params: { query: { vault } } })),
+    select: (v) => Number(v.count) > 0,
+  }).data;
 
   const create = useMutation({
     mutationFn: () => call(api.POST("/api/vaults/{vault}/invitations", { params: { path: { vault } }, body: { ...stepUp.body, label: label.trim(), role, expiresInDays: days, confirm } })),
@@ -165,6 +171,7 @@ export default function ShareDialog({ vault, onClose }: { vault: string; onClose
               <Trans i18nKey="shell.share.writeNote" components={{ em: <em /> }} />
             </p>
             <p className="text-sm text-text-body">{t("shell.share.newMembers")}</p>
+            {zoteroPrivate && <p className="text-sm text-text-body">{t("shell.share.zoteroPrivate")}</p>}
 
             <div className="flex gap-2">
               <button type="button" onClick={onClose} className={secondaryButtonClass}>

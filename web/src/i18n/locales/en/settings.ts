@@ -20,8 +20,9 @@ export default {
   currentPassword: "Current password",
   account: { signIn: "Sign-in", keys: "Keys", privacy: "Privacy", data: "Data" },
   admin: { users: "Users", invitations: "Invitations", accessRequests: "Access requests", accessRequestsCount: "Access requests ({{n}})", server: "Server", providers: "External providers" },
-  external: { semanticSearch: "Semantic search", webFetching: "Web fetching", voice: "Voice", none: "This server offers no external services." },
+  external: { semanticSearch: "Semantic search", webFetching: "Web fetching", voice: "Voice", zotero: "Zotero", none: "This server offers no external services." },
   wikipedia: { title: "Wikipedia", lead: "Your languages for Wikipedia articles: they show in the first of them they have. Your choice holds on every device.", languages: "Your languages: {{names}}", none: "No languages chosen yet.", change: "Change languages" },
+  zotero: { title: "Zotero", intro: "Add items from your Zotero library to any vault. Kumbu² only reads: create a key at zotero.org › Settings › Security with library and notes access, without write access.", keyPage: "Open zotero.org › Settings › Security", key: "Zotero key", connect: "Connect", connected: "Connected as {{username}}", libraries: "Libraries: {{names}}", accessNotes: "Access: library and notes", accessLibrary: "Access: library only", writes: "This key may also write. Kumbu² never writes; a read-only key is enough.", noNotes: "Without notes access, Zotero notes and annotations won't come.", disconnect: "Disconnect", off: "Zotero is switched off on this server: its items stay readable but can't be added or updated. Your key is still stored; disconnect to forget it." },
   editor: {
     title: "Changes made elsewhere",
     refresh: "Refresh Read mode automatically",

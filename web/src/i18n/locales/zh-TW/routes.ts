@@ -167,6 +167,7 @@ export default {
       client_revoked: "App 已中斷連線",
       rights_changed: "它的權限已變更",
       rekeyed: "有筆記庫已重新加密",
+      private_strip: "無法從筆記庫移除 Zotero 的私人部分",
     },
     waiting: "正在等待 App",
     needsReconnect: "需要重新連線",

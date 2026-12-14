@@ -167,6 +167,7 @@ export default {
       client_revoked: "앱이 연결을 끊음",
       rights_changed: "권한이 변경됨",
       rekeyed: "보관함이 다시 암호화됨",
+      private_strip: "보관함에서 Zotero 비공개 부분을 제거하지 못함",
     },
     waiting: "앱을 기다리는 중",
     needsReconnect: "다시 연결 필요",

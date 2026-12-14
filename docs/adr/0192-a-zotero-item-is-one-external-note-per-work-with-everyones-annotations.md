@@ -1,7 +1,7 @@
 # 0192. A Zotero item is one external note per work, with everyone's annotations
 
 - **Date:** 2026-12-13
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris
 - **Spec:** [Zotero items](../superpowers/specs/2026-12-13-zotero-items-design.md) §3, §4
 - **Supersedes:** §10.2 of the [mount vaults](../superpowers/specs/2026-12-12-mount-vaults-design.md) design (Zotero as a

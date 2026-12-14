@@ -543,3 +543,26 @@ describe("Lightbox for a member", () => {
     expect(screen.queryByRole("button", { name: "Restore this version" })).not.toBeInTheDocument();
   });
 });
+
+describe("a Zotero item's PDF (Zotero items design §3.3, §7.2)", () => {
+  const PDF = "/W/Papers/.zotero/Attention/Attention.pdf";
+
+  it("says it is Zotero's and whose, links its note, and offers nothing that would move it from its note", async () => {
+    api();
+    vi.mocked(openPdf).mockReturnValue(new Promise(() => {}));
+    const router = renderApp(opened(PDF, [PDF]));
+    expect(await screen.findByRole("heading", { name: "Attention.pdf" })).toBeInTheDocument();
+    const line = screen.getByText(/^From Zotero, read-only · belongs to/);
+    expect(line).toHaveTextContent("From Zotero, read-only · belongs to Attention");
+    await screen.findByRole("button", { name: "Copy link" });
+    expect(screen.queryByRole("button", { name: "Rename or move" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Actions for Attention.pdf" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getAllByRole("menuitem").map(menuText)).not.toEqual(expect.arrayContaining([expect.stringMatching(/Rename|Delete/)]));
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(within(line).getByRole("link", { name: "Attention" }));
+    expect(decodeURIComponent(router.state.location.pathname)).toBe("/notes/W/Papers/Attention.md");
+  });
+});

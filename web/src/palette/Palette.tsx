@@ -12,7 +12,7 @@ import { crumbOf, inVault, noteUrl, titleOf, vaultOf, viewUrl } from "../api/pat
 import { usePublishEnabled } from "../api/publications";
 import { useVaultIcons } from "../api/vaultIcons";
 import VaultKindMark from "../vaults/VaultKindMark";
-import SourceMark from "../external/SourceMark";
+import SourceMark, { sourceLabel } from "../external/SourceMark";
 import { notesOf } from "../tabs/model";
 import { useTabs } from "../tabs/store";
 import { useMarketplaces } from "../api/skills";
@@ -381,7 +381,7 @@ export default function Palette({
     return (
       <li
         {...common}
-        aria-label={[row.name, ...(row.source ? [t("wikipedia.article.label")] : []), ...(row.place ? [row.place] : [])].join(", ")}
+        aria-label={[row.name, ...(row.source && sourceLabel(row.source) ? [t(sourceLabel(row.source)!)] : []), ...(row.place ? [row.place] : [])].join(", ")}
         aria-disabled={row.disabled}
         className={`${box} ${row.disabled ? "opacity-40" : ""}`}
       >
