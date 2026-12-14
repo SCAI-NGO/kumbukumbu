@@ -207,26 +207,30 @@ public sealed class EmbeddingsCarryOverTests(MongoFixture fixture)
     }
 
     [Fact]
-    public async Task Without_a_sealing_key_the_legacy_default_is_not_used()
+    public async Task Without_a_sealing_key_the_carried_default_and_names_stay_and_nothing_serves()
     {
-        // The first read of each access moves first (no MoveAsync here), then reads the marker's names and the legacy default.
+        // The first read of each access moves first (no MoveAsync here), then reads the marker's names and the legacy
+        // default. A name other than its type proves the alias: the vaults that named my-tx read as tensorx.
         var db = await RecordedAsync(e =>
         {
-            e.Providers["tensorx"] = ReadmeTensorX();
-            e.Default = "tensorx";
+            e.Providers["my-tx"] = ReadmeTensorX();
+            e.Default = "my-tx";
         });
         var withoutKey = new KumbuOptions();
         var (noKeyCarry, noKeyStore, noKey) = await MakeAsync(db, withoutKey);
+        // Open, but without the sealing key it serves nobody.
+        await noKeyStore.ChangeAsync(TensorX, c => c.Rows[Capabilities.Embeddings].Serves = "all", Ct);
         var noKeyAccess = new EmbeddingsAccess(noKeyStore, noKey, db, Options.Create(withoutKey), Clock(), NullLogger<EmbeddingsAccess>.Instance, noKeyCarry);
 
         var page = await noKeyAccess.PageAsync(Ct);
 
-        // Nothing can serve the old default without the sealing key: those vaults run on the internal model.
-        Assert.Null(page.LegacyDefault);
-        Assert.Empty(page.Aliases);
-        Assert.Equal(EmbeddingProviders.Internal, page.DefaultFor("someone"));
-        // The move itself is done, and keeps for when a sealing key comes.
-        Assert.Equal("tensorx", (await CapAsync(noKeyStore))?.LegacyDefault);
+        // Nothing serves without the sealing key, but the vaults that followed the old default still name it: found by
+        // words with their vectors kept (Task 5), never embedded anew on the internal model.
+        Assert.Empty(page.Serving);
+        Assert.Null(page.For("tensorx", "someone"));
+        Assert.Equal("tensorx", page.LegacyDefault);
+        Assert.Equal("tensorx", page.DefaultFor("someone"));
+        Assert.Equal("tensorx", page.Name("my-tx"));
 
         var options = Unlocked();
         var (carry, store, key) = await MakeAsync(db, options);
@@ -235,10 +239,84 @@ public sealed class EmbeddingsCarryOverTests(MongoFixture fixture)
         page = await access.PageAsync(Ct);
 
         Assert.Equal("tensorx", page.LegacyDefault);
-        Assert.Equal("tensorx", page.Name("tensorx"));
+        Assert.Equal("tensorx", page.Name("my-tx"));
         var alias = Assert.Single(page.Aliases);
-        Assert.Equal(("tensorx", "tensorx"), (alias.Key, alias.Value));
+        Assert.Equal(("my-tx", "tensorx"), (alias.Key, alias.Value));
         Assert.Equal("tensorx", page.DefaultFor("someone"));
+    }
+
+    [Fact]
+    public async Task Unlocking_carries_ollama_as_the_default()
+    {
+        var db = await RecordedAsync(e => e.Ollama.Url = "http://ollama:11434");
+        var (carry, store, _) = await MakeAsync(db, Unlocked());
+
+        await carry.MoveAsync(Ct);
+
+        Assert.Equal("ollama", (await CapAsync(store))?.LegacyDefault);
+        Assert.False((await MarkerAsync(db))!["locked"].AsBoolean);
+    }
+
+    [Fact]
+    public async Task A_move_cut_short_before_the_claim_is_completed_with_the_same_values()
+    {
+        var db = await RecordedAsync(e =>
+        {
+            e.Providers["tensorx"] = ReadmeTensorX();
+            e.Default = "tensorx";
+        });
+        var (first, store, _) = await MakeAsync(db, Unlocked());
+        await first.MoveAsync(Ct);
+        // As if the server had stopped after its writes and before letting the marker go.
+        await db.GetCollection<BsonDocument>(ProviderStore.CollectionName).UpdateOneAsync(
+            new BsonDocument("_id", "embeddings-lock"), new BsonDocument("$set", new BsonDocument("locked", true)), cancellationToken: Ct);
+        var (next, nextStore, _) = await MakeAsync(db, Unlocked());
+
+        await next.MoveAsync(Ct);
+
+        var cap = await CapAsync(nextStore);
+        Assert.Equal("tensorx", cap?.LegacyDefault);
+        Assert.Null(cap?.DefaultConnection);
+        Assert.False((await RowAsync(nextStore, TensorX)).Own);
+        Assert.False((await MarkerAsync(db))!["locked"].AsBoolean);
+    }
+
+    [Fact]
+    public async Task Byok_under_an_external_default_carries_the_default_and_no_own_keys()
+    {
+        // The switch counted only while the default was internal (ByokOffered), so no own key was ever in use.
+        var db = await RecordedAsync(e =>
+        {
+            e.Providers["tensorx"] = ReadmeTensorX();
+            e.Default = "tensorx";
+            e.Byok = true;
+        });
+        Assert.False((await MarkerAsync(db))!["byok"].AsBoolean);
+        var (carry, store, _) = await MakeAsync(db, Unlocked());
+
+        await carry.MoveAsync(Ct);
+
+        Assert.Equal("tensorx", (await CapAsync(store))?.LegacyDefault);
+        Assert.False((await RowAsync(store, TensorX)).Own);
+    }
+
+    [Fact]
+    public async Task A_failed_move_does_not_fail_the_page_read()
+    {
+        var db = fixture.NewDatabase();
+        var options = Unlocked();
+        var key = new SealingKey(Options.Create(options));
+        var store = new ProviderStore(db, key);
+        // The carry-over's database is out of reach: its move throws, the page is read all the same.
+        using var client = new MongoClient(MongoClientSettings.FromConnectionString("mongodb://127.0.0.1:1/?serverSelectionTimeoutMS=1000&connectTimeoutMS=1000"));
+        var away = client.GetDatabase("away");
+        var carry = new EmbeddingsCarryOver(away, new ProviderStore(away, key), Options.Create(options), NullLogger<EmbeddingsCarryOver>.Instance);
+        var access = new EmbeddingsAccess(store, key, db, Options.Create(options), Clock(), NullLogger<EmbeddingsAccess>.Instance, carry);
+
+        var page = await access.PageAsync(Ct);
+
+        Assert.Empty(page.Serving);
+        Assert.Equal(EmbeddingProviders.Internal, page.DefaultFor("someone"));
     }
 
     private static FakeTimeProvider Clock() => new(new DateTimeOffset(2037, 3, 2, 9, 0, 0, TimeSpan.Zero));

@@ -23,9 +23,11 @@ public sealed record EmbeddingConnection(ConnectionDocument Connection, Provider
 /// <param name="Serving">In the admin's order: the rows that serve, whose key opens; none without a sealing key.</param>
 /// <param name="OwnKeys">A TensorX row lets people bring their own key.</param>
 /// <param name="Picked">The people picked for search by meaning, for the rows that serve only them.</param>
-/// <param name="LegacyDefault">The default <c>.env</c> had (<see cref="EmbeddingsCarryOver"/>); null without a sealing key.</param>
-/// <param name="Aliases">Stored vault names the page reads as a provider type (<see cref="EmbeddingsCarryOver"/>); empty
-/// without a sealing key or a locked start before.</param>
+/// <param name="LegacyDefault">The default <c>.env</c> had (<see cref="EmbeddingsCarryOver"/>). Kept without a sealing key
+/// too: it is a name, not a key, and a vault that follows it while nothing serves it is found by words, its vectors kept,
+/// rather than embedded anew on the internal model.</param>
+/// <param name="Aliases">Stored vault names the page reads as a provider type (<see cref="EmbeddingsCarryOver"/>), with or
+/// without a sealing key; empty without a locked start before.</param>
 public sealed record EmbeddingsPage(
     IReadOnlyList<EmbeddingConnection> Serving, string? DefaultConnection, string? LegacyDefault, bool OwnKeys,
     IReadOnlySet<string> Picked, IReadOnlyDictionary<string, string> Aliases)
@@ -120,16 +122,24 @@ public sealed class EmbeddingsAccess(
         {
             // A start that was locked carries its default before anything reads the page: a vault that never chose must
             // not resolve to the internal model only because the move hadn't run yet. Moving twice writes the same values.
-            await carryOver.MoveAsync(ct);
-            _moved = true;
+            // A failed move doesn't fail the read: the page is served as it stands, and the next read (or the hosted
+            // service) tries again.
+            try
+            {
+                await carryOver.MoveAsync(ct);
+                _moved = true;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log.LogWarning(e, "Carrying search by meaning from .env to the page failed; reading the page as it stands");
+            }
         }
 
         var view = await store.ReadAsync(ct);
         var picked = await db.GetCollection<UserDocument>("users")
             .Find(Builders<UserDocument>.Filter.AnyEq(u => u.ProviderPicks, Capabilities.Embeddings))
             .Project(u => u.Id).ToListAsync(ct);
-        // Without a sealing key nothing serves a legacy default or a name of .env: those vaults run on the internal model.
-        var aliases = sealing.Present ? await EmbeddingsCarryOver.ReadAliasesAsync(db, ct) : FrozenDictionary<string, string>.Empty;
+        var aliases = await EmbeddingsCarryOver.ReadAliasesAsync(db, ct);
         return Keep(version, at, Build(view, picked, aliases));
     }
 
@@ -180,7 +190,7 @@ public sealed class EmbeddingsAccess(
         }
 
         var cap = view.Capabilities.GetValueOrDefault(Capabilities.Embeddings);
-        return new EmbeddingsPage(serving, cap?.DefaultConnection, sealing.Present ? cap?.LegacyDefault : null, ownKeys,
+        return new EmbeddingsPage(serving, cap?.DefaultConnection, cap?.LegacyDefault, ownKeys,
             picked.ToFrozenSet(StringComparer.Ordinal), aliases);
     }
 
