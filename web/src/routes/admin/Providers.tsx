@@ -8,6 +8,7 @@ import { useDialog } from "../../hooks/useDialog";
 import { formatLocale } from "../../i18n/i18n";
 import {
   capabilities,
+  ollamaModels,
   priceGroups,
   useAddConnection,
   useChangeConnection,
@@ -60,8 +61,7 @@ type Asking =
 /**
  * Admin › External providers (providers admin design §3–§5, §7): the capabilities' settings, the connections with what
  * each does per capability, and the price groups. Without a sealing key only people's own keys are offered (§3); a
- * capability the environment set up shows why instead of its controls (§4), and in this version all but search by
- * meaning are set up here.
+ * capability the environment set up shows why instead of its controls (§4).
  */
 export default function Providers() {
   const { t } = useTranslation();
@@ -128,21 +128,21 @@ export default function Providers() {
   );
 }
 
-/** Why a capability isn't set up on this page, or null where it is: the environment's lock (§4), or a later version. */
+/** Why a capability isn't set up on this page, or null where it is: the environment's lock (§4). */
 function useNotHere(view: ProvidersAdmin) {
   const { t } = useTranslation();
   return (cap: Capability) => {
     const by = view.locked[cap];
-    if (by) return t("admin.providers.locked", { capability: t(`admin.providers.names.${cap}`), by });
-    return cap === "embeddings" ? t("admin.providers.later") : null;
+    return by ? t("admin.providers.locked", { capability: t(`admin.providers.names.${cap}`), by }) : null;
   };
 }
 
 const isVoice = (cap: Capability): cap is "read" | "dictate" => cap === "read" || cap === "dictate";
 
-/** The labels of a capability's use and budgets, in its unit (spec §2.1); dictation counts in minutes. */
+/** The labels of a capability's use and budgets, in its unit (spec §2.1); dictation counts in minutes. Search by meaning's
+ * budgets only warn the admin (§6): it is never stopped. */
 const unitLabels = {
-  embeddings: { used: "admin.providers.poolUsed", person: "admin.providers.personBudget", pool: "admin.providers.poolBudget" },
+  embeddings: { used: "admin.providers.poolUsed", person: "admin.providers.personWarn", pool: "admin.providers.poolWarn" },
   llm: { used: "admin.providers.poolUsed", person: "admin.providers.personBudget", pool: "admin.providers.poolBudget" },
   read: { used: "admin.providers.poolUsedCharacters", person: "admin.providers.personBudgetCharacters", pool: "admin.providers.poolBudgetCharacters" },
   dictate: { used: "admin.providers.poolUsedMinutes", person: "admin.providers.personBudgetMinutes", pool: "admin.providers.poolBudgetMinutes" },
@@ -273,6 +273,7 @@ function ServerKeySettings({
         </h4>
       )}
       <p className="text-[0.875rem] text-text-body">{t(labels.used, { n: n(Number(settings.poolUsed)) })}</p>
+      {cap === "embeddings" && <p className="text-[0.875rem] text-text-body">{t("admin.providers.neverStopped")}</p>}
       {field(
         "default",
         t("admin.providers.defaultConnection"),
@@ -532,7 +533,16 @@ function ConnectionCard({
       )}
       <ul className="flex flex-col">
         {caps.map((cap) => (
-          <CapabilityRow key={cap} cap={cap} row={c.rows[cap]!} connection={c} view={view} endpoint={endpoint} onRemoveKey={() => onRemoveKey(cap)} />
+          <CapabilityRow
+            key={cap}
+            cap={cap}
+            row={c.rows[cap]!}
+            connection={c}
+            view={view}
+            endpoint={endpoint}
+            ownOffered={type?.ownKeys.includes(cap) === true}
+            onRemoveKey={() => onRemoveKey(cap)}
+          />
         ))}
       </ul>
     </div>
@@ -594,14 +604,15 @@ function KeyField({
 
 const serveChoices: readonly Serves[] = ["off", "all", "pick"];
 
-/** One capability of a connection: who its server key serves (with a sealing key only), people's own keys, and a key of
- * the row's own. */
+/** One capability of a connection: who its server key serves (with a sealing key only), people's own keys where its type
+ * takes them, a key of the row's own, and an Ollama connection's model for search by meaning. */
 function CapabilityRow({
   cap,
   row,
   connection: c,
   view,
   endpoint,
+  ownOffered,
   onRemoveKey,
 }: {
   cap: Capability;
@@ -609,11 +620,14 @@ function CapabilityRow({
   connection: ProviderConnection;
   view: ProvidersAdmin;
   endpoint: boolean;
+  ownOffered: boolean;
   onRemoveKey(): void;
 }) {
   const { t } = useTranslation();
   const id = useId();
   const change = useChangeConnection();
+  // Here, not in the form: it is made anew from what the server took, after the save's answer.
+  const [savedOllama, setSavedOllama] = useState(false);
   const notHere = useNotHere(view)(cap);
   const name = t(`admin.providers.names.${cap}`);
   // An endpoint serves by its address; otherwise a key that opens, the row's or the connection's.
@@ -660,6 +674,9 @@ function CapabilityRow({
           )}
           {endpoint ? (
             <p className="text-[0.875rem] text-muted">{t("admin.providers.notForEndpoint")}</p>
+          ) : !ownOffered ? (
+            // Own keys for search by meaning are TensorX's alone in this version.
+            cap === "embeddings" && <p className="text-[0.875rem] text-muted">{t("admin.providers.ownTensorxOnly")}</p>
           ) : (
             <label className="flex min-h-11 items-center gap-2 text-text">
               <input
@@ -688,10 +705,104 @@ function CapabilityRow({
               />
             </div>
           )}
+          {view.sealing && cap === "embeddings" && c.ollama && (
+            // Anew after a save, from what the server took.
+            <OllamaSettings key={JSON.stringify(c.ollama)} connection={c} settings={c.ollama} saved={savedOllama} setSaved={setSavedOllama} />
+          )}
           {change.isError && <FormError>{errorText(change.error)}</FormError>}
         </div>
       )}
     </li>
+  );
+}
+
+const validKeepAlive = (text: string) => text.trim() !== "" && Number.isInteger(Number(text)) && Number(text) >= 0 && Number(text) <= 60;
+
+/** An Ollama connection's search by meaning: the Qwen3-Embedding size it embeds with, and how many minutes Ollama keeps
+ * the model loaded after use (0: not kept), saved by the connection's change. */
+function OllamaSettings({
+  connection: c,
+  settings,
+  saved,
+  setSaved,
+}: {
+  connection: ProviderConnection;
+  settings: { model: string; keepAliveMinutes: number };
+  saved: boolean;
+  setSaved(saved: boolean): void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const change = useChangeConnection();
+  const [model, setModel] = useState(settings.model);
+  const [keepAlive, setKeepAlive] = useState(String(settings.keepAliveMinutes));
+  const valid = validKeepAlive(keepAlive);
+  const edit = <T,>(set: (value: T) => void) => (value: T) => {
+    setSaved(false);
+    set(value);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!valid) return;
+    change.mutate({ id: c.id, change: { ollamaModel: model, keepAliveMinutes: Number(keepAlive) } }, { onSuccess: () => setSaved(true) });
+  };
+  return (
+    <form onSubmit={submit} aria-label={t("admin.providers.ollamaSettings")} className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-model`} className={labelClass}>
+          {t("admin.providers.model")}
+        </label>
+        <select
+          id={`${id}-model`}
+          value={model}
+          aria-describedby={`${id}-model-hint`}
+          onChange={(e) => edit(setModel)(e.target.value)}
+          className={`${inputClass} font-mono`}
+        >
+          {ollamaModels.map((m) => (
+            <option key={m} value={m}>
+              {`qwen3-embedding:${m}`}
+            </option>
+          ))}
+        </select>
+        <p id={`${id}-model-hint`} className="text-sm text-muted">
+          {t("admin.providers.ollamaModelHint")}
+        </p>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={`${id}-keep`} className={labelClass}>
+          {t("admin.providers.keepAlive")}
+        </label>
+        <input
+          id={`${id}-keep`}
+          type="number"
+          min={0}
+          max={60}
+          step={1}
+          inputMode="numeric"
+          value={keepAlive}
+          aria-invalid={!valid}
+          aria-describedby={valid ? `${id}-keep-hint` : `${id}-keep-hint ${id}-keep-error`}
+          onChange={(e) => edit(setKeepAlive)(e.target.value)}
+          className={`${inputClass} w-36`}
+        />
+        <p id={`${id}-keep-hint`} className="text-sm text-muted">
+          {t("admin.providers.keepAliveHint")}
+        </p>
+        {!valid && (
+          <p id={`${id}-keep-error`} role="alert" className="text-sm text-danger">
+            {t("admin.providers.keepAliveRange")}
+          </p>
+        )}
+      </div>
+      {change.isError && <FormError>{errorText(change.error)}</FormError>}
+      <div className="flex items-center gap-3">
+        <button type="submit" disabled={change.isPending || !valid} className={accentButtonClass}>
+          {t("admin.providers.save")}
+        </button>
+        {saved && <span className="text-sm text-muted">{t("admin.providers.saved")}</span>}
+      </div>
+    </form>
   );
 }
 

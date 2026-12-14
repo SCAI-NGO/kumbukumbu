@@ -72,7 +72,7 @@ export default function Users() {
   // A person's picks and budgets, once server keys can serve (providers admin design §10), for each capability the page
   // sets up and the environment doesn't.
   const providers = useProvidersAdmin(isAdmin);
-  const providerCaps = providers.data?.sealing ? personCapabilities.filter((cap) => !providers.data!.locked[cap]) : [];
+  const providerCaps = providers.data?.sealing ? capabilities.filter((cap) => !providers.data!.locked[cap]) : [];
   const providersOpen = providerCaps.length > 0;
 
   const itemOf = (user: AdminUser): DataItem => {
@@ -482,12 +482,15 @@ function VoiceAllowanceDialog({ user, quota, defaults, onClose }: { user: AdminU
   );
 }
 
-/** The capabilities a person is picked and budgeted for, in the page's order; search by meaning isn't on the page yet. */
-const personCapabilities = capabilities.filter((cap) => cap !== "embeddings");
-
-/** Per capability, the pick's sentence, the budget's legend, and its unit. */
+/** Per capability, the pick's sentence, the budget's legend, and its unit. Search by meaning's budget only warns the admin
+ * (providers admin design §6). */
 const personTexts = {
-  embeddings: null,
+  embeddings: {
+    picked: "admin.userProviders.pickedEmbeddings",
+    budget: "admin.userProviders.budgetEmbeddings",
+    amount: "admin.userProviders.warnAbove",
+    amountOf: "admin.userProviders.amountTokens",
+  },
   llm: { picked: "admin.userProviders.picked", budget: "admin.userProviders.budget", amount: "admin.userProviders.tokens", amountOf: "admin.userProviders.amountTokens" },
   read: { picked: "admin.userProviders.pickedRead", budget: "admin.userProviders.budgetRead", amount: "admin.voice.characters", amountOf: "admin.voice.amountCharacters" },
   dictate: { picked: "admin.userProviders.pickedDictate", budget: "admin.userProviders.budgetDictate", amount: "admin.voice.minutes", amountOf: "admin.voice.amountMinutes" },
@@ -539,7 +542,7 @@ function ProvidersDialog({
         {stored.isError && <FormError>{errorText(stored.error)}</FormError>}
         {stored.data &&
           caps.map((cap) => {
-            const texts = personTexts[cap]!;
+            const texts = personTexts[cap];
             const budget = stored.data.budgets[cap];
             const defaultBudget = settings[cap].personBudget;
             return (

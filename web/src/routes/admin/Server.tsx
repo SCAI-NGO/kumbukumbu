@@ -5,8 +5,10 @@ import { useId, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
+import type { components } from "../../api/schema";
 import { storageText } from "../../api/storage";
 import { FormError } from "../../components/form";
+import { formatLocale } from "../../i18n/i18n";
 import { Section } from "../settings/Section";
 import { useIsAdmin } from "./AdminOnly";
 
@@ -16,6 +18,20 @@ const deletionsHelp = "https://github.com/SCAI-NGO/kumbukumbu#privacy-requests";
 /** Where the README says how the keys move to ML-KEM, and what stays of the backups from before. */
 const postQuantumHelp = "https://github.com/SCAI-NGO/kumbukumbu#post-quantum-key-wrapping";
 
+/** Where the README describes external providers and their budgets. */
+const providersHelp = "https://github.com/SCAI-NGO/kumbukumbu#external-providers";
+
+/** A search-by-meaning threshold reached this month: `username` and `display` null for everyone together. Written by
+ * hand, as schema.d.ts isn't regenerated for it. */
+interface BudgetWarning {
+  username: string | null;
+  display: string | null;
+  used: number;
+  threshold: number;
+}
+
+type ServerView = components["schemas"]["AdminServerView"] & { embeddingsWarnings?: BudgetWarning[] | null };
+
 /**
  * Admin › Server (UX package spec §11.10): one row per health check, and what `.env` configures for the other tabs,
  * read-only with where it is set. Editable values come with the SaaS work, as rows of the same kind.
@@ -23,12 +39,15 @@ const postQuantumHelp = "https://github.com/SCAI-NGO/kumbukumbu#post-quantum-key
 export default function Server() {
   const { t } = useTranslation();
   const isAdmin = useIsAdmin() === true;
-  const server = useQuery({ queryKey: ["admin", "server"], queryFn: () => call(api.GET("/api/admin/server")), enabled: isAdmin });
+  const server = useQuery({ queryKey: ["admin", "server"], queryFn: (): Promise<ServerView> => call(api.GET("/api/admin/server")), enabled: isAdmin });
   if (server.isError) return <FormError>{errorText(server.error)}</FormError>;
   if (!server.data) return null;
   const { deletionsListed, defaultQuota, privacyContact } = server.data;
   const p256 = Number(server.data.keySlotsP256);
   const total = p256 + Number(server.data.keySlotsHybrid);
+  // Null while .env sets search by meaning up, or no threshold is set.
+  const warnings = server.data.embeddingsWarnings ?? null;
+  const n = (value: number) => Number(value).toLocaleString(formatLocale());
   return (
     <>
       <Section title={t("admin.server.health")}>
@@ -42,6 +61,22 @@ export default function Server() {
         <Check title={t("admin.server.postQuantum")} ok={p256 === 0} fix={postQuantumHelp} fixLabel={t("admin.server.learnMore")}>
           {p256 === 0 ? t("admin.server.postQuantumOk") : t("admin.server.postQuantumPending", { pending: p256, total })}
         </Check>
+        {warnings && (
+          // A threshold only warns: search by meaning goes on past it.
+          <Check title={t("admin.server.embeddingsBudgets")} ok={warnings.length === 0} fix={providersHelp} fixLabel={t("admin.server.learnMore")}>
+            {warnings.length === 0
+              ? t("admin.server.embeddingsBudgetsOk")
+              : warnings.map((w) => (
+                  <span key={w.username ?? ""} className="block">
+                    {t("admin.server.embeddingsBudgetReached", {
+                      who: w.username == null ? t("admin.server.everyone") : (w.display ?? w.username),
+                      used: n(w.used),
+                      threshold: n(w.threshold),
+                    })}
+                  </span>
+                ))}
+          </Check>
+        )}
       </Section>
       <Section title={t("admin.server.config")}>
         <Setting title={t("admin.server.quota")} variable="KUMBU_QUOTA_DEFAULT" value={defaultQuota == null ? t("admin.server.noLimit") : storageText(Number(defaultQuota))} />
