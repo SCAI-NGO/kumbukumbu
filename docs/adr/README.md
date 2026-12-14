@@ -202,9 +202,9 @@ Records are public. A security decision says what we do and why, never which con
 | [0189](0189-obsidian-is-a-migration-path-not-a-first-class-client.md) | Obsidian is a migration path, not a first-class client | Proposed |
 | [0190](0190-clients-without-per-file-read-only-dont-see-external-notes.md) | Clients without per-file read-only don't see external notes | Proposed |
 | [0191](0191-a-setting-about-the-person-lives-on-the-account.md) | A setting about the person lives on the account | Accepted |
-| [0192](0192-a-zotero-item-is-one-external-note-per-work-with-everyones-annotations.md) | A Zotero item is one external note per work, with everyone's annotations | Proposed |
-| [0193](0193-zotero-is-read-with-each-persons-own-key.md) | Zotero is read with each person's own key | Proposed |
-| [0194](0194-zotero-annotations-and-notes-tagged-private-stay-out-of-shared-vaults.md) | Zotero annotations and notes tagged private stay out of shared vaults | Proposed |
+| [0192](0192-a-zotero-item-is-one-external-note-per-work-with-everyones-annotations.md) | A Zotero item is one external note per work, with everyone's annotations | Accepted |
+| [0193](0193-zotero-is-read-with-each-persons-own-key.md) | Zotero is read with each person's own key | Accepted |
+| [0194](0194-zotero-annotations-and-notes-tagged-private-stay-out-of-shared-vaults.md) | Zotero annotations and notes tagged private stay out of shared vaults | Accepted |
 | [0195](0195-provider-keys-entered-by-an-admin-are-sealed-under-a-key-outside-the-database.md) | Provider keys entered by an admin are sealed under a key outside the database | Proposed |
 | [0196](0196-connections-deliver-capabilities-and-each-pairing-has-a-server-key-and-an-own-key-switch.md) | Connections deliver capabilities, and each pairing has a server-key and an own-key switch | Proposed |
 | [0197](0197-a-capability-configured-in-the-environment-is-locked-in-the-admin-page.md) | A capability configured in the environment is locked in the admin page | Proposed |

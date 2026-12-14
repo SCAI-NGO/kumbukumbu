@@ -72,7 +72,7 @@ Zotero is a **read-only source**: Kumbu² never writes to a library.
 ### 3.1 Identity
 
 A work is identified, in this order, by its **DOI**, else its **ISBN** (normalised to ISBN-13), else its **library and
-item key** (`users/22915020/WQVG5X4X`, `groups/123/ABCD2345`). This identity is the note's `Source.Item`; within one
+item key** (`users/1234567/WQVG5X4X`, `groups/123/ABCD2345`). This identity is the note's `Source.Item`; within one
 vault it lies once (external notes §3: one item, one note, per vault). Adding a work whose identity a note of the vault
 already has joins that note (§4); in another vault it is a note of its own.
 

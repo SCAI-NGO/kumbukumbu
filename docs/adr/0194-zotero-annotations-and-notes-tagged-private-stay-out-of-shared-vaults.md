@@ -1,7 +1,7 @@
 # 0194. Zotero annotations and notes tagged private stay out of shared vaults
 
 - **Date:** 2026-12-13
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris
 - **Spec:** [Zotero items](../superpowers/specs/2026-12-13-zotero-items-design.md) §6
 
