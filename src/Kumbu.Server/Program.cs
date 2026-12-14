@@ -99,6 +99,9 @@ builder.Services.AddSingleton(sp => new Kumbu.Server.Curl.CurlKey(sp.GetRequired
 builder.Services.AddSingleton<Kumbu.Server.Providers.SealingKey>();
 builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderStore>();
 builder.Services.AddSingleton<Kumbu.Server.Providers.ProviderUsage>();
+// The page's search-by-meaning settings, read once per request and refreshed in the background; never read while .env locks them.
+builder.Services.AddSingleton<EmbeddingsAccess>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<EmbeddingsAccess>());
 builder.Services.AddSingleton<PdfAnalyses>();
 builder.Services.AddSingleton<PdfAnalysisRunner>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PdfAnalysisRunner>());

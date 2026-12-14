@@ -1,0 +1,235 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Frozen;
+using System.Text;
+using System.Threading.Channels;
+using Kumbu.Server.Accounts;
+using Kumbu.Server.Providers;
+using Microsoft.Extensions.Options;
+using MongoDB.Driver;
+using ConnectionDocument = Kumbu.Server.Providers.ConnectionDocument;
+
+namespace Kumbu.Server.Search;
+
+/// <summary>A connection whose server key embeds for the page: <see cref="Serves"/> is <c>all</c> or <c>pick</c>;
+/// <see cref="Key"/> is opened, null only for an Ollama endpoint without a token.</summary>
+public sealed record EmbeddingConnection(ConnectionDocument Connection, ProviderType Type, string Serves, string? Key);
+
+/// <summary>
+/// The page's search-by-meaning settings at one moment (the providers admin design §2.3–§2.5). A vault names a provider
+/// type (<c>tensorx</c>, <c>mistral</c>, <c>ollama</c>), <see cref="Byok.Provider"/> for the owner's own TensorX key, or
+/// <see cref="EmbeddingProviders.Internal"/>; which connection's key serves it depends on its owner.
+/// </summary>
+/// <param name="Serving">In the admin's order: the rows that serve, whose key opens; none without a sealing key.</param>
+/// <param name="OwnKeys">A TensorX row lets people bring their own key.</param>
+/// <param name="Picked">The people picked for search by meaning, for the rows that serve only them.</param>
+/// <param name="Aliases">Stored vault names the page reads as another (the vault migration); empty until then.</param>
+public sealed record EmbeddingsPage(
+    IReadOnlyList<EmbeddingConnection> Serving, string? DefaultConnection, string? LegacyDefault, bool OwnKeys,
+    IReadOnlySet<string> Picked, IReadOnlyDictionary<string, string> Aliases)
+{
+    /// <summary>Locked, or not read yet: nothing serves, no own keys, every vault without a choice on the internal model.</summary>
+    public static EmbeddingsPage Empty { get; } = new([], null, null, false, FrozenSet<string>.Empty, FrozenDictionary<string, string>.Empty);
+
+    /// <summary>The connection that embeds a vault of <paramref name="owner"/> named <paramref name="type"/>: among those that
+    /// serve her (a vault without an owner only by <c>all</c> rows), the default connection, else the first.</summary>
+    public EmbeddingConnection? For(string type, string? owner)
+    {
+        EmbeddingConnection? first = null;
+        foreach (var s in Serving)
+        {
+            if (s.Type.Id != type || !ServesOwner(s, owner)) continue;
+            if (s.Connection.Id == DefaultConnection) return s;
+            first ??= s;
+        }
+
+        return first;
+    }
+
+    /// <summary>What a vault of <paramref name="owner"/> that never chose uses: the default connection's type where it
+    /// serves her; else the default <c>.env</c> had while there is one; else the internal model.</summary>
+    public string DefaultFor(string? owner) =>
+        Serving.FirstOrDefault(s => s.Connection.Id == DefaultConnection) is { } d && ServesOwner(d, owner)
+            ? d.Type.Id
+            : LegacyDefault ?? EmbeddingProviders.Internal;
+
+    public string Name(string stored) => Aliases.GetValueOrDefault(stored, stored);
+
+    /// <summary>Whether a vault may name <paramref name="name"/>: the internal model, own TensorX keys while a row allows
+    /// them, a type while any of its connections serves.</summary>
+    public bool Offers(string name) =>
+        name == EmbeddingProviders.Internal || (name == Byok.Provider ? OwnKeys : Serving.Any(s => s.Type.Id == name));
+
+    private bool ServesOwner(EmbeddingConnection s, string? owner) =>
+        s.Serves == "all" || (s.Serves == "pick" && owner is not null && Picked.Contains(owner));
+}
+
+/// <summary>
+/// Keeps the page's search-by-meaning settings at hand (ADR 0196, the providers admin design §4). Any embeddings variable
+/// in <c>.env</c> locks the capability: then the page is never read and <see cref="PageAsync"/> is <see cref="EmbeddingsPage.Empty"/>.
+/// Otherwise a request reads the page once through <see cref="PageAsync"/>: kept until this server writes it or it is 30
+/// seconds old (another server's write). The background loop reads it every 30 seconds and at once after a write here,
+/// so <see cref="Changed"/> comes without waiting for a request.
+/// </summary>
+public sealed class EmbeddingsAccess(
+    ProviderStore store, SealingKey sealing, IMongoDatabase db, IOptions<KumbuOptions> options, TimeProvider time, ILogger<EmbeddingsAccess> log)
+    : BackgroundService
+{
+    /// <summary>Another server of the same database writes without raising this one's <see cref="ProviderStore.Version"/>.</summary>
+    public static readonly TimeSpan Kept = TimeSpan.FromSeconds(30);
+
+    private sealed record Snapshot(long Version, DateTimeOffset At, EmbeddingsPage Page, string Fingerprint);
+
+    private static readonly string EmptyFingerprint = Fingerprint(EmbeddingsPage.Empty);
+
+    private readonly Lock _gate = new();
+
+    private Snapshot? _kept;
+
+    private bool _failureLogged;
+
+    public bool Locked { get; } = ProvidersAdminApi.Locked(options.Value)[Capabilities.Embeddings] is not null;
+
+    /// <summary>For tests: whether the loop runs. Test hosts share one database; tests read through <see cref="PageAsync"/>.</summary>
+    internal bool RunsOnItsOwn { get; set; } = true;
+
+    /// <summary>The page as last read; <see cref="EmbeddingsPage.Empty"/> until then, and always while locked.</summary>
+    public EmbeddingsPage Current => Volatile.Read(ref _kept)?.Page ?? EmbeddingsPage.Empty;
+
+    /// <summary>Raised after a read whose page differs from the kept one. A subscriber that throws is logged and passed over.</summary>
+    public event Action? Changed;
+
+    public async Task<EmbeddingsPage> PageAsync(CancellationToken ct)
+    {
+        if (Locked) return EmbeddingsPage.Empty;
+        if (Volatile.Read(ref _kept) is { } kept && kept.Version == store.Version && time.GetUtcNow() - kept.At < Kept) return kept.Page;
+        return await ReadAsync(ct);
+    }
+
+    private async Task<EmbeddingsPage> ReadAsync(CancellationToken ct)
+    {
+        // Taken before the read: a write while it runs leaves the version behind, so the next request reads again.
+        var version = store.Version;
+        var at = time.GetUtcNow();
+        var view = await store.ReadAsync(ct);
+        var picked = await db.GetCollection<UserDocument>("users")
+            .Find(Builders<UserDocument>.Filter.AnyEq(u => u.ProviderPicks, Capabilities.Embeddings))
+            .Project(u => u.Id).ToListAsync(ct);
+        var page = Build(view, picked);
+        var fingerprint = Fingerprint(page);
+        bool changed;
+        lock (_gate)
+        {
+            changed = fingerprint != (_kept?.Fingerprint ?? EmptyFingerprint);
+            Volatile.Write(ref _kept, new Snapshot(version, at, page, fingerprint));
+        }
+
+        if (changed) RaiseChanged();
+        return page;
+    }
+
+    private EmbeddingsPage Build(ProvidersView view, IEnumerable<string> picked)
+    {
+        var serving = new List<EmbeddingConnection>();
+        var ownKeys = false;
+        foreach (var c in view.Connections)
+        {
+            // Tolerates a connection without the row: a server of an older version may write one during a rolling start.
+            if (ProviderTypes.Find(c.Type) is not { } type || !type.Capabilities.Contains(Capabilities.Embeddings)
+                || c.Rows.GetValueOrDefault(Capabilities.Embeddings) is not { } row) continue;
+            if (type.Id == "tensorx" && row.Own) ownKeys = true;
+            if (row.Serves is not ("all" or "pick") || !sealing.Present) continue;
+            var key = store.OpenKey(c, Capabilities.Embeddings);
+            if (type.Endpoint)
+            {
+                // An endpoint serves without a token, but not with one that no longer opens, and not without an address.
+                var stored = row.Key is not null || c.Key is not null;
+                if (string.IsNullOrEmpty(c.Endpoint) || (stored && key is null)) continue;
+            }
+            else if (key is null)
+            {
+                continue;
+            }
+
+            serving.Add(new EmbeddingConnection(c, type, row.Serves, key));
+        }
+
+        var cap = view.Capabilities.GetValueOrDefault(Capabilities.Embeddings);
+        return new EmbeddingsPage(serving, cap?.DefaultConnection, cap?.LegacyDefault, ownKeys,
+            picked.ToFrozenSet(StringComparer.Ordinal), FrozenDictionary<string, string>.Empty);
+    }
+
+    /// <summary>What a page resolves to, never a key: two reads with the same fingerprint embed every vault alike.</summary>
+    private static string Fingerprint(EmbeddingsPage page)
+    {
+        var b = new StringBuilder();
+        foreach (var s in page.Serving)
+        {
+            var c = s.Connection;
+            var row = c.Rows[Capabilities.Embeddings];
+            b.AppendJoin('\u001f', "c", c.Id, s.Type.Id, s.Serves, c.KeyLast4, c.KeyId, row.KeyLast4, row.KeyId, c.Endpoint, c.OllamaModel, c.KeepAliveMinutes)
+                .Append('\u001e');
+        }
+
+        b.AppendJoin('\u001f', "d", page.DefaultConnection, page.LegacyDefault, page.OwnKeys).Append('\u001e');
+        b.Append('p').AppendJoin("", page.Picked.Order(StringComparer.Ordinal).Select(id => "\u001f" + id)).Append('\u001e');
+        foreach (var (from, to) in page.Aliases.OrderBy(a => a.Key, StringComparer.Ordinal)) b.AppendJoin('\u001f', "a", from, to).Append('\u001e');
+        return b.ToString();
+    }
+
+    private void RaiseChanged()
+    {
+        if (Changed is not { } handlers) return;
+        foreach (var handler in handlers.GetInvocationList().Cast<Action>())
+        {
+            try
+            {
+                handler();
+            }
+            catch (Exception e)
+            {
+                log.LogWarning(e, "A reader of the search-by-meaning settings failed on a change");
+            }
+        }
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (Locked || !RunsOnItsOwn) return;
+        // One pending signal is enough: the read after it sees every write before it. TryWrite never throws, so a
+        // write to the store never fails for this reader's sake.
+        var written = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+        void OnWritten() => written.Writer.TryWrite(true);
+        store.Written += OnWritten;
+        try
+        {
+            await Task.Yield();
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await ReadAsync(stoppingToken);
+                    _failureLogged = false;
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    if (!_failureLogged) log.LogWarning("Reading the search-by-meaning settings failed; retrying every 30 seconds ({Error})", e.Message);
+                    _failureLogged = true;
+                }
+
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                var tick = Task.Delay(Kept, time, wait.Token);
+                var signal = written.Reader.WaitToReadAsync(wait.Token).AsTask();
+                await Task.WhenAny(tick, signal);
+                await wait.CancelAsync();
+                written.Reader.TryRead(out _);
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        finally
+        {
+            store.Written -= OnWritten;
+        }
+    }
+}
