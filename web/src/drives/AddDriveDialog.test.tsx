@@ -50,7 +50,7 @@ describe("AddDriveDialog", () => {
     const refusals = [
       [400, { error: "Kumbu² talks to drives over HTTPS only. Use an address that starts with https://." }],
       [400, { error: "The server refused the username or password.", code: "unauthorised" }],
-      [400, { error: "nas.example.org is on a private network. Your admin hasn't allowed drives on private addresses (Admin › Drives).", code: "private-address" }],
+      [400, { error: "nas.example.org is on a private network. Your admin hasn't allowed drives on private addresses.", code: "private-address" }],
       [400, { error: "This address isn't a WebDAV folder.", code: "not-webdav" }],
       [502, { error: "cloud.example.org didn't answer within 10 seconds.", code: "timeout" }],
       [403, { error: "Your admin doesn't allow drives." }],
@@ -100,10 +100,10 @@ describe("AddDriveDialog", () => {
     fireEvent.click(within(dialog()).getByRole("button", { name: "Sign in with Nextcloud" }));
     await settle();
     expect(await calls("POST /api/drives/nextcloud")[0].json()).toEqual({ address: "https://cloud.example.org" });
-    expect(open).toHaveBeenCalledWith("https://cloud.example.org/login/v2/flow/abc", "_blank", "noopener");
+    expect(open).toHaveBeenCalledWith("https://cloud.example.org/login/v2/flow/abc", "_blank", "noopener,noreferrer");
     expect(within(dialog()).getByText("Finish signing in in the Nextcloud tab.")).toBeInTheDocument();
     // The way back to the tab, should the browser have kept it from opening.
-    expect(within(dialog()).getByRole("link", { name: "Open the sign-in page again" })).toHaveAttribute("rel", "noopener");
+    expect(within(dialog()).getByRole("link", { name: "Open the sign-in page again" })).toHaveAttribute("rel", "noopener noreferrer");
 
     // Every 2 seconds, one ask.
     await act(() => vi.advanceTimersByTimeAsync(1999));

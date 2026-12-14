@@ -49,7 +49,7 @@ async function openDrawer(view: Record<string, unknown>) {
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, [{ name: "Home Nextcloud", notes: 1, canWrite: true, level: "owner", kind: "webdav" }]),
     "GET /api/embeddings": () => json(200, []),
-    "GET /api/drives/Home%20Nextcloud": () => json(200, drive(view)),
+    "GET /api/drives/Home%20Nextcloud/settings": () => json(200, drive(view)),
     "GET /api/vaults/Home%20Nextcloud/tree": () => json(200, tree),
     [`GET /api/notes${encodeURI(FILE)}`]: () => json(200, { path: FILE, content: "# Plan\n", version: "etag-1", lastWriter: "", lastWriteAt: "2026-12-13T10:00:00Z", current: true }),
     [`GET /api/links${encodeURI(FILE)}`]: () => json(200, []),
@@ -74,6 +74,14 @@ describe("a drive's tree (WebDAV drives design §5, §6.1)", () => {
     // Nothing of a vault's own views: a drive has no calendar, tasks or board.
     expect(within(drawer).queryByRole("button", { name: /Calendar/ })).toBeNull();
     expect(within(drawer).queryByRole("button", { name: "New folder" })).toBeNull();
+  });
+
+  it("offers no export: a drive's files are on its server (§7)", async () => {
+    const drawer = await openDrawer({});
+    await userEvent.click(await within(drawer).findByRole("button", { name: "Actions for Home Nextcloud" }));
+    const items = screen.getAllByRole("menuitem").map((item) => item.textContent ?? "");
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.some((item) => item.includes("Export as ZIP"))).toBe(false);
   });
 
   it("says when indexing stopped at her storage limit", async () => {

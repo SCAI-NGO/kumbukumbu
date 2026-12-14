@@ -22,7 +22,7 @@ const view = (indexing: { done: number; total: number } | null) => ({
 /** Her drive answering each ask with the next of `answers` (the last one again once they run out). */
 function setup(answers: (() => Response)[]) {
   let asked = 0;
-  fakeApi({ "GET /api/drives/Home": () => answers[Math.min(asked++, answers.length - 1)]() });
+  fakeApi({ "GET /api/drives/Home/settings": () => answers[Math.min(asked++, answers.length - 1)]() });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
   // Both read in the render, so a change of either renders the hook again (TanStack Query tracks what is read).

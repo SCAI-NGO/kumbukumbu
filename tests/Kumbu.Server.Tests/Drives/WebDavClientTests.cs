@@ -29,6 +29,27 @@ public sealed class WebDavClientTests
     }
 
     [Fact]
+    public void No_record_prints_a_password()
+    {
+        const string Secret = "s3cret-app-password";
+        var settings = new DriveSettings(FakeWebDav.Base, "chris", Secret, ["/Notes"], "{\"/Notes\":\"t1\"}", DriveStatus.Ok, true);
+        object[] records =
+        [
+            settings,
+            settings with { Missing = ["/Gone"] },
+            new DriveSettingsPayload(FakeWebDav.Base.ToString(), "chris", Secret, ["/Notes"], null, DriveStatus.Ok),
+            new DriveCredentials("chris", Secret),
+            new NextcloudGrant(FakeWebDav.Base, "chris", Secret),
+            new LoginStart(FakeWebDav.Base, FakeWebDav.Base, FakeWebDav.Base, Secret),
+            new Kumbu.Server.Api.ConnectDriveRequest(FakeWebDav.Base.ToString(), "chris", Secret),
+            new Kumbu.Server.Api.DrivePasswordRequest(Secret),
+        ];
+
+        Assert.All(records, r => Assert.DoesNotContain(Secret, r.ToString(), StringComparison.Ordinal));
+        Assert.Contains("chris", settings.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Probe_answers_a_collection()
     {
         var (client, server) = Drive();

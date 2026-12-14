@@ -23,6 +23,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
     public string? FolderSizes { get; set; } = "quota";
 
     public TimeSpan Delay { get; set; }
+
+    /// <summary>The address itself is gone (renamed on the server, a proxy sending it nowhere): every request answers 404.</summary>
+    public bool AddressGone { get; set; }
     public string? RedirectTo { get; set; }
     public bool PlainWebPage { get; set; }
 
@@ -60,10 +63,12 @@ internal sealed class FakeWebDav : HttpMessageHandler
 
     public string Token => $"t{_version}";
 
-    public void Put(string path, string content, string? etag = null)
+    public void Put(string path, string content, string? etag = null) => Put(path, Encoding.UTF8.GetBytes(content), etag);
+
+    public void Put(string path, byte[] content, string? etag = null)
     {
         _version++;
-        _files[path] = (Encoding.UTF8.GetBytes(content), etag ?? $"\"e{_version}\"", _version);
+        _files[path] = (content, etag ?? $"\"e{_version}\"", _version);
         _removed.Remove(path);
     }
 
@@ -87,7 +92,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
         if (PlainWebPage) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html><body>Welcome</body></html>", Encoding.UTF8, "text/html") };
         if (!Authorised(request.Headers.Authorization))
             return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Headers = { WwwAuthenticate = { new AuthenticationHeaderValue("Basic", "realm=\"dav\"") } } };
-        if (path is null) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (path is null || AddressGone) return new HttpResponseMessage(HttpStatusCode.NotFound);
 
         return request.Method.Method switch
         {

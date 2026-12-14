@@ -59,8 +59,20 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
                 await gate.Task.WaitAsync(ct);
             }
 
-            return await base.SendAsync(request, ct);
+            var response = await base.SendAsync(request, ct);
+            if (request.Method.Method == "REPORT" && ReportGate is { } held)
+            {
+                ReportAnswered.TrySetResult();
+                await held.Task.WaitAsync(ct);
+            }
+
+            return response;
         }
+
+        /// <summary>Set: every REPORT, once the server answered it, signals <see cref="ReportAnswered"/> and waits for this.</summary>
+        public TaskCompletionSource? ReportGate { get; set; }
+
+        public TaskCompletionSource ReportAnswered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     internal sealed record World(
@@ -196,6 +208,66 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_check_keeps_what_reads_changed_while_it_listed()
+    {
+        var w = await WorldAsync();
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        var reader = w.Host.Services.GetRequiredService<DriveReader>();
+        w.Server.Put("/Notes/new.md", "# New\n");
+        w.Wire.ReportGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // The server has answered the check's report; before the check saves its listing, two reads find a file changed
+        // and another gone.
+        var check = w.Indexer.CheckAsync(w.Drive, Ct);
+        await w.Wire.ReportAnswered.Task.WaitAsync(Ct);
+        w.Server.Put("/Notes/todo.txt", "changed\n");
+        w.Server.Remove("/Notes/Sub/deep.md");
+        Assert.NotNull(await reader.ReadTextAsync(w.Drive, P("/Cloud/Notes/todo.txt"), Ct));
+        Assert.Null(await reader.ReadTextAsync(w.Drive, P("/Cloud/Notes/Sub/deep.md"), Ct));
+        w.Wire.ReportGate.SetResult();
+        await check;
+
+        var files = w.Drive.Drive!.Listing.Files;
+        Assert.True(files.ContainsKey(P("/Cloud/Notes/new.md")));
+        Assert.Equal(w.Server.ETagOf("/Notes/todo.txt"), files[P("/Cloud/Notes/todo.txt")].ETag);
+        Assert.False(files.ContainsKey(P("/Cloud/Notes/Sub/deep.md")));
+    }
+
+    [Fact]
+    public async Task A_read_changes_the_listing_as_it_is_under_the_gate()
+    {
+        var w = await WorldAsync();
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        var reader = w.Host.Services.GetRequiredService<DriveReader>();
+        w.Server.Put("/Notes/todo.txt", "changed\n");
+        w.Wire.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // A read waits for its answer while the vault's gate is held and a check's new listing lands; the read's change
+        // goes onto that listing, not onto the one it started from.
+        var read = reader.ReadTextAsync(w.Drive, P("/Cloud/Notes/todo.txt"), Ct);
+        await w.Wire.Reached.Task.WaitAsync(Ct);
+        var added = P("/Cloud/Notes/added.md");
+        await w.Drive.Gate.WaitAsync(Ct);
+        w.Wire.Gate.SetResult();
+        try
+        {
+            w.Drive.Drive = w.Drive.Drive! with
+            {
+                Listing = w.Drive.Drive.Listing with { Files = w.Drive.Drive.Listing.Files.Add(added, new DriveFile("/Notes/added.md", 3, null, "\"a\"", true)) },
+            };
+        }
+        finally
+        {
+            w.Drive.Gate.Release();
+        }
+
+        Assert.NotNull(await read);
+        var files = w.Drive.Drive!.Listing.Files;
+        Assert.True(files.ContainsKey(added));
+        Assert.Equal(w.Server.ETagOf("/Notes/todo.txt"), files[P("/Cloud/Notes/todo.txt")].ETag);
+    }
+
+    [Fact]
     public async Task Without_sync_collection_etags_are_compared()
     {
         var w = await WorldAsync();
@@ -304,7 +376,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         await w.Indexer.CheckAsync(w.Drive, Ct);
         Assert.Empty(w.Server.Requests);
 
-        using (var view = await w.User.GetAsync("/api/drives/Cloud"))
+        using (var view = await w.User.GetAsync("/api/drives/Cloud/settings"))
             Assert.Equal("unauthorised", (await RestClient.JsonAsync(view))["status"]!.GetValue<string>());
 
         // The password replaced in the drive's settings: fine again, and checked again.
@@ -403,6 +475,26 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task The_address_itself_gone_leaves_the_index_as_it_was()
+    {
+        var w = await WorldAsync("/Notes", "/Private");
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        var indexed = w.Drive.Embeddings;
+        var drive = w.Drive.Drive!;
+        var settings = await w.Store.SettingsAsync(w.Drive, Ct);
+        w.Server.AddressGone = true;
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Same(indexed, w.Drive.Embeddings);
+        Assert.Same(drive, w.Drive.Drive);
+        var after = await w.Store.SettingsAsync(w.Drive, Ct);
+        Assert.Equal((settings.Status, settings.SyncToken), (after.Status, after.SyncToken));
+        Assert.Null(after.Missing);
+        Assert.Contains(w.Server.Requests, r => r is { Method: "PROPFIND", Path: "/", Depth: "0" });
+    }
+
+    [Fact]
     public async Task A_picked_folder_gone_from_the_server_leaves_the_index_and_is_named()
     {
         var w = await WorldAsync("/Notes", "/Private");
@@ -425,7 +517,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         Assert.Equal(["/Notes", "/Private"], settings.Picks);
         Assert.Equal(["/Private"], settings.Missing!);
         Assert.Equal(DriveStatus.Ok, settings.Status);
-        using (var view = await w.User.GetAsync("/api/drives/Cloud"))
+        using (var view = await w.User.GetAsync("/api/drives/Cloud/settings"))
         {
             var json = await RestClient.JsonAsync(view);
             Assert.Equal(["/Private"], json["missing"]!.AsArray().Select(m => m!.GetValue<string>()));
@@ -507,7 +599,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
         var check = w.Indexer.CheckAsync(w.Drive, Ct);
         await w.Wire.Reached.Task.WaitAsync(Ct);
-        using (var running = await w.User.GetAsync("/api/drives/Cloud"))
+        using (var running = await w.User.GetAsync("/api/drives/Cloud/settings"))
         {
             var indexing = (await RestClient.JsonAsync(running))["indexing"]!;
             Assert.Equal(0, indexing["done"]!.GetValue<int>());
@@ -516,7 +608,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
         w.Wire.Gate.SetResult();
         await check;
-        using var done = await w.User.GetAsync("/api/drives/Cloud");
+        using var done = await w.User.GetAsync("/api/drives/Cloud/settings");
         var json = await RestClient.JsonAsync(done);
         Assert.Null(json["indexing"]);
         Assert.Equal(4, json["indexed"]!.GetValue<int>());
@@ -565,7 +657,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
         Assert.Equal("signed-in", (await SignInAsync("/api/drives/Cloud/nextcloud"))["state"]!.GetValue<string>());
 
-        using (var view = await user.GetAsync("/api/drives/Cloud"))
+        using (var view = await user.GetAsync("/api/drives/Cloud/settings"))
             Assert.Equal("ok", (await RestClient.JsonAsync(view))["status"]!.GetValue<string>());
         server.Dav.Requests.Clear();
         await indexer.TurnAsync(Ct);

@@ -144,7 +144,8 @@ export function useVaultMenu(
           : []),
         // Her own emoji for it, sealed as her favourites (vault icons design §2.4).
         entry("vault.icon", () => setDialog({ kind: "icon", vault }), { needsConnection: true }),
-        entry("vault.export", () => setDialog({ kind: "export", vault }), { needsConnection: true }),
+        // A drive's files are on its server; the export leaves it out (§7).
+        ...(drive ? [] : [entry("vault.export", () => setDialog({ kind: "export", vault }), { needsConnection: true })]),
         ...(owner ? [entry("vault.rename", () => setDialog({ kind: "rename", vault }), { needsConnection: true })] : []),
         // The dialog Settings has, with the name typed and the password.
         ...(owner ? [entry("vault.delete", () => setDialog({ kind: "delete", vault }), { needsConnection: true })] : []),

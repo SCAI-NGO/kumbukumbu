@@ -183,9 +183,35 @@ public sealed class AttachmentPixels(
     /// its record, before a byte is read (files spec, decision 12).</summary>
     private async Task<byte[]> BytesAsync(VaultPath path, AttachmentState state, CancellationToken ct) =>
         AttachmentFormat.IsLarge(state.Size) ? throw new PixelsUnavailableException($"{path} is {AttachmentFormat.NotRead}", PixelsProblem.TooLarge)
+        : state.BlobId.StartsWith(EncryptedNoteStore.DriveBlobPrefix, StringComparison.Ordinal) ? await DriveBytesAsync(path, state, ct)
         : await VaultAsync(path, state, ct) is var (vault, blobId) && await catalog.ReadBlobAsync(vault, blobId, ct) is { } bytes
             ? bytes
             : throw new PixelsUnavailableException($"the content of {path} is no longer stored");
+
+    /// <summary>The bytes of each drive file read in this request, by blob id and version: one download however many
+    /// pictures of it are asked for.</summary>
+    private readonly Dictionary<(string BlobId, string Version), byte[]> _driveBytes = [];
+
+    /// <summary>
+    /// A drive file's bytes, read live for this request alone and never stored (the WebDAV drives design §6.2), up to
+    /// <see cref="AttachmentFormat.MaxBytes"/> whatever its listing said. A drive that can't be reached throws its
+    /// <see cref="Drives.DriveException"/>; a file the server no longer has reads as gone.
+    /// </summary>
+    private async Task<byte[]> DriveBytesAsync(VaultPath path, AttachmentState state, CancellationToken ct)
+    {
+        if (_driveBytes.TryGetValue((state.BlobId, state.Version), out var kept)) return kept;
+        await using var file = await store.OpenBlobAsync(path.Segments[0], state.BlobId, ct)
+            ?? throw new PixelsUnavailableException($"{path} is no longer on its drive's server");
+        using var bytes = new MemoryStream();
+        var buffer = new byte[81920];
+        for (int read; (read = await file.ReadAsync(buffer, ct)) > 0;)
+        {
+            if (bytes.Length + read > AttachmentFormat.MaxBytes) throw new PixelsUnavailableException($"{path} is {AttachmentFormat.NotRead}", PixelsProblem.TooLarge);
+            bytes.Write(buffer, 0, read);
+        }
+
+        return _driveBytes[(state.BlobId, state.Version)] = bytes.ToArray();
+    }
 
     private static string TooLarge(VaultPath path, AttachmentState state, string? problem)
     {

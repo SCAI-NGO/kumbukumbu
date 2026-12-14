@@ -6,9 +6,10 @@ using Kumbu.Server.Vaults;
 
 namespace Kumbu.Server.Drives;
 
-/// <summary>What a check found on the server: the listing as it is now, whether it differs from the drive's, the sync
-/// tokens to keep (<see cref="DriveSettings.SyncToken"/>), and the picks it didn't find (<see cref="DriveSettings.Missing"/>).</summary>
-internal sealed record DriveSyncResult(DriveListing Listing, bool Changed, string? SyncToken, IReadOnlyList<string> Missing);
+/// <summary>What a check found on the server: the listing as it is now, the drive's it started from (<see cref="From"/>),
+/// whether the two differ, the sync tokens to keep (<see cref="DriveSettings.SyncToken"/>), and the picks it didn't find
+/// (<see cref="DriveSettings.Missing"/>).</summary>
+internal sealed record DriveSyncResult(DriveListing Listing, DriveListing From, bool Changed, string? SyncToken, IReadOnlyList<string> Missing);
 
 /// <summary>
 /// Lists a drive's picked folders anew (the WebDAV drives design §5): by REPORT <c>sync-collection</c> with the token of
@@ -43,7 +44,7 @@ internal static class DriveSync
         // The files by server path, those of picks not checked now as they were.
         var files = old.Files.Values.Where(f => s.Picks.Any(p => IsBelow(f.Path, p)) && only?.Any(p => IsBelow(f.Path, p)) != true)
             .ToDictionary(f => f.Path, StringComparer.Ordinal);
-        var capped = false;
+        var (capped, addressChecked) = (false, false);
         var missing = new List<string>();
 
         foreach (var pick in s.Picks)
@@ -83,6 +84,14 @@ internal static class DriveSync
                 }
                 catch (DriveException e) when (e.Code == DriveException.Gone)
                 {
+                    // Only a pick under an address the server still has is missing; without the address itself, every
+                    // pick would be, and the whole index would go over what may be a moment's misroute (§5).
+                    if (!addressChecked)
+                    {
+                        await RequireAddressAsync(client, s.Address, credentials, ct);
+                        addressChecked = true;
+                    }
+
                     Clear(files, pick);
                     missing.Add(pick);
                 }
@@ -110,7 +119,42 @@ internal static class DriveSync
         var listing = Listing(v, s.Picks, missing, files.Values);
         var changed = listing.Files.Count != old.Files.Count || listing.Folders.Count != old.Folders.Count
             || listing.Files.Any(f => old.Files.GetValueOrDefault(f.Key) != f.Value) || !listing.Folders.SetEquals(old.Folders);
-        return new DriveSyncResult(changed ? listing : old, changed, tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens), missing);
+        return new DriveSyncResult(changed ? listing : old, old, changed, tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens), missing);
+    }
+
+    /// <summary>
+    /// The listing a check found (<paramref name="found"/>, from <paramref name="from"/>) with what changed in the drive's
+    /// listing meanwhile (<paramref name="now"/>) on top: a file a read found gone, or unpicked, stays out; a read's new
+    /// ETag stays on a file the check found unchanged. Without this a check would put back what a read saw change after
+    /// the server answered the check, and with the sync token stored no later check would bring it back. Where the check
+    /// found a change of its own, its entry goes with its token: a later change comes with the next one.
+    /// </summary>
+    public static DriveListing Rebase(DriveListing found, DriveListing from, DriveListing now)
+    {
+        if (ReferenceEquals(now, from)) return found;
+        var files = found.Files.ToBuilder();
+        foreach (var path in from.Files.Keys.Where(p => !now.Files.ContainsKey(p))) files.Remove(path);
+        foreach (var (path, file) in now.Files)
+        {
+            var before = from.Files.GetValueOrDefault(path);
+            if (before is not null && before != file && files.TryGetValue(path, out var listed) && listed == before) files[path] = file;
+        }
+
+        return found with { Files = files.ToImmutable() };
+    }
+
+    /// <summary>The drive's address as a folder the server has; a <see cref="DriveException.Unreachable"/> where it isn't,
+    /// so the check leaves the listing and the index as they were, as for a server out of reach.</summary>
+    private static async Task RequireAddressAsync(WebDavClient client, Uri address, DriveCredentials credentials, CancellationToken ct)
+    {
+        try
+        {
+            await client.ProbeAsync(address, credentials, ct);
+        }
+        catch (DriveException e) when (e.Code == DriveException.NotWebDav)
+        {
+            throw new DriveException(DriveException.Unreachable, "The drive's address isn't a folder on its server right now, so its index stays as it was.");
+        }
     }
 
     /// <summary>The vault path of the server path <paramref name="path"/>; null where it isn't a valid one.</summary>

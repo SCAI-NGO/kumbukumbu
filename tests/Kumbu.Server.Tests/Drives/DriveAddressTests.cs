@@ -127,6 +127,6 @@ public sealed class DriveAddressTests
         var refused = await Assert.ThrowsAsync<DriveException>(() =>
             client.ProbeAsync(new Uri("https://localhost:1/dav/"), new DriveCredentials("chris", "app-password"), Ct));
         Assert.Equal(DriveException.PrivateAddress, refused.Code);
-        Assert.Contains("Admin › Drives", refused.Message);
+        Assert.Contains("hasn't allowed drives on private addresses.", refused.Message);
     }
 }

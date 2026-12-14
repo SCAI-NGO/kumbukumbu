@@ -35,7 +35,7 @@ type Handlers = Parameters<typeof fakeApi>[0];
 function setup(drive: object = view(), handlers: Handlers = {}, allowed = true, removing = false) {
   const fetch = fakeApi({
     "GET /api/account/drives": () => json(200, { allowed }),
-    "GET /api/drives/Cloud": () => json(200, drive),
+    "GET /api/drives/Cloud/settings": () => json(200, drive),
     "GET /api/vaults": () => json(200, [{ id: "v9", name: "Cloud", notes: 0, kind: "webdav", canWrite: false, level: "owner" }]),
     "GET /api/drives/browse": (r) =>
       json(200, new URL(r.url).searchParams.get("folder") === "/Documents" ? [folder("/Documents/Notes", false), folder("/Documents/Papers", false)] : [folder("/Documents")]),
@@ -129,7 +129,7 @@ describe("DriveSettings", () => {
     expect(await within(d).findByText("Signed in with Nextcloud as chris")).toBeInTheDocument();
     expect(within(d).queryByRole("button", { name: "Replace password" })).not.toBeInTheDocument();
     await userEvent.click(within(d).getByRole("button", { name: "Sign in again" }));
-    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("https://cloud.example.org/login/v2/flow/xyz", "_blank", "noopener"));
+    await vi.waitFor(() => expect(open).toHaveBeenCalledWith("https://cloud.example.org/login/v2/flow/xyz", "_blank", "noopener,noreferrer"));
     expect(within(d).getByText("Finish signing in in the Nextcloud tab.")).toBeInTheDocument();
     expect(await within(d).findByText("Signed in again.", {}, { timeout: 4000 })).toBeInTheDocument();
     expect(calls("POST /api/drives/Cloud/nextcloud")).toHaveLength(1);
@@ -137,7 +137,7 @@ describe("DriveSettings", () => {
 
   it("waits for the drive's settings before it says what becomes of the app password", async () => {
     let answer = () => {};
-    setup(view(), { "GET /api/drives/Cloud": () => new Promise((resolve) => (answer = () => resolve(json(200, view({ signedInWithNextcloud: true }))))) }, true, true);
+    setup(view(), { "GET /api/drives/Cloud/settings": () => new Promise((resolve) => (answer = () => resolve(json(200, view({ signedInWithNextcloud: true }))))) }, true, true);
     const confirm = await screen.findByRole("alertdialog", { name: "Remove Cloud?" });
     await userEvent.type(within(confirm).getByLabelText("Your password"), "secret");
     expect(within(confirm).queryByText(/you typed/)).not.toBeInTheDocument();

@@ -56,13 +56,16 @@ public sealed class DriveReader(DriveStore store, WebDavClient client, IOptions<
         catch (DriveException e)
         {
             log.LogInformation("Drive {Vault}: a read was refused: {Code}", v.Id, e.Code);
-            if (e.Code == DriveException.Gone) await ChangeAsync(v, path, l => l with { Files = l.Files.Remove(path) }, ct);
+            if (e.Code == DriveException.Gone) await ChangeAsync(v, path, l => l.Files.ContainsKey(path) ? l with { Files = l.Files.Remove(path) } : l, ct);
             throw Refused(v, e);
         }
 
         if (file.ETag != listed.ETag)
         {
-            await ChangeAsync(v, path, l => l with { Files = l.Files.SetItem(path, listed with { ETag = file.ETag, Size = file.Length ?? listed.Size }) }, ct);
+            // On the entry as it is under the gate: a check may have replaced the listing since this one was looked up.
+            await ChangeAsync(v, path, l => l.Files.GetValueOrDefault(path) is { } now && now.ETag != file.ETag
+                ? l with { Files = l.Files.SetItem(path, now with { ETag = file.ETag, Size = file.Length ?? now.Size }) }
+                : l, ct);
         }
 
         return file;
@@ -74,7 +77,7 @@ public sealed class DriveReader(DriveStore store, WebDavClient client, IOptions<
     {
         try
         {
-            await store.SaveListingAsync(v, change(v.Drive!.Listing), ct);
+            await store.SaveListingAsync(v, change, ct);
         }
         catch (Exception e) when (e is VaultUnavailableException or VaultDeletedException or MongoException)
         {

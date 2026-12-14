@@ -97,10 +97,12 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     /// <summary>A drive named Cloud that picked <paramref name="picks"/>.</summary>
-    private static async Task CreateAsync(RestClient user, params string[] picks)
+    private static Task CreateAsync(RestClient user, params string[] picks) => CreateNamedAsync(user, "Cloud", picks);
+
+    private static async Task CreateNamedAsync(RestClient user, string name, params string[] picks)
     {
         var connection = await ConnectionAsync(user);
-        using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks });
+        using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name, picks });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
     }
 
@@ -164,11 +166,15 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         await RefusedAsync(HttpStatusCode.BadRequest, "The server refused the username or password.", password: "wrong");
         await RefusedAsync(HttpStatusCode.BadRequest, "Drives connect over HTTPS only: use the address that starts with https://.", "http://dav.example.org/remote.php/dav/files/chris/");
-        await RefusedAsync(HttpStatusCode.BadRequest, "Your admin hasn't allowed drives on private addresses (Admin › Drives).", $"https://{PrivateHost}/dav/");
+        await RefusedAsync(HttpStatusCode.BadRequest, "Your admin hasn't allowed drives on private addresses.", $"https://{PrivateHost}/dav/");
 
         server.RedirectTo = "https://cloud.example.org/remote.php/dav/files/chris/";
         await RefusedAsync(HttpStatusCode.BadRequest, "The server sends this address to https://cloud.example.org/remote.php/dav/files/chris/. Use that address.");
         server.RedirectTo = null;
+
+        // A path the server doesn't have: the commonest mistake, named as one.
+        await RefusedAsync(HttpStatusCode.BadRequest, "This address isn't a WebDAV folder. Use the WebDAV address your server shows (Nextcloud: Files › Settings).",
+            "https://dav.example.org/remote.php/dav/files/chris/Typo/");
 
         server.Delay = TimeSpan.FromSeconds(5);
         await RefusedAsync(HttpStatusCode.BadGateway, "The server didn't answer within 10 seconds.");
@@ -394,7 +400,7 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         var key = await user.KeyAsync("agent", KeyRight.Write);
 
         using var connect = await ConnectAsync(user, bearer: key);
-        using var settings = await user.GetAsync("/api/drives/Cloud", key);
+        using var settings = await user.GetAsync("/api/drives/Cloud/settings", key);
         using var picks = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/picks", new { picks = new[] { "/Private" } }, key);
 
         Assert.Equal(HttpStatusCode.Forbidden, connect.StatusCode);
@@ -409,7 +415,7 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         var (user, server) = await UserAsync();
         await CreateAsync(user, "/Notes", "/Private");
 
-        using var read = await user.GetAsync("/api/drives/Cloud");
+        using var read = await user.GetAsync("/api/drives/Cloud/settings");
 
         var body = await read.Content.ReadAsStringAsync(Ct);
         Assert.DoesNotContain(FakeWebDav.Password, body, StringComparison.Ordinal);
@@ -430,8 +436,24 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("word", (await OkAsync(right))["passwordEnd"]!.GetValue<string>());
         Assert.Contains(server.Requests, r => r.Method == "PROPFIND" && r.Depth == "0");
 
-        using var unknown = await user.GetAsync("/api/drives/Arbeit");
+        using var unknown = await user.GetAsync("/api/drives/Arbeit/settings");
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("browse")]
+    [InlineData("count")]
+    [InlineData("connect")]
+    [InlineData("nextcloud")]
+    public async Task A_drive_named_as_an_endpoint_reaches_its_settings(string name)
+    {
+        var (user, _) = await UserAsync();
+        await CreateNamedAsync(user, name, "/Notes");
+
+        using var read = await user.GetAsync($"/api/drives/{name}/settings");
+        Assert.Equal(["/Notes"], (await OkAsync(read))["picks"]!.AsArray().Select(p => p!.GetValue<string>()));
+        using var picked = await user.SendAsync(HttpMethod.Put, $"/api/drives/{name}/picks", new { picks = new[] { "/Notes", "/Private" } });
+        Assert.Equal(["/Notes", "/Private"], (await OkAsync(picked))["picks"]!.AsArray().Select(p => p!.GetValue<string>()));
     }
 
     [Fact]

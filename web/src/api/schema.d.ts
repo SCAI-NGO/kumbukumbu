@@ -6234,7 +6234,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/drives/{vault}": {
+    "/api/drives/{vault}/settings": {
         parameters: {
             query?: never;
             header?: never;

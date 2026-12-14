@@ -49,7 +49,7 @@ function server(read: () => Response) {
     "GET /api/session": () => json(200, { user, previousSignInAt: null, publishEnabled: true }),
     "GET /api/vaults": () => json(200, [{ name: "Home Nextcloud", notes: 1, canWrite: true, level: "owner", kind: "webdav" }]),
     "GET /api/embeddings": () => json(200, []),
-    "GET /api/drives/Home%20Nextcloud": () => json(200, drive),
+    "GET /api/drives/Home%20Nextcloud/settings": () => json(200, drive),
     "GET /api/vaults/Home%20Nextcloud/tree": () => json(200, tree),
     [`GET /api/notes${encodeURI(FILE)}`]: read,
     [`GET /api/links${encodeURI(FILE)}`]: () => json(200, []),

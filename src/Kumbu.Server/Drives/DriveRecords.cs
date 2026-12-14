@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Immutable;
+using System.Text;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Paths;
 
@@ -24,7 +25,15 @@ public enum DriveStatus
 /// </summary>
 public sealed record DriveSettings(
     Uri Address, string Username, string Password, IReadOnlyList<string> Picks, string? SyncToken, DriveStatus Status, bool SignedInWithNextcloud = false,
-    IReadOnlyList<string>? Missing = null);
+    IReadOnlyList<string>? Missing = null)
+{
+    /// <summary>Its text leaves the password out, should it ever reach a log.</summary>
+    private bool PrintMembers(StringBuilder b)
+    {
+        b.Append($"Address = {Address}, Username = {Username}, Picks = [{string.Join(", ", Picks)}], Status = {Status}, SignedInWithNextcloud = {SignedInWithNextcloud}");
+        return true;
+    }
+}
 
 /// <summary>A file of a picked folder as the server listed it; <see cref="Path"/> is the server's, relative to the
 /// address (<see cref="DavEntry.Path"/>).</summary>
@@ -61,7 +70,15 @@ public sealed record DriveState(
 /// <summary>The sealed form of the settings.</summary>
 internal sealed record DriveSettingsPayload(
     string Address, string Username, string Password, List<string> Picks, string? SyncToken, DriveStatus Status, bool SignedInWithNextcloud = false,
-    List<string>? Missing = null);
+    List<string>? Missing = null)
+{
+    /// <summary>Its text leaves the password out, as <see cref="DriveSettings"/>'s.</summary>
+    private bool PrintMembers(StringBuilder b)
+    {
+        b.Append($"Address = {Address}, Username = {Username}, Picks = [{string.Join(", ", Picks)}], Status = {Status}, SignedInWithNextcloud = {SignedInWithNextcloud}");
+        return true;
+    }
+}
 
 /// <summary>A file in a part of the listing, under its vault path (<c>V</c>).</summary>
 internal sealed record DriveFilePayload(string V, string Path, long Size, DateTimeOffset? Modified, string? ETag, bool Indexable);

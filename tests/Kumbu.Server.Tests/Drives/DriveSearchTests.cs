@@ -8,6 +8,7 @@ using Kumbu.Server.Auth;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Search;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Attachments;
 using Kumbu.Server.Vaults;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -230,6 +231,31 @@ public sealed class DriveSearchTests(KumbuAppFactory app)
         Assert.False(down.IsError, down.Output);
         Assert.Equal(2, down.Output.Split('\n').Count(l => l == "   (excerpt unavailable: the drive can't be reached)"));
         Assert.Equal(1, w.Wire.Refused);
+    }
+
+    [Fact]
+    public async Task Img_and_pdf_pictures_of_drive_files_are_read_live()
+    {
+        var w = await IndexedAsync();
+        w.Server.Put("/Notes/shot.png", FakePdfSidecar.SolidPng(64, 48));
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        w.Server.Requests.Clear();
+
+        var image = await ShellOf(w, pages: true).Shell.RunAsync("img /Cloud/Notes/shot.png", Ct);
+        var pages = await ShellOf(w, pages: true).Shell.RunAsync("pdf /Cloud/Notes/report.pdf 1-2 --images=all", Ct);
+
+        Assert.False(image.IsError, image.Output);
+        Assert.Contains(image.Parts!, p => p is ImagePart);
+        Assert.False(pages.IsError, pages.Output);
+        Assert.Equal(2, pages.Parts!.Count(p => p is ImagePart));
+        // One download each, however many pictures of it.
+        Assert.Equal(1, w.Gets("/Notes/shot.png"));
+        Assert.Equal(1, w.Gets("/Notes/report.pdf"));
+
+        // The server down: the drive's sentence, which the tool result passes on, not "no longer stored".
+        w.Wire.Down = true;
+        var down = await Assert.ThrowsAsync<DriveException>(() => ShellOf(w, pages: true).Shell.RunAsync("img /Cloud/Notes/shot.png", Ct));
+        Assert.Contains("can't be reached", down.Message);
     }
 
     [Fact]

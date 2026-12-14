@@ -12,8 +12,8 @@ export const cancelFlow = (flow: string) => void call(api.DELETE("/api/drives/ne
 
 /**
  * A Nextcloud sign-in (WebDAV drives design §3.4): `start` asks the server to start the flow, opens the login page in a
- * new tab (`noopener`: the tab can't reach this page), then asks every 2 seconds until the server has the grant. The
- * browser never sees the poll token or the app password: the server keeps them, and answers with the connection the
+ * new tab (`noopener`: the tab can't reach this page; `noreferrer`: Nextcloud isn't told its address), then asks every
+ * 2 seconds until the server has the grant. The browser never sees the poll token or the app password: the server keeps them, and answers with the connection the
  * picker goes on with (or, signing a drive in again, with the drive's name). Cancel, a refusal, or the dialog going
  * away ends the flow on the server. Once signed in, the flow is `onSignedIn`'s to end: a connection that never becomes
  * a drive is ended with `cancelFlow`, which revokes its app password (§3.4, step 7).
@@ -77,7 +77,7 @@ export function useNextcloudSignIn(onSignedIn: (poll: NextcloudPoll, flow: strin
       try {
         const started = await request();
         flow.current = started.flow;
-        window.open(started.loginUrl, "_blank", "noopener");
+        window.open(started.loginUrl, "_blank", "noopener,noreferrer");
         setWaiting(started);
       } catch (e) {
         setError(e);
@@ -100,7 +100,7 @@ export function SignInWaiting({ loginUrl, onCancel }: { loginUrl: string; onCanc
     <div role="status" className="flex flex-col gap-3 rounded-[10px] border border-line bg-surface px-4 py-3">
       <p className="text-text">{t("drives.signIn.waiting")}</p>
       {/* A browser may keep a tab opened after a request from opening: the link opens it from her own tap. */}
-      <a href={loginUrl} target="_blank" rel="noopener" className="self-start text-sm text-accent-text underline underline-offset-2">
+      <a href={loginUrl} target="_blank" rel="noopener noreferrer" className="self-start text-sm text-accent-text underline underline-offset-2">
         {t("drives.signIn.openAgain")}
       </a>
       <button type="button" onClick={onCancel} className={`${secondaryButtonClass} self-start`}>

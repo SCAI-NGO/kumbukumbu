@@ -4,7 +4,10 @@ using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Wikipedia;
 using Kumbu.Server.Vaults;
+using Kumbu.Server.Wikipedia;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 
@@ -22,17 +25,15 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
 
     private static VaultPath P(string s) => VaultPath.TryParse(s, out var p) ? p : throw new ArgumentException(s);
 
-    [Fact]
-    public async Task Write_edit_mv_rm_mkdir_on_a_drive_get_the_drive_sentence()
+    /// <summary>A user with her vault Arbeit (holding mine.md) and the drive Cloud, which lists /Notes and /Board of
+    /// <paramref name="server"/>, and an agent's key to both (not to her Skills); the server's requests cleared.</summary>
+    private static async Task<(RestClient User, string Key)> DriveAsync(WebApplicationFactory<Program> host, FakeWebDav server)
     {
-        var server = new FakeWebDav();
         string[] paths = ["/Notes/plan.md", "/Notes/data.csv", "/Board/Board.md", "/Board/Card.md"];
         server.Put("/Notes/plan.md", "# Plan\nThe plan.\n");
         server.Put("/Notes/data.csv", "a,b\n1,2\n");
         server.Put("/Board/Board.md", "---\ncolumns: [Todo, Done]\n---\n");
         server.Put("/Board/Card.md", "---\ncolumn: Todo\n---\n");
-        await using var host = app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
-            s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server)));
         var user = await RestClient.NewAsync(host, "Arbeit");
         var catalog = host.Services.GetRequiredService<VaultCatalog>();
         await catalog.CreateForUserAsync("Cloud", user.User.Id, user.UserKey, Ct, kind: VaultKinds.WebDav);
@@ -46,8 +47,42 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         await user.CreateAsync("mine.md", "my plan\n");
         var (key, _) = await host.Services.GetRequiredService<ApiKeys>().CreateAsync(
             user.User, user.UserKey, DateTime.UtcNow, "agent",
-            vaults.ToDictionary(v => v.Id, _ => KeyRight.Maintain), Ct);
+            vaults.Where(v => v.Vault.Kind != VaultKinds.Skills).ToDictionary(v => v.Id, _ => KeyRight.Maintain), Ct);
         server.Requests.Clear();
+        return (user, key);
+    }
+
+    [Fact]
+    public async Task External_notes_read_nothing_of_a_drive()
+    {
+        var server = new FakeWebDav();
+        await using var host = app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        {
+            s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);
+            s.AddHttpClient(WikipediaServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new FakeWikipediaWorld());
+        }));
+        var (user, key) = await DriveAsync(host, server);
+
+        var updated = await user.ShAsync("external update --all", key);
+        var added = await user.ShAsync("external add Q22670 --to /Cloud/Notes", key);
+        var one = await user.ShAsync("external update /Cloud/Notes/plan.md", key);
+
+        Assert.False(updated.IsError, updated.Text);
+        Assert.DoesNotContain("/Cloud", updated.Text);
+        Assert.True(added.IsError, added.Text);
+        Assert.Contains(Sentence, added.Text);
+        Assert.True(one.IsError, one.Text);
+        Assert.Contains(Sentence, one.Text);
+        Assert.DoesNotContain(server.Requests, r => r.Method == "GET");
+    }
+
+    [Fact]
+    public async Task Write_edit_mv_rm_mkdir_on_a_drive_get_the_drive_sentence()
+    {
+        var server = new FakeWebDav();
+        await using var host = app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
+            s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server)));
+        var (user, key) = await DriveAsync(host, server);
 
         var listed = await user.ShAsync("ls /", key);
         Assert.False(listed.IsError, listed.Text);

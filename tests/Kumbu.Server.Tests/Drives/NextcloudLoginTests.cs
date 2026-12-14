@@ -176,7 +176,7 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(["Notes", "Photos"], (await OkAsync(browse)).AsArray().Select(e => e!["name"]!.GetValue<string>()));
         using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Notes" } });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        using var settings = await user.GetAsync("/api/drives/Cloud");
+        using var settings = await user.GetAsync("/api/drives/Cloud/settings");
         Assert.True((await OkAsync(settings))["signedInWithNextcloud"]!.GetValue<bool>());
         Assert.DoesNotContain(server.Requests, Revocation);
 
@@ -256,7 +256,7 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal("Drives connect over HTTPS only: use the address that starts with https://.", await RestClient.ErrorAsync(http));
         }
         using (var nas = await StartAsync(user, $"https://{PrivateHost}"))
-            await AssertRefusedAsync(nas, "private-address", "Your admin hasn't allowed drives on private addresses (Admin › Drives).");
+            await AssertRefusedAsync(nas, "private-address", "Your admin hasn't allowed drives on private addresses.");
         server.RedirectStart = true;
         using (var moved = await StartAsync(user))
             await AssertRefusedAsync(moved, "redirect", "The server sends this address to https://cloud.example.org/nextcloud/index.php/login/v2. Use that address.");
@@ -459,7 +459,7 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
         await SignedInDriveAsync(user, server);
         using var unrevoked = await RemoveAsync(user);
         Assert.False((await OkAsync(unrevoked))["revoked"]!.GetValue<bool>());
-        using var gone = await user.GetAsync("/api/drives/Cloud");
+        using var gone = await user.GetAsync("/api/drives/Cloud/settings");
         Assert.Equal(HttpStatusCode.NotFound, gone.StatusCode);
     }
 
@@ -502,7 +502,7 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
         var connection = (await OkAsync(connected))["connection"]!.GetValue<string>();
         using var created = await user.SendAsync(HttpMethod.Post, "/api/drives", new { connection, name = "Cloud", picks = new[] { "/Notes" } });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        using (var settings = await user.GetAsync("/api/drives/Cloud"))
+        using (var settings = await user.GetAsync("/api/drives/Cloud/settings"))
             Assert.False((await OkAsync(settings))["signedInWithNextcloud"]!.GetValue<bool>());
 
         using var removed = await RemoveAsync(user);
@@ -528,7 +528,7 @@ public sealed class NextcloudLoginTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal([old], server.Revoked);
         var probe = server.Requests.FindIndex(r => r.Method == "PROPFIND" && r.Authorization!.EndsWith(Convert.ToBase64String(Encoding.UTF8.GetBytes($"chris:{fresh}")), StringComparison.Ordinal));
         Assert.InRange(probe, 0, server.Requests.FindIndex(Revocation));
-        using var settings = await user.GetAsync("/api/drives/Cloud");
+        using var settings = await user.GetAsync("/api/drives/Cloud/settings");
         var view = await OkAsync(settings);
         Assert.Equal(fresh[^4..], view["passwordEnd"]!.GetValue<string>());
         Assert.True(view["signedInWithNextcloud"]!.GetValue<bool>());

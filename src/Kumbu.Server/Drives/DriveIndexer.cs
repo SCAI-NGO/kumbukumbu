@@ -173,7 +173,7 @@ public sealed class DriveIndexer : BackgroundService
             return;
         }
 
-        if (found.Changed) await _store.SaveListingAsync(v, found.Listing, ct2);
+        if (found.Changed) await _store.SaveListingAsync(v, now => DriveSync.Rebase(found.Listing, found.From, now), ct2);
         var status = await IndexAsync(v, settings, null, ct2);
         await RemoveUnlistedAsync(v, ct2);
         var missing = found.Missing.Count == 0 ? null : found.Missing;
@@ -356,7 +356,7 @@ public sealed class DriveIndexer : BackgroundService
             }
         }
 
-        if (!gone.IsEmpty) await _store.SaveListingAsync(v, v.Drive!.Listing with { Files = v.Drive.Listing.Files.RemoveRange(gone) }, ct);
+        if (!gone.IsEmpty) await _store.SaveListingAsync(v, l => l with { Files = l.Files.RemoveRange(gone) }, ct);
         if (refused is { } e2)
         {
             _log.LogInformation("Drive {Vault}: the server refused a read: {Code}", v.Id, e2.Code);

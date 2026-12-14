@@ -13,7 +13,10 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace Kumbu.Server.Api;
 
 /// <summary>A drive's server as typed: its WebDAV <c>address</c> (https), the <c>username</c> and an app <c>password</c>.</summary>
-public sealed record ConnectDriveRequest(string? Address, string? Username, string? Password);
+public sealed record ConnectDriveRequest(string? Address, string? Username, string? Password)
+{
+    public override string ToString() => $"ConnectDriveRequest {{ Address = {Address}, Username = {Username} }}";
+}
 
 /// <summary>A probed server: the <c>connection</c> the picker browses through and the drive is added with (its session's,
 /// for 15 minutes), the <c>server</c>'s address as Kumbu² uses it, and the <c>name</c> a drive defaults to, its host.</summary>
@@ -37,7 +40,10 @@ public sealed record CreateDriveRequest(string? Connection, string? Name, IReadO
 
 public sealed record DrivePicksRequest(IReadOnlyList<string?>? Picks);
 
-public sealed record DrivePasswordRequest(string? Password);
+public sealed record DrivePasswordRequest(string? Password)
+{
+    public override string ToString() => "DrivePasswordRequest { }";
+}
 
 /// <summary>A drive's settings as its owner sees them: the password only by its last four characters (<c>passwordEnd</c>,
 /// none for a password shorter than eight), the files <c>indexed</c>, what the drive takes of her storage
@@ -95,7 +101,9 @@ public static class DrivesApi
         api.MapGet("/drives/browse", BrowseAsync).Errors(400, 401, 403, 404, 502);
         api.MapGet("/drives/count", CountAsync).Errors(400, 401, 403, 404, 502);
         api.MapPost("/drives", CreateAsync).Errors(400, 401, 403, 404, 409, 413, 502);
-        api.MapGet("/drives/{vault}", SettingsAsync).Errors(401, 403, 404);
+        // A drive's own routes have a segment after its name, so no name (browse, count, connect, nextcloud) meets a
+        // literal route of the same method and length.
+        api.MapGet("/drives/{vault}/settings", SettingsAsync).Errors(401, 403, 404);
         api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 413, 502);
         api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 502);
         api.MapPost("/drives/nextcloud", StartSignInAsync).Errors(400, 401, 403, 429, 502);
@@ -399,11 +407,13 @@ public static class DrivesApi
         static string OnServer(VaultPath p) => p.Value.Length == p.Vault!.Length + 1 ? "/" : p.Value[(p.Vault.Length + 1)..];
         bool Kept(VaultPath p) => picks.Any(pick => Under(OnServer(p), pick));
 
-        var listing = v.Drive!.Listing;
-        var files = listing.Files.Where(f => picks.Any(pick => Under(f.Value.Path, pick))).ToImmutableDictionary();
-        // The folders that lead to a pick stay with those below one.
-        var folders = listing.Folders.Where(f => picks.Any(pick => Under(OnServer(f), pick) || Under(pick, OnServer(f)))).ToImmutableHashSet();
-        if (files.Count != listing.Files.Count || folders.Count != listing.Folders.Count) await drives.SaveListingAsync(v, new DriveListing(files, folders), ct);
+        await drives.SaveListingAsync(v, listing =>
+        {
+            var files = listing.Files.Where(f => picks.Any(pick => Under(f.Value.Path, pick))).ToImmutableDictionary();
+            // The folders that lead to a pick stay with those below one.
+            var folders = listing.Folders.Where(f => picks.Any(pick => Under(OnServer(f), pick) || Under(pick, OnServer(f)))).ToImmutableHashSet();
+            return files.Count != listing.Files.Count || folders.Count != listing.Folders.Count ? new DriveListing(files, folders) : listing;
+        }, ct);
         foreach (var p in v.Drive!.Links.Keys.Where(p => !Kept(p)).ToList()) await drives.SaveLinksAsync(v, p, null, ct);
         await index.ForgetAsync(v, [.. v.Embeddings.Keys.Where(p => !Kept(p))], ct);
     }

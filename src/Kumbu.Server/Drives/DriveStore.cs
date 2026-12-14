@@ -80,12 +80,21 @@ public sealed class DriveStore(VaultCatalog catalog)
         return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status, p.SignedInWithNextcloud, p.Missing);
     }
 
+    /// <summary>Replaces the listing with <paramref name="l"/>, whatever it is now.</summary>
+    public Task SaveListingAsync(UnlockedVault v, DriveListing l, CancellationToken ct) => SaveListingAsync(v, _ => l, ct);
+
     /// <summary>
-    /// Replaces the listing: the new one goes in as the next generation, in parts, and only then the older ones go, so
-    /// that a crash in between leaves the older one whole (<see cref="LoadAsync"/> reads the newest whole generation).
+    /// Changes the listing by <paramref name="change"/>, given the listing as it is under the vault's gate: every change
+    /// of the listing is a read-modify-write there, so a read's change and a check's new listing never overwrite each other
+    /// (a lost entry would stay lost on a server that answers <c>sync-collection</c>, as only changes follow). The new one
+    /// goes in as the next generation, in parts, and only then the older ones go, so that a crash in between leaves the
+    /// older one whole (<see cref="LoadAsync"/> reads the newest whole generation). Nothing is written where
+    /// <paramref name="change"/> returns the listing it was given.
     /// </summary>
-    public Task SaveListingAsync(UnlockedVault v, DriveListing l, CancellationToken ct) => UnderGateAsync(v, async drive =>
+    public Task SaveListingAsync(UnlockedVault v, Func<DriveListing, DriveListing> change, CancellationToken ct) => UnderGateAsync(v, async drive =>
     {
+        var l = change(drive.Listing);
+        if (ReferenceEquals(l, drive.Listing)) return;
         var latest = await catalog.DriveListings.Find(F.Eq(d => d.Vault, v.Id)).SortByDescending(d => d.Revision).Project(d => d.Revision).FirstOrDefaultAsync(ct);
         var generation = latest + 1;
         var parts = Parts(l);

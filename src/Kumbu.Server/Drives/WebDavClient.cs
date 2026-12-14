@@ -117,12 +117,22 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
     private static readonly XmlReaderSettings XmlSettings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
 
-    /// <summary>One PROPFIND (Depth 0) to the address: it must be a collection.</summary>
+    /// <summary>One PROPFIND (Depth 0) to the address: it must be a collection. An address the server doesn't have
+    /// (404, 410) isn't one: a wrong path is the commonest mistake, and "no longer on the server" would mislead.</summary>
     public async Task<DavEntry> ProbeAsync(Uri address, DriveCredentials c, CancellationToken ct)
     {
         var (url, _) = Target(address, "/", folder: true);
-        var root = (await PropfindAsync(address, url, c, "0", ct)).FirstOrDefault(e => e.Path == "/");
-        return root is { IsFolder: true } ? root : throw NotWebDav();
+        IReadOnlyList<DavEntry> entries;
+        try
+        {
+            entries = await PropfindAsync(address, url, c, "0", ct);
+        }
+        catch (DriveException e) when (e.Code == DriveException.Gone)
+        {
+            throw NotWebDav();
+        }
+
+        return entries.FirstOrDefault(e => e.Path == "/") is { IsFolder: true } root ? root : throw NotWebDav();
     }
 
     /// <summary>The folder's children (PROPFIND, Depth 1), the folder itself and anything deeper left out.</summary>
@@ -227,7 +237,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         }
         catch (HttpRequestException e) when (e.InnerException is NotPublicAddressException)
         {
-            throw Refused(request, DriveException.PrivateAddress, "Your admin hasn't allowed drives on private addresses (Admin › Drives).");
+            throw Refused(request, DriveException.PrivateAddress, "Your admin hasn't allowed drives on private addresses.");
         }
         catch (HttpRequestException e) when (e.InnerException is AuthenticationException)
         {
