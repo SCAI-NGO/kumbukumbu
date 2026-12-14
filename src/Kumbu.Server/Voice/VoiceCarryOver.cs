@@ -12,15 +12,32 @@ namespace Kumbu.Server.Voice;
 /// <c>KUMBU_VOICE=true</c>: at every unlock, not once, because an admin who went back to <c>.env</c> and set allowances
 /// there expects them on the page when she leaves it again. The legacy fields stay, for the locked path. The server's
 /// defaults (<c>KUMBU_VOICE_TTS_CHARACTERS</c>, <c>_STT_MINUTES</c>) belong to the locked family (ADR 0197) and aren't
-/// carried. A marker in <c>providers</c> remembers whether the last start was locked.
+/// carried. A marker in <c>providers</c> remembers whether the last start was locked. It runs beside the start, not in
+/// its way: while the database is out of reach the server still starts, and the carry-over tries again.
 /// </summary>
-public sealed class VoiceCarryOver(IMongoDatabase db, IOptions<KumbuOptions> options, ILogger<VoiceCarryOver> log) : IHostedService
+public sealed class VoiceCarryOver(IMongoDatabase db, IOptions<KumbuOptions> options, ILogger<VoiceCarryOver> log) : BackgroundService
 {
     private const string MarkerId = "voice-lock";
 
-    public Task StartAsync(CancellationToken ct) => RunAsync(ct);
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(30);
 
-    public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
+    protected override async Task ExecuteAsync(CancellationToken stopping)
+    {
+        while (!stopping.IsCancellationRequested)
+        {
+            try
+            {
+                await RunAsync(stopping);
+                return;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log.LogWarning(e, "Carrying voice allowances to the page's budgets failed; trying again in {Seconds} s", RetryAfter.TotalSeconds);
+            }
+
+            await Task.Delay(RetryAfter, stopping);
+        }
+    }
 
     public async Task RunAsync(CancellationToken ct)
     {
