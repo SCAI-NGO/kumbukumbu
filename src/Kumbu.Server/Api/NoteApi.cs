@@ -363,12 +363,31 @@ public static class NoteApi
     private static async Task<Ok<EmbeddingProviderView[]>> ListEmbeddingProviders(
         SearchIndex index, VaultCatalog catalog, RequestCaller caller, EmbeddingsKeys keys, CancellationToken ct)
     {
-        var fallback = await catalog.DefaultEmbeddingProviderAsync(caller.User?.Id, ct);
-        var list = index.Providers.All
+        IReadOnlyList<EmbeddingProvider> providers;
+        string fallback;
+        ByokDrivers? offered;
+        if (index.Providers.Page is { } access)
+        {
+            // From one read of the page: the internal model, each type whose connection serves her, under that
+            // connection's label, and her own TensorX key while a row allows it. A default carried from .env under
+            // another name is its type's entry.
+            var page = await access.PageAsync(ct);
+            providers = [index.Providers.InternalProvider, .. index.Providers.OfferedOn(page, caller.User?.Id)];
+            fallback = page.Name(page.DefaultFor(caller.User?.Id));
+            offered = index.Providers.ByokOn(page);
+        }
+        else
+        {
+            providers = index.Providers.All;
+            fallback = await catalog.DefaultEmbeddingProviderAsync(caller.User?.Id, ct);
+            offered = index.Providers.Byok;
+        }
+
+        var list = providers
             .Select(p => new EmbeddingProviderView(
                 p.Name, p.Label, p.Description, p.External, p.Driver.State == SemanticState.Ready, p.Driver.Reason, p.Name == fallback, false, p.Encrypted))
             .ToList();
-        if (index.Providers.Byok is { } byok)
+        if (offered is { } byok)
         {
             // Her own key: offered to a person signed in; an agent's key doesn't bring the user key to open it with.
             var key = caller.User is { } user && caller.UserKey is { } userKey ? (await keys.GetAsync(user.Id, userKey, ct))?.Key : null;
@@ -542,6 +561,7 @@ public static class NoteApi
     /// </summary>
     private static async Task<SavedKey?> ChosenKeyAsync(string provider, RequestCaller caller, SearchIndex index, EmbeddingsKeys keys, CancellationToken ct)
     {
+        if (index.Providers.Page is { } access) return await ChosenOnPageAsync(provider, caller, await access.PageAsync(ct), keys, ct);
         if (provider == Byok.Provider && index.Providers.Byok is not null)
         {
             return await keys.GetAsync(caller.User!.Id, caller.UserKey!, ct) ?? throw ApiErrors.BadRequest("Save your TensorX key in Settings, External first.");
@@ -550,6 +570,28 @@ public static class NoteApi
         if (index.Providers.Get(provider) is null)
         {
             throw ApiErrors.BadRequest($"This server has no embedding provider '{provider}'; it has {string.Join(", ", index.Providers.All.Select(p => p.Name))}.");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// As <see cref="ChosenKeyAsync"/> while the page decides: the internal model; a provider type while one of its
+    /// connections serves her, the vault's owner (a <c>pick</c> row only the people picked); her own TensorX key while a
+    /// row allows own keys. Any other name, an alias carried from <c>.env</c> included, is 400: a vault keeps such a name
+    /// only as long as it never changes.
+    /// </summary>
+    private static async Task<SavedKey?> ChosenOnPageAsync(string provider, RequestCaller caller, EmbeddingsPage page, EmbeddingsKeys keys, CancellationToken ct)
+    {
+        if (provider == Byok.Provider && page.OwnKeys)
+        {
+            return await keys.GetAsync(caller.User!.Id, caller.UserKey!, ct) ?? throw ApiErrors.BadRequest("Save your TensorX key in Settings, External first.");
+        }
+
+        if (provider != EmbeddingProviders.Internal && (provider == Byok.Provider || page.For(provider, caller.User!.Id) is null))
+        {
+            IEnumerable<string> names = [EmbeddingProviders.Internal, .. page.ServingFor(caller.User!.Id).Select(c => c.Type.Id), .. page.OwnKeys ? [Byok.Provider] : Array.Empty<string>()];
+            throw ApiErrors.BadRequest($"This server has no embedding provider '{provider}'; it has {string.Join(", ", names)}.");
         }
 
         return null;

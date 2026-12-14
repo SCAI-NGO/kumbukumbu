@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Frozen;
 using System.Text;
+using Kumbu.Server.Search;
 using Kumbu.Server.Voice;
 using Microsoft.Extensions.Options;
 
@@ -15,7 +16,7 @@ public sealed record LegalView(string? Imprint, string Privacy, bool OwnPrivacy)
 /// at every request so an edit shows without a restart, the language's file before the plain one; without a privacy file,
 /// the shipped statement of the language, with the sections of switched-off features left out.
 /// </summary>
-public sealed class LegalTexts(IOptions<KumbuOptions> options, VoiceAccess voice)
+public sealed class LegalTexts(IOptions<KumbuOptions> options, VoiceAccess voice, EmbeddingProviders embeddings)
 {
     /// <summary>The web app's languages (ADR 0088); any other answers in English.</summary>
     public static readonly IReadOnlyList<string> Languages = ["en", "de", "fr", "es", "it", "uk", "bg", "ja", "pt-BR", "ko", "zh-TW", "sw"];
@@ -31,7 +32,10 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options, VoiceAccess voice
     {
         var imprint = await OperatorFileAsync("imprint", language, ct);
         var own = await OperatorFileAsync("privacy", language, ct);
-        return new LegalView(imprint, own ?? Render(Shipped[language], options.Value, await voice.ShownAsync(ct)), own is not null);
+        if (own is not null) return new LegalView(imprint, own, true);
+        // While the page decides search by meaning: external once a connection serves or own TensorX keys are allowed.
+        var page = embeddings.Page is { } access ? await access.PageAsync(ct) : null;
+        return new LegalView(imprint, Render(Shipped[language], options.Value, await voice.ShownAsync(ct), page is null ? null : page.Serving.Count > 0 || page.OwnKeys), false);
     }
 
     /// <summary><c>&lt;name&gt;.&lt;language&gt;.md</c>, else <c>&lt;name&gt;.md</c>; null without either. The language is one of
@@ -62,13 +66,14 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options, VoiceAccess voice
         Render(template, options, options.Voice.Offered ? VoiceSetup.Of(options.Voice) : null);
 
     /// <summary>As above, with voice's region and retention from <paramref name="voice"/>, the setup while voice is offered
-    /// (the page's, or <c>Kumbu:Voice</c> locked), null while it isn't.</summary>
-    internal static string Render(string template, KumbuOptions options, VoiceSetup? voice)
+    /// (the page's, or <c>Kumbu:Voice</c> locked), null while it isn't. <paramref name="embeddings"/>: whether text may go
+    /// to an external provider for search by meaning, as the page has it; null while <c>.env</c> decides.</summary>
+    internal static string Render(string template, KumbuOptions options, VoiceSetup? voice, bool? embeddings = null)
     {
         var features = new Dictionary<string, bool>(StringComparer.Ordinal)
         {
             ["curl"] = options.Curl.Enabled,
-            ["embeddings"] = options.Embeddings.Offered.Count > 0 || options.Embeddings.ByokOffered,
+            ["embeddings"] = embeddings ?? (options.Embeddings.Offered.Count > 0 || options.Embeddings.ByokOffered),
             ["marketplaces"] = options.Skills.Marketplaces.Enabled,
             ["publish"] = options.Publish.Enabled,
             ["python"] = options.Python.Enabled,

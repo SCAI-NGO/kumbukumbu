@@ -134,9 +134,16 @@ public sealed class EmbeddingProviders
         return providers;
     }
 
+    /// <summary>The page's search-by-meaning settings while they decide (<see cref="FromPage"/>); null while <c>.env</c>
+    /// locks them, when every endpoint behaves as before the page.</summary>
+    public EmbeddingsAccess? Page => _page;
+
     /// <summary>The drivers of people's own keys; null when the instance doesn't offer BYOK: locked, without
     /// <c>KUMBU_EMBEDDINGS_BYOK</c>; unlocked, while no TensorX row allows own keys (as last read).</summary>
     public ByokDrivers? Byok => _page is null || _page.Current.OwnKeys ? _byok : null;
+
+    /// <summary>Unlocked, as <see cref="Byok"/> by <paramref name="page"/>, read for the request.</summary>
+    public ByokDrivers? ByokOn(EmbeddingsPage page) => page.OwnKeys ? _byok : null;
 
     /// <summary>
     /// The provider that embeds <paramref name="vault"/> now: the one its meta names, or, for a vault on
@@ -164,21 +171,30 @@ public sealed class EmbeddingProviders
         return new EmbeddingProvider(ByokDrivers.Route(key), Search.Byok.Preset.Label!, Search.Byok.Preset.Description, byok.For(key));
     }
 
-    private EmbeddingProvider? OnPage(EmbeddingsPage page, UnlockedVault vault)
+    private EmbeddingProvider? OnPage(EmbeddingsPage page, UnlockedVault vault) =>
+        page.For(vault.EmbeddingProvider, vault.Owner) is { } c ? OnPage(c, PageEmbeddingDrivers.Route(c, vault.EmbeddingAlias), vault.EmbeddingAlias) : null;
+
+    private EmbeddingProvider? OnPage(EmbeddingConnection c, string name, string? alias)
     {
-        if (page.For(vault.EmbeddingProvider, vault.Owner) is not { } c) return null;
         // Null for a connection the page stopped serving with since the snapshot was taken.
-        if (_pageDrivers!.For(c, vault.EmbeddingAlias) is not { } driver) return null;
+        if (_pageDrivers!.For(c, alias) is not { } driver) return null;
         var preset = EmbeddingPresets.For(c);
         // Only the admin's Ollama address can be plain http to another machine; the types' own addresses are https.
         var encrypted = !c.Type.Endpoint || new OllamaOptions { Url = c.Connection.Endpoint ?? "" }.Encrypted;
-        return new EmbeddingProvider(PageEmbeddingDrivers.Route(c, vault.EmbeddingAlias), c.Connection.Label, preset.Description, driver, encrypted, Charged: true);
+        return new EmbeddingProvider(name, c.Connection.Label, preset.Description, driver, encrypted, Charged: true);
     }
 
+    /// <summary>Unlocked: what <paramref name="owner"/> may put a vault on besides the internal model, one provider per type
+    /// that serves her on <paramref name="page"/> (<see cref="EmbeddingsPage.ServingFor"/>), named by its type as a vault
+    /// names it, with the label of the connection that would embed it. Empty while <c>.env</c> locks search by meaning.</summary>
+    public IReadOnlyList<EmbeddingProvider> OfferedOn(EmbeddingsPage page, string? owner) =>
+        _pageDrivers is null ? [] : [.. page.ServingFor(owner).Select(c => OnPage(c, c.Type.Id, null)).OfType<EmbeddingProvider>()];
+
     /// <summary>Whether a vault may name <paramref name="name"/> now: locked, a configured provider or offered own keys;
-    /// unlocked, what the page offers (<see cref="EmbeddingsPage.Offers"/>).</summary>
-    public bool Known(string name) =>
-        _page is null ? Get(name) is not null || (name == Search.Byok.Provider && Byok is not null) : _page.Current.Offers(name);
+    /// unlocked, what <paramref name="page"/> (read for the request), else the page as last read, offers
+    /// (<see cref="EmbeddingsPage.Offers"/>).</summary>
+    public bool Known(string name, EmbeddingsPage? page = null) =>
+        _page is null ? Get(name) is not null || (name == Search.Byok.Provider && Byok is not null) : (page ?? _page.Current).Offers(name);
 
     /// <summary>What the index queues and the search groups <paramref name="vault"/> by: one queue and one query per
     /// provider, and per key for BYOK. A vault whose settings weren't read at its unlock goes apart, with its own reason,

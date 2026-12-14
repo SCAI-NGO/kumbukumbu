@@ -782,13 +782,14 @@ public static class AccountApi
         IOptions<KumbuOptions> options, Pairings pairings, CancellationToken ct)
     {
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
+        var page = await ReceiptPageAsync(index, ct);
         // A wrong password throws; null is a right one and no such user.
         var shared = SharedVaultChoice(body.SharedVaults);
         var deleted = await deletion.DeleteUserAsync(caller.User!, caller.UserKey!, new(body.Password, body.Code), id, body.Confirm, ct, shared);
         await PasswordGivenAsync(http, sessions, ct);
         if (deleted is null) throw ApiErrors.NotFound("There is no such user.");
         pairings.DropAll(deleted.Id);
-        return TypedResults.Ok(ReceiptView(deleted, index, options.Value));
+        return TypedResults.Ok(ReceiptView(deleted, index, options.Value, page));
     }
 
     private static async Task<Ok<DeletionsView>> ListDeletionsAsync(RequestCaller caller, RestoredDeletions restored, CancellationToken ct) =>
@@ -813,18 +814,27 @@ public static class AccountApi
         IOptions<KumbuOptions> options, Pairings pairings, CancellationToken ct)
     {
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
+        var page = await ReceiptPageAsync(index, ct);
         var deleted = await deletion.RepeatAsync(caller.User!, caller.UserKey!, new(body.Password, body.Code), ct);
         await PasswordGivenAsync(http, sessions, ct);
         foreach (var user in deleted) pairings.DropAll(user.Id);
-        return TypedResults.Ok(deleted.Select(d => ReceiptView(d, index, options.Value)).ToArray());
+        return TypedResults.Ok(deleted.Select(d => ReceiptView(d, index, options.Value, page)).ToArray());
     }
 
-    internal static DeletionReceiptView ReceiptView(DeletedUser deleted, SearchIndex index, KumbuOptions options) => new(
+    /// <summary>The page's search-by-meaning settings for a receipt, read before the deletion so that a failed read
+    /// deletes nothing; null while <c>.env</c> locks them.</summary>
+    private static async Task<Search.EmbeddingsPage?> ReceiptPageAsync(SearchIndex index, CancellationToken ct) =>
+        index.Providers.Page is { } access ? await access.PageAsync(ct) : null;
+
+    /// <param name="page">The page's settings while they decide search by meaning; null while <c>.env</c> does.</param>
+    internal static DeletionReceiptView ReceiptView(DeletedUser deleted, SearchIndex index, KumbuOptions options, Search.EmbeddingsPage? page) => new(
         deleted.Id, deleted.Username, deleted.DeletedBy, deleted.DeletedAt, deleted.Summary.Vaults, deleted.Summary.Notes, deleted.Summary.Attachments, deleted.Summary.ApiKeys,
         deleted.Summary.Connections, deleted.Summary.Invitations,
-        // Where a vault's text may have gone: the admin's providers, and TensorX with people's own keys where offered, or
-        // where this user had saved one, also once BYOK is switched off.
-        [.. index.Providers.All.Where(p => p.External).Select(p => p.Label), .. index.Providers.Byok is null && !deleted.HadOwnEmbeddingsKey ? Array.Empty<string>() : [Search.Byok.Preset.Label!]],
+        // Where a vault's text may have gone: the admin's providers (the page's connections that serve), and TensorX with
+        // people's own keys where offered, or where this user had saved one, also once own keys are switched off.
+        page is null
+            ? [.. index.Providers.All.Where(p => p.External).Select(p => p.Label), .. index.Providers.Byok is null && !deleted.HadOwnEmbeddingsKey ? Array.Empty<string>() : [Search.Byok.Preset.Label!]]
+            : [.. page.Serving.Select(s => s.Connection.Label).Distinct(StringComparer.Ordinal), .. !page.OwnKeys && !deleted.HadOwnEmbeddingsKey ? Array.Empty<string>() : [Search.Byok.Preset.Label!]],
         string.IsNullOrWhiteSpace(options.Privacy.Contact) ? null : options.Privacy.Contact.Trim(), deleted.Listed,
         deleted.Summary.Memberships, deleted.Summary.SharedVaults, deleted.Summary.Memberships > 0 ? SharedNotesSentence : null,
         [.. (deleted.Summary.Closing?.Values ?? []).Order()]);

@@ -58,6 +58,11 @@ public sealed record EmbeddingsPage(
             ? d.Type.Id
             : LegacyDefault ?? EmbeddingProviders.Internal;
 
+    /// <summary>The connections that would embed a vault of <paramref name="owner"/>, one per provider type that serves her
+    /// (<see cref="For"/>), in the order of <see cref="ProviderTypes.All"/>.</summary>
+    public IEnumerable<EmbeddingConnection> ServingFor(string? owner) =>
+        ProviderTypes.All.Select(t => For(t.Id, owner)).OfType<EmbeddingConnection>();
+
     public string Name(string stored) => Aliases.GetValueOrDefault(stored, stored);
 
     /// <summary>Whether a vault may name <paramref name="name"/>: the internal model, own TensorX keys while a row allows
