@@ -56,11 +56,18 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
 
     private static StoredNote New(string path, string content) => new(P(path), content, 1, Writers.Dev, T0, [], Ref: WriterRef.Server);
 
-    /// <summary>Every embedding provider: answers each request with unit vectors of 1024 values and records the client's name
-    /// (<see cref="EmbeddingDrivers.HttpClientName"/>) and the key it sent.</summary>
+    /// <summary>Every embedding provider: answers each request with unit vectors of 1024 values and <see cref="TokensPerText"/>
+    /// tokens a text in its <c>usage</c>, and records the client's name (<see cref="EmbeddingDrivers.HttpClientName"/>), the
+    /// key it sent and the tokens it reported.</summary>
     private sealed class Embeddings : IHttpClientFactory
     {
+        public const long TokensPerText = 7;
+
         public ConcurrentQueue<(string Client, string? Key)> Requests { get; } = new();
+
+        private long _tokens;
+
+        public long Tokens => Interlocked.Read(ref _tokens);
 
         public HttpClient CreateClient(string name) => new(new Handler(this, name));
 
@@ -68,20 +75,29 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
         {
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
             {
-                owner.Requests.Enqueue((name, request.Headers.Authorization?.Parameter));
                 var count = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["input"]!.AsArray().Count;
+                Interlocked.Add(ref owner._tokens, count * TokensPerText);
+                owner.Requests.Enqueue((name, request.Headers.Authorization?.Parameter));
                 var data = new JsonArray([.. Enumerable.Range(0, count).Select(i => (JsonNode)new JsonObject
                 {
                     ["index"] = i,
                     ["embedding"] = new JsonArray([.. Enumerable.Range(0, 1024).Select(d => (JsonNode)(d == 0 ? 1.0 : 0.0))]),
                 })]);
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(new JsonObject { ["data"] = data }.ToJsonString(), Encoding.UTF8, "application/json") };
+                var answer = new JsonObject { ["data"] = data, ["usage"] = new JsonObject { ["prompt_tokens"] = count * TokensPerText, ["total_tokens"] = count * TokensPerText } };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(answer.ToJsonString(), Encoding.UTF8, "application/json") };
             }
         }
     }
 
-    private sealed record Server(VaultCatalog Catalog, SearchIndex Index, EmbeddingsAccess Access, ProviderStore Store)
+    private sealed record Server(VaultCatalog Catalog, SearchIndex Index, EmbeddingsAccess Access, ProviderStore Store, ProviderUsage Usage)
     {
+        /// <summary>This month's tokens of search by meaning: <paramref name="user"/>'s, and everyone's.</summary>
+        public async Task<(long Used, long PoolUsed)> UsedAsync(string user)
+        {
+            var view = await Usage.ViewAsync(new User(user, user, user, Roles.User, true, DateTime.UtcNow, null, null), Capabilities.Embeddings, Ct);
+            return (view.Used, view.PoolUsed);
+        }
+
         public EncryptedNoteStore Notes(string user) => new(Catalog, new UserCredential(user, UserKeys[user]), Index);
 
         public async Task<UnlockedVault> VaultAsync(string user, string name) =>
@@ -94,7 +110,7 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
 
     /// <summary>One server process over <paramref name="world"/>'s database: locked by <c>.env</c> where
     /// <paramref name="options"/> sets an embeddings variable (then it records its names, as a locked start does).</summary>
-    private static async Task<Server> StartAsync(VaultWorld world, Embeddings http, KumbuOptions? options = null)
+    private static async Task<Server> StartAsync(VaultWorld world, Embeddings http, KumbuOptions? options = null, TimeProvider? usageTime = null)
     {
         options ??= Unlocked();
         var o = Options.Create(options);
@@ -108,9 +124,10 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
             ? EmbeddingProviders.FromOptions(new FakeEmbedder(), options, http, NullLoggerFactory.Instance, byok)
             : EmbeddingProviders.FromPage(new FakeEmbedder(), access, new PageEmbeddingDrivers(http, NullLoggerFactory.Instance, TimeProvider.System, access), byok);
         if (access.Locked) await carry.RecordAsync(Ct);
-        var index = new SearchIndex(catalog, providers, NullLogger<SearchIndex>.Instance, page: access);
+        var usage = new ProviderUsage(world.Db, store, usageTime ?? TimeProvider.System);
+        var index = new SearchIndex(catalog, providers, NullLogger<SearchIndex>.Instance, page: access, usage: usage);
         await index.StartAsync(Ct);
-        return new Server(catalog, index, access, store);
+        return new Server(catalog, index, access, store, usage);
     }
 
     private static async Task ServeAsync(Server s, string connection, string serves = "all", string? key = ServerKey)
@@ -583,5 +600,120 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
         var meaning = await s.Notes("u1").SearchAsync(P("/"), "eggs", 5, Ct);
         Assert.Equal(SemanticState.Ready, meaning.State);
         Assert.Empty(meaning.WordsOnlyVaults);
+    }
+
+    [Fact]
+    public async Task Indexing_on_a_server_key_charges_the_vaults_owner_what_the_provider_reported()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+        await CreateAsync(s, "u1", "Anna", "tensorx");
+
+        await WriteAsync(s, "u1", "/Anna/hens.md");
+
+        Assert.Equal(Model, (await s.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/hens.md")].Model);
+        Assert.True(http.Tokens > 0);
+        Assert.Equal((http.Tokens, http.Tokens), await s.UsedAsync("u1"));
+        Assert.Equal(0, (await s.UsedAsync("u2")).Used);
+    }
+
+    [Fact]
+    public async Task An_own_tensorx_key_is_never_charged()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        await world.Db.GetCollection<UserDocument>("users").UpdateOneAsync(
+            u => u.Id == "u1", Builders<UserDocument>.Update.Set(u => u.EmbeddingsKeyId, "key-id-u1"), cancellationToken: Ct);
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+        await s.Store.ChangeAsync(TensorX, c => c.Rows[Capabilities.Embeddings].Own = true, Ct);
+        await s.Access.PageAsync(Ct);
+        var anna = await CreateAsync(s, "u1", "Anna");
+        await s.Catalog.SetEmbeddingProviderAsync(anna, Byok.Provider, OwnKey, "key-id-u1", Ct);
+        Assert.Equal(Byok.Provider, anna.EmbeddingProvider);
+        Assert.False(s.Index.Providers.Resolve(anna)!.Charged);
+
+        await WriteAsync(s, "u1", "/Anna/hens.md");
+        var result = await s.Notes("u1").SearchAsync(P("/Anna"), "eggs", 5, Ct);
+
+        Assert.Equal(SemanticState.Ready, result.State);
+        Assert.NotEmpty(http.Requests);
+        Assert.All(http.Requests, r => Assert.Equal((EmbeddingDrivers.HttpClientName(Byok.Provider), (string?)OwnKey), r));
+        Assert.Equal((0L, 0L), await s.UsedAsync("u1"));
+        Assert.Empty(await world.Db.GetCollection<ProviderUsageDocument>("providerUsage").Find(FilterDefinition<ProviderUsageDocument>.Empty).ToListAsync(Ct));
+    }
+
+    [Fact]
+    public async Task A_members_search_of_a_shared_vault_is_charged_to_the_owner()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+        var vault = await CreateAsync(s, "u1", "Gartenarbeit", "tensorx");
+        await WriteAsync(s, "u1", "/Gartenarbeit/hens.md");
+        await Share.GrantAsync(s.Catalog, world.Memberships(s.Catalog), ("u1", UserKeys["u1"]), vault.Id, ("u2", UserKeys["u2"]), "Garten", MemberRole.Write);
+        var (owner, pool) = await s.UsedAsync("u1");
+        var reported = http.Tokens;
+
+        var result = await s.Notes("u2").SearchAsync(P("/Garten"), "eggs", 5, Ct);
+
+        Assert.Equal(SemanticState.Ready, result.State);
+        Assert.Equal(P("/Garten/hens.md"), result.Hits[0].Path);
+        var query = http.Tokens - reported;
+        Assert.True(query > 0);
+        Assert.Equal((owner + query, pool + query), await s.UsedAsync("u1"));
+        Assert.Equal(0, (await s.UsedAsync("u2")).Used);
+    }
+
+    [Fact]
+    public async Task Past_both_thresholds_the_next_note_is_still_embedded_and_charged()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+        await s.Store.SetCapabilityAsync(Capabilities.Embeddings, c => (c.PersonBudget, c.PoolBudget) = (1, 1), Ct);
+        await s.Access.PageAsync(Ct);
+        await CreateAsync(s, "u1", "Anna", "tensorx");
+        await WriteAsync(s, "u1", "/Anna/hens.md");
+        var before = await s.UsedAsync("u1");
+        Assert.True(before.Used >= 1);
+
+        await WriteAsync(s, "u1", "/Anna/ducks.md", "The ducks swam on the pond.\n");
+
+        Assert.Equal(Model, (await s.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/ducks.md")].Model);
+        var after = await s.UsedAsync("u1");
+        Assert.True(after.Used > before.Used);
+        Assert.Equal((http.Tokens, http.Tokens), after);
+        Assert.Equal(
+            [new BudgetWarning(null, after.PoolUsed, 1), new BudgetWarning("u1", after.Used, 1)],
+            await s.Usage.WarningsAsync(Capabilities.Embeddings, await s.Store.ReadAsync(Ct), Ct));
+    }
+
+    /// <summary>A clock that fails every read: counting with it fails.</summary>
+    private sealed class BrokenClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => throw new InvalidOperationException("The clock is broken.");
+    }
+
+    [Fact]
+    public async Task A_failing_count_never_stops_indexing()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var s = await StartAsync(world, http, usageTime: new BrokenClock());
+        await ServeAsync(s, TensorX);
+        await CreateAsync(s, "u1", "Anna", "tensorx");
+
+        await WriteAsync(s, "u1", "/Anna/hens.md");
+        var result = await s.Notes("u1").SearchAsync(P("/Anna"), "eggs", 5, Ct);
+
+        Assert.Equal(Model, (await s.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/hens.md")].Model);
+        Assert.Equal(SemanticState.Ready, result.State);
+        Assert.Equal(P("/Anna/hens.md"), result.Hits[0].Path);
+        Assert.Empty(await world.Db.GetCollection<ProviderUsageDocument>("providerUsage").Find(FilterDefinition<ProviderUsageDocument>.Empty).ToListAsync(Ct));
     }
 }
