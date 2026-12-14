@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { useFavourites } from "../api/favourites";
 import { useVaultIcons } from "../api/vaultIcons";
-import { ownerLabel, useEmbeddingProviders, useVaults, vaultMark, type VaultView } from "../api/notes";
+import { groupVaults, ownerLabel, useEmbeddingProviders, useVaults, vaultMark, type VaultView } from "../api/notes";
 import VaultKindMark from "./VaultKindMark";
 import { storageText, useAccountStorage } from "../api/storage";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -76,13 +76,14 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
   const offline = useOffline();
   const listed = vaults.data ?? [];
   const deviceOf = useOnDevice(listed);
-  // Her favourites first, in the order she added them; then her own, and those shared with her, each kind in the
-  // server's order (vault kinds design, finding 9).
+  // Her favourites first, in the order she added them; then her own, her drives, and those shared with her, each kind in
+  // the server's order (vault kinds design, finding 9; WebDAV drives design §10).
   const favourites = useFavourites();
   const icons = useVaultIcons();
   const starred = favourites.list.flatMap((f) => (f.kind === "vault" ? listed.filter((v) => v.name === f.vault) : []));
   const rest = listed.filter((v) => !starred.includes(v));
-  const ordered = [...starred, ...rest.filter((v) => v.owner == null), ...rest.filter((v) => v.owner != null)];
+  const { own, drives } = groupVaults(rest);
+  const ordered = [...starred, ...own, ...drives, ...rest.filter((v) => v.owner != null)];
   const largest = Math.max(1, ...ordered.map((v) => bytesOf(v) ?? 0));
 
   const rows: Row[] = ordered.map((v) => {

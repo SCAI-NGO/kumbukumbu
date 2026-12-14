@@ -38,6 +38,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
     {
         if (path.Segments.Count < 2) return Fail(ShellErrorKind.Invalid, $"{Rm}: {path.Value}: a vault can't be removed");
         if (caller.RefuseFolder(Rm, path) is { } refused) return TreeChange.Failed(refused);
+        if (await DriveRefusalAsync(store, Rm, path, path, ct) is { } drive) return TreeChange.Failed(drive);
         // A folder with a file hidden from the caller goes as a whole or not at all (ADR 0148).
         if (await store.HidesAnyAsync(path, ct)) return TreeChange.Failed(Refusals.Hidden(Rm));
         var batch = new NoteBatch { Changeset = await ChangesetAsync(path, ct) };
@@ -75,6 +76,8 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         {
             return Fail(ShellErrorKind.Invalid, $"{command}: {source.Value} can't be copied onto itself, into itself or onto a folder it is in");
         }
+
+        if (await DriveRefusalAsync(store, command, source, target, ct) is { } drive) return TreeChange.Failed(drive);
 
         // What is copied, by its path at the target: a note, an attachment, or what a folder holds.
         var notes = new List<(StoredNote From, VaultPath To)>();
@@ -227,6 +230,24 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             Created = [.. batch.Creates.Select(n => n.Path), .. batch.AttachmentCreates.Select(a => a.Path)],
             Skipped = [.. skipped.Select(s => s.From)],
         };
+    }
+
+    /// <summary>
+    /// A drive is read-only, and its files stay on its server (the WebDAV drives design §6.2, §7): nothing is copied or
+    /// moved into one, nor out of one into a vault, where its text would be kept. Refused before anything is read, so no
+    /// file is fetched for a copy that can't be made.
+    /// </summary>
+    internal static async Task<ShellResult?> DriveRefusalAsync(INoteReader store, string command, VaultPath source, VaultPath target, CancellationToken ct)
+    {
+        // "/" names no vault: the command's own checks answer for it.
+        if (target.Vault is { } into && await store.VaultInfoAsync(into, ct) is { Drive: true })
+        {
+            return Refusals.Of(command, Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(into)) with { Kind = ShellErrorKind.Refused };
+        }
+
+        return source.Vault is { } from && await store.VaultInfoAsync(from, ct) is { Drive: true }
+            ? Refusals.Of(command, Refusals.MountVault, $"{source.Value}: {Refusals.DriveFileStays(from)}") with { Kind = ShellErrorKind.Refused }
+            : null;
     }
 
     /// <summary>Where the vault <paramref name="vault"/> holds the item of the article <paramref name="note"/> already, as

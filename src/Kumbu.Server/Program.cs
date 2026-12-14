@@ -10,6 +10,7 @@ using Kumbu.Core.Sh;
 using Kumbu.Core.Skills;
 using Kumbu.Core.Tags;
 using Kumbu.Server;
+using Kumbu.Server.Drives;
 using Kumbu.Server.Wikipedia;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
@@ -81,6 +82,7 @@ builder.Services.AddSingleton(sp =>
     sp.GetRequiredService<IMongoClient>().GetDatabase(sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Mongo.Database));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<VaultCatalog>();
+builder.Services.AddSingleton<MountPolicy>();
 builder.Services.AddSingleton<Memberships>();
 builder.Services.AddSingleton<Plans.Store>();
 // Each account's own: a plan token is no good to any other account.
@@ -179,6 +181,15 @@ builder.Services.AddSingleton<Connections>();
 builder.Services.AddClientMetadataFetcher();
 builder.Services.AddGitHubClient();
 builder.Services.AddWikipediaClient();
+builder.Services.AddWebDavClient();
+builder.Services.AddSingleton<DriveStore>();
+builder.Services.AddSingleton<DriveReader>();
+builder.Services.AddSingleton<DriveIndexer>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DriveIndexer>());
+builder.Services.AddSingleton<PendingConnections>();
+builder.Services.AddSingleton<NextcloudLogin>();
+builder.Services.AddSingleton<PendingSweep>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PendingSweep>());
 builder.Services.AddSingleton<WikipediaLanguagesSetting>();
 builder.Services.AddSingleton<VaultLanguages>();
 // An agent's requests to external sources count against limits of their own, curl's defaults, whatever curl's
@@ -261,6 +272,7 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
         ApiKeyCredential => sp.GetRequiredService<IHttpContextAccessor>().HttpContext?.Request.Path.StartsWithSegments("/api") == true,
         _ => false,
     },
+    DriveReader = sp.GetRequiredService<DriveReader>(),
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());
@@ -469,6 +481,7 @@ app.MapOAuthEndpoints();
 app.MapOpenApi("/api/openapi.json").AllowAnonymous();
 app.MapAccountApi();
 app.MapWikipediaApi();
+app.MapDrivesApi();
 app.MapTwoFactorApi();
 app.MapAccessRequestApi();
 app.MapLegalApi();

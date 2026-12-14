@@ -199,6 +199,7 @@ export default {
   },
   users: {
     setLimit: "Set storage limit…",
+    setWebDav: "WebDAV drives…",
     makeAdminItem: "Make admin…",
     makeUser: "Make user",
     deactivateItem: "Deactivate…",
@@ -240,6 +241,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
+  webdav: { title: "WebDAV drives of {{name}}", legend: "WebDAV drives", default: "As the server", allowed: "Allowed", denied: "Not allowed" },
   limit: {
     title: "Storage limit of {{name}}",
     legend: "Storage limit",

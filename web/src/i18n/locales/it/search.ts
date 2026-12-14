@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Punteggio",
+    drive: "unità, letta dal vivo",
+    excerptUnavailable: "Estratto non disponibile",
   },
   tags: {
     title: "Tag",

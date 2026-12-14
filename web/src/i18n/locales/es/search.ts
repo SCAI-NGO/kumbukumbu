@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Puntuación",
+    drive: "unidad, leída en directo",
+    excerptUnavailable: "Extracto no disponible",
   },
   tags: {
     title: "Etiquetas",

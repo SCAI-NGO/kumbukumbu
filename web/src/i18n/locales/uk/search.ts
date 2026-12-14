@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Оцінка",
+    drive: "диск, читається наживо",
+    excerptUnavailable: "Уривок недоступний",
   },
   tags: {
     title: "Теги",

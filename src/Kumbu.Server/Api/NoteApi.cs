@@ -12,6 +12,7 @@ using Kumbu.Core.Sh.Commands;
 using Kumbu.Core.Tags;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Drives;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.Search;
 using Kumbu.Server.Vaults;
@@ -230,8 +231,9 @@ public sealed record MovedView(string Message, string? Path, string? Version);
 public sealed record LinkView(int Line, string Raw, string Target, string Kind, string? Path, IReadOnlyList<string> Candidates, string? External = null);
 
 /// <summary>A line linking to the note, 1-based; <c>ambiguous</c>: its link matches several notes, this one among them.
-/// <c>external</c>: the source type of the linking note (<c>wikipedia</c>), null for her own note.</summary>
-public sealed record BacklinkView(string Path, int Line, string Text, bool Ambiguous, string? External = null);
+/// <c>external</c>: the source type of the linking note (<c>wikipedia</c>), null for her own note; <c>textUnavailable</c>: a
+/// drive's file its server couldn't give, so <c>text</c> is empty (the WebDAV drives design §6.2).</summary>
+public sealed record BacklinkView(string Path, int Line, string Text, bool Ambiguous, string? External = null, bool TextUnavailable = false);
 
 /// <summary>A line of another note naming the note without linking to it, 1-based; <c>marks</c>: where in <c>text</c>
 /// the title stands (UTF-16 offsets).</summary>
@@ -271,8 +273,12 @@ public sealed record BlameCountView(int? Writer, string Display, int Lines, Date
 /// exact match, null when ranked by words only. <c>reason</c>: <c>title</c> (the query is in the note's name),
 /// <c>exact</c> (the whole query is in the section, ignoring case), <c>all words</c> (every word of it is) or
 /// <c>meaning</c>. <c>snippet</c>: the first line of the section with a word of the query, else its start.
-/// <c>external</c>: the note's source type (<c>wikipedia</c>), null for her own note.</summary>
-public sealed record SearchResultView(string Path, string Address, int StartLine, int EndLine, string Snippet, double? Score, string Reason, string? External = null);
+/// <c>external</c>: the note's source type (<c>wikipedia</c>), null for her own note. <c>drive</c>: a section of a drive's
+/// file, found by meaning and read live (the WebDAV drives design §6.3); <c>excerptUnavailable</c>: its server couldn't be
+/// reached, so the snippet is empty and the lines are its start line alone.</summary>
+public sealed record SearchResultView(
+    string Path, string Address, int StartLine, int EndLine, string Snippet, double? Score, string Reason, string? External = null, bool Drive = false,
+    bool ExcerptUnavailable = false);
 
 /// <summary><c>notIndexed</c>: notes in the scope not indexed for meaning yet (they rank by words only, or not at
 /// all with <c>mode=meaning</c>). <c>notice</c>: a sentence when the ranking isn't what was asked for.</summary>
@@ -318,7 +324,7 @@ public static class NoteApi
         api.MapGet("/embeddings", ListEmbeddingProviders).Errors(401, 503);
 
         // A sync client names the vault's id too (SyncApi.VaultIdFilter).
-        api.MapGet("/notes/{vault}/{**path}", ReadAsync).AddEndpointFilter(SyncApi.VaultIdFilter).Errors(400, 401, 404, 409, 503);
+        api.MapGet("/notes/{vault}/{**path}", ReadAsync).AddEndpointFilter(SyncApi.VaultIdFilter).Errors(400, 401, 404, 409, 502, 503);
         api.MapPut("/notes/{vault}/{**path}", WriteAsync).WithMetadata(LateSaveMetadata.Instance).AddEndpointFilter(LateSave.Filter).AddEndpointFilter(SyncApi.VaultIdFilter)
             .Errors(400, 401, 403, 404, 413, 503, 507);
         api.MapDelete("/notes/{vault}/{**path}", DeleteAsync).AddEndpointFilter(SyncApi.VaultIdFilter).Errors(400, 401, 403, 404, 409, 503);
@@ -552,9 +558,11 @@ public static class NoteApi
         CreateVaultRequest body, RequestCaller caller, VaultCatalog catalog, SearchIndex index, EmbeddingsKeys keys, CancellationToken ct)
     {
         var name = VaultNames.Check(body.Name);
-        // Only a mount kind can be asked for, and there is none yet: Skills is made by the server, and Wikipedia articles
-        // are external notes in any vault, not a kind of vault (external notes design §3).
+        // Only a mount kind can be asked for: Skills is made by the server, and Wikipedia articles are external notes in
+        // any vault, not a kind of vault (external notes design §3).
         var kind = body.Kind;
+        // A drive needs its server first: the endpoint of the sidebar's "Add a drive" makes it.
+        if (kind == VaultKinds.WebDav) throw ApiErrors.BadRequest("Add a drive from the sidebar: a drive needs its server first.");
         if (kind is not null && !VaultKinds.IsMount(kind)) throw ApiErrors.BadRequest($"'{kind}' is not a kind of vault you can make.");
 
         // The provider before the vault, so that one refused leaves no vault. Only a provider named puts a vault on
@@ -583,10 +591,11 @@ public static class NoteApi
         return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0, Kind: kind));
     }
 
-    /// <summary>The vault with every note, its history, trash, checkpoints and embeddings, for good.</summary>
-    private static async Task<NoContent> DeleteVaultAsync(
+    /// <summary>The vault with every note, its history, trash, checkpoints and embeddings, for good. A drive answers whether
+    /// the app password a sign-in made for it was revoked on its server (WebDAV drives design §8).</summary>
+    private static async Task<Results<NoContent, Ok<DriveRemovalView>>> DeleteVaultAsync(
         string vault, DeleteVaultRequest body, HttpContext http, RequestCaller caller, Deletion deletion, Sessions sessions, AccountLimits limits,
-        CancellationToken ct)
+        DriveStore drives, NextcloudLogin login, ILogger<DriveStore> log, CancellationToken ct)
     {
         // The same budget as the other password checks behind a session.
         if (limits.PasswordCheck(caller.User!.Username) is { } retryAfter) throw ApiErrors.TooManyPasswordChecks(retryAfter);
@@ -596,10 +605,15 @@ public static class NoteApi
         }
 
         var hidden = await caller.HiddenIdsAsync(ct);
+        // Read before the deletion takes them: a drive's settings hold what to revoke.
+        var drive = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault && v.IsOwner && v.Vault.Kind == VaultKinds.WebDav)?.Vault;
+        var settings = drive is null ? null : await DrivesApi.RemovedSettingsAsync(drive, drives, log, ct);
         // A wrong password throws; null is a right one and no such vault (or one the session hides).
         var deleted = await deletion.DeleteVaultAsync(caller.User!, caller.UserKey!, vault, new(body.Password, body.Code), body.Confirm, hidden, ct);
         await AccountApi.PasswordGivenAsync(http, sessions, ct);
-        return deleted is not null ? TypedResults.NoContent() : throw ApiErrors.NotFound($"You have no vault named '{vault}'.");
+        if (deleted is null) throw ApiErrors.NotFound($"You have no vault named '{vault}'.");
+        if (drive is null) return TypedResults.NoContent();
+        return TypedResults.Ok(new DriveRemovalView(await DrivesApi.RevokeRemovedAsync(settings, login)));
     }
 
     /// <summary>What re-encrypting the vault would take access from, for the owner to see before deciding, and whom
@@ -659,6 +673,7 @@ public static class NoteApi
     {
         var root = ApiPaths.Parse(vault, null, note: false);
         await RequireVaultAsync(store, root, ct);
+        if (await store.VaultInfoAsync(root.Segments[0], ct) is { Drive: true }) return TypedResults.Ok(await DriveTreeAsync(root, store, ct));
         // Each note read whole for its time of writing (in memory in the vault's store); one gone in between is left out.
         var stored = new List<StoredNote>();
         foreach (var path in await store.ListNotesUnderAsync(root, ct))
@@ -687,6 +702,21 @@ public static class NoteApi
             p => written.TryGetValue(p, out var at) ? at : null, p => created.TryGetValue(p, out var at) ? at : null,
             p => marks.GetValueOrDefault(p), sourced.Contains);
         return TypedResults.Ok(new TreeView(tree, await store.CountDamagedAsync(root, ct), summary));
+    }
+
+    /// <summary>A drive's tree from its listing alone (the WebDAV drives design §6.1: opening a folder never asks the
+    /// server): each file's name, size and time as the server listed them, no file read.</summary>
+    private static async Task<TreeView> DriveTreeAsync(VaultPath root, INoteStore store, CancellationToken ct)
+    {
+        var notes = await store.ListNoteStampsAsync(root, ct);
+        var files = await StoreAttachments.UnderAsync(store, root, ct);
+        var written = new Dictionary<VaultPath, DateTime>();
+        foreach (var (path, at) in notes.Where(n => n.At is not null).Select(n => (n.Path, n.At!.Value)).Concat(files.Select(f => (f.Path, f.LastWriteAt))))
+            written.TryAdd(path, at);
+        var tree = TreeOf(
+            root, notes.Select(n => (n.Path, new TreeNote(n.Path.Name, n.Path.Value, n.Size, WrittenAt: n.At))).Concat(files.Select(f => (f.Path, TreeFile(f)))),
+            p => written.TryGetValue(p, out var at) ? at : null, null);
+        return new TreeView(tree, 0, null);
     }
 
     /// <summary>The notes and attachments in an archive, each with its size as <c>du</c> counts it, its kind, and an
@@ -828,6 +858,8 @@ public static class NoteApi
         var notePath = ApiPaths.Parse(vault, path, note: true);
         await RequireVaultAsync(store, notePath, ct);
         Refuse(caller, "write", notePath);
+        // Before the read below, which for a drive's file asks its server: a drive is read-only whether it answers or not.
+        if (await store.VaultInfoAsync(notePath.Segments[0], ct) is { Drive: true }) throw new VaultReadOnlyException(Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(notePath.Segments[0]));
         var bytes = Encoding.UTF8.GetByteCount(body.Content.Replace("\r\n", "\n", StringComparison.Ordinal));
         if (bytes > NoteWriter.MaxBytes)
         {
@@ -917,8 +949,9 @@ public static class NoteApi
         INoteStore store, TreeWriter trees, VaultPath source, bool sourceIsFolder, VaultPath target, bool targetIsFolder, bool freeName, bool exact, bool move, CancellationToken ct)
     {
         var command = move ? "mv" : "cp";
-        if (await Cp.SourceProblemAsync(store, command, source, sourceIsFolder, ct) is { } problem)
+        if (await Cp.SourceProblemAsync(store, command, source, sourceIsFolder, target, ct) is { } problem)
         {
+            if (problem.Code is not null) throw Refused(problem);
             throw problem.Kind == ShellErrorKind.NotFound ? await MissingAsync(store, source, ct) : ApiErrors.BadRequest(problem.Output);
         }
 
@@ -1034,13 +1067,17 @@ public static class NoteApi
     }
 
     /// <summary>The source type of each note of <paramref name="paths"/> that has one (an article's <c>wikipedia</c>), each
-    /// read once; her own notes, and those gone in between, aren't in it.</summary>
+    /// read once; her own notes, and those gone in between, aren't in it. A drive's files have no source, and reading one
+    /// would fetch it from its server (the WebDAV drives design §6.2): they are passed over unread.</summary>
     internal static async Task<Dictionary<VaultPath, string>> ExternalsAsync(INoteStore store, IEnumerable<VaultPath> paths, CancellationToken ct)
     {
         var types = new Dictionary<VaultPath, string>();
+        var drives = new Dictionary<string, bool>(StringComparer.Ordinal);
         foreach (var path in paths.Distinct())
         {
-            if (await store.GetAsync(path, ct) is { Source: { } source }) types[path] = source.Type;
+            if (path.Vault is not { } vault) continue;
+            if (!drives.TryGetValue(vault, out var drive)) drives[vault] = drive = await store.VaultInfoAsync(vault, ct) is { Drive: true };
+            if (!drive && await store.GetAsync(path, ct) is { Source: { } source }) types[path] = source.Type;
         }
 
         return types;
@@ -1059,12 +1096,23 @@ public static class NoteApi
     private static async Task<Ok<BacklinkView[]>> BacklinksAsync(string vault, string? path, INoteStore store, CancellationToken ct)
     {
         var notePath = ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment);
-        var exists = notePath.IsAttachment ? await StoreAttachments.GetAsync(store, notePath, ct) is not null : await store.GetAsync(notePath, ct) is not null;
+        bool exists;
+        try
+        {
+            exists = notePath.IsAttachment ? await StoreAttachments.GetAsync(store, notePath, ct) is not null : await store.GetAsync(notePath, ct) is not null;
+        }
+        catch (LiveReadException)
+        {
+            // A drive's file whose server can't be reached: listed, its backlinks come from the index all the same.
+            exists = (await store.ListNoteStampsAsync(notePath, ct)).Any(s => s.Path == notePath);
+            if (!exists) throw;
+        }
+
         if (!exists) throw await MissingAsync(store, notePath, ct);
         var backlinks = await NoteLinks.ToAsync(store, notePath, ct);
         var external = await ExternalsAsync(store, backlinks.Select(b => b.Source), ct);
         return TypedResults.Ok(backlinks
-            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text, b.Ambiguous, external.GetValueOrDefault(b.Source)))
+            .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text ?? "", b.Ambiguous, external.GetValueOrDefault(b.Source), TextUnavailable: b.Text is null))
             .ToArray());
     }
 
@@ -1199,7 +1247,9 @@ public static class NoteApi
 
         if (limits.HistoryScan(caller.User!.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, AccountLimits.HistoryScansRefused);
         var notes = new List<StoredNote>();
-        if (!scope.IsRoot && await store.GetAsync(scope, ct) is { } single) notes.Add(single);
+        // A drive's files have no earlier versions here, and reading them would ask its server for each (WebDAV drives design §6.4).
+        if (!scope.IsRoot && await store.VaultInfoAsync(scope.Segments[0], ct) is { Drive: true }) { }
+        else if (!scope.IsRoot && await store.GetAsync(scope, ct) is { } single) notes.Add(single);
         else
         {
             if (!scope.IsRoot) await RequireVaultAsync(store, scope, ct);
@@ -1247,6 +1297,11 @@ public static class NoteApi
         var withArchive = archive ?? false;
         if (!ArchiveFolder.Shown(scope, withArchive)) notes = [.. notes.Where(note => !ArchiveFolder.Contains(note.Path))];
 
+        // Exact search and tags read text and tags, which Kumbu² doesn't keep of a drive's files (the WebDAV drives design §6.3).
+        var by = exact ? "exact search" : tag is { Length: > 0 } ? "a search by tag" : null;
+        var drivesLeftOut = by is not null && await SectionSearch.DrivesInAsync(store, scope, ct) is { Count: > 0 } drives
+            ? Sentence(SectionSearch.DrivesLeftOut(drives, by, exact ? "hybrid search" : "a search without tags"))
+            : null;
         if (exact)
         {
             var found = SectionSearch.Exact(notes, query, max);
@@ -1254,10 +1309,10 @@ public static class NoteApi
             return TypedResults.Ok(new SearchView(
                 [.. found.Select(m => Result(m.Chunk, SectionSearch.Snippet(m.Chunk, query), 1.0, InTitle(query, m.Chunk) ? "title" : "exact", externals))],
                 0,
-                null));
+                drivesLeftOut));
         }
 
-        var ranked = await SectionSearch.RankAsync(notes, scope, query, searchMode, max, index, ct, archive: withArchive);
+        var ranked = await SectionSearch.RankAsync(notes, scope, query, searchMode, max, index, ct, archive: withArchive, drives: tag is { Length: > 0 } ? null : store);
         var reason = ranked.Semantic?.Reason ?? "search by meaning isn't available";
         var notice = ranked switch
         {
@@ -1274,12 +1329,16 @@ public static class NoteApi
         var hits = ranked.Hits.DistinctBy(h => (h.Chunk.Path, h.Chunk.StartLine)).ToList();
         var external = await ExternalsAsync(store, hits.Select(h => h.Chunk.Path), ct);
         return TypedResults.Ok(new SearchView(
-            [.. hits.Select(h => Result(h.Chunk, SectionSearch.Snippet(h.Chunk, query), h.Score, Reason(query, h.Chunk), external))],
+            [.. hits.Select(h => h.ExcerptUnavailable
+                ? Result(h.Chunk, "", h.Score, InTitle(query, h.Chunk) ? "title" : "meaning", external) with { Drive = true, ExcerptUnavailable = true }
+                : Result(h.Chunk, SectionSearch.Snippet(h.Chunk, query), h.Score, Reason(query, h.Chunk), external) with { Drive = h.Drive })],
             ranked.Semantic?.Pending ?? 0,
-            notice));
+            notice is null ? drivesLeftOut : drivesLeftOut is null ? notice : $"{notice} {drivesLeftOut}"));
 
         static SearchResultView Result(Chunk c, string snippet, double? score, string reason, Dictionary<VaultPath, string> external) =>
             new(c.Path.Value, c.Address, c.StartLine + 1, c.EndLine, snippet, score, reason, external.GetValueOrDefault(c.Path));
+
+        static string Sentence(string text) => char.ToUpperInvariant(text[0]) + text[1..] + ".";
     }
 
     /// <summary>The notes a search or a tag listing reads: below <paramref name="path"/> (a vault, folder or note), or of

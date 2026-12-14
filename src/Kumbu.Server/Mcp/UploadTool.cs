@@ -63,6 +63,9 @@ public static class UploadTool
 
         // After the catch, so a note's path still points at write; the refusal names the tool itself.
         if (((ICaller)caller).Refuse("upload", filePath) is { } refused) return refused with { Kind = ShellErrorKind.Refused };
+        // No upload URL for a drive: the PUT would only be refused (the WebDAV drives design §6.2).
+        if (await store.VaultInfoAsync(filePath.Segments[0], ct) is { Drive: true })
+            return Refusals.Of("upload", Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(filePath.Segments[0])) with { Kind = ShellErrorKind.Refused };
 
         // What the PUT refuses by the name alone; a format's bytes it checks then.
         var skillsVault = await store.SkillsVaultAsync(ct);

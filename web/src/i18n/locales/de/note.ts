@@ -6,6 +6,12 @@ export default {
   ago: {
     justNow: "gerade eben",
   },
+  drive: {
+    readLive: "Live gelesen von {{host}} {{when}}",
+    pill: "Vorschau · nur lesen",
+    notWritten: "In dieser Vorschau nur lesbar: Kumbu² 1.1.0 liest Laufwerke, schreibt aber nicht in sie.",
+    readOnly: "In dieser Vorschau nur lesbar: Kumbu² 1.1.0 liest Laufwerke, schreibt aber nicht in sie. Um über diese Datei zu schreiben, nimm eine Notiz in einem deiner Vaults.",
+  },
   addProperty: {
     title: "Eigenschaft hinzufügen",
     name: "Name",

@@ -78,6 +78,11 @@ export default {
     exportTitle: "¿Exportar {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Indexando {{done}} de {{total}}",
+      outOfSpace: "Índice detenido: sin espacio",
+      unauthorised: "El servidor rechazó la contraseña. Cámbiala en los ajustes de la unidad.",
+    },
     sections: {
       views: "Calendario y tareas",
       files: "Archivos",
@@ -202,9 +207,12 @@ export default {
     onDevice: "En este dispositivo",
     yours: "Tus bóvedas",
     sharedWithMe: "Compartidas conmigo",
+    drives: "Unidades",
+    addDrive: "Añadir una unidad (WebDAV)",
     kind: {
       sharedByMe: "Compartida por ti",
       sharedWithMe: "Compartida contigo",
+      drive: "Una unidad, leída en directo desde su servidor (vista previa)",
     },
     yourName: "Tu nombre para esta bóveda…",
     newVault: "Nueva bóveda",
@@ -221,6 +229,8 @@ export default {
     example: "Empezar con el ejemplo: {{name}}",
     choices: "Con qué empezar",
     empty: "Una bóveda vacía",
+    drive: "Una unidad (WebDAV)",
+    driveNote: "Los archivos de un servidor como Nextcloud, leídos en directo",
   },
   deleteVault: {
     notes_one: "{{n}} nota",

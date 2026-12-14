@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "スコア",
+    drive: "ドライブ、ライブ読み込み",
+    excerptUnavailable: "抜粋を表示できません",
   },
   tags: {
     title: "タグ",

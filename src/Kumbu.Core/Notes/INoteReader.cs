@@ -26,9 +26,15 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// vault shared with anyone, or one shared with her); <paramref name="ReadOnly"/>, whether it is marked read-only for her
 /// (ADR 0147), by its owner or by herself; <paramref name="NotForAi"/>, whether its owner marked it Not for AI (ADR 0144);
 /// <paramref name="NeedsApproval"/>, whether an agent's changes there wait for its person's approval (ADR 0171);
-/// <paramref name="Adult"/>, whether its owner marked it adult (ADR 0186).
+/// <paramref name="Adult"/>, whether its owner marked it adult (ADR 0186);
+/// <paramref name="Drive"/>, whether it is a drive, whose files are read live from its server and never leave it (the
+/// WebDAV drives design §6.4, §7); for a drive, <paramref name="DriveHost"/>, the server it reads from, and
+/// <paramref name="DrivePicks"/>, the folders picked, as server paths (<c>/Notes</c>, <c>/</c> for all), which are its
+/// paths below the drive's name (§6.2).
 /// </summary>
-public sealed record VaultInfo(string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Adult = false);
+public sealed record VaultInfo(
+    string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Adult = false,
+    bool Drive = false, string? DriveHost = null, IReadOnlyList<string>? DrivePicks = null);
 
 /// <summary>
 /// What <c>ls -l</c> shows of the caller's rights to a vault (ADR 0166). <paramref name="Owner"/>, <paramref name="Group"/>:

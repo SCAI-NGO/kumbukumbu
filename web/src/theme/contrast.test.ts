@@ -21,8 +21,9 @@ const grounds = ["bg", "surface", "surface2"] as const satisfies readonly (keyof
 // Highlighted code's colours (python blocks, the code editor): text, so 4.5:1 like every other.
 const codeTokens = ["codeKeyword", "codeString", "codeNumber", "codeName"] as const satisfies readonly (keyof Tokens)[];
 const flagTokens = ["flagRed", "flagGreen", "flagBlue", "flagPurple", "flagYellow"] as const satisfies readonly (keyof Tokens)[];
-// A vault kind's colour (vault kinds design §5): a mark, so 3:1, away from the accent, amber, yellow and red, and from each other.
-const kindTokens = ["kindShared", "kindSource"] as const satisfies readonly (keyof Tokens)[];
+// A vault kind's colour (vault kinds design §5, a drive's in the WebDAV drives design §10): a mark, so 3:1, away from the
+// accent, amber, yellow and red, and from each other.
+const kindTokens = ["kindShared", "kindSource", "kindDrive"] as const satisfies readonly (keyof Tokens)[];
 
 function hue(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
@@ -125,6 +126,8 @@ describe("colour schemes", () => {
 
     it("tells the kinds apart by 30° of hue", () => {
       expect(hueApart(hue(t.kindShared), hue(t.kindSource))).toBeGreaterThanOrEqual(30);
+      expect(hueApart(hue(t.kindDrive), hue(t.kindShared))).toBeGreaterThanOrEqual(30);
+      expect(hueApart(hue(t.kindDrive), hue(t.kindSource))).toBeGreaterThanOrEqual(30);
     });
 
     // An article's title and the W are text at 14 px (external notes design §6): 4.5:1 where a light scheme draws them.

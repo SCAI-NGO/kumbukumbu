@@ -2,7 +2,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
-import { atLeast, mayChange, roleOf, useDuplicateNote, notForAiSentence, useFileMarks, useIsArticle, useLevel, useNoteText, useSetNotForAi, useSetReadOnly, useTree, useVaults } from "../api/notes";
+import { atLeast, isDrive, mayChange, roleOf, useDuplicateNote, notForAiSentence, useFileMarks, useIsArticle, useLevel, useNoteText, useSetNotForAi, useSetReadOnly, useTree, useVaults } from "../api/notes";
 import { blameUrl, inVault, publishableAsNote, titleOf, vaultOf } from "../api/paths";
 import { useOpenNote } from "./openInPane";
 import { usePublication, usePublications, usePublishEnabled } from "../api/publications";
@@ -116,7 +116,8 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   // Only the owner publishes, only while the server does, and a published note has its bar instead (publish spec §3.11).
   const publishEnabled = usePublishEnabled();
   const noteVault = path ? vaults.data?.find((v) => v.name === vaultOf(path)) : undefined;
-  const ownNote = !!noteVault && noteVault.owner == null;
+  // A drive's file is her own, but nothing of a drive is published or marked (WebDAV drives design §6.1, §7).
+  const ownNote = !!noteVault && noteVault.owner == null && !isDrive(noteVault);
   // Her marks, which keep working while publishing is switched off (spec §3.6, decision 20), and what is published.
   const publications = usePublications(noteVault?.name ?? "", ownNote).data;
   // Not in Write mode: publishing, as History's restore and Add property, acts on the saved text while unsaved text is on screen.
@@ -234,8 +235,9 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   const hidePropertiesEntry = entry(hidden ? "note.show-properties" : "note.hide-properties", () => setPropertiesHidden(!hidden));
   // The blocks register in Read mode only, where they show their bar.
   const python = useRunAll(path);
-  // Asked by the note's header already; read here for the swatches' ring.
-  const flag = useFlag(path && flaggable(path) ? path : null).data?.flag;
+  // Asked by the note's header already; read here for the swatches' ring. A drive's files have none (WebDAV drives design §6.1).
+  const drive = isDrive(noteVault);
+  const flag = useFlag(path && flaggable(path) && !drive ? path : null).data?.flag;
   // The blocks of UX package spec §1: open and view, copy, organise, publish, and Move to trash last, alone and in red.
   const items: MenuItem[] = path
     ? [

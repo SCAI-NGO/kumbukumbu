@@ -33,7 +33,7 @@ public sealed record StoredPdfAnalysis(string Analyser, PdfAnalysis? Analysis, P
 /// the rest. Each part is sealed under the vault key, bound to the blob's id and its number. Nothing of it is kept in
 /// the unlocked vault's working set.
 /// </summary>
-public sealed class PdfAnalyses(VaultCatalog catalog, ILogger<PdfAnalyses> log)
+public sealed class PdfAnalyses(VaultCatalog catalog, ILogger<PdfAnalyses> log, IPdfSidecar? sidecar = null)
 {
     /// <summary>PDFs with more pages are analysed up to this one, and say so.</summary>
     public const int MaxPages = 2000;
@@ -96,6 +96,40 @@ public sealed class PdfAnalyses(VaultCatalog catalog, ILogger<PdfAnalyses> log)
         if (!await WriteAsync(vault, blobId, head, parts, ct)) return null;
         Stored?.Invoke(vault, blobId);
         return header.ToAnalysis();
+    }
+
+    /// <summary>Whether <see cref="AnalyseTransientAsync"/> can ask a sidecar at all: without one, a drive's PDFs aren't
+    /// read.</summary>
+    public bool CanAnalyse => sidecar?.Configured == true;
+
+    /// <summary>
+    /// The text of every page analysed (index 0 = page 1) of a PDF that isn't kept, a drive's (the WebDAV drives design
+    /// §4.2): the sidecar is asked, and nothing of its answer is stored. At most <see cref="AttachmentFormat.MaxBytes"/>
+    /// are read; a larger PDF, or one the sidecar can't read (password-protected, not a PDF, timed out), has no text. A
+    /// <see cref="SidecarException"/> where the sidecar is away or busy (<see cref="SidecarException.Transient"/>), to try
+    /// again later.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> AnalyseTransientAsync(Stream pdf, CancellationToken ct)
+    {
+        if (sidecar is null) throw new SidecarException(SidecarException.Unavailable, "No PDF sidecar is configured.");
+        using var bytes = new MemoryStream();
+        var buffer = new byte[81920];
+        int read;
+        while ((read = await pdf.ReadAsync(buffer, ct)) > 0)
+        {
+            if (bytes.Length + read > AttachmentFormat.MaxBytes) return [];
+            bytes.Write(buffer, 0, read);
+        }
+
+        try
+        {
+            return (await sidecar.AnalyseAsync(bytes.GetBuffer().AsMemory(0, (int)bytes.Length), MaxPages, ct)).PageTexts;
+        }
+        catch (SidecarException e) when (!e.Transient)
+        {
+            // As a stored analysis that failed: no text, and not asked again until the file changes.
+            return [];
+        }
     }
 
     /// <summary>Stores why the PDF can't be analysed in place of an analysis; false as <see cref="StoreAsync"/> is null.</summary>

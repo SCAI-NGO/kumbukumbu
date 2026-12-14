@@ -18,6 +18,8 @@ export default {
   },
   result: {
     score: "Relevanz",
+    drive: "Laufwerk, live gelesen",
+    excerptUnavailable: "Auszug nicht verfügbar",
   },
   tags: {
     title: "Tags",

@@ -206,6 +206,7 @@ export default {
   },
   users: {
     setLimit: "Imposta limite di spazio…",
+    setWebDav: "Unità WebDAV…",
     makeAdminItem: "Rendi amministratore…",
     makeUser: "Rendi utente",
     deactivateItem: "Disattiva…",
@@ -248,6 +249,7 @@ export default {
     figureMinutes: "{{used}} / {{allowed}} min",
     figureMinutesFree: "{{used}} min",
   },
+  webdav: { title: "Unità WebDAV di {{name}}", legend: "Unità WebDAV", default: "Come il server", allowed: "Consentite", denied: "Non consentite" },
   limit: {
     title: "Limite di spazio di {{name}}",
     legend: "Limite di spazio",

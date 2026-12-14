@@ -44,10 +44,10 @@ export const calendarUrl = (vault: string, week?: string) => `/calendar/${encode
 export const inSkills = (vault: VaultView | undefined, path: string) => vault?.kind === "skills" || /^\/[^/]+\/_skills(\/|$)/.test(path);
 
 /**
- * Whether a note can be published as a note: not one in a skills location; a skill is shared as a whole, by link, from
- * the Skills screen.
+ * Whether a note can be published as a note: not one in a skills location, nor one of a drive (nothing of a drive leaves
+ * her Kumbu²); a skill is shared as a whole, by link, from the Skills screen.
  */
-export const publishableAsNote = (vault: VaultView | undefined, path: string) => !inSkills(vault, path);
+export const publishableAsNote = (vault: VaultView | undefined, path: string) => !inSkills(vault, path) && vault?.kind !== "webdav";
 
 /** The app's URL of a vault's gallery: its images and PDFs. */
 export const galleryUrl = (vault: string) => `/gallery/${encodeURIComponent(vault)}`;

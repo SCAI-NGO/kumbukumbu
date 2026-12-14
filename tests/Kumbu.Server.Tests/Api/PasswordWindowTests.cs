@@ -139,6 +139,8 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
     ];
 
     private const string Wikipedia = "public encyclopaedia text read or added in her own vault, and her language choice: nothing account-sensitive";
+    private const string Drive = "her own server's files through her own credentials, brought into a vault of hers: no credential of Kumbu²'s, no right widened, "
+        + "none of her notes sent out; unlike the guarded fetch sites, agents reach only the files of its listing, at an address fixed when she adds it";
     private const string Reading = "reading: the session reads anyway";
     private const string CleaningUp = "revoking and signing out are never guarded";
     private const string OwnPassword = "asks for the password itself, which opens the window";
@@ -232,6 +234,20 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["POST /api/wikipedia/main"] = Wikipedia,
         ["GET /api/account/wikipedia"] = Wikipedia,
         ["PUT /api/account/wikipedia"] = Wikipedia,
+        // Drives (WebDAV drives design §3): what a drive reaches, the person signed in to on her server herself.
+        ["GET /api/account/drives"] = Reading,
+        ["POST /api/drives/connect"] = Drive,
+        ["GET /api/drives/browse"] = Reading,
+        ["GET /api/drives/count"] = Reading,
+        ["POST /api/drives"] = Drive,
+        ["GET /api/drives/{vault}/settings"] = Reading,
+        ["PUT /api/drives/{vault}/picks"] = Drive,
+        ["PUT /api/drives/{vault}/password"] = "a password her server took already (a probe): it widens no access in Kumbu²",
+        // Nextcloud's sign-in (§3.4): she signs in on her instance's own page; the app password stays on the server.
+        ["POST /api/drives/nextcloud"] = Drive,
+        ["POST /api/drives/nextcloud/{flow}/poll"] = Drive,
+        ["DELETE /api/drives/nextcloud/{flow}"] = CleaningUp,
+        ["POST /api/drives/{vault}/nextcloud"] = Drive,
         ["DELETE /api/account/fetch-sites/{id}"] = "removing a site only narrows where agents may fetch",
         ["PUT /api/account/favourites"] = "what the palette shows first: a preference, it widens no access",
         ["GET /api/watches/"] = Reading,

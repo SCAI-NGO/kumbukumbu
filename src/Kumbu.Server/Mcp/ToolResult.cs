@@ -107,6 +107,11 @@ internal static class ToolResult
         {
             return (ShellResult.Error(e.Message), KumbuMetrics.ToolError.Refused);
         }
+        // A drive's server gave no usable answer: its sentence says why, and what still works.
+        catch (Kumbu.Server.Drives.DriveException e)
+        {
+            return (ShellResult.Error(e.Message) with { Kind = ShellErrorKind.Unavailable, Code = e.Code }, KumbuMetrics.ToolError.Unavailable);
+        }
         // Only the owner is pointed at df (WebDAV design §3.10): a member's agent gets the sentence alone.
         catch (Kumbu.Core.Notes.QuotaExceededException e)
         {

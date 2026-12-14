@@ -180,6 +180,31 @@ public class CpTests
         Assert.Equal((P("/W/Copy of Ideas.md"), P("/W/Copy of Ideas 2.md"), P("/W/Copy of Trip")), (target, next, folder));
     }
 
+    // The drive guard (WebDAV drives design §7) looks at each path's vault; "/" has none, and keeps its own sentence.
+    [Theory]
+    [InlineData("cp /W/Ideas.md /", "cp: a vault can't be copied, nor copied onto")]
+    [InlineData("mv /W/Ideas.md /", "mv: a vault can't be copied, nor copied onto")]
+    [InlineData("mv / /W/x", "mv: // is a vault; a vault can't be moved")]
+    [InlineData("rm /", "rm: /: Is a directory holding 7 entries (rm removes notes, files and empty folders; there is no -r)")]
+    public async Task The_root_path_keeps_its_own_sentence(string line, string expected)
+    {
+        var result = await Run(line);
+
+        Assert.True(result.IsError);
+        Assert.Equal(expected, result.Output);
+    }
+
+    [Theory]
+    [InlineData("mv / /W/x", "mv: // is a vault; a vault can't be moved")]
+    [InlineData("rm /", "rm: /: Is a directory (rm doesn't remove folders with notes in them; there is no -r)")]
+    public async Task The_root_path_of_an_empty_account_keeps_its_own_sentence(string line, string expected)
+    {
+        var result = await TestShell.Of(new InMemoryNoteStore()).RunAsync(line, Ct);
+
+        Assert.True(result.IsError);
+        Assert.Equal(expected, result.Output);
+    }
+
     private static NoteSource Source(string item, string title) => new(
         NoteSources.Wikipedia, item, new Dictionary<string, SourceLanguage> { ["en"] = new(title, 1, InMemoryNoteStore.Seeded) },
         "en", new Dictionary<string, string> { ["en"] = $"{title} was a writer.\n" });

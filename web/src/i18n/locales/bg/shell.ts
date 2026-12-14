@@ -78,6 +78,11 @@ export default {
     exportTitle: "Експортиране на {{vault}}?",
   },
   treeDrawer: {
+    drive: {
+      indexing: "Индексиране {{done}} от {{total}}",
+      outOfSpace: "Индексирането спря: няма място",
+      unauthorised: "Сървърът отхвърли паролата. Сменете я в настройките на диска.",
+    },
     sections: {
       views: "Календар и задачи",
       files: "Файлове",
@@ -193,9 +198,12 @@ export default {
     onDevice: "На това устройство",
     yours: "Вашите хранилища",
     sharedWithMe: "Споделени с мен",
+    drives: "Дискове",
+    addDrive: "Добавяне на диск (WebDAV)",
     kind: {
       sharedByMe: "Споделен от вас",
       sharedWithMe: "Споделен с вас",
+      drive: "Диск, четен на живо от сървъра си (преглед)",
     },
     yourName: "Вашето име за това хранилище…",
     newVault: "Ново хранилище",
@@ -212,6 +220,8 @@ export default {
     example: "Започване от примера: {{name}}",
     choices: "С какво да започнете",
     empty: "Празно хранилище",
+    drive: "Диск (WebDAV)",
+    driveNote: "Файловете на сървър като Nextcloud, четени на живо",
   },
   deleteVault: {
     notes_one: "{{n}} бележка",

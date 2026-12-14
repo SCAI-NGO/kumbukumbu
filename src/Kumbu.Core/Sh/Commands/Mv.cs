@@ -100,7 +100,7 @@ public sealed class Mv(NoteMover mover, INoteStore? notes = null, TreeWriter? tr
     {
         if (target.Vault != source.Vault && notes is not null && trees is not null && source.Segments.Count >= 2)
         {
-            if (await Cp.SourceProblemAsync(notes, Name, source, sourceIsFolder, ct) is { } problem) return problem;
+            if (await Cp.SourceProblemAsync(notes, Name, source, sourceIsFolder, target, ct) is { } problem) return problem;
             var to = await CopyTarget.ResolveAsync(notes, source, sourceIsFolder, target, targetIsFolder, freeName: false, ct);
             return (await trees.MoveAcrossAsync(source, to, ct)).Result;
         }

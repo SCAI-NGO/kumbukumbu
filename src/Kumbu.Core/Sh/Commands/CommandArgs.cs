@@ -49,10 +49,14 @@ internal static class CommandArgs
     /// <summary>Reads one note, with the error <c>cat</c> would give for a directory or a missing path.</summary>
     public static async Task<ShellResult> ReadNoteAsync(string command, INoteReader notes, VaultPath path, CancellationToken ct)
     {
+        // Before the read: what isn't picked on a drive is never asked for (the WebDAV drives design §6.2).
+        if (await DrivePaths.OutsideAsync(command, notes, path, ct) is { } outside) return outside;
         var content = await notes.ReadAsync(path, ct);
         if (content is not null)
         {
-            var readOnly = notes is INoteStore store && await store.GetAsync(path, ct) is { ReadOnly.Any: true };
+            // A drive's file is read-only as its drive is: asked of the store, it would be fetched again.
+            var readOnly = await DrivePaths.DriveAsync(notes, path, ct) is not null
+                || notes is INoteStore store && await store.GetAsync(path, ct) is { ReadOnly.Any: true };
             return ShellResult.Ok(content) with { Version = new NoteVersion(path.Value, VersionToken.Of(content), readOnly) };
         }
 
