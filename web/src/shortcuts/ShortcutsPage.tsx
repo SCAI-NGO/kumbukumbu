@@ -9,9 +9,8 @@ const groups = [...new Set(shortcuts.map((s) => s.group))];
 /** `/shortcuts`: every keyboard shortcut, by where it works, the keys as this device writes them. A manual comes later. */
 export default function ShortcutsPage() {
   const { t } = useTranslation();
-  const reading = useVoiceReady("read");
-  const dictating = useVoiceReady("dictate");
-  const voice = !!(reading || dictating);
+  // The one voice shortcut is dictation.
+  const voice = !!useVoiceReady("dictate");
   return (
     <WindowFrame kind="light" title={t("shortcuts.title")}>
       <div className="mx-auto flex max-w-2xl flex-col gap-5 px-3 py-3 lg:px-4">

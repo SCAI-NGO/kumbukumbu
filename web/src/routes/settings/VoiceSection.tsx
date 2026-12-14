@@ -76,26 +76,28 @@ function VoicePageSection({ info, page }: { info: VoiceInfo; page: VoicePage }) 
       </p>
       <Offer label={t("voice.settings.reading")} capability={page.read} of="serverReadOf" free="serverReadFree" none="noRead" />
       <Offer label={t("voice.settings.dictation")} capability={page.dictate} of="serverDictateOf" free="serverDictateFree" none="noDictate" />
-      {own && <p className="text-text-body">{t("voice.settings.ownKey")}</p>}
+      {own && <p className="text-text-body">{t(page.read.own && page.dictate.own ? "voice.settings.ownKeyBoth" : page.read.own ? "voice.settings.ownKeyRead" : "voice.settings.ownKeyDictate")}</p>}
       {own && <KeyGroup info={info} onAsk={setAsking} />}
-      {info.read && (info.ready ? <VoicePicker info={info} /> : <p className="text-text-body">{t("voice.settings.needsKey")}</p>)}
+      {info.read ? <VoicePicker info={info} /> : page.read.own && <p className="text-text-body">{t("voice.settings.needsKey")}</p>}
       {asking === "key" && <KeyDialog replacing={info.last4 != null} onClose={() => setAsking(null)} />}
-      {asking === "remove" && <RemoveDialog onClose={() => setAsking(null)} />}
+      {asking === "remove" && <RemoveDialog page={page} onClose={() => setAsking(null)} />}
     </Section>
   );
 }
 
-/** One capability: this month's use of the server's key against its allowance, or that the server doesn't offer it (a key of one's own is said once, below). */
+/** One capability: this month's use of the server's key against its allowance, that only a key of one's own serves it, or that the server doesn't offer it. */
 function Offer({ label, capability, of, free, none }: { label: string; capability: VoiceCapability; of: "serverReadOf" | "serverDictateOf"; free: "serverReadFree" | "serverDictateFree"; none: "noRead" | "noDictate" }) {
   const { t } = useTranslation();
   const n = (value: number) => value.toLocaleString(formatLocale());
-  if (!capability.server && capability.own) return null;
+  const id = useId();
   const used = n(capability.used ?? 0);
   return (
-    <div className="flex flex-col gap-1">
-      <span className={labelClass}>{label}</span>
+    <div role="group" aria-labelledby={id} className="flex flex-col gap-1">
+      <span id={id} className={labelClass}>
+        {label}
+      </span>
       <span className="text-text-body">
-        {!capability.server ? t(`voice.settings.${none}`) : capability.allowed == null ? t(`voice.settings.${free}`, { used }) : t(`voice.settings.${of}`, { used, allowed: n(capability.allowed) })}
+        {!capability.server ? t(capability.own ? "voice.settings.ownOnly" : `voice.settings.${none}`) : capability.allowed == null ? t(`voice.settings.${free}`, { used }) : t(`voice.settings.${of}`, { used, allowed: n(capability.allowed) })}
       </span>
     </div>
   );
@@ -248,7 +250,14 @@ function KeyDialog({ replacing, onClose }: { replacing: boolean; onClose(): void
   );
 }
 
-function RemoveDialog({ onClose }: { onClose(): void }) {
+/** `page` where the admin's page decides: only the capabilities without a server key stop with the key. */
+function removeTextKey(page: VoicePage) {
+  const read = page.read.own && !page.read.server;
+  const dictate = page.dictate.own && !page.dictate.server;
+  return read && dictate ? "voice.settings.removeBoth" : read ? "voice.settings.removeRead" : dictate ? "voice.settings.removeDictate" : "voice.settings.removeNone";
+}
+
+function RemoveDialog({ page, onClose }: { page?: VoicePage; onClose(): void }) {
   const { t } = useTranslation();
   const id = useId();
   const dialog = useDialog<HTMLDivElement>(onClose);
@@ -268,7 +277,7 @@ function RemoveDialog({ onClose }: { onClose(): void }) {
           {t("voice.settings.removeTitle")}
         </h2>
         <p id={`${id}-text`} className="text-text-body">
-          {t("voice.settings.removeText")}
+          {page ? t(removeTextKey(page)) : t("voice.settings.removeText")}
         </p>
         {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
         <div className="flex justify-end gap-2">

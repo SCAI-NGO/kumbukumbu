@@ -148,13 +148,11 @@ describe("Settings, External: Voice", () => {
 
   describe("where the admin's page decides", () => {
     const cap = (o: object = {}) => ({ server: false, own: false, used: null, allowed: null, ...o });
-    const paged = (read: object, dictate: object, o: object = {}) => ({
-      ...info,
-      read: !!(read as { server?: boolean; own?: boolean }).server || !!(read as { own?: boolean }).own,
-      dictate: !!(dictate as { server?: boolean }).server || !!(dictate as { own?: boolean }).own,
-      page: { read, dictate },
-      ...o,
-    });
+    // As the server sends it: an own key serves only once it is saved.
+    const paged = (read: { server?: boolean; own?: boolean }, dictate: { server?: boolean; own?: boolean }, o: { last4?: string | null; byok?: boolean } = {}) => {
+      const saved = (o.last4 ?? null) !== null;
+      return { ...info, read: !!read.server || (!!read.own && saved), dictate: !!dictate.server || (!!dictate.own && saved), page: { read, dictate }, ready: true, ...o };
+    };
 
     it("shows the server's reading budget and dictation minutes on the page", async () => {
       api(paged(cap({ server: true, used: 9000, allowed: 45000 }), cap({ server: true, used: 5, allowed: null })));
@@ -167,16 +165,18 @@ describe("Settings, External: Voice", () => {
     });
 
     it("offers a key of one's own only where the page allows it", async () => {
-      api(paged(cap({ own: true }), cap(), { byok: true, ready: true }));
+      api(paged(cap({ own: true }), cap(), { byok: true }));
       renderApp("/settings/external/voice");
       const region = await section();
-      expect(within(region).getByText("You may add your own ElevenLabs key.")).toBeInTheDocument();
+      expect(within(region).getByText("You may add your own ElevenLabs key for reading aloud.")).toBeInTheDocument();
       expect(within(region).getByRole("group", { name: "ElevenLabs key" })).toBeInTheDocument();
+      expect(within(region).getByText("Add your key to choose a voice.")).toBeInTheDocument();
+      expect(within(region).queryByRole("radiogroup")).not.toBeInTheDocument();
       cleanup();
       api(paged(cap({ server: true, used: 0, allowed: null }), cap({ server: true, used: 0, allowed: null })));
       renderApp("/settings/external/voice");
       await within(await section()).findByRole("radio", { name: "Rachel" });
-      expect(screen.queryByText("You may add your own ElevenLabs key.")).not.toBeInTheDocument();
+      expect(screen.queryByText(/You may add your own ElevenLabs key/)).not.toBeInTheDocument();
       expect(screen.queryByRole("group", { name: "ElevenLabs key" })).not.toBeInTheDocument();
     });
 
@@ -186,6 +186,26 @@ describe("Settings, External: Voice", () => {
       const region = await section();
       expect(within(region).getByText("Your server doesn't offer dictation to you.")).toBeInTheDocument();
       expect(within(region).queryByText("Your server doesn't offer reading aloud to you.")).not.toBeInTheDocument();
+    });
+
+    it("says which capabilities a key of one's own is for, and shows a line for one served by it alone", async () => {
+      api(paged(cap({ server: true, used: 0, allowed: null }), cap({ own: true }), { byok: true, last4: "abcd" }));
+      renderApp("/settings/external/voice");
+      const region = await section();
+      expect(within(region).getByText("You may add your own ElevenLabs key for dictation.")).toBeInTheDocument();
+      expect(within(region).getByText("With a key of your own.")).toBeInTheDocument();
+    });
+
+    it("says on removing a key what actually stops", async () => {
+      api(paged(cap({ server: true, used: 0, allowed: null }), cap({ own: true }), { byok: true, last4: "abcd" }));
+      renderApp("/settings/external/voice");
+      await userEvent.click(within(await section()).getByRole("button", { name: "Remove…" }));
+      expect(await screen.findByText("Dictation stops until you add a key again.")).toBeInTheDocument();
+      cleanup();
+      api(paged(cap({ server: true, used: 0, allowed: null }), cap({ server: true, used: 0, allowed: null, own: true }), { byok: true, last4: "abcd" }));
+      renderApp("/settings/external/voice");
+      await userEvent.click(within(await section()).getByRole("button", { name: "Remove…" }));
+      expect(await screen.findByText("Your server's key keeps serving you.")).toBeInTheDocument();
     });
   });
 });
