@@ -101,8 +101,8 @@ jobs:
   web:
     name: Web app
     runs-on: ubuntu-latest
-    # About 7 minutes, and 2 more for the Python probe.
-    timeout-minutes: 15
+    # About 10 to 15 minutes now (the unit tests alone take 10, the Python probe 3): 25 leaves room without hiding a hang.
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: web
