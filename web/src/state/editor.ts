@@ -107,6 +107,8 @@ interface EditorState {
   readFrom: { path: string; side: Side; line: number; y: number; at: number } | null;
   /** Where the reader of the note at `path` is in Read mode: the line of the last heading above the top of the visible text, 0 above the first. */
   reading: { path: string; line: number } | null;
+  /** The text Read mode shows in place of the note's own: an article in another of its languages, which the outline follows. */
+  shownText: { path: string; text: string } | null;
   /** Kept in memory only, like everything here; the note opens with it in Write mode. */
   draft: Draft | null;
   noteTool: NoteTool;
@@ -155,6 +157,7 @@ interface EditorState {
   setWriteAt(writeAt: EditorState["writeAt"]): void;
   setReadFrom(readFrom: EditorState["readFrom"]): void;
   setReading(reading: { path: string; line: number } | null): void;
+  setShownText(shownText: EditorState["shownText"]): void;
   setDraft(draft: Draft | null): void;
   /** A save of `path` the server refused for the level, by its `code`, at `at` (ms): the note is read only until the vault list read after it says. */
   refused: { path: string; code: RefusalCode; at: number } | null;
@@ -229,6 +232,7 @@ const initial = {
   writeAt: null as EditorState["writeAt"],
   readFrom: null as EditorState["readFrom"],
   reading: null as { path: string; line: number } | null,
+  shownText: null as EditorState["shownText"],
   draft: null,
   refused: null as { path: string; code: RefusalCode; at: number } | null,
   scrollTarget: null,
@@ -424,6 +428,7 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
     if (get().writeAt === writeAt && get().mode !== "write") set({ writeAt: null });
   },
   setReading: (reading) => set({ reading }),
+  setShownText: (shownText) => set({ shownText }),
   setDraft: (draft) => set({ draft }),
   setScrollTarget: (scrollTarget) => set({ scrollTarget }),
   setOverlay: (overlay) => set({ overlay, paletteAt: "top" }),
@@ -521,6 +526,7 @@ function forgotten(s: EditorState, vault: string, keepDraft: boolean): Partial<E
     live: outside(s.live?.path) ? s.live : null,
     writeAt: outside(s.writeAt?.path) ? s.writeAt : null,
     reading: outside(s.reading?.path) ? s.reading : null,
+    shownText: outside(s.shownText?.path) ? s.shownText : null,
     renaming: s.renaming.filter(outside),
     renameProblem: outside(s.renameProblem?.path) ? s.renameProblem : null,
     activeVault: s.activeVault === vault ? null : s.activeVault,

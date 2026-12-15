@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useContext, useMemo, useState } from "react";
+import { ChevronDown, Languages } from "lucide-react";
 import { Trans, useTranslation } from "react-i18next";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { atLeast, useLevel } from "../api/notes";
 import { vaultOf } from "../api/paths";
+import { Menu } from "../components/Menu";
 import SourceMark from "../external/SourceMark";
 import { formatLocale } from "../i18n/i18n";
 import { barButtonClass } from "../note/ChangedElsewhere";
@@ -102,23 +104,31 @@ export default function ArticleBar({
         {state && shown && (
           <>
             <span aria-hidden>·</span>
-            {state.languages.length > 1 ? (
-              <select
-                aria-label={t("wikipedia.article.language")}
-                value={chosen ?? state.main}
-                disabled={offline}
-                title={offline ? NEEDS_CONNECTION : undefined}
-                onChange={(e) => onLanguage(e.target.value)}
-                className="min-h-11 rounded-[8px] bg-transparent px-1 text-text-body disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-accent"
+            {state.languages.length > 1 && !offline ? (
+              <Menu
+                label={t("wikipedia.article.language", { name: name(chosen ?? state.main) })}
+                placement="below"
+                items={state.languages.map((code) => ({
+                  label: name(code),
+                  icon: Languages,
+                  checked: code === (chosen ?? state.main),
+                  after: code === state.main && (
+                    <span className="rounded-full border border-line px-2 py-0.5 text-[0.75rem] text-kind-source">
+                      <span className="sr-only">, </span>
+                      {t("wikipedia.article.main")}
+                    </span>
+                  ),
+                  onSelect: () => onLanguage(code),
+                }))}
+                className="inline-flex h-11 items-center gap-1 rounded-[8px] px-1.5 text-text-body hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
               >
-                {state.languages.map((code) => (
-                  <option key={code} value={code}>
-                    {code === state.main ? t("wikipedia.article.main", { name: name(code) }) : name(code)}
-                  </option>
-                ))}
-              </select>
+                {name(chosen ?? state.main)}
+                <ChevronDown size={16} aria-hidden className="text-muted" />
+              </Menu>
             ) : (
-              <span className="text-text-body">{name(shown)}</span>
+              <span className="text-text-body" title={state.languages.length > 1 ? NEEDS_CONNECTION : undefined}>
+                {name(shown)}
+              </span>
             )}
             {stored && (
               <>

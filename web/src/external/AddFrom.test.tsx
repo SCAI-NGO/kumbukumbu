@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { vaultsQuery } from "../api/notes";
 import { useOfflineMode } from "../offline/mode";
 import { fakeApi, json } from "../test/app";
 import type { SearchRow } from "../wikipedia/api";
@@ -62,7 +63,21 @@ function setup({
   folder = "/Wiki/People",
   elsewhere,
   account,
-}: { languages?: string[] | null; rows?: SearchRow[]; search?: Answer; meanings?: SearchRow[]; folder?: string; elsewhere?: string[]; account?: Promise<void> } = {}) {
+  added,
+  embedded = false,
+}: {
+  languages?: string[] | null;
+  rows?: SearchRow[];
+  search?: Answer;
+  meanings?: SearchRow[];
+  folder?: string;
+  elsewhere?: string[];
+  account?: Promise<void>;
+  /** The add's answer waits for it, as a long article's does. */
+  added?: Promise<void>;
+  /** The folder's vault is searched by meaning, as the vault list the app read says. */
+  embedded?: boolean;
+} = {}) {
   const searched: string[] = [];
   const posted: unknown[] = [];
   const saved: unknown[] = [];
@@ -103,6 +118,7 @@ function setup({
     "POST /api/wikipedia/articles": async (r) => {
       const body = (await r.json()) as { inputs: string[] };
       posted.push(body);
+      await added;
       return json(
         200,
         body.inputs.map((input) => ({ input, path: `/Wiki/People/${input}.md`, refusal: null })),
@@ -110,8 +126,10 @@ function setup({
     },
   });
   const onClose = vi.fn();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(vaultsQuery.queryKey, [{ name: "Wiki", notes: 2, embeddings: embedded ? "internal" : "" }]);
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <AddFrom folder={folder} onClose={onClose} />
       </MemoryRouter>
@@ -235,6 +253,45 @@ describe("AddFrom", () => {
     expect(outcomes).toHaveTextContent("Schiller (Band): Added as /Wiki/People/Q101");
     expect(outcomes.closest("[role=status]")).toBeInTheDocument();
     expect(outcomes).toHaveFocus();
+  });
+
+  it("says what it is fetching while an add runs, and how long it has taken, then that semantic search follows", async () => {
+    let done = () => {};
+    setup({ added: new Promise<void>((resolve) => (done = resolve)), embedded: true });
+    await userEvent.type(await field(), "Schiller");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Friedrich Schiller/ }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await userEvent.click(screen.getByRole("button", { name: "Add 1 article" }));
+
+      const status = await screen.findByText(/^Adding Friedrich Schiller: fetching its text in your languages and its pictures from Wikipedia/);
+      expect(status.closest("[role=status]")).toBeInTheDocument();
+      expect(screen.getByRole("progressbar", { name: "Adding articles" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add 1 article" })).toBeDisabled();
+      await act(() => vi.advanceTimersByTimeAsync(4000));
+      expect(status).toHaveTextContent("· 4 s");
+
+      await act(async () => done());
+      await screen.findByRole("link", { name: "/Wiki/People/Q22670" });
+      expect(screen.queryByRole("progressbar")).toBeNull();
+      expect(screen.getByText(/Semantic search finds new articles in a minute or two/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("names how many it adds, and leaves semantic search out where the vault has none", async () => {
+    let done = () => {};
+    setup({ added: new Promise<void>((resolve) => (done = resolve)) });
+    await userEvent.type(await field(), "Schiller");
+    await userEvent.click(await screen.findByRole("checkbox", { name: /Friedrich Schiller/ }));
+    await userEvent.click(screen.getByRole("checkbox", { name: /Schiller \(Band\)/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Add 2 articles" }));
+
+    expect(await screen.findByText(/^Adding 2 articles: fetching their text/)).toBeInTheDocument();
+    await act(async () => done());
+    await screen.findByRole("link", { name: "/Wiki/People/Q22670" });
+    expect(screen.queryByText(/Semantic search/)).toBeNull();
   });
 
   it("keeps what she ticked across searches, shown as Selected, where she can untick it", async () => {

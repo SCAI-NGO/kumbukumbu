@@ -706,6 +706,15 @@ html {
     opacity: 0.4;
   }
 }
+/* A bar for work whose end can't be told: a third of the track, crossing it again and again. */
+@keyframes k-indeterminate {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
 
 /* A block an agent changed while "Show" is on (MOBILE_EDITOR §5): an accent tint, the key's name top right. */
 [data-changed] {

@@ -578,18 +578,27 @@ public sealed partial class WikipediaArticles(
         articles.FirstOrDefault(a => (item is not null && a.Source!.Item == item)
             || titles.Any(t => a.Source!.Languages.TryGetValue(t.Key, out var stored) && stored.Title == t.Value));
 
-    /// <summary>Each language's article, converted, in the order given.</summary>
+    /// <summary>Each language's article, converted, in the order given. For a person asked for together, so both of the
+    /// client's slots (<see cref="WikipediaClient.MaxInFlight"/>) are in use: an article in ten languages, one after the
+    /// other, was the longest wait of an add. An agent's go one at a time, as its limits count fetches running at once.</summary>
     private async Task<Dictionary<string, (SourceLanguage Language, string Body)>> FetchAsync(IReadOnlyDictionary<string, string> titles, CancellationToken ct)
     {
-        var fetched = new Dictionary<string, (SourceLanguage, string)>(StringComparer.Ordinal);
-        foreach (var (language, title) in titles)
+        using var slots = new SemaphoreSlim(IsAgent ? 1 : WikipediaClient.MaxInFlight);
+        var each = await Task.WhenAll(titles.Select(async t =>
         {
-            var article = await ArticleAsync(language, title, ct);
-            var converted = await ArticleConverter.ConvertAsync(article.Html, language, article.Title, ct);
-            fetched[language] = (new SourceLanguage(article.Title, article.Revision, article.At), ArticleNote.Canonical(converted));
-        }
-
-        return fetched;
+            await slots.WaitAsync(ct);
+            try
+            {
+                var article = await ArticleAsync(t.Key, t.Value, ct);
+                var converted = await ArticleConverter.ConvertAsync(article.Html, t.Key, article.Title, ct);
+                return (Language: t.Key, Stored: new SourceLanguage(article.Title, article.Revision, article.At), Body: ArticleNote.Canonical(converted));
+            }
+            finally
+            {
+                slots.Release();
+            }
+        }));
+        return each.ToDictionary(e => e.Language, e => (e.Stored, e.Body), StringComparer.Ordinal);
     }
 
     /// <summary>The first free note path in <paramref name="folder"/> for <paramref name="title"/>: the plain title, then

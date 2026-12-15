@@ -24,8 +24,8 @@ document.documentElement.requestFullscreen = vi.fn(() => Promise.resolve());
 
 const ARTICLE = "/Wiki/People/Friedrich Schiller.md";
 const MINE = "/Wiki/People/Mine.md";
-const german = "# Friedrich Schiller\n\nSchiller war ein Dichter.\n";
-const english = "# Friedrich Schiller\n\nSchiller was a poet.\n";
+const german = "# Friedrich Schiller\n\nSchiller war ein Dichter.\n\n## Leben\n\nIn Marbach geboren.\n";
+const english = "# Friedrich Schiller\n\nSchiller was a poet.\n\n## Life\n\nBorn in Marbach.\n";
 const entry = (path: string, source: boolean) => ({ name: path.split("/").at(-1)!, path, size: 10, kind: "note", mediaType: "text/markdown", source });
 const state = {
   main: "de",
@@ -119,6 +119,12 @@ function server({
 }
 
 const bar = () => screen.findByRole("region", { name: "Wikipedia article" });
+/** The language switch: a button naming the language shown, opening a menu of the article's languages. */
+const switcher = (region: HTMLElement) => within(region).getByRole("button", { name: /^Language shown/ });
+const choose = async (region: HTMLElement, name: string) => {
+  await userEvent.click(switcher(region));
+  await userEvent.click(await screen.findByRole("menuitemcheckbox", { name: new RegExp(`^${name}`) }));
+};
 
 describe("reading a Wikipedia article", () => {
   it("shows the source, the language shown and the date of its revision, and offers no Write", async () => {
@@ -130,8 +136,13 @@ describe("reading a Wikipedia article", () => {
     // The bar says what it is already: its W isn't said a second time.
     expect(within(region).queryByRole("img", { name: "Wikipedia article" })).toBeNull();
     expect(region.querySelector('[data-source="wikipedia"]')).toHaveAttribute("aria-hidden", "true");
-    expect(within(region).getByRole("combobox", { name: "Language shown" })).toHaveValue("de");
-    expect(within(region).getByRole("option", { name: "German · main" })).toBeInTheDocument();
+    expect(switcher(region)).toHaveAccessibleName("Language shown: German");
+    await userEvent.click(switcher(region));
+    // The main language is marked, and can be chosen as any other; the one shown is ticked.
+    expect(screen.getByRole("menuitemcheckbox", { name: /^German,\s*main$/ })).toBeEnabled();
+    expect(screen.getByRole("menuitemcheckbox", { name: /^German,\s*main$/ })).toBeChecked();
+    expect(screen.getByRole("menuitemcheckbox", { name: "English" })).not.toBeChecked();
+    await userEvent.keyboard("{Escape}");
     expect(region).toHaveTextContent("as of 3 Dec 2026");
     expect(region).toHaveTextContent("CC BY-SA");
     expect(await screen.findByText("Schiller war ein Dichter.")).toBeInTheDocument();
@@ -145,17 +156,37 @@ describe("reading a Wikipedia article", () => {
     const region = await bar();
     await screen.findByText("Schiller war ein Dichter.");
 
-    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "en");
+    await choose(region, "English");
     expect(await screen.findByText("Schiller was a poet.")).toBeInTheDocument();
     expect(screen.queryByText("Schiller war ein Dichter.")).toBeNull();
     expect(region).toHaveTextContent("as of 1 Dec 2026");
     expect(within(region).getByRole("link", { name: "Open on Wikipedia" })).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Friedrich_Schiller");
 
-    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "de");
+    await choose(region, "German");
     expect(await screen.findByText("Schiller war ein Dichter.")).toBeInTheDocument();
     // The stored language is the note itself, never asked for; nothing is written.
     expect(asked.text).toEqual(["en"]);
     expect(puts).toEqual([]);
+  });
+
+  it("gives the side panel's outline the headings of the language shown", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 80rem)" || query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
+    server();
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller war ein Dichter.");
+    const panel = screen.getByRole("complementary", { name: "Side panel" });
+    await userEvent.click(within(panel).getByRole("tab", { name: "Outline" }));
+    expect(await within(panel).findByRole("button", { name: "Leben" })).toBeInTheDocument();
+
+    await choose(region, "English");
+
+    expect(await within(panel).findByRole("button", { name: "Life" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Leben" })).toBeNull();
+
+    await choose(region, "German");
+
+    expect(await within(panel).findByRole("button", { name: "Leben" })).toBeInTheDocument();
   });
 
   it("links the shown language's article on Wikipedia in a new tab, without a referrer", async () => {
@@ -175,8 +206,11 @@ describe("reading a Wikipedia article", () => {
     const region = await bar();
 
     expect(await screen.findByText("Schiller was a poet.")).toBeInTheDocument();
-    expect(within(region).getByRole("combobox", { name: "Language shown" })).toHaveValue("en");
-    expect(within(region).getByRole("option", { name: "German · main" })).toBeInTheDocument();
+    expect(switcher(region)).toHaveAccessibleName("Language shown: English");
+    await userEvent.click(switcher(region));
+    expect(screen.getByRole("menuitemcheckbox", { name: "English" })).toBeChecked();
+    expect(screen.getByRole("menuitemcheckbox", { name: /^German,\s*main$/ })).not.toBeChecked();
+    await userEvent.keyboard("{Escape}");
     expect(within(region).getByRole("link", { name: "Open on Wikipedia" })).toHaveAttribute("href", "https://en.wikipedia.org/wiki/Friedrich_Schiller");
     expect(region).toHaveTextContent("Only your view changes. Search, the shell and publishing use German.");
     expect(asked.text).toEqual(["en"]);
@@ -200,7 +234,7 @@ describe("reading a Wikipedia article", () => {
     const region = await bar();
     await screen.findByText("Schiller war ein Dichter.");
 
-    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "en");
+    await choose(region, "English");
     await screen.findByText("Schiller was a poet.");
     await userEvent.click(within(region).getByRole("button", { name: "Make English the main language" }));
 
@@ -303,7 +337,8 @@ describe("reading a Wikipedia article", () => {
 
     act(() => useOfflineMode.setState({ offline: true }));
 
-    expect(within(region).getByRole("combobox", { name: "Language shown" })).toBeDisabled();
+    expect(within(region).queryByRole("button", { name: /^Language shown/ })).toBeNull();
+    expect(region).toHaveTextContent("German");
     expect(within(region).getByRole("button", { name: "Update" })).toBeDisabled();
     expect(region).toHaveTextContent("Needs a connection");
     expect(region).toHaveTextContent("as of 3 Dec 2026");
@@ -343,7 +378,7 @@ describe("reading a Wikipedia article", () => {
     const region = await bar();
     await screen.findByText("Schiller war ein Dichter.");
 
-    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "en");
+    await choose(region, "English");
 
     expect(screen.getByText("Schiller war ein Dichter.")).toBeInTheDocument();
     expect(region).toHaveTextContent("as of 3 Dec 2026");
@@ -359,10 +394,10 @@ describe("reading a Wikipedia article", () => {
     const region = await bar();
     await screen.findByText("Schiller war ein Dichter.");
 
-    await userEvent.selectOptions(within(region).getByRole("combobox", { name: "Language shown" }), "en");
+    await choose(region, "English");
 
     expect(await within(region).findByRole("alert")).toHaveTextContent("has no text in en.");
-    expect(within(region).getByRole("combobox", { name: "Language shown" })).toHaveValue("de");
+    expect(switcher(region)).toHaveAccessibleName("Language shown: German");
     expect(screen.getByText("Schiller war ein Dichter.")).toBeInTheDocument();
   });
 
@@ -370,11 +405,11 @@ describe("reading a Wikipedia article", () => {
     server();
     renderApp(`/notes${ARTICLE}`);
     const region = await bar();
-    expect(within(region).getByRole("option", { name: "English" })).toBeInTheDocument();
+    expect(switcher(region)).toHaveTextContent("German");
 
     await act(() => applyLanguage("de"));
 
-    expect(await within(region).findByRole("option", { name: "Englisch" })).toBeInTheDocument();
+    expect(await within(region).findByRole("button", { name: "Angezeigte Sprache: Deutsch" })).toHaveTextContent("Deutsch");
   });
 
   it("offers no Duplicate of an article: a copy without its source could leave the vault", async () => {
