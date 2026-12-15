@@ -58,7 +58,11 @@ export default function ArticleBar({
   const update = useUpdateArticle(path);
   const setMain = useSetMain(path);
   // Update writes and fetches: with write, and while the server offers Wikipedia (`KUMBU_WIKIPEDIA`).
-  const mayUpdate = atLeast(useLevel(vaultOf(path)), "write") && useWikipediaAccount().data?.offered === true;
+  // Both asked on every render: a hook behind `&&` is skipped while the vault list is still coming (a hard reload),
+  // and the render after it, which calls it, fails.
+  const level = useLevel(vaultOf(path));
+  const offered = useWikipediaAccount().data?.offered === true;
+  const mayUpdate = atLeast(level, "write") && offered;
   const writeAbout = useWriteAbout();
   const openNote = useOpenNote();
   const side = useContext(PaneSide) ?? "left";
