@@ -117,6 +117,8 @@ function follow(mirror: SealedMirror | null): void {
   });
   running = { mirror, engines };
   void engines.start().catch((e: unknown) => console.warn("The offline copy's sync couldn't start.", e));
+  for (const [vaultId, path] of waitingOpened.values()) void engines.opened(vaultId, path).catch(() => {});
+  waitingOpened.clear();
 }
 
 /**
@@ -159,9 +161,16 @@ export function enginesReconnected(): void {
   void running?.engines.reconnected().catch(() => {});
 }
 
-/** An attachment opened online: kept on this device within the budget (§6). Nothing without an open copy. */
+/**
+ * Opened while this device's copy was still shut in this tab (just after a load, before Kumbu² answered its contact):
+ * kept for the engines that start with it, or such an attachment would never be kept.
+ */
+const waitingOpened = new Map<string, [string, string]>();
+
+/** An attachment opened online: kept on this device within the budget (§6). Nothing on a device without a copy. */
 export function openedOnline(vaultId: string, path: string): void {
-  void running?.engines.opened(vaultId, path).catch(() => {});
+  if (running !== null) void running.engines.opened(vaultId, path).catch(() => {});
+  else if (useOfflineCopy.getState().header !== null || useOfflineCopy.getState().stored) waitingOpened.set(`${vaultId}\n${path}`, [vaultId, path]);
 }
 
 /**
