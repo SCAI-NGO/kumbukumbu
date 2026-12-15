@@ -908,6 +908,8 @@ export class SyncEngine {
       : await this.o.remote.putFile(key, content, base);
     if (!result.ok) return { remote: result.conflict.version };
     await this.setBase(key, result.version);
+    // Trashed elsewhere and met first by this upload (its base still listed here): told as `reupload` tells it.
+    if (typeof content === "string" && "recreated" in result && result.recreated) this.o.onCameBack?.(key, "trashed-elsewhere");
     return undefined;
   }
 

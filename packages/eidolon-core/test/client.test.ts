@@ -36,12 +36,12 @@ describe("put", () => {
   });
   test("a 409 whose note is gone meanwhile becomes a create", async () => {
     const http = fakeHttp({ status: 409, body: { error: "changed" } }, { status: 404, body: { error: "gone" } }, { status: 201, body: note });
-    expect(await api(http).put("a.md", "text", "bbbbbbbbbbbb")).toEqual({ ok: true, version: "cccccccccccc" });
+    expect(await api(http).put("a.md", "text", "bbbbbbbbbbbb")).toEqual({ ok: true, version: "cccccccccccc", recreated: true });
     expect(jsonOf(http.last)).toEqual({ content: "text" });
   });
   test("a 404 on a put with a base means the note is gone: it becomes a create", async () => {
     const http = fakeHttp({ status: 404, body: { error: "No note /Work/a.md." } }, { status: 201, body: note });
-    expect(await api(http).put("a.md", "text", "bbbbbbbbbbbb")).toEqual({ ok: true, version: "cccccccccccc" });
+    expect(await api(http).put("a.md", "text", "bbbbbbbbbbbb")).toEqual({ ok: true, version: "cccccccccccc", recreated: true });
     expect(http.calls).toHaveLength(2);
     expect(jsonOf(http.last)).toEqual({ content: "text" });
   });
