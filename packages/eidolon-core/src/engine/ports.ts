@@ -18,7 +18,8 @@ export interface VersionsAnswer {
   attachments: boolean;
 }
 export interface RemoteNote { path: string; content: string; version: Version; lastWriter: string; lastWriteAt: string; }
-export type PutResult = { ok: true; version: Version } | { ok: false; conflict: { content: string; version: Version } };
+/** `recreated`: written with a base the server no longer had (trashed elsewhere), so it was made anew. */
+export type PutResult = { ok: true; version: Version; recreated?: true } | { ok: false; conflict: { content: string; version: Version } };
 export type DeleteResult = { ok: true } | { ok: false; conflict: { content: string; version: Version } | null }; // null: already gone
 export type MoveResult = { ok: true; version: Version } | { ok: false };
 /** An attachment's bytes, exactly as stored, and their version. */
