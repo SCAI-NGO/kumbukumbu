@@ -833,6 +833,10 @@ test("gaps #13: an upload cut off after its first change goes on once back, and 
   expect((await aliceApi.getNote(plan)).content).toBe("# Plan\n\nWritten offline. [[Old]]\n");
   expect((await aliceApi.history(plan)).length, "the edit applied once").toBe(versions + 1);
   // Made offline as Untitled, it is named from its heading once it has uploaded (#636).
+  // The naming follows the upload, so it may land a moment after the bar says All changes uploaded.
+  await expect
+    .poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(named(created))}`)).status(), { message: "named from its heading" })
+    .toBe(200);
   expect((await aliceApi.getNote(named(created))).content).toBe("# Made offline\n\nNew here.\n");
   expect((await aliceApi.send("GET", `/api/notes/${old.slice(1).split("/").map(encodeURIComponent).join("/")}`)).status(), "Old trashed").toBe(404);
   // Each change once: no duplicate of the new note, no conflict copy against this device itself.

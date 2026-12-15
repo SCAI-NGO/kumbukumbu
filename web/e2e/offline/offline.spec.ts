@@ -30,6 +30,7 @@ import type { Page, Route } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { crc32, deflateSync } from "node:zlib";
 import { dismissInstallHint, notePage } from "../calendar/helpers";
+import { encodePath } from "../support/api";
 import { secrets, usernames } from "../support/env";
 import { quietNetwork } from "../support/network";
 import { attachmentsHereMiB, followCopy, untilCopyOpen, untilHeld } from "../support/onDevice";
@@ -219,6 +220,10 @@ for (const [way, network] of Object.entries(networks)) {
     await expect(page.getByRole("status", { name: "Uploaded" })).toContainText("All changes uploaded", { timeout: 60_000 });
     expect((await aliceApi.getNote(plan)).content).toBe("# Plan\n\nWritten offline. [[Old]]\n");
     // Made offline as Untitled, it is named from its heading once it has uploaded (#636).
+    // The naming follows the upload, so it may land a moment after the bar says All changes uploaded.
+    await expect
+      .poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(named(created))}`)).status(), { message: "named from its heading" })
+      .toBe(200);
     expect((await aliceApi.getNote(named(created))).content).toBe("# Made offline\n\nNew here.\n");
     expect((await aliceApi.send("GET", `/api/notes/${old.slice(1).split("/").map(encodeURIComponent).join("/")}`)).status()).toBe(404);
   });
