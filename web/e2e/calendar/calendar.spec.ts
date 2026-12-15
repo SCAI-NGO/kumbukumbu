@@ -28,6 +28,7 @@ import {
   weekUrl,
 } from "./helpers";
 import { shot } from "../support/test";
+import { openSection } from "../support/drawer";
 
 /** A calendar list's entry, by its title. */
 const itemOf = (page: Page, title: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name: title, exact: true }) });
@@ -61,6 +62,7 @@ test("calendar #2: an empty week shows its vault above the week, seven days and 
   await page.goto("/");
   const panel = await treePanel(page, testInfo);
   await switchVault(page, panel, "Welcome");
+  if (onPhone(testInfo)) await openSection(panel, "Calendar & tasks");
   // The entry above the tree (#536): the calendar opens in the editor area, its title over the week.
   await panel.getByRole("button", { name: "Calendar", exact: true }).click();
   await expect(page).toHaveURL(/\/calendar\/Welcome$/);

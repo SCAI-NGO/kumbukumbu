@@ -44,6 +44,7 @@ import { Api, encodePath } from "../support/api";
 import { baseURL, fixturesDir, secrets } from "../support/env";
 import { reservePassword, reserveReaderRead } from "../support/session";
 import { expect, onPhone, shot, test } from "../support/test";
+import { withActions } from "../support/publication";
 
 test.use({ screenshot: "off" });
 
@@ -332,7 +333,7 @@ test("publish: the bar names the start note, a member learns only that it is pub
   await openNote(page, b.path("Start"));
   await expect(bar(page)).toHaveAttribute("data-tone", "yellow");
   await expect(bar(page).getByRole("status").first()).toContainText("Published copy is older than this note.");
-  await bar(page).getByRole("button", { name: "Update copy" }).click();
+  await (await withActions(bar(page))).getByRole("button", { name: "Update copy" }).click();
   const dialog = page.getByRole("dialog", { name: "Update the published copy" });
   await expect(dialog.getByRole("status")).toHaveText("3 notes");
   for (const title of ["Start", "Alpha", "Gamma"]) await expect(box(dialog, b, title)).toBeChecked();

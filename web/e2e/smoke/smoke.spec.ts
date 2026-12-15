@@ -213,7 +213,7 @@ test("smoke #8: Bob sees Work, can't edit, and never sees Home @smoke @serial", 
   const { page } = await freshSession("bob");
   await expect(page.getByRole("heading", { name: "Your vaults" })).toBeVisible();
   // Work is shared with him, from Alice; Home is nowhere in his list. (Read only shows on the note, below.)
-  await expect(page.getByRole("region", { name: "Your vaults" }).getByRole("rowgroup").last().getByRole("row")).toHaveText([/^Skills/, /^Welcome/, /^Work\s*from "alice"/]);
+  await expect(page.getByRole("region", { name: "Your vaults" }).getByRole("rowgroup").last().getByRole("row")).toHaveText([/^Skills/, /^Welcome/, /^Work\b.*from "alice"/]);
   await expect(page.getByRole("main").getByText("Home", { exact: true })).toHaveCount(0);
 
   await openNote(page, path);

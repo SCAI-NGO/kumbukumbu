@@ -37,6 +37,9 @@ import { limitWindow, reservePassword } from "../support/session";
 import { expect, test } from "../support/test";
 import { fillSource } from "../support/source";
 
+/** Where a note made offline as Untitled lands once uploaded: named from its heading, "# Made offline" (#636). */
+const named = (untitled: string) => untitled.replace(/[^/]+\.md$/, "Made offline.md");
+
 // Failure screenshots would show the copy's notes only, but the sign-in form may hold the password.
 test.use({ screenshot: "off" });
 
@@ -215,7 +218,8 @@ for (const [way, network] of Object.entries(networks)) {
     await net.restore();
     await expect(page.getByRole("status", { name: "Uploaded" })).toContainText("All changes uploaded", { timeout: 60_000 });
     expect((await aliceApi.getNote(plan)).content).toBe("# Plan\n\nWritten offline. [[Old]]\n");
-    expect((await aliceApi.getNote(created)).content).toBe("# Made offline\n\nNew here.\n");
+    // Made offline as Untitled, it is named from its heading once it has uploaded (#636).
+    expect((await aliceApi.getNote(named(created))).content).toBe("# Made offline\n\nNew here.\n");
     expect((await aliceApi.send("GET", `/api/notes/${old.slice(1).split("/").map(encodeURIComponent).join("/")}`)).status()).toBe(404);
   });
 }

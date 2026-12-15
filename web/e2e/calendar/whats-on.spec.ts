@@ -8,6 +8,7 @@ import type { BrowserContext, Page, TestInfo } from "@playwright/test";
 import { Api, guarded } from "../support/api";
 import { baseURL, fixturesDir } from "../support/env";
 import { endHidden as hideThroughApi, hideDiscreet, revealDiscreet } from "../support/session";
+import { openSection } from "../support/drawer";
 import { addDays, addMonths, addYears, isoWeek, monday, nowTime, today } from "../support/time";
 import {
   cleanFolder,
@@ -62,7 +63,7 @@ test.afterEach(async ({ aliceApi, folder }) => {
 /** The badge on What's on in the navigation, on either viewport: the sidebar's link, or the drawer's on a phone. */
 async function whatsOnLink(page: Page, testInfo: TestInfo) {
   await page.goto("/");
-  const panel = await treePanel(page, testInfo);
+  const panel = await treePanel(page, testInfo, "Me & settings");
   return { panel, link: panel.getByRole("navigation", { name: "Account" }).getByRole("link", { name: /^What's on/ }) };
 }
 
@@ -195,6 +196,7 @@ test("calendar #7: What's on lists the open tasks with vault, icon and a calm sp
   const badge = link.getByText(badgeWords(count, true)).locator("..");
   expect(await badge.evaluate((e) => getComputedStyle(e).backgroundColor), "warning-coloured while something is overdue").toBe(await warningColour(page));
   await switchVault(page, panel, "Work");
+  if (onPhone(testInfo)) await openSection(panel, "Calendar & tasks");
   await expect(panel.getByRole("button", { name: "Calendar", exact: true })).toHaveAccessibleDescription(badgeWords(work.count, true));
   await panel.getByRole("button", { name: /^Switch vault/ }).click();
   await expect(page.getByRole("dialog", { name: "Vaults" }).getByRole("button", { name: /^Work\b/ })).toHaveAccessibleName(named("Work", work.count, true));

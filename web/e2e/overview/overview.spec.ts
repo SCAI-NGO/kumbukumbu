@@ -29,7 +29,9 @@ import { randomBytes } from "node:crypto";
 import { Api, encodePath, guarded } from "../support/api";
 import { secrets } from "../support/env";
 import { reservePassword, reserveReaderRead } from "../support/session";
+import { openSection } from "../support/drawer";
 import { expect, onPhone, shot, shotsDir070, test } from "../support/test";
+import { withActions } from "../support/publication";
 
 test.use({ shotsDir: shotsDir070, screenshot: "off" });
 
@@ -88,6 +90,7 @@ async function account(page: Page, testInfo: TestInfo): Promise<Locator> {
   if (!onPhone(testInfo)) return page.getByRole("complementary", { name: "File tree" }).getByRole("navigation", { name: "Account" });
   const drawer = page.getByRole("dialog", { name: "File tree" });
   if (!(await drawer.isVisible())) await page.getByRole("button", { name: "Open file tree" }).click();
+  await openSection(drawer, "Me & settings");
   return drawer.getByRole("navigation", { name: "Account" });
 }
 
@@ -306,7 +309,7 @@ test("overview #6: Compare on the row and on the note's bar shows the copy's ver
   await openNote(page, n.path("Tide"));
   const bar = page.getByRole("region", { name: "Publication" });
   await expect(bar).toHaveAttribute("data-tone", "yellow");
-  await bar.getByRole("button", { name: "Compare", exact: true }).click();
+  await (await withActions(bar)).getByRole("button", { name: "Compare", exact: true }).click();
   sheet = page.getByRole("dialog", { name: `Compare ${n.name("Tide")}` });
   await compared(sheet, before, now);
 });

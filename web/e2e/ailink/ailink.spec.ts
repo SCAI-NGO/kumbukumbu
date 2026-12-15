@@ -12,6 +12,7 @@ import { baseURL, fixturesDir, secrets, stackDir } from "../support/env";
 import { reservePassword, reserveReaderRead } from "../support/session";
 import { expect, onPhone, shot, test } from "../support/test";
 import { nowTime } from "../support/time";
+import { withActions } from "../support/publication";
 
 test.use({ screenshot: "off" });
 
@@ -71,7 +72,7 @@ async function publishViaUi(page: Page, testInfo: TestInfo, path: string): Promi
 /** Alice withdraws the note through the bar above it. */
 async function unpublishViaUi(page: Page) {
   const bar = page.getByRole("region", { name: "Publication" });
-  await bar.getByRole("button", { name: "Unpublish" }).click();
+  await (await withActions(bar)).getByRole("button", { name: "Unpublish" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Unpublish" }).click();
   await expect(bar).toHaveCount(0);
 }

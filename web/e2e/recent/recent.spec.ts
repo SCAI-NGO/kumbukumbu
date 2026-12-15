@@ -6,6 +6,7 @@
 import type { Locator, Page, TestInfo } from "@playwright/test";
 import { encodePath } from "../support/api";
 import { endHidden, revealDiscreet, hideDiscreet } from "../support/session";
+import { openSection } from "../support/drawer";
 import { expect, onPhone, shot, test } from "../support/test";
 
 /** Opens a note by its address; the install hint is answered with Not now, as a person would. */
@@ -36,7 +37,9 @@ async function closeDrawer(page: Page) {
 
 /** From the tree's account links to the page, as a person does it (the page stays loaded: no reload). */
 async function toRecent(page: Page, testInfo: TestInfo) {
-  await (await openTree(page, testInfo)).getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Recent changes", exact: true }).click();
+  const tree = await openTree(page, testInfo);
+  if (onPhone(testInfo)) await openSection(tree, "Me & settings");
+  await tree.getByRole("navigation", { name: "Account" }).getByRole("link", { name: "Recent changes", exact: true }).click();
   await expect(page).toHaveURL(/\/recent$/);
   await expect(page.getByRole("dialog", { name: "Recent changes" })).toBeVisible();
 }
