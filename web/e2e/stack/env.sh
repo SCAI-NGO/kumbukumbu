@@ -31,5 +31,7 @@ if [ "${E2E_SEARCH:-}" = 1 ]; then
 fi
 if [ -n "${E2E_PROXY_CA:-}" ]; then FILES+=(-f "$STACK_DIR/compose.proxy-ca.yaml"); fi
 if [ "${E2E_PREBUILT:-}" = 1 ]; then FILES+=(-f "$STACK_DIR/compose.prebuilt.yaml"); fi
+# The providers' sealing key (compose.e2e.yaml), random per stack: server keys and the admin's endpoints need one.
+export E2E_SEALING_KEY="${E2E_SEALING_KEY:-$(openssl rand -base64 32)}"
 export KUMBU_VAULTS="$E2E_VAULTS" KUMBU_PORT=8080 KUMBU_PUBLIC_URL=http://localhost:8080 KUMBU_DEV_TOKEN=
 compose() { docker compose -p kumbu-e2e --project-directory "$REPO_DIR" "${FILES[@]}" "$@"; }
