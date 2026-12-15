@@ -292,7 +292,8 @@ jobs:
           compression-level: 1
 
   # The Playwright suite (web/e2e) against the stack, in shards with a stack each: everything but search by meaning
-  # (@search needs the embedding model, about 630 MB, and @tensorx a TensorX key), which `pnpm e2e:0.7.0` runs by hand.
+  # (@search needs the embedding model, about 630 MB, and @tensorx a TensorX key), which `pnpm e2e:0.7.0` runs by hand,
+  # and Wikipedia (@wikipedia asks the real one, by hand too).
   e2e:
     name: E2E (${{ matrix.shard }}/4)
     needs: e2e-images
@@ -324,7 +325,7 @@ jobs:
       # started then waits for the new day.
       - name: Wait past midnight in Vienna
         run: while [ "$(TZ=Europe/Vienna date +%H%M)" -ge 2330 ]; do sleep 30; done
-      - run: pnpm e2e --grep-invert "@search|@tensorx" --shard=${{ matrix.shard }}/4
+      - run: pnpm e2e --grep-invert "@search|@tensorx|@wikipedia" --shard=${{ matrix.shard }}/4
         env:
           E2E_PREBUILT: "1"
           E2E_KEEP_RESULTS: "1"

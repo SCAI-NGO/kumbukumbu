@@ -67,11 +67,11 @@ test("ls -l: sizes, summaries and times, a folder's the newest below it, in alig
   const long = await mcp.sh(`ls -l ${dir}`);
   expect(long.isError).toBe(false);
   const lines = long.text.split("\n");
-  // Name, then size or summary, then the time: each column as wide as its widest entry ("c.txt", "text 5 B").
+  // POSIX's long listing (ADR 0166): mode, owner, group, size (to the right), time, name, then a file's kind.
   expect(lines.map((l) => l.replace(stamp, "<time>"))).toEqual([
-    "a.md   11 B      <time>",
-    "c.txt  text 5 B  <time>",
-    "sub/             <time>",
+    '-rw-r----- "alice"  "alice"  11 B  <time>  a.md',
+    '-rw-r----- "alice"  "alice"   5 B  <time>  c.txt  text',
+    'drwxr-x--- "alice"  "alice"  14 B  <time>  sub/',
   ]);
   const times = lines.map((l) => l.match(stamp)![0]);
   for (const time of times) {
@@ -84,15 +84,18 @@ test("ls -l: sizes, summaries and times, a folder's the newest below it, in alig
 
   // The folder's time is the newest of what lies below it, deeper folders included.
   const sub = await mcp.sh(`ls -l ${dir}/sub`);
-  expect(sub.text.split("\n").map((l) => l.replace(stamp, "<time>"))).toEqual(["b.md   4 B  <time>", "deep/       <time>"]);
+  expect(sub.text.split("\n").map((l) => l.replace(stamp, "<time>"))).toEqual([
+    '-rw-r----- "alice"  "alice"   4 B  <time>  b.md',
+    'drwxr-x--- "alice"  "alice"  10 B  <time>  deep/',
+  ]);
   const deep = await mcp.sh(`ls -l ${dir}/sub/deep`);
-  expect(deep.text.replace(stamp, "<time>")).toBe("d.md  10 B  <time>");
+  expect(deep.text.replace(stamp, "<time>")).toBe('-rw-r----- "alice"  "alice"  10 B  <time>  d.md');
   const below = [...sub.text.matchAll(new RegExp(stamp, "g")), ...deep.text.matchAll(new RegExp(stamp, "g"))].map((m) => m[0]).sort();
   expect(times[2], "sub/'s time is the newest below it").toBe(below.at(-1));
 
-  // A single note with -l: its path, size and time.
+  // A single note with -l: its line, under its path.
   const one = await mcp.sh(`ls -l ${dir}/a.md`);
-  expect(one.text).toBe(`${dir}/a.md  11 B  ${times[0]}`);
+  expect(one.text).toBe(`-rw-r----- "alice"  "alice"  11 B  ${times[0]}  ${dir}/a.md`);
 });
 
 test("ls -a and --archive: the vault's archive is listed only when asked, -la and -al combine @shell", async ({ mcp, put, folder }) => {
@@ -118,9 +121,9 @@ test("ls -a and --archive: the vault's archive is listed only when asked, -la an
 
   for (const command of ["ls -la /Work", "ls -al /Work"]) {
     const lines = await listed(command);
-    // A folder's line: its name, an empty size column, the newest change below it.
-    expect(lines.find((l) => l.startsWith("_archive/")), command).toMatch(new RegExp(`^_archive/ +${stamp.source}$`));
-    expect(lines.find((l) => l.startsWith(`${folder}/`)), command).toMatch(new RegExp(`^${folder}/ +${stamp.source}$`));
+    // A folder's line: its mode, owner, group and total size, the newest change below it, then its name.
+    expect(lines.find((l) => l.endsWith(" _archive/")), command).toMatch(new RegExp(`^drwxr-x--- "alice"  "alice" +[\\d.]+ [KMG]?B  ${stamp.source}  _archive/$`));
+    expect(lines.find((l) => l.endsWith(` ${folder}/`)), command).toMatch(new RegExp(`^drwxr-x--- "alice"  "alice" +[\\d.]+ [KMG]?B  ${stamp.source}  ${folder}/$`));
   }
 
   // The archive's own listing shows what it holds without -a.

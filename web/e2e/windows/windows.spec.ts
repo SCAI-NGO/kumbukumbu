@@ -22,6 +22,7 @@
 // fixed size is asserted once in #3); the console's schemes (task 12's @console); reduced motion.
 import type { Locator, Page } from "@playwright/test";
 import { encodePath } from "../support/api";
+import { openSection } from "../support/drawer";
 import { expect, onPhone, shot, test } from "../support/test";
 import { expectSource } from "../support/source";
 
@@ -46,6 +47,7 @@ async function account(page: Page): Promise<Locator> {
   const drawer = page.getByRole("dialog", { name: "File tree" });
   if (await page.getByRole("button", { name: "Open file tree" }).isVisible()) {
     if (!(await drawer.isVisible())) await page.getByRole("button", { name: "Open file tree" }).click();
+    await openSection(drawer, "Me & settings");
     return drawer.getByRole("navigation", { name: "Account" });
   }
   return page.getByRole("complementary", { name: "File tree" }).getByRole("navigation", { name: "Account" });

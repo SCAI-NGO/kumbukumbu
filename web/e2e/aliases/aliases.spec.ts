@@ -110,7 +110,8 @@ test("aliases #3: Linked from lists the diary; Unlinked mentions line 2 with Kum
 
     const mentions = page.getByRole("region", { name: "Unlinked mentions" });
     await mentions.getByRole("button", { name: "Unlinked mentions" }).click();
-    const items = mentions.getByRole("listitem");
+    // This test's own notes: other specs' notes in Work may mention Kumbu² too (a conflict copy's callout).
+    const items = mentions.getByRole("listitem").filter({ hasText: folder });
     await expect(items).toHaveCount(1);
     await expect(items.first()).toContainText("2026-11-12");
     await expect(items.first()).toContainText("Kumbu needs a calendar.");

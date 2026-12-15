@@ -74,3 +74,18 @@ export async function unshare({ vault, membershipId }: Share) {
     await bob.dispose();
   }
 }
+
+/**
+ * Alice and Bob each trust the vault's members, so their agents write there directly instead of proposing (ADR 0171):
+ * for the tests of what an agent's write does in a shared vault, not of its approval. Before any alias of Bob's.
+ */
+export async function trustMembers({ vault }: Share) {
+  for (const user of ["alice", "bob"] as const) {
+    const api = await Api.as(user);
+    try {
+      await api.json("PUT", `/api/vaults/${encodeURIComponent(vault)}/agent-trust`, { trusted: true });
+    } finally {
+      await api.dispose();
+    }
+  }
+}

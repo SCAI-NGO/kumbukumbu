@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // A vault's page in Settings › Vaults on a phone: nothing wider than the window, so the page can't be pushed sideways
 // and cut off at its left edge (the tab row was one line of seven tabs, wider than a phone).
+import type { Page } from "@playwright/test";
 import { expect, test } from "../support/test";
+
+/** Whether AI actions serve the signed-in person, as the page reads it before it shows the AI actions tab. */
+const aiServes = async (page: Page) => (await page.request.get("/api/ai")).ok();
 
 for (const locale of ["en-GB", "de-AT"]) {
   test.describe(locale, () => {
@@ -10,7 +14,8 @@ for (const locale of ["en-GB", "de-AT"]) {
     test(`vault page: the tabs wrap and the page fits the window (${locale}) @phone`, async ({ page }) => {
       await page.goto("/settings/vaults/Work/overview");
       const tabs = page.getByRole("tablist");
-      await expect(tabs.getByRole("tab")).toHaveCount(7);
+      // Seven tabs, eight once AI actions serve Alice (ai-actions.spec.ts gives the stack a model).
+      await expect(tabs.getByRole("tab")).toHaveCount(7 + Number(await aiServes(page)));
       const window = page.getByRole("dialog");
       const frame = (await window.boundingBox())!;
       for (const tab of await tabs.getByRole("tab").all()) {

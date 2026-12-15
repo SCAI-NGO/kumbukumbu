@@ -46,7 +46,7 @@ import { randomBytes } from "node:crypto";
 import { Api, encodePath, guarded, Mcp } from "../support/api";
 import { baseURL, fixturesDir } from "../support/env";
 import { reserveReaderRead } from "../support/session";
-import { shareWithBob, unshare, type Share } from "../support/share";
+import { shareWithBob, trustMembers, unshare, type Share } from "../support/share";
 import { expect, redact, test } from "./fixtures";
 
 type ReaderNote = {
@@ -601,6 +601,7 @@ test.describe("publish in a vault Bob writes in", () => {
     // Keys, invitations and deletions wait on the 5-a-minute password ledger, shared with other workers.
     test.setTimeout(4 * 60_000);
     share = await shareWithBob("Team", "write");
+    await trustMembers(share);
     alice = await Api.as("alice");
     bob = await Api.as("bob");
     aliceKey = await Mcp.create(alice, `e2e publish alice ${randomBytes(3).toString("hex")}`, { [share.vault]: "write" }, [share.vault]);

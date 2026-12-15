@@ -94,7 +94,7 @@ test("svg: write takes an SVG whole, cat prints its source, a version replaces i
   const wide = `<svg width="800" viewBox="0 0 100 50"><circle cx="50" cy="25" r="20"/></svg>`;
   expect((await write(mcp, path, wide, made.version)).first).toBe(`wrote ${path}`);
   expect((await mcp.sh(`cat "${path}"`)).text.split("\n").slice(0, 2)).toEqual([`drawing ${id}.svg: image (SVG), 800×400, ${wide.length} B`, wide]);
-  expect((await mcp.sh(`ls -l /Work/${folder}`)).text).toMatch(new RegExp(`^drawing ${id}\\.svg  image 800×400 ${wide.length} B  \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC$`));
+  expect((await mcp.sh(`ls -l /Work/${folder}`)).text).toMatch(new RegExp(`^-rw-r----- "alice"  "alice"  ${wide.length} B  \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d UTC  drawing ${id}\\.svg  image 800×400$`));
 
   // rg doesn't search it, SVG text being mostly coordinates; a note with the same word it finds.
   const note = `/Work/${folder}/Circle ${id}.md`;
@@ -191,10 +191,10 @@ test("svg: an SVG image isn't moved into a skill's folder @svg", async ({ mcp, f
   const path = `/Work/${folder}/icon ${id}.svg`;
   const target = `/Work/_skills/e2e-${id}/icon.svg`;
   await write(mcp, path, drawing(id));
-  expect(await mcp.sh(`mv "${path}" "${target}"`)).toEqual({
-    text: `mv: ${target}: icon ${id}.svg is an SVG image, and inside a skill's folder an .svg is a text file; upload it there instead`,
-    isError: true,
-  });
+  // An agent changes no skill without a person's approval (ADR 0171), so that refusal comes before the SVG's own.
+  const moved = await mcp.sh(`mv "${path}" "${target}"`);
+  expect(moved.isError).toBe(true);
+  expect(moved.text).toMatch(/^mv: Work\/_skills is shared or holds skills, so an agent's change there waits for a person's approval\./);
   // Nothing moved: it stays where it was, and no skill's folder came into being.
   expect((await mcp.sh(`cat "${path}"`)).text.split("\n")[0]).toBe(`icon ${id}.svg: image (SVG), 120×60, ${Buffer.byteLength(drawing(id))} B`);
   expect(await mcp.sh(`ls /Work/_skills/e2e-${id}`)).toEqual({ text: `ls: cannot access '/Work/_skills/e2e-${id}': No such file or directory`, isError: true });

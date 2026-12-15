@@ -4,6 +4,7 @@
 import { request, type BrowserContext, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { Api, Mcp } from "../support/api";
+import { openSection, type DrawerSection } from "../support/drawer";
 import { baseURL } from "../support/env";
 import { test as base, expect, onPhone } from "../support/test";
 import { addDays, isoWeek, monday, type Day } from "../support/time";
@@ -124,11 +125,12 @@ export async function dismissInstallHint(page: Page) {
 }
 
 /** The tree's panel: the sidebar on a desktop, the drawer (opened here) on a phone. */
-export async function treePanel(page: Page, testInfo: TestInfo): Promise<Locator> {
+export async function treePanel(page: Page, testInfo: TestInfo, section?: DrawerSection): Promise<Locator> {
   if (onPhone(testInfo)) {
     await page.getByRole("button", { name: "Open file tree" }).click();
     const drawer = page.getByRole("dialog", { name: "File tree" });
     await expect(drawer).toBeVisible();
+    if (section) await openSection(drawer, section);
     return drawer;
   }
   const sidebar = page.getByRole("complementary", { name: "File tree" });

@@ -128,6 +128,9 @@ import { shareWithBob, unshare } from "../support/share";
 import { expect, shot, shotsDir070, test } from "../support/test";
 import { fillSource } from "../support/source";
 
+/** Where a note made offline as Untitled lands once uploaded: named from its heading, "# Made offline" (#636). */
+const named = (untitled: string) => untitled.replace(/[^/]+\.md$/, "Made offline.md");
+
 // Failure screenshots may show the sign-in form with the password typed; the one screenshot is taken explicitly.
 test.use({ screenshot: "off", shotsDir: shotsDir070 });
 
@@ -829,10 +832,15 @@ test("gaps #13: an upload cut off after its first change goes on once back, and 
   await expect(page.getByRole("status", { name: "Uploaded" }), "a new note whose upload was cut off uploads once back").toContainText("All changes uploaded", { timeout: 60_000 });
   expect((await aliceApi.getNote(plan)).content).toBe("# Plan\n\nWritten offline. [[Old]]\n");
   expect((await aliceApi.history(plan)).length, "the edit applied once").toBe(versions + 1);
-  expect((await aliceApi.getNote(created)).content).toBe("# Made offline\n\nNew here.\n");
+  // Made offline as Untitled, it is named from its heading once it has uploaded (#636).
+  // The naming follows the upload, so it may land a moment after the bar says All changes uploaded.
+  await expect
+    .poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(named(created))}`)).status(), { message: "named from its heading" })
+    .toBe(200);
+  expect((await aliceApi.getNote(named(created))).content).toBe("# Made offline\n\nNew here.\n");
   expect((await aliceApi.send("GET", `/api/notes/${old.slice(1).split("/").map(encodeURIComponent).join("/")}`)).status(), "Old trashed").toBe(404);
   // Each change once: no duplicate of the new note, no conflict copy against this device itself.
-  expect(await notesBelow(aliceApi, folder)).toEqual([plan, created].sort());
+  expect(await notesBelow(aliceApi, folder)).toEqual([plan, named(created)].sort());
 });
 
 test("gaps #14: Wi-Fi coming back slowly leaves the app as it was, and it goes online once the network answers @offline", async ({ page, aliceApi, folder }) => {

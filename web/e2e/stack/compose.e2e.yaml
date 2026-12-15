@@ -18,7 +18,22 @@ services:
       Kumbu__PublicUrl: http://localhost:8080
       Kumbu__Search__Enabled: "false"
       Kumbu__Skills__Marketplaces__Enabled: "false"
+      # AI actions, run by the suite's own model (fake-llm) as the admin's endpoint; an endpoint serves only with a
+      # sealing key, which env.sh makes anew for each stack.
+      Kumbu__AiActions__Enabled: "true"
+      Kumbu__Providers__SealingKey: ${E2E_SEALING_KEY:?env.sh sets it}
 
   pdf:
     image: kumbu-e2e-pdf:local
     pull_policy: build
+
+  # The language model AI actions run on (fake-llm.mjs): http://fake-llm:11434 inside the stack, reachable from nowhere else.
+  fake-llm:
+    image: node:26-slim@sha256:e4db4c914bf8ad241bd24804fc25d272d89bad97e68cdc8a1414862790a02c39
+    user: node
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./web/e2e/stack/fake-llm.mjs:/fake/fake-llm.mjs:ro
+    command: ["node", "/fake/fake-llm.mjs"]
