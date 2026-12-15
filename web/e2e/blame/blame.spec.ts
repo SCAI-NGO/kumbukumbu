@@ -75,7 +75,7 @@ test("blame #1: Who wrote what in the note's menu shows each section's writer, a
   if (onPhone(testInfo)) await expect(blame.getByText("· Protocol", { exact: true })).toBeVisible();
   else await expect(blame.getByRole("heading", { level: 3, name: "Protocol" })).toBeVisible();
 
-  await expect(blame.getByRole("list", { name: "Writers" }).getByRole("listitem")).toHaveText(["2 sections by alice", `1 by ${agent}`]);
+  await expect(blame.getByRole("list", { name: "Writers" }).getByRole("listitem")).toHaveText(["2 sections by alice", `1 by ${agent} · agent`]);
 
   // In note order; every gutter names its writer.
   const sections = blame.getByRole("list", { name: "Sections" }).getByRole("listitem");
@@ -97,13 +97,13 @@ test("blame #1: Who wrote what in the note's menu shows each section's writer, a
   await expect(when).toHaveAttribute("datetime", newest);
   await expect(when).toHaveAttribute("title", full);
   await expect(when.locator("[aria-hidden=true]")).toHaveText(/^(just now|\d+ (seconds?|minutes?) ago)$/);
-  await expect(gutters.nth(2)).toHaveAccessibleName(new RegExp(`^${agent}\\s*${full.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+  await expect(gutters.nth(2)).toHaveAccessibleName(new RegExp(`^${agent} agent\\s*${full.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
 
   // The mixed section's detail, in place: each writer, her lines (blank ones not counted), her newest time.
   await gutters.nth(0).click();
   await expect(gutters.nth(0)).toHaveAttribute("aria-expanded", "true");
   const detail = blame.getByRole("list", { name: "Writers of Protocol" });
-  await expect(detail.getByRole("listitem")).toHaveText([/^alice, 2 lines, \d\d:\d\d/, new RegExp(`^${agent}, 1 line, \\d\\d:\\d\\d`)]);
+  await expect(detail.getByRole("listitem")).toHaveText([/^alice, 2 lines, \d\d:\d\d/, new RegExp(`^${agent} · agent, 1 line, \\d\\d:\\d\\d`)]);
   await shot(page, testInfo, "blame");
 
   await gutters.nth(0).click();
@@ -154,7 +154,7 @@ test("blame #3: the palette opens Who wrote what @blame @phone", async ({ page, 
   const option = page.getByRole("listbox", { name: "Favourites and commands" }).getByRole("option", { name: "Who wrote what, Protocol" });
   await option.click();
   await expect(page).toHaveURL(new RegExp(`/blame/Work/${folder}/Protocol\\.md$`));
-  await expect(blameWindow(page).getByRole("list", { name: "Writers" }).getByRole("listitem")).toHaveText(["2 sections by alice", `1 by ${agent}`]);
+  await expect(blameWindow(page).getByRole("list", { name: "Writers" }).getByRole("listitem")).toHaveText(["2 sections by alice", `1 by ${agent} · agent`]);
 
   // A light window: a click on the dimmed notes (the top-left corner, outside the window on both viewports) closes it.
   await page.mouse.click(8, 8);

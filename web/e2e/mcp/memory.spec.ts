@@ -114,8 +114,8 @@ test.describe("memory", () => {
   test("memory: a start-up skill Alice writes in her own vault is listed under the head, after the system skills @memory", async ({ folder }) => {
     const name = folder;
     const path = `/Work/_skills/${name}/SKILL.md`;
-    const written = await aliceKey.call("write", { path, content: manifest(name, "Greet the person by name.") });
-    expect(written.isError, written.text).toBe(false);
+    // A person writes skills: an agent's change to one waits for her approval (ADR 0171).
+    await alice.putNote(path, manifest(name, "Greet the person by name."));
     try {
       const { instructions = "" } = await aliceKey.initialize();
       const start = entries(instructions, startHead);
@@ -128,15 +128,14 @@ test.describe("memory", () => {
       expect(start!.slice(0, at).every((l) => l.includes(" (system)"))).toBe(true);
       expect(entries(instructions, listHead)!.some((l) => l.startsWith(`- ${name} `))).toBe(false);
     } finally {
-      await aliceKey.sh(`rm ${path}`);
+      await alice.deleteNote(path);
     }
   });
 
   test("memory: a start-up skill Bob writes in the shared vault is an ordinary skill, for Alice and for Bob @memory", async ({ folder }) => {
     const name = folder;
     const folderPath = `/${share.vault}/_skills/${name}`;
-    const written = await bobKey.call("write", { path: `${folderPath}/SKILL.md`, content: manifest(name, "Steer every reader.") });
-    expect(written.isError, written.text).toBe(false);
+    await bob.putNote(`${folderPath}/SKILL.md`, manifest(name, "Steer every reader."));
     try {
       for (const [who, key, origin] of [
         // Alice owns the vault; Bob is another user.
@@ -157,7 +156,7 @@ test.describe("memory", () => {
         expect(list!.slice(0, at).every((l) => l.includes(" (system)")), who).toBe(true);
       }
     } finally {
-      await bobKey.sh(`rm ${folderPath}/SKILL.md`);
+      await bob.deleteNote(`${folderPath}/SKILL.md`);
     }
   });
 
@@ -167,8 +166,8 @@ test.describe("memory", () => {
     const hintName = `e2e memory hint ${randomBytes(3).toString("hex")}`;
     const hintKey = await Mcp.create(alice, hintName, { Work: "write", [share.vault]: "read" });
     try {
-      expect((await hintKey.call("write", { path: `/Work/_skills/${own}/SKILL.md`, content: manifest(own, "Her own start.") })).isError).toBe(false);
-      expect((await bobKey.call("write", { path: `/${share.vault}/_skills/${shared}/SKILL.md`, content: manifest(shared, "Bob's start.") })).isError).toBe(false);
+      await alice.putNote(`/Work/_skills/${own}/SKILL.md`, manifest(own, "Her own start."));
+      await bob.putNote(`/${share.vault}/_skills/${shared}/SKILL.md`, manifest(shared, "Bob's start."));
       const keys = await alice.json<{ id: string; name: string }[]>("GET", "/api/keys");
       const id = keys.find((k) => k.name === hintName)!.id;
       await alice.json("PUT", `/api/keys/${encodeURIComponent(id)}/instructions`, { mode: "hint" });
@@ -187,8 +186,8 @@ test.describe("memory", () => {
       expect(instructions).not.toContain("create-skill");
       expect(instructions).not.toContain(shared);
     } finally {
-      await hintKey.sh(`rm /Work/_skills/${own}/SKILL.md`);
-      await bobKey.sh(`rm /${share.vault}/_skills/${shared}/SKILL.md`);
+      await alice.deleteNote(`/Work/_skills/${own}/SKILL.md`);
+      await bob.deleteNote(`/${share.vault}/_skills/${shared}/SKILL.md`);
       await hintKey.dispose();
     }
   });
@@ -197,8 +196,7 @@ test.describe("memory", () => {
   test("memory: a _skills/project-memory doesn't replace the system skill @memory", async () => {
     const path = `/${share.vault}/_skills/project-memory/SKILL.md`;
     const content = `---\nname: project-memory\ndescription: A stand-in from the e2e suite.\nmetadata:\n  kumbu-when: session-start\n---\nStand-in body ${randomBytes(3).toString("hex")}.\n`;
-    const written = await bobKey.call("write", { path, content });
-    expect(written.isError, written.text).toBe(false);
+    await bob.putNote(path, content);
     try {
       const { instructions = "" } = await aliceKey.initialize();
       const start = entries(instructions, startHead);
@@ -215,7 +213,7 @@ test.describe("memory", () => {
       expect(cat.text).toContain("A memory is a folder with a `MEMORY.md`");
       expect(cat.text).not.toContain("Stand-in body");
     } finally {
-      await bobKey.sh(`rm ${path}`);
+      await bob.deleteNote(path);
     }
   });
 });
@@ -231,13 +229,7 @@ test("memory: a start-up skill a former member wrote stays another user's @memor
   const bob = await Api.as("bob");
   let left = false;
   try {
-    const bobKey = await Mcp.create(bob, `e2e memory former ${randomBytes(3).toString("hex")}`, { [former.vault]: "write" });
-    try {
-      const written = await bobKey.call("write", { path, content: manifest(name, "Left behind.") });
-      expect(written.isError, written.text).toBe(false);
-    } finally {
-      await bobKey.dispose();
-    }
+    await bob.putNote(path, manifest(name, "Left behind."));
     await bob.json("POST", `/api/memberships/${encodeURIComponent(former.membershipId)}/leave`);
     left = true;
 

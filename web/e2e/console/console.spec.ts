@@ -299,9 +299,9 @@ test("console #5: l, la and lsa are written out as ls -l, ls -a and ls -la, and 
 
   await runLine(page, `l ${base}`);
   await expect(log).toContainText(`→ ls -l ${base}`);
-  // A note's size in bytes ("# Alpha\n" is 8) and the time of its version, in UTC.
-  await expect(log).toContainText(/Alpha\.md\s+8 B\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
-  await expect(log).toContainText(/Sub\/\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
+  // A note's size in bytes ("# Alpha\n" is 8) and the time of its version, in UTC, before its name.
+  await expect(log).toContainText(/\s8 B\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\s+Alpha\.md/);
+  await expect(log).toContainText(/\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\s+Sub\//);
 
   await runLine(page, "clear");
   await runLine(page, `la ${base} | wc -l`);
@@ -312,7 +312,7 @@ test("console #5: l, la and lsa are written out as ls -l, ls -a and ls -la, and 
   await runLine(page, "clear");
   await runLine(page, `lsa ${base}/Sub`);
   await expect(log).toContainText(`→ ls -la ${base}/Sub`);
-  await expect(log).toContainText(/Inner\.md\s+8 B\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC/);
+  await expect(log).toContainText(/\s8 B\s+\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\s+Inner\.md/);
 
   // Only the first word: in a later stage `l` stays as typed, for the shell to refuse.
   await runLine(page, "clear");

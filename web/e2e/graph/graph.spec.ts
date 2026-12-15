@@ -203,7 +203,7 @@ test("graph #5: with search by meaning off, the foot says so and the edges are d
   await openNote(page, n.tables);
   const dialog = await openDialog(page, "Dive tables");
   // The spec's words (§1); whatever tail the server's reason adds is not asserted here.
-  await expect(dialog.getByText(/^Similarity/), "F-08: the foot says search by meaning is off").toHaveText(/^Similarity not measured: search by meaning is off\b/);
+  await expect(dialog.getByText(/^Similarity/), "F-08: the foot says semantic search is off").toHaveText(/^Similarity not measured: semantic search is off\b/);
   const drawing = dialog.getByRole("group", { name: "Graph of Dive tables" });
   await expect
     .poll(async () => (await edgesOf(drawing, "Dive tables", ["Decompression", "Chocolate cake"])).every((e) => e !== null), { message: "both edges drawn" })

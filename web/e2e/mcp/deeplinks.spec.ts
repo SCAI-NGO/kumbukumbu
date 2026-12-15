@@ -24,7 +24,7 @@ import { request } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { Api, Mcp } from "../support/api";
 import { baseURL } from "../support/env";
-import { shareWithBob, unshare, type Share } from "../support/share";
+import { shareWithBob, trustMembers, unshare, type Share } from "../support/share";
 import { expect, test } from "./fixtures";
 
 /** KUMBU_PUBLIC_URL on the stack (web/e2e/stack/env.sh). */
@@ -191,6 +191,7 @@ test.describe("deeplinks in a shared vault", () => {
     // Keys, invitations and deletions wait on the 5-a-minute password ledger, shared with other workers.
     test.setTimeout(4 * 60_000);
     share = await shareWithBob("Team", "write");
+    await trustMembers(share);
     alice = await Api.as("alice");
     bob = await Api.as("bob");
     aliceKey = await Mcp.create(alice, `e2e deeplinks alice ${randomBytes(3).toString("hex")}`, { [share.vault]: "read" });

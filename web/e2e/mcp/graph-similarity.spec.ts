@@ -202,5 +202,5 @@ test("graph-similarity #5: with search by meaning off, state off with the reason
   expect(answer.pairs, "M-06: no pairs with search by meaning off").toEqual([]);
   expect(typeof answer.reason === "string" && answer.reason.length > 0, "M-06: a reason with search by meaning off").toBe(true);
   // In the words the search already uses (spec §1); the exact tail is not the spec's to settle.
-  expect(answer.reason, "the reason's words").toMatch(/^search by meaning is off\b/);
+  expect(answer.reason, "the reason's words").toMatch(/^semantic search is off\b/);
 });

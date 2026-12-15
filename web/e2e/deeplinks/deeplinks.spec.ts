@@ -25,7 +25,7 @@
 import type { Page } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { Api, Mcp } from "../support/api";
-import { shareWithBob, unshare, type Share } from "../support/share";
+import { shareWithBob, trustMembers, unshare, type Share } from "../support/share";
 import { expect, onPhone, shot, test } from "../support/test";
 
 const noteUrl = (path: string) => `/notes/${path.replace(/^\//, "").split("/").map(encodeURIComponent).join("/")}`;
@@ -177,6 +177,7 @@ test.describe("deeplinks in a shared vault", () => {
     // Keys, invitations and deletions wait on the 5-a-minute password ledger, shared with other workers.
     test.setTimeout(4 * 60_000);
     share = await shareWithBob("Team", "write");
+    await trustMembers(share);
     alice = await Api.as("alice");
     aliceKey = await Mcp.create(alice, `e2e deeplinks ${randomBytes(3).toString("hex")}`, { [share.vault]: "write" });
   });

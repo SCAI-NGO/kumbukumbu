@@ -141,6 +141,9 @@ setup("Alice and Bob join, with Home (discreet) and Work", async ({ browser, bas
   });
   await bob.page.getByRole("button", { name: "Accept" }).click();
   await expect(bob.page.getByRole("heading", { name: "Work is shared with you" })).toBeVisible();
+  // Shared, Work would turn every write of Alice's agents into a proposal (ADR 0171); the suite's agents write there
+  // directly, so Alice trusts its members, once Bob is among them.
+  expect((await put("/api/vaults/Work/agent-trust", { trusted: true })).ok(), "trust Work's members").toBe(true);
   await zonePreset(bob.page);
   await saveSession(bob.page, "bob");
 
