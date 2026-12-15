@@ -297,6 +297,14 @@ export default function NoteView({
     setTextError(null);
     setLanguage(chosen);
   }, []);
+  // The side panel's outline follows the language shown.
+  useEffect(() => {
+    if (alternate === undefined) return;
+    useEditor.getState().setShownText({ path, text: alternate });
+    return () => {
+      if (useEditor.getState().shownText?.path === path) useEditor.getState().setShownText(null);
+    };
+  }, [path, alternate]);
   // Typing into an article says in one line that it isn't edited here.
   const [typed, setTyped] = useState(false);
   const content = live?.text ?? alternate ?? note.data?.content ?? "";

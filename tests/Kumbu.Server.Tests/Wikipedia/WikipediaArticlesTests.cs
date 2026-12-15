@@ -114,6 +114,29 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Her_languages_of_an_article_are_fetched_together_and_kept_in_her_order()
+    {
+        var world = Schiller();
+        // Each language's text waits for the other's to be asked for: one after the other, the add would never finish.
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var asked = 0;
+        world.Meanwhile = async uri =>
+        {
+            if (!uri.AbsolutePath.EndsWith("/html", StringComparison.Ordinal)) return;
+            if (Interlocked.Increment(ref asked) == 2) both.SetResult();
+            await both.Task.WaitAsync(TimeSpan.FromSeconds(5), Ct);
+        };
+        var env = await NewAsync(["en", "de"], world);
+
+        var outcome = Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
+
+        Assert.Null(outcome.Refusal);
+        var source = (await NoteAsync(env, outcome.Path!)).Source!;
+        Assert.Equal("en", source.Main);
+        Assert.Equal(["en", "de"], source.Bodies.Keys);
+    }
+
+    [Fact]
     public async Task An_item_without_her_first_language_shows_the_next_she_has()
     {
         var world = new FakeWikipediaWorld();

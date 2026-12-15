@@ -194,12 +194,13 @@ function NoteSidePanel({ path, hidden }: { path: string; hidden: boolean }) {
   const note = useNote(path);
   const live = useEditor((s) => (s.live?.path === path ? s.live : null));
   const reading = useEditor((s) => (s.reading?.path === path ? s.reading.line : 0));
+  const shown = useEditor((s) => (s.shownText?.path === path ? s.shownText.text : null));
   const jump = (line: number) => {
     const { mode, goToLine, setScrollTarget } = useEditor.getState();
     if (mode === "write") goToLine?.(line);
     else setScrollTarget({ path, line });
   };
-  return <SidePanel path={path} hidden={hidden} text={live?.text ?? note.data?.content ?? ""} currentLine={live?.caretLine ?? reading} onJump={jump} />;
+  return <SidePanel path={path} hidden={hidden} text={live?.text ?? shown ?? note.data?.content ?? ""} currentLine={live?.caretLine ?? reading} onJump={jump} />;
 }
 
 /** The signed-in app: top bar, the note (or the vaults), the dock, and the drawer and sheets over them. */

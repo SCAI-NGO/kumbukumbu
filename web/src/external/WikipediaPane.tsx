@@ -4,7 +4,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { noteUrl } from "../api/paths";
+import { useVaults } from "../api/notes";
+import { noteUrl, vaultOf } from "../api/paths";
 import { FormError, inputClass, labelClass, primaryButtonClass } from "../components/form";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
@@ -143,7 +144,12 @@ export default function WikipediaPane({ folder, text, onText, onClose, autoFocus
     );
   };
 
-  const submit = () =>
+  // What is being added, named as she ticked it, for the line that says so while it runs.
+  const [adding, setAdding] = useState<string[]>([]);
+  const embedded = !!useVaults({ passive: true }).data?.find((v) => v.name === vaultOf(folder))?.embeddings;
+  const submit = () => {
+    setOutcomes([]);
+    setAdding(inputs.map((input) => ticked.get(input) ?? input));
     add.mutate(
       { inputs, folder },
       {
@@ -155,6 +161,7 @@ export default function WikipediaPane({ folder, text, onText, onClose, autoFocus
         },
       },
     );
+  };
 
   const error = account.error ?? search.error ?? add.error ?? saveLanguages.error ?? meaningsError;
   const noteLink = (path: string) => <Link to={noteUrl(path)} onClick={onClose} className="text-kind-source underline underline-offset-2" />;
@@ -284,6 +291,7 @@ export default function WikipediaPane({ folder, text, onText, onClose, autoFocus
       </div>
       {/* Always there, so a screen reader hears the outcomes as they come. */}
       <div role="status">
+        {add.isPending && <Adding titles={adding} />}
         {outcomes.length > 0 && (
           <Outcomes
             ref={outcomeList}
@@ -300,6 +308,7 @@ export default function WikipediaPane({ folder, text, onText, onClose, autoFocus
             }))}
           />
         )}
+        {embedded && outcomes.some(({ outcome }) => outcome.refusal === null && outcome.path) && <p className="mt-2 text-sm text-muted">{t("wikipedia.add.indexing")}</p>}
       </div>
       {tooMany && <p className="text-sm text-muted">{t("wikipedia.add.tooMany", { max: MAX_INPUTS })}</p>}
       <button type="button" disabled={offline || inputs.length === 0 || tooMany || add.isPending} onClick={submit} className={primaryButtonClass}>
@@ -308,5 +317,36 @@ export default function WikipediaPane({ folder, text, onText, onClose, autoFocus
       {/* Over the dialog, beside it in its backdrop, as the dialog itself sits. */}
       {picking && languages && account.data && layer && createPortal(<LanguagePicker languages={languages} known={account.data.all} onClose={() => setPicking(false)} />, layer)}
     </>
+  );
+}
+
+/**
+ * While an add runs: what it is doing and for how long already. An article comes in each of her languages, with its
+ * pictures, one request after another to Wikipedia; that takes seconds, half a minute for a long one. The server says
+ * nothing until it is done, so the bar runs without a measure.
+ */
+function Adding({ titles }: { titles: string[] }) {
+  const { t } = useTranslation();
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-text-body">
+        {titles.length === 1 ? t("wikipedia.add.addingOne", { title: titles[0] }) : t("wikipedia.add.addingMany", { n: titles.length.toLocaleString(formatLocale()) })}
+        {/* Counted for the eye; a screen reader hears the sentence once, not every second. */}
+        {seconds >= 3 && (
+          <span aria-hidden className="text-muted">
+            {" "}
+            · {t("wikipedia.add.seconds", { n: seconds.toLocaleString(formatLocale()) })}
+          </span>
+        )}
+      </p>
+      <div role="progressbar" aria-label={t("wikipedia.add.progress")} className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+        <div className="h-full w-1/3 rounded-full bg-accent motion-safe:animate-[k-indeterminate_1.4s_ease-in-out_infinite]" />
+      </div>
+    </div>
   );
 }
