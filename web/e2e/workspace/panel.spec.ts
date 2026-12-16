@@ -73,6 +73,25 @@ test("workspace #2: the Outline tab lists the note's headings and jumps to one @
   await expect(outlineEntries(page).filter({ hasText: "Goals" })).toHaveAttribute("aria-current", "location");
 });
 
+test("workspace #2b: a jump to a heading near the end of a long note scrolls the note, never the app @workspace", async ({ page, aliceApi, folder }) => {
+  // Footnotes, as a Wikipedia article has them: their heading is for screen readers only (sr-only, absolute), and
+  // placed against the shell it reached far below it, so the browser scrolled the shell to reveal the heading's
+  // remaining distance, cutting off its top and leaving its bottom empty.
+  const path = `/Work/${folder}/Long.md`;
+  const sections = Array.from({ length: 12 }, (_, i) => `## Part ${i + 1}\n\n${"Some text to read.[^1] ".repeat(40)}`);
+  await aliceApi.putNote(path, `# Long\n\n${sections.join("\n\n")}\n\n[^1]: A source.\n`);
+  try {
+    await openNote(page, path);
+    await sidePanel(page).getByRole("tab", { name: "Outline" }).click();
+    await outlineEntries(page).filter({ hasText: "Part 12" }).click();
+    await expect(page.locator("article").getByRole("heading", { name: "Part 12" })).toBeInViewport();
+    expect(await page.getByTestId("shell").evaluate((shell) => shell.scrollTop)).toBe(0);
+    expect(await page.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0);
+  } finally {
+    await aliceApi.deleteNote(path).catch(() => undefined);
+  }
+});
+
 test("workspace #3: in Write mode the outline follows the unsaved text, and a heading puts the caret on its line @workspace", async ({ page, aliceApi, folder }) => {
   const { planPath } = await seed(aliceApi, folder);
   await openNote(page, planPath);
