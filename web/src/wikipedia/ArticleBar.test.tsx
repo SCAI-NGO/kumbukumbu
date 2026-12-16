@@ -54,6 +54,7 @@ function server({
   mayMain = state.mayMain,
   level = "owner",
   offered = true,
+  vaults,
 }: {
   taken?: string[];
   newer?: string[];
@@ -66,6 +67,8 @@ function server({
   level?: string;
   /** Whether the server offers Wikipedia (`KUMBU_WIKIPEDIA`). */
   offered?: boolean;
+  /** The vault list waits for it, as after a hard reload, when the article can come first. */
+  vaults?: Promise<void>;
 } = {}) {
   const puts: { path: string; content: string }[] = [];
   const updates: unknown[] = [];
@@ -73,7 +76,10 @@ function server({
   const asked = { state: 0, note: 0, text: [] as string[] };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
-    "GET /api/vaults": () => json(200, [{ name: "Wiki", notes: 2, canWrite: level !== "read", level }]),
+    "GET /api/vaults": async () => {
+      await vaults;
+      return json(200, [{ name: "Wiki", notes: 2, canWrite: level !== "read", level }]);
+    },
     "GET /api/account/wikipedia": () => json(200, { languages: ["de", "en"], all: ["de", "en", "fr"], offered }),
     "GET /api/embeddings": () => json(200, []),
     "GET /api/vaults/Wiki/tree": () =>
@@ -167,6 +173,19 @@ describe("reading a Wikipedia article", () => {
     // The stored language is the note itself, never asked for; nothing is written.
     expect(asked.text).toEqual(["en"]);
     expect(puts).toEqual([]);
+  });
+
+  it("opens on a hard reload, its vault's rights coming in after the article", async () => {
+    let listed = () => {};
+    server({ vaults: new Promise<void>((resolve) => (listed = resolve)) });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller war ein Dichter.");
+
+    await act(async () => listed());
+
+    expect(await within(region).findByRole("button", { name: "Update" })).toBeInTheDocument();
+    expect(screen.queryByText("This page didn't load")).toBeNull();
   });
 
   it("gives the side panel's outline the headings of the language shown", async () => {
