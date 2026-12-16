@@ -651,7 +651,10 @@ export default function MobileShell() {
   const treeProps = { onNewNote: newNote, onNewFromTemplate: setTemplateFolder, onNewFolder: setFolderDialog, onNewVault: () => setVaultDialog(true), onMove: setMoving, onDelete: moveToTrash, onVaultSheet: setVaultSheet, onDate: setDating, onFlag: flag, onGraph: openGraph };
 
   return (
-    <div data-testid="shell" {...swipe} className="relative flex h-dvh flex-col overflow-hidden bg-bg">
+    // Clipped, not hidden: what the note hides as `sr-only` (absolute: a footnotes heading, a missing link's word) is
+    // placed against the shell, far below it in a long note, and a box that hides overflow can still be scrolled.
+    // Bringing a heading near the note's end into view (the outline) scrolled it, pushing the whole app up.
+    <div data-testid="shell" {...swipe} className="relative flex h-dvh flex-col overflow-clip bg-bg">
       {framed && <DiscreetFrame />}
       {/* No Write mode while the note is being named: a save would make it again at its old path. */}
       <TopBar
