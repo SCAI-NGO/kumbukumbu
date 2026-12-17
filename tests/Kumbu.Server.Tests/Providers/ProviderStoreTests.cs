@@ -456,4 +456,36 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
         Assert.False(Store(db, NewKey(2)).Bound(view.Connections.Single(c => c.Id == home.Id)));
     }
 
+    [Fact]
+    public async Task A_change_made_on_an_older_read_does_not_bring_back_a_removed_key()
+    {
+        var store = Store(fixture.NewDatabase(), NewKey(1));
+        await store.ReadAsync(Ct);
+        await store.SetKeyAsync("c_seed_tensorx", null, "tensorx-key-0001", Ct);
+        var read = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var go = new ManualResetEventSlim();
+        var calls = 0;
+
+        // On the thread pool: the first change holds its thread until the key is gone.
+        var rename = Task.Run(() => store.ChangeAsync("c_seed_tensorx", c =>
+        {
+            if (Interlocked.Increment(ref calls) == 1)
+            {
+                read.SetResult();
+                go.Wait(Ct);
+            }
+
+            c.Label = "TensorX EU";
+        }, Ct), Ct);
+        await read.Task;
+        await store.SetKeyAsync("c_seed_tensorx", null, null, Ct);
+        go.Set();
+        await rename;
+
+        var c = Of(await store.ReadAsync(Ct), "tensorx");
+        Assert.Null(c.Key);
+        Assert.Null(c.KeyLast4);
+        Assert.Equal("TensorX EU", c.Label);
+        Assert.Equal(2, calls);
+    }
 }

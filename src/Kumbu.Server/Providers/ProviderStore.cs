@@ -79,6 +79,10 @@ public sealed class ConnectionDocument
     /// it is added: one whose address was changed in the database since serves nobody.</summary>
     [BsonElement("binding"), BsonIgnoreIfNull]
     public byte[]? Binding { get; set; }
+
+    /// <summary>Raised by every change, which writes only over the revision it read (<see cref="ProviderStore.ChangeAsync"/>).</summary>
+    [BsonElement("rev")]
+    public long Rev { get; set; }
 }
 
 /// <summary>Settings per capability: the default connection and the budgets and price group where the capability has them.</summary>
@@ -240,7 +244,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing, ILogger
             var f = Builders<ConnectionDocument>.Filter;
             await Connections.UpdateManyAsync(
                 f.Eq(c => c.Kind, ConnectionKind) & f.In(c => c.Type, types) & f.Exists("rows." + Capabilities.Embeddings, false),
-                Builders<ConnectionDocument>.Update.Set("rows." + Capabilities.Embeddings, ClosedRow()),
+                Builders<ConnectionDocument>.Update.Set("rows." + Capabilities.Embeddings, ClosedRow()).Inc(c => c.Rev, 1),
                 cancellationToken: ct);
             await InsertMarkerAsync(marker, EmbeddingsSeededMarker, ct);
         }
@@ -305,13 +309,25 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing, ILogger
         return doc;
     }
 
+    /// <summary>
+    /// Writes <paramref name="change"/> only over the revision it was made on: when another change came in between (a key
+    /// removed, say), it is made again on the document as that left it, so no change brings back what another took away.
+    /// </summary>
     public async Task ChangeAsync(string id, Action<ConnectionDocument> change, CancellationToken ct)
     {
-        var doc = await Connections.Find(c => c.Id == id && c.Kind == ConnectionKind).FirstOrDefaultAsync(ct)
-            ?? throw new KeyNotFoundException($"No connection '{id}'.");
-        change(doc);
-        doc.Id = id;
-        await Connections.ReplaceOneAsync(c => c.Id == id, doc, cancellationToken: ct);
+        var f = Builders<ConnectionDocument>.Filter;
+        while (true)
+        {
+            var doc = await Connections.Find(c => c.Id == id && c.Kind == ConnectionKind).FirstOrDefaultAsync(ct)
+                ?? throw new KeyNotFoundException($"No connection '{id}'.");
+            var rev = doc.Rev;
+            change(doc);
+            (doc.Id, doc.Rev) = (id, rev + 1);
+            // A connection written before revisions has none, read as 0.
+            var unchanged = f.Eq(c => c.Id, id) & (rev == 0 ? f.Eq(c => c.Rev, 0L) | f.Exists(c => c.Rev, false) : f.Eq(c => c.Rev, rev));
+            if ((await Connections.ReplaceOneAsync(unchanged, doc, cancellationToken: ct)).MatchedCount == 1) break;
+        }
+
         Touch();
     }
 
