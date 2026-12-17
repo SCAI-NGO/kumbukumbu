@@ -98,6 +98,9 @@ restructure. The prompts hold that line.
   keyed case-insensitively by term; **on a conflict the vault wins**.
 - At most 300 glossary terms per call, the vault's first. Only the **note's own vault** is read: a shared vault's
   glossary is its members' shared truth.
+- The system text is at most 50,000 characters. What of the vault's glossary and then its fixed translations doesn't
+  fit is left out, the last first, and logged; only a prompt and personal glossary that alone are longer refuse the run
+  (413). *Why:* anyone who writes in a shared vault writes its glossary, and must not block every member's actions.
 
 ### 5.2 Format: tables
 

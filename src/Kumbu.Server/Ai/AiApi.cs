@@ -102,7 +102,7 @@ public static class AiApi
     public const string NotForAiPromptSentence = "This prompt is Not for AI.";
     public const string AdultOffSentence = "This server has adult mode off, so adult vaults have no AI actions.";
 
-    public const string TooLongSystemSentence = "This vault's glossary and fixed translations are too long for an AI action; shorten its glossary notes.";
+    public const string TooLongSystemSentence = "Your prompt and your personal glossary are too long for an AI action together; shorten one of them.";
 
     public const int MaxBody = 400_000;
 
@@ -425,12 +425,17 @@ public static class AiApi
 
         var model = offer.Model;
 
+        var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
-        var merged = Glossary.Merge(glossary, state.Glossary, Glossary.MaxTerms);
-        var system = Preambles.Wrap(
-            custom is not null ? ActionPrompts.Custom(action.Prompt, merged) : ActionPrompts.System(action, target, merged, translations),
-            model.Quirks, adult);
-        if (system.Length > MaxSystem) throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
+        var system = FitSystem(
+            (terms, table) => Preambles.Wrap(
+                custom is not null
+                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms))
+                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table),
+                model.Quirks, adult),
+            glossary, translations, out var dropped)
+            ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
+        if (dropped > 0) log.LogWarning("An AI action left out {Dropped} of the vault's glossary terms and fixed translations to fit its system text", dropped);
 
         using var slot = runs.Enter(userId, options.Value.AiActions)
             ?? throw new ApiException(StatusCodes.Status429TooManyRequests, "Too many AI actions running at once; wait for one to finish.");
@@ -456,7 +461,6 @@ public static class AiApi
         http.Response.Headers.CacheControl = "no-store";
         await WriteAsync(http, new { t = "start", level = body.Level, model = model.Name, upstream = offer.UpstreamName, effort = resolved.Effort, mode = action.Mode.ToString().ToLowerInvariant(), name = custom?.Name }, ct);
 
-        var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var watch = Stopwatch.StartNew();
         LlmEvent? last = null;
         var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0), action.MaxTokens);
@@ -559,6 +563,36 @@ public static class AiApi
     }
 
     public const string PromptsFolder = "Prompts";
+
+    /// <summary>
+    /// The system text with as many of the vault's glossary terms and then fixed translations as fit into
+    /// <see cref="MaxSystem"/>, the last ones left out first, and how many were; null when the person's own parts (the
+    /// prompt and the personal glossary) alone don't fit. <i>Why:</i> anyone who writes in a shared vault writes its
+    /// glossary, and that must not block every member's actions.
+    /// </summary>
+    internal static string? FitSystem(
+        Func<IReadOnlyList<GlossaryTerm>, TranslationTable?, string> build, IReadOnlyList<GlossaryTerm> terms, TranslationTable? translations, out int dropped)
+    {
+        var rows = translations?.Rows ?? [];
+        string Kept(int n) => build(terms.Take(n).ToList(), translations is null ? null : translations with { Rows = rows.Take(Math.Max(0, n - terms.Count)).ToList() });
+
+        var all = terms.Count + rows.Count;
+        dropped = 0;
+        if (Kept(all) is { Length: <= MaxSystem } whole) return whole;
+        if (Kept(0) is not { Length: <= MaxSystem } own) return null;
+
+        // The longest that fits, by halving: each one kept makes the text longer.
+        var (fits, text, over) = (0, own, all);
+        while (over - fits > 1)
+        {
+            var mid = (fits + over) / 2;
+            if (Kept(mid) is { Length: <= MaxSystem } t) (fits, text) = (mid, t);
+            else over = mid;
+        }
+
+        dropped = all - fits;
+        return text;
+    }
 
     /// <summary>The notes a vault's glossary and fixed translations come from, with how many terms or rows each gave and why
     /// one gave none (the studio's Glossary tab, spec §7).</summary>

@@ -208,12 +208,33 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task A_glossary_too_long_for_the_system_text_is_refused_before_the_call()
+    public async Task A_vault_glossary_too_long_for_the_system_text_loses_its_last_terms()
     {
         var user = await RestClient.NewAsync(Api());
         using (await SaveKeyAsync(user, Key)) { }
-        var rows = string.Concat(Enumerable.Range(0, 300).Select(i => $"| {i}{new string('t', 95)} | {new string('n', 200)} |\n"));
+        var rows = string.Concat(Enumerable.Range(0, 300).Select(i => $"| {i:D3}{new string('t', 95)} | {new string('n', 200)} |\n"));
         await WriteAsync(user, "Glossary.md", "| Term | What it is |\n|---|---|\n" + rows);
+        var version = await WriteAsync(user, "Note.md", "Text.");
+
+        using (var run = await RunAsync(user, "Note.md", version))
+        {
+            Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+            await FramesAsync(run);
+        }
+
+        var call = Assert.Single(_provider.Calls);
+        Assert.InRange(call.System.Length, AiApi.MaxSystem - 400, AiApi.MaxSystem);
+        Assert.Contains("- 000" + new string('t', 95), call.System);
+        Assert.DoesNotContain("- 299" + new string('t', 95), call.System);
+    }
+
+    [Fact]
+    public async Task A_personal_glossary_too_long_for_the_system_text_is_refused_before_the_call()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        var terms = Enumerable.Range(0, 300).Select(i => new { term = $"{i:D3}{new string('t', 95)}", note = new string('n', 200) }).ToArray();
+        using (var saved = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { glossary = terms })) Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
         var version = await WriteAsync(user, "Note.md", "Text.");
 
         using var run = await RunAsync(user, "Note.md", version);
