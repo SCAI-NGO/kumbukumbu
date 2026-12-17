@@ -669,6 +669,31 @@ public sealed class SourceAttachmentsStoreTests(KumbuAppFactory app)
         Assert.NotNull(await store.GetAttachmentAsync(PictureOf("/A/Schiller.md"), Ct));
     }
 
+    /// <summary>A picture in the trash goes by the article it went there with, not by a note made at its path since.</summary>
+    [Fact]
+    public async Task Agent_sees_no_trashed_picture_of_an_article_not_for_ai_under_a_new_note()
+    {
+        var (user, store, shell) = await NewAsync();
+        await ArticleAsync(store);
+        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/A/Schiller.md", notForAi = true }))
+        {
+            Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        }
+
+        var removed = await shell.RunAsync("rm /A/Schiller.md", Ct);
+        Assert.False(removed.IsError, removed.Output);
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Creates = { new StoredNote(P("/A/Schiller.md"), "Mine.\n", 1, "alice", At, [], Ref: Session) } }, Session));
+
+        var key = await user.KeyAsync("Claude", KeyRight.Write);
+        var catalog = app.PublicApi.Services.GetRequiredService<VaultCatalog>();
+        var caller = await RequestCaller.ForApiKeyAsync((await app.PublicApi.Services.GetRequiredService<ApiKeys>().ResolveAsync(key, Ct))!, key, catalog, Ct);
+        var agent = new EncryptedNoteStore(catalog, caller.Credential);
+
+        Assert.NotNull(await agent.GetAsync(P("/A/Schiller.md"), Ct));
+        Assert.DoesNotContain(await agent.ListAttachmentTrashAsync(P("/A"), Ct), t => t.Attachment.Path == PictureOf("/A/Schiller.md"));
+        Assert.Contains(await store.ListAttachmentTrashAsync(P("/A"), Ct), t => t.Attachment.Path == PictureOf("/A/Schiller.md"));
+    }
+
     [Fact]
     public async Task Session_lists_pictures()
     {
