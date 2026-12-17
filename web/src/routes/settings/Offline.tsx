@@ -132,7 +132,7 @@ function OverviewTab({ mirror }: { mirror: SealedMirror | null }) {
       </ul>
       {header && isSafari() && !isStandalone() && (
         <p className="text-text-body">
-          <Trans i18nKey="settings.thisDevice.safari" components={{ install: <Link to="/settings/about#install" className="text-accent underline" /> }} />
+          <Trans i18nKey="settings.thisDevice.safari" components={{ install: <Link to="/settings/about/kumbu#install" className="text-accent underline" /> }} />
         </p>
       )}
       <ul className="flex flex-col gap-2">

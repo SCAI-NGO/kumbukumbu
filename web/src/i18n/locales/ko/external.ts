@@ -26,7 +26,7 @@ export default {
     joinsUnnamed: "이미 <note>{{path}}</note>에 있음: 내 주석이 여기에 더해집니다",
     private_one: "내 주석 중 {{n}}개는 Zotero에서 private 태그가 붙어 있어 이 공유 보관함에 들어가지 않습니다.",
     private_other: "내 주석 중 {{n}}개는 Zotero에서 private 태그가 붙어 있어 이 공유 보관함에 들어가지 않습니다.",
-    connect: "먼저 Zotero 라이브러리를 연결하세요: <settings>설정 › Zotero</settings>. 연결하지 않아도 이 보관함의 Zotero 항목은 모두 읽을 수 있습니다.",
+    connect: "먼저 Zotero 라이브러리를 연결하세요: <settings>설정 › 데이터 소스 › Zotero</settings>. 연결하지 않아도 이 보관함의 Zotero 항목은 모두 읽을 수 있습니다.",
     none: "이 라이브러리에 맞는 항목이 없습니다.",
     selected: "선택됨",
     add: "항목 추가",

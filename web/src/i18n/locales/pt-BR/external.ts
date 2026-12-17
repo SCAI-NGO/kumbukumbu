@@ -28,7 +28,7 @@ export default {
     private_one: "{{n}} das suas anotações está marcada como privada no Zotero: ela fica fora deste cofre compartilhado.",
     private_many: "{{n}} das suas anotações estão marcadas como privadas no Zotero: elas ficam fora deste cofre compartilhado.",
     private_other: "{{n}} das suas anotações estão marcadas como privadas no Zotero: elas ficam fora deste cofre compartilhado.",
-    connect: "Conecte primeiro sua biblioteca do Zotero: <settings>Configurações › Zotero</settings>. Sem ela, você pode ler todos os itens do Zotero deste cofre.",
+    connect: "Conecte primeiro sua biblioteca do Zotero: <settings>Configurações › Fontes de dados › Zotero</settings>. Sem ela, você pode ler todos os itens do Zotero deste cofre.",
     none: "Nada nesta biblioteca corresponde.",
     selected: "Selecionados",
     add: "Adicionar itens",

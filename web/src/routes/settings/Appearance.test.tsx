@@ -41,7 +41,7 @@ describe("Settings: Appearance", () => {
   it("follows the system by default, at night with Kumbu and by day with Catppuccin Latte", async () => {
     mockSystem(true);
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     const theme = await screen.findByRole("region", { name: "Theme" });
     expect(theme).toHaveTextContent("Applies at once. Kept on this device only.");
     const mode = within(theme).getByRole("radiogroup", { name: "Mode" });
@@ -60,7 +60,7 @@ describe("Settings: Appearance", () => {
   it("chooses the night's and the day's theme in the grid, applied at once", async () => {
     mockSystem(true);
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     let grid = await screen.findByRole("radiogroup", { name: "Theme at night" });
     expect(within(grid).getByRole("radio", { name: "Kumbu" })).toBeChecked();
     expect(within(grid).queryByRole("radio", { name: "Catppuccin Latte" })).not.toBeInTheDocument();
@@ -83,7 +83,7 @@ describe("Settings: Appearance", () => {
   it("shows only the matching themes in Dark and Light, without the slots", async () => {
     mockSystem(true);
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     const mode = await screen.findByRole("radiogroup", { name: "Mode" });
 
     await userEvent.click(within(mode).getByRole("radio", { name: "Light" }));
@@ -112,7 +112,7 @@ describe("Settings: Appearance", () => {
     mockSystem(false);
     localStorage.setItem("kumbu.scheme", "kumbu");
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     expect(await screen.findByRole("radio", { name: "Dark" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Kumbu" })).toBeChecked();
   });
@@ -120,7 +120,7 @@ describe("Settings: Appearance", () => {
   it("follows a scheme chosen elsewhere while it is open: the palette's", async () => {
     mockSystem(false);
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     expect(await screen.findByRole("radio", { name: "Follow system" })).toBeChecked();
     act(() => applyScheme("nord"));
     expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
@@ -129,14 +129,14 @@ describe("Settings: Appearance", () => {
 
   it("leaves installing to About", async () => {
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     await screen.findByRole("region", { name: "Theme" });
     expect(screen.queryByRole("region", { name: "Install as an app" })).not.toBeInTheDocument();
   });
 
   it("holds language, theme and text size only: changes made elsewhere are Editor's, downloads Account's", async () => {
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     await screen.findByRole("region", { name: "Theme" });
     expect(within(screen.getByRole("dialog", { name: "Settings" })).getAllByRole("region").map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)?.textContent)).toEqual([
       "Language",
@@ -154,7 +154,7 @@ describe("Settings: Appearance › Language", () => {
 
   it("follows the browser by default and names its language, each language beside its flag", async () => {
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     const group = await screen.findByRole("radiogroup", { name: "Language of Kumbu²" });
     const radios = within(group).getAllByRole("radio");
     expect(within(group).getByRole("radio", { name: "Browser’s language (English)" })).toBeChecked();
@@ -170,7 +170,7 @@ describe("Settings: Appearance › Language", () => {
 
   it("speaks German at once when chosen, and keeps the choice", async () => {
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     await userEvent.click(within(await screen.findByRole("radiogroup", { name: "Language of Kumbu²" })).getByRole("radio", { name: "Deutsch" }));
     expect(await screen.findByRole("region", { name: "Design" })).toHaveTextContent("Gilt sofort. Nur auf diesem Gerät gespeichert.");
     expect(localStorage.getItem("kumbu.language")).toBe("de");
@@ -184,7 +184,7 @@ describe("Settings: Appearance › Text size", () => {
 
   it("starts at 100 % and 16 px, the reset not yet needed", async () => {
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     const size = await screen.findByRole("region", { name: "Text size" });
     expect(within(size).getByRole("slider", { name: "Interface" })).toHaveAttribute("aria-valuetext", "100 %");
     expect(within(size).getByRole("slider", { name: "Read mode" })).toHaveAttribute("aria-valuetext", "16 px");
@@ -194,7 +194,7 @@ describe("Settings: Appearance › Text size", () => {
 
   it("applies a change at once, keeps it on the device, and goes back to the defaults", async () => {
     api();
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     const size = await screen.findByRole("region", { name: "Text size" });
     fireEvent.change(within(size).getByRole("slider", { name: "Interface" }), { target: { value: "4" } });
     fireEvent.change(within(size).getByRole("slider", { name: "Read mode" }), { target: { value: "20" } });

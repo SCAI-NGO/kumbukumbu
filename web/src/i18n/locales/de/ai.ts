@@ -28,7 +28,7 @@ export default {
     handoff: "An den Agenten übergeben…",
     notForAiVault: "Dieser Vault ist Nicht für KI",
     notForAiNote: "Diese Notiz ist Nicht für KI",
-    noKey: "Verbinde einen KI-Anbieter unter Einstellungen › Extern › LLM, um diese zu nutzen.",
+    noKey: "Verbinde einen KI-Anbieter unter Einstellungen › Dienste › KI-Aktionen, um diese zu nutzen.",
     quick: "Schnellaktionen",
     prompts: "Deine Prompts",
     preview: "Vorschau",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} hat diese Notiz abgelehnt.",
     brokeOff: "Die Antwort ist abgebrochen. Führe es erneut aus.",
     errors: {
-      key: "{{upstream}} hat deinen Schlüssel abgelehnt. Ersetze ihn unter Einstellungen › Extern › LLM.",
+      key: "{{upstream}} hat deinen Schlüssel abgelehnt. Ersetze ihn unter Einstellungen › Dienste › KI-Aktionen.",
       rate: "{{upstream}}: Ratenlimit erreicht. Versuch es gleich noch einmal.",
       "too-long": "Diese Notiz ist zu lang für das Modell.",
       unavailable: "{{upstream}} ist gerade nicht erreichbar. Versuch es später noch einmal.",
@@ -144,7 +144,6 @@ export default {
     provider: "Der KI-Anbieter",
   },
   settings: {
-    tab: "LLM",
     title: "Sprachmodelle",
     intro: "KI-Aktionen (die Biene in der Leiste einer Notiz) schicken eine Notiz über einen Anbieter, den du verbindest, an ein Sprachmodell und zeigen dir, was zurückkommt, zum Übernehmen oder Verwerfen.",
     privacy: "Was an den Anbieter geht: der Text der Notiz, das Glossar ihres Vaults und der Prompt. Sonst nichts aus dem Vault.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "Für explizite Texte: Jede KI-Aktion hier wird angewiesen, sie so zu bearbeiten, wie sie geschrieben sind, und Modelle von Anthropic oder OpenAI werden nie verwendet. Gilt für alle im Vault.",
     adultByOwner: "Der Eigentümer hat diesen Vault als Erwachsenen-Vault markiert: Modelle von Anthropic oder OpenAI werden hier nicht verwendet.",
     levels: "Deine Stufen in diesem Vault",
-    levelsHint: "Nur für dich. Jede Stufe übernimmt deine Einstellungen aus Einstellungen › Extern › LLM oder ist hier Auto oder ein festgelegtes Modell.",
+    levelsHint: "Nur für dich. Jede Stufe übernimmt deine Einstellungen aus Einstellungen › Dienste › KI-Aktionen oder ist hier Auto oder ein festgelegtes Modell.",
   },
   via: "{{model}} über {{upstream}}",
 };

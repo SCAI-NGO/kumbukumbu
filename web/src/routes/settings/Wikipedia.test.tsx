@@ -30,13 +30,14 @@ afterEach(() => {
   useSession.getState().reset();
 });
 
-describe("Settings › Wikipedia", () => {
+describe("Settings › Data sources › Wikipedia", () => {
   it("is a tab where the server offers Wikipedia, and saves her languages", async () => {
     const puts: unknown[] = [];
     api({ languages: ["en"], all, offered: true }, puts);
-    renderApp("/settings/wikipedia");
+    renderApp("/settings/data-sources/wikipedia");
     const nav = within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("navigation", { name: "Settings" });
-    expect(await within(nav).findByRole("link", { name: "Wikipedia" })).toHaveAttribute("href", "/settings/wikipedia");
+    expect(await within(nav).findByRole("link", { name: "Data sources" })).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("tab", { name: "Wikipedia" })).toHaveAttribute("href", "/settings/data-sources/wikipedia");
     await userEvent.click(await screen.findByRole("button", { name: "Change languages" }));
     const dialog = screen.getByRole("dialog", { name: "Wikipedia languages" });
     await userEvent.click(within(dialog).getByRole("checkbox", { name: "German" }));
@@ -46,12 +47,12 @@ describe("Settings › Wikipedia", () => {
 
   it("has no tab where the server doesn't offer Wikipedia (external notes design §5.4)", async () => {
     api({ languages: null, all, offered: false });
-    renderApp("/settings/appearance");
+    renderApp("/settings/general/appearance");
     const nav = within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("navigation", { name: "Settings" });
-    await within(nav).findByRole("link", { name: "Appearance" });
+    await within(nav).findByRole("link", { name: "General" });
     // The answer is in once the cache has it; the tab stays away.
     await new Promise((r) => setTimeout(r, 50));
-    expect(within(nav).queryByRole("link", { name: "Wikipedia" })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: "Data sources" })).not.toBeInTheDocument();
   });
 });
 

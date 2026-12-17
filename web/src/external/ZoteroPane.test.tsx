@@ -167,11 +167,11 @@ describe("ZoteroPane", () => {
     expect(screen.getByText("2 of your annotations are tagged private in Zotero: they stay out of this shared vault.")).toBeInTheDocument();
   });
 
-  it("asks her to connect her library first, linking Settings › Zotero, without a search", async () => {
+  it("asks her to connect her library first, linking Settings › Data sources › Zotero, without a search", async () => {
     const { searched, onClose } = setup({ connected: false });
-    const link = await screen.findByRole("link", { name: "Settings › Zotero" });
-    expect(link).toHaveAttribute("href", "/settings/external/zotero");
-    expect(link.closest("p")).toHaveTextContent("Connect your Zotero library first: Settings › Zotero. You can read every Zotero item in this vault without it.");
+    const link = await screen.findByRole("link", { name: "Settings › Data sources › Zotero" });
+    expect(link).toHaveAttribute("href", "/settings/data-sources/zotero");
+    expect(link.closest("p")).toHaveTextContent("Connect your Zotero library first: Settings › Data sources › Zotero. You can read every Zotero item in this vault without it.");
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     await userEvent.click(link);
     expect(onClose).toHaveBeenCalled();

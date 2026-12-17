@@ -38,7 +38,7 @@ public class AiCommandTests
             read        not offered on this server; their admin hasn't set one up.
             dictate     server: ElevenLabs, 22 of 60 minutes used this month
             llm         server: TensorX, 12,400 of 50,000 tokens used this month; models up to medium
-                        Anthropic: they may add their own key in Settings › External
+                        Anthropic: they may add their own key in Settings › Services
             """, result.Output);
     }
 
@@ -50,8 +50,8 @@ public class AiCommandTests
         Assert.Equal(
             """
             llm         server: TensorX / Mistral, no limit
-                        Anthropic: they may add their own key in Settings › External
-            read        X: they may add their own key in Settings › External
+                        Anthropic: they may add their own key in Settings › Services
+            read        X: they may add their own key in Settings › Services
             """, result.Output);
     }
 

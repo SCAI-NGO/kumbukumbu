@@ -86,7 +86,7 @@ describe("offline, a page that needs a connection says so in its pane", () => {
   });
 
   it("a Settings page, with the entries still there to reach This device", async () => {
-    await dropsAndComesBack("/settings/appearance", "These settings need a connection. They're back when you are.");
+    await dropsAndComesBack("/settings/general/appearance", "These settings need a connection. They're back when you are.");
     act(() => useOfflineMode.setState({ offline: true }));
     expect(await screen.findByRole("link", { name: "This device" })).toBeInTheDocument();
   });

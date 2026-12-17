@@ -26,7 +26,7 @@ export default {
     joinsUnnamed: "<note>{{path}}</note> に追加済み：あなたの注釈がそこに加わります",
     private_one: "あなたの注釈のうち {{n}} 件は Zotero で private のタグが付いているため、この共有保管庫には入りません。",
     private_other: "あなたの注釈のうち {{n}} 件は Zotero で private のタグが付いているため、この共有保管庫には入りません。",
-    connect: "まず Zotero ライブラリを接続してください：<settings>設定 › Zotero</settings>。接続しなくても、この保管庫の Zotero アイテムはすべて読めます。",
+    connect: "まず Zotero ライブラリを接続してください：<settings>設定 › データソース › Zotero</settings>。接続しなくても、この保管庫の Zotero アイテムはすべて読めます。",
     none: "このライブラリに一致するものはありません。",
     selected: "選択済み",
     add: "アイテムを追加",

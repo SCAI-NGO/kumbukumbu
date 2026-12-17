@@ -22,7 +22,7 @@ public sealed class AiCommand(IAiProviders providers) : ICommand
         ai providers   one block per capability (embeddings, read, dictate, llm): by the server's environment,
                        or the providers whose server key serves the person with what is used of their
                        monthly budget (llm: and the models it reaches), and the providers they may add a
-                       key of their own for in Settings › External. Keys are never shown.
+                       key of their own for in Settings › Services. Keys are never shown.
         Tell the person what is left or why a call was refused; changing it is the admin's page, not yours.
         """;
 
@@ -45,7 +45,7 @@ public sealed class AiCommand(IAiProviders providers) : ICommand
                     rows.Add($"server: {string.Join(" / ", c.ServerNames)}, {amount}{(c.MaxGroup is { } group ? $"; models up to {group}" : "")}");
                 }
 
-                rows.AddRange(c.OwnKeyTypes.Select(t => $"{t}: they may add their own key in Settings › External"));
+                rows.AddRange(c.OwnKeyTypes.Select(t => $"{t}: they may add their own key in Settings › Services"));
                 if (rows.Count == 0) rows.Add("not offered on this server; their admin hasn't set one up.");
             }
 

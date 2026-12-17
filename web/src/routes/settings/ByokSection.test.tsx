@@ -38,13 +38,13 @@ afterEach(() => {
 
 const section = () => screen.findByRole("region", { name: "Semantic search" });
 
-describe("Settings, External: Semantic search with your own key", () => {
-  it("isn't there when the server doesn't offer it, nor is the External entry", async () => {
+describe("Settings, Services: Semantic search with your own key", () => {
+  it("isn't there when the server doesn't offer it, nor is the Services entry", async () => {
     api({ ...none, offered: false });
-    renderApp("/settings/external/semantic-search");
-    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
+    renderApp("/settings/services/semantic-search");
+    expect(await screen.findByText("This server offers no services.")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Semantic search" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "External" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Services" })).not.toBeInTheDocument();
   });
 
   it("isn't on the Vaults page any more", async () => {
@@ -56,7 +56,7 @@ describe("Settings, External: Semantic search with your own key", () => {
 
   it("says where the text of TensorX's vaults goes, in an info callout", async () => {
     api(none);
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     const region = await section();
     expect(within(region).getByRole("note")).toHaveTextContent("For those vaults, note text and searches go to TensorX, under your own contract with them.");
   });
@@ -77,7 +77,7 @@ describe("Settings, External: Semantic search with your own key", () => {
         return json(200, {});
       },
     });
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     const key = within(await section()).getByRole("group", { name: "TensorX key" });
     expect(key).toHaveTextContent("Not saved");
     await userEvent.click(within(key).getByRole("button", { name: "Add a key…" }));
@@ -106,7 +106,7 @@ describe("Settings, External: Semantic search with your own key", () => {
     const fetch = api(none, {
       "PUT /api/account/embeddings-key": () => json(200, saved),
     });
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     await userEvent.click(within(await section()).getByRole("button", { name: "Add a key…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a TensorX key" });
     await userEvent.type(within(dialog).getByLabelText("TensorX key"), "sk-test-key-abcd");
@@ -117,7 +117,7 @@ describe("Settings, External: Semantic search with your own key", () => {
 
   it("shows the server's sentence for a refused key in the dialog", async () => {
     api(none, { "PUT /api/account/embeddings-key": () => json(400, { error: "TensorX refused this key." }) });
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     await userEvent.click(within(await section()).getByRole("button", { name: "Add a key…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a TensorX key" });
     await userEvent.type(within(dialog).getByLabelText("TensorX key"), "sk-wrong-key-0000");
@@ -136,7 +136,7 @@ describe("Settings, External: Semantic search with your own key", () => {
         return json(200, view);
       },
     });
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     const key = within(await section()).getByRole("group", { name: "TensorX key" });
     expect(await within(key).findByText("Saved · ends in …abcd")).toBeInTheDocument();
     expect(key).toHaveTextContent("TensorX refused the key");
@@ -162,7 +162,7 @@ describe("Settings, External: Semantic search with your own key", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     const key = within(await section()).getByRole("group", { name: "TensorX key" });
     const remove = within(key).getByRole("button", { name: "Remove…" });
     expect(remove).toHaveClass("text-danger");
@@ -185,7 +185,7 @@ describe("Settings, External: Semantic search with your own key", () => {
         return json(200, {});
       },
     });
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     const region = await section();
     const list = await within(region).findByRole("region", { name: "Which model each vault uses" });
     const rows = within(list).getAllByRole("listitem");
@@ -210,7 +210,7 @@ describe("Settings, External: Semantic search with your own key", () => {
     api(none, {
       "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3, embeddings: "internal", level: "owner" }]),
     });
-    renderApp("/settings/external/semantic-search");
+    renderApp("/settings/services/semantic-search");
     await within(await section()).findByText("Not saved");
     expect(screen.queryByRole("region", { name: "Which model each vault uses" })).not.toBeInTheDocument();
   });
@@ -220,7 +220,7 @@ describe("Settings, External: Semantic search with your own key", () => {
 
     it("shows what the server provides and the tokens used", async () => {
       api({ ...none, page: page(["TensorX", "Mistral"], true, 12400) });
-      renderApp("/settings/external/semantic-search");
+      renderApp("/settings/services/semantic-search");
       const region = await section();
       expect(region).toHaveTextContent("Provided by your server (TensorX, Mistral): 12,400 tokens used this month.");
       // Tokens used, never a budget or a limit.
@@ -230,7 +230,7 @@ describe("Settings, External: Semantic search with your own key", () => {
 
     it("hides the key where the page allows no own keys", async () => {
       api({ ...none, offered: false, page: page(["TensorX"], false, 0) });
-      renderApp("/settings/external/semantic-search");
+      renderApp("/settings/services/semantic-search");
       const region = await section();
       expect(region).toHaveTextContent("Provided by your server (TensorX): 0 tokens used this month.");
       expect(within(region).queryByRole("group", { name: "TensorX key" })).not.toBeInTheDocument();
@@ -239,7 +239,7 @@ describe("Settings, External: Semantic search with your own key", () => {
 
     it("says nothing of the server where it provides nothing, and offers the key", async () => {
       api({ ...none, page: page([], true) });
-      renderApp("/settings/external/semantic-search");
+      renderApp("/settings/services/semantic-search");
       const region = await section();
       expect(region).not.toHaveTextContent("Provided by your server");
       expect(within(region).getByRole("button", { name: "Add a key…" })).toBeInTheDocument();
@@ -253,7 +253,7 @@ describe("Settings, External: Semantic search with your own key", () => {
           return noContent();
         },
       });
-      renderApp("/settings/external/semantic-search");
+      renderApp("/settings/services/semantic-search");
       const key = within(await section()).getByRole("group", { name: "TensorX key" });
       expect(key).toHaveTextContent("Saved · ends in …abcd");
       expect(within(key).queryByRole("button", { name: "Replace…" })).not.toBeInTheDocument();
@@ -269,7 +269,7 @@ describe("Settings, External: Semantic search with your own key", () => {
         "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3, embeddings: "internal", level: "owner" }]),
         "GET /api/embeddings": () => json(200, [internal, tensorx]),
       });
-      renderApp("/settings/external/semantic-search");
+      renderApp("/settings/services/semantic-search");
       const list = await within(await section()).findByRole("region", { name: "Which model each vault uses" });
       expect(within(list).getAllByRole("listitem").map((r) => r.getAttribute("aria-label"))).toEqual(["Work"]);
     });

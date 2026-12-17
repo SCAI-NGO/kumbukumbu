@@ -28,7 +28,7 @@ export default {
     handoff: "交給代理程式…",
     notForAiVault: "這個筆記庫設為「不供 AI 使用」",
     notForAiNote: "這則筆記設為「不供 AI 使用」",
-    noKey: "請先到 設定 › 外部服務 › LLM 連接一個 AI 供應商，才能使用這些功能。",
+    noKey: "請先到 設定 › 服務 › AI 動作 連接一個 AI 供應商，才能使用這些功能。",
     quick: "快速動作",
     prompts: "你的提示詞",
     preview: "預覽",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} 拒絕處理這則筆記。",
     brokeOff: "回應中斷了。請再執行一次。",
     errors: {
-      key: "{{upstream}} 拒絕了你的金鑰。請到 設定 › 外部服務 › LLM 更換。",
+      key: "{{upstream}} 拒絕了你的金鑰。請到 設定 › 服務 › AI 動作 更換。",
       rate: "已達 {{upstream}} 的速率上限。請稍後再試。",
       "too-long": "這則筆記對模型來說太長了。",
       unavailable: "{{upstream}} 目前無法使用。請稍後再試。",
@@ -144,7 +144,6 @@ export default {
     provider: "AI 供應商",
   },
   settings: {
-    tab: "LLM",
     title: "語言模型",
     intro: "AI 動作（筆記工具列上的蜜蜂）會透過你連接的供應商把筆記送給語言模型，並顯示回傳的內容，由你決定採用或捨棄。",
     privacy: "會送給供應商的內容：筆記內文、所屬筆記庫的詞彙表和提示詞。筆記庫的其他內容都不會送出。",
@@ -205,7 +204,7 @@ export default {
     adultHint: "用於露骨的文字：這裡的每個 AI 動作都會被指示照原文處理，而且絕不使用 Anthropic 或 OpenAI 的模型。對筆記庫中的每個人都適用。",
     adultByOwner: "擁有者將這個筆記庫標為成人：這裡不會使用 Anthropic 或 OpenAI 的模型。",
     levels: "你在這個筆記庫的等級",
-    levelsHint: "只對你有效。每個等級沿用你在 設定 › 外部服務 › LLM 的設定，或在這裡設為自動或固定的模型。",
+    levelsHint: "只對你有效。每個等級沿用你在 設定 › 服務 › AI 動作 的設定，或在這裡設為自動或固定的模型。",
   },
   via: "透過 {{upstream}} 的 {{model}}",
 };

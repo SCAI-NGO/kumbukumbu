@@ -28,7 +28,7 @@ export default {
     private_one: "{{n}} de tus anotaciones está marcada como privada en Zotero: queda fuera de esta bóveda compartida.",
     private_many: "{{n}} de tus anotaciones están marcadas como privadas en Zotero: quedan fuera de esta bóveda compartida.",
     private_other: "{{n}} de tus anotaciones están marcadas como privadas en Zotero: quedan fuera de esta bóveda compartida.",
-    connect: "Conecta primero tu biblioteca de Zotero: <settings>Ajustes › Zotero</settings>. Sin ella puedes leer cada elemento de Zotero de esta bóveda.",
+    connect: "Conecta primero tu biblioteca de Zotero: <settings>Ajustes › Fuentes de datos › Zotero</settings>. Sin ella puedes leer cada elemento de Zotero de esta bóveda.",
     none: "Nada en esta biblioteca coincide.",
     selected: "Seleccionados",
     add: "Añadir elementos",

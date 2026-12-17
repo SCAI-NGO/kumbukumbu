@@ -28,7 +28,7 @@ export default {
     handoff: "Affida all’agente…",
     notForAiVault: "Questo vault è Non per l’IA",
     notForAiNote: "Questa nota è Non per l’IA",
-    noKey: "Collega un fornitore di IA in Impostazioni › Esterni › LLM per usarle.",
+    noKey: "Collega un fornitore di IA in Impostazioni › Servizi › Azioni IA per usarle.",
     quick: "Azioni rapide",
     prompts: "I tuoi prompt",
     preview: "Anteprima",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} ha rifiutato questa nota.",
     brokeOff: "La risposta si è interrotta. Eseguilo di nuovo.",
     errors: {
-      key: "{{upstream}} ha rifiutato la tua chiave. Sostituiscila in Impostazioni › Esterni › LLM.",
+      key: "{{upstream}} ha rifiutato la tua chiave. Sostituiscila in Impostazioni › Servizi › Azioni IA.",
       rate: "{{upstream}}: limite di frequenza raggiunto. Riprova tra un momento.",
       "too-long": "Questa nota è troppo lunga per il modello.",
       unavailable: "{{upstream}} al momento non è disponibile. Riprova più tardi.",
@@ -144,7 +144,6 @@ export default {
     provider: "Il fornitore di IA",
   },
   settings: {
-    tab: "LLM",
     title: "Modelli linguistici",
     intro: "Le azioni IA (l’ape nella barra di una nota) inviano una nota a un modello linguistico tramite un fornitore che colleghi e ti mostrano cosa torna, da accettare o scartare.",
     privacy: "Cosa va al fornitore: il corpo della nota, il glossario del suo vault e il prompt. Nient’altro del vault.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "Per testi espliciti: ogni azione IA qui viene istruita a lavorarci così come sono scritti, e i modelli di Anthropic o OpenAI non vengono mai usati. Vale per tutti nel vault.",
     adultByOwner: "Il proprietario ha segnato questo vault come per adulti: qui non si usano modelli di Anthropic o OpenAI.",
     levels: "I tuoi livelli in questo vault",
-    levelsHint: "Solo per te. Ogni livello eredita le tue impostazioni da Impostazioni › Esterni › LLM, oppure qui è Auto o un modello fissato.",
+    levelsHint: "Solo per te. Ogni livello eredita le tue impostazioni da Impostazioni › Servizi › Azioni IA, oppure qui è Auto o un modello fissato.",
   },
   via: "{{model}} tramite {{upstream}}",
 };

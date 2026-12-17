@@ -1325,11 +1325,11 @@ describe("Named from its heading", () => {
     const { u, router } = await writeIn(untitledUrl);
     await typeInto(u, "Einkaufsliste");
     await wait(800);
-    await navigateAway(router, "/settings/appearance");
+    await navigateAway(router, "/settings/general/appearance");
     const settings = await screen.findByRole("dialog", { name: "Settings" }, { timeout: 5_000 });
     await wait(800);
     expect(moves).toEqual([]);
-    expect(router.state.location.pathname).toBe("/settings/appearance");
+    expect(router.state.location.pathname).toBe("/settings/general/appearance");
     await u.click(within(settings).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(router.state.location.pathname).toBe(untitledUrl));
     await wait(50);

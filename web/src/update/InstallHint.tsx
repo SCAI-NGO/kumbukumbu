@@ -69,7 +69,7 @@ export default function InstallHint() {
       <BarButton
         onClick={() => {
           close();
-          navigate("/settings/about#install");
+          navigate("/settings/about/kumbu#install");
         }}
       >
         {t("update.installHint.how")}

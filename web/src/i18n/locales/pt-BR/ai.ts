@@ -28,7 +28,7 @@ export default {
     handoff: "Passar para um agente…",
     notForAiVault: "Este cofre é Não para IA",
     notForAiNote: "Esta nota é Não para IA",
-    noKey: "Conecte um provedor de IA em Configurações › Externos › LLM para usá-las.",
+    noKey: "Conecte um provedor de IA em Configurações › Serviços › Ações de IA para usá-las.",
     quick: "Ações rápidas",
     prompts: "Seus prompts",
     preview: "Prévia",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} recusou esta nota.",
     brokeOff: "A resposta foi interrompida. Execute de novo.",
     errors: {
-      key: "{{upstream}} recusou sua chave. Substitua-a em Configurações › Externos › LLM.",
+      key: "{{upstream}} recusou sua chave. Substitua-a em Configurações › Serviços › Ações de IA.",
       rate: "{{upstream}}: limite de uso atingido. Tente de novo em instantes.",
       "too-long": "Esta nota é longa demais para o modelo.",
       unavailable: "{{upstream}} está indisponível no momento. Tente mais tarde.",
@@ -144,7 +144,6 @@ export default {
     provider: "O provedor de IA",
   },
   settings: {
-    tab: "LLM",
     title: "Modelos de linguagem",
     intro: "As ações de IA (a abelha na barra de uma nota) enviam uma nota a um modelo de linguagem por meio de um provedor que você conecta e mostram o que volta, para você aceitar ou descartar.",
     privacy: "O que vai para o provedor: o corpo da nota, o glossário do cofre dela e o prompt. Nada mais do cofre.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "Para textos explícitos: cada ação de IA aqui é orientada a trabalhar com eles como estão escritos, e modelos da Anthropic ou da OpenAI nunca são usados. Vale para todos no cofre.",
     adultByOwner: "O dono marcou este cofre como adulto: modelos da Anthropic ou da OpenAI não são usados aqui.",
     levels: "Seus níveis neste cofre",
-    levelsHint: "Só para você. Cada nível herda suas configurações de Configurações › Externos › LLM, ou aqui é Auto ou um modelo fixado.",
+    levelsHint: "Só para você. Cada nível herda suas configurações de Configurações › Serviços › Ações de IA, ou aqui é Auto ou um modelo fixado.",
   },
   via: "{{model}} via {{upstream}}",
 };

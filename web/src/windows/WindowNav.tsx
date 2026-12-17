@@ -17,6 +17,8 @@ export type NavEntry = {
   count?: number | string;
   /** Before it, a divider: what follows is of another kind (the History hub's Fetch log, an audit). */
   divided?: boolean;
+  /** Before it, a small heading: the first entry of a group (the settings' Personal, Agents, …). */
+  heading?: string;
 };
 
 /**
@@ -64,12 +66,13 @@ export default function WindowNav({ label, entries }: { label: string; entries: 
     <nav aria-label={label} className={desktop ? "flex h-full w-[13.75rem] flex-none flex-col overflow-y-auto border-r border-line bg-surface-2 p-2" : "flex h-full w-full flex-col overflow-y-auto border-r border-line bg-surface-2 p-2"}>
       {lock !== null && <p className="px-3 py-2 text-sm text-muted">{lock}</p>}
       {/* Link, not NavLink: NavLink would set aria-current by `to` alone, and an entry is current on every page under `match`. */}
-      {entries.map((e) => {
+      {entries.map((e, i) => {
         const current = pathname.startsWith(e.match);
         const look = e.tone === "admin" ? `text-warning ${current ? "bg-warning/15 font-bold" : ""}` : `text-text ${current ? "bg-surface font-bold" : ""}`;
         return (
         <div key={e.to} className="contents">
         {e.divided && <hr className="my-2 border-line" />}
+        {e.heading && <p className={`px-3 pb-1 font-mono text-[0.6875rem] font-medium tracking-[0.08em] text-muted uppercase ${i === 0 ? "pt-1" : "pt-4"}`}>{e.heading}</p>}
         <Link
           to={e.to}
           replace

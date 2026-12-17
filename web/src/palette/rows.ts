@@ -66,13 +66,15 @@ export function commandRows({
     device: under(i18n.t("palette.place.device")),
     access: under(i18n.t("palette.place.access")),
     skills: under(i18n.t("palette.place.skills")),
-    external: under(i18n.t("palette.place.external")),
+    general: under(i18n.t("palette.place.general")),
+    services: under(i18n.t("palette.place.services")),
+    dataSources: under(i18n.t("palette.place.dataSources")),
     account: under(i18n.t("palette.place.account")),
     admin: under(i18n.t("palette.place.admin")),
   };
   return [
-    go("settings.appearance", place.settings, i18n.t("palette.command.appearance"), "/settings/appearance"),
-    go("settings.editor", place.settings, i18n.t("palette.command.editor"), "/settings/editor"),
+    go("settings.appearance", place.general, i18n.t("palette.command.appearance"), "/settings/general/appearance"),
+    go("settings.editor", place.general, i18n.t("palette.command.editor"), "/settings/general/editor"),
     go("settings.vaults", place.settings, i18n.t("palette.command.vaults"), "/settings/vaults"),
     // The key stays for the Overview tab: a pinned row keeps working.
     go("settings.device", place.device, i18n.t("palette.command.overview"), "/settings/this-device/overview"),
@@ -87,9 +89,10 @@ export function commandRows({
     go("settings.skills.try", place.skills, i18n.t("palette.command.try"), "/settings/skills/try"),
     ...(shared ? [go("settings.skills.shared", place.skills, i18n.t("palette.command.shared"), "/settings/skills/shared")] : []),
     ...(marketplaces ? [go("settings.skills.marketplaces", place.skills, i18n.t("palette.command.marketplaces"), "/settings/skills/marketplaces")] : []),
-    go("settings.calendar", place.settings, i18n.t("palette.command.calendar"), "/settings/calendar"),
-    ...(external ? [go("settings.external", place.external, i18n.t("palette.command.semanticSearch"), "/settings/external/semantic-search")] : []),
-    ...(fetching ? [go("settings.external.fetching", place.external, i18n.t("palette.command.webFetching"), "/settings/external/web-fetching")] : []),
+    go("settings.calendar", place.general, i18n.t("palette.command.calendar"), "/settings/general/calendar"),
+    // External's keys stay for the tabs now under Services and Data sources: a pinned row keeps working.
+    ...(external ? [go("settings.external", place.services, i18n.t("palette.command.semanticSearch"), "/settings/services/semantic-search")] : []),
+    ...(fetching ? [go("settings.external.fetching", place.dataSources, i18n.t("palette.command.webFetching"), "/settings/data-sources/web-fetching")] : []),
     // Security's and Your data's keys stay for the tabs they became: a pinned row keeps working.
     go("settings.security", place.account, i18n.t("palette.command.signIn"), "/settings/account/sign-in"),
     go("settings.account.keys", place.account, i18n.t("palette.command.keys"), "/settings/account/keys"),
@@ -103,7 +106,7 @@ export function commandRows({
           go("admin.server", place.admin, i18n.t("palette.command.server"), "/settings/admin/server"),
         ]
       : []),
-    go("settings.about", place.settings, i18n.t("palette.command.about"), "/settings/about"),
+    go("settings.about", place.settings, i18n.t("palette.command.about"), "/settings/about/kumbu"),
     go("open.whatson", i18n.t("palette.place.me"), i18n.t("palette.command.whatsOn"), "/me/whats-on"),
     go("open.tasks", i18n.t("palette.place.me"), i18n.t("palette.command.tasks"), "/me/tasks"),
     go("open.published", i18n.t("palette.place.me"), i18n.t("palette.command.published"), "/me/published"),

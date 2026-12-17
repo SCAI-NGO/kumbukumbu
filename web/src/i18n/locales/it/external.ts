@@ -28,7 +28,7 @@ export default {
     private_one: "{{n}} delle tue annotazioni è contrassegnata come privata in Zotero: resta fuori da questo vault condiviso.",
     private_many: "{{n}} delle tue annotazioni sono contrassegnate come private in Zotero: restano fuori da questo vault condiviso.",
     private_other: "{{n}} delle tue annotazioni sono contrassegnate come private in Zotero: restano fuori da questo vault condiviso.",
-    connect: "Collega prima la tua libreria Zotero: <settings>Impostazioni › Zotero</settings>. Anche senza puoi leggere ogni elemento Zotero di questo vault.",
+    connect: "Collega prima la tua libreria Zotero: <settings>Impostazioni › Fonti di dati › Zotero</settings>. Anche senza puoi leggere ogni elemento Zotero di questo vault.",
     none: "Niente in questa libreria corrisponde.",
     selected: "Selezionati",
     add: "Aggiungi elementi",

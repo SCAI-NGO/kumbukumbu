@@ -40,19 +40,20 @@ afterEach(() => {
 
 const section = () => screen.findByRole("region", { name: "Zotero" });
 
-describe("Settings, External: Zotero", () => {
-  it("is a tab of External where the server offers Zotero", async () => {
+describe("Settings, Data sources: Zotero", () => {
+  it("is a tab of Data sources where the server offers Zotero", async () => {
     api(none);
-    renderApp("/settings/external");
-    // External shows its tabs once four of the server's answers are in: a loaded run takes longer than the default second.
+    renderApp("/settings/data-sources");
+    // Data sources shows its tabs once the server's answers are in: a loaded run takes longer than the default second.
     const tab = await screen.findByRole("tab", { name: "Zotero" }, { timeout: 5000 });
-    expect(tab).toHaveAttribute("href", "/settings/external/zotero");
+    expect(tab).toHaveAttribute("href", "/settings/data-sources/zotero");
   });
 
-  it("has no tab and no External entry where the server switched Zotero off", async () => {
+  it("has no tab and no Data sources entry where the server switched Zotero off", async () => {
     api({ offered: false, connected: false });
-    renderApp("/settings/external/zotero");
-    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
+    renderApp("/settings/data-sources/zotero");
+    expect(await screen.findByText("This server offers no data sources.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Data sources" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Zotero" })).not.toBeInTheDocument();
   });
 
@@ -67,7 +68,7 @@ describe("Settings, External: Zotero", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/zotero");
+    renderApp("/settings/data-sources/zotero");
     const region = await section();
     expect(within(region).getByText("Zotero is switched off on this server: its items stay readable but can't be added or updated. Your key is still stored; disconnect to forget it.")).toBeInTheDocument();
     expect(within(region).queryByLabelText("Zotero key")).not.toBeInTheDocument();
@@ -75,7 +76,8 @@ describe("Settings, External: Zotero", () => {
     await userEvent.click(within(region).getByRole("button", { name: "Disconnect" }));
     await vi.waitFor(() => expect(deleted).toBe(1));
     // Nothing left to set: the tab goes.
-    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
+    expect(await screen.findByText("This server offers no data sources.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Data sources" })).not.toBeInTheDocument();
   });
 
   it("not connected: says what key to make, links zotero.org's key page, and connects with the key", async () => {
@@ -89,7 +91,7 @@ describe("Settings, External: Zotero", () => {
         return json(200, connected);
       },
     });
-    renderApp("/settings/external/zotero");
+    renderApp("/settings/data-sources/zotero");
     const region = await section();
     expect(within(region).getByText(/Kumbu² only reads: create a key at zotero.org › Settings › Security with library and notes access, without write access\./)).toBeInTheDocument();
     expect(within(region).getByRole("link", { name: /zotero.org › Settings › Security/ })).toHaveAttribute("href", "https://www.zotero.org/settings/security#applications");
@@ -110,7 +112,7 @@ describe("Settings, External: Zotero", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/zotero");
+    renderApp("/settings/data-sources/zotero");
     const region = await section();
     expect(await within(region).findByText("Connected as ada")).toBeInTheDocument();
     expect(within(region).getByText("Libraries: My Library, Lab")).toBeInTheDocument();
@@ -125,13 +127,13 @@ describe("Settings, External: Zotero", () => {
 
   it("a key that may write is accepted, with a note that a read-only key is enough", async () => {
     api({ ...connected, write: true });
-    renderApp("/settings/external/zotero");
+    renderApp("/settings/data-sources/zotero");
     expect(await within(await section()).findByText("This key may also write. Kumbu² never writes; a read-only key is enough.")).toBeInTheDocument();
   });
 
   it("a key without notes access says that notes and annotations won't come", async () => {
     api({ ...connected, notes: false });
-    renderApp("/settings/external/zotero");
+    renderApp("/settings/data-sources/zotero");
     const region = await section();
     expect(await within(region).findByText("Without notes access, Zotero notes and annotations won't come.")).toBeInTheDocument();
     expect(within(region).getByText("Access: library only")).toBeInTheDocument();
@@ -141,7 +143,7 @@ describe("Settings, External: Zotero", () => {
     api(none, {
       "PUT /api/account/zotero": () => json(400, { error: "That isn't a Zotero key, or Zotero refused it.", code: "not-a-key" }),
     });
-    renderApp("/settings/external/zotero");
+    renderApp("/settings/data-sources/zotero");
     const region = await section();
     await userEvent.type(await within(region).findByLabelText("Zotero key"), KEY);
     await userEvent.click(within(region).getByRole("button", { name: "Connect" }));

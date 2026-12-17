@@ -115,7 +115,7 @@ describe("the calendar's time zone", () => {
 
   it("saves a zone the moment it is chosen from the search, and says so", async () => {
     const fetch = api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     const field = within(calendar).getByRole("combobox", { name: "Your time zone" });
     expect(field).toHaveValue("Europe/Vienna");
@@ -136,7 +136,7 @@ describe("the calendar's time zone", () => {
 
   it("chooses a zone by keyboard", async () => {
     const fetch = api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     const field = within(calendar).getByRole("combobox", { name: "Your time zone" });
     await userEvent.clear(field);
@@ -157,7 +157,7 @@ describe("the calendar's time zone", () => {
 
   it("searches with spaces for underscores", async () => {
     api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     const field = within(calendar).getByLabelText("Your time zone");
     await userEvent.clear(field);
@@ -167,7 +167,7 @@ describe("the calendar's time zone", () => {
 
   it("an unknown zone shows the server's sentence", async () => {
     api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     const field = within(calendar).getByLabelText("Your time zone");
     await userEvent.clear(field);
@@ -179,7 +179,7 @@ describe("the calendar's time zone", () => {
   it("says the zone's offset and that it matches this device", async () => {
     browserIn("Asia/Tokyo");
     api("Asia/Tokyo");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     expect(within(calendar).getByLabelText("Your time zone")).toHaveAccessibleDescription("UTC+09:00 · matches this device");
     expect(within(calendar).queryByRole("button", { name: "Use it" })).not.toBeInTheDocument();
@@ -188,7 +188,7 @@ describe("the calendar's time zone", () => {
   it("offers this device's zone where it differs", async () => {
     browserIn("America/New_York");
     const fetch = api("Asia/Tokyo");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     const field = within(calendar).getByLabelText("Your time zone");
     expect(field).toHaveAccessibleDescription("UTC+09:00 · This device is on America/New_York.");
@@ -203,7 +203,7 @@ describe("the calendar's time zone", () => {
       throw new TypeError("not supported");
     });
     const fetch = api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     const field = within(calendar).getByRole("textbox", { name: "Your time zone" });
     await userEvent.clear(field);
@@ -235,7 +235,7 @@ const backgrounds = (element: Element) => [...element.classList].filter((c) => c
 describe("the person's week", () => {
   it("is one strip of seven tiles, the browser's weekend off until someone chooses", async () => {
     api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await weekSection();
     expect(tiles(calendar).map((t) => t.getAttribute("aria-label"))).toEqual([
       "Monday: Workday. Click to change.",
@@ -262,7 +262,7 @@ describe("the person's week", () => {
 
   it("a click cycles a day through Workday, Lighter day and Day off, saved at once", async () => {
     const fetch = api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await weekSection();
     await userEvent.click(tiles(calendar)[4]);
     await waitFor(async () => expect(await lastBody(fetch)).toEqual({ days: ["workday", "workday", "workday", "workday", "lighter", "off", "off"] }));
@@ -280,7 +280,7 @@ describe("the person's week", () => {
 
   it("sets the week from a preset chip, the chip of the week as it is pressed", async () => {
     const fetch = api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await weekSection();
     const presets = within(calendar).getByRole("group", { name: "Presets" });
     expect(within(presets).getByRole("button", { name: "Mon–Fri" })).toHaveAttribute("aria-pressed", "true");
@@ -295,7 +295,7 @@ describe("the person's week", () => {
 
   it("Use my browser's weekend shows only while a choice is stored, and returns to not chosen", async () => {
     const fetch = api("Europe/Vienna");
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await weekSection();
     expect(within(calendar).queryByRole("button", { name: RESET })).not.toBeInTheDocument();
     await userEvent.click(tiles(calendar)[6]);
@@ -309,7 +309,7 @@ describe("the person's week", () => {
 
   it("shows a stored week", async () => {
     api("Europe/Vienna", {}, ["off", "workday", "workday", "workday", "lighter", "workday", "workday"]);
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await weekSection();
     expect(states(calendar)).toEqual(["Day off", "Workday", "Workday", "Workday", "Lighter day", "Workday", "Workday"]);
     expect(within(calendar).getByRole("button", { name: RESET })).toBeInTheDocument();
@@ -317,7 +317,7 @@ describe("the person's week", () => {
 
   it("saving the zone sends no days", async () => {
     const fetch = api("Europe/Vienna", {}, ["off", "workday", "workday", "workday", "workday", "off", "off"]);
-    renderApp("/settings/calendar");
+    renderApp("/settings/general/calendar");
     const calendar = await section();
     const field = within(calendar).getByLabelText("Your time zone");
     await userEvent.clear(field);

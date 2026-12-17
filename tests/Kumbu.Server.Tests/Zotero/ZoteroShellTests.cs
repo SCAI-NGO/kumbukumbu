@@ -142,8 +142,8 @@ public sealed class ZoteroShellTests(KumbuAppFactory app) : IAsyncDisposable
         var added = await ben.ShAsync($"external add {Doi} --to /Bens", key);
         var searched = await ben.ShAsync("external search Attention --annotated", key);
 
-        Assert.Equal((true, "external: connect Zotero in Settings › Zotero first"), added);
-        Assert.Equal((true, "external: connect Zotero in Settings › Zotero first"), searched);
+        Assert.Equal((true, "external: connect Zotero in Settings › Data sources › Zotero first"), added);
+        Assert.Equal((true, "external: connect Zotero in Settings › Data sources › Zotero first"), searched);
         Assert.Empty(World.Calls);
     }
 
@@ -160,7 +160,7 @@ public sealed class ZoteroShellTests(KumbuAppFactory app) : IAsyncDisposable
 
         var updated = await anna.ShAsync($"external update \"/Papers/{Title}.md\"", key);
 
-        Assert.Equal((true, "external update: connect Zotero in Settings › Zotero first"), updated);
+        Assert.Equal((true, "external update: connect Zotero in Settings › Data sources › Zotero first"), updated);
     }
 
     [Fact]

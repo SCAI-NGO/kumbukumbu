@@ -28,7 +28,7 @@ export default {
     private_one: "{{n}} de vos annotations est marquée privée dans Zotero : elle reste hors de ce coffre partagé.",
     private_many: "{{n}} de vos annotations sont marquées privées dans Zotero : elles restent hors de ce coffre partagé.",
     private_other: "{{n}} de vos annotations sont marquées privées dans Zotero : elles restent hors de ce coffre partagé.",
-    connect: "Connectez d'abord votre bibliothèque Zotero : <settings>Réglages › Zotero</settings>. Vous pouvez lire sans elle chaque document Zotero de ce coffre.",
+    connect: "Connectez d'abord votre bibliothèque Zotero : <settings>Réglages › Sources de données › Zotero</settings>. Vous pouvez lire sans elle chaque document Zotero de ce coffre.",
     none: "Rien dans cette bibliothèque ne correspond.",
     selected: "Sélection",
     add: "Ajouter des documents",

@@ -96,7 +96,7 @@ describe("DavConnect", () => {
 
   it("asks once before leaving with the password unsaved", async () => {
     const router = await createShare();
-    await navigateAway(router, "/settings/appearance");
+    await navigateAway(router, "/settings/general/appearance");
     expect(screen.getByRole("alertdialog")).toHaveTextContent("You haven't saved the password");
     await userEvent.click(screen.getByRole("button", { name: "Stay" }));
     await userEvent.click(screen.getByRole("button", { name: "Done" }));

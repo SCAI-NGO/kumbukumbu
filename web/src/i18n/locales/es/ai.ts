@@ -28,7 +28,7 @@ export default {
     handoff: "Pasar al agente…",
     notForAiVault: "Esta bóveda es No para IA",
     notForAiNote: "Esta nota es No para IA",
-    noKey: "Conecta un proveedor de IA en Ajustes › Externo › LLM para usarlas.",
+    noKey: "Conecta un proveedor de IA en Ajustes › Servicios › Acciones de IA para usarlas.",
     quick: "Acciones rápidas",
     prompts: "Tus prompts",
     preview: "Vista previa",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} rechazó esta nota.",
     brokeOff: "La respuesta se cortó. Ejecútalo de nuevo.",
     errors: {
-      key: "{{upstream}} rechazó tu clave. Reemplázala en Ajustes › Externo › LLM.",
+      key: "{{upstream}} rechazó tu clave. Reemplázala en Ajustes › Servicios › Acciones de IA.",
       rate: "{{upstream}}: se alcanzó el límite de uso. Inténtalo de nuevo en un momento.",
       "too-long": "Esta nota es demasiado larga para el modelo.",
       unavailable: "{{upstream}} no está disponible ahora. Inténtalo más tarde.",
@@ -144,7 +144,6 @@ export default {
     provider: "El proveedor de IA",
   },
   settings: {
-    tab: "LLM",
     title: "Modelos de lenguaje",
     intro: "Las acciones de IA (la abeja en la barra de una nota) envían una nota a un modelo de lenguaje a través de un proveedor que conectes y te muestran lo que vuelve para que lo aceptes o lo descartes.",
     privacy: "Lo que va al proveedor: el cuerpo de la nota, el glosario de su bóveda y el prompt. Nada más de la bóveda.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "Para escritos explícitos: cada acción de IA aquí recibe la indicación de trabajar con ellos tal como están escritos, y nunca se usan modelos de Anthropic u OpenAI. Vale para todos en la bóveda.",
     adultByOwner: "Su propietario marcó esta bóveda como adulta: aquí no se usan modelos de Anthropic u OpenAI.",
     levels: "Tus niveles en esta bóveda",
-    levelsHint: "Solo para ti. Cada nivel hereda tus ajustes de Ajustes › Externo › LLM, o aquí es Auto o un modelo fijado.",
+    levelsHint: "Solo para ti. Cada nivel hereda tus ajustes de Ajustes › Servicios › Acciones de IA, o aquí es Auto o un modelo fijado.",
   },
   via: "{{model}} a través de {{upstream}}",
 };

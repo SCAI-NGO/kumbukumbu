@@ -16,7 +16,7 @@ import { followVaults } from "./discreet/state";
 import { useOfflineCopy } from "./offline/copy";
 import { openCopy, useOfflineMode } from "./offline/mode";
 import ForgotPassword from "./routes/ForgotPassword";
-import { Moved, MovedTo, SecurityMoved, SettingsMoved } from "./routes/settings/redirects";
+import { ExternalMoved, Moved, MovedTo, SecurityMoved, SettingsMoved } from "./routes/settings/redirects";
 import SignIn from "./routes/SignIn";
 import { useAccountSettings } from "./settings/sync";
 import { useEditor } from "./state/editor";
@@ -225,8 +225,7 @@ export const routes: RouteObject[] = [
                 lazy: lazyPage(() => import("./routes/settings/SettingsWindow")),
                 handle: { window: true },
                 children: [
-                  { path: "/settings/appearance", lazy: lazyPage(() => import("./routes/settings/Appearance")) },
-                  { path: "/settings/editor", lazy: lazyPage(() => import("./routes/settings/Editor")) },
+                  { path: "/settings/general/:tab?", lazy: lazyPage(() => import("./routes/settings/General")) },
                   { path: "/settings/vaults", lazy: lazyPage(() => import("./routes/settings/Vaults")) },
                   { path: "/settings/vaults/:vault/:tab?", lazy: lazyPage(() => import("./vaults/VaultPage")) },
                   { path: "/settings/this-device/:tab?", lazy: lazyPage(() => import("./routes/settings/Offline")) },
@@ -234,15 +233,13 @@ export const routes: RouteObject[] = [
                   { path: "/settings/access", element: <Navigate to="/settings/access/keys" replace /> },
                   { path: "/settings/skills/:tab", lazy: lazyPage(() => import("./routes/Skills")) },
                   { path: "/settings/skills", element: <Navigate to="/settings/skills/installed" replace /> },
-                  { path: "/settings/calendar", lazy: lazyPage(() => import("./routes/settings/Calendar")) },
-                  { path: "/settings/wikipedia", lazy: lazyPage(() => import("./routes/settings/Wikipedia")) },
-                  { path: "/settings/external/:tab?", lazy: lazyPage(() => import("./routes/settings/External")) },
+                  { path: "/settings/services/:tab?", lazy: lazyPage(() => import("./routes/settings/Services")) },
+                  { path: "/settings/data-sources/:tab?", lazy: lazyPage(() => import("./routes/settings/DataSources")) },
                   { path: "/settings/account/:tab", lazy: lazyPage(() => import("./routes/settings/Account")) },
                   { path: "/settings/account", element: <Navigate to="/settings/account/sign-in" replace /> },
                   { path: "/settings/admin/:tab", lazy: lazyPage(() => import("./routes/settings/Admin")) },
                   { path: "/settings/admin", element: <Navigate to="/settings/admin/users" replace /> },
-                  { path: "/settings/about", lazy: lazyPage(() => import("./routes/settings/About")) },
-                  { path: "/settings/legal", lazy: async () => ({ Component: (await import("./legal/LegalPage")).LegalSettings }) },
+                  { path: "/settings/about/:tab?", lazy: lazyPage(() => import("./routes/settings/AboutTabs")) },
                 ],
               },
               // The addresses before the settings were a window, in bookmarks and older links: windows too, so that
@@ -253,7 +250,15 @@ export const routes: RouteObject[] = [
               { path: "/settings/offline", handle: { window: true }, element: <MovedTo to="/settings/this-device/overview" /> },
               { path: "/settings/security", handle: { window: true }, element: <SecurityMoved /> },
               { path: "/settings/data", handle: { window: true }, element: <MovedTo to="/settings/account/data" /> },
-              { path: "/settings/fetching", handle: { window: true }, element: <MovedTo to="/settings/external/web-fetching" /> },
+              { path: "/settings/fetching", handle: { window: true }, element: <MovedTo to="/settings/data-sources/web-fetching" /> },
+              // The pages before 1.1.0 grouped them anew (settings window tidy-up spec §3): the server's and the agents'
+              // older sentences, bookmarks and links name them.
+              { path: "/settings/appearance", handle: { window: true }, element: <MovedTo to="/settings/general/appearance" /> },
+              { path: "/settings/editor", handle: { window: true }, element: <MovedTo to="/settings/general/editor" /> },
+              { path: "/settings/calendar", handle: { window: true }, element: <MovedTo to="/settings/general/calendar" /> },
+              { path: "/settings/wikipedia", handle: { window: true }, element: <MovedTo to="/settings/data-sources/wikipedia" /> },
+              { path: "/settings/legal", handle: { window: true }, element: <MovedTo to="/settings/about/legal" /> },
+              { path: "/settings/external/:tab?", handle: { window: true }, element: <ExternalMoved /> },
               { path: "/access/:tab", handle: { window: true }, element: <Moved to="access" /> },
               { path: "/access", handle: { window: true }, element: <Navigate to="/settings/access/keys" replace /> },
               { path: "/keys", handle: { window: true }, element: <Navigate to="/settings/access/keys" replace /> },

@@ -48,17 +48,17 @@ afterEach(() => {
 
 const section = () => screen.findByRole("region", { name: "Voice" });
 
-describe("Settings, External: Voice", () => {
+describe("Settings, Services: Voice", () => {
   it("isn't there while the server doesn't offer voice", async () => {
     api(null);
-    renderApp("/settings/external/voice");
-    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "External" })).not.toBeInTheDocument();
+    renderApp("/settings/services/voice");
+    expect(await screen.findByText("This server offers no services.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Services" })).not.toBeInTheDocument();
   });
 
-  it("is a tab of External when it does, with the voice picker and where the data goes", async () => {
+  it("is a tab of Services when it does, with the voice picker and where the data goes", async () => {
     api(info);
-    renderApp("/settings/external/voice");
+    renderApp("/settings/services/voice");
     const region = await section();
     expect(screen.getByRole("tab", { name: "Voice" })).toHaveAttribute("aria-selected", "true");
     expect(await within(region).findByRole("radio", { name: "Rachel" })).toBeInTheDocument();
@@ -73,13 +73,13 @@ describe("Settings, External: Voice", () => {
 
   it("says when ElevenLabs keeps nothing", async () => {
     api({ ...info, zeroRetention: true });
-    renderApp("/settings/external/voice");
+    renderApp("/settings/services/voice");
     expect(within(await section()).getByText(/keeps none of it/)).toBeInTheDocument();
   });
 
   it("shows this month's use, reading also in minutes, and no limit where there is none", async () => {
     api({ ...info, usage: { characters: 9000, charactersAllowed: 45000, seconds: 300, secondsAllowed: null } });
-    renderApp("/settings/external/voice");
+    renderApp("/settings/services/voice");
     const month = within(within(await section()).getByRole("group", { name: "This month" }));
     expect(month.getByText("9,000 of 45,000 characters (about 10 of 50 min)")).toBeInTheDocument();
     expect(month.getByRole("meter", { name: "Reading aloud" })).toHaveAttribute("aria-valuenow", "20");
@@ -98,7 +98,7 @@ describe("Settings, External: Voice", () => {
         return json(200, view);
       },
     });
-    renderApp("/settings/external/voice");
+    renderApp("/settings/services/voice");
     const region = await section();
     const key = within(region).getByRole("group", { name: "ElevenLabs key" });
     expect(key).toHaveTextContent("Not saved");
@@ -115,7 +115,7 @@ describe("Settings, External: Voice", () => {
 
   it("shows the server's sentence for a refused key", async () => {
     api({ ...info, byok: true, ready: false }, { "PUT /api/voice/key": () => json(400, { error: "ElevenLabs refused this key." }) });
-    renderApp("/settings/external/voice");
+    renderApp("/settings/services/voice");
     await userEvent.click(within(await section()).getByRole("button", { name: "Add a key…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add an ElevenLabs key" });
     await userEvent.type(within(dialog).getByLabelText("ElevenLabs key"), "sk_wrong_0000");
@@ -134,7 +134,7 @@ describe("Settings, External: Voice", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/voice");
+    renderApp("/settings/services/voice");
     const key = within(await section()).getByRole("group", { name: "ElevenLabs key" });
     expect(key).toHaveTextContent("Saved · ends in …abcd");
     await userEvent.click(within(key).getByRole("button", { name: "Replace…" }));
@@ -156,7 +156,7 @@ describe("Settings, External: Voice", () => {
 
     it("shows the server's reading budget and dictation minutes on the page", async () => {
       api(paged(cap({ server: true, used: 9000, allowed: 45000 }), cap({ server: true, used: 5, allowed: null })));
-      renderApp("/settings/external/voice");
+      renderApp("/settings/services/voice");
       const region = await section();
       expect(within(region).getByRole("note")).toHaveTextContent("ElevenLabs");
       expect(within(region).getByText("Provided by your server (ElevenLabs): 9,000 of 45,000 characters used this month")).toBeInTheDocument();
@@ -166,7 +166,7 @@ describe("Settings, External: Voice", () => {
 
     it("offers a key of one's own only where the page allows it", async () => {
       api(paged(cap({ own: true }), cap(), { byok: true }));
-      renderApp("/settings/external/voice");
+      renderApp("/settings/services/voice");
       const region = await section();
       expect(within(region).getByText("You may add your own ElevenLabs key for reading aloud.")).toBeInTheDocument();
       expect(within(region).getByRole("group", { name: "ElevenLabs key" })).toBeInTheDocument();
@@ -174,7 +174,7 @@ describe("Settings, External: Voice", () => {
       expect(within(region).queryByRole("radiogroup")).not.toBeInTheDocument();
       cleanup();
       api(paged(cap({ server: true, used: 0, allowed: null }), cap({ server: true, used: 0, allowed: null })));
-      renderApp("/settings/external/voice");
+      renderApp("/settings/services/voice");
       await within(await section()).findByRole("radio", { name: "Rachel" });
       expect(screen.queryByText(/You may add your own ElevenLabs key/)).not.toBeInTheDocument();
       expect(screen.queryByRole("group", { name: "ElevenLabs key" })).not.toBeInTheDocument();
@@ -182,7 +182,7 @@ describe("Settings, External: Voice", () => {
 
     it("says the server doesn't offer dictation to them", async () => {
       api(paged(cap({ server: true, used: 1, allowed: 10 }), cap()));
-      renderApp("/settings/external/voice");
+      renderApp("/settings/services/voice");
       const region = await section();
       expect(within(region).getByText("Your server doesn't offer dictation to you.")).toBeInTheDocument();
       expect(within(region).queryByText("Your server doesn't offer reading aloud to you.")).not.toBeInTheDocument();
@@ -190,7 +190,7 @@ describe("Settings, External: Voice", () => {
 
     it("says which capabilities a key of one's own is for, and shows a line for one served by it alone", async () => {
       api(paged(cap({ server: true, used: 0, allowed: null }), cap({ own: true }), { byok: true, last4: "abcd" }));
-      renderApp("/settings/external/voice");
+      renderApp("/settings/services/voice");
       const region = await section();
       expect(within(region).getByText("You may add your own ElevenLabs key for dictation.")).toBeInTheDocument();
       expect(within(region).getByText("With a key of your own.")).toBeInTheDocument();
@@ -198,12 +198,12 @@ describe("Settings, External: Voice", () => {
 
     it("says on removing a key what actually stops", async () => {
       api(paged(cap({ server: true, used: 0, allowed: null }), cap({ own: true }), { byok: true, last4: "abcd" }));
-      renderApp("/settings/external/voice");
+      renderApp("/settings/services/voice");
       await userEvent.click(within(await section()).getByRole("button", { name: "Remove…" }));
       expect(await screen.findByText("Dictation stops until you add a key again.")).toBeInTheDocument();
       cleanup();
       api(paged(cap({ server: true, used: 0, allowed: null }), cap({ server: true, used: 0, allowed: null, own: true }), { byok: true, last4: "abcd" }));
-      renderApp("/settings/external/voice");
+      renderApp("/settings/services/voice");
       await userEvent.click(within(await section()).getByRole("button", { name: "Remove…" }));
       expect(await screen.findByText("Your server's key keeps serving you.")).toBeInTheDocument();
     });

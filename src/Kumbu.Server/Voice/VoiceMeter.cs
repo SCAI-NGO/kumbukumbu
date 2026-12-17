@@ -55,7 +55,7 @@ public sealed class VoiceMeter(VoiceUsage legacy, ProviderUsage usage, IOptions<
             var sentence = e.Everyone
                 ? $"The {what} budget for everyone on this server is used up until {until}."
                 : $"Your {what} budget on this server is used up until {until}.";
-            throw new VoiceQuotaSpentException(key.OwnAllowed ? sentence + " You can add your own key in Settings › External." : sentence);
+            throw new VoiceQuotaSpentException(key.OwnAllowed ? sentence + " You can add your own key in Settings › Services." : sentence);
         }
     }
 }

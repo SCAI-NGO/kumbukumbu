@@ -63,7 +63,7 @@ public sealed class ZoteroRefusedException(string code, string message) : Except
     public const string NotForSkills = Refusals.NotForSkills;
     public const string RateLimited = FetchRefusals.RateLimited;
 
-    public const string NotConnectedSentence = "Connect your Zotero library first: Settings › Zotero.";
+    public const string NotConnectedSentence = "Connect your Zotero library first: Settings › Data sources › Zotero.";
     public const string NotInLibrarySentence = "Not in your Zotero library. Add it in Zotero first; Kumbu² only reads.";
     public const string NoAccessSentence = "Only people with access to this work in their Zotero library can update it.";
     public const string NoLongerSentence = "No longer in your Zotero library: your annotations stay as they were; remove them if they should go.";

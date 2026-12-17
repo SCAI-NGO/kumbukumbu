@@ -56,7 +56,7 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
         Words and titles go to the one source she can use; where she can use both, --source wikipedia
         or --source zotero says which. update and unjoin need none: the note knows.
         Zotero works with the person's own connection, read only; without one, the answer is
-        "connect Zotero in Settings › Zotero first". In a vault shared with others, her annotations
+        "connect Zotero in Settings › Data sources › Zotero first". In a vault shared with others, her annotations
         and notes tagged private in Zotero stay out. A Zotero item's PDF lies beside it: read it with pdf.
         External notes are read-only: their text comes from the source. To add to one, write a note of
         your own beside it. cat NOTE shows a note in its main language, cat NOTE --lang en in another
@@ -245,7 +245,7 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
         {
             if (!ready.TryGetValue(source, out var yes)) ready[source] = yes = await sources.ReadyAsync(source, ct);
             var name = ExternalInput.Name(source);
-            return yes ? null : Refused($"external: connect {name} in Settings › {name} first");
+            return yes ? null : Refused($"external: connect {name} in Settings › Data sources › {name} first");
         }
 
         if (named is not null)

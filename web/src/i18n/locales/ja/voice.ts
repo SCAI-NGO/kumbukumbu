@@ -66,7 +66,7 @@ export default {
       failed: "ElevenLabs がエラーを報告したため、音声入力を停止しました。",
     },
   },
-  // Settings › External › Voice (voice spec, decisions 3, 6, 11 and 14).
+  // Settings › Services › Voice (voice spec, decisions 3, 6, 11 and 14).
   settings: {
     title: "音声",
     intro: "閲覧モードではノートを読み上げで聞き、編集モードでは音声で入力できます。",

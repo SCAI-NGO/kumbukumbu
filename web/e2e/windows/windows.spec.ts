@@ -71,7 +71,7 @@ test("windows #1: Settings, Me, the console and Recent changes open over the not
 
   // Each from where a person finds it, closed one of the three ways.
   const windows: { link: () => Promise<void>; title: string; url: RegExp; close: "✕" | "Esc" | "Back" }[] = [
-    { link: async () => (await account(page)).getByRole("link", { name: "Settings" }).click(), title: "Settings", url: /\/settings\/appearance$/, close: "✕" },
+    { link: async () => (await account(page)).getByRole("link", { name: "Settings" }).click(), title: "Settings", url: /\/settings\/general\/appearance$/, close: "✕" },
     { link: async () => (await account(page)).getByRole("link", { name: /^Me/ }).click(), title: "Me", url: /\/me\/whats-on$/, close: "Esc" },
     { link: async () => (await account(page)).getByRole("link", { name: "Console" }).click(), title: "Console", url: /\/console$/, close: "Back" },
     { link: async () => (await account(page)).getByRole("link", { name: "Recent changes", exact: true }).click(), title: "Recent changes", url: /\/recent$/, close: "✕" },
@@ -82,7 +82,7 @@ test("windows #1: Settings, Me, the console and Recent changes open over the not
     await expect(win(page, w.title)).toBeVisible();
     await noteBehind(page, "Harbour");
     if (w.title === "Settings") {
-      await expect(win(page, "Settings").getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
+      await expect(win(page, "Settings").getByRole("navigation", { name: "Settings" }).getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
       await shot(page, testInfo, "windows");
     }
     if (w.close === "✕") await win(page, w.title).getByRole("button", { name: "Close" }).click();
@@ -103,7 +103,7 @@ test("windows #2: moving inside a window replaces its address, so Back closes it
   await openNote(page, beacon);
   await openNote(page, harbour);
 
-  // Settings: Appearance → Account → Access, then Back.
+  // Settings: General → Account → Access, then Back.
   await (await account(page)).getByRole("link", { name: "Settings" }).click();
   const nav = win(page, "Settings").getByRole("navigation", { name: "Settings" });
   await nav.getByRole("link", { name: "Account" }).click();
@@ -193,9 +193,9 @@ test("windows #4: an unsaved draft in Write mode survives a window @windows", as
 
 test("windows #5: old addresses lead to the window's new ones, and a deep link closes to the shell @windows", async ({ page, aliceApi, folder }) => {
   const moved: [string, RegExp, string][] = [
-    ["/settings", /\/settings\/appearance$/, "Appearance"],
+    ["/settings", /\/settings\/general\/appearance$/, "General"],
     ["/settings#discreet-vaults", /\/settings\/account\/privacy#discreet-vaults$/, "Account"],
-    ["/settings#install", /\/settings\/about#install$/, "About"],
+    ["/settings#install", /\/settings\/about\/kumbu#install$/, "About"],
     ["/settings/security", /\/settings\/account\/sign-in$/, "Account"],
     ["/admin", /\/settings\/admin\/users$/, "Admin"],
     ["/access", /\/settings\/access\/keys$/, "Access"],
@@ -237,7 +237,7 @@ test("windows #6: on the phone a window is a sheet with its navigation behind a 
   const sheet = win(page, "Settings");
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole("heading", { name: "Settings", level: 2 })).toBeVisible();
-  await expect(sheet.getByText("· Appearance", { exact: true })).toBeVisible();
+  await expect(sheet.getByText("· General", { exact: true })).toBeVisible();
   await noteBehind(page, "Harbour");
   // From a strip at the top down to the bottom edge, once it has slid up.
   await expect.poll(async () => sheet.evaluate((d) => Math.round(d.getBoundingClientRect().bottom))).toBe(page.viewportSize()!.height);
@@ -254,7 +254,7 @@ test("windows #6: on the phone a window is a sheet with its navigation behind a 
   expect({ width: Math.round(target.width), height: Math.round(target.height) }, "a 48 × 72 px target").toEqual({ width: 48, height: 72 });
   await tab.click();
   await expect(tab).toHaveAttribute("aria-expanded", "true");
-  await expect(nav.getByRole("link", { name: "Appearance" })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "General" })).toHaveAttribute("aria-current", "page");
   await shot(page, testInfo, "windows");
   // Folded without going anywhere: by a tap on the dimmed content, by the arrow, by Esc (the window stays).
   for (const fold of ["tap", "arrow", "Esc"] as const) {
@@ -263,7 +263,7 @@ test("windows #6: on the phone a window is a sheet with its navigation behind a 
     else await page.keyboard.press("Escape");
     await expect(nav, `folded by ${fold}`).toHaveCount(0);
     await expect(tab).toHaveAttribute("aria-expanded", "false");
-    await expect(page).toHaveURL(/\/settings\/appearance$/);
+    await expect(page).toHaveURL(/\/settings\/general\/appearance$/);
     await expect(sheet).toBeVisible();
     await tab.click();
     await expect(nav).toBeVisible();

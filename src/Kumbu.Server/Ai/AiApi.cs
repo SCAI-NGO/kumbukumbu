@@ -418,7 +418,7 @@ public static class AiApi
             {
                 throw new ApiException(
                     StatusCodes.Status429TooManyRequests,
-                    $"{(e.Everyone ? BudgetEveryoneSentence : BudgetPersonSentence)} until {e.Renews.ToString("d MMMM", CultureInfo.InvariantCulture)}. You can add your own key in Settings › External.",
+                    $"{(e.Everyone ? BudgetEveryoneSentence : BudgetPersonSentence)} until {e.Renews.ToString("d MMMM", CultureInfo.InvariantCulture)}. You can add your own key in Settings › Services.",
                     code: BudgetCode);
             }
         }
