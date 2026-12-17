@@ -92,8 +92,8 @@ public static class WebDavServices
 /// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap, and for
 /// the indexer within <see cref="FileDeadline"/>. Answers come uncompressed. XML is read as it comes, without a document type, so no entity
 /// of the server's is expanded, and only what an entry needs is kept, of at most <see cref="MaxResponses"/> entries. An
-/// href outside the address, one whose decoded name could leave its folder, and an entry whose name, path or ETag is
-/// longer than a file's could sensibly be (<see cref="MaxNameBytes"/>, <see cref="MaxPathBytes"/>,
+/// href outside the address, one whose decoded name could leave its folder, and an entry whose name or path, or a file
+/// whose ETag, is longer than a file's could sensibly be (<see cref="MaxNameBytes"/>, <see cref="MaxPathBytes"/>,
 /// <see cref="MaxETag"/>) are ignored. Every failure is a <see cref="DriveException"/> with its sentence; the server's
 /// log gets the method and the status only.
 /// </summary>
@@ -494,14 +494,19 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     }
 
     /// <summary>A <c>DAV:response</c> as an entry: its href inside the address, and the properties of its 2xx propstats;
-    /// null where it has none, or an ETag longer than <see cref="MaxETag"/>.</summary>
+    /// null where it has none, or is a file with an ETag longer than <see cref="MaxETag"/>. A folder's such ETag is
+    /// dropped, not the folder: leaving it out would leave out all below it.</summary>
     private static DavEntry? Entry(Uri requested, Uri address, Answer answer)
     {
         if (Relative(requested, address, answer.Href) is not { } path || !answer.Found) return null;
-        var etag = Normalised(answer.ETag);
-        if (etag?.Length > MaxETag) return null;
-
         var folder = answer.Folder;
+        var etag = Normalised(answer.ETag);
+        if (etag?.Length > MaxETag)
+        {
+            if (!folder) return null;
+            etag = null;
+        }
+
         DateTimeOffset? modified = DateTimeOffset.TryParseExact(answer.Modified?.Trim(), "r", CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal, out var at) ? at : null;
         return new DavEntry(path, folder,

@@ -302,6 +302,18 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_sync_answer_too_large_to_read_falls_back_to_the_walk()
+    {
+        var w = await WorldAsync();
+        w.Server.SyncTooLarge = true;
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.Contains(w.Server.Requests, r => r is { Method: "PROPFIND", Path: "/Notes/Sub" });
+    }
+
+    [Fact]
     public async Task A_removed_file_leaves_the_index()
     {
         var w = await WorldAsync();

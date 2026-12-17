@@ -32,6 +32,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Set: REPORT answers this status, with a <c>DAV:valid-sync-token</c> error for 403.</summary>
     public int? SyncRefusal { get; set; }
 
+    /// <summary>REPORT answers more entries than a client reads.</summary>
+    public bool SyncTooLarge { get; set; }
+
     /// <summary>Extra file entries in every Depth 1 answer, their hrefs as written.</summary>
     public List<string> ExtraHrefs { get; } = [];
 
@@ -161,6 +164,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
                 ? Xml(HttpStatusCode.Forbidden, "<d:error xmlns:d=\"DAV:\"><d:valid-sync-token/></d:error>")
                 : new HttpResponseMessage((HttpStatusCode)refusal);
         if (!IsFolder(path)) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (SyncTooLarge) return Multistatus(string.Concat(Enumerable.Repeat("<d:response/>", Kumbu.Server.Drives.WebDavClient.MaxResponses + 1)));
 
         var start = body.IndexOf("<d:sync-token>", StringComparison.Ordinal);
         var token = start < 0 ? "" : body[(start + "<d:sync-token>".Length)..body.IndexOf("</d:sync-token>", StringComparison.Ordinal)];

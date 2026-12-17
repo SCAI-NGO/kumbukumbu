@@ -506,6 +506,19 @@ public sealed class WebDavClientTests
     }
 
     [Fact]
+    public async Task A_folder_with_an_etag_longer_than_a_files_is_kept_without_it()
+    {
+        var (client, server) = Drive();
+        server.PropfindBody =
+            $"<d:response><d:href>{FakeWebDav.Base.AbsolutePath}Notes/Sub/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype>"
+            + $"<d:getetag>\"{new string('e', 10_000)}\"</d:getetag></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+
+        var notes = await client.ListAsync(FakeWebDav.Base, Chris, "/Notes", Ct);
+
+        Assert.Equal([new DavEntry("/Notes/Sub", true, null, null, null, null)], notes);
+    }
+
+    [Fact]
     public async Task Entries_with_a_name_path_or_etag_longer_than_a_files_are_left_out()
     {
         var (client, server) = Drive();

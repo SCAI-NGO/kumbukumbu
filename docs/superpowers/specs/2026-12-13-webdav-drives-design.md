@@ -118,7 +118,7 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   their own; a third waits up to 30 seconds for a turn, as the picker asks for several folders at once, then gets
   "try again when one has finished" (429). Because: a count walks up to 1,000 folders, so two counts under way would
   otherwise keep her from browsing, adding the drive or changing its folders. An answer is read as it comes and only what an entry needs is kept, at most
-  20,000 entries; a name over 1,024 bytes, a path over 4,096 bytes or an ETag over 256 characters leaves its entry out.
+  20,000 entries; a name over 1,024 bytes or a path over 4,096 bytes leaves its entry out, an ETag over 256 characters a file (a folder only loses the ETag, so what lies below it stays).
   A file the indexer reads is read within 2 minutes in all; a person's read keeps only the 10 seconds for each read, as
   a large file streamed to her browser may take longer. Because: the server sends requests to any host and port she names and reads
   what comes back, so a hostile or broken server must not make it hold much memory or wait for ever, nor make it a fast

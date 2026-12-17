@@ -96,9 +96,10 @@ internal static class DriveSync
                     full = true;
                 }
             }
-            catch (DriveException e) when (e.Code == DriveException.Gone)
+            catch (DriveException e) when (e.Code is DriveException.Gone or DriveException.TooLarge)
             {
-                // The folder may be gone, or the server may answer a report it doesn't know so: the walk tells.
+                // The folder may be gone, or the server may answer a report it doesn't know so: the walk tells. An answer
+                // too large to read is the whole pick at once; the walk reads it a folder at a time.
                 sync = null;
             }
 
