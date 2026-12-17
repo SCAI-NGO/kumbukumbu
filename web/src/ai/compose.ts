@@ -16,10 +16,13 @@ export function noteParts(content: string): { head: string; body: string } {
 /** The note's body: what a run was sent, and what Changes compares the result with. */
 export const bodyOf = (content: string) => noteParts(content).body;
 
+/** A result as a body: a frontmatter block it starts with is dropped, so a model's answer never sets a note's properties. */
+const resultBody = (result: string) => noteParts(result.trim()).body.trim();
+
 /** The note's text once the result is accepted: the body replaced, or the result on top of it with a rule between. */
 export function accepted(mode: Exclude<AiMode, "new">, content: string, result: string): string {
   const { head, body } = noteParts(content);
-  const text = result.trim();
+  const text = resultBody(result);
   return mode === "replace" ? `${head}${text}\n` : `${head}${text}\n\n---\n\n${body.replace(/^\s*\n/, "")}`;
 }
 
@@ -45,5 +48,5 @@ export function newNoteName(path: string, target: string, n: number): string {
 /** A new note's text: a translation's with its language in the frontmatter where the target is one of the interface's. */
 export function newNoteText(target: string | null, result: string): string {
   const code = target === null ? null : languageOf(target);
-  return `${code ? `---\nlang: ${code}\n---\n` : ""}${result.trim()}\n`;
+  return `${code ? `---\nlang: ${code}\n---\n` : ""}${resultBody(result)}\n`;
 }
