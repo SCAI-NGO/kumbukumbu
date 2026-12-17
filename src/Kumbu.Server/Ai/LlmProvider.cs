@@ -91,10 +91,13 @@ public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
     public string KeyUrl => "https://platform.claude.com/settings/keys";
 
     // One connection pool for every person's calls; the key goes with each client, never into the shared one.
-    // No redirects, as the server's other outbound clients follow none; a connect timeout, so a host that drops packets can't stall a call.
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
+    // No redirects and no proxy, as the server's other outbound clients; a connect timeout, so a host that drops packets can't stall a call.
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
 
-    private static AnthropicClient Client(string key) => new() { ApiKey = key, HttpClient = Http, MaxRetries = 1 };
+    public const string Host = "https://api.anthropic.com";
+
+    // The host named here, so that ANTHROPIC_BASE_URL in the server's environment can't send keys and notes elsewhere.
+    internal static AnthropicClient Client(string key) => new() { BaseUrl = Host, ApiKey = key, HttpClient = Http, MaxRetries = 1 };
 
     public async Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct)
     {
