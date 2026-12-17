@@ -509,8 +509,9 @@ public static class AiApi
         {
             // A run on the server's keys is charged what it used however it ends, as the provider bills it: what the provider
             // reported, else an estimate of a token per four characters sent and streamed (a run stopped, failed, or on an
-            // upstream that reports no usage). Only a call the provider refused before answering anything costs nothing. A
-            // failing charge is logged and never replaces the exception already on its way.
+            // upstream that reports no usage). A call is free only when the upstream answered with an error and nothing had
+            // arrived before it (no usage, reasoning or text); one stopped before anything arrived is charged the estimate of
+            // its input. A failing charge is logged and never replaces the exception already on its way.
             var refused = last is { Type: "error" } && reportedIn == 0 && thought + streamed == 0;
             if (budgeted && !refused)
             {
