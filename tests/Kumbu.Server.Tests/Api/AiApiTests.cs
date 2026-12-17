@@ -754,6 +754,29 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_saved_prompt_in_a_vault_marked_Not_for_AI_is_listed_as_unusable_and_never_runs()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Privat" })) Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var privat = RestClient.Existing(user.Api, user.User, user.UserKey, user.Session, "Privat");
+        await WriteAsync(privat, "Prompts/Diary.md", "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nKeep this prompt to myself.\n");
+        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/vaults/Privat/not-for-ai", new { notForAi = true })) Assert.True(marked.IsSuccessStatusCode);
+        var version = await WriteAsync(user, "Note.md", "Text.");
+
+        using var run = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = user.Vault, path = "Note.md", version, action = "prompt", level = "quick", prompt = new { path = "/Privat/Prompts/Diary.md" },
+        });
+        var prompts = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/prompts?vault={user.Vault}"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, run.StatusCode);
+        Assert.Equal(AiApi.NotForAiPromptSentence, (await RestClient.JsonAsync(run))["error"]!.GetValue<string>());
+        Assert.Equal(AiApi.NotForAiPromptSentence, prompts.AsArray().Single()!["problem"]!.GetValue<string>());
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
     public async Task Saved_prompts_from_own_vaults_are_listed_and_run_and_unsaved_ones_run_once()
     {
         var user = await RestClient.NewAsync(Api());

@@ -378,8 +378,7 @@ public static class AiApi
         var path = ApiPaths.Parse(body.Vault ?? "", body.Path, note: true);
         var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no note {path.Value}.");
         if (note.Version != body.Version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
-        var rights = await notes.VaultRightsAsync(path.Segments[0], ct);
-        if (rights is { NotForAi: { Mine: true } or { Owner: true } } || note.NotForAi.Mine || note.NotForAi.Owner)
+        if (await VaultNotForAiAsync(notes, path.Segments[0], ct) || note.NotForAi.Mine || note.NotForAi.Owner)
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         }
@@ -543,10 +542,11 @@ public static class AiApi
         {
             var folder = VaultPath.Root.Child(own.Name).Child(PromptsFolder);
             var notForAi = await NotForAiAsync(notes, folder, ct);
+            var vaultNotForAi = await VaultNotForAiAsync(notes, own.Name, ct);
             foreach (var n in (await notes.ReadNotesUnderAsync(folder, ct)).OrderBy(n => n.Path.Value, StringComparer.Ordinal))
             {
                 var p = CustomPrompt.Parse(n.Content);
-                var problem = notForAi.Contains(n.Path) ? NotForAiPromptSentence : p.Problem;
+                var problem = vaultNotForAi || notForAi.Contains(n.Path) ? NotForAiPromptSentence : p.Problem;
                 list.Add(new AiPromptView(n.Path.Value, n.Path.Segments[^1][..^3], p.Text, p.Mode.ToString().ToLowerInvariant(), p.Level, VersionToken.Of(n.Content), problem));
             }
         }
@@ -580,7 +580,11 @@ public static class AiApi
             var owned = (await notes.UnlockedVaultsAsync(ct)).Any(v => v.Name == path.Segments[0] && v.IsOwner && v.Membership is null);
             if (!owned || path.Segments.Count < 3 || path.Segments[1] != PromptsFolder) throw ApiErrors.BadRequest("A saved prompt is a note in Prompts/ of one of your own vaults.");
             var stored = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
-            if (stored.NotForAi.Mine || stored.NotForAi.Owner) throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
+            if (stored.NotForAi.Mine || stored.NotForAi.Owner || await VaultNotForAiAsync(notes, path.Segments[0], ct))
+            {
+                throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
+            }
+
             var saved = CustomPrompt.Parse(stored.Content);
             if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
             return ("prompt:" + path.Value, saved, path.Value, path.Segments[^1][..^3]);
@@ -647,6 +651,10 @@ public static class AiApi
     /// <summary>The notes below <paramref name="root"/> that are Not for AI for the caller: by her own mark or the owner's.</summary>
     private static async Task<HashSet<VaultPath>> NotForAiAsync(INoteReader notes, VaultPath root, CancellationToken ct) =>
         [.. (await notes.ListNoteStampsAsync(root, ct)).Where(s => s.NotForAi.Mine || s.NotForAi.Owner).Select(s => s.Path)];
+
+    /// <summary>Whether a vault is Not for AI for the caller: by her own mark or the owner's.</summary>
+    private static async Task<bool> VaultNotForAiAsync(EncryptedNoteStore notes, string vault, CancellationToken ct) =>
+        await notes.VaultRightsAsync(vault, ct) is { NotForAi: { Mine: true } or { Owner: true } };
 
     private static bool Flag(IReadOnlyDictionary<string, object?>? values, string key) =>
         values?.GetValueOrDefault(key) is true or "true";
