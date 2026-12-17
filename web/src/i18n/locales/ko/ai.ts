@@ -28,7 +28,7 @@ export default {
     handoff: "에이전트에게 맡기기…",
     notForAiVault: "이 보관함은 ‘AI 사용 안 함’이에요",
     notForAiNote: "이 노트는 ‘AI 사용 안 함’이에요",
-    noKey: "사용하려면 설정 › 외부 서비스 › LLM에서 AI 제공자를 연결하세요.",
+    noKey: "사용하려면 설정 › 서비스 › AI 작업에서 AI 제공자를 연결하세요.",
     quick: "빠른 작업",
     prompts: "내 프롬프트",
     preview: "미리 보기",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}}에서 이 노트를 거절했어요.",
     brokeOff: "응답이 끊겼어요. 다시 실행하세요.",
     errors: {
-      key: "{{upstream}}에서 키를 거부했어요. 설정 › 외부 서비스 › LLM에서 바꾸세요.",
+      key: "{{upstream}}에서 키를 거부했어요. 설정 › 서비스 › AI 작업에서 바꾸세요.",
       rate: "{{upstream}}의 요청 한도에 도달했어요. 잠시 후 다시 시도하세요.",
       "too-long": "이 노트는 모델에 비해 너무 길어요.",
       unavailable: "지금은 {{upstream}}에 연결할 수 없어요. 나중에 다시 시도하세요.",
@@ -144,7 +144,6 @@ export default {
     provider: "AI 제공자",
   },
   settings: {
-    tab: "LLM",
     title: "언어 모델",
     intro: "AI 작업(노트 바의 꿀벌)은 연결한 제공자를 통해 노트를 언어 모델에 보내고, 돌아온 결과를 보여 줘요. 적용할지 버릴지는 내가 정해요.",
     privacy: "제공자에게 가는 것: 노트 본문, 그 보관함의 용어집, 프롬프트. 보관함의 다른 것은 가지 않아요.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "노골적인 글을 위한 설정: 여기서 AI 작업은 글을 쓰인 그대로 다루도록 안내받고, Anthropic이나 OpenAI의 모델은 절대 쓰지 않아요. 보관함의 모든 사람에게 적용돼요.",
     adultByOwner: "소유자가 이 보관함을 성인 보관함으로 표시했어요. 여기서는 Anthropic이나 OpenAI의 모델을 쓰지 않아요.",
     levels: "이 보관함에서 내 수준",
-    levelsHint: "나에게만 적용돼요. 각 수준은 설정 › 외부 서비스 › LLM의 설정을 상속하거나, 여기서 자동 또는 고정 모델로 정해요.",
+    levelsHint: "나에게만 적용돼요. 각 수준은 설정 › 서비스 › AI 작업의 설정을 상속하거나, 여기서 자동 또는 고정 모델로 정해요.",
   },
   via: "{{upstream}}을(를) 통한 {{model}}",
 };

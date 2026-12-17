@@ -23,7 +23,7 @@ export default {
     joinsUnnamed: "Already in <note>{{path}}</note>: your annotations join it",
     private_one: "{{n}} of your annotations is tagged private in Zotero: it stays out of this shared vault.",
     private_other: "{{n}} of your annotations are tagged private in Zotero: they stay out of this shared vault.",
-    connect: "Connect your Zotero library first: <settings>Settings › Zotero</settings>. You can read every Zotero item in this vault without it.",
+    connect: "Connect your Zotero library first: <settings>Settings › Data sources › Zotero</settings>. You can read every Zotero item in this vault without it.",
     none: "Nothing in this library matches.",
     selected: "Selected",
     add: "Add items",

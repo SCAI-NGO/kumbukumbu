@@ -238,7 +238,7 @@ function GlossaryTab({ path, info }: { path: string; info: AiInfo }) {
             type="button"
             onClick={() => {
               closeStudio();
-              navigate("/settings/external/llm");
+              navigate("/settings/services/ai-actions");
             }}
             className={secondaryButtonClass}
           >

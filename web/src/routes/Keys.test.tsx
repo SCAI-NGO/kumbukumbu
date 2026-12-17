@@ -306,7 +306,7 @@ describe("Keys", () => {
   it("asks once before leaving the page or closing the key unsaved", async () => {
     const { router } = await createKey();
 
-    await navigateAway(router, "/settings/appearance");
+    await navigateAway(router, "/settings/general/appearance");
     expect(screen.getByRole("alertdialog")).toHaveTextContent("You haven't saved your API key");
     await userEvent.click(screen.getByRole("button", { name: "Stay" }));
     expect(router.state.location.pathname).toBe("/settings/access/keys");
@@ -329,9 +329,9 @@ describe("Keys", () => {
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
     const { router } = await createKey();
     await userEvent.click(screen.getByRole("button", { name: "Copy key" }));
-    await navigateAway(router, "/settings/appearance");
+    await navigateAway(router, "/settings/general/appearance");
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(router.state.location.pathname).toBe("/settings/appearance");
+    expect(router.state.location.pathname).toBe("/settings/general/appearance");
   });
 });
 

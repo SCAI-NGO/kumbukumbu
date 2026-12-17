@@ -7,7 +7,7 @@ import type { AiInfo } from "../../ai/api";
 import { aiInfo, anthropic, autoResolved, noModel, resolvedTo } from "../../test/ai";
 import { fakeApi, json, noContent, renderApp, user } from "../../test/app";
 
-const connect = "Connect an AI provider in Settings › External › LLM first.";
+const connect = "Connect an AI provider in Settings › Services › AI actions first.";
 
 // The person before adding a key: nothing connected, so nothing resolves.
 const info: AiInfo = {
@@ -45,18 +45,18 @@ afterEach(() => {
 
 const page = () => screen.findByRole("region", { name: "Language models" });
 
-describe("Settings, External: LLM (AI actions spec §9)", () => {
+describe("Settings, Services: AI actions (AI actions spec §9)", () => {
   it("isn't there while the server doesn't offer AI actions", async () => {
     api(() => null);
-    renderApp("/settings/external/llm");
-    expect(await screen.findByText("This server offers no external services.")).toBeInTheDocument();
+    renderApp("/settings/services/ai-actions");
+    expect(await screen.findByText("This server offers no services.")).toBeInTheDocument();
   });
 
-  it("is a tab of External when it does, saying what goes to the provider", async () => {
+  it("is a tab of Services when it does, saying what goes to the provider", async () => {
     api(() => info);
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const region = within(await page());
-    expect(screen.getByRole("tab", { name: "LLM" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "AI actions" })).toHaveAttribute("aria-selected", "true");
     expect(region.getByRole("note")).toHaveTextContent("the note’s body, its vault’s glossary and the prompt. Nothing else of the vault.");
     expect(region.getByText("No provider added yet.")).toBeInTheDocument();
   });
@@ -71,7 +71,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     await userEvent.click(within(await page()).getByRole("button", { name: "Add provider…" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add provider" }));
     expect(dialog.getByRole("radio", { name: "Anthropic" })).toBeChecked();
@@ -89,7 +89,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
 
   it("shows the server's sentence for a key the provider refused", async () => {
     api(() => info, { "PUT /api/ai/keys/anthropic": () => json(400, { error: "Anthropic refused this key." }) });
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     await userEvent.click(within(await page()).getByRole("button", { name: "Add provider…" }));
     const dialog = within(await screen.findByRole("dialog", { name: "Add provider" }));
     await userEvent.type(dialog.getByLabelText("API key"), "sk-wrong-0000");
@@ -107,7 +107,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const row = within(await screen.findByRole("listitem", { name: "Anthropic" }));
     await userEvent.click(row.getByRole("button", { name: "Replace key…" }));
     await userEvent.click(within(await screen.findByRole("dialog", { name: "Replace the key for Anthropic" })).getByRole("button", { name: "Cancel" }));
@@ -131,7 +131,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const row = within(await screen.findByRole("listitem", { name: "Anthropic" }));
     expect(row.getByText("Provided by this server")).toBeInTheDocument();
     expect(row.queryByRole("button", { name: "Remove…" })).not.toBeInTheDocument();
@@ -169,7 +169,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const list = within(await screen.findByRole("list", { name: "Providers" }));
     const names = () => list.getAllByRole("listitem").map((li) => li.getAttribute("aria-label"));
     expect(names()).toEqual(["Anthropic", "Second upstream"]);
@@ -197,7 +197,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const levels = within(await screen.findByRole("region", { name: "Levels" }));
     const quick = levels.getByRole("combobox", { name: "Model for Quick" });
     expect(quick).toHaveValue("auto");
@@ -219,7 +219,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
 
   it("says why a level resolves to nothing", async () => {
     api(() => info);
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const levels = within(await screen.findByRole("region", { name: "Levels" }));
     expect(levels.getByRole("combobox", { name: "Model for Thorough" })).toHaveAccessibleDescription(connect);
     expect(within(levels.getByRole("combobox", { name: "Model for Thorough" })).getAllByRole("option").map((o) => o.textContent)).toEqual(["Auto"]);
@@ -233,7 +233,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
         return noContent();
       },
     });
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const glossary = within(await screen.findByRole("region", { name: "Personal glossary" }));
     expect(glossary.getAllByRole("textbox", { name: "Term" })[0]).toHaveValue("Kumbu²");
     await userEvent.click(glossary.getByRole("button", { name: "Add term" }));
@@ -249,7 +249,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
   it("shows_the_server_budget", async () => {
     const budget = { used: 12400, allowed: 50000, poolUsed: 80000, poolAllowed: null };
     api(() => ({ ...keyed, upstreams: [{ ...anthropic, shared: true }], budget, maxGroup: "medium" }));
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const region = within(await page());
     expect(await region.findByText("Provided by your server: Anthropic")).toBeInTheDocument();
     expect(region.getByText("12,400 of 50,000 tokens used this month")).toBeInTheDocument();
@@ -260,11 +260,11 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
 
   it("says no limit, and shows nothing where no server key serves", async () => {
     api(() => ({ ...keyed, upstreams: [{ ...anthropic, shared: true }], budget: { used: 3, allowed: null, poolUsed: 3, poolAllowed: null }, maxGroup: null }));
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     expect(await within(await page()).findByText("3 tokens used this month, no limit")).toBeInTheDocument();
     cleanup();
     api(() => keyed);
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     await within(await page()).findByText("Key ending in x7Qa");
     expect(screen.queryByText(/Provided by your server/)).not.toBeInTheDocument();
   });
@@ -272,7 +272,7 @@ describe("Settings, External: LLM (AI actions spec §9)", () => {
   it("hides_add_key_for_a_type_without_own_keys", async () => {
     const closed = { ...anthropic, shared: true, ownKey: false };
     api(() => ({ ...info, upstreams: [closed], connected: [{ id: "anthropic", on: true, last4: null, problem: null }], budget: { used: 0, allowed: 10, poolUsed: 0, poolAllowed: null } }));
-    renderApp("/settings/external/llm");
+    renderApp("/settings/services/ai-actions");
     const row = within(await screen.findByRole("listitem", { name: "Anthropic" }));
     expect(row.getByText("Provided by this server")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add provider…" })).not.toBeInTheDocument();

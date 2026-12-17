@@ -360,12 +360,12 @@ describe("rows", () => {
     await openPalette();
     await within(palette()).findByText("Star anything here to keep it on top.");
     await userEvent.type(field(), "appearance");
-    await waitFor(() => expect(highlighted()).toBe("Appearance, Settings"));
+    await waitFor(() => expect(highlighted()).toBe("General › Appearance, Settings"));
     const event = new KeyboardEvent("keydown", { key: "d", code: "KeyD", ctrlKey: true, bubbles: true, cancelable: true });
     act(() => void field().dispatchEvent(event));
     expect(event.defaultPrevented).toBe(true);
     await waitFor(() => expect(puts).toEqual([[{ kind: "command", id: "settings.appearance" }]]));
-    expect(within(palette()).getByRole("button", { name: "Remove Appearance from favourites" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(palette()).getByRole("button", { name: "Remove General › Appearance from favourites" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("the row's star toggles it", async () => {
@@ -407,7 +407,7 @@ describe("rows", () => {
 
   const toggleAppearance = async () => {
     await userEvent.type(field(), "appearance");
-    await waitFor(() => expect(highlighted()).toBe("Appearance, Settings"));
+    await waitFor(() => expect(highlighted()).toBe("General › Appearance, Settings"));
     await userEvent.keyboard("{Control>}d{/Control}");
   };
 
@@ -573,7 +573,7 @@ describe("the levels (UX package spec §9.2–9.4)", () => {
     await waitFor(() => expect(inGroup("Go to")).toContain("Settings"));
     await userEvent.click(within(palette()).getByRole("option", { name: "Settings" }));
     expect(crumbs()).toEqual(["Kumbu²", "Settings"]);
-    expect(inGroup("Settings")).toEqual(expect.arrayContaining(["Appearance, Settings", "Access › API keys, Settings"]));
+    expect(inGroup("Settings")).toEqual(expect.arrayContaining(["General › Appearance, Settings", "Access › API keys, Settings"]));
   });
 });
 

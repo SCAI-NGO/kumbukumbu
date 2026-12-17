@@ -66,7 +66,7 @@ export default {
       failed: "Diktat beendet: ElevenLabs hat einen Fehler gemeldet.",
     },
   },
-  // Settings › External › Voice (voice spec, decisions 3, 6, 11 and 14).
+  // Settings › Services › Voice (voice spec, decisions 3, 6, 11 and 14).
   settings: {
     title: "Stimme",
     intro: "Lass dir eine Notiz im Lesemodus vorlesen, und diktiere im Schreibmodus.",

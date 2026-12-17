@@ -65,7 +65,7 @@ export default {
       failed: "Dictation stopped: ElevenLabs reported an error.",
     },
   },
-  // Settings › External › Voice (voice spec, decisions 3, 6, 11 and 14).
+  // Settings › Services › Voice (voice spec, decisions 3, 6, 11 and 14).
   settings: {
     title: "Voice",
     intro: "Listen to a note in Read mode, and dictate into one in Write mode.",

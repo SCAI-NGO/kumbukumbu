@@ -153,7 +153,7 @@ internal sealed class ShellExternal(
     /// design §8), not the web app's "Connect your Zotero library first".</summary>
     private static string Said(string? code, string sentence) => code == ZoteroRefusedException.NotConnected ? NotConnected : sentence;
 
-    private const string NotConnected = "connect Zotero in Settings › Zotero first";
+    private const string NotConnected = "connect Zotero in Settings › Data sources › Zotero first";
 
     /// <summary>A Zotero outcome, its line saying where: "added as /Work/A.md: PDF stored, your annotations 2".</summary>
     private static ExternalOutcome Outcome(ZoteroOutcome outcome)

@@ -188,7 +188,7 @@ public sealed class ZoteroProposalsTests(KumbuAppFactory app) : IAsyncDisposable
 
         var error = await RestClient.JsonAsync(approved);
         Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
-        Assert.Equal(("not-connected", "Connect your Zotero library first: Settings › Zotero."), (error["code"]!.GetValue<string>(), error["error"]!.GetValue<string>()));
+        Assert.Equal(("not-connected", "Connect your Zotero library first: Settings › Data sources › Zotero."), (error["code"]!.GetValue<string>(), error["error"]!.GetValue<string>()));
         Assert.Null(await StoredAsync(alice, Note));
         // It waits again, for when she has connected.
         Assert.Single(await SealedAsync(alice));

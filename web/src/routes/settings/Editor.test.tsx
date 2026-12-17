@@ -30,7 +30,7 @@ afterEach(() => {
 describe("Settings: Editor", () => {
   it("refreshes Read mode by itself only once chosen, kept on the account with a copy on this device", async () => {
     const fetch = api();
-    renderApp("/settings/editor");
+    renderApp("/settings/general/editor");
     const box = await within(await screen.findByRole("region", { name: "Changes made elsewhere" })).findByRole("checkbox", { name: "Refresh Read mode automatically" });
     expect(box).not.toBeChecked();
 

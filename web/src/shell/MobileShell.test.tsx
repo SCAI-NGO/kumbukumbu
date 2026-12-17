@@ -515,7 +515,7 @@ describe("the shell", () => {
       ["What's on", "/me/whats-on"],
       ["Recent changes", "/recent"],
       ["Me …", "/me/whats-on"],
-      ["Settings …", "/settings/appearance"],
+      ["Settings …", "/settings/general/appearance"],
       ["Help", "/shortcuts"],
       ["Console", "/console"],
     ]);
@@ -538,7 +538,7 @@ describe("the shell", () => {
     const account = within(await openDrawer()).getByRole("navigation", { name: "Account" });
     const utility = within(account).getByRole("group", { name: "Help, console and sign-out" });
     const legal = await within(utility).findByRole("link", { name: "Imprint and privacy" });
-    expect(legal).toHaveAttribute("href", "/settings/legal");
+    expect(legal).toHaveAttribute("href", "/settings/about/legal");
     expect(legal).toHaveAttribute("title", "Imprint and privacy");
   });
 
@@ -699,7 +699,7 @@ describe("the shell", () => {
     expect(await within(dialog).findByRole("alert")).toHaveTextContent("A vault named Ideas exists already.");
   });
 
-  it.each(["/settings/access/keys", "/settings/appearance"])("opens the settings window at %s, with the way back to the notes", async (path) => {
+  it.each(["/settings/access/keys", "/settings/general/appearance"])("opens the settings window at %s, with the way back to the notes", async (path) => {
     signedInApi();
     renderApp(path);
     const window = await screen.findByRole("dialog", { name: "Settings" });

@@ -717,7 +717,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal("ai-budget", body["code"]!.GetValue<string>());
             // The renewal is always the 1st of a month; the test doesn't read the clock, so a month boundary can't split it from the server's.
             Assert.Matches(
-                @"^Your AI budget on this server is used up until 1 (January|February|March|April|May|June|July|August|September|October|November|December)\. You can add your own key in Settings › External\.$",
+                @"^Your AI budget on this server is used up until 1 (January|February|March|April|May|June|July|August|September|October|November|December)\. You can add your own key in Settings › Services\.$",
                 body["error"]!.GetValue<string>());
             Assert.Empty(_provider.Calls);
         });

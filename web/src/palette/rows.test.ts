@@ -18,26 +18,26 @@ describe("commandRows", () => {
     expect(keys({ ...off, marketplaces: true })).toContain("command:settings.skills.marketplaces");
   });
 
-  it("offers External's tabs only where the server offers them", () => {
+  it("offers Semantic search and Web fetching only where the server offers them", () => {
     const keys = commandRows({ ...off, admin: false }).map((r) => r.key);
     expect(keys).not.toContain("command:settings.external");
     expect(keys).not.toContain("command:settings.external.fetching");
     expect(commandRows({ ...off, admin: false, external: true }).find((r) => r.key === "command:settings.external")).toMatchObject({
-      place: "Settings / External",
+      place: "Settings / Services",
       name: "Semantic search",
-      run: { to: "/settings/external/semantic-search" },
+      run: { to: "/settings/services/semantic-search" },
     });
     expect(commandRows({ ...off, admin: false, fetching: true }).find((r) => r.key === "command:settings.external.fetching")).toMatchObject({
-      place: "Settings / External",
+      place: "Settings / Data sources",
       name: "Web fetching",
-      run: { to: "/settings/external/web-fetching" },
+      run: { to: "/settings/data-sources/web-fetching" },
     });
   });
 
-  it("follows the settings navigation: Editor, This device and Account's tabs, Security's and Your data's keys kept for pinned rows", () => {
+  it("follows the settings navigation: General, This device and Account's tabs, Security's and Your data's keys kept for pinned rows", () => {
     const rows = commandRows({ ...off, admin: false });
     const at = (key: string) => rows.find((r) => r.key === `command:${key}`);
-    expect(at("settings.editor")).toMatchObject({ place: "Settings", name: "Editor", run: { to: "/settings/editor" } });
+    expect(at("settings.editor")).toMatchObject({ place: "Settings / General", name: "Editor", run: { to: "/settings/general/editor" } });
     expect(at("settings.device")).toMatchObject({ place: "Settings / This device", name: "Overview", run: { to: "/settings/this-device/overview" } });
     expect(at("settings.device.danger")).toMatchObject({ place: "Settings / This device", name: "Danger", run: { to: "/settings/this-device/danger" } });
     expect(at("settings.security")).toMatchObject({ place: "Settings / Account", name: "Sign-in", run: { to: "/settings/account/sign-in" } });

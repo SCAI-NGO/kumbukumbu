@@ -137,7 +137,7 @@ export default function ZoteroPane({ folder, text, onText, onClose, autoFocus }:
       <p className="text-text-body">
         <Trans
           i18nKey="external.zotero.connect"
-          components={{ settings: <Link to="/settings/external/zotero" onClick={onClose} className="text-accent-text underline underline-offset-2" /> }}
+          components={{ settings: <Link to="/settings/data-sources/zotero" onClick={onClose} className="text-accent-text underline underline-offset-2" /> }}
         />
       </p>
     );

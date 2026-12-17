@@ -28,7 +28,7 @@ export default {
     handoff: "Confier à l’agent…",
     notForAiVault: "Ce coffre est Pas pour l’IA",
     notForAiNote: "Cette note est Pas pour l’IA",
-    noKey: "Connectez un fournisseur d’IA dans Réglages › Externe › LLM pour les utiliser.",
+    noKey: "Connectez un fournisseur d’IA dans Réglages › Services › Actions IA pour les utiliser.",
     quick: "Actions rapides",
     prompts: "Vos prompts",
     preview: "Aperçu",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} a refusé cette note.",
     brokeOff: "La réponse s’est interrompue. Relancez.",
     errors: {
-      key: "{{upstream}} a refusé votre clé. Remplacez-la dans Réglages › Externe › LLM.",
+      key: "{{upstream}} a refusé votre clé. Remplacez-la dans Réglages › Services › Actions IA.",
       rate: "{{upstream}} : limite de débit atteinte. Réessayez dans un instant.",
       "too-long": "Cette note est trop longue pour le modèle.",
       unavailable: "{{upstream}} est indisponible pour le moment. Réessayez plus tard.",
@@ -144,7 +144,6 @@ export default {
     provider: "Le fournisseur d’IA",
   },
   settings: {
-    tab: "LLM",
     title: "Modèles de langage",
     intro: "Les actions IA (l’abeille dans la barre d’une note) envoient une note à un modèle de langage via un fournisseur que vous connectez et vous montrent la réponse, à accepter ou à abandonner.",
     privacy: "Ce qui part chez le fournisseur : le corps de la note, le glossaire de son coffre et le prompt. Rien d’autre du coffre.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "Pour les écrits explicites : chaque action IA ici est invitée à les traiter tels qu’ils sont écrits, et les modèles d’Anthropic ou d’OpenAI ne sont jamais utilisés. Cela vaut pour tous les membres du coffre.",
     adultByOwner: "Son propriétaire a marqué ce coffre comme adulte : les modèles d’Anthropic ou d’OpenAI n’y sont pas utilisés.",
     levels: "Vos niveaux dans ce coffre",
-    levelsHint: "Pour vous seul. Chaque niveau hérite de vos réglages dans Réglages › Externe › LLM, ou est ici Auto ou un modèle fixé.",
+    levelsHint: "Pour vous seul. Chaque niveau hérite de vos réglages dans Réglages › Services › Actions IA, ou est ici Auto ou un modèle fixé.",
   },
   via: "{{model}} via {{upstream}}",
 };

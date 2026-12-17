@@ -69,7 +69,7 @@ export default {
       failed: "Dettatura interrotta: ElevenLabs ha segnalato un errore.",
     },
   },
-  // Settings › External › Voice (voice spec, decisions 3, 6, 11 and 14).
+  // Settings › Services › Voice (voice spec, decisions 3, 6, 11 and 14).
   settings: {
     title: "Voce",
     intro: "Ascolta una nota in modalità Lettura e detta in modalità Scrittura.",

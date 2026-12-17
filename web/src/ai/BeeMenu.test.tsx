@@ -124,13 +124,13 @@ describe("the bee menu (AI actions spec §2)", () => {
     expect(menu.getByRole("menuitem", { name: "Hand to agent…" })).toBeEnabled();
   });
 
-  it("leads to Settings › External › LLM without a key", async () => {
+  it("leads to Settings › Services › AI actions without a key", async () => {
     const { runs } = server({ ai: { ...aiInfo, connected: [] } });
     const router = renderApp("/notes/Work/inbox.md");
     const menu = within(await openBee());
-    expect(menu.getByText("Connect an AI provider in Settings › External › LLM to use these.")).toBeInTheDocument();
+    expect(menu.getByText("Connect an AI provider in Settings › Services › AI actions to use these.")).toBeInTheDocument();
     await userEvent.click(menu.getByRole("menuitem", { name: "Proofread" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/external/llm"));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings/services/ai-actions"));
     expect(runs).toEqual([]);
   });
 });
@@ -221,7 +221,7 @@ describe("a run and its Accept (spec §8)", () => {
   });
 
   it("shows the server's sentence for a run refused for budget", async () => {
-    const sentence = "Your AI budget on this server is used up until 1 January. You can add your own key in Settings › External.";
+    const sentence = "Your AI budget on this server is used up until 1 January. You can add your own key in Settings › Services.";
     server({ run: () => json(429, { error: sentence, code: "ai-budget" }) });
     renderApp("/notes/Work/inbox.md");
     await userEvent.click(within(await openBee()).getByRole("menuitem", { name: /^Proofread/ }));

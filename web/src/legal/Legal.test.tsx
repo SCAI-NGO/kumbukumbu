@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
@@ -72,20 +72,21 @@ describe("Imprint and privacy", () => {
   it("is a tab of Settings once signed in", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
     signedIn();
-    renderApp("/settings/legal");
+    renderApp("/settings/about/legal");
 
     expect(await screen.findByRole("heading", { name: "Privacy statement" })).toBeInTheDocument();
-    const nav = within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("navigation", { name: "Settings" });
-    expect(await within(nav).findByRole("link", { name: "Imprint & privacy" })).toHaveAttribute("href", "/settings/legal");
+    const window = within(await screen.findByRole("dialog", { name: "Settings" }));
+    expect(window.getByRole("navigation", { name: "Settings" }).querySelector('[aria-current="page"]')).toHaveTextContent("About");
+    expect(await within(window.getByRole("tablist", { name: "About" })).findByRole("tab", { name: "Imprint & privacy" })).toHaveAttribute("href", "/settings/about/legal");
   });
 
   it("is no tab of Settings while the server shows none", async () => {
     vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 64rem)", media: query, addEventListener() {}, removeEventListener() {} }));
     signedIn({ "GET /api/legal": () => json(404, { error: "This server shows no imprint or privacy statement." }) });
-    renderApp("/settings/appearance");
+    renderApp("/settings/about");
 
-    const nav = within(await screen.findByRole("dialog", { name: "Settings" })).getByRole("navigation", { name: "Settings" });
-    await within(nav).findByRole("link", { name: "About" });
-    expect(within(nav).queryByRole("link", { name: "Imprint & privacy" })).toBeNull();
+    const window = within(await screen.findByRole("dialog", { name: "Settings" }));
+    const tabs = await window.findByRole("tablist", { name: "About" });
+    await waitFor(() => expect(within(tabs).getAllByRole("tab").map((t) => t.textContent)).toEqual(["About"]));
   });
 });

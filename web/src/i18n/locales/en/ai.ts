@@ -28,7 +28,7 @@ export default {
     handoff: "Hand to agent…",
     notForAiVault: "This vault is Not for AI",
     notForAiNote: "This note is Not for AI",
-    noKey: "Connect an AI provider in Settings › External › LLM to use these.",
+    noKey: "Connect an AI provider in Settings › Services › AI actions to use these.",
     quick: "Quick actions",
     prompts: "Your prompts",
     preview: "Preview",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} declined this note.",
     brokeOff: "The answer broke off. Run it again.",
     errors: {
-      key: "{{upstream}} refused your key. Replace it in Settings › External › LLM.",
+      key: "{{upstream}} refused your key. Replace it in Settings › Services › AI actions.",
       rate: "{{upstream}} has reached its rate limit. Try again in a moment.",
       "too-long": "This note is too long for the model.",
       unavailable: "{{upstream}} is unavailable right now. Try again later.",
@@ -144,7 +144,6 @@ export default {
     provider: "The AI provider",
   },
   settings: {
-    tab: "LLM",
     title: "Language models",
     intro: "AI actions (the bee in a note’s bar) send a note to a language model through a provider you connect, and show what comes back for you to accept or discard.",
     privacy: "What goes to the provider: the note’s body, its vault’s glossary and the prompt. Nothing else of the vault.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "For explicit writing: every AI action here is told to work with it as it is written, and models made by Anthropic or OpenAI are never used. It holds for everyone in the vault.",
     adultByOwner: "Its owner marked this vault adult: models made by Anthropic or OpenAI aren’t used here.",
     levels: "Your levels in this vault",
-    levelsHint: "Only for you. Each level inherits your settings from Settings › External › LLM, or is Auto or a pinned model here.",
+    levelsHint: "Only for you. Each level inherits your settings from Settings › Services › AI actions, or is Auto or a pinned model here.",
   },
   via: "{{model}} via {{upstream}}",
 };

@@ -8,37 +8,34 @@ import NeedsConnection from "../../offline/NeedsConnection";
 import TabbedWindow from "../../windows/TabbedWindow";
 import type { NavEntry } from "../../windows/WindowNav";
 import { useIsAdmin } from "../admin/AdminOnly";
-import { useLegal } from "../../legal/legal";
 import { useVoice } from "../../voice/api";
 import { useCurlEnabled } from "../MayFetch";
 import { useWikipediaAccount } from "../../wikipedia/api";
 import { useZoteroAccount } from "../../zotero/api";
 
+type Group = "personal" | "agents" | "outside" | "server";
+
 /**
- * The maintainer's order (windows design, "Settings"; UX package spec §11.1): Kumbu² is built around agents, so Access
- * stands high, Skills close by. Every setting belongs to a vault, this device or the account. Admin is configuration of
- * the whole server, so it lives here too, before About; in the warning colour, so that its territory shows at a glance.
+ * Four groups under a heading each (settings window tidy-up spec §2): what is hers, her agents, the services and data
+ * sources outside this server, and the server itself. Admin is configuration of the whole server, in the warning colour,
+ * so that its territory shows at a glance.
  */
-const entries = (t: TFunction): NavEntry[] => [
-  { to: "/settings/appearance", label: t("settings.tabs.appearance"), match: "/settings/appearance" },
-  { to: "/settings/editor", label: t("settings.tabs.editor"), match: "/settings/editor" },
-  { to: "/settings/vaults", label: t("settings.tabs.vaults"), match: "/settings/vaults" },
-  { to: "/settings/this-device/overview", label: t("settings.tabs.thisDevice"), match: "/settings/this-device" },
-  { to: "/settings/access/keys", label: t("settings.tabs.access"), match: "/settings/access" },
-  { to: "/settings/skills/installed", label: t("settings.tabs.skills"), match: "/settings/skills" },
-  { to: "/settings/calendar", label: t("settings.tabs.calendar"), match: "/settings/calendar" },
-  { to: "/settings/wikipedia", label: t("settings.tabs.wikipedia"), match: "/settings/wikipedia" },
-  { to: "/settings/external", label: t("settings.tabs.external"), match: "/settings/external" },
-  { to: "/settings/account/sign-in", label: t("settings.tabs.account"), match: "/settings/account" },
-  { to: "/settings/admin/users", label: t("settings.tabs.admin"), match: "/settings/admin", tone: "admin" },
-  { to: "/settings/about", label: t("settings.tabs.about"), match: "/settings/about" },
-  { to: "/settings/legal", label: t("settings.tabs.legal"), match: "/settings/legal" },
+const entries = (t: TFunction): (NavEntry & { group: Group })[] => [
+  { group: "personal", to: "/settings/general/appearance", label: t("settings.tabs.general"), match: "/settings/general" },
+  { group: "personal", to: "/settings/vaults", label: t("settings.tabs.vaults"), match: "/settings/vaults" },
+  { group: "personal", to: "/settings/this-device/overview", label: t("settings.tabs.thisDevice"), match: "/settings/this-device" },
+  { group: "personal", to: "/settings/account/sign-in", label: t("settings.tabs.account"), match: "/settings/account" },
+  { group: "agents", to: "/settings/access/keys", label: t("settings.tabs.access"), match: "/settings/access" },
+  { group: "agents", to: "/settings/skills/installed", label: t("settings.tabs.skills"), match: "/settings/skills" },
+  { group: "outside", to: "/settings/services", label: t("settings.tabs.services"), match: "/settings/services" },
+  { group: "outside", to: "/settings/data-sources", label: t("settings.tabs.dataSources"), match: "/settings/data-sources" },
+  { group: "server", to: "/settings/admin/users", label: t("settings.tabs.admin"), match: "/settings/admin", tone: "admin" },
+  { group: "server", to: "/settings/about/kumbu", label: t("settings.tabs.about"), match: "/settings/about" },
 ];
 
 /**
- * The settings. External holds the services outside this server: semantic search with a key of one's own or the
- * server's, voice, fetching from the web, and a language model for AI actions; where the server offers none of them, the
- * entry goes. Admin is for admins only.
+ * The settings. Services and Data sources are there where the server offers one of theirs; Admin is for admins only.
+ * A group's heading goes with its first entry shown.
  */
 export default function SettingsWindow() {
   const { t } = useTranslation();
@@ -53,10 +50,11 @@ export default function SettingsWindow() {
   // Only where the server offers Wikipedia (external notes design §5.4): switched off, her articles stay readable, but
   // there is nothing left to set.
   const wikipedia = useWikipediaAccount().data?.offered === true;
-  // The imprint and the privacy statement, last, where the server shows them (ADR 0092).
-  const legal = useLegal() != null;
   const { pathname } = useLocation();
-  const shown = entries(t).filter((e) => (e.match !== "/settings/external" || byok || voice || ai || fetching || zotero) && (e.match !== "/settings/wikipedia" || wikipedia) && (e.match !== "/settings/admin" || admin) && (e.match !== "/settings/legal" || legal));
+  const offered: Record<string, boolean> = { "/settings/services": byok || voice || ai, "/settings/data-sources": wikipedia || zotero || fetching, "/settings/admin": admin };
+  const shown = entries(t)
+    .filter((e) => offered[e.match] ?? true)
+    .map(({ group, ...e }, i, all) => (i === 0 || all[i - 1].group !== group ? { ...e, heading: t(`settings.groups.${group}`) } : e));
   return (
     <TabbedWindow title={t("common.settings")} entries={shown}>
       {/* Offline, This device is the one page that works (offline mode design §3a). */}

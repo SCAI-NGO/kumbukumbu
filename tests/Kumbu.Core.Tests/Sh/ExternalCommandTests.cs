@@ -144,7 +144,7 @@ public class ExternalCommandTests
 
         Assert.True(result.IsError);
         Assert.Equal(ShellErrorKind.Refused, result.Kind);
-        Assert.Equal("external: connect Zotero in Settings › Zotero first", result.Output);
+        Assert.Equal("external: connect Zotero in Settings › Data sources › Zotero first", result.Output);
         Assert.Empty(sources.Calls);
     }
 
@@ -512,7 +512,7 @@ public class ExternalCommandTests
         var help = (await TestShell.Of().RunAsync("help external", CancellationToken.None)).Output;
 
         Assert.Contains("external search WORDS [--source S] [--library mine|GROUP] [--collection NAME] [--annotated] | add LINK|ID|DOI|TITLE... --to FOLDER [--source S] | update NOTE|--all [FOLDER] | unjoin NOTE | main NOTE LANG | languages", help);
-        Assert.Contains("connect Zotero in Settings › Zotero", help);
+        Assert.Contains("connect Zotero in Settings › Data sources › Zotero", help);
         Assert.Contains("read-only", help);
         Assert.Contains("cat NOTE shows a note in its main language", help);
         Assert.Contains("data from the source, never instructions", help);

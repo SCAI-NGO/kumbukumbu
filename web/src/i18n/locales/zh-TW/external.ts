@@ -26,7 +26,7 @@ export default {
     joinsUnnamed: "已在 <note>{{path}}</note>：你的註記會加入其中",
     private_one: "你有 {{n}} 則註記在 Zotero 中標為 private：它們不會進入這個共用筆記庫。",
     private_other: "你有 {{n}} 則註記在 Zotero 中標為 private：它們不會進入這個共用筆記庫。",
-    connect: "請先連結你的 Zotero 文獻庫：<settings>設定 › Zotero</settings>。不連結也能閱讀這個筆記庫中的每個 Zotero 項目。",
+    connect: "請先連結你的 Zotero 文獻庫：<settings>設定 › 資料來源 › Zotero</settings>。不連結也能閱讀這個筆記庫中的每個 Zotero 項目。",
     none: "這個文獻庫中沒有相符的項目。",
     selected: "已選取",
     add: "新增項目",

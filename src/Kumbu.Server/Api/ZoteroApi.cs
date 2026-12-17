@@ -11,7 +11,7 @@ namespace Kumbu.Server.Api;
 /// <summary>A library her Zotero key reaches: <c>ref</c> is <c>users/{id}</c> or <c>groups/{id}</c>.</summary>
 public sealed record ZoteroLibraryView(string Ref, string Name);
 
-/// <summary>Settings › External › Zotero. <c>offered</c>: whether the server offers Zotero (<c>KUMBU_ZOTERO</c>);
+/// <summary>Settings › Data sources › Zotero. <c>offered</c>: whether the server offers Zotero (<c>KUMBU_ZOTERO</c>);
 /// <c>connected</c>, whether she has a key stored (also while it is off, so that she can forget it); and, while offered,
 /// for a connection the account's name, the libraries its key reaches, whether it reads notes and
 /// annotations, and whether it could write (Kumbu² never does). The key itself is never shown again.</summary>

@@ -124,7 +124,7 @@ public sealed class VoiceMeterTests(MongoFixture fixture)
         var dictation = await Assert.ThrowsAsync<VoiceQuotaSpentException>(() => meter.GrantDictationAsync(Person(), closed, Ct));
 
         Assert.Equal("Your reading-aloud budget on this server is used up until 1 April.", person.Message);
-        Assert.Equal("Your reading-aloud budget on this server is used up until 1 April. You can add your own key in Settings › External.", ownHint.Message);
+        Assert.Equal("Your reading-aloud budget on this server is used up until 1 April. You can add your own key in Settings › Services.", ownHint.Message);
         Assert.Equal("The dictation budget for everyone on this server is used up until 1 April.", dictation.Message);
     }
 

@@ -80,11 +80,11 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
   const unresolved = (level: AiLevel) => (keyed && resolved && !resolved[level].name ? (resolved[level].reason ?? "") : null);
 
   const run = (action: AiAction) => {
-    if (!keyed) return navigate("/settings/external/llm");
+    if (!keyed) return navigate("/settings/services/ai-actions");
     if (action === "translate") return openPicker(path);
     start(path, action, levelOf(info, action));
   };
-  const keyFirst = (then: () => void) => () => (keyed ? then() : navigate("/settings/external/llm"));
+  const keyFirst = (then: () => void) => () => (keyed ? then() : navigate("/settings/services/ai-actions"));
   const ai = { disabled: blocked !== null, title: blocked ?? undefined, needsConnection: true };
 
   const atLevel = (level: AiLevel, problem: string | null = null) => {

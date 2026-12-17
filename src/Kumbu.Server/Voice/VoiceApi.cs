@@ -71,13 +71,13 @@ public sealed record AdminVoiceView(long? DefaultCharacters, long? DefaultMinute
 public static class VoiceApi
 {
     public const string NotOfferedSentence = "This server doesn't offer voice.";
-    public const string NoKeySentence = "Save your ElevenLabs key in Settings › External › Voice first.";
+    public const string NoKeySentence = "Save your ElevenLabs key in Settings › Services › Voice first.";
     public const string MalformedSentence = "An ElevenLabs key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string RefusedSentence = "ElevenLabs refused this key.";
-    public const string OwnKeyRefusedSentence = "ElevenLabs refused your key; check it in Settings › External › Voice.";
+    public const string OwnKeyRefusedSentence = "ElevenLabs refused your key; check it in Settings › Services › Voice.";
     public const string OperatorKeyRefusedSentence = "ElevenLabs refused this server's key; tell its operator.";
     public const string PageKeyRefusedSentence = "ElevenLabs refused this server's key; ask its admin.";
-    public const string VoiceRefusedSentence = "This voice can't be used; choose another in Settings › External › Voice.";
+    public const string VoiceRefusedSentence = "This voice can't be used; choose another in Settings › Services › Voice.";
     public const string ReadNotOfferedSentence = "Your server doesn't offer reading aloud to you; ask its admin.";
     public const string DictateNotOfferedSentence = "Your server doesn't offer dictation to you; ask its admin.";
 

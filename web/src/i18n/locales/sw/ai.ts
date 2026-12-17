@@ -28,7 +28,7 @@ export default {
     handoff: "Mkabidhi wakala…",
     notForAiVault: "Ghala hili ni Si kwa AI",
     notForAiNote: "Dokezo hili ni Si kwa AI",
-    noKey: "Unganisha mtoa huduma wa AI katika Mipangilio › Huduma za nje › LLM ili kuvitumia.",
+    noKey: "Unganisha mtoa huduma wa AI katika Mipangilio › Huduma › Vitendo vya AI ili kuvitumia.",
     quick: "Vitendo vya haraka",
     prompts: "Maagizo yako",
     preview: "Onyesho la majaribio",
@@ -135,7 +135,7 @@ export default {
     refusal: "{{upstream}} amekataa dokezo hili.",
     brokeOff: "Jibu limekatika. Liendeshe tena.",
     errors: {
-      key: "{{upstream}} amekataa ufunguo wako. Ubadilishe katika Mipangilio › Huduma za nje › LLM.",
+      key: "{{upstream}} amekataa ufunguo wako. Ubadilishe katika Mipangilio › Huduma › Vitendo vya AI.",
       rate: "{{upstream}}: kikomo cha maombi kimefikiwa. Jaribu tena baada ya muda mfupi.",
       "too-long": "Dokezo hili ni refu mno kwa modeli.",
       unavailable: "{{upstream}} hapatikani kwa sasa. Jaribu tena baadaye.",
@@ -144,7 +144,6 @@ export default {
     provider: "Mtoa huduma wa AI",
   },
   settings: {
-    tab: "LLM",
     title: "Modeli za lugha",
     intro: "Vitendo vya AI (nyuki kwenye upau wa dokezo) hutuma dokezo kwa modeli ya lugha kupitia mtoa huduma unayemuunganisha, na kukuonyesha kinachorudi ili ukubali au ukitupe.",
     privacy: "Kinachokwenda kwa mtoa huduma: maandishi ya dokezo, faharasa ya ghala lake na maagizo. Hakuna kingine cha ghala.",
@@ -205,7 +204,7 @@ export default {
     adultHint: "Kwa maandishi ya wazi: kila kitendo cha AI hapa huelekezwa kuyashughulikia kama yalivyoandikwa, na modeli za Anthropic au OpenAI hazitumiki kamwe. Inahusu kila mtu katika ghala.",
     adultByOwner: "Mmiliki ameweka alama ghala hili kuwa la watu wazima: modeli za Anthropic au OpenAI hazitumiki hapa.",
     levels: "Viwango vyako katika ghala hili",
-    levelsHint: "Kwa ajili yako tu. Kila kiwango hurithi mipangilio yako kutoka Mipangilio › Huduma za nje › LLM, au hapa ni Otomatiki au modeli iliyobanwa.",
+    levelsHint: "Kwa ajili yako tu. Kila kiwango hurithi mipangilio yako kutoka Mipangilio › Huduma › Vitendo vya AI, au hapa ni Otomatiki au modeli iliyobanwa.",
   },
   via: "{{model}} kupitia {{upstream}}",
 };

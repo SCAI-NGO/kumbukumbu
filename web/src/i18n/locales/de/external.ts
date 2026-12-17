@@ -26,7 +26,7 @@ export default {
     joinsUnnamed: "Schon in <note>{{path}}</note>: Deine Anmerkungen kommen dazu",
     private_one: "{{n}} deiner Anmerkungen ist in Zotero mit „private“ getaggt: Sie bleibt aus diesem geteilten Vault draußen.",
     private_other: "{{n}} deiner Anmerkungen sind in Zotero mit „private“ getaggt: Sie bleiben aus diesem geteilten Vault draußen.",
-    connect: "Verbinde zuerst deine Zotero-Bibliothek: <settings>Einstellungen › Zotero</settings>. Jeden Zotero-Eintrag in diesem Vault kannst du auch ohne sie lesen.",
+    connect: "Verbinde zuerst deine Zotero-Bibliothek: <settings>Einstellungen › Datenquellen › Zotero</settings>. Jeden Zotero-Eintrag in diesem Vault kannst du auch ohne sie lesen.",
     none: "Nichts in dieser Bibliothek passt.",
     selected: "Ausgewählt",
     add: "Einträge hinzufügen",

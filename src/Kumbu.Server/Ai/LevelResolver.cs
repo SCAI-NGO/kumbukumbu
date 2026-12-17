@@ -26,8 +26,8 @@ public sealed record Resolved(Offer? Offer, string? Effort, bool Pinned, string?
 public static class LevelResolver
 {
     public const string NoModel = "No allowed model for this level in this vault.";
-    public const string NotOnServerKeys = "Your server's keys don't reach this model; add your own key for it in Settings › External.";
-    public const string NoUpstream = "Connect an AI provider in Settings › External › LLM first.";
+    public const string NotOnServerKeys = "Your server's keys don't reach this model; add your own key for it in Settings › Services.";
+    public const string NoUpstream = "Connect an AI provider in Settings › Services › AI actions first.";
 
     /// <param name="offers">Every switched-on upstream's models, in the person's upstream order.</param>
     /// <param name="maxGroup">The highest price group the server's keys reach; null sets no cap (a model without a group

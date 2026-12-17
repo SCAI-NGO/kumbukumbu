@@ -650,7 +650,7 @@ function AccountRow({ fold }: { fold?: { open: boolean; onToggle(): void } }) {
         {t("shell.account.me")}
       </Link>
       <Link
-        to={offline ? "/settings/this-device/overview" : requests > 0 ? "/settings/admin/access-requests" : "/settings/appearance"}
+        to={offline ? "/settings/this-device/overview" : requests > 0 ? "/settings/admin/access-requests" : "/settings/general/appearance"}
         onClick={close}
         className={link}
       >
@@ -691,7 +691,7 @@ function AccountRow({ fold }: { fold?: { open: boolean; onToggle(): void } }) {
         </Link>
         {/* The imprint and the privacy statement, always two taps away (ADR 0092): an icon in this row, no line of its own. */}
         {legal && (
-          <Link to="/settings/legal" {...reach} aria-label={t("legal.title")} title={t("legal.title")} className={link}>
+          <Link to="/settings/about/legal" {...reach} aria-label={t("legal.title")} title={t("legal.title")} className={link}>
             <Scale size={16} aria-hidden className="text-muted" />
           </Link>
         )}

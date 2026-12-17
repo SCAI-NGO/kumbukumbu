@@ -351,7 +351,7 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         await anna.Client.ShareWithAsync(unconnected, "Shared", MemberRole.Write);
         var dave = await PersonAsync(unconnected, null);
         var refused = await Assert.ThrowsAsync<ZoteroRefusedException>(() => dave.Items.UpdateAsync(Shared, null, Ct));
-        Assert.Equal((ZoteroRefusedException.NotConnected, "Connect your Zotero library first: Settings › Zotero."), (refused.Code, refused.Message));
+        Assert.Equal((ZoteroRefusedException.NotConnected, "Connect your Zotero library first: Settings › Data sources › Zotero."), (refused.Code, refused.Message));
     }
 
     [Fact]

@@ -64,7 +64,7 @@ test("BYOK: a saved key is checked and kept, a new vault starts on it, removing 
     expect(byokBefore).toMatchObject({ label: "TensorX (your own key)", external: true, needsKey: true });
     const movable = (await api.json<Vault[]>("GET", "/api/vaults")).filter((v) => v.level === "owner" && v.embeddings !== "tensorx-byok");
 
-    await page.goto("/settings/external/semantic-search");
+    await page.goto("/settings/services/semantic-search");
     const section = page.getByRole("region", { name: "Semantic search" });
     await expect(section.getByText(/With a TensorX key of your own, the vaults you choose use TensorX's model instead/)).toBeVisible();
     await section.getByRole("button", { name: "Add a key…" }).click();
@@ -137,7 +137,7 @@ test("BYOK: a saved key is checked and kept, a new vault starts on it, removing 
     await waitIndexed(api, [note], nextIndex);
 
     // Remove: the vault goes back to this server.
-    await page.goto("/settings/external/semantic-search");
+    await page.goto("/settings/services/semantic-search");
     await section.getByRole("button", { name: "Remove…" }).click();
     const removing = page.getByRole("alertdialog", { name: "Remove the TensorX key?" });
     await expect(removing.getByText(/Vaults using TensorX fall back to the built-in model and are re-indexed\./)).toBeVisible();

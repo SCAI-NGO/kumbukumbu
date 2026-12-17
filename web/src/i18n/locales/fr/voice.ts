@@ -69,7 +69,7 @@ export default {
       failed: "Dictée arrêtée : ElevenLabs a signalé une erreur.",
     },
   },
-  // Settings › External › Voice (voice spec, decisions 3, 6, 11 and 14).
+  // Settings › Services › Voice (voice spec, decisions 3, 6, 11 and 14).
   settings: {
     title: "Voix",
     intro: "Écoutez une note en mode Lecture, et dictez-en une en mode Écriture.",

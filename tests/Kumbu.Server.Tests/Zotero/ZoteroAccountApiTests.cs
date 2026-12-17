@@ -12,7 +12,7 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Zotero;
 
-/// <summary>Settings › External › Zotero (Zotero items design §5.1, §5.2): her key checked with Zotero before it is kept,
+/// <summary>Settings › Data sources › Zotero (Zotero items design §5.1, §5.2): her key checked with Zotero before it is kept,
 /// what it reaches shown, forgotten on Disconnect; sessions only, and gone where the server switches Zotero off.</summary>
 [Collection("app")]
 public sealed class ZoteroAccountApiTests(KumbuAppFactory app) : IAsyncDisposable

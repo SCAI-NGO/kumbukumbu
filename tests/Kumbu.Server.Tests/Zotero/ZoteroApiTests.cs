@@ -48,7 +48,7 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
         return await RestClient.JsonAsync(response);
     }
 
-    /// <summary>Anna with her library, connected through Settings › Zotero, and her vault "Papers".</summary>
+    /// <summary>Anna with her library, connected through Settings › Data sources › Zotero, and her vault "Papers".</summary>
     private async Task<RestClient> AnnaAsync()
     {
         var library = World.Account(ApiKey, 101, "anna");
@@ -151,7 +151,7 @@ public sealed class ZoteroApiTests(KumbuAppFactory app) : IAsyncDisposable
         using (var delete = await anna.SendAsync(HttpMethod.Delete, "/api/account/zotero")) Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
         using var update = await anna.SendAsync(HttpMethod.Post, "/api/zotero/update", new { path = Note });
         var error = await JsonAsync(update, HttpStatusCode.Forbidden);
-        Assert.Equal(("not-connected", "Connect your Zotero library first: Settings › Zotero."), (error["code"]!.GetValue<string>(), error["error"]!.GetValue<string>()));
+        Assert.Equal(("not-connected", "Connect your Zotero library first: Settings › Data sources › Zotero."), (error["code"]!.GetValue<string>(), error["error"]!.GetValue<string>()));
 
         // Zotero away: 502; asking to wait: 429 with Retry-After.
         using (var put = await anna.SendAsync(HttpMethod.Put, "/api/account/zotero", new { key = ApiKey })) Assert.Equal(HttpStatusCode.OK, put.StatusCode);

@@ -47,7 +47,7 @@ afterEach(() => {
 describe("Settings: About", () => {
   it("shows the app's version, and the server's when it differs", async () => {
     api();
-    renderApp("/settings/about");
+    renderApp("/settings/about/kumbu");
     const about = await screen.findByRole("region", { name: "About" });
     expect(about).toHaveTextContent("Kumbu² 0.2.0 (a6362ec)");
     expect(about).not.toHaveTextContent("Server:");
@@ -61,7 +61,7 @@ describe("Settings: About", () => {
     version.app = "0.0.0-dev";
     try {
       api();
-      renderApp("/settings/about");
+      renderApp("/settings/about/kumbu");
       const about = await screen.findByRole("region", { name: "About" });
       expect(about).toHaveTextContent("Kumbu² development build");
       expect(about).not.toHaveTextContent("0.0.0");
@@ -94,7 +94,7 @@ function offerInstall() {
 
 async function installSection() {
   api();
-  renderApp("/settings/about");
+  renderApp("/settings/about/kumbu");
   return screen.findByRole("region", { name: "Install as an app" });
 }
 

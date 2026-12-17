@@ -26,7 +26,7 @@ export default {
     joinsUnnamed: "Tayari iko katika <note>{{path}}</note>: maelezo yako yanaungana nayo",
     private_one: "Maelezo {{n}} kati ya yako yamewekwa lebo ya faragha katika Zotero: yanabaki nje ya ghala hili linaloshirikiwa.",
     private_other: "Maelezo {{n}} kati ya yako yamewekwa lebo ya faragha katika Zotero: yanabaki nje ya ghala hili linaloshirikiwa.",
-    connect: "Unganisha kwanza maktaba yako ya Zotero: <settings>Mipangilio › Zotero</settings>. Unaweza kusoma kila kipengee cha Zotero katika ghala hili bila hiyo.",
+    connect: "Unganisha kwanza maktaba yako ya Zotero: <settings>Mipangilio › Vyanzo vya data › Zotero</settings>. Unaweza kusoma kila kipengee cha Zotero katika ghala hili bila hiyo.",
     none: "Hakuna kinacholingana katika maktaba hii.",
     selected: "Zilizochaguliwa",
     add: "Ongeza vipengee",

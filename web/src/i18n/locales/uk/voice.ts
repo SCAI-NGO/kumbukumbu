@@ -72,7 +72,7 @@ export default {
       failed: "Диктування зупинено: ElevenLabs повідомив про помилку.",
     },
   },
-  // Settings › External › Voice (voice spec, decisions 3, 6, 11 and 14).
+  // Settings › Services › Voice (voice spec, decisions 3, 6, 11 and 14).
   settings: {
     title: "Голос",
     intro: "Слухайте нотатку в режимі читання і диктуйте в режимі редагування.",
