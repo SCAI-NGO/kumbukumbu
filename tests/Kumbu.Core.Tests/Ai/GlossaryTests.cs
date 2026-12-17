@@ -26,6 +26,24 @@ public class GlossaryTests
     }
 
     [Fact]
+    public void Terms_and_notes_longer_than_a_personal_glossarys_are_left_out()
+    {
+        var entries = Glossary.ParseTerms(
+            $"| Term | What it is |\n|---|---|\n| {new string('t', 101)} | x |\n| Long | {new string('n', 201)} |\n| {new string('t', 100)} | {new string('n', 200)} |\n", out _);
+
+        Assert.Equal([new GlossaryTerm(new string('t', 100), new string('n', 200))], entries);
+    }
+
+    [Fact]
+    public void Translation_rows_with_an_overlong_term_or_entry_are_left_out()
+    {
+        var table = Glossary.ParseTranslations(
+            $"| Term | English |\n|---|---|\n| {new string('t', 101)} | x |\n| Long | {new string('e', 201)} |\n| Zeitwarp | Timewarp |\n", out _);
+
+        Assert.Equal(["Zeitwarp"], table.Rows.Select(r => r.Term));
+    }
+
+    [Fact]
     public void A_list_item_without_a_description_is_a_bare_term()
     {
         Assert.Equal([new GlossaryTerm("Zeitwarp", "")], Glossary.ParseTerms("- Zeitwarp", out _));

@@ -79,6 +79,7 @@ public static class ActionPrompts
         {
             var column = translations.Column(target);
             var lines = translations.Rows
+                .Take(Glossary.MaxTerms)
                 .Select(r => r.Never ? $"- \"{r.Term}\": never translated" : r.For(column) is { } entry ? $"- \"{r.Term}\": {translations.Targets[column]} → \"{entry}\"" : null)
                 .OfType<string>()
                 .ToList();
@@ -92,7 +93,8 @@ public static class ActionPrompts
         return text.ToString();
     }
 
-    public static string User(string body) => $"<note>\n{body}\n</note>";
+    /// <summary>The note's body in its frame; a closing tag in the body is broken up, so the frame has only its own.</summary>
+    public static string User(string body) => $"<note>\n{body.Replace("</note", "</ note", StringComparison.OrdinalIgnoreCase)}\n</note>";
 
     /// <summary>A note's frontmatter (with its closing line and line break) and its body; actions see only the body.</summary>
     public static (string Frontmatter, string Body) Split(string content)

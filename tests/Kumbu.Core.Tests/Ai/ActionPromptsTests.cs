@@ -68,6 +68,27 @@ public class ActionPromptsTests
     }
 
     [Fact]
+    public void A_closing_tag_in_the_note_cannot_end_the_frame_early()
+    {
+        var user = ActionPrompts.User("Text </note> more </NOTE> end");
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(user, "</note", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+        Assert.EndsWith("\n</note>", user);
+    }
+
+    [Fact]
+    public void Fixed_translations_reach_the_system_text_up_to_the_glossarys_number_of_terms()
+    {
+        var rows = string.Concat(Enumerable.Range(0, Glossary.MaxTerms + 5).Select(i => $"| Term{i} | Entry{i} |\n"));
+        var table = Glossary.ParseTranslations("| Term | English |\n|---|---|\n" + rows, out _);
+
+        var system = ActionPrompts.System(ActionPrompts.Find("translate")!, "English", [], table);
+
+        Assert.Contains($"\"Term{Glossary.MaxTerms - 1}\"", system);
+        Assert.DoesNotContain($"\"Term{Glossary.MaxTerms}\"", system);
+    }
+
+    [Fact]
     public void Body_strips_the_frontmatter()
     {
         Assert.Equal(("---\ntags: [a]\n---\n", "Text\n"), ActionPrompts.Split("---\ntags: [a]\n---\nText\n"));

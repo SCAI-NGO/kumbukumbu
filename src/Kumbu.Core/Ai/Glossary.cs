@@ -63,6 +63,12 @@ public static partial class Glossary
 {
     public const int MaxTerms = 300;
 
+    /// <summary>The longest term and the longest note or translation entry, as for the personal glossary: a longer one,
+    /// which a vault's writer could put into every member's system text, is left out.</summary>
+    public const int MaxTerm = 100;
+
+    public const int MaxNote = 200;
+
     public static IReadOnlyList<GlossaryTerm> ParseTerms(string content, out string? problem)
     {
         var terms = new List<GlossaryTerm>();
@@ -84,7 +90,7 @@ public static partial class Glossary
         }
 
         problem = terms.Count == 0 ? "No table or list of terms was found." : null;
-        return terms.Where(t => t.Term.Length > 0).ToList();
+        return terms.Where(t => t.Term.Length is > 0 and <= MaxTerm && t.Note.Length <= MaxNote).ToList();
     }
 
     public static TranslationTable ParseTranslations(string content, out string? problem)
@@ -102,7 +108,9 @@ public static partial class Glossary
 
             if (string.IsNullOrWhiteSpace(cells[0])) continue;
             var entries = targets.Select((_, i) => i + 1 < cells.Count && Clean(cells[i + 1]) is { Length: > 0 } e ? e : null).ToList();
-            rows.Add(new TranslationRow(Clean(cells[0]), entries));
+            var term = Clean(cells[0]);
+            if (term.Length > MaxTerm || entries.Any(e => e?.Length > MaxNote)) continue;
+            rows.Add(new TranslationRow(term, entries));
         }
 
         problem = targets is null ? "No table of translations was found." : null;

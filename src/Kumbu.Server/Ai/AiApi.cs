@@ -102,7 +102,13 @@ public static class AiApi
     public const string NotForAiPromptSentence = "This prompt is Not for AI.";
     public const string AdultOffSentence = "This server has adult mode off, so adult vaults have no AI actions.";
 
+    public const string TooLongSystemSentence = "This vault's glossary and fixed translations are too long for an AI action; shorten its glossary notes.";
+
     public const int MaxBody = 400_000;
+
+    /// <summary>The longest system text: the prompt, the rules, the glossary and the fixed translations together.</summary>
+    public const int MaxSystem = 50_000;
+
     public const int MaxTargets = 8;
     public const int MaxGlossary = 300;
 
@@ -322,7 +328,7 @@ public static class AiApi
         if (body.Glossary is { } glossary)
         {
             if (glossary.Count > MaxGlossary) throw ApiErrors.BadRequest($"A glossary holds at most {MaxGlossary} terms.");
-            if (glossary.Any(g => g is null || g.Term?.Trim() is not { Length: >= 1 and <= 100 } || (g.Note?.Length ?? 0) > 200))
+            if (glossary.Any(g => g is null || g.Term?.Trim() is not { Length: >= 1 and <= Glossary.MaxTerm } || (g.Note?.Length ?? 0) > Glossary.MaxNote))
             {
                 throw ApiErrors.BadRequest("A term is 1 to 100 characters, what it is at most 200.");
             }
@@ -421,6 +427,7 @@ public static class AiApi
         var system = Preambles.Wrap(
             custom is not null ? ActionPrompts.Custom(action.Prompt, merged) : ActionPrompts.System(action, target, merged, translations),
             model.Quirks, adult);
+        if (system.Length > MaxSystem) throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
 
         using var slot = runs.Enter(userId, options.Value.AiActions)
             ?? throw new ApiException(StatusCodes.Status429TooManyRequests, "Too many AI actions running at once; wait for one to finish.");

@@ -208,6 +208,22 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_glossary_too_long_for_the_system_text_is_refused_before_the_call()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        var rows = string.Concat(Enumerable.Range(0, 300).Select(i => $"| {i}{new string('t', 95)} | {new string('n', 200)} |\n"));
+        await WriteAsync(user, "Glossary.md", "| Term | What it is |\n|---|---|\n" + rows);
+        var version = await WriteAsync(user, "Note.md", "Text.");
+
+        using var run = await RunAsync(user, "Note.md", version);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, run.StatusCode);
+        Assert.Equal(AiApi.TooLongSystemSentence, (await RestClient.JsonAsync(run))["error"]!.GetValue<string>());
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
     public async Task Pins_take_model_ids_and_efforts_the_model_takes_and_a_level_left_out_is_Auto()
     {
         var user = await RestClient.NewAsync(Api());
