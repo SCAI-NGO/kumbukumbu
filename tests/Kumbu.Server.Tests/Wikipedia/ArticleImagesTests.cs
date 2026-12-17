@@ -75,7 +75,8 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         var options = services.GetRequiredService<IOptions<KumbuOptions>>();
         var client = new WikipediaClient(new FakeWikipediaFactory(world), options, time, NullLogger<WikipediaClient>.Instance);
         var store = new EncryptedNoteStore(Catalog, caller.Credential, null, null, null, null, quota);
-        var articles = new WikipediaArticles(client, store, Setting, new VaultLanguages(app.Database, Setting), limits ?? new FetchLimits(options, time), caller, time,
+        var articles = new WikipediaArticles(
+            client, store, Setting, new VaultLanguages(app.Database, Setting), limits ?? new FetchLimits(options, time), new FetchLimits(options, time), caller, time,
             new MemoryCache(new MemoryCacheOptions()), services.GetRequiredService<Kumbu.Server.Proposals.Proposals>(), quota);
         return new Env(articles, store, world, user, time, caller);
     }
@@ -412,7 +413,7 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
     // ----- Agents
 
     [Fact]
-    public async Task Agents_limit_counts_api_calls_not_thumbnails()
+    public async Task Agents_limit_counts_thumbnails_too()
     {
         var world = new FakeWikipediaWorld();
         var files = Enumerable.Range(1, 30).Select(i => $"Bild_{i}.jpg").ToList();
@@ -420,18 +421,35 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         world.Add("de", "Erfurt", "Q1729", Article("Erfurt ist eine Stadt."));
         for (var i = 0; i < files.Count; i++) world.AddImage(files[i], Jpeg(i));
         var her = await NewAsync(world);
-        var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 5 } }), her.Time);
+        var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 35 } }), her.Time);
         var agent = await AgentAsync(her, limits);
 
         var added = Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
 
-        // A title's page and sitelinks, the article's revision and HTML, and one Commons call for its 30 files: 5.
+        // A title's page and sitelinks, the article's revision and HTML, one Commons call for its 30 files, and their 30
+        // thumbnails: 35.
         Assert.Equal(("/Wikipedia/Weimar.md", 30), (added.Path, added.Images));
         Assert.Equal(30, Thumbnails(world).Length);
         Assert.Equal(5, world.Requests.Count(r => r.Host != "upload.wikimedia.org"));
         var refused = Assert.Single(await agent.Articles.AddAsync(["Erfurt"], "/Wikipedia", Ct));
         Assert.Equal(FetchRefusals.RateLimited, refused.Code);
-        Assert.Equal("You've fetched 5 times in the last hour, the most this server allows; try again later.", refused.Refusal);
+        Assert.Equal("You've fetched 35 times in the last hour, the most this server allows; try again later.", refused.Refusal);
+    }
+
+    [Fact]
+    public async Task Pictures_beyond_the_agents_limit_stay_links()
+    {
+        var world = new FakeWikipediaWorld();
+        var files = Enumerable.Range(1, 30).Select(i => $"Bild_{i}.jpg").ToList();
+        world.Add("de", "Weimar", "Q3955", Article("Weimar ist eine Stadt.", files.Select(f => Figure(f, f[..^4]))));
+        for (var i = 0; i < files.Count; i++) world.AddImage(files[i], Jpeg(i));
+        var her = await NewAsync(world);
+        var agent = await AgentAsync(her, new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 15 } }), her.Time));
+
+        var added = Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
+
+        Assert.Equal(("/Wikipedia/Weimar.md", 10), (added.Path, added.Images));
+        Assert.Equal(10, Thumbnails(world).Length);
     }
 
     private async Task<Env> AgentAsync(Env her, FetchLimits limits)

@@ -800,7 +800,7 @@ public sealed class EncryptedNoteStore(
         var scope = path ?? VaultPath.Root;
         IEnumerable<VaultAccess> vaults = scope.IsRoot ? await AllVaultsAsync(ct) : await VaultAsync(scope, ct) is { } v ? [v] : [];
         return [.. vaults
-            .SelectMany(v => v.Vault.AttachmentTrash.Where(t => !Hides(v, t.Trashed.Attachment)).Select(t => Shown(v, t.Trashed)))
+            .SelectMany(v => v.Vault.AttachmentTrash.Where(t => !Hides(v, t.Trashed)).Select(t => Shown(v, t.Trashed)))
             .Where(t => InScope(scope, t.Attachment.Path))
             .OrderByDescending(t => t.DeletedAt)];
     }
@@ -1862,7 +1862,7 @@ public sealed class EncryptedNoteStore(
         // (external note images design).
         List<(ObjectId Id, TrashedAttachment Trashed)> Files(TrashedNote note) => note.Note.Source is null ? [] :
         [
-            .. vault.AttachmentTrash.Where(t => t.Trashed.Attachment.SourceOf == path && t.Trashed.DeletedAt == note.DeletedAt && !Hides(access, t.Trashed.Attachment))
+            .. vault.AttachmentTrash.Where(t => t.Trashed.Attachment.SourceOf == path && t.Trashed.DeletedAt == note.DeletedAt && !Hides(access, t.Trashed))
                 .GroupBy(t => t.Trashed.Attachment.Path).Select(g => g.First()),
         ];
     }
@@ -1884,7 +1884,7 @@ public sealed class EncryptedNoteStore(
             var wanted = entries?.Select(e => (Path: access.ToVault(e.Path), e.Version)).ToList();
             // What is hidden from the caller is neither listed nor restored for it, so it isn't purged either.
             var trash = v.Trash.Where(t => !Hides(access, t.Trashed.Note)).ToList();
-            var fileTrash = v.AttachmentTrash.Where(t => !Hides(access, t.Trashed.Attachment)).ToList();
+            var fileTrash = v.AttachmentTrash.Where(t => !Hides(access, t.Trashed)).ToList();
             var notes = wanted is null ? trash : wanted.Where(e => e.Path.IsNote)
                 .Select(e => trash.Where(t => t.Trashed.Note.Path == e.Path && t.Trashed.Note.Version == e.Version).OrderByDescending(t => t.Trashed.DeletedAt).FirstOrDefault())
                 .Where(t => t.Trashed is not null).Distinct().ToList();
@@ -2424,7 +2424,20 @@ public sealed class EncryptedNoteStore(
 
     /// <summary><see cref="Hides(VaultAccess, Protection?)"/> for an attachment, which a source's file hides too, as its
     /// note (<see cref="HidesExternal"/>).</summary>
-    private bool Hides(VaultAccess a, StoredAttachment f) => Hides(a, f.Protection) || (HidesExternal && f.SourceOf is not null);
+    private bool Hides(VaultAccess a, StoredAttachment f) => HiddenByMark(a, f) || (HidesExternal && f.SourceOf is not null);
+
+    /// <summary><see cref="Hides(VaultAccess, StoredAttachment)"/> for a file in the trash, which goes by the note that
+    /// went there with it, at its path in the same write, rather than by a note made at that path since.</summary>
+    private bool Hides(VaultAccess a, TrashedAttachment t) => HiddenByMark(a, t.Attachment, t.DeletedAt) || (HidesExternal && t.Attachment.SourceOf is not null);
+
+    /// <summary>Whether a Not for AI mark hides the attachment from the caller: its own, or, for a source's file, its
+    /// note's (ADR 0148, ADR 0200). The file is part of the note, and its folder carries the note's name. A file in the
+    /// trash (removed at <paramref name="deletedAt"/>) goes by the note trashed with it, else by its note there.</summary>
+    private bool HiddenByMark(VaultAccess a, StoredAttachment f, DateTime? deletedAt = null) =>
+        Hides(a, f.Protection) || (!Person && f.SourceOf is { } of
+            && ((deletedAt is { } at ? a.Vault.Trash.FirstOrDefault(t => t.Trashed.Note.Path == of && t.Trashed.DeletedAt == at).Trashed?.Note : null)
+                ?? (a.Vault.Notes.TryGetValue(of, out var n) ? n.Note : a.Vault.Trash.Where(t => t.Trashed.Note.Path == of).MaxBy(t => t.Trashed.DeletedAt).Trashed?.Note)) is { } note
+            && Hides(a, note.Protection));
 
     /// <summary><see cref="Hides(VaultAccess, StoredNote)"/> for the note or attachment at <paramref name="stored"/>, a
     /// path in the vault's own name.</summary>
@@ -2436,7 +2449,7 @@ public sealed class EncryptedNoteStore(
     /// (ADR 0148) rather than as an external note, or a file of one, alone.</summary>
     private bool HiddenByMark(VaultAccess a, VaultPath stored) =>
         a.Vault.Notes.TryGetValue(stored, out var n) ? Hides(a, n.Note.Protection)
-            : !a.Vault.Attachments.TryGetValue(stored, out var f) || Hides(a, f.Attachment.Protection);
+            : !a.Vault.Attachments.TryGetValue(stored, out var f) || HiddenByMark(a, f.Attachment);
 
     /// <summary>The external note a client that doesn't show them is refused at <paramref name="stored"/> for, as the
     /// caller names it, with its source's type: the note there, or the one whose file is there.</summary>

@@ -34,7 +34,7 @@ export function useSetWikipediaLanguages() {
 export const useWikipediaSearch = (q: string, languages: string[] | null, folder: string, enabled: boolean) =>
   useQuery({
     queryKey: ["wikipedia-search", languages, folder, q],
-    queryFn: () => call(api.GET("/api/wikipedia/search", { params: { query: { q, folder } } })),
+    queryFn: ({ signal }) => call(api.GET("/api/wikipedia/search", { params: { query: { q, folder } }, signal })),
     enabled: enabled && languages !== null && q !== "",
     staleTime: 60_000,
     retry: false,

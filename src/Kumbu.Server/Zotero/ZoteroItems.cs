@@ -89,7 +89,8 @@ public sealed class ZoteroRefusedException(string code, string message) : Except
 /// </summary>
 public sealed partial class ZoteroItems(
     IZotero zotero, ZoteroKeys keys, EncryptedNoteStore notes, RequestCaller caller, IMongoDatabase db, IOptions<KumbuOptions> options,
-    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, TimeProvider time,
+    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits,
+    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.SessionLimits)] FetchLimits sessionLimits, TimeProvider time,
     Proposals.Proposals? proposals = null)
 {
     private const string Writer = "Zotero";
@@ -122,6 +123,11 @@ public sealed partial class ZoteroItems(
     private IMongoCollection<UserDocument> Users { get; } = db.GetCollection<UserDocument>("users");
 
     private bool IsAgent => caller.Kind != CallerKind.Session;
+
+    /// <summary>Whether this request of her session has been counted: a search asks Zotero for a page and up to
+    /// <see cref="MaxPrivateChecks"/> items, and she searches as she types, so a session counts what she asks, not what
+    /// that leads to; her agents count every request.</summary>
+    private int _counted;
 
     /// <summary>Her key and what it reaches now, as Zotero answered on this request.</summary>
     private sealed record Connection(string ApiKey, ZoteroKey Info)
@@ -1177,24 +1183,42 @@ public sealed partial class ZoteroItems(
         }
     }
 
-    /// <summary>A request to Zotero; an agent's counts against the agents' own limit of external notes, beyond which
-    /// nothing is asked: the refusal says <c>rate_limited</c>.</summary>
+    /// <summary>A call to Zotero, counted against the person's limits of external notes: her agents', each request one
+    /// count, or her sessions', one count for all that a request of hers to this server asks of Zotero (<see cref="_counted"/>).</summary>
     private async Task<T> LimitedAsync<T>(Func<Task<T>> call)
     {
-        if (!IsAgent || caller.User is not { } user) return await call();
-        if (limits.TryEnter(user.Id) is { } busy)
+        if (caller.User is not { } user) return await call();
+        if (IsAgent) return await LimitedAsync(limits, user.Id, call);
+        var first = Interlocked.Exchange(ref _counted, 1) == 0;
+        try
         {
-            throw new ZoteroRefusedException(ZoteroRefusedException.RateLimited, char.ToUpperInvariant(busy[0]) + busy[1..] + ".");
+            return await LimitedAsync(sessionLimits, user.Id, call, first ? 1 : 0);
         }
+        catch (ZoteroRefusedException e) when (first && e.Code == ZoteroRefusedException.RateLimited)
+        {
+            _counted = 0;
+            throw;
+        }
+    }
 
+    /// <summary>A call to Zotero for the person <paramref name="userId"/>, within <paramref name="limits"/>: one of the
+    /// calls she may have running at once, counted <paramref name="requests"/> (0: counted already, with an earlier call of
+    /// the same request of hers), or, without it, each request it sends one count (<see cref="ZoteroClient.Charge"/>), as
+    /// many as Zotero's answers lead it to. Beyond them nothing more is asked: the refusal says <c>rate_limited</c>.</summary>
+    internal static async Task<T> LimitedAsync<T>(FetchLimits limits, string userId, Func<Task<T>> call, int? requests = null)
+    {
+        if (limits.TryEnter(userId, requests ?? 0, counted: requests == 0) is { } busy) throw new ZoteroRefusedException(ZoteroRefusedException.RateLimited, Sentence(busy));
+        ZoteroClient.Charge.Value = requests is null ? () => limits.TryCount(userId) is { } refused ? Sentence(refused) : null : null;
         try
         {
             return await call();
         }
         finally
         {
-            limits.Leave(user.Id);
+            limits.Leave(userId);
         }
+
+        static string Sentence(string reason) => char.ToUpperInvariant(reason[0]) + reason[1..] + ".";
     }
 
     [GeneratedRegex(@"^[A-Z0-9]{8}\z")]

@@ -211,7 +211,13 @@ external languages
   hold, since an agent that reads her notes can ask Wikipedia itself.
 - **A limit of its own** per person for agents' requests to Wikipedia (curl's defaults, 120 an hour, 2 at once, apart
   from curl's counters), so that a looping agent can't spend the server's standing with Wikimedia; beyond it the
-  outcome says `rate_limited`. The server-wide 429 hold stays as built.
+  outcome says `rate_limited`. The server-wide 429 hold stays as built. *(Revised for 1.1.0's review: an agent's
+  every request counts, thumbnails and each request to Zotero included; people's sessions count too, against a limit
+  of their own per person, 600 an hour and 4 at once, with no bound of its own for the server, since without it one
+  account could hold Wikipedia or Zotero up for everyone else on the server. A session counts each of her requests to
+  the server once, however many requests to Wikipedia or Zotero it leads to: a Zotero search asks for up to 20 items
+  besides, and the panes search as she types, so counting each would end an ordinary hour's work. What the server
+  asks at once is bound by the clients' own slots.)*
 - **In a shared vault an agent's add or update waits as a proposal** (ADR 0171): the server fetches at once and keeps
   the result in the proposal (title, languages, folder, a preview); applied, the source writes it, not the agent. With
   the vault's "trust people" on, it writes directly, as notes do.

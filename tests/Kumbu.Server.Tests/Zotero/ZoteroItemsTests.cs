@@ -61,7 +61,7 @@ public sealed class ZoteroItemsTests(KumbuAppFactory app)
         // As the server's request store relinks: after a copy, the trash and back (Program.cs).
         var store = new EncryptedNoteStore(Catalog, caller.Credential, null, null, null, null, quota) { RelinkArticles = (vault, ct) => relinking!.RelinkAsync(vault, ct) };
         var options = Options.Create(new KumbuOptions { Zotero = new ZoteroOptions { Enabled = enabled } });
-        var items = relinking = new ZoteroItems(World, Keys, store, caller, app.Database, options, new FetchLimits(options, Time), Time);
+        var items = relinking = new ZoteroItems(World, Keys, store, caller, app.Database, options, new FetchLimits(options, Time), new FetchLimits(options, Time), Time);
         World.Calls.Clear();
         return new Person(client, store, items, new Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller)));
     }

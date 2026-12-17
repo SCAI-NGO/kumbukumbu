@@ -46,7 +46,7 @@ export interface ZoteroFilters {
 export const useZoteroSearch = ({ q, library, collection, annotated }: ZoteroFilters, folder: string, enabled: boolean) =>
   useQuery({
     queryKey: ["zotero-search", library, collection, annotated, folder, q],
-    queryFn: () => call(api.GET("/api/zotero/search", { params: { query: { q: q || undefined, library, collection, annotated: annotated || undefined, folder } } })),
+    queryFn: ({ signal }) => call(api.GET("/api/zotero/search", { params: { query: { q: q || undefined, library, collection, annotated: annotated || undefined, folder } }, signal })),
     enabled,
     staleTime: 60_000,
     retry: false,
