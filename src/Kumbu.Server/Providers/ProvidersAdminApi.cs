@@ -88,6 +88,7 @@ public static class ProvidersAdminApi
     public const string EndpointSentence = "An address is an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434.";
     public const string KeySentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
+    public const string UnboundSentence = "This connection's address can't be confirmed under the sealing key; remove the connection and add it again.";
     public const string OwnEmbeddingsKeySentence = "People can bring their own key for semantic search only to TensorX in this version.";
 
     public const long MaxBudget = 1_000_000_000_000;
@@ -152,16 +153,13 @@ public static class ProvidersAdminApi
         await deps.RequireAdminAsync(caller, ct);
         var view = await deps.Store.ReadAsync(ct);
         var sealing = view.Sealing;
-        var keyId = deps.Sealing.KeyId;
-        bool Unopenable(byte[]? key, string? id) => sealing && key is not null && id != keyId;
-
         var connections = view.Connections.Select(c =>
         {
             var endpoint = ProviderTypes.Find(c.Type)?.Endpoint == true;
             return new ConnectionView(
-                c.Id, c.Type, c.Label, c.Endpoint, sealing ? c.KeyLast4 : null, Unopenable(c.Key, c.KeyId),
+                c.Id, c.Type, c.Label, c.Endpoint, sealing ? c.KeyLast4 : null, deps.Store.Unopenable(c, null),
                 c.Rows.ToDictionary(r => r.Key, r => new RowView(
-                    sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, Unopenable(r.Value.Key, r.Value.KeyId))),
+                    sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, deps.Store.Unopenable(c, r.Key))),
                 Ollama(c));
         }).ToList();
 
@@ -201,7 +199,12 @@ public static class ProvidersAdminApi
         CheckKeyTarget(null, Locked(deps.Options.Value), type);
         var label = Label(body.Label);
         string? endpoint = null;
-        if (type.Endpoint) endpoint = Endpoint(body.Endpoint);
+        if (type.Endpoint)
+        {
+            // Its address is bound under the sealing key when it is added (ProviderStore.Bound): without one, it couldn't be.
+            if (!deps.Sealing.Present) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
+            endpoint = Endpoint(body.Endpoint);
+        }
         else if (body.Endpoint is not null) throw ApiErrors.BadRequest($"{type.Name} has a fixed address; only an Ollama connection takes one.");
 
         var c = await deps.Store.AddAsync(type.Id, label, endpoint, ct);
@@ -233,6 +236,7 @@ public static class ProvidersAdminApi
                 if (!Serves.Contains(serves)) throw ApiErrors.BadRequest("serves is off, all or pick.");
                 if (serves != "off" && !view.Sealing) throw ApiErrors.BadRequest($"{NoSealingKeySentence} Without one, no server key serves.");
                 if (serves != "off" && !type.Endpoint && deps.Store.OpenKey(c, cap) is null) throw ApiErrors.BadRequest("Save a key for this connection first.");
+                if (serves != "off" && !deps.Store.Bound(c)) throw ApiErrors.BadRequest(UnboundSentence);
             }
 
             if (change.Own == true && type.Endpoint) throw ApiErrors.BadRequest("People can't bring a key of their own to the admin's endpoint.");
@@ -309,6 +313,8 @@ public static class ProvidersAdminApi
         CheckKeyTarget(cap, Locked(deps.Options.Value), type);
         // At least 8, so that the last four characters shown never are the whole key.
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(ch => ch is > ' ' and <= '~')) throw ApiErrors.BadRequest(KeySentence);
+        // The check would send the key to the address as stored.
+        if (!deps.Store.Bound(c)) throw new ApiException(StatusCodes.Status409Conflict, UnboundSentence);
         if (type.Endpoint && new Uri(c.Endpoint!) is var address && !(address.Scheme == Uri.UriSchemeHttps || address.IsLoopback)) throw ApiErrors.BadRequest(PlainTokenSentence);
         if (deps.Limits.AiKeyCheck(acting.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
 

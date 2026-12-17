@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
@@ -73,6 +74,11 @@ public sealed class ConnectionDocument
 
     [BsonElement("rows")]
     public Dictionary<string, RowDocument> Rows { get; set; } = [];
+
+    /// <summary>An endpoint's tie to its type and address under the sealing key (<see cref="SealingKey.Bind"/>), made when
+    /// it is added: one whose address was changed in the database since serves nobody.</summary>
+    [BsonElement("binding"), BsonIgnoreIfNull]
+    public byte[]? Binding { get; set; }
 }
 
 /// <summary>Settings per capability: the default connection and the budgets and price group where the capability has them.</summary>
@@ -132,7 +138,7 @@ public sealed record ProvidersView(bool Sealing, IReadOnlyList<ConnectionDocumen
 /// sealed under the <see cref="SealingKey"/>; without one, or under another one, they stay in the database untouched and
 /// open to nothing.
 /// </summary>
-public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
+public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing, ILogger<ProviderStore>? log = null)
 {
     public const string CollectionName = "providers";
     internal const string ConnectionKind = "connection";
@@ -150,6 +156,9 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
 
     private bool _ready;
     private long _version;
+
+    /// <summary>The endpoints whose binding didn't verify, logged once per process rather than on every read.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _unboundLogged = new(StringComparer.Ordinal);
 
     /// <summary>Raised by every write of this instance, so that readers can cache the page until it changes.</summary>
     public long Version => Interlocked.Read(ref _version);
@@ -290,6 +299,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         var doc = New(t, label, endpoint, (last?.Order ?? -1) + 1);
         // A voice connection starts closed, as the seed does: own keys would open voice to everyone at once.
         if (t.Id == "elevenlabs") foreach (var row in doc.Rows.Values) row.Own = false;
+        if (t.Endpoint && sealing.Present) doc.Binding = sealing.Bind(doc.Id, doc.Type, doc.Endpoint);
         await Connections.InsertOneAsync(doc, cancellationToken: ct);
         Touch();
         return doc;
@@ -317,7 +327,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         if (key is not null && !sealing.Present) throw new InvalidOperationException("There is no sealing key.");
         await ChangeAsync(id, c =>
         {
-            var blob = key is null ? null : sealing.Seal(c.Id, capability ?? "key", key);
+            var blob = key is null ? null : sealing.Seal(c.Id, c.Type, c.Endpoint, capability ?? "key", key);
             var last4 = key is null ? null : key[^Math.Min(4, key.Length)..];
             var keyId = key is null ? null : sealing.KeyId;
             if (capability is null)
@@ -343,13 +353,38 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
 
     /// <summary>
     /// The row's key for <paramref name="capability"/>, else the connection's. Null without a key, without a sealing key,
-    /// or when the stored one was sealed under another: the connection then serves nobody, and nothing throws.
+    /// when the stored one was sealed under another or for another type or address, or for an endpoint that isn't
+    /// <see cref="Bound"/>: the connection then serves nobody, and nothing throws.
     /// </summary>
     public string? OpenKey(ConnectionDocument c, string? capability)
     {
-        if (!sealing.Present) return null;
-        if (capability is not null && c.Rows.TryGetValue(capability, out var row) && row.Key is not null)
-            return row.KeyId == sealing.KeyId ? sealing.Open(c.Id, capability, row.Key) : null;
-        return c.Key is not null && c.KeyId == sealing.KeyId ? sealing.Open(c.Id, "key", c.Key) : null;
+        if (!sealing.Present || !Bound(c)) return null;
+        if (capability is not null && c.Rows.TryGetValue(capability, out var row) && row.Key is not null) return Open(c, capability, row.Key, row.KeyId);
+        return c.Key is null ? null : Open(c, "key", c.Key, c.KeyId);
     }
+
+    /// <summary>
+    /// Whether the connection is still the one the admin added: an endpoint only with a binding of its type and address
+    /// under this sealing key (a type with a fixed address always; its key carries both). One that isn't serves nobody, as a
+    /// key that doesn't open, and is logged once.
+    /// </summary>
+    public bool Bound(ConnectionDocument c)
+    {
+        if (ProviderTypes.Find(c.Type)?.Endpoint != true) return true;
+        if (sealing.Binds(c.Id, c.Type, c.Endpoint, c.Binding)) return true;
+        if (sealing.Present && _unboundLogged.TryAdd(c.Id, 0)) log?.LogWarning("Connection {Connection} isn't bound to its address under this sealing key and serves nobody", c.Id);
+        return false;
+    }
+
+    /// <summary>For the page: a key stored for the row (<paramref name="capability"/>), or for the connection (null), that
+    /// doesn't open under this sealing key; for the connection also an endpoint that isn't <see cref="Bound"/>.</summary>
+    public bool Unopenable(ConnectionDocument c, string? capability)
+    {
+        if (!sealing.Present) return false;
+        if (capability is not null) return c.Rows.GetValueOrDefault(capability) is { Key: { } blob } row && Open(c, capability, blob, row.KeyId) is null;
+        return (c.Key is not null && Open(c, "key", c.Key, c.KeyId) is null) || !Bound(c);
+    }
+
+    private string? Open(ConnectionDocument c, string slot, byte[] blob, string? keyId) =>
+        keyId == sealing.KeyId ? sealing.Open(c.Id, c.Type, c.Endpoint, slot, blob) : null;
 }

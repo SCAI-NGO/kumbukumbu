@@ -194,9 +194,10 @@ public sealed class EmbeddingsAccess(
             var key = store.OpenKey(c, Capabilities.Embeddings);
             if (type.Endpoint)
             {
-                // An endpoint serves without a token, but not with one that no longer opens, and not without an address.
+                // An endpoint serves without a token, but not with one that no longer opens, not without an address, and
+                // not at an address other than the one the admin added it with.
                 var stored = row.Key is not null || c.Key is not null;
-                if (string.IsNullOrEmpty(c.Endpoint) || (stored && key is null)) continue;
+                if (string.IsNullOrEmpty(c.Endpoint) || (stored && key is null) || !store.Bound(c)) continue;
             }
             else if (key is null)
             {

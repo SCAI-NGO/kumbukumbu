@@ -400,10 +400,14 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
         var user = await RestClient.NewAsync(api);
 
         var remote = Entry(await ListAsync(user), "ollama");
-        await (await StoreAsync(api)).ChangeAsync(garage.Id, c => c.Endpoint = "http://127.0.0.1:11434", Ct);
+        // An address never changes: the connection is added again.
+        await (await StoreAsync(api)).RemoveAsync(garage.Id, Ct);
+        var local = await (await StoreAsync(api)).AddAsync("ollama", "Garage", "http://127.0.0.1:11434", Ct);
+        await ServeAsync(api, local.Id, key: null);
         var loopback = Entry(await ListAsync(user), "ollama");
 
         Assert.Equal(("Garage", true, false), (remote["label"]!.GetValue<string>(), remote["external"]!.GetValue<bool>(), remote["encrypted"]!.GetValue<bool>()));
         Assert.True(loopback["encrypted"]!.GetValue<bool>());
     }
+
 }

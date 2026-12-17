@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using MongoDB.Bson;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Api;
 
@@ -359,6 +361,41 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Equal(HttpStatusCode.BadRequest, token.StatusCode);
         Assert.Equal("http://ollama.internal:11434", Connection(view, id)["endpoint"]!.GetValue<string>());
         Assert.DoesNotContain(view["connections"]!.AsArray(), c => c!["endpoint"]?.GetValue<string>()?.Contains("secret", StringComparison.Ordinal) == true);
+    }
+
+    [Fact]
+    public async Task An_endpoint_is_added_only_with_a_sealing_key()
+    {
+        var admin = await AdminAsync(Api(sealing: false));
+
+        using var created = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://127.0.0.1:11434" });
+
+        Assert.Equal(HttpStatusCode.Conflict, created.StatusCode);
+        Assert.Equal(ProvidersAdminApi.NoSealingKeySentence, await ErrorAsync(created));
+    }
+
+    [Fact]
+    public async Task An_endpoint_whose_address_was_changed_in_the_database_shows_unopenable_and_neither_serves_nor_takes_a_token()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        using var created = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "https://127.0.0.1:11434" });
+        var id = (await RestClient.JsonAsync(created))["id"]!.GetValue<string>();
+        var before = await ViewAsync(admin);
+        await api.Services.GetRequiredService<IMongoDatabase>().GetCollection<BsonDocument>("providers").UpdateOneAsync(
+            new BsonDocument("_id", id), new BsonDocument("$set", new BsonDocument("endpoint", "https://elsewhere.example")), cancellationToken: TestContext.Current.CancellationToken);
+
+        var view = await ViewAsync(admin);
+        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { rows = new { llm = new { serves = "all" } } });
+        using var token = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{id}/key", new { key = "bearer-token-1234" });
+
+        Assert.False(Connection(before, id)["keyUnopenable"]!.GetValue<bool>());
+        Assert.True(Connection(view, id)["keyUnopenable"]!.GetValue<bool>());
+        Assert.True(view["keysUnopenable"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.BadRequest, serve.StatusCode);
+        Assert.Equal(ProvidersAdminApi.UnboundSentence, await ErrorAsync(serve));
+        Assert.Equal(HttpStatusCode.Conflict, token.StatusCode);
+        Assert.Equal(ProvidersAdminApi.UnboundSentence, await ErrorAsync(token));
     }
 
     [Fact]

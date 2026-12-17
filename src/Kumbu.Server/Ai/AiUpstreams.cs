@@ -93,7 +93,8 @@ public sealed class AiUpstreams(IEnumerable<ILlmProvider> providers, ProviderSto
     /// <summary>
     /// The server key <paramref name="c"/> serves the person with, or null: never without a sealing key, only where its llm
     /// row serves everyone or people picked for llm, and only with a key that opens. An endpoint needs none (its bearer
-    /// token is optional: "" then), but one stored that no longer opens stops it, as for every connection.
+    /// token is optional: "" then), but one stored that no longer opens stops it, as for every connection, and so does an
+    /// address that isn't the one the admin added it with (<see cref="ProviderStore.Bound"/>).
     /// </summary>
     private string? ServerKey(ConnectionDocument c, User user)
     {
@@ -102,7 +103,7 @@ public sealed class AiUpstreams(IEnumerable<ILlmProvider> providers, ProviderSto
         var key = store.OpenKey(c, Capabilities.Llm);
         var stored = row.Key is not null || c.Key is not null;
         if (key is null && stored && _unopenableLogged.TryAdd(c.Id, 0)) log.LogWarning("Connection {Connection} serves AI actions but its key can't be opened", c.Id);
-        return key ?? (Endpoint(c) && !stored ? "" : null);
+        return key ?? (Endpoint(c) && !stored && store.Bound(c) ? "" : null);
     }
 
     /// <summary>Ollama's OpenAI-compatible API under the address the admin gave, which has no path (<c>/v1/</c> is Ollama's).</summary>

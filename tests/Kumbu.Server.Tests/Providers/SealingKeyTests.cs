@@ -16,27 +16,55 @@ public sealed class SealingKeyTests
     {
         var key = With(NewKey(1));
 
-        var blob = key.Seal("c1", "key", "sk-secret");
+        var blob = key.Seal("c1", "anthropic", null, "key", "sk-secret");
 
-        Assert.Equal("sk-secret", key.Open("c1", "key", blob));
+        Assert.Equal("sk-secret", key.Open("c1", "anthropic", null, "key", blob));
     }
 
     [Fact]
     public void Open_under_another_key_returns_null()
     {
-        var blob = With(NewKey(1)).Seal("c1", "key", "sk-secret");
+        var blob = With(NewKey(1)).Seal("c1", "anthropic", null, "key", "sk-secret");
 
-        Assert.Null(With(NewKey(2)).Open("c1", "key", blob));
+        Assert.Null(With(NewKey(2)).Open("c1", "anthropic", null, "key", blob));
     }
 
     [Fact]
     public void Open_with_another_slot_returns_null()
     {
         var key = With(NewKey(1));
-        var blob = key.Seal("c1", "key", "sk-secret");
+        var blob = key.Seal("c1", "anthropic", null, "key", "sk-secret");
 
-        Assert.Null(key.Open("c1", "llm", blob));
-        Assert.Null(key.Open("c2", "key", blob));
+        Assert.Null(key.Open("c1", "anthropic", null, "llm", blob));
+        Assert.Null(key.Open("c2", "anthropic", null, "key", blob));
+    }
+
+    [Fact]
+    public void Open_for_another_type_or_address_returns_null()
+    {
+        var key = With(NewKey(1));
+        var keyed = key.Seal("c1", "tensorx", null, "key", "sk-secret");
+        var endpoint = key.Seal("c1", "ollama", "https://gpu.lan:11434", "key", "token-secret");
+
+        Assert.Null(key.Open("c1", "ollama", "https://elsewhere.example", "key", keyed));
+        Assert.Null(key.Open("c1", "mistral", null, "key", keyed));
+        Assert.Null(key.Open("c1", "ollama", "https://elsewhere.example", "key", endpoint));
+        Assert.Equal("token-secret", key.Open("c1", "ollama", "https://gpu.lan:11434", "key", endpoint));
+    }
+
+    [Fact]
+    public void A_binding_holds_only_for_its_connection_type_address_and_key()
+    {
+        var key = With(NewKey(1));
+        var binding = key.Bind("c1", "ollama", "http://gpu.lan:11434");
+
+        Assert.True(key.Binds("c1", "ollama", "http://gpu.lan:11434", binding));
+        Assert.False(key.Binds("c1", "ollama", "http://elsewhere.example:11434", binding));
+        Assert.False(key.Binds("c2", "ollama", "http://gpu.lan:11434", binding));
+        Assert.False(key.Binds("c1", "tensorx", "http://gpu.lan:11434", binding));
+        Assert.False(key.Binds("c1", "ollama", "http://gpu.lan:11434", null));
+        Assert.False(With(NewKey(2)).Binds("c1", "ollama", "http://gpu.lan:11434", binding));
+        Assert.False(With(null).Binds("c1", "ollama", "http://gpu.lan:11434", binding));
     }
 
     [Fact]

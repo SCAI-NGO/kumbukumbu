@@ -122,6 +122,8 @@ the vault's text out; members searching it don't decide that). For voice, the de
   *Why:* the maintainer, 2026-12-13: an organisation will let its people connect their own Claude (each has a budget
   there) well before it moves its embeddings off `.env`; people's own keys are sealed under their own user key and never
   needed the sealing key.
+- **An endpoint is added only once there is a sealing key**: its address is bound under it when it is added (§12).
+  *Why:* bound later, at the first switch to serve, it would bind whatever address the database holds by then.
 - **The starting state is today's**: on the first start of this version the page holds one keyless connection per LLM
   provider type, "people's own keys" allowed on each, as every type now carries a curated model (the maintainer,
   2026-12-13, with 1.1.0's curation; before it, only Claude, ADR 0187's default for the one upstream it registered).
@@ -268,7 +270,10 @@ person, where each level can only narrow what the level above leaves open. Nothi
 - Sealed keys: AES-256-GCM under a key derived (HKDF, own label, per connection id as salt) from the sealing key; a
   database dump alone opens none. The running server sees keys as it sees every credential.
 - Only fixed base URLs and admin-named addresses are fetched; plain http only for the Ollama endpoint type, with the
-  warning and token rules of today's Ollama mode.
+  warning and token rules of today's Ollama mode. A key is sealed with its connection's type and address in the
+  context, and a keyless endpoint carries a MAC of both under the sealing key: one changed in the database serves
+  nobody. *Why:* both are plain fields, and where a key and a vault's text go must not change with the database
+  alone.
 - Budgets are enforced on the server; the browser only shows them.
 - Not for AI and discreet vaults are untouched by any of this; adult mode (More AI providers §6) applies on every key.
 

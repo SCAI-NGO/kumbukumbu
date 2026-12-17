@@ -243,6 +243,25 @@ public sealed class EmbeddingsAccessTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task An_ollama_endpoint_whose_address_was_changed_in_the_database_serves_nobody()
+    {
+        var db = fixture.NewDatabase();
+        var (access, store) = await MakeAsync(db);
+        var ollama = await store.AddAsync("ollama", "Ollama", "http://ollama:11434", Ct);
+        await ServeAsync(store, ollama.Id, "all", key: null);
+        await db.GetCollection<MongoDB.Bson.BsonDocument>("providers").UpdateOneAsync(
+            new MongoDB.Bson.BsonDocument("_id", ollama.Id),
+            new MongoDB.Bson.BsonDocument("$set", new MongoDB.Bson.BsonDocument("endpoint", "https://elsewhere.example")),
+            cancellationToken: Ct);
+        store.Touched();
+
+        var page = await access.PageAsync(Ct);
+
+        Assert.Empty(page.Serving);
+        Assert.False(page.Offers("ollama"));
+    }
+
+    [Fact]
     public async Task The_default_connection_wins_then_the_admins_order()
     {
         var (access, store) = await MakeAsync(fixture.NewDatabase());

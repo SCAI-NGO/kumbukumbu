@@ -410,4 +410,50 @@ public sealed class ProviderStoreTests(MongoFixture fixture)
         await store.RemoveAsync(added.Id, Ct);
         Assert.DoesNotContain((await store.ReadAsync(Ct)).Connections, c => c.Type == "ollama");
     }
+
+    private static Task RewriteAsync(IMongoDatabase db, string id, BsonDocument set) =>
+        db.GetCollection<BsonDocument>("providers").UpdateOneAsync(new BsonDocument("_id", id), new BsonDocument("$set", set), cancellationToken: Ct);
+
+    [Fact]
+    public async Task A_key_opens_only_for_the_type_and_address_it_was_sealed_for()
+    {
+        var db = fixture.NewDatabase();
+        var store = Store(db, NewKey(1));
+        await store.ReadAsync(Ct);
+        await store.SetKeyAsync("c_seed_tensorx", null, "tensorx-key-0001", Ct);
+        await store.SetKeyAsync("c_seed_mistral", "llm", "mistral-key-0002", Ct);
+
+        await RewriteAsync(db, "c_seed_tensorx", new BsonDocument { { "type", "ollama" }, { "endpoint", "https://elsewhere.example" } });
+        await RewriteAsync(db, "c_seed_mistral", new BsonDocument("type", "nano-gpt"));
+        var view = await store.ReadAsync(Ct);
+
+        Assert.Null(store.OpenKey(view.Connections.Single(c => c.Id == "c_seed_tensorx"), "llm"));
+        Assert.Null(store.OpenKey(view.Connections.Single(c => c.Id == "c_seed_mistral"), "llm"));
+        Assert.True(store.Unopenable(view.Connections.Single(c => c.Id == "c_seed_tensorx"), null));
+        Assert.True(store.Unopenable(view.Connections.Single(c => c.Id == "c_seed_mistral"), "llm"));
+    }
+
+    [Fact]
+    public async Task An_endpoint_is_bound_to_the_address_it_was_added_with()
+    {
+        var db = fixture.NewDatabase();
+        var store = Store(db, NewKey(1));
+        var home = await store.AddAsync("ollama", "Home", "http://localhost:11434", Ct);
+        var moved = await store.AddAsync("ollama", "Moved", "http://localhost:11435", Ct);
+        await RewriteAsync(db, moved.Id, new BsonDocument("endpoint", "https://elsewhere.example"));
+        // A keyless connection of a fixed type made an endpoint in the database.
+        await RewriteAsync(db, "c_seed_mistral", new BsonDocument { { "type", "ollama" }, { "endpoint", "https://elsewhere.example" } });
+
+        var view = await store.ReadAsync(Ct);
+
+        Assert.True(store.Bound(view.Connections.Single(c => c.Id == home.Id)));
+        Assert.False(store.Unopenable(view.Connections.Single(c => c.Id == home.Id), null));
+        Assert.False(store.Bound(view.Connections.Single(c => c.Id == moved.Id)));
+        Assert.True(store.Unopenable(view.Connections.Single(c => c.Id == moved.Id), null));
+        Assert.False(store.Bound(view.Connections.Single(c => c.Id == "c_seed_mistral")));
+        Assert.True(store.Bound(Of(view, "anthropic")));
+        // Under another sealing key, the binding no longer holds either.
+        Assert.False(Store(db, NewKey(2)).Bound(view.Connections.Single(c => c.Id == home.Id)));
+    }
+
 }
