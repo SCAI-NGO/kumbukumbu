@@ -305,6 +305,12 @@ no notes. Search and links go by the index; `rg` reads live within its cap (§6.
 every calendar view is the cost "no copies" can't pay. Whether properties and tags of drive files join the index is a
 later question (§12).
 
+The skills list leaves drives out too: a drive's `_skills` folder is no source of skills (`SkillDirectory`), and its
+files are read only as files (`cat`). Because: the list is read at every agent's connection, live for a drive, so a slow
+or unreachable server would take every skill from the handshake; and whoever can put files into her picked folders
+(another user of her Nextcloud sharing a folder into them, or the server itself) would put instructions into it.
+*(Decided 2026-12-17.)*
+
 ## 7. A drive is its person's alone (ADR 0203)
 
 The mount vaults' "user only" holds for drives, now with one reason behind all of it: **a drive is a view through her

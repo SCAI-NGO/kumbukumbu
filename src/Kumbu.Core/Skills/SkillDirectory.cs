@@ -8,7 +8,7 @@ namespace Kumbu.Core.Skills;
 
 /// <summary>
 /// Every skill the caller can see: the system skills, the direct subfolders of her vault Skills (the marked one, never a
-/// vault that is only named so) and of <c>_skills</c> at the root of each vault she reaches. A folder is a skill once it
+/// vault that is only named so) and of <c>_skills</c> at the root of each vault she reaches, drives left out. A folder is a skill once it
 /// holds a note or a file; a missing or broken <c>SKILL.md</c> is a warning, never a reason to leave it out or fail.
 /// </summary>
 public sealed class SkillDirectory(INoteStore notes, IWriterLabels labels)
@@ -117,6 +117,10 @@ public sealed class SkillDirectory(INoteStore notes, IWriterLabels labels)
 
     private async Task<IReadOnlyList<Skill>> InAsync(string vault, string? marked, CancellationToken ct)
     {
+        // A drive is no source of skills (the WebDAV drives design §6.4): its files are read live, from a server whose
+        // other users may put files into the folders she picked.
+        var info = await notes.VaultInfoAsync(vault, ct);
+        if (info is { Drive: true }) return [];
         var location = vault == marked ? VaultPath.Root.Child(vault) : VaultPath.Root.Child(vault).Child(SkillPaths.LocationFolder);
         var depth = location.Segments.Count;
         var notePaths = await notes.ListNotesUnderAsync(location, ct);
@@ -127,7 +131,6 @@ public sealed class SkillDirectory(INoteStore notes, IWriterLabels labels)
             .Where(p => vault != marked || !ArchiveFolder.Contains(p))
             .Select(p => p.Segments[depth]).Distinct(StringComparer.Ordinal).Order(TextOrder.Default);
 
-        var info = await notes.VaultInfoAsync(vault, ct);
         var skills = new List<Skill>();
         foreach (var name in folders)
         {
