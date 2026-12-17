@@ -109,8 +109,17 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   stolen session. Because the vault key is the drive's own: removing the drive removes the password with it, and
   nothing but the owner's unlock opens it (§7).
 - **Connect** sends one `PROPFIND` (Depth 0) to the address. Each failure has its sentence: not a WebDAV collection,
-  wrong username or password (401), no answer within 10 seconds, certificate not trusted, private address not allowed
-  ("Your admin hasn't allowed drives on private addresses").
+  wrong username or password (401), out of reach or no answer within 10 seconds (one sentence for both, so a connect
+  doesn't tell a closed port from a filtered one), certificate not trusted, private address not allowed ("Your admin
+  hasn't allowed drives on private addresses").
+- **Limits on what reaches a server.** A person's requests that reach a drive's server (connect, browse, count, adding
+  a drive, changing its folders or password, starting a Nextcloud sign-in, failed ones too) are at most 30 a minute and
+  2 at once; a third waits up to 30 seconds for a turn, as the picker asks for several folders at once, then gets
+  "try again when one has finished" (429). An answer is read as it comes and only what an entry needs is kept, at most
+  20,000 entries; a name over 1,024 bytes, a path over 4,096 bytes or an ETag over 256 characters leaves its entry out.
+  A file is read within 2 minutes in all. Because: the server sends requests to any host and port she names and reads
+  what comes back, so a hostile or broken server must not make it hold much memory or wait for ever, nor make it a fast
+  scanner of other hosts. *(Decided 2026-12-17.)*
 - **One drive per address** per person: adding the same address again names the drive she has. Several servers, or
   several accounts on one, are several drives.
 
@@ -237,8 +246,12 @@ check: the index never grows past the limit by itself, as no other write does.)*
   `Depth: infinity`, which servers refuse or answer at great cost.
 - A changed file is read once, re-indexed and dropped; a removed one leaves the index; a moved one is a removal and an
   addition, and the text hash makes its embeddings free again (as for notes, `SearchIndex`).
-- The first index of a pick runs in the background, at most a few files at once per drive and a server-wide cap shared
-  by every drive (builder's numbers), the indexed count shown at the drive in the tree ("Indexing 312 of 1,204").
+- The first index of a pick runs in the background, at most 2 files at once per drive and per owner, and 8 on the
+  server, shared by every drive, the indexed count shown at the drive in the tree ("Indexing 312 of 1,204").
+- A check's listing holds at most 100,000 files, 10,000 folders and 32 million characters of paths and ETags, and takes
+  at most 30 minutes; a check (not a pick's first index) starts no file after an hour, the rest waits for the next one.
+  The timer checks up to 4 drives at once, skipping one whose check is still under way. Because: one slow or hostile
+  server must hold up neither the memory nor the other drives' checks. *(Decided 2026-12-17.)*
 - While the server can't be reached the check waits and tries again at the next turn; the index stays as it was. An
   address the server no longer has (404: renamed on the server, a proxy sending it nowhere) counts as out of reach; only
   a pick below an address the server answers is missing. *(Claude's call, final review: otherwise one misroute would

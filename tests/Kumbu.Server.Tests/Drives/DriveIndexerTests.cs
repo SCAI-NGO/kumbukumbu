@@ -53,6 +53,12 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
                 throw new HttpRequestException("Connection refused");
             }
 
+            if (request.RequestUri!.Host == HeldHost)
+            {
+                HeldReached.TrySetResult();
+                await HeldGate.Task.WaitAsync(ct);
+            }
+
             if (request.Method == HttpMethod.Get && Gate is { } gate)
             {
                 Reached.TrySetResult();
@@ -68,6 +74,13 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
             return response;
         }
+
+        /// <summary>Set: every request to this host signals <see cref="HeldReached"/> and waits for <see cref="HeldGate"/>.</summary>
+        public string? HeldHost { get; set; }
+
+        public TaskCompletionSource HeldGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource HeldReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>Set: every REPORT, once the server answered it, signals <see cref="ReportAnswered"/> and waits for this.</summary>
         public TaskCompletionSource? ReportGate { get; set; }
@@ -124,14 +137,17 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
             host.Services.GetRequiredService<VaultCatalog>(), time, marker, sidecar);
     }
 
-    private static async Task<UnlockedVault> DriveAsync(WebApplicationFactory<Program> host, RestClient user, string name, IReadOnlyList<string> picks)
+    private static async Task<UnlockedVault> DriveAsync(WebApplicationFactory<Program> host, RestClient user, string name, IReadOnlyList<string> picks, Uri? address = null)
     {
         var catalog = host.Services.GetRequiredService<VaultCatalog>();
         var drive = await catalog.CreateForUserAsync(name, user.User.Id, user.UserKey, Ct, kind: VaultKinds.WebDav);
         await host.Services.GetRequiredService<DriveStore>()
-            .SaveSettingsAsync(drive, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, picks, null, DriveStatus.Ok), Ct);
+            .SaveSettingsAsync(drive, new DriveSettings(address ?? FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, picks, null, DriveStatus.Ok), Ct);
         return drive;
     }
+
+    /// <summary>The same server under another host, which <see cref="Wire.HeldHost"/> can hold.</summary>
+    private static readonly Uri Slow = new("https://slow.example.org" + FakeWebDav.Base.AbsolutePath);
 
     private Task<long> DocsAsync(string collection, UnlockedVault v, VaultPath? path = null)
     {
@@ -663,5 +679,51 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         await indexer.TurnAsync(Ct);
         Assert.Contains(server.Dav.Requests, r => r is { Method: "GET", Path: "/Notes/plan.md" });
         Assert.True(drive.Embeddings.ContainsKey(P("/Cloud/Notes/plan.md")));
+    }
+
+    [Fact]
+    public async Task A_listing_stops_at_its_characters_and_keeps_what_fits()
+    {
+        var w = await WorldAsync();
+        // "/Notes/Sub/deep.md" and its ETag "e2" fit; the next file passes the budget.
+        w.Indexer.ListingChars = 25;
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(["/Cloud/Notes/Sub/deep.md"], w.Drive.Drive!.Listing.Files.Keys.Select(p => p.Value));
+    }
+
+    [Fact]
+    public async Task A_stuck_server_holds_up_no_other_drives_check()
+    {
+        var w = await WorldAsync();
+        var slow = await DriveAsync(w.Host, w.User, "Slow", ["/Notes"], Slow);
+        w.Wire.HeldHost = Slow.Host;
+
+        var turn = w.Indexer.TurnAsync(Ct);
+        await w.Wire.HeldReached.Task.WaitAsync(Ct);
+        while (w.Drive.Embeddings.Count < 4 && !turn.IsCompleted) await Task.Delay(20, Ct);
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.False(turn.IsCompleted);
+        w.Wire.HeldGate.SetResult();
+        await turn;
+        Assert.Equal(4, slow.Embeddings.Count);
+    }
+
+    [Fact]
+    public async Task A_listing_that_takes_too_long_leaves_the_index_as_it_was()
+    {
+        var w = await WorldAsync();
+        var slow = await DriveAsync(w.Host, w.User, "Slow", ["/Notes"], Slow);
+        var settings = await w.Store.SettingsAsync(slow, Ct);
+        w.Wire.HeldHost = Slow.Host;
+        w.Indexer.ListingTime = TimeSpan.FromMilliseconds(300);
+
+        await w.Indexer.CheckAsync(slow, Ct);
+
+        Assert.Empty(slow.Drive!.Listing.Files);
+        var after = await w.Store.SettingsAsync(slow, Ct);
+        Assert.Equal((settings.Status, settings.SyncToken), (after.Status, after.SyncToken));
     }
 }

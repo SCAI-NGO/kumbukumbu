@@ -45,23 +45,38 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         private readonly HttpMessageInvoker _fake = new(server, disposeHandler: false);
 
+        /// <summary>Set: every request to the fake server signals <see cref="Held"/> and waits for this.</summary>
+        public TaskCompletionSource? Gate { get; set; }
+
+        public SemaphoreSlim Held { get; } = new(0);
+
         private readonly HttpMessageInvoker _private = new(WebDavServices.Handler([], (_, _) => Task.FromResult(new[] { IPAddress.Parse("192.168.1.10") })));
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            request.RequestUri!.Host == PrivateHost ? _private.SendAsync(request, cancellationToken) : _fake.SendAsync(request, cancellationToken);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.Host == PrivateHost) return await _private.SendAsync(request, cancellationToken);
+            if (Gate is { } gate)
+            {
+                Held.Release();
+                await gate.Task.WaitAsync(cancellationToken);
+            }
+
+            return await _fake.SendAsync(request, cancellationToken);
+        }
     }
 
-    /// <summary>A server whose drives reach <paramref name="server"/>, with drives allowed unless <paramref name="allowed"/>
-    /// is false, and a drive's server given a short wait.</summary>
-    private WebApplicationFactory<Program> Host(FakeWebDav server, bool allowed = true)
+    /// <summary>A server whose drives reach <paramref name="server"/> (through <paramref name="routes"/> where given), with
+    /// drives allowed unless <paramref name="allowed"/> is false, and a drive's server given a short wait.</summary>
+    private WebApplicationFactory<Program> Host(FakeWebDav server, bool allowed = true, Routes? routes = null, TimeSpan? timeout = null)
     {
         var host = app.PublicApi.WithWebHostBuilder(b =>
         {
             b.UseSetting("Kumbu:Mounts:WebDav", allowed ? "true" : "false");
             b.ConfigureTestServices(s =>
             {
-                s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new Routes(server));
-                s.AddSingleton(sp => new WebDavClient(sp.GetRequiredService<IHttpClientFactory>(), NullLogger<WebDavClient>.Instance) { Timeout = TimeSpan.FromMilliseconds(300) });
+                s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => routes ?? new Routes(server));
+                s.AddSingleton(sp => new WebDavClient(sp.GetRequiredService<IHttpClientFactory>(), NullLogger<WebDavClient>.Instance) { Timeout = timeout ?? TimeSpan.FromMilliseconds(300) });
+                s.AddSingleton(new DriveCalls { WaitTime = TimeSpan.FromMilliseconds(100) });
             });
         });
         _hosts.Add(host);
@@ -176,8 +191,9 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         await RefusedAsync(HttpStatusCode.BadRequest, "This address isn't a WebDAV folder. Use the WebDAV address your server shows (Nextcloud: Files › Settings).",
             "https://dav.example.org/remote.php/dav/files/chris/Typo/");
 
+        // No answer and a refused connection read alike, so a connect can't tell a closed port from a filtered one.
         server.Delay = TimeSpan.FromSeconds(5);
-        await RefusedAsync(HttpStatusCode.BadGateway, "The server didn't answer within 10 seconds.");
+        await RefusedAsync(HttpStatusCode.BadGateway, "The server can't be reached right now, or didn't answer within 10 seconds.");
     }
 
     [Fact]
@@ -502,5 +518,52 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         using var none = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/picks", new { picks = Array.Empty<string>() });
         Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+    }
+
+    [Fact]
+    public async Task Requests_to_drive_servers_are_limited_a_minute()
+    {
+        Assert.Equal(30, Kumbu.Server.Api.AccountLimits.DriveRequestsPerUser);
+        var (user, server) = await UserAsync();
+        for (var i = 0; i < Kumbu.Server.Api.AccountLimits.DriveRequestsPerUser; i++)
+        {
+            using var connected = await ConnectAsync(user);
+            Assert.Equal(HttpStatusCode.OK, connected.StatusCode);
+        }
+
+        var sent = server.Requests.Count;
+        using var refused = await ConnectAsync(user);
+        using var started = await user.SendAsync(HttpMethod.Post, "/api/drives/nextcloud", new { address = "https://cloud.example.org" });
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal("You've asked drive servers 30 times in the last minute; try again in a minute.", await RestClient.ErrorAsync(refused));
+        Assert.Equal(HttpStatusCode.TooManyRequests, started.StatusCode);
+        Assert.Equal(sent, server.Requests.Count);
+    }
+
+    [Fact]
+    public async Task At_most_two_requests_to_drive_servers_run_at_once_per_person()
+    {
+        var server = Server();
+        var routes = new Routes(server);
+        var user = await RestClient.NewAsync(Host(server, routes: routes, timeout: TimeSpan.FromMinutes(1)), "Arbeit");
+        var connection = await ConnectionAsync(user);
+        routes.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = user.GetAsync($"/api/drives/browse?connection={connection}&folder=/");
+        var second = user.GetAsync($"/api/drives/browse?connection={connection}&folder=/Notes");
+        await routes.Held.WaitAsync(Ct);
+        await routes.Held.WaitAsync(Ct);
+        using var third = await user.GetAsync($"/api/drives/browse?connection={connection}&folder=/Photos");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Equal("2 of your requests to drive servers are still running; try again when one has finished.", await RestClient.ErrorAsync(third));
+        routes.Gate.SetResult();
+        using var answered = await first;
+        using var alsoAnswered = await second;
+        Assert.Equal(HttpStatusCode.OK, answered.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, alsoAnswered.StatusCode);
+        using var after = await user.GetAsync($"/api/drives/browse?connection={connection}&folder=/Photos");
+        Assert.Equal(HttpStatusCode.OK, after.StatusCode);
     }
 }

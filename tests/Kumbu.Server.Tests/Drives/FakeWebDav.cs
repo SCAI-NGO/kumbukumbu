@@ -84,8 +84,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var path = PathOf(request.RequestUri!);
-        Requests.Add((request.Method.Method, path ?? request.RequestUri!.AbsolutePath, request.Headers.Authorization?.ToString(),
-            request.Headers.TryGetValues("Depth", out var depth) ? depth.Single() : null, request.Headers.AcceptEncoding.ToString()));
+        request.Headers.TryGetValues("Depth", out var depth);
+        lock (Requests) Requests.Add((request.Method.Method, path ?? request.RequestUri!.AbsolutePath, request.Headers.Authorization?.ToString(),
+            depth?.Single(), request.Headers.AcceptEncoding.ToString()));
         if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
 
         if (RedirectTo is not null) return new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri(RedirectTo, RedirectTo.StartsWith('/') ? UriKind.Relative : UriKind.Absolute) } };

@@ -23,6 +23,10 @@ internal static class DriveSync
     /// without end can't fill the memory. What is beyond is left out, and logged.</summary>
     public const int MaxFiles = 100_000, MaxFolders = 10_000;
 
+    /// <summary>Characters of paths and ETags a listing holds at most, by the same reason: a hundred thousand files of
+    /// long names would pass it, while each entry may be some 4 KB (<see cref="WebDavClient.MaxPathBytes"/>).</summary>
+    public const long MaxChars = 32L * 1024 * 1024;
+
     /// <summary>Whether the server path <paramref name="path"/> is <paramref name="folder"/> or below it.</summary>
     public static bool IsBelow(string path, string folder) =>
         folder == "/" || path == folder || path.StartsWith(folder + "/", StringComparison.Ordinal);
@@ -31,11 +35,12 @@ internal static class DriveSync
     /// The drive's listing as the server has it now, for the picks of <paramref name="s"/> that are among
     /// <paramref name="only"/> (all where null); the other picks keep their part of the listing and their tokens, and
     /// what lies below no pick goes. A pick the server no longer has (renamed, removed) goes from the listing and is
-    /// named in <see cref="DriveSyncResult.Missing"/>; the others go on. A <see cref="DriveException"/> as the server
-    /// refused or couldn't be reached.
+    /// named in <see cref="DriveSyncResult.Missing"/>; the others go on. The listing holds at most <see cref="MaxFiles"/>
+    /// files and <paramref name="maxChars"/> characters of paths and ETags (<see cref="MaxChars"/>). A
+    /// <see cref="DriveException"/> as the server refused or couldn't be reached.
     /// </summary>
     public static async Task<DriveSyncResult> ListAsync(
-        WebDavClient client, UnlockedVault v, DriveSettings s, IReadOnlyCollection<string>? only, ILogger log, CancellationToken ct)
+        WebDavClient client, UnlockedVault v, DriveSettings s, IReadOnlyCollection<string>? only, long maxChars, ILogger log, CancellationToken ct)
     {
         var old = v.Drive!.Listing;
         var credentials = new DriveCredentials(s.Username, s.Password);
@@ -46,6 +51,28 @@ internal static class DriveSync
             .ToDictionary(f => f.Path, StringComparer.Ordinal);
         var (capped, addressChecked) = (false, false);
         var missing = new List<string>();
+        var chars = files.Values.Sum(Chars);
+
+        // False where the listing is full, by its files or its characters.
+        bool Add(DavEntry entry)
+        {
+            var file = File(entry);
+            var known = files.TryGetValue(entry.Path, out var was);
+            var grown = chars + Chars(file) - (known ? Chars(was!) : 0);
+            if ((!known && files.Count >= MaxFiles) || grown > maxChars) return false;
+            files[entry.Path] = file;
+            chars = grown;
+            return true;
+        }
+
+        void Clear(string folder)
+        {
+            foreach (var path in files.Keys.Where(p => IsBelow(p, folder)).ToList())
+            {
+                chars -= Chars(files[path]);
+                files.Remove(path);
+            }
+        }
 
         foreach (var pick in s.Picks)
         {
@@ -77,10 +104,10 @@ internal static class DriveSync
 
             if (sync is null)
             {
-                Clear(files, pick);
+                Clear(pick);
                 try
                 {
-                    capped |= await WalkAsync(client, s.Address, credentials, pick, files, ct);
+                    capped |= await WalkAsync(client, s.Address, credentials, pick, Add, ct);
                 }
                 catch (DriveException e) when (e.Code == DriveException.Gone)
                 {
@@ -92,30 +119,21 @@ internal static class DriveSync
                         addressChecked = true;
                     }
 
-                    Clear(files, pick);
+                    Clear(pick);
                     missing.Add(pick);
                 }
 
                 continue;
             }
 
-            if (full) Clear(files, pick);
-            foreach (var gone in sync.Removed) Clear(files, gone);
-            foreach (var entry in sync.Changed.Where(e => !e.IsFolder))
-            {
-                if (files.Count >= MaxFiles && !files.ContainsKey(entry.Path))
-                {
-                    capped = true;
-                    continue;
-                }
-
-                files[entry.Path] = File(entry);
-            }
+            if (full) Clear(pick);
+            foreach (var gone in sync.Removed) Clear(gone);
+            foreach (var entry in sync.Changed.Where(e => !e.IsFolder)) capped |= !Add(entry);
 
             tokens[pick] = sync.Token;
         }
 
-        if (capped) log.LogWarning("Drive {Vault}: the listing stopped at {Files} files or {Folders} folders", v.Id, MaxFiles, MaxFolders);
+        if (capped) log.LogWarning("Drive {Vault}: the listing stopped at {Files} files, {Folders} folders or {Chars} characters", v.Id, MaxFiles, MaxFolders, maxChars);
         var listing = Listing(v, s.Picks, missing, files.Values);
         var changed = listing.Files.Count != old.Files.Count || listing.Folders.Count != old.Folders.Count
             || listing.Files.Any(f => old.Files.GetValueOrDefault(f.Key) != f.Value) || !listing.Folders.SetEquals(old.Folders);
@@ -174,23 +192,21 @@ internal static class DriveSync
         }
     }
 
-    private static void Clear(Dictionary<string, DriveFile> files, string folder)
-    {
-        foreach (var path in files.Keys.Where(p => IsBelow(p, folder)).ToList()) files.Remove(path);
-    }
+    private static long Chars(DriveFile f) => f.Path.Length + (f.ETag?.Length ?? 0);
 
     private static DriveFile File(DavEntry e) => new(e.Path, e.Size ?? 0, e.Modified, e.ETag, DriveFile.IsIndexable(e.Path));
 
-    /// <summary>The files below <paramref name="pick"/> into <paramref name="files"/>, a folder at a time; true where it
-    /// stopped at <see cref="MaxFiles"/> or <see cref="MaxFolders"/>.</summary>
+    /// <summary>The files below <paramref name="pick"/> through <paramref name="add"/>, a folder at a time; true where it
+    /// stopped at <see cref="MaxFolders"/> or <paramref name="add"/> found the listing full. Folders beyond those it will
+    /// visit aren't kept waiting.</summary>
     private static async Task<bool> WalkAsync(
-        WebDavClient client, Uri address, DriveCredentials credentials, string pick, Dictionary<string, DriveFile> files, CancellationToken ct)
+        WebDavClient client, Uri address, DriveCredentials credentials, string pick, Func<DavEntry, bool> add, CancellationToken ct)
     {
         var folders = new Queue<string>([pick]);
-        var walked = 0;
+        var (walked, capped) = (0, false);
         while (folders.TryDequeue(out var folder))
         {
-            if (++walked > MaxFolders) return true;
+            walked++;
             IReadOnlyList<DavEntry> entries;
             try
             {
@@ -204,19 +220,22 @@ internal static class DriveSync
 
             foreach (var entry in entries)
             {
-                if (entry.IsFolder)
+                if (!entry.IsFolder)
+                {
+                    if (!add(entry)) return true;
+                }
+                else if (walked + folders.Count < MaxFolders)
                 {
                     folders.Enqueue(entry.Path);
                 }
                 else
                 {
-                    if (files.Count >= MaxFiles) return true;
-                    files[entry.Path] = File(entry);
+                    capped = true;
                 }
             }
         }
 
-        return false;
+        return capped;
     }
 
     /// <summary>The listing of <paramref name="files"/> by vault path, with the folders that hold them and those that lead

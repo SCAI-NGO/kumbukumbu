@@ -6,7 +6,6 @@ using System.Net.Http.Headers;
 using System.Security.Authentication;
 using System.Text;
 using System.Xml;
-using System.Xml.Linq;
 using Kumbu.Server.Net;
 using Microsoft.Extensions.Options;
 
@@ -64,6 +63,7 @@ public static class WebDavServices
             .SetHandlerLifetime(Timeout.InfiniteTimeSpan)
             .RemoveAllLoggers();
         services.AddSingleton<WebDavClient>();
+        services.AddSingleton<DriveCalls>();
         return services;
     }
 
@@ -89,10 +89,13 @@ public static class WebDavServices
 /// GET below the drive's address, with the drive's credentials as HTTP Basic on each request, and the requests of
 /// Nextcloud's sign-in (<see cref="NextcloudLogin"/>) through the same checks. Every answer is waited for
 /// at most <see cref="RequestTimeout"/>, and so is every read of its body; a listing is read to at most
-/// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap. Answers
-/// come uncompressed. XML is read without a document type, so no entity of the
-/// server's is expanded. An href outside the address, or one whose decoded name could leave its folder, is ignored. Every
-/// failure is a <see cref="DriveException"/> with its sentence; the server's log gets the method and the status only.
+/// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap within
+/// <see cref="FileDeadline"/>. Answers come uncompressed. XML is read as it comes, without a document type, so no entity
+/// of the server's is expanded, and only what an entry needs is kept, of at most <see cref="MaxResponses"/> entries. An
+/// href outside the address, one whose decoded name could leave its folder, and an entry whose name, path or ETag is
+/// longer than a file's could sensibly be (<see cref="MaxNameBytes"/>, <see cref="MaxPathBytes"/>,
+/// <see cref="MaxETag"/>) are ignored. Every failure is a <see cref="DriveException"/> with its sentence; the server's
+/// log gets the method and the status only.
 /// </summary>
 public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> log)
 {
@@ -102,12 +105,24 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     /// <summary>A listing's body is read within this many times the timeout in all.</summary>
     public const int ListingReads = 3;
 
+    /// <summary>A file's body is read within this in all, however steadily it comes.</summary>
+    public static readonly TimeSpan FileDeadline = TimeSpan.FromMinutes(2);
+
+    /// <summary>Entries one answer may hold: far more than 8 MB of real entries, which take some 600 bytes each.</summary>
+    public const int MaxResponses = 20_000;
+
+    /// <summary>The longest name (in UTF-8), path below the address (in UTF-8) and ETag an entry may have.</summary>
+    public const int MaxNameBytes = 1024, MaxPathBytes = 4096, MaxETag = 256;
+
     private const int MaxRedirectTarget = 2048;
 
     /// <summary>The tests' way to a shorter wait; the server keeps <see cref="RequestTimeout"/>.</summary>
     internal TimeSpan Timeout { get; init; } = RequestTimeout;
 
-    private static readonly XNamespace Dav = "DAV:", OwnCloud = "http://owncloud.org/ns";
+    /// <summary>The tests' way to a shorter <see cref="FileDeadline"/>.</summary>
+    internal TimeSpan FileTimeout { get; init; } = FileDeadline;
+
+    private const string Dav = "DAV:", OwnCloud = "http://owncloud.org/ns";
     private static readonly HttpMethod Propfind = new("PROPFIND"), Report = new("REPORT");
     /// <summary>How a drive's server sees Kumbu²: Nextcloud names a signed-in device by it (ADR 0204).</summary>
     public const string UserAgent = "Kumbu² (drive)";
@@ -115,7 +130,14 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     private const string Props =
         "<d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><d:getetag/><d:quota-used-bytes/><oc:size/></d:prop>";
 
-    private static readonly XmlReaderSettings XmlSettings = new() { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+    private static readonly XmlReaderSettings XmlSettings = new()
+    {
+        DtdProcessing = DtdProcessing.Prohibit,
+        XmlResolver = null,
+        MaxCharactersInDocument = MaxListingBytes,
+        IgnoreComments = true,
+        IgnoreProcessingInstructions = true,
+    };
 
     /// <summary>One PROPFIND (Depth 0) to the address: it must be a collection. An address the server doesn't have
     /// (404, 410) isn't one: a wrong path is the commonest mistake, and "no longer on the server" would mislead.</summary>
@@ -154,15 +176,14 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         request.Headers.Add("Depth", "0");
         using var response = await SendAsync(request, c, ct);
         if ((int)response.StatusCode is 403 or 405 or 501) return null;
-        var document = await MultistatusAsync(response, ct);
+        var (answers, next) = await MultistatusAsync(response, ct);
 
-        var next = document.Root?.Element(Dav + "sync-token")?.Value;
         if (string.IsNullOrWhiteSpace(next)) return null;
         var changed = new List<DavEntry>();
         var removed = new List<string>();
-        foreach (var answer in document.Root!.Elements(Dav + "response"))
+        foreach (var answer in answers)
         {
-            if (Status(answer.Element(Dav + "status")) is 404 && Relative(url, address, answer) is { } gone && Below(gone, path)) removed.Add(gone);
+            if (Status(answer.Status) is 404 && Relative(url, address, answer.Href) is { } gone && Below(gone, path)) removed.Add(gone);
             else if (Entry(url, address, answer) is { } entry && Below(entry.Path, path)) changed.Add(entry);
         }
         return new SyncResult(next.Trim(), changed, removed);
@@ -180,7 +201,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             if (!response.IsSuccessStatusCode) throw Failed((int)response.StatusCode);
             var length = response.Content.Headers.ContentLength;
             if (length > maxBytes) throw FileTooLarge(maxBytes);
-            var content = new DriveStream(await response.Content.ReadAsStreamAsync(ct), maxBytes, Timeout, () => FileTooLarge(maxBytes));
+            var content = new DriveStream(await response.Content.ReadAsStreamAsync(ct), maxBytes, Timeout, () => FileTooLarge(maxBytes), FileTimeout);
             return new DavFile(response, content)
             {
                 ETag = Normalised(response.Headers.ETag?.Tag),
@@ -211,8 +232,8 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         using var request = new HttpRequestMessage(Propfind, url) { Content = new StringContent(body, Encoding.UTF8, "application/xml") };
         request.Headers.Add("Depth", depth);
         using var response = await SendAsync(request, c, ct);
-        var document = await MultistatusAsync(response, ct);
-        return [.. document.Root!.Elements(Dav + "response").Select(r => Entry(url, address, r)).OfType<DavEntry>()];
+        var (answers, _) = await MultistatusAsync(response, ct);
+        return [.. answers.Select(a => Entry(url, address, a)).OfType<DavEntry>()];
     }
 
     /// <summary>Sends with the credentials and waits at most <see cref="Timeout"/> for the answer's headers. A redirect, a
@@ -231,9 +252,11 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         {
             response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, wait.Token);
         }
+        // No answer in time and a connection refused are one failure to the person: which of them it was would tell a
+        // closed port from a filtered one, of any host she names.
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw Refused(request, DriveException.Timeout, TimedOut());
+            throw Refused(request, DriveException.Unreachable, Unreachable);
         }
         catch (HttpRequestException e) when (e.InnerException is NotPublicAddressException)
         {
@@ -242,10 +265,6 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         catch (HttpRequestException e) when (e.InnerException is AuthenticationException)
         {
             throw Refused(request, DriveException.Certificate, "The server's certificate isn't trusted, so Kumbu² doesn't send it the password.");
-        }
-        catch (HttpRequestException e) when (e.InnerException is TimeoutException)
-        {
-            throw Refused(request, DriveException.Timeout, TimedOut());
         }
         catch (Exception e) when (e is HttpRequestException or IOException)
         {
@@ -291,23 +310,158 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         return new DriveException(code, message);
     }
 
+    /// <summary>A <c>DAV:response</c> as read: its href, its own status (a sync's removed entry has one), and the
+    /// properties of its 2xx propstats, the first of each.</summary>
+    private sealed class Answer
+    {
+        public string? Href, Status, Length, Modified, ETag, Quota, Size;
+
+        /// <summary>A 2xx propstat named a property; <see cref="Folder"/>: its resource type was a collection.</summary>
+        public bool Found, Folder;
+
+        public void Take(Answer props)
+        {
+            Found |= props.Found;
+            Folder |= props.Folder;
+            Length ??= props.Length;
+            Modified ??= props.Modified;
+            ETag ??= props.ETag;
+            Quota ??= props.Quota;
+            Size ??= props.Size;
+        }
+    }
+
     /// <summary>A 207's body, read to at most <see cref="MaxListingBytes"/> and within <see cref="ListingReads"/> times the
     /// timeout in all, as XML without a document type. The bound in all keeps a server that trickles a byte at a time from
-    /// holding a listing open for as long as it likes.</summary>
-    private async Task<XDocument> MultistatusAsync(HttpResponseMessage response, CancellationToken ct)
+    /// holding a listing open for as long as it likes. The XML is read as it comes and only an entry's few values are kept,
+    /// so a body of many small elements takes no more memory than its text; more than <see cref="MaxResponses"/> entries
+    /// are refused.</summary>
+    private async Task<(List<Answer> Answers, string? SyncToken)> MultistatusAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if ((int)response.StatusCode != 207) throw Failed((int)response.StatusCode);
         using var buffer = await BodyAsync(response, ListingTooLarge, ct);
         try
         {
             using var reader = XmlReader.Create(buffer, XmlSettings);
-            var document = XDocument.Load(reader);
-            return document.Root?.Name == Dav + "multistatus" ? document : throw NotWebDav();
+            if (reader.MoveToContent() != XmlNodeType.Element || !Is(reader, Dav, "multistatus")) throw NotWebDav();
+            var answers = new List<Answer>();
+            string? token = null;
+            Children(reader, r =>
+            {
+                if (Is(r, Dav, "response"))
+                {
+                    if (answers.Count == MaxResponses) throw TooManyEntries();
+                    answers.Add(ReadAnswer(r));
+                }
+                else if (Is(r, Dav, "sync-token"))
+                {
+                    token = Text(r);
+                }
+                else
+                {
+                    r.Skip();
+                }
+            });
+            return (answers, token);
         }
         catch (XmlException)
         {
             throw NotWebDav();
         }
+    }
+
+    private static Answer ReadAnswer(XmlReader reader)
+    {
+        var answer = new Answer();
+        Children(reader, r =>
+        {
+            if (Is(r, Dav, "href")) First(ref answer.Href, Text(r));
+            else if (Is(r, Dav, "status")) First(ref answer.Status, Text(r));
+            else if (Is(r, Dav, "propstat")) ReadPropstat(r, answer);
+            else r.Skip();
+        });
+        return answer;
+    }
+
+    /// <summary>A propstat's properties into <paramref name="answer"/>, where its status is 2xx.</summary>
+    private static void ReadPropstat(XmlReader reader, Answer answer)
+    {
+        string? status = null;
+        var props = new Answer();
+        Children(reader, r =>
+        {
+            if (Is(r, Dav, "status")) First(ref status, Text(r));
+            else if (Is(r, Dav, "prop")) Children(r, p => ReadProp(p, props));
+            else r.Skip();
+        });
+        if (Status(status) is >= 200 and < 300) answer.Take(props);
+    }
+
+    private static void ReadProp(XmlReader r, Answer props)
+    {
+        props.Found = true;
+        if (Is(r, Dav, "resourcetype"))
+        {
+            Children(r, t =>
+            {
+                props.Folder |= Is(t, Dav, "collection");
+                t.Skip();
+            });
+            return;
+        }
+
+        if (Is(r, Dav, "getcontentlength")) First(ref props.Length, Text(r));
+        else if (Is(r, Dav, "getlastmodified")) First(ref props.Modified, Text(r));
+        else if (Is(r, Dav, "getetag")) First(ref props.ETag, Text(r));
+        else if (Is(r, Dav, "quota-used-bytes")) First(ref props.Quota, Text(r));
+        else if (Is(r, OwnCloud, "size")) First(ref props.Size, Text(r));
+        else r.Skip();
+    }
+
+    /// <summary>The first value of a name counts. The value is read either way, so the reader moves on.</summary>
+    private static void First(ref string? field, string value) => field ??= value;
+
+    private static bool Is(XmlReader r, string ns, string name) => r.LocalName == name && r.NamespaceURI == ns;
+
+    /// <summary>Calls <paramref name="child"/> on each child element of the element the reader is on, which must read that
+    /// child whole; anything else is passed over. The reader ends after the element.</summary>
+    private static void Children(XmlReader r, Action<XmlReader> child)
+    {
+        if (r.IsEmptyElement)
+        {
+            r.Read();
+            return;
+        }
+
+        var depth = r.Depth;
+        r.Read();
+        while (r.Depth > depth)
+        {
+            if (r.NodeType == XmlNodeType.Element) child(r);
+            else r.Read();
+        }
+
+        r.Read();
+    }
+
+    /// <summary>The element's text, its descendants' included; the reader ends after the element.</summary>
+    private static string Text(XmlReader r)
+    {
+        if (r.IsEmptyElement)
+        {
+            r.Read();
+            return "";
+        }
+
+        var depth = r.Depth;
+        var text = new StringBuilder();
+        while (r.Read() && r.Depth > depth)
+        {
+            if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace) text.Append(r.Value);
+        }
+
+        r.Read();
+        return text.ToString();
     }
 
     /// <summary>An answer's body, read to at most <see cref="MaxListingBytes"/> and within <see cref="ListingReads"/> times
@@ -338,23 +492,22 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         return buffer;
     }
 
-    /// <summary>A <c>DAV:response</c> as an entry: its href inside the address, and the properties of its 2xx propstats.</summary>
-    private static DavEntry? Entry(Uri requested, Uri address, XElement answer)
+    /// <summary>A <c>DAV:response</c> as an entry: its href inside the address, and the properties of its 2xx propstats;
+    /// null where it has none, or an ETag longer than <see cref="MaxETag"/>.</summary>
+    private static DavEntry? Entry(Uri requested, Uri address, Answer answer)
     {
-        if (Relative(requested, address, answer) is not { } path) return null;
-        var props = answer.Elements(Dav + "propstat").Where(p => Status(p.Element(Dav + "status")) is >= 200 and < 300)
-            .SelectMany(p => p.Elements(Dav + "prop").Elements()).ToList();
-        if (props.Count == 0) return null;
+        if (Relative(requested, address, answer.Href) is not { } path || !answer.Found) return null;
+        var etag = Normalised(answer.ETag);
+        if (etag?.Length > MaxETag) return null;
 
-        XElement? Prop(XName name) => props.FirstOrDefault(p => p.Name == name);
-        var folder = Prop(Dav + "resourcetype")?.Element(Dav + "collection") is not null;
-        DateTimeOffset? modified = DateTimeOffset.TryParseExact(Prop(Dav + "getlastmodified")?.Value.Trim(), "r", CultureInfo.InvariantCulture,
+        var folder = answer.Folder;
+        DateTimeOffset? modified = DateTimeOffset.TryParseExact(answer.Modified?.Trim(), "r", CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal, out var at) ? at : null;
         return new DavEntry(path, folder,
-            folder ? null : Number(Prop(Dav + "getcontentlength")),
+            folder ? null : Number(answer.Length),
             modified,
-            Normalised(Prop(Dav + "getetag")?.Value),
-            folder ? Number(Prop(Dav + "quota-used-bytes")) ?? Number(Prop(OwnCloud + "size")) : null);
+            etag,
+            folder ? Number(answer.Quota) ?? Number(answer.Size) : null);
     }
 
     /// <summary>An ETag as both a listing and a GET give it: quoted, without the weak marker <c>W/</c>, which says how the
@@ -368,18 +521,19 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     }
 
     // Negative quotas (-1, -2, -3: not computed, unknown, unlimited) are no size.
-    private static long? Number(XElement? element) =>
-        long.TryParse(element?.Value, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out var n) ? n : null;
+    private static long? Number(string? value) =>
+        long.TryParse(value, NumberStyles.AllowLeadingWhite | NumberStyles.AllowTrailingWhite, CultureInfo.InvariantCulture, out var n) ? n : null;
 
-    private static int? Status(XElement? status) =>
-        status?.Value.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var code, ..]
+    private static int? Status(string? status) =>
+        status?.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var code, ..]
         && int.TryParse(code, CultureInfo.InvariantCulture, out var n) ? n : null;
 
     /// <summary>The answer's href as a path below the address, decoded; null for an href elsewhere (another host, outside
-    /// the address's path) or with a name that couldn't be a file's.</summary>
-    private static string? Relative(Uri requested, Uri address, XElement answer)
+    /// the address's path), with a name that couldn't be a file's, or longer than <see cref="MaxNameBytes"/> or
+    /// <see cref="MaxPathBytes"/>.</summary>
+    private static string? Relative(Uri requested, Uri address, string? href)
     {
-        var href = answer.Element(Dav + "href")?.Value.Trim();
+        href = href?.Trim();
         if (string.IsNullOrEmpty(href) || !Uri.TryCreate(requested, href, out var uri)) return null;
         if (uri.Scheme != address.Scheme || !string.Equals(uri.Host, address.Host, StringComparison.OrdinalIgnoreCase) || uri.Port != address.Port) return null;
 
@@ -387,7 +541,9 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         var root = Decoded(address.AbsolutePath);
         if (segments.Length < root.Length || !segments.AsSpan(0, root.Length).SequenceEqual(root)) return null;
         var rest = segments[root.Length..];
-        return rest.All(Acceptable) ? "/" + string.Join('/', rest) : null;
+        if (!rest.All(n => Acceptable(n) && Encoding.UTF8.GetByteCount(n) <= MaxNameBytes)) return null;
+        var path = "/" + string.Join('/', rest);
+        return Encoding.UTF8.GetByteCount(path) <= MaxPathBytes ? path : null;
     }
 
     private static string[] Decoded(string path) => [.. path.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(Uri.UnescapeDataString)];
@@ -412,7 +568,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
     private static bool Below(string path, string folder) => folder == "/" ? path != "/" : path.StartsWith(folder + "/", StringComparison.Ordinal);
 
-    private const string Unreachable = "The server can't be reached right now.";
+    private const string Unreachable = "The server can't be reached right now, or didn't answer within 10 seconds.";
 
     private static string TimedOut() => $"The server didn't answer within {RequestTimeout.TotalSeconds:0} seconds.";
 
@@ -427,6 +583,9 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     private static DriveException ListingTooLarge() =>
         new(DriveException.TooLarge, $"The server's listing of this folder is larger than {MaxListingBytes / 1024 / 1024} MB, more than Kumbu² reads.");
 
+    private static DriveException TooManyEntries() =>
+        new(DriveException.TooLarge, string.Create(CultureInfo.InvariantCulture, $"The server's listing of this folder holds more than {MaxResponses:N0} entries, more than Kumbu² reads."));
+
     private static DriveException AnswerTooLarge() =>
         new(DriveException.TooLarge, $"The server's answer is larger than {MaxListingBytes / 1024 / 1024} MB, more than Kumbu² reads.");
 
@@ -437,10 +596,12 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
         ? string.Create(CultureInfo.InvariantCulture, $"{bytes / (1024.0 * 1024):0.#} MB")
         : string.Create(CultureInfo.InvariantCulture, $"{bytes / 1024.0:0.#} KB");
 
-    /// <summary>A body read through the drive's bounds: at most <c>cap</c> bytes, each read within <c>timeout</c>, and a
-    /// connection that breaks off is <see cref="DriveException.Unreachable"/>.</summary>
-    private sealed class DriveStream(Stream inner, long cap, TimeSpan timeout, Func<DriveException> tooLarge) : Stream
+    /// <summary>A body read through the drive's bounds: at most <c>cap</c> bytes, each read within <c>timeout</c> and all
+    /// of them within <c>total</c> (none: the caller bounds the whole), and a connection that breaks off is
+    /// <see cref="DriveException.Unreachable"/>.</summary>
+    private sealed class DriveStream(Stream inner, long cap, TimeSpan timeout, Func<DriveException> tooLarge, TimeSpan? total = null) : Stream
     {
+        private readonly CancellationTokenSource _deadline = new(total ?? System.Threading.Timeout.InfiniteTimeSpan);
         private long _read;
 
         public override bool CanRead => true;
@@ -456,7 +617,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _deadline.Token);
             wait.CancelAfter(timeout);
             int read;
             try
@@ -465,7 +626,9 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                throw new DriveException(DriveException.Timeout, TimedOut());
+                throw new DriveException(DriveException.Timeout, _deadline.IsCancellationRequested
+                    ? string.Create(CultureInfo.InvariantCulture, $"The server took more than {total!.Value.TotalMinutes:0.#} minutes to send this file.")
+                    : TimedOut());
             }
             catch (Exception e) when (e is IOException or HttpRequestException)
             {
@@ -486,13 +649,19 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) inner.Dispose();
+            if (disposing)
+            {
+                inner.Dispose();
+                _deadline.Dispose();
+            }
+
             base.Dispose(disposing);
         }
 
         public override async ValueTask DisposeAsync()
         {
             await inner.DisposeAsync();
+            _deadline.Dispose();
             await base.DisposeAsync();
         }
     }

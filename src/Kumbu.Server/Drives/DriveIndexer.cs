@@ -27,8 +27,18 @@ public sealed class DriveIndexer : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
 
-    /// <summary>Files read and indexed at once per drive, and on the whole server, across drives.</summary>
-    public const int PerDrive = 2, ServerWide = 8;
+    /// <summary>Files read and indexed at once per drive, per owner across her drives, and on the whole server: one
+    /// person's slow servers can't hold every slot.</summary>
+    public const int PerDrive = 2, PerOwner = 2, ServerWide = 8;
+
+    /// <summary>Drives a turn of the timer checks at once: one slow server holds up one of them, not the others.</summary>
+    public const int ChecksAtOnce = 4;
+
+    /// <summary>The longest a listing may take; past it the check ends and the next one starts again.</summary>
+    public static readonly TimeSpan ListingTimeout = TimeSpan.FromMinutes(30);
+
+    /// <summary>How long a check (not a pick's first index) starts files to index; the rest waits for the next check.</summary>
+    public static readonly TimeSpan IndexingTime = TimeSpan.FromHours(1);
 
     /// <summary>What an embedding's vector takes when the model doesn't say its length.</summary>
     private const int UnknownDimensions = 1024;
@@ -42,6 +52,7 @@ public sealed class DriveIndexer : BackgroundService
     private readonly TimeProvider _time;
     private readonly ILogger<DriveIndexer> _log;
     private readonly SemaphoreSlim _serverWide = new(ServerWide);
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _byOwner = new(StringComparer.Ordinal);
     // One check of a drive at a time, by vault id.
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _checking = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<(string Vault, VaultPath Path), byte> _queued = new();
@@ -79,6 +90,11 @@ public sealed class DriveIndexer : BackgroundService
     /// <summary>Whether the timer, unlocks, picks and reads start checks by themselves; tests run them (<see cref="TurnAsync"/>).</summary>
     internal bool RunsOnItsOwn { get; set; } = true;
 
+    /// <summary>The tests' way to a smaller <see cref="DriveSync.MaxChars"/> and a shorter <see cref="ListingTimeout"/>.</summary>
+    internal long ListingChars { get; set; } = DriveSync.MaxChars;
+
+    internal TimeSpan ListingTime { get; set; } = ListingTimeout;
+
     /// <summary>A file of <paramref name="v"/> that a read found changed or gone: indexed anew, or taken out of the index.</summary>
     public void Queue(UnlockedVault v, VaultPath path)
     {
@@ -88,7 +104,7 @@ public sealed class DriveIndexer : BackgroundService
             _queued.TryRemove((v.Id, path), out _);
             await UnderCheckAsync(v, async (settings, ct2) =>
             {
-                var status = await IndexAsync(v, settings, [path], ct2);
+                var status = await IndexAsync(v, settings, [path], null, ct2);
                 await RemoveUnlistedAsync(v, ct2);
                 // Found here, a refused password or a full storage shows as a check's would; nothing else of the settings changes.
                 if (status != DriveStatus.Ok) await SaveAsync(v, settings, s => s with { Status = status }, ct2);
@@ -113,21 +129,23 @@ public sealed class DriveIndexer : BackgroundService
     public DriveProgress? Progress(string vaultId) =>
         _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Total) : null;
 
-    /// <summary>A turn of the timer: a check of each drive open now, one after the other; none is opened for it.</summary>
-    internal async Task TurnAsync(CancellationToken ct)
+    /// <summary>A turn of the timer: a check of each drive open now, <see cref="ChecksAtOnce"/> at a time, but for one
+    /// whose check is still under way; none is opened for it.</summary>
+    internal Task TurnAsync(CancellationToken ct)
     {
-        foreach (var v in _catalog.OpenVaults.Where(v => v.Kind == VaultKinds.WebDav))
+        var due = _catalog.OpenVaults.Where(v => v.Kind == VaultKinds.WebDav && ReferenceEquals(_catalog.Current(v.Id), v)
+            && !(_checking.TryGetValue(v.Id, out var gate) && gate.CurrentCount == 0)).ToList();
+        return Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = ChecksAtOnce, CancellationToken = ct }, async (v, ct2) =>
         {
-            if (!ReferenceEquals(_catalog.Current(v.Id), v)) continue;
             try
             {
-                await CheckAsync(v, ct);
+                await CheckAsync(v, ct2);
             }
-            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            catch (Exception e) when (e is not OperationCanceledException || !ct2.IsCancellationRequested)
             {
                 _log.LogError("Drive {Vault}: the check failed: {Exception}", v.Id, e.GetType().Name);
             }
-        }
+        });
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -163,18 +181,27 @@ public sealed class DriveIndexer : BackgroundService
     private Task RunAsync(UnlockedVault v, IReadOnlyCollection<string>? only, CancellationToken ct) => UnderCheckAsync(v, async (settings, ct2) =>
     {
         DriveSyncResult found;
-        try
+        using (var listing = CancellationTokenSource.CreateLinkedTokenSource(ct2))
         {
-            found = await DriveSync.ListAsync(_client, v, settings, only, _log, ct2);
-        }
-        catch (DriveException e)
-        {
-            await RefusedAsync(v, settings, e, ct2);
-            return;
+            listing.CancelAfter(ListingTime);
+            try
+            {
+                found = await DriveSync.ListAsync(_client, v, settings, only, ListingChars, _log, listing.Token);
+            }
+            catch (DriveException e)
+            {
+                await RefusedAsync(v, settings, e, ct2);
+                return;
+            }
+            catch (OperationCanceledException) when (!ct2.IsCancellationRequested)
+            {
+                _log.LogInformation("Drive {Vault}: the listing took too long; the index stays as it was", v.Id);
+                return;
+            }
         }
 
         if (found.Changed) await _store.SaveListingAsync(v, now => DriveSync.Rebase(found.Listing, found.From, now), ct2);
-        var status = await IndexAsync(v, settings, null, ct2);
+        var status = await IndexAsync(v, settings, null, only is null ? _time.GetUtcNow() + IndexingTime : null, ct2);
         await RemoveUnlistedAsync(v, ct2);
         var missing = found.Missing.Count == 0 ? null : found.Missing;
         if (missing is not null) _log.LogInformation("Drive {Vault}: {Count} picked folders aren't on the server", v.Id, missing.Count);
@@ -243,10 +270,12 @@ public sealed class DriveIndexer : BackgroundService
 
     /// <summary>
     /// Indexes the listed files among <paramref name="paths"/> (all where null) whose embeddings aren't of their version,
-    /// <see cref="PerDrive"/> at a time, while the owner's storage has room. Files the server no longer has leave the
-    /// listing. The drive's status afterwards: out of space where it stopped at the limit.
+    /// <see cref="PerDrive"/> at a time, while the owner's storage has room, starting none after <paramref name="until"/>.
+    /// Files the server no longer has leave the listing. The drive's status afterwards: out of space where it stopped at
+    /// the limit.
     /// </summary>
-    private async Task<DriveStatus> IndexAsync(UnlockedVault v, DriveSettings settings, IReadOnlyCollection<VaultPath>? paths, CancellationToken ct)
+    private async Task<DriveStatus> IndexAsync(
+        UnlockedVault v, DriveSettings settings, IReadOnlyCollection<VaultPath>? paths, DateTimeOffset? until, CancellationToken ct)
     {
         // Nothing can be embedded: no file is read for it, at any check.
         if (_index.Providers.Resolve(v) is null)
@@ -267,7 +296,7 @@ public sealed class DriveIndexer : BackgroundService
         _progress[v.Id] = progress;
         try
         {
-            return await IndexAsync(v, settings, todo, progress, ct);
+            return await IndexAsync(v, settings, todo, progress, until, ct);
         }
         finally
         {
@@ -276,9 +305,9 @@ public sealed class DriveIndexer : BackgroundService
     }
 
     private async Task<DriveStatus> IndexAsync(
-        UnlockedVault v, DriveSettings settings, List<KeyValuePair<VaultPath, DriveFile>> todo, RunProgress progress, CancellationToken ct)
+        UnlockedVault v, DriveSettings settings, List<KeyValuePair<VaultPath, DriveFile>> todo, RunProgress progress, DateTimeOffset? until, CancellationToken ct)
     {
-
+        var ownerSlots = _byOwner.GetOrAdd(v.Owner ?? v.Id, _ => new SemaphoreSlim(PerOwner));
         long? room = null;
         if (v.Owner is { } owner && await _quota.LimitAsync(owner, ct) is { } limit) room = limit - (await _quota.FigureAsync(owner, ct)).Used;
         long spent = 0;
@@ -302,14 +331,24 @@ public sealed class DriveIndexer : BackgroundService
 
         async Task IndexFileAsync(VaultPath path, DriveFile file)
         {
-            if (stop.IsCancellationRequested) return;
+            if (stop.IsCancellationRequested || _time.GetUtcNow() > until) return;
             if (room is { } r && Interlocked.Read(ref spent) >= r)
             {
                 full = true;
                 return;
             }
 
-            await _serverWide.WaitAsync(ct);
+            await ownerSlots.WaitAsync(ct);
+            try
+            {
+                await _serverWide.WaitAsync(ct);
+            }
+            catch
+            {
+                ownerSlots.Release();
+                throw;
+            }
+
             try
             {
                 var chunks = await ReadAsync(v, settings.Address, credentials, path, file, stop.Token);
@@ -355,6 +394,7 @@ public sealed class DriveIndexer : BackgroundService
             finally
             {
                 _serverWide.Release();
+                ownerSlots.Release();
             }
         }
 

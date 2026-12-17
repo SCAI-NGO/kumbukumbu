@@ -179,14 +179,42 @@ public sealed class WebDavClientTests
     }
 
     [Fact]
-    public async Task No_answer_within_ten_seconds_is_a_timeout()
+    public async Task No_answer_within_ten_seconds_reads_as_a_server_out_of_reach()
     {
         Assert.Equal(TimeSpan.FromSeconds(10), WebDavClient.RequestTimeout);
         var (client, server) = Drive(TimeSpan.FromMilliseconds(100));
         server.Delay = TimeSpan.FromSeconds(30);
 
-        var refused = await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris, Ct));
+        var silent = await Assert.ThrowsAsync<DriveException>(() => client.ProbeAsync(FakeWebDav.Base, Chris, Ct));
+        var closed = await Assert.ThrowsAsync<DriveException>(() => new WebDavClient(new Factory(new Closed()), NullLogger<WebDavClient>.Instance)
+            .ProbeAsync(FakeWebDav.Base, Chris, Ct));
+
+        Assert.Equal(DriveException.Unreachable, silent.Code);
+        Assert.Equal((closed.Code, closed.Message), (silent.Code, silent.Message));
+    }
+
+    private sealed class Closed : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            throw new HttpRequestException("Connection refused", new System.Net.Sockets.SocketException(111));
+    }
+
+    [Fact]
+    public async Task A_file_is_read_within_its_deadline_in_all()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(2), WebDavClient.FileDeadline);
+        var server = new FakeWebDav();
+        server.Put("/Notes/plan.md", new string('x', 1000));
+        // Each byte within the read timeout, the whole file far beyond the deadline.
+        server.Trickle = TimeSpan.FromMilliseconds(20);
+        var client = new WebDavClient(new Factory(server), NullLogger<WebDavClient>.Instance) { Timeout = TimeSpan.FromMilliseconds(500), FileTimeout = TimeSpan.FromMilliseconds(300) };
+
+        await using var file = await client.GetAsync(FakeWebDav.Base, Chris, "/Notes/plan.md", 1024 * 1024, Ct);
+        var started = DateTime.UtcNow;
+        var refused = await Assert.ThrowsAsync<DriveException>(() => file.Content.CopyToAsync(Stream.Null, Ct));
+
         Assert.Equal(DriveException.Timeout, refused.Code);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
     }
 
     [Fact]
@@ -428,5 +456,57 @@ public sealed class WebDavClientTests
 
         var refused = await Assert.ThrowsAsync<DriveException>(() => client.GetAsync(FakeWebDav.Base, Chris, "/Notes/missing.md", 1024, Ct));
         Assert.Equal(DriveException.Gone, refused.Code);
+    }
+
+    [Fact]
+    public async Task An_answer_of_too_many_entries_is_refused()
+    {
+        Assert.Equal(20_000, WebDavClient.MaxResponses);
+        var (client, server) = Drive();
+        server.PropfindBody = string.Concat(Enumerable.Repeat("<d:response/>", 200_000));
+
+        var refused = await Assert.ThrowsAsync<DriveException>(() => client.ListAsync(FakeWebDav.Base, Chris, "/Notes", Ct));
+        Assert.Equal(DriveException.TooLarge, refused.Code);
+    }
+
+    [Fact]
+    public async Task Elements_an_entry_doesnt_need_are_passed_over()
+    {
+        var (client, server) = Drive();
+        var noise = string.Concat(Enumerable.Repeat("<x:a xmlns:x=\"urn:x\"><x:b/>text</x:a>", 10_000));
+        server.PropfindBody =
+            $"<d:response>{noise}<d:href>{FakeWebDav.Base.AbsolutePath}Notes/a.md</d:href>{noise}<d:propstat><d:prop>{noise}<d:resourcetype/>"
+            + $"<d:getcontentlength>12</d:getcontentlength><d:getetag>\"one\"</d:getetag><d:getetag>\"two\"</d:getetag></d:prop>"
+            + "<d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:getlastmodified>never</d:getlastmodified></d:prop>"
+            + $"<d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>{noise}"
+            + $"<d:response><d:href>{FakeWebDav.Base.AbsolutePath}Notes/Sub/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype>"
+            + "<oc:size>77</oc:size></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>";
+
+        var notes = await client.ListAsync(FakeWebDav.Base, Chris, "/Notes", Ct);
+
+        Assert.Equal(
+            [new DavEntry("/Notes/Sub", true, null, null, null, 77), new DavEntry("/Notes/a.md", false, 12, null, "\"one\"", null)],
+            notes.OrderBy(e => e.Path, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task Entries_with_a_name_path_or_etag_longer_than_a_files_are_left_out()
+    {
+        var (client, server) = Drive();
+        server.Put("/Notes/" + new string('n', 1025) + ".md", "long name");
+        server.Put("/Notes/" + new string('ü', 512) + ".md", "long in UTF-8");
+        server.Put("/Notes/" + new string('o', 1000) + ".md", "fits");
+        server.Put("/Notes/huge-etag.md", "etag", "\"" + new string('e', 10_000) + "\"");
+        server.Put("/Notes/fine.md", "fine", "\"" + new string('e', 254) + "\"");
+        var deep = "/Notes/" + string.Join('/', Enumerable.Repeat(new string('d', 1000), 4));
+        server.Put(deep + "/" + new string('f', 100) + ".md", "too deep");
+
+        var notes = await client.ListAsync(FakeWebDav.Base, Chris, "/Notes", Ct);
+        var tooDeep = await client.ListAsync(FakeWebDav.Base, Chris, deep, Ct);
+
+        Assert.Equal(
+            ["/Notes/Archive", "/Notes/" + new string('d', 1000), "/Notes/fine.md", "/Notes/" + new string('o', 1000) + ".md", "/Notes/plan.md"],
+            notes.Select(e => e.Path).Order(StringComparer.Ordinal));
+        Assert.Empty(tooDeep);
     }
 }
