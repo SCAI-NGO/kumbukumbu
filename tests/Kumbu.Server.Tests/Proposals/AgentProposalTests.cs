@@ -357,6 +357,52 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Trust_given_while_an_invitation_is_open_falls_back_when_it_is_accepted(bool confirm)
+    {
+        var (alice, _, vaultId, key) = await SharedAsync();
+        var memberships = Api.Services.GetRequiredService<Memberships>();
+        var invite = await memberships.InviteAsync(alice.User.Id, alice.UserKey, vaultId, "Paul", MemberRole.Read, TimeSpan.FromDays(7), confirm, Ct);
+        using (var trust = await alice.SendAsync(HttpMethod.Put, "/api/vaults/Team/agent-trust", new { trusted = true }))
+        {
+            Assert.True((await RestClient.JsonAsync(trust))["trusted"]!.GetValue<bool>());
+        }
+
+        var paul = await RestClient.NewAsync(Api, vault: "Pauls");
+        await memberships.AcceptAsync(paul.User.Id, paul.UserKey, invite.Secret, "Team", Ct);
+        if (confirm)
+        {
+            var waiting = await alice.ToolAsync("write", Args(("path", "/Team/w.md"), ("content", "x\n")), key);
+            Assert.False(waiting.IsError, Text(waiting));
+            await memberships.ConfirmAsync(alice.User.Id, alice.UserKey, vaultId, invite.MembershipId, Ct);
+        }
+
+        var after = await alice.ToolAsync("write", Args(("path", "/Team/u.md"), ("content", "x\n")), key);
+        Assert.Contains("Nothing is written yet", Text(after), StringComparison.Ordinal);
+        using var state = await alice.GetAsync("/api/vaults/Team/agent-trust");
+        var body = await RestClient.JsonAsync(state);
+        Assert.False(body["trusted"]!.GetValue<bool>());
+        Assert.True(body["fellBack"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_members_agents_tab_counts_the_people_who_joined_not_open_invitations()
+    {
+        var (alice, bob, vaultId, _) = await SharedAsync();
+        async Task<int> OthersAsync()
+        {
+            using var state = await bob.GetAsync("/api/vaults/Team/agent-trust");
+            return (await RestClient.JsonAsync(state))["others"]!.GetValue<int>();
+        }
+
+        var before = await OthersAsync();
+        await Api.Services.GetRequiredService<Memberships>().InviteAsync(alice.User.Id, alice.UserKey, vaultId, "Paul", MemberRole.Read, TimeSpan.FromDays(7), confirm: false, Ct);
+
+        Assert.Equal(before, await OthersAsync());
+    }
+
     [Fact]
     public async Task An_owner_who_forbids_trust_has_every_agent_write_approved()
     {

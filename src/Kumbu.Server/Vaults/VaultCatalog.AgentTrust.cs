@@ -7,9 +7,9 @@ using MongoDB.Driver;
 namespace Kumbu.Server.Vaults;
 
 /// <summary>
-/// A person's trust in a vault's audience for her agents (ADR 0171, collection <c>agent_trust</c>): the ids of the vault's
-/// memberships and invitations that were neither revoked nor left when she gave it. It holds while every current one is
-/// among them.
+/// A person's trust in a vault's audience for her agents (ADR 0171, collection <c>agent_trust</c>): the vault's
+/// memberships and invitations that were neither revoked nor left when she gave it, each as <c>{id}:{status}</c>. It
+/// holds while every current one is among them, so an invitation accepted since is a change too.
 /// </summary>
 [BsonIgnoreExtraElements]
 public sealed class AgentTrustDocument
@@ -41,7 +41,7 @@ public sealed class AgentTrustForbiddenDocument
 
 /// <summary>A person's trust in a vault as her Agents tab shows it: whether its owner allows trust, whether she gives it
 /// and it holds, whether she gave it and someone joined since (<paramref name="FellBack"/>), and how many others read the
-/// vault now (memberships and invitations, without her own).</summary>
+/// vault now (active memberships, without her own; open invitations are not told).</summary>
 public sealed record AgentTrustState(bool Shared, bool Trustable, bool Trusted, bool FellBack, int Others);
 
 public sealed partial class VaultCatalog
@@ -68,16 +68,17 @@ public sealed partial class VaultCatalog
     /// <summary>The person a credential's access to a vault acts for: its owner, or the member of its membership.</summary>
     internal static string? PersonOf(VaultAccess access) => access.Membership is { } membership ? membership.Member : access.Vault.Owner;
 
-    /// <summary>The current audience of each vault: its memberships and invitations that are neither revoked nor left.</summary>
+    /// <summary>The current audience of each vault: its memberships and invitations that are neither revoked nor left, as
+    /// <c>{id}:{status}</c>.</summary>
     private async Task<Dictionary<string, HashSet<string>>> AudiencesAsync(IReadOnlyCollection<string> vaultIds, CancellationToken ct)
     {
         var f = Builders<MembershipDocument>.Filter;
         var docs = await db.GetCollection<MembershipDocument>(Memberships.CollectionName)
             .Find(f.In(m => m.Vault, vaultIds) & f.Nin(m => m.Status, [MembershipStatus.Revoked, MembershipStatus.Left]))
-            .Project(m => new { m.Vault, m.Id })
+            .Project(m => new { m.Vault, m.Id, m.Status })
             .ToListAsync(ct);
         return docs.GroupBy(d => d.Vault, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Select(d => d.Id).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => g.Select(d => $"{d.Id}:{d.Status}").ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
     }
 
     /// <summary>
@@ -115,10 +116,9 @@ public sealed partial class VaultCatalog
         var trustable = !await AgentTrustForbidden.Find(d => d.Vault == vaultId).AnyAsync(ct);
         var trust = await AgentTrust.Find(d => d.Id == $"{vaultId}:{userId}").FirstOrDefaultAsync(ct);
         var holds = trust is not null && audience.IsSubsetOf(trust.Audience);
-        var own = await db.GetCollection<MembershipDocument>(Memberships.CollectionName)
-            .Find(m => m.Vault == vaultId && m.Member == userId && m.Status != MembershipStatus.Revoked && m.Status != MembershipStatus.Left)
-            .Project(m => m.Id).ToListAsync(ct);
-        return new AgentTrustState(audience.Count > 0, trustable, trustable && holds, trust is not null && !holds, audience.Count - own.Count(audience.Contains));
+        var others = await db.GetCollection<MembershipDocument>(Memberships.CollectionName)
+            .CountDocumentsAsync(m => m.Vault == vaultId && m.Member != userId && m.Status == MembershipStatus.Active, cancellationToken: ct);
+        return new AgentTrustState(audience.Count > 0, trustable, trustable && holds, trust is not null && !holds, (int)others);
     }
 
     /// <summary>Gives (recording the vault's current audience) or takes back <paramref name="userId"/>'s trust in the vault.</summary>
