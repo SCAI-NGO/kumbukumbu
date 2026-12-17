@@ -60,7 +60,11 @@ public sealed class UserCredential(string userId, byte[] userKey, DiscreetFilter
         // What the owner's list says of her own vaults, for the index (BYOK spec: a discreet vault never uses TensorX).
         if (discreet?.Ids is { } ids)
         {
-            foreach (var a in all.Where(a => a.IsOwner && a.Membership is null)) a.Vault.Discreet = ids.Contains(a.Id) && !skillsIds.Contains(a.Id);
+            foreach (var a in all.Where(a => a.IsOwner && a.Membership is null))
+            {
+                a.Vault.Discreet = ids.Contains(a.Id) && !skillsIds.Contains(a.Id);
+                if (a.Vault.Discreet) await catalog.KeepDiscreetOnServerAsync(a.Vault, ct);
+            }
         }
 
         return _opened.Visible;

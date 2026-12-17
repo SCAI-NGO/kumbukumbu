@@ -434,7 +434,7 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
     }
 
     [Fact]
-    public async Task A_discreet_vault_that_never_chose_runs_on_the_internal_model_whatever_the_default()
+    public async Task A_discreet_vault_that_never_chose_is_stored_on_the_internal_model_once_its_owner_opens_it()
     {
         var api = Api();
         await ServeAsync(api, TensorX);
@@ -449,8 +449,11 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
 
         var tagebuch = api.Services.GetRequiredService<Kumbu.Server.Vaults.VaultCatalog>().OpenVaults.Single(v => v.Id == w.TagebuchId);
         var providers = api.Services.GetRequiredService<SearchIndex>().Providers;
-        Assert.Equal("tensorx", tagebuch.EmbeddingProvider);
         Assert.Equal(EmbeddingProviders.Internal, providers.RouteOf(tagebuch));
+        Assert.Same(providers.InternalProvider, providers.Resolve(tagebuch));
+        // Stored as her choice, so a caller that doesn't know the vault is discreet (an agent after a restart) finds it there.
+        Assert.Equal(EmbeddingProviders.Internal, tagebuch.EmbeddingProvider);
+        tagebuch.Discreet = false;
         Assert.Same(providers.InternalProvider, providers.Resolve(tagebuch));
     }
 }

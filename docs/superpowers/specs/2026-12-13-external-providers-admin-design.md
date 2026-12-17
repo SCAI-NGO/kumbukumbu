@@ -277,8 +277,10 @@ person, where each level can only narrow what the level above leaves open. Nothi
   cloud metadata service. *Why:* no Ollama runs there, and the key check would make the page a probe of them.
 - Budgets are enforced on the server; the browser only shows them.
 - A discreet vault's text stays on this server: it may choose only the internal model, marking it discreet moves it
-  there, and one that never chose runs on it whatever the default connection. *Why:* the BYOK rule's reason holds for
-  every external provider, the operator's keys included. Not for AI vaults are untouched by any of this; adult mode
+  there, and one that never chose runs on it whatever the default connection; the owner's web session, the only one
+  that knows the vault is discreet, stores the internal model as its choice the first time it opens one that names
+  anything else. *Why:* the BYOK rule's reason holds for every external provider, the operator's keys included; stored,
+  it holds for agents, devices and members too, also after a restart. Not for AI vaults are untouched by any of this; adult mode
   (More AI providers §6) applies on every key.
 
 ## 13. What changes elsewhere

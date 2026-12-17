@@ -326,6 +326,10 @@ public sealed class UnlockedVault
     /// vault's text stays on this server, whatever its meta says (<see cref="Search.EmbeddingProviders.Resolve"/>).</summary>
     public bool Discreet { get; set; }
 
+    /// <summary>Its meta stores the internal model, as a discreet vault's does while the page decides
+    /// (<see cref="VaultCatalog.KeepDiscreetOnServerAsync"/>).</summary>
+    public bool KeptOnServer { get; set; }
+
     /// <summary>One note is indexed at a time per vault, so two updates of a note can't overtake each other.</summary>
     public SemaphoreSlim IndexGate { get; }
 
