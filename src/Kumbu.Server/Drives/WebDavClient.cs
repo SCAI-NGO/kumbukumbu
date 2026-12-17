@@ -89,8 +89,8 @@ public static class WebDavServices
 /// GET below the drive's address, with the drive's credentials as HTTP Basic on each request, and the requests of
 /// Nextcloud's sign-in (<see cref="NextcloudLogin"/>) through the same checks. Every answer is waited for
 /// at most <see cref="RequestTimeout"/>, and so is every read of its body; a listing is read to at most
-/// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap within
-/// <see cref="FileDeadline"/>. Answers come uncompressed. XML is read as it comes, without a document type, so no entity
+/// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap, and for
+/// the indexer within <see cref="FileDeadline"/>. Answers come uncompressed. XML is read as it comes, without a document type, so no entity
 /// of the server's is expanded, and only what an entry needs is kept, of at most <see cref="MaxResponses"/> entries. An
 /// href outside the address, one whose decoded name could leave its folder, and an entry whose name, path or ETag is
 /// longer than a file's could sensibly be (<see cref="MaxNameBytes"/>, <see cref="MaxPathBytes"/>,
@@ -105,7 +105,8 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     /// <summary>A listing's body is read within this many times the timeout in all.</summary>
     public const int ListingReads = 3;
 
-    /// <summary>A file's body is read within this in all, however steadily it comes.</summary>
+    /// <summary>A file the indexer reads is read within this in all, however steadily it comes. A person's read has no such
+    /// bound: a large file streamed to her browser may take longer, each read within the timeout.</summary>
     public static readonly TimeSpan FileDeadline = TimeSpan.FromMinutes(2);
 
     /// <summary>Entries one answer may hold: far more than 8 MB of real entries, which take some 600 bytes each.</summary>
@@ -190,8 +191,8 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     }
 
     /// <summary>The file at <paramref name="path"/>, refused before a byte is read where the server says it is larger
-    /// than <paramref name="maxBytes"/>.</summary>
-    public async Task<DavFile> GetAsync(Uri address, DriveCredentials c, string path, long maxBytes, CancellationToken ct)
+    /// than <paramref name="maxBytes"/>; with <paramref name="deadline"/>, read within <see cref="FileDeadline"/> in all.</summary>
+    public async Task<DavFile> GetAsync(Uri address, DriveCredentials c, string path, long maxBytes, CancellationToken ct, bool deadline = false)
     {
         var (url, _) = Target(address, path, folder: false);
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -201,7 +202,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             if (!response.IsSuccessStatusCode) throw Failed((int)response.StatusCode);
             var length = response.Content.Headers.ContentLength;
             if (length > maxBytes) throw FileTooLarge(maxBytes);
-            var content = new DriveStream(await response.Content.ReadAsStreamAsync(ct), maxBytes, Timeout, () => FileTooLarge(maxBytes), FileTimeout);
+            var content = new DriveStream(await response.Content.ReadAsStreamAsync(ct), maxBytes, Timeout, () => FileTooLarge(maxBytes), deadline ? FileTimeout : null);
             return new DavFile(response, content)
             {
                 ETag = Normalised(response.Headers.ETag?.Tag),

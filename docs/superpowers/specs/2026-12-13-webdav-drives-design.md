@@ -117,7 +117,8 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   2 at once; a third waits up to 30 seconds for a turn, as the picker asks for several folders at once, then gets
   "try again when one has finished" (429). An answer is read as it comes and only what an entry needs is kept, at most
   20,000 entries; a name over 1,024 bytes, a path over 4,096 bytes or an ETag over 256 characters leaves its entry out.
-  A file is read within 2 minutes in all. Because: the server sends requests to any host and port she names and reads
+  A file the indexer reads is read within 2 minutes in all; a person's read keeps only the 10 seconds for each read, as
+  a large file streamed to her browser may take longer. Because: the server sends requests to any host and port she names and reads
   what comes back, so a hostile or broken server must not make it hold much memory or wait for ever, nor make it a fast
   scanner of other hosts. *(Decided 2026-12-17.)*
 - **One drive per address** per person: adding the same address again names the drive she has. Several servers, or

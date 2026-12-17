@@ -200,7 +200,7 @@ public sealed class WebDavClientTests
     }
 
     [Fact]
-    public async Task A_file_is_read_within_its_deadline_in_all()
+    public async Task A_file_read_for_the_index_is_read_within_its_deadline_in_all()
     {
         Assert.Equal(TimeSpan.FromMinutes(2), WebDavClient.FileDeadline);
         var server = new FakeWebDav();
@@ -209,12 +209,28 @@ public sealed class WebDavClientTests
         server.Trickle = TimeSpan.FromMilliseconds(20);
         var client = new WebDavClient(new Factory(server), NullLogger<WebDavClient>.Instance) { Timeout = TimeSpan.FromMilliseconds(500), FileTimeout = TimeSpan.FromMilliseconds(300) };
 
-        await using var file = await client.GetAsync(FakeWebDav.Base, Chris, "/Notes/plan.md", 1024 * 1024, Ct);
+        await using var file = await client.GetAsync(FakeWebDav.Base, Chris, "/Notes/plan.md", 1024 * 1024, Ct, deadline: true);
         var started = DateTime.UtcNow;
         var refused = await Assert.ThrowsAsync<DriveException>(() => file.Content.CopyToAsync(Stream.Null, Ct));
 
         Assert.Equal(DriveException.Timeout, refused.Code);
         Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task A_persons_read_has_no_deadline_in_all()
+    {
+        var server = new FakeWebDav();
+        server.Put("/Notes/plan.md", new string('x', 40));
+        // Each byte within the read timeout, the whole file beyond the indexer's deadline.
+        server.Trickle = TimeSpan.FromMilliseconds(20);
+        var client = new WebDavClient(new Factory(server), NullLogger<WebDavClient>.Instance) { Timeout = TimeSpan.FromMilliseconds(500), FileTimeout = TimeSpan.FromMilliseconds(300) };
+
+        await using var file = await client.GetAsync(FakeWebDav.Base, Chris, "/Notes/plan.md", 1024 * 1024, Ct);
+        var read = new MemoryStream();
+        await file.Content.CopyToAsync(read, Ct);
+
+        Assert.Equal(40, read.Length);
     }
 
     [Fact]

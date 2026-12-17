@@ -418,7 +418,7 @@ public sealed class DriveIndexer : BackgroundService
         UnlockedVault v, Uri address, DriveCredentials credentials, VaultPath path, DriveFile file, CancellationToken ct)
     {
         var pdf = IsPdf(file);
-        await using var read = await _client.GetAsync(address, credentials, file.Path, pdf ? AttachmentFormat.MaxBytes : NoteWriter.MaxBytes, ct);
+        await using var read = await _client.GetAsync(address, credentials, file.Path, pdf ? AttachmentFormat.MaxBytes : NoteWriter.MaxBytes, ct, deadline: true);
         var bound = _index.Bound;
         if (pdf)
         {
