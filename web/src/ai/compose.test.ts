@@ -24,6 +24,11 @@ describe("Accept's text per mode (spec §8.3)", () => {
     expect(newNoteText("Deutsch", "---\nlang: en\n---\nText")).toBe("---\nlang: de\n---\nText\n");
   });
 
+  it("keeps a result that starts with a thematic break", () => {
+    expect(accepted("replace", "teh text", "---\nThe text.\n\n---\n\nMore.")).toBe("---\nThe text.\n\n---\n\nMore.\n");
+    expect(accepted("replace", "teh text", "---\ntitle: x\n  - nested\n- item\n\n...\nThe text.")).toBe("The text.\n");
+  });
+
   it("keeps the line endings of a frontmatter written with CRLF", () => {
     expect(accepted("replace", "---\r\na: 1\r\n---\r\nold", "new")).toBe("---\r\na: 1\r\n---\r\nnew\n");
   });

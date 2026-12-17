@@ -16,8 +16,20 @@ export function noteParts(content: string): { head: string; body: string } {
 /** The note's body: what a run was sent, and what Changes compares the result with. */
 export const bodyOf = (content: string) => noteParts(content).body;
 
-/** A result as a body: a frontmatter block it starts with is dropped, so a model's answer never sets a note's properties. */
-const resultBody = (result: string) => noteParts(result.trim()).body.trim();
+/** A line of a frontmatter block: `key: value`, a list item, an indented line, or blank. */
+const yamlLine = /^([A-Za-z_][\w .-]*:(\s|$)|-(\s|$)|\s|$)/;
+
+/**
+ * A result as a body: a frontmatter block it starts with is dropped, so a model's answer never sets a note's properties;
+ * a block that doesn't read as one (a thematic break, then text) is kept.
+ */
+const resultBody = (result: string) => {
+  const text = result.trim();
+  const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+  const end = frontmatterEnd(lines);
+  if (end < 0 || !lines.slice(1, end).every((l) => yamlLine.test(l))) return text;
+  return noteParts(text).body.trim();
+};
 
 /** The note's text once the result is accepted: the body replaced, or the result on top of it with a rule between. */
 export function accepted(mode: Exclude<AiMode, "new">, content: string, result: string): string {
