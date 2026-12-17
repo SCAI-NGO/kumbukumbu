@@ -634,6 +634,41 @@ public sealed class SourceAttachmentsStoreTests(KumbuAppFactory app)
         Assert.Equal(Bytes, await StoreAttachments.ReadBytesAsync(store, PictureOf("/A/Schiller.md"), (await PictureAsync(store, "/A/Schiller.md")).Current, Ct));
     }
 
+    /// <summary>An article marked Not for AI takes its pictures with it: an agent sees neither them nor their folder,
+    /// which carries the article's name, and can't write there, as for files that aren't there (ADR 0148).</summary>
+    [Fact]
+    public async Task Agent_sees_nothing_of_the_pictures_of_an_article_not_for_ai()
+    {
+        var (user, store, _) = await NewAsync();
+        await ArticleAsync(store);
+        var picture = await PictureAsync(store, "/A/Schiller.md");
+        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/A/Schiller.md", notForAi = true }))
+        {
+            Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        }
+
+        var key = await user.KeyAsync("Claude", KeyRight.Write);
+        var catalog = app.PublicApi.Services.GetRequiredService<VaultCatalog>();
+        var caller = await RequestCaller.ForApiKeyAsync((await app.PublicApi.Services.GetRequiredService<ApiKeys>().ResolveAsync(key, Ct))!, key, catalog, Ct);
+        var agent = new EncryptedNoteStore(catalog, caller.Credential);
+        var shell = new Shell(agent, new NoteWriter(agent, TimeProvider.System, caller), new NoteMover(agent, TimeProvider.System, caller));
+
+        Assert.Null(await agent.GetAttachmentAsync(PictureOf("/A/Schiller.md"), Ct));
+        Assert.Empty(await agent.ListAttachmentsUnderAsync(P("/A"), Ct));
+        var ls = await shell.RunAsync("ls /A", Ct);
+        Assert.DoesNotContain(".wikipedia", ls.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Schiller", ls.Output, StringComparison.Ordinal);
+        Assert.True((await shell.RunAsync("ls /A/.wikipedia", Ct)).IsError);
+        Assert.True((await shell.RunAsync($"img /A/.wikipedia/Schiller/{Picture}", Ct)).IsError);
+
+        var next = AttachmentWriter.Next(picture, picture.Current with { Size = 3, Version = VersionToken.Of("abc"u8) }, "Claude", Agent, At, null);
+        var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => CommitAsync(agent, new NoteBatch { AttachmentReplaces = { (picture, next) } }, Agent));
+        Assert.Equal(Refusals.Protected, refused.Code);
+        Assert.DoesNotContain("Schiller", refused.Message, StringComparison.Ordinal);
+
+        Assert.NotNull(await store.GetAttachmentAsync(PictureOf("/A/Schiller.md"), Ct));
+    }
+
     [Fact]
     public async Task Session_lists_pictures()
     {

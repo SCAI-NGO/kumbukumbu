@@ -2424,7 +2424,15 @@ public sealed class EncryptedNoteStore(
 
     /// <summary><see cref="Hides(VaultAccess, Protection?)"/> for an attachment, which a source's file hides too, as its
     /// note (<see cref="HidesExternal"/>).</summary>
-    private bool Hides(VaultAccess a, StoredAttachment f) => Hides(a, f.Protection) || (HidesExternal && f.SourceOf is not null);
+    private bool Hides(VaultAccess a, StoredAttachment f) => HiddenByMark(a, f) || (HidesExternal && f.SourceOf is not null);
+
+    /// <summary>Whether a Not for AI mark hides the attachment from the caller: its own, or, for a source's file, its
+    /// note's (ADR 0148, ADR 0200). The file is part of the note, and its folder carries the note's name. A file in the
+    /// trash goes by its note there.</summary>
+    private bool HiddenByMark(VaultAccess a, StoredAttachment f) =>
+        Hides(a, f.Protection) || (!Person && f.SourceOf is { } of
+            && (a.Vault.Notes.TryGetValue(of, out var n) ? n.Note : a.Vault.Trash.Where(t => t.Trashed.Note.Path == of).MaxBy(t => t.Trashed.DeletedAt).Trashed?.Note) is { } note
+            && Hides(a, note.Protection));
 
     /// <summary><see cref="Hides(VaultAccess, StoredNote)"/> for the note or attachment at <paramref name="stored"/>, a
     /// path in the vault's own name.</summary>
@@ -2436,7 +2444,7 @@ public sealed class EncryptedNoteStore(
     /// (ADR 0148) rather than as an external note, or a file of one, alone.</summary>
     private bool HiddenByMark(VaultAccess a, VaultPath stored) =>
         a.Vault.Notes.TryGetValue(stored, out var n) ? Hides(a, n.Note.Protection)
-            : !a.Vault.Attachments.TryGetValue(stored, out var f) || Hides(a, f.Attachment.Protection);
+            : !a.Vault.Attachments.TryGetValue(stored, out var f) || HiddenByMark(a, f.Attachment);
 
     /// <summary>The external note a client that doesn't show them is refused at <paramref name="stored"/> for, as the
     /// caller names it, with its source's type: the note there, or the one whose file is there.</summary>
