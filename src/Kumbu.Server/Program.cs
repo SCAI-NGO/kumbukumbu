@@ -215,7 +215,7 @@ builder.Services.AddKeyedSingleton(WikipediaArticles.Limits, (sp, _) =>
     new Kumbu.Server.Curl.FetchLimits(Options.Create(new KumbuOptions()), sp.GetRequiredService<TimeProvider>()));
 // People's own sessions count too, more generously, so that one account can't hold them up for everyone else.
 builder.Services.AddKeyedSingleton(WikipediaArticles.SessionLimits, (sp, _) => new Kumbu.Server.Curl.FetchLimits(
-    Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = WikipediaArticles.SessionsPerHour } }), sp.GetRequiredService<TimeProvider>()));
+    Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = WikipediaArticles.SessionsPerHour, PerUser = WikipediaArticles.SessionsAtOnce } }), sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<WikipediaArticles>();
 builder.Services.AddSingleton<MarketplaceFetcher>();
 builder.Services.AddSingleton<OAuthClients>();

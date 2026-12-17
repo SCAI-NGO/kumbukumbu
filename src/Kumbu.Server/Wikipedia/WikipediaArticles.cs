@@ -105,10 +105,12 @@ public sealed partial class WikipediaArticles(
     public const string Limits = "external";
 
     /// <summary>The key of the people's sessions' own <see cref="FetchLimits"/>, more generous than the agents' (<see
-    /// cref="SessionsPerHour"/>, 2 at once): one account can't hold Wikipedia or Zotero up for everyone else.</summary>
+    /// cref="SessionsPerHour"/>, <see cref="SessionsAtOnce"/> at once, so a search beside an add in two languages still goes): one account can't hold Wikipedia or Zotero up for everyone else.</summary>
     public const string SessionLimits = "external-sessions";
 
     public const int SessionsPerHour = 600;
+
+    public const int SessionsAtOnce = 4;
 
     /// <summary>How long a check (<see cref="CheckAsync"/>) of one article's state stands.</summary>
     public static readonly TimeSpan CheckFor = TimeSpan.FromHours(1);
