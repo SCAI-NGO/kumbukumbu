@@ -51,14 +51,14 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
     private readonly SemaphoreSlim _slots = new(MaxInFlight);
     private readonly ConcurrentDictionary<(string Key, string Library), Scan> _scans = new();
 
-    // The instant, in UTC ticks, before which Zotero asked not to be asked again: by anyone (Backoff, about Zotero's load),
-    // and with one key, by its hash (a 429 or a Retry-After, about what that key asked).
+    // The instant, in UTC ticks, before which Zotero asked not to be asked again: by anyone (Backoff, or a Retry-After on
+    // an error, about Zotero's load), and with one key, by its hash (a 429, about what that key asked).
     private long _busyUntil;
     private readonly ConcurrentDictionary<string, long> _keyBusyUntil = new(StringComparer.Ordinal);
 
     /// <summary>Asked before each request the current call sends: null lets it go, else the sentence it is refused with
     /// (<see cref="ZoteroRefusedException.RateLimited"/>). <see cref="ZoteroItems"/> sets it around a call, whose number of
-    /// requests depends on Zotero's answers, so that each request counts against the caller's limits.</summary>
+    /// requests depends on Zotero's answers, so that each request counts against an agent's limits.</summary>
     internal static readonly AsyncLocal<Func<string?>?> Charge = new();
 
     /// <summary>How far a library has been paged through for <see cref="FindAsync"/>.</summary>
@@ -307,8 +307,9 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
                 if (status == 429) throw Busy(RetryAfter(response) ?? DefaultRetryAfter, apiKey);
                 if (status is not (>= 200 and < 400 or 404))
                 {
+                    // Zotero itself is struggling, not one key: everyone waits.
                     var wait = RetryAfter(response);
-                    if (wait is { } w && zotero) Hold(w, apiKey);
+                    if (wait is { } w && zotero) Hold(w);
                     throw Unavailable($"Zotero answered {status}.", wait);
                 }
                 return await read(response, timeout.Token);

@@ -112,6 +112,10 @@ public sealed partial class WikipediaArticles(
 
     public const int SessionsAtOnce = 4;
 
+    /// <summary>Whether this request of her session has been counted: she searches as she types, and an add brings its
+    /// languages and pictures, so a session counts what she asks, not what that leads to; her agents count every request.</summary>
+    private int _counted;
+
     /// <summary>How long a check (<see cref="CheckAsync"/>) of one article's state stands.</summary>
     public static readonly TimeSpan CheckFor = TimeSpan.FromHours(1);
 
@@ -961,15 +965,18 @@ public sealed partial class WikipediaArticles(
 
     private static int Batches<T>(IEnumerable<T> values) => (values.Distinct().Count() + WikipediaClient.BatchSize - 1) / WikipediaClient.BatchSize;
 
-    /// <summary>A call to the client of <paramref name="requests"/> requests, each counted one against the person's
-    /// limits: her agents' (<see cref="Limits"/>) or her sessions' (<see cref="SessionLimits"/>). Beyond them nothing is
+    /// <summary>A call to the client of <paramref name="requests"/> requests, counted against the person's limits: her
+    /// agents' (<see cref="Limits"/>), each request one count, or her sessions' (<see cref="SessionLimits"/>), one count
+    /// for all that a request of hers to this server asks of Wikipedia (<see cref="_counted"/>). Beyond them nothing is
     /// asked: the refusal says <c>rate_limited</c>.</summary>
     private async Task<T> LimitedAsync<T>(Func<Task<T>> call, int requests = 1)
     {
         var counted = IsAgent ? limits : sessionLimits;
         var userId = caller.User!.Id;
-        if (counted.TryEnter(userId, requests) is { } busy)
+        var first = !IsAgent && Interlocked.Exchange(ref _counted, 1) == 0;
+        if (counted.TryEnter(userId, IsAgent ? requests : first ? 1 : 0, counted: !IsAgent && !first) is { } busy)
         {
+            if (first) _counted = 0;
             throw new WikipediaRefusedException(WikipediaRefusedException.RateLimited, char.ToUpperInvariant(busy[0]) + busy[1..] + ".");
         }
 

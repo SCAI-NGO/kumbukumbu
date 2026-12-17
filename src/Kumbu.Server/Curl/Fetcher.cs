@@ -431,8 +431,9 @@ public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider tim
 
     /// <summary>Null when the fetch, of <paramref name="requests"/> requests made one after another, may start (then
     /// <see cref="Leave"/> follows); else why not, as a sentence for the command's prefix. One whose requests are counted
-    /// as they are sent (<see cref="TryCount"/>, <paramref name="requests"/> 0) starts only while one more fits.</summary>
-    public string? TryEnter(string userId, int requests = 1)
+    /// as they are sent (<see cref="TryCount"/>, <paramref name="requests"/> 0) starts only while one more fits; one
+    /// <paramref name="counted"/> already, with an earlier fetch of the same request of hers, whatever the hour holds.</summary>
+    public string? TryEnter(string userId, int requests = 1, bool counted = false)
     {
         var curl = options.Value.Curl;
         var now = time.GetUtcNow();
@@ -440,7 +441,7 @@ public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider tim
         {
             if (!_people.TryGetValue(userId, out var person)) _people[userId] = person = new Person();
             while (person.Started.Count > 0 && now - person.Started.Peek() >= Hour) person.Started.Dequeue();
-            if (person.Started.Count + Math.Max(requests, 1) > curl.PerHour) return Hourly(curl);
+            if (!counted && person.Started.Count + Math.Max(requests, 1) > curl.PerHour) return Hourly(curl);
 
             if (person.Running >= curl.PerUser)
             {

@@ -440,7 +440,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task Her_session_counts_against_a_limit_of_its_own()
+    public async Task Her_session_counts_each_of_her_requests_once_against_a_limit_of_its_own()
     {
         var world = Schiller();
         var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 1 } }), TimeProvider.System);
@@ -448,10 +448,12 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
 
         var outcome = Assert.Single(await her.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
 
-        Assert.Equal(FetchRefusals.RateLimited, outcome.Code);
-        Assert.Null(outcome.Path);
-        Assert.Single(world.Requests);
-        Assert.Equal(FetchRefusals.RateLimited, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => her.Articles.SearchAsync("Weimar", null, Ct))).Code);
+        Assert.Equal("/Wikipedia/Weimar.md", outcome.Path);
+        Assert.True(world.Requests.Count > 1);
+        var next = Make(her.User, her.Caller, world, her.Time, her.Cache, sessionLimits: limits);
+        var asked = world.Requests.Count;
+        Assert.Equal(FetchRefusals.RateLimited, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => next.Articles.SearchAsync("Weimar", null, Ct))).Code);
+        Assert.Equal(asked, world.Requests.Count);
     }
 
     [Fact]

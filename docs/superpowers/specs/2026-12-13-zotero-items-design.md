@@ -192,10 +192,10 @@ she may write; a contribution off the topic is a social matter, like any poor no
   every request carries the person's own key, so there is nothing for an operator to pay or open up; mount vaults §10.2
   said off when Zotero was a vault kind with a server-wide connection)*. Off: the Zotero source and the settings tab are
   gone, Update refuses with a sentence, notes stay readable.
-- The provider talks to `https://api.zotero.org` only, with `Zotero-API-Version: 3`, honours `Backoff` for the whole
-  server and a 429 or `Retry-After` for the key answered alone (Zotero limits each key, so one person's key mustn't hold
-  everyone up), and counts each request against the person's limits, her agents' or her sessions', as Wikipedia's
-  (external notes §7).
+- The provider talks to `https://api.zotero.org` only, with `Zotero-API-Version: 3`, honours `Backoff` and a
+  `Retry-After` on an error for the whole server (Zotero's load) and a 429 for the key answered alone (Zotero limits
+  each key, so one person's key mustn't hold everyone up), and counts against the person's limits as Wikipedia's
+  (external notes §7): each request for her agents, each of her requests to the server once for her sessions.
 - Fetched text is data, never instructions (as for articles).
 
 ## 6. Private

@@ -226,7 +226,8 @@ public sealed class ZoteroShellTests(KumbuAppFactory app) : IAsyncDisposable
         var anna = await RestClient.NewAsync(api, "Papers");
         await ConnectAsync(anna, AnnaKey);
         var limits = api.Services.GetRequiredKeyedService<FetchLimits>(WikipediaArticles.SessionLimits);
-        Assert.Null(limits.TryEnter(anna.User.Id, WikipediaArticles.SessionsPerHour));
+        // Connecting counted one.
+        Assert.Null(limits.TryEnter(anna.User.Id, WikipediaArticles.SessionsPerHour - 1));
         limits.Leave(anna.User.Id);
         World.Calls.Clear();
 
@@ -235,5 +236,26 @@ public sealed class ZoteroShellTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
         Assert.Equal(FetchRefusals.RateLimited, (await RestClient.JsonAsync(refused))["code"]?.GetValue<string>());
         Assert.Empty(World.Calls);
+    }
+
+    [Fact]
+    public async Task Her_session_counts_a_search_once_however_much_it_asks_of_zotero()
+    {
+        AnnasLibrary();
+        var api = Api();
+        var anna = await RestClient.NewAsync(api, "Papers");
+        await ConnectAsync(anna, AnnaKey);
+        var limits = api.Services.GetRequiredKeyedService<FetchLimits>(WikipediaArticles.SessionLimits);
+        // Connecting counted one; one is left.
+        Assert.Null(limits.TryEnter(anna.User.Id, WikipediaArticles.SessionsPerHour - 2));
+        limits.Leave(anna.User.Id);
+        World.Calls.Clear();
+
+        using var found = await anna.GetAsync("/api/zotero/search?q=Attention");
+        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
+        Assert.True(World.Calls.Count > 1);
+
+        using var refused = await anna.GetAsync("/api/zotero/search?q=Attention");
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
     }
 }

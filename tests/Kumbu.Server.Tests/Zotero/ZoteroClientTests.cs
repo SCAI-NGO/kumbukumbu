@@ -333,13 +333,20 @@ public sealed class ZoteroClientTests
     }
 
     [Fact]
-    public async Task A_5xx_is_unavailable_and_honours_retry_after()
+    public async Task A_5xx_is_unavailable_and_holds_every_key_until_retry_after()
     {
-        var (client, fake, _) = Make();
+        var (client, fake, time) = Make();
         fake.Answer = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Headers = { RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(20)) } };
         var down = await Assert.ThrowsAsync<ZoteroUnavailableException>(() => client.KeyAsync(ApiKey, Ct));
         Assert.Equal("Zotero answered 503.", down.Message);
         Assert.Equal(TimeSpan.FromSeconds(20), down.RetryAfter);
+
+        fake.Answer = _ => Json("[]");
+        await Assert.ThrowsAsync<ZoteroUnavailableException>(() => client.CollectionsAsync("OTHERKEY1", Library, Ct));
+        Assert.Single(fake.Requests);
+        time.Advance(TimeSpan.FromSeconds(20));
+        Assert.Empty(await client.CollectionsAsync("OTHERKEY1", Library, Ct));
+        Assert.Equal(2, fake.Requests.Count);
     }
 
     [Fact]

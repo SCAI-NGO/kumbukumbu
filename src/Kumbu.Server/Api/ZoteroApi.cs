@@ -178,7 +178,7 @@ public static partial class ZoteroApi
         ZoteroKey info;
         try
         {
-            info = await ZoteroItems.LimitedAsync(limits, caller.User!.Id, () => zotero.KeyAsync(key, ct));
+            info = await ZoteroItems.LimitedAsync(limits, caller.User!.Id, () => zotero.KeyAsync(key, ct), 1);
         }
         catch (ZoteroRefusedException e)
         {

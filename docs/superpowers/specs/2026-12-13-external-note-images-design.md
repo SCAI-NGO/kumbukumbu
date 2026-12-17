@@ -142,9 +142,10 @@ the other uses it.
   Nothing a person or an agent types becomes a URL: the files' names come from Wikipedia's HTML, and are sent to Commons
   as titles, escaped as every title is.
 - **Pacing**: the client's two slots and its 429 hold (`ThrowIfBusy`) bind the pictures too, so an article with many
-  pictures waits its turn. The limits of external notes §7 count the thumbnails too, one request each; a picture
-  beyond them stays a link *(revised for 1.1.0's review: first left uncounted, since one add may bring 30 pictures,
-  but then an agent's or a session's add could send 30 requests the limit never saw)*.
+  pictures waits its turn. The agents' limit of external notes §7 counts the thumbnails too, one request each; a
+  picture beyond it stays a link *(revised for 1.1.0's review: first left uncounted, since one add may bring 30
+  pictures, but then an agent's add could send 30 requests the limit never saw; a person's session counts her add
+  once, as all her requests)*.
 - **`KUMBU_WIKIPEDIA` off**: no add or update, so no pictures fetched; stored pictures stay readable with their article.
   No switch of its own *(cut: an operator who wants Wikipedia but not its pictures is a need no one has named)*.
 
@@ -194,7 +195,7 @@ the other uses it.
 - Add and update: one write for note and pictures; a failed picture leaves a link and the article comes; storage limit
   reached leaves links and says so; `KUMBU_WIKIPEDIA` off keeps pictures readable.
 - Agents: the outcome counts the pictures; `img` on a stored picture works; a proposal in a shared vault carries them;
-  the limits count thumbnails as requests.
+  the agents' limit counts thumbnails as requests.
 - Sync and WebDAV: neither an API key nor a WebDAV share sees the pictures.
 - Web: the embeds render from the vault, never from Wikimedia (no `upload.wikimedia.org` in any `src`); the tree and the
   gallery leave the pictures out; offline the article shows them.
