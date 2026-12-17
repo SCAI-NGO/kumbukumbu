@@ -187,10 +187,14 @@ public static class AiApi
             offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup)));
 
     private static async Task<Ok<AiView>> InfoAsync(
-        RequestCaller caller, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
-        ProviderUsage usage, CancellationToken ct)
+        RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache,
+        IOptions<KumbuOptions> options, ProviderUsage usage, CancellationToken ct)
     {
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
+        // Prompts are named by their path: only those in vaults the caller sees now, so a hidden discreet vault's name
+        // isn't in the answer.
+        var vaults = (await notes.UnlockedVaultsAsync(ct)).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+        bool Seen(string path) => vaults.Contains(path.TrimStart('/').Split('/')[0]);
         var (offers, problems) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
         var views = new List<AiUpstreamView>();
         foreach (var p in await upstreams.OfferedAsync(caller.User, ct))
@@ -211,10 +215,10 @@ public static class AiApi
             state.Levels.ToDictionary(),
             ResolveAll(offers, registry, state, adult: false, vaultId: null, maxGroup),
             options.Value.AiActions.AdultMode,
-            state.Remembered,
+            state.Remembered.Where(r => !r.Key.StartsWith("prompt:", StringComparison.Ordinal) || Seen(r.Key["prompt:".Length..])).ToDictionary(),
             state.Targets,
             [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
-            state.RecentPrompts,
+            [.. state.RecentPrompts.Where(Seen)],
             views.Any(v => v.Shared && !AiUpstreams.IsEndpoint(v.Id)) ? await usage.ViewAsync(caller.User, Capabilities.Llm, ct) : null,
             maxGroup));
     }

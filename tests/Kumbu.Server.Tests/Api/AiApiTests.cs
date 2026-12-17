@@ -777,6 +777,34 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task The_ai_view_names_no_prompt_of_a_hidden_discreet_vault()
+    {
+        var world = await Kumbu.Server.Tests.Discreet.HiddenWorld.NewAsync(Api());
+        var alice = world.Alice;
+        using (await SaveKeyAsync(alice, Key)) { }
+        await WriteAsync(world.In("Tagebuch"), "Prompts/Mood.md", "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nHow does this sound?\n");
+        var version = (await RestClient.JsonAsync(await alice.GetAsync("/api/notes/Work/plan.md")))["version"]!.GetValue<string>();
+        using (var run = await alice.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = "Work", path = "plan.md", version, action = "prompt", level = "quick", prompt = new { path = "/Tagebuch/Prompts/Mood.md" },
+        }))
+        {
+            Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+            await FramesAsync(run);
+        }
+
+        var shown = await alice.GetAsync("/api/ai");
+        var before = await shown.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        await world.HideAsync();
+        var hidden = await alice.GetAsync("/api/ai");
+        var after = await hidden.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains("/Tagebuch/Prompts/Mood.md", before);
+        Assert.Equal(HttpStatusCode.OK, hidden.StatusCode);
+        Assert.DoesNotContain("Tagebuch", after);
+    }
+
+    [Fact]
     public async Task Saved_prompts_from_own_vaults_are_listed_and_run_and_unsaved_ones_run_once()
     {
         var user = await RestClient.NewAsync(Api());
