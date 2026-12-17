@@ -81,8 +81,10 @@ public static partial class ZoteroHtml
                 if (inner.Length > 0) yield return string.Join("\n", inner.Split('\n').Select(l => l.Length > 0 ? "> " + l : ">"));
                 break;
             case "pre":
+                // Fenced, longer than any run of backticks in it, so that it stays code at any indent, in a list too.
                 var code = element.TextContent.Replace("\r", "").Trim('\n');
-                if (code.Trim().Length > 0) yield return string.Join("\n", code.Split('\n').Select(l => "    " + l));
+                var fence = new string('`', Math.Max(3, Backticks().Matches(code).Select(m => m.Length).DefaultIfEmpty(0).Max() + 1));
+                if (code.Trim().Length > 0) yield return $"{fence}\n{code}\n{fence}";
                 break;
             case "hr":
                 break;
@@ -143,6 +145,9 @@ public static partial class ZoteroHtml
 
     [GeneratedRegex(@"^[ \t]*(?:-[ \t]*)+$|^[ \t]*=+[ \t]*$")]
     private static partial Regex Rule();
+
+    [GeneratedRegex("`+")]
+    private static partial Regex Backticks();
 
     [GeneratedRegex(@"[ \t\r\n\f]+")]
     private static partial Regex Spaces();
