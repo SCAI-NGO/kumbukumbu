@@ -46,8 +46,8 @@ public sealed record DrivePasswordRequest(string? Password)
 }
 
 /// <summary>A drive's settings as its owner sees them: the password only by its last four characters (<c>passwordEnd</c>,
-/// none for a password shorter than eight), the files <c>indexed</c>, what the drive takes of her storage
-/// (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
+/// none for a password shorter than <see cref="DrivesApi.MinPasswordWithEnd"/>), the files <c>indexed</c>, what the drive
+/// takes of her storage (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
 /// <c>out-of-space</c> (indexing stopped at her limit); <c>signedInWithNextcloud</c>: its password came from a sign-in (§3.4);
 /// <c>missing</c>: picks the last check didn't find on the server ("The folder /X isn't on the server any more."), still
 /// picked so she can untick them; <c>indexing</c>: the index run under way, files <c>done</c> of <c>total</c> (none: no run).</summary>
@@ -92,6 +92,10 @@ public static class DriveEstimate
 public static class DrivesApi
 {
     public const int MaxCount = 10_000, MaxWalk = 1_000, MaxPicks = 100, MaxPath = 1024, MaxAddress = 2048, MaxUsername = 256, MaxPassword = 1024;
+
+    /// <summary>The shortest password whose last four characters the settings show: an app password is longer (Nextcloud's
+    /// have 29 or 72), while a shorter one may be the account's own password, typed in its place, of which none is shown.</summary>
+    public const int MinPasswordWithEnd = 24;
 
     public static void MapDrivesApi(this IEndpointRouteBuilder app)
     {
@@ -648,7 +652,7 @@ public static class DrivesApi
     private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, DriveIndexer indexer, CancellationToken ct)
     {
         var bytes = await admin.BytesByVaultAsync([v.Id], ct);
-        return new DriveView(s.Address.AbsoluteUri, s.Username, s.Password.Length >= 8 ? s.Password[^4..] : null, s.Picks, v.Embeddings.Count, bytes.GetValueOrDefault(v.Id),
+        return new DriveView(s.Address.AbsoluteUri, s.Username, s.Password.Length >= MinPasswordWithEnd ? s.Password[^4..] : null, s.Picks, v.Embeddings.Count, bytes.GetValueOrDefault(v.Id),
             s.Status switch
             {
                 DriveStatus.Unauthorised => "unauthorised",

@@ -410,7 +410,7 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Settings_show_only_the_passwords_last_four()
+    public async Task Settings_show_only_the_last_four_of_a_long_password()
     {
         var (user, server) = await UserAsync();
         await CreateAsync(user, "/Notes", "/Private");
@@ -422,7 +422,8 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         var json = await OkAsync(read);
         Assert.Equal(FakeWebDav.Base.ToString(), json["address"]!.GetValue<string>());
         Assert.Equal(FakeWebDav.Username, json["username"]!.GetValue<string>());
-        Assert.Equal("word", json["passwordEnd"]!.GetValue<string>());
+        // A short password may be a typed account password: none of it is shown.
+        Assert.Null(json["passwordEnd"]);
         Assert.Equal(["/Notes", "/Private"], json["picks"]!.AsArray().Select(p => p!.GetValue<string>()));
         Assert.Equal("ok", json["status"]!.GetValue<string>());
         Assert.Equal(0, json["indexed"]!.GetValue<int>());
@@ -432,8 +433,10 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         using var wrong = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/password", new { password = "not-the-password" });
         Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
         Assert.Equal("The server refused the username or password.", await RestClient.ErrorAsync(wrong));
-        using var right = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/password", new { password = FakeWebDav.Password });
-        Assert.Equal("word", (await OkAsync(right))["passwordEnd"]!.GetValue<string>());
+        const string AppPassword = "Xk7Lm-Qp2Rs-Tv4Wy-Za6Bc-De8Fg";
+        server.Accepts = (_, password) => password == AppPassword;
+        using var right = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/password", new { password = AppPassword });
+        Assert.Equal("e8Fg", (await OkAsync(right))["passwordEnd"]!.GetValue<string>());
         Assert.Contains(server.Requests, r => r.Method == "PROPFIND" && r.Depth == "0");
 
         using var unknown = await user.GetAsync("/api/drives/Arbeit/settings");

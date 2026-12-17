@@ -103,8 +103,11 @@ be changed. Because: a drive makes the server fetch from an address a person cho
 - **Credentials:** a username and an **app password** (Nextcloud: Settings › Security › Devices & sessions; any WebDAV
   server's password works the same), sent as HTTP Basic over that TLS connection only. The password is **sealed under
   the drive's vault key** (`VaultCatalog.SealForVault`, a purpose of its own), re-sealed when the vault is re-keyed, and
-  never leaves the server: settings show "ending 4f2a". Because the vault key is the drive's own: removing the drive
-  removes the password with it, and nothing but the owner's unlock opens it (§7).
+  never leaves the server: settings show "ending 4f2a" for a password of 24 characters or more, as app passwords are
+  (Nextcloud's have 29 or 72), and only that a password is set for a shorter one. Because a shorter one may be the
+  account's own password, typed in place of an app password, and four of its characters would help whoever holds a
+  stolen session. Because the vault key is the drive's own: removing the drive removes the password with it, and
+  nothing but the owner's unlock opens it (§7).
 - **Connect** sends one `PROPFIND` (Depth 0) to the address. Each failure has its sentence: not a WebDAV collection,
   wrong username or password (401), no answer within 10 seconds, certificate not trusted, private address not allowed
   ("Your admin hasn't allowed drives on private addresses").
@@ -365,7 +368,7 @@ elsewhere; the confirmation says so. *(Claude's call, as the amendment of 17:20.
 - Add: step 1 the address and **Sign in with Nextcloud**, with "Or use a username and app password" below (the hint
   where Nextcloud makes app passwords stays); while signing in, "Finish signing in in the Nextcloud tab." and Cancel;
   step 2 the picker (§3.3) and the name.
-- Drive settings (a gear at the drive in the tree): server, signed in as (password's last four), folders, index size,
+- Drive settings (a gear at the drive in the tree): server, signed in as (a long password's last four), folders, index size,
   how changes are checked; "Change folders", "Replace password" (or "Sign in again" for a drive signed in with
   Nextcloud), "Remove drive".
 - Empty states: no drive yet ("A drive shows the files of a WebDAV server, such as Nextcloud, beside your vaults: read
