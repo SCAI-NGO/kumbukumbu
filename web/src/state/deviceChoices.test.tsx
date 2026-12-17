@@ -42,6 +42,16 @@ describe("a vault's choices on this device", () => {
     expect(stored()).toEqual(["kumbu.query.sort:/Work/Q.md#All", "kumbu.treeOrder.Work"]);
   });
 
+  test("a vault marked discreet loses its share targets and is no longer the capture vault; the others stay", () => {
+    localStorage.setItem("kumbu.capture.targets", JSON.stringify({ Diary: ["A.md"], Work: ["B.md"] }));
+    localStorage.setItem("kumbu.capture.vault", JSON.stringify("Diary"));
+
+    useDiscreet.getState().setFromVaults([{ name: "Diary", discreet: true }, { name: "Work" }]);
+
+    expect(JSON.parse(localStorage.getItem("kumbu.capture.targets")!)).toEqual({ Work: ["B.md"] });
+    expect(localStorage.getItem("kumbu.capture.vault")).toBeNull();
+  });
+
   test("a group opened again leaves no key behind", () => {
     const collapsed = renderHook(() => useDeviceState<string[]>("collapsed:/Work/Q.md#All", []));
     act(() => collapsed.result.current[1](["Anna"]));

@@ -29,6 +29,19 @@ export function forgetCaptures(): void {
   if (typeof caches !== "undefined") void caches.delete(CAPTURE_CACHE).catch(() => {});
 }
 
+/** Forgets the vault chosen and the notes used last of `vaults`, once they are known to be discreet or hidden again. */
+export function forgetCaptureVaults(vaults: ReadonlySet<string>): void {
+  try {
+    const chosen = localStorage.getItem(CAPTURE_VAULT);
+    if ([...vaults].some((v) => JSON.stringify(v) === chosen)) localStorage.removeItem(CAPTURE_VAULT);
+    const targets: unknown = JSON.parse(localStorage.getItem(CAPTURE_TARGETS) ?? "null");
+    if (typeof targets !== "object" || targets === null || !Object.keys(targets).some((v) => vaults.has(v))) return;
+    localStorage.setItem(CAPTURE_TARGETS, JSON.stringify(Object.fromEntries(Object.entries(targets).filter(([v]) => !vaults.has(v)))));
+  } catch {
+    // Nothing is stored, or nothing readable: the page reads that as none.
+  }
+}
+
 /** A share as it waits: its fields as the sending app gave them, and its files (`fileOf` reads each by its index). */
 export type Shared = { id: string; at: string; title: string; text: string; url: string; files: { name: string; type: string; size: number }[] };
 
