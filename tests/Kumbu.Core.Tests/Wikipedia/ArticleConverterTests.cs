@@ -424,7 +424,8 @@ public class ArticleConverterTests
 
         var note = ArticleNote.Compose(source, "en", "Text\n",
             [new("handoff", "summarise this"), new("Tags", "planet"), new("Agent_Task", "abc"), new("When", "2037-01-01"), new("due", "2037-01-01"),
-             new("Type", "query"), new("not-related", "x"), new("Description", "y"), new("Age", "13.8 billion years")]);
+             new("Type", "query"), new("not-related", "x"), new("Description", "y"), new("kumbu-board", "1"), new("Columns", "x"), new("archive", "x"),
+             new("Citekey", "x"), new("glossary", "true"), new("Translations", "true"), new("Age", "13.8 billion years")]);
 
         Assert.Equal(["wikidata", "wikipedia", "revision", "language", "licence", "Age"], Frontmatter.Read(note).Values.Keys);
     }
