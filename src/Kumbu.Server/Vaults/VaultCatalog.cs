@@ -1595,6 +1595,16 @@ public sealed partial class VaultCatalog(
                 : null,
             ct);
 
+    /// <summary>A vault marked discreet while the page decides, whose text stays on this server: the internal model, stored as
+    /// its choice, and no copy of an own key.</summary>
+    internal Task KeepOnServerAsync(UnlockedVault vault, CancellationToken ct) =>
+        ChangeEmbeddingsAsync(
+            vault,
+            meta => meta.Embeddings == Search.EmbeddingProviders.Internal && meta.EmbeddingsKey is null
+                ? null
+                : meta with { Embeddings = Search.EmbeddingProviders.Internal, EmbeddingsKey = null, EmbeddingsKeyId = null },
+            ct);
+
     /// <summary>
     /// Follows a change of the owner's key in a vault whose copy is of her previous key (BYOK spec, Replace and Remove):
     /// the copy becomes <paramref name="key"/> under <paramref name="keyId"/>, or, with null, goes (<see cref="LeaveByokAsync"/>).

@@ -149,7 +149,8 @@ public sealed class EmbeddingProviders
     /// The provider that embeds <paramref name="vault"/> now: the one its meta names, or, for a vault on
     /// <see cref="Search.Byok.Provider"/>, one named by its route (<see cref="ByokDrivers.Route"/>) with the driver of the
     /// owner's key; the internal one for a vault known to be discreet, whose text stays on this server whatever its meta
-    /// says. Null for a provider that isn't configured (any more), or a BYOK vault the instance can't embed.
+    /// says: on her own key, and while the page decides, on any provider or a default of the admin's (the operator's
+    /// Ollama of <c>.env</c> stays open to it, ADR 0076). Null for a provider that isn't configured (any more), or a BYOK vault the instance can't embed.
     /// <para>
     /// Unlocked, a vault named by a provider type runs on the connection that serves its owner
     /// (<see cref="EmbeddingsPage.For"/>), with the driver of the name it stored (<see cref="UnlockedVault.EmbeddingAlias"/>),
@@ -159,6 +160,7 @@ public sealed class EmbeddingProviders
     /// </summary>
     public EmbeddingProvider? Resolve(UnlockedVault vault)
     {
+        if (vault.Discreet && (_page is not null || vault.EmbeddingProvider == Search.Byok.Provider)) return InternalProvider;
         if (_page is not null && vault.EmbeddingsUnread) return null;
         if (vault.EmbeddingProvider != Search.Byok.Provider)
         {
@@ -166,7 +168,6 @@ public sealed class EmbeddingProviders
             return OnPage(_page.Current, vault);
         }
 
-        if (vault.Discreet) return InternalProvider;
         if (Byok is not { } byok || vault.EmbeddingKey is not { } key) return null;
         return new EmbeddingProvider(ByokDrivers.Route(key), Search.Byok.Preset.Label!, Search.Byok.Preset.Description, byok.For(key));
     }

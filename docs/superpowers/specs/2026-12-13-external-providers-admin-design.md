@@ -276,7 +276,10 @@ person, where each level can only narrow what the level above leaves open. Nothi
   alone. The admin's address may be loopback or a private network (the admin's own hardware), never link-local or a
   cloud metadata service. *Why:* no Ollama runs there, and the key check would make the page a probe of them.
 - Budgets are enforced on the server; the browser only shows them.
-- Not for AI and discreet vaults are untouched by any of this; adult mode (More AI providers §6) applies on every key.
+- A discreet vault's text stays on this server: it may choose only the internal model, marking it discreet moves it
+  there, and one that never chose runs on it whatever the default connection. *Why:* the BYOK rule's reason holds for
+  every external provider, the operator's keys included. Not for AI vaults are untouched by any of this; adult mode
+  (More AI providers §6) applies on every key.
 
 ## 13. What changes elsewhere
 
