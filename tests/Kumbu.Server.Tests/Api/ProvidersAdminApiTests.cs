@@ -395,28 +395,107 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Equal(ProvidersAdminApi.NoSealingKeySentence, await ErrorAsync(created));
     }
 
+    /// <summary>An endpoint added at a free port, whose stored address is then moved to <paramref name="moved"/> in the database:
+    /// no longer bound to it.</summary>
+    private static async Task<string> MovedEndpointAsync(WebApplicationFactory<Program> api, RestClient admin, string moved)
+    {
+        using var created = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "https://127.0.0.1:11434" });
+        var id = (await RestClient.JsonAsync(created))["id"]!.GetValue<string>();
+        Assert.False(Connection(await ViewAsync(admin), id)["keyUnopenable"]!.GetValue<bool>());
+        await api.Services.GetRequiredService<IMongoDatabase>().GetCollection<BsonDocument>("providers").UpdateOneAsync(
+            new BsonDocument("_id", id), new BsonDocument("$set", new BsonDocument("endpoint", moved)), cancellationToken: TestContext.Current.CancellationToken);
+        return id;
+    }
+
+    /// <summary>Ollama's model list at a free loopback port, for as long as the test runs.</summary>
+    private static string Ollama()
+    {
+        var port = System.Net.Sockets.TcpListener.Create(0);
+        port.Start();
+        var number = ((IPEndPoint)port.LocalEndpoint).Port;
+        port.Stop();
+        var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{number}/");
+        listener.Start();
+        var ct = TestContext.Current.CancellationToken;
+        ct.Register(listener.Close);
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                while (true)
+                {
+                    var context = await listener.GetContextAsync();
+                    var body = """{"object":"list","data":[{"id":"qwen3"}]}"""u8.ToArray();
+                    context.Response.ContentType = "application/json";
+                    await context.Response.OutputStream.WriteAsync(body, ct);
+                    context.Response.Close();
+                }
+            }
+            catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or OperationCanceledException)
+            {
+            }
+        }, ct);
+        return $"http://127.0.0.1:{number}";
+    }
+
     [Fact]
-    public async Task An_endpoint_whose_address_was_changed_in_the_database_shows_unopenable_and_neither_serves_nor_takes_a_token()
+    public async Task An_endpoint_whose_address_was_changed_in_the_database_shows_unopenable_until_the_admin_enters_its_token_again()
     {
         var api = Api();
         var admin = await AdminAsync(api);
-        using var created = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "https://127.0.0.1:11434" });
-        var id = (await RestClient.JsonAsync(created))["id"]!.GetValue<string>();
-        var before = await ViewAsync(admin);
-        await api.Services.GetRequiredService<IMongoDatabase>().GetCollection<BsonDocument>("providers").UpdateOneAsync(
-            new BsonDocument("_id", id), new BsonDocument("$set", new BsonDocument("endpoint", "https://elsewhere.example")), cancellationToken: TestContext.Current.CancellationToken);
+        var id = await MovedEndpointAsync(api, admin, Ollama());
 
         var view = await ViewAsync(admin);
-        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { rows = new { llm = new { serves = "all" } } });
         using var token = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{id}/key", new { key = "bearer-token-1234" });
+        var after = await ViewAsync(admin);
 
-        Assert.False(Connection(before, id)["keyUnopenable"]!.GetValue<bool>());
         Assert.True(Connection(view, id)["keyUnopenable"]!.GetValue<bool>());
         Assert.True(view["keysUnopenable"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.NoContent, token.StatusCode);
+        Assert.False(Connection(after, id)["keyUnopenable"]!.GetValue<bool>());
+        Assert.Equal("1234", Connection(after, id)["keyLast4"]!.GetValue<string>());
+        Assert.False(after["keysUnopenable"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task An_endpoint_without_a_token_is_bound_again_when_the_admin_switches_it_on()
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var id = await MovedEndpointAsync(api, admin, "http://127.0.0.1:11435");
+
+        using var off = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { rows = new { llm = new { serves = "off" } } });
+        var before = await ViewAsync(admin);
+        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { rows = new { llm = new { serves = "all" } } });
+        var after = await ViewAsync(admin);
+
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.True(Connection(before, id)["keyUnopenable"]!.GetValue<bool>());
+        Assert.Equal(HttpStatusCode.NoContent, serve.StatusCode);
+        Assert.False(Connection(after, id)["keyUnopenable"]!.GetValue<bool>());
+        Assert.Equal("all", Connection(after, id)["rows"]!["llm"]!["serves"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("http://169.254.169.254", ProvidersAdminApi.LinkLocalSentence)]
+    [InlineData("http://[64:ff9b::a9fe:a9fe]", ProvidersAdminApi.LinkLocalSentence)]
+    [InlineData("https://127.0.0.1:11434/api", ProvidersAdminApi.EndpointSentence)]
+    public async Task An_endpoint_is_never_bound_again_to_an_address_the_admin_could_not_add(string moved, string sentence)
+    {
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var id = await MovedEndpointAsync(api, admin, moved);
+
+        using var serve = await admin.SendAsync(HttpMethod.Patch, $"/api/admin/providers/connections/{id}", new { rows = new { llm = new { serves = "all" } } });
+        using var token = await admin.SendAsync(HttpMethod.Put, $"/api/admin/providers/connections/{id}/key", new { key = "bearer-token-1234" });
+        var view = await ViewAsync(admin);
+
         Assert.Equal(HttpStatusCode.BadRequest, serve.StatusCode);
-        Assert.Equal(ProvidersAdminApi.UnboundSentence, await ErrorAsync(serve));
-        Assert.Equal(HttpStatusCode.Conflict, token.StatusCode);
-        Assert.Equal(ProvidersAdminApi.UnboundSentence, await ErrorAsync(token));
+        Assert.Equal(sentence, await ErrorAsync(serve));
+        Assert.Equal(HttpStatusCode.BadRequest, token.StatusCode);
+        Assert.Equal(sentence, await ErrorAsync(token));
+        Assert.True(Connection(view, id)["keyUnopenable"]!.GetValue<bool>());
     }
 
     [Fact]

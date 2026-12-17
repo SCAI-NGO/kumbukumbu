@@ -140,7 +140,7 @@ export default {
       "Abajo decides qué proveedores puede usar cada persona con su propia clave. Para que las claves del servidor también sirvan a las personas, con presupuestos, define <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (un secreto de Docker) y reinicia: esas claves se guardan selladas bajo una clave que la base de datos nunca tiene.",
     howToSeal: "Cómo definir una clave de sellado",
     unopenable:
-      "Algunas claves ya no se pueden abrir con esta clave de sellado. Vuelve a introducirlas; hasta entonces, lo que sirven se detiene.",
+      "Algunas claves ya no se pueden abrir con esta clave de sellado, o no se puede confirmar la dirección de tu servidor. Vuelve a introducirlas (tu servidor sin token: vuelve a elegir a quién sirve); hasta entonces, lo que sirven se detiene.",
     names: {
       embeddings: "Búsqueda semántica",
       read: "Lectura en voz alta",

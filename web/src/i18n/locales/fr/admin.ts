@@ -140,7 +140,7 @@ export default {
       "Ci-dessous, vous décidez quels fournisseurs chacun peut utiliser avec sa propre clé. Pour que les clés du serveur servent aussi les gens, avec des budgets, définissez <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (un secret Docker) et redémarrez : ces clés sont gardées scellées sous une clé que la base de données n’a jamais.",
     howToSeal: "Comment définir une clé de scellement",
     unopenable:
-      "Certaines clés ne s’ouvrent plus avec cette clé de scellement. Saisissez-les à nouveau ; d’ici là, ce qu’elles servent s’arrête.",
+      "Certaines clés ne s’ouvrent plus avec cette clé de scellement, ou l’adresse de votre serveur ne peut pas être confirmée. Saisissez-les à nouveau (votre serveur sans jeton : choisissez à nouveau qui il sert) ; d’ici là, ce qu’elles servent s’arrête.",
     names: {
       embeddings: "Recherche sémantique",
       read: "Lecture à voix haute",

@@ -951,7 +951,7 @@ describe("Admin › External providers", () => {
     renderApp("/settings/admin/providers");
     expect(
       await screen.findByText(
-        "Some keys can't be opened with this sealing key any more. Enter them again; until then, what they serve stops.",
+        "Some keys can't be opened with this sealing key any more, or your server's address can't be confirmed. Enter them again (your server without a token: choose again whom it serves); until then, what they serve stops.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Key can't be opened")).toBeInTheDocument();

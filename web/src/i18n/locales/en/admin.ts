@@ -124,7 +124,7 @@ export default {
       "Below you decide which providers people may use with their own keys. To let the server's keys serve people too, with budgets, set <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (a Docker secret) and restart: those keys are kept sealed under a key the database never holds.",
     howToSeal: "How to set a sealing key",
     unopenable:
-      "Some keys can't be opened with this sealing key any more. Enter them again; until then, what they serve stops.",
+      "Some keys can't be opened with this sealing key any more, or your server's address can't be confirmed. Enter them again (your server without a token: choose again whom it serves); until then, what they serve stops.",
     names: {
       embeddings: "Semantic search",
       read: "Reading aloud",

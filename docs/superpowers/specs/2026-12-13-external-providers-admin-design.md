@@ -123,7 +123,12 @@ the vault's text out; members searching it don't decide that). For voice, the de
   there) well before it moves its embeddings off `.env`; people's own keys are sealed under their own user key and never
   needed the sealing key.
 - **An endpoint is added only once there is a sealing key**: its address is bound under it when it is added (§12).
-  *Why:* bound later, at the first switch to serve, it would bind whatever address the database holds by then.
+  *Why:* bound later, at the first switch to serve, it would bind whatever address the database holds by then. One
+  that no longer holds its binding (its address changed in the database, or the sealing key was replaced) is bound again
+  only by the admin: entering its token again, or, without one, switching a capability on, binds the address the page
+  shows, after the link-local check, in the same compare-and-set write. *Why:* removing and adding it again would lose
+  its rows, its default, model and keep-alive, and its id, which vaults' routes name; the admin's act confirms the
+  address she sees.
 - **The starting state is today's**: on the first start of this version the page holds one keyless connection per LLM
   provider type, "people's own keys" allowed on each, as every type now carries a curated model (the maintainer,
   2026-12-13, with 1.1.0's curation; before it, only Claude, ADR 0187's default for the one upstream it registered).

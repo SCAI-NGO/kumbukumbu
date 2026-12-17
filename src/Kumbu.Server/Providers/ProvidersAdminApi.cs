@@ -91,7 +91,8 @@ public static class ProvidersAdminApi
     public const string KeySentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
     public const string LinkLocalSentence = "An address may be any this server reaches but a link-local one or a cloud metadata service.";
-    public const string UnboundSentence = "This connection's address can't be confirmed under the sealing key; remove the connection and add it again.";
+    public const string AddressChangedSentence = "This connection's address changed meanwhile; check it and try again.";
+    public const string NoKeySentence = "Save a key for this connection first.";
     public const string OwnEmbeddingsKeySentence = "People can bring their own key for semantic search only to TensorX in this version.";
 
     public const long MaxBudget = 1_000_000_000_000;
@@ -239,8 +240,6 @@ public static class ProvidersAdminApi
             {
                 if (!Serves.Contains(serves)) throw ApiErrors.BadRequest("serves is off, all or pick.");
                 if (serves != "off" && !view.Sealing) throw ApiErrors.BadRequest($"{NoSealingKeySentence} Without one, no server key serves.");
-                if (serves != "off" && !type.Endpoint && deps.Store.OpenKey(c, cap) is null) throw ApiErrors.BadRequest("Save a key for this connection first.");
-                if (serves != "off" && !deps.Store.Bound(c)) throw ApiErrors.BadRequest(UnboundSentence);
             }
 
             if (change.Own == true && type.Endpoint) throw ApiErrors.BadRequest("People can't bring a key of their own to the admin's endpoint.");
@@ -257,15 +256,31 @@ public static class ProvidersAdminApi
             if (body.KeepAliveMinutes is < 0 or > 60) throw ApiErrors.BadRequest("keepAliveMinutes is 0 to 60.");
         }
 
+        // An endpoint whose address isn't bound (one changed in the database, or a sealing key replaced) is bound again to
+        // the address the page shows once the admin switches it on: her act confirms it.
+        var serving = body.Rows?.Any(r => r.Value.Serves is not (null or "off")) == true;
+        var confirmed = serving && type.Endpoint && !deps.Store.Bound(c) ? await ConfirmAddressAsync(c, ct) : null;
         await deps.Store.ChangeAsync(id, doc =>
         {
             if (label is not null) doc.Label = label;
             if (body.OllamaModel is { } model) doc.OllamaModel = model;
             if (body.KeepAliveMinutes is { } minutes) doc.KeepAliveMinutes = minutes;
+            // Checked on the document as written, not as read before.
+            if (serving && type.Endpoint && !deps.Store.Bound(doc))
+            {
+                if (confirmed is null || doc.Endpoint != confirmed) throw new ApiException(StatusCodes.Status409Conflict, AddressChangedSentence);
+                deps.Store.Bind(doc);
+            }
+
             foreach (var (cap, change) in body.Rows ?? [])
             {
                 if (!doc.Rows.TryGetValue(cap, out var row)) doc.Rows[cap] = row = new RowDocument();
-                if (change.Serves is { } serves) row.Serves = serves;
+                if (change.Serves is { } serves)
+                {
+                    if (serves != "off" && !type.Endpoint && deps.Store.OpenKey(doc, cap) is null) throw ApiErrors.BadRequest(NoKeySentence);
+                    row.Serves = serves;
+                }
+
                 if (change.Own is { } own) row.Own = own;
             }
         }, ct);
@@ -317,8 +332,9 @@ public static class ProvidersAdminApi
         CheckKeyTarget(cap, Locked(deps.Options.Value), type);
         // At least 8, so that the last four characters shown never are the whole key.
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(ch => ch is > ' ' and <= '~')) throw ApiErrors.BadRequest(KeySentence);
-        // The check would send the key to the address as stored.
-        if (!deps.Store.Bound(c)) throw new ApiException(StatusCodes.Status409Conflict, UnboundSentence);
+        // The check sends the key to the address as stored: one that isn't bound any more is confirmed by the admin's act,
+        // and bound again with the token.
+        var confirmed = type.Endpoint && !deps.Store.Bound(c) ? await ConfirmAddressAsync(c, ct) : null;
         if (type.Endpoint && new Uri(c.Endpoint!) is var address && !(address.Scheme == Uri.UriSchemeHttps || address.IsLoopback)) throw ApiErrors.BadRequest(PlainTokenSentence);
         if (deps.Limits.AiKeyCheck(acting.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
 
@@ -344,9 +360,23 @@ public static class ProvidersAdminApi
             }
         }
 
-        await deps.Store.SetKeyAsync(id, cap, key, ct);
+        await deps.Store.ChangeAsync(id, doc =>
+        {
+            // The key was checked at the address read above: sealed for it, or not at all.
+            if (doc.Endpoint != c.Endpoint) throw new ApiException(StatusCodes.Status409Conflict, AddressChangedSentence);
+            if (confirmed is not null && !deps.Store.Bound(doc)) deps.Store.Bind(doc);
+            deps.Store.SetKey(doc, cap, key);
+        }, ct);
         deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>An endpoint's address as stored, before it is bound again: still one the admin could type, and not link-local.</summary>
+    private static async Task<string> ConfirmAddressAsync(ConnectionDocument c, CancellationToken ct)
+    {
+        if (c.Endpoint is not { } stored || Endpoint(stored) != stored) throw ApiErrors.BadRequest(EndpointSentence);
+        await CheckNotLinkLocalAsync(stored, ct);
+        return stored;
     }
 
     /// <summary>As a person's own key is checked: a dictation token minted in the page's region and never used, free and
@@ -374,21 +404,16 @@ public static class ProvidersAdminApi
         var c = Find(view, id);
         var type = ProviderTypes.Find(c.Type)!;
         CheckKeyTarget(cap, Locked(deps.Options.Value), type);
-        await deps.Store.SetKeyAsync(id, cap, null, ct);
-        if (!type.Endpoint)
+        List<string> keyless = [];
+        await deps.Store.ChangeAsync(id, doc =>
         {
+            deps.Store.SetKey(doc, cap, null);
+            if (type.Endpoint) return;
             // A row that has no key left, its own or the connection's, can't serve: switch it off, and drop it as a default.
-            var left = (await deps.Store.ReadAsync(ct)).Connections.First(x => x.Id == id);
-            var keyless = left.Rows.Where(r => r.Value.Serves != "off" && r.Value.Key is null && left.Key is null).Select(r => r.Key).ToList();
-            if (keyless.Count > 0)
-            {
-                await deps.Store.ChangeAsync(id, doc =>
-                {
-                    foreach (var k in keyless) doc.Rows[k].Serves = "off";
-                }, ct);
-                foreach (var k in keyless) await ClearDefaultAsync(deps.Store, view, k, id, ct);
-            }
-        }
+            keyless = [.. doc.Rows.Where(r => r.Value.Serves != "off" && r.Value.Key is null && doc.Key is null).Select(r => r.Key)];
+            foreach (var k in keyless) doc.Rows[k].Serves = "off";
+        }, ct);
+        foreach (var k in keyless) await ClearDefaultAsync(deps.Store, view, k, id, ct);
 
         deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
         return TypedResults.NoContent();

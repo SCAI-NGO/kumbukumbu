@@ -338,23 +338,32 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing, ILogger
     }
 
     /// <summary>Seals <paramref name="key"/> for the connection, or for one capability's row; null removes it.</summary>
-    public async Task SetKeyAsync(string id, string? capability, string? key, CancellationToken ct)
+    public Task SetKeyAsync(string id, string? capability, string? key, CancellationToken ct) =>
+        ChangeAsync(id, c => SetKey(c, capability, key), ct);
+
+    /// <summary>As <see cref="SetKeyAsync"/>, on a document inside a <see cref="ChangeAsync"/>.</summary>
+    public void SetKey(ConnectionDocument c, string? capability, string? key)
     {
         if (key is not null && !sealing.Present) throw new InvalidOperationException("There is no sealing key.");
-        await ChangeAsync(id, c =>
+        var blob = key is null ? null : sealing.Seal(c.Id, c.Type, c.Endpoint, capability ?? "key", key);
+        var last4 = key is null ? null : key[^Math.Min(4, key.Length)..];
+        var keyId = key is null ? null : sealing.KeyId;
+        if (capability is null)
         {
-            var blob = key is null ? null : sealing.Seal(c.Id, c.Type, c.Endpoint, capability ?? "key", key);
-            var last4 = key is null ? null : key[^Math.Min(4, key.Length)..];
-            var keyId = key is null ? null : sealing.KeyId;
-            if (capability is null)
-            {
-                (c.Key, c.KeyLast4, c.KeyId) = (blob, last4, keyId);
-                return;
-            }
+            (c.Key, c.KeyLast4, c.KeyId) = (blob, last4, keyId);
+            return;
+        }
 
-            if (!c.Rows.TryGetValue(capability, out var row)) c.Rows[capability] = row = new RowDocument();
-            (row.Key, row.KeyLast4, row.KeyId) = (blob, last4, keyId);
-        }, ct);
+        if (!c.Rows.TryGetValue(capability, out var row)) c.Rows[capability] = row = new RowDocument();
+        (row.Key, row.KeyLast4, row.KeyId) = (blob, last4, keyId);
+    }
+
+    /// <summary>Binds an endpoint to its type and the address it has now, under this sealing key (<see cref="Bound"/>): only
+    /// for an address the admin has just confirmed, inside a <see cref="ChangeAsync"/>.</summary>
+    public void Bind(ConnectionDocument c)
+    {
+        if (!sealing.Present) throw new InvalidOperationException("There is no sealing key.");
+        c.Binding = sealing.Bind(c.Id, c.Type, c.Endpoint);
     }
 
     public async Task SetCapabilityAsync(string capability, Action<CapabilityDocument> change, CancellationToken ct)
