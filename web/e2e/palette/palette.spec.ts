@@ -203,14 +203,14 @@ test("palette #3: the star and Ctrl+D make favourites that stay on top, also aft
     await expect(palette(page).getByText("Star anything here to keep it on top.")).toBeVisible();
     await expect(group(page, "Favourites")).toHaveCount(0);
 
-    // Ctrl+D on the highlighted row: Appearance, the first and only row.
+    // Ctrl+D on the highlighted row: General › Appearance, the first and only row.
     await field(page).fill("appearance");
-    await expect(palette(page).getByRole("option").first()).toHaveAccessibleName("Appearance, Settings");
+    await expect(palette(page).getByRole("option").first()).toHaveAccessibleName("General › Appearance, Settings");
     await expect(palette(page).getByRole("option").first()).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Control+d");
     await field(page).fill("");
-    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["Appearance, Settings"]);
-    await expect(group(page, "Favourites").getByRole("button", { name: "Remove Appearance from favourites" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["General › Appearance, Settings"]);
+    await expect(group(page, "Favourites").getByRole("button", { name: "Remove General › Appearance from favourites" })).toHaveAttribute("aria-pressed", "true");
 
     // A note's star, shown on hover.
     await field(page).fill("harbour");
@@ -218,7 +218,7 @@ test("palette #3: the star and Ctrl+D make favourites that stay on top, also aft
     await harbour.hover();
     await harbour.getByRole("button", { name: "Add Harbour to favourites" }).click();
     await field(page).fill("");
-    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["Appearance, Settings", `Harbour, Work / ${folder}`]);
+    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["General › Appearance, Settings", `Harbour, Work / ${folder}`]);
 
     // Kept on the server, in the order added, and shown so after a reload.
     await expect.poll(async () => (await favourites(aliceApi)).favourites.map(keyOf)).toEqual(mine);
@@ -226,7 +226,7 @@ test("palette #3: the star and Ctrl+D make favourites that stay on top, also aft
     await page.reload();
     await expect(page.getByRole("button", { name: "Show this note in the file tree" })).toBeVisible();
     await openPalette(page);
-    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["Appearance, Settings", `Harbour, Work / ${folder}`]);
+    await expect.poll(() => labels(group(page, "Favourites").getByRole("option"))).toEqual(["General › Appearance, Settings", `Harbour, Work / ${folder}`]);
     await expect(palette(page).getByText("Star anything here to keep it on top.")).toHaveCount(0);
 
     // Off again: Ctrl+D on the first, the star on the second.
