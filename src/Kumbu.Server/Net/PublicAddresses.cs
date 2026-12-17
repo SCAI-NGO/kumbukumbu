@@ -28,8 +28,9 @@ internal static class PublicAddresses
     /// <summary>A drive's: its address is a person's choice, so as curl's.</summary>
     internal static readonly ConnectLimits Drive = Curl;
 
-    // Cloud metadata services outside the link-local range: AWS's over IPv6, Alibaba Cloud's in the carrier-grade NAT range.
-    private static readonly IPAddress[] Metadata = [IPAddress.Parse("fd00:ec2::254"), IPAddress.Parse("100.100.100.200")];
+    // Cloud metadata services outside the link-local range: AWS's over IPv6, Alibaba Cloud's in the carrier-grade NAT range,
+    // Azure's platform address (which IsPublicAddress refuses too, being in a public range).
+    private static readonly IPAddress[] Metadata = [IPAddress.Parse("fd00:ec2::254"), IPAddress.Parse("100.100.100.200"), IPAddress.Parse("168.63.129.16")];
 
     internal static bool AddressAllowed(IPAddress address, bool allowLoopback) =>
         IsPublicAddress(address) || (allowLoopback && IPAddress.IsLoopback(address));
@@ -137,5 +138,6 @@ internal static class PublicAddresses
         || (b[0] == 198 && (b[1] & 0xfe) == 18)           // 198.18/15 benchmarking
         || (b[0] == 198 && b[1] == 51 && b[2] == 100)     // 198.51.100/24
         || (b[0] == 203 && b[1] == 0 && b[2] == 113)      // 203.0.113/24
+        || (b[0] == 168 && b[1] == 63 && b[2] == 129 && b[3] == 16) // Azure's platform address, reachable only from its VMs
         || b[0] >= 224);                                  // multicast, reserved, broadcast
 }

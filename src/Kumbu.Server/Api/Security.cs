@@ -466,6 +466,15 @@ public sealed class AccountLimits : IDisposable
 
     public const int AccessRequestsPerNetwork = 20;
 
+    /// <summary>
+    /// Requests of a user's that reach a drive's server (WebDAV drives design §3), a minute per user: connecting, browsing,
+    /// counting, adding a drive, changing its folders or its password, and starting a Nextcloud sign-in, failed ones too.
+    /// Each sends requests to a host and port she names. The picker browses each folder opened and counts each folder
+    /// shown, a count one request here however many folders it walks (<see cref="Drives.DriveCalls"/> bounds those at
+    /// once), well under this; a loop gets one every half second.
+    /// </summary>
+    public const int DriveRequestsPerUser = 120;
+
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     /// <summary>No username is longer; a longer one only needs a partition, not a distinct one.</summary>
@@ -498,6 +507,7 @@ public sealed class AccountLimits : IDisposable
     private readonly PartitionedRateLimiter<string> _voiceCharactersByUser = Limiter(VoiceCharactersPerUser);
     private readonly PartitionedRateLimiter<string> _accessRequestByAddress = Limiter(AccessRequestsPerAddress, TimeSpan.FromHours(1));
     private readonly PartitionedRateLimiter<string> _accessRequestByNetwork = Limiter(AccessRequestsPerNetwork, TimeSpan.FromHours(1));
+    private readonly PartitionedRateLimiter<string> _driveRequestByUser = Limiter(DriveRequestsPerUser);
     private readonly PartitionedRateLimiter<string> _readerReadByAddress;
     private readonly PartitionedRateLimiter<string> _readerReadByNetwork;
     private readonly PartitionedRateLimiter<string> _readerReads;
@@ -613,6 +623,9 @@ public sealed class AccountLimits : IDisposable
     public TimeSpan? AccessRequest(HttpContext context) =>
         Take(_accessRequestByAddress, Address(context)) ?? Take(_accessRequestByNetwork, Network(context));
 
+    /// <summary>A request that reaches a drive's server, counted per user across her sessions.</summary>
+    public TimeSpan? DriveRequest(string userId) => Take(_driveRequestByUser, userId);
+
     public const string HistoryScansRefused = "Too many searches of earlier versions or reads of activity; try again in a minute.";
 
     /// <summary>
@@ -701,6 +714,7 @@ public sealed class AccountLimits : IDisposable
         _signInByUsername.Dispose();
         _accessRequestByAddress.Dispose();
         _accessRequestByNetwork.Dispose();
+        _driveRequestByUser.Dispose();
         _signInByAddress.Dispose();
         _passwordCheckByUsername.Dispose();
         _pinCheckByUser.Dispose();

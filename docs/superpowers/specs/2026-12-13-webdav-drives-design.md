@@ -103,11 +103,26 @@ be changed. Because: a drive makes the server fetch from an address a person cho
 - **Credentials:** a username and an **app password** (Nextcloud: Settings › Security › Devices & sessions; any WebDAV
   server's password works the same), sent as HTTP Basic over that TLS connection only. The password is **sealed under
   the drive's vault key** (`VaultCatalog.SealForVault`, a purpose of its own), re-sealed when the vault is re-keyed, and
-  never leaves the server: settings show "ending 4f2a". Because the vault key is the drive's own: removing the drive
-  removes the password with it, and nothing but the owner's unlock opens it (§7).
+  never leaves the server: settings show "ending 4f2a" for a password of 24 characters or more, as app passwords are
+  (Nextcloud's have 29 or 72), and only that a password is set for a shorter one. Because a shorter one may be the
+  account's own password, typed in place of an app password, and four of its characters would help whoever holds a
+  stolen session. Because the vault key is the drive's own: removing the drive removes the password with it, and
+  nothing but the owner's unlock opens it (§7).
 - **Connect** sends one `PROPFIND` (Depth 0) to the address. Each failure has its sentence: not a WebDAV collection,
-  wrong username or password (401), no answer within 10 seconds, certificate not trusted, private address not allowed
-  ("Your admin hasn't allowed drives on private addresses").
+  wrong username or password (401), out of reach or no answer within 10 seconds (one sentence for both, so a connect
+  doesn't tell a closed port from a filtered one), certificate not trusted, private address not allowed ("Your admin
+  hasn't allowed drives on private addresses").
+- **Limits on what reaches a server.** A person's requests that reach a drive's server (connect, browse, count, adding
+  a drive, changing its folders or password, starting a Nextcloud sign-in, failed ones too) are at most 120 a minute,
+  a count one however many folders it walks, and 2 at once, the picker's folder counts besides at most 2 at once of
+  their own; a third waits up to 30 seconds for a turn, as the picker asks for several folders at once, then gets
+  "try again when one has finished" (429). Because: a count walks up to 1,000 folders, so two counts under way would
+  otherwise keep her from browsing, adding the drive or changing its folders. An answer is read as it comes and only what an entry needs is kept, at most
+  20,000 entries; a name over 1,024 bytes or a path over 4,096 bytes leaves its entry out, an ETag over 256 characters a file (a folder only loses the ETag, so what lies below it stays).
+  A file the indexer reads is read within 2 minutes in all; a person's read keeps only the 10 seconds for each read, as
+  a large file streamed to her browser may take longer. Because: the server sends requests to any host and port she names and reads
+  what comes back, so a hostile or broken server must not make it hold much memory or wait for ever, nor make it a fast
+  scanner of other hosts. *(Decided 2026-12-17.)*
 - **One drive per address** per person: adding the same address again names the drive she has. Several servers, or
   several accounts on one, are several drives.
 
@@ -219,7 +234,9 @@ settings show what it takes; `df` lists the drive with them. A pick that would p
 with the sentence the store uses ("This vault is out of space.") and what to untick. When files added on the server later
 would take the index past her limit, **indexing stops there**: new files are listed and readable but not indexed, and the
 drive shows "Index stopped: out of space" until she frees space or unticks a folder. *(Claude's call, from the builder
-check: the index never grows past the limit by itself, as no other write does.)*
+check: the index never grows past the limit by itself, as no other write does.)* Drives of one owner indexed at once
+share the room her limit left when the first of them started, so together they stop at the limit too. *(Decided
+2026-12-17: checks run in parallel, and each figuring the room on its own would let each fill it.)*
 
 ## 5. Keeping the index current
 
@@ -234,8 +251,14 @@ check: the index never grows past the limit by itself, as no other write does.)*
   `Depth: infinity`, which servers refuse or answer at great cost.
 - A changed file is read once, re-indexed and dropped; a removed one leaves the index; a moved one is a removal and an
   addition, and the text hash makes its embeddings free again (as for notes, `SearchIndex`).
-- The first index of a pick runs in the background, at most a few files at once per drive and a server-wide cap shared
-  by every drive (builder's numbers), the indexed count shown at the drive in the tree ("Indexing 312 of 1,204").
+- The first index of a pick runs in the background, at most 2 files at once per drive and per owner, and 8 on the
+  server, shared by every drive, the indexed count shown at the drive in the tree ("Indexing 312 of 1,204").
+- A check's listing holds at most 100,000 files, 10,000 folders and 32 million characters of paths and ETags; each of
+  its requests is bounded, the listing as a whole is not. A check (not a pick's first index) starts no file after an
+  hour, the rest waits for the next one, which takes up the files not indexed yet. The timer checks up to 4 drives at
+  once, skipping one whose check is still under way. Because: one slow or hostile server must hold up neither the memory
+  nor the other drives' checks; a deadline on the whole listing would keep a large drive walked a folder at a time from
+  ever finishing, as nothing of a listing cut off is kept. *(Decided 2026-12-17.)*
 - While the server can't be reached the check waits and tries again at the next turn; the index stays as it was. An
   address the server no longer has (404: renamed on the server, a proxy sending it nowhere) counts as out of reach; only
   a pick below an address the server answers is missing. *(Claude's call, final review: otherwise one misroute would
@@ -305,6 +328,12 @@ no notes. Search and links go by the index; `rg` reads live within its cap (§6.
 every calendar view is the cost "no copies" can't pay. Whether properties and tags of drive files join the index is a
 later question (§12).
 
+The skills list leaves drives out too: a drive's `_skills` folder is no source of skills (`SkillDirectory`), and its
+files are read only as files (`cat`). Because: the list is read at every agent's connection, live for a drive, so a slow
+or unreachable server would take every skill from the handshake; and whoever can put files into her picked folders
+(another user of her Nextcloud sharing a folder into them, or the server itself) would put instructions into it.
+*(Decided 2026-12-17.)*
+
 ## 7. A drive is its person's alone (ADR 0203)
 
 The mount vaults' "user only" holds for drives, now with one reason behind all of it: **a drive is a view through her
@@ -359,7 +388,7 @@ elsewhere; the confirmation says so. *(Claude's call, as the amendment of 17:20.
 - Add: step 1 the address and **Sign in with Nextcloud**, with "Or use a username and app password" below (the hint
   where Nextcloud makes app passwords stays); while signing in, "Finish signing in in the Nextcloud tab." and Cancel;
   step 2 the picker (§3.3) and the name.
-- Drive settings (a gear at the drive in the tree): server, signed in as (password's last four), folders, index size,
+- Drive settings (a gear at the drive in the tree): server, signed in as (a long password's last four), folders, index size,
   how changes are checked; "Change folders", "Replace password" (or "Sign in again" for a drive signed in with
   Nextcloud), "Remove drive".
 - Empty states: no drive yet ("A drive shows the files of a WebDAV server, such as Nextcloud, beside your vaults: read

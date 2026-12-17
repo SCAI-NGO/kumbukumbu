@@ -32,6 +32,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Set: REPORT answers this status, with a <c>DAV:valid-sync-token</c> error for 403.</summary>
     public int? SyncRefusal { get; set; }
 
+    /// <summary>REPORT answers more entries than a client reads.</summary>
+    public bool SyncTooLarge { get; set; }
+
     /// <summary>Extra file entries in every Depth 1 answer, their hrefs as written.</summary>
     public List<string> ExtraHrefs { get; } = [];
 
@@ -84,8 +87,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var path = PathOf(request.RequestUri!);
-        Requests.Add((request.Method.Method, path ?? request.RequestUri!.AbsolutePath, request.Headers.Authorization?.ToString(),
-            request.Headers.TryGetValues("Depth", out var depth) ? depth.Single() : null, request.Headers.AcceptEncoding.ToString()));
+        request.Headers.TryGetValues("Depth", out var depth);
+        lock (Requests) Requests.Add((request.Method.Method, path ?? request.RequestUri!.AbsolutePath, request.Headers.Authorization?.ToString(),
+            depth?.Single(), request.Headers.AcceptEncoding.ToString()));
         if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
 
         if (RedirectTo is not null) return new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri(RedirectTo, RedirectTo.StartsWith('/') ? UriKind.Relative : UriKind.Absolute) } };
@@ -160,6 +164,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
                 ? Xml(HttpStatusCode.Forbidden, "<d:error xmlns:d=\"DAV:\"><d:valid-sync-token/></d:error>")
                 : new HttpResponseMessage((HttpStatusCode)refusal);
         if (!IsFolder(path)) return new HttpResponseMessage(HttpStatusCode.NotFound);
+        if (SyncTooLarge) return Multistatus(string.Concat(Enumerable.Repeat("<d:response/>", Kumbu.Server.Drives.WebDavClient.MaxResponses + 1)));
 
         var start = body.IndexOf("<d:sync-token>", StringComparison.Ordinal);
         var token = start < 0 ? "" : body[(start + "<d:sync-token>".Length)..body.IndexOf("</d:sync-token>", StringComparison.Ordinal)];
