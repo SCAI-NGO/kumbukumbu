@@ -34,10 +34,8 @@ public sealed class DriveIndexer : BackgroundService
     /// <summary>Drives a turn of the timer checks at once: one slow server holds up one of them, not the others.</summary>
     public const int ChecksAtOnce = 4;
 
-    /// <summary>The longest a listing may take; past it the check ends and the next one starts again.</summary>
-    public static readonly TimeSpan ListingTimeout = TimeSpan.FromMinutes(30);
-
-    /// <summary>How long a check (not a pick's first index) starts files to index; the rest waits for the next check.</summary>
+    /// <summary>How long a check (not a pick's first index) starts files to index; the rest waits for the next check, which
+    /// takes up the files not indexed yet.</summary>
     public static readonly TimeSpan IndexingTime = TimeSpan.FromHours(1);
 
     /// <summary>What an embedding's vector takes when the model doesn't say its length.</summary>
@@ -101,10 +99,8 @@ public sealed class DriveIndexer : BackgroundService
     /// <summary>Whether the timer, unlocks, picks and reads start checks by themselves; tests run them (<see cref="TurnAsync"/>).</summary>
     internal bool RunsOnItsOwn { get; set; } = true;
 
-    /// <summary>The tests' way to a smaller <see cref="DriveSync.MaxChars"/> and a shorter <see cref="ListingTimeout"/>.</summary>
+    /// <summary>The tests' way to a smaller <see cref="DriveSync.MaxChars"/>.</summary>
     internal long ListingChars { get; set; } = DriveSync.MaxChars;
-
-    internal TimeSpan ListingTime { get; set; } = ListingTimeout;
 
     /// <summary>A file of <paramref name="v"/> that a read found changed or gone: indexed anew, or taken out of the index.</summary>
     public void Queue(UnlockedVault v, VaultPath path)
@@ -191,24 +187,17 @@ public sealed class DriveIndexer : BackgroundService
 
     private Task RunAsync(UnlockedVault v, IReadOnlyCollection<string>? only, CancellationToken ct) => UnderCheckAsync(v, async (settings, ct2) =>
     {
+        // No deadline in all: a large drive walked a folder at a time would never finish, as nothing of a listing cut off
+        // is kept. Each request has its own, and a drive still listing holds up no other's check (TurnAsync).
         DriveSyncResult found;
-        using (var listing = CancellationTokenSource.CreateLinkedTokenSource(ct2))
+        try
         {
-            listing.CancelAfter(ListingTime);
-            try
-            {
-                found = await DriveSync.ListAsync(_client, v, settings, only, ListingChars, _log, listing.Token);
-            }
-            catch (DriveException e)
-            {
-                await RefusedAsync(v, settings, e, ct2);
-                return;
-            }
-            catch (OperationCanceledException) when (!ct2.IsCancellationRequested)
-            {
-                _log.LogInformation("Drive {Vault}: the listing took too long; the index stays as it was", v.Id);
-                return;
-            }
+            found = await DriveSync.ListAsync(_client, v, settings, only, ListingChars, _log, ct2);
+        }
+        catch (DriveException e)
+        {
+            await RefusedAsync(v, settings, e, ct2);
+            return;
         }
 
         if (found.Changed) await _store.SaveListingAsync(v, now => DriveSync.Rebase(found.Listing, found.From, now), ct2);

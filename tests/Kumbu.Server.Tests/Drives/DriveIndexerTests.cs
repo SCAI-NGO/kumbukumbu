@@ -741,18 +741,23 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task A_listing_that_takes_too_long_leaves_the_index_as_it_was()
+    public async Task A_check_starts_no_file_after_its_hour_and_the_next_takes_up_the_rest()
     {
         var w = await WorldAsync();
-        var slow = await DriveAsync(w.Host, w.User, "Slow", ["/Notes"], Slow);
-        var settings = await w.Store.SettingsAsync(slow, Ct);
-        w.Wire.HeldHost = Slow.Host;
-        w.Indexer.ListingTime = TimeSpan.FromMilliseconds(300);
+        w.Wire.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        await w.Indexer.CheckAsync(slow, Ct);
+        var check = w.Indexer.CheckAsync(w.Drive, Ct);
+        await w.Wire.Reached.Task.WaitAsync(Ct);
+        w.Time.Advance(DriveIndexer.IndexingTime + TimeSpan.FromMinutes(1));
+        w.Wire.Gate.SetResult();
+        await check;
 
-        Assert.Empty(slow.Drive!.Listing.Files);
-        var after = await w.Store.SettingsAsync(slow, Ct);
-        Assert.Equal((settings.Status, settings.SyncToken), (after.Status, after.SyncToken));
+        Assert.InRange(w.Drive.Embeddings.Count, 1, 2);
+        var indexed = w.Drive.Embeddings.Keys.ToList();
+        w.Server.Requests.Clear();
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET" && indexed.Any(p => p.Value == "/Cloud" + r.Path));
     }
 }

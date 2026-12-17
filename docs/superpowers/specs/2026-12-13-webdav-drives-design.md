@@ -253,10 +253,12 @@ share the room her limit left when the first of them started, so together they s
   addition, and the text hash makes its embeddings free again (as for notes, `SearchIndex`).
 - The first index of a pick runs in the background, at most 2 files at once per drive and per owner, and 8 on the
   server, shared by every drive, the indexed count shown at the drive in the tree ("Indexing 312 of 1,204").
-- A check's listing holds at most 100,000 files, 10,000 folders and 32 million characters of paths and ETags, and takes
-  at most 30 minutes; a check (not a pick's first index) starts no file after an hour, the rest waits for the next one.
-  The timer checks up to 4 drives at once, skipping one whose check is still under way. Because: one slow or hostile
-  server must hold up neither the memory nor the other drives' checks. *(Decided 2026-12-17.)*
+- A check's listing holds at most 100,000 files, 10,000 folders and 32 million characters of paths and ETags; each of
+  its requests is bounded, the listing as a whole is not. A check (not a pick's first index) starts no file after an
+  hour, the rest waits for the next one, which takes up the files not indexed yet. The timer checks up to 4 drives at
+  once, skipping one whose check is still under way. Because: one slow or hostile server must hold up neither the memory
+  nor the other drives' checks; a deadline on the whole listing would keep a large drive walked a folder at a time from
+  ever finishing, as nothing of a listing cut off is kept. *(Decided 2026-12-17.)*
 - While the server can't be reached the check waits and tries again at the next turn; the index stays as it was. An
   address the server no longer has (404: renamed on the server, a proxy sending it nowhere) counts as out of reach; only
   a pick below an address the server answers is missing. *(Claude's call, final review: otherwise one misroute would
