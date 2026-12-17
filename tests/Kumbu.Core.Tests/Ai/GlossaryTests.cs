@@ -63,6 +63,24 @@ public class GlossaryTests
     }
 
     [Fact]
+    public void Over_long_terms_are_left_out_and_said_so()
+    {
+        var terms = Glossary.ParseTerms($"- Kumbu²: app\n- {new string('t', Glossary.MaxTerm + 1)}\n- Zeitwarp: {new string('n', Glossary.MaxNote + 1)}\n", out var problem);
+
+        Assert.Equal([new GlossaryTerm("Kumbu²", "app")], terms);
+        Assert.Equal($"2 terms are left out: a term is at most {Glossary.MaxTerm} characters, its note at most {Glossary.MaxNote}.", problem);
+    }
+
+    [Fact]
+    public void Over_long_fixed_translations_are_left_out_and_said_so()
+    {
+        var table = Glossary.ParseTranslations($"| Term | English |\n|---|---|\n| Zeitwarp | Timewarp |\n| Lang | {new string('e', Glossary.MaxNote + 1)} |\n", out var problem);
+
+        Assert.Equal("Zeitwarp", Assert.Single(table.Rows).Term);
+        Assert.Equal($"1 row is left out: a term is at most {Glossary.MaxTerm} characters, an entry at most {Glossary.MaxNote}.", problem);
+    }
+
+    [Fact]
     public void Merge_lets_the_vault_win_and_caps_the_terms()
     {
         var vault = new[] { new GlossaryTerm("Kumbu²", "the vault's") };

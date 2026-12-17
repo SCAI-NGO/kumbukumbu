@@ -90,6 +90,17 @@ public class ActionPromptsTests
     }
 
     [Fact]
+    public void The_fixed_translations_counted_are_those_for_the_target()
+    {
+        var other = string.Concat(Enumerable.Range(0, Glossary.MaxTerms).Select(i => $"| Other{i} | | Andere{i} |\n"));
+        var table = Glossary.ParseTranslations("| Term | English | Deutsch |\n|---|---|---|\n" + other + "| Zeitwarp | Timewarp | |\n", out _);
+
+        var system = ActionPrompts.System(ActionPrompts.Find("translate")!, "English", [], table, "note-0");
+
+        Assert.Contains("- \"Zeitwarp\": English → \"Timewarp\"", system);
+    }
+
+    [Fact]
     public void Body_strips_the_frontmatter()
     {
         Assert.Equal(("---\ntags: [a]\n---\n", "Text\n"), ActionPrompts.Split("---\ntags: [a]\n---\nText\n"));

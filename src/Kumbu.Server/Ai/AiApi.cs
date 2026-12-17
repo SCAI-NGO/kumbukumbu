@@ -596,7 +596,7 @@ public static class AiApi
     }
 
     /// <summary>The notes a vault's glossary and fixed translations come from, with how many terms or rows each gave and why
-    /// one gave none (the studio's Glossary tab, spec §7).</summary>
+    /// one gave none or left some out (the studio's Glossary tab, spec §7).</summary>
     private static async Task<Ok<List<AiGlossarySourceView>>> GlossarySourcesAsync(string? vault, EncryptedNoteStore notes, CancellationToken ct)
     {
         if ((await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) is not { } access) throw ApiErrors.NotFound($"There is no vault '{vault}'.");

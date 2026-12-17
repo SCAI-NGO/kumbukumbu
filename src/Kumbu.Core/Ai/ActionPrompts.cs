@@ -81,9 +81,9 @@ public static class ActionPrompts
         {
             var column = translations.Column(target);
             var lines = translations.Rows
-                .Take(Glossary.MaxTerms)
                 .Select(r => r.Never ? $"- \"{r.Term}\": never translated" : r.For(column) is { } entry ? $"- \"{r.Term}\": {translations.Targets[column]} → \"{entry}\"" : null)
                 .OfType<string>()
+                .Take(Glossary.MaxTerms)
                 .ToList();
             if (lines.Count > 0)
             {
