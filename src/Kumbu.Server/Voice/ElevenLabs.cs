@@ -127,9 +127,9 @@ public sealed class ElevenLabs(IHttpClientFactory http, ILogger<ElevenLabs> log)
     /// <summary>The region's host, fixed in code (<see cref="VoiceOptions.Hosts"/>): no address any person or admin names.</summary>
     private static Uri Url(VoiceSetup setup, string path) => new($"https://{setup.Host}/v1/{path}");
 
-    /// <summary>The named client: no redirects, no proxy beyond the system's. Each request names its region's host.</summary>
+    /// <summary>The named client: no redirects, no proxy. Each request names its region's host.</summary>
     public static void Register(IServiceCollection services) =>
-        services.AddHttpClient(HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+        services.AddHttpClient(HttpClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false });
 
     private sealed record SpeechRequest(
         [property: JsonPropertyName("text")] string Text,
