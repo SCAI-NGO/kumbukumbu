@@ -371,6 +371,35 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task Drives_of_one_owner_indexed_at_once_share_her_storage_room()
+    {
+        var w = await WorldAsync();
+        var quota = w.Host.Services.GetRequiredService<StorageQuota>();
+        var before = (await quota.FigureAsync(w.User.User.Id, Ct)).Used;
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        var used = (await quota.FigureAsync(w.User.User.Id, Ct)).Used;
+        // Room for one and a half drives' index.
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == w.User.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, used + (used - before) * 3 / 2), cancellationToken: Ct);
+        var one = await DriveAsync(w.Host, w.User, "One", ["/Notes"]);
+        var two = await DriveAsync(w.Host, w.User, "Two", ["/Notes"]);
+        w.Wire.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var turn = w.Indexer.TurnAsync(Ct);
+        // Both runs under way, neither with a file read yet.
+        while (w.Indexer.Progress(one.Id) is null || w.Indexer.Progress(two.Id) is null) await Task.Delay(20, Ct);
+        w.Wire.Gate.SetResult();
+        await turn;
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.InRange(one.Embeddings.Count + two.Embeddings.Count, 1, 7);
+        Assert.Contains(DriveStatus.OutOfSpace, new[] { one.Drive!.Status, two.Drive!.Status });
+
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == w.User.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, null), cancellationToken: Ct);
+    }
+
+    [Fact]
     public async Task A_401_during_a_check_marks_the_drive_and_stops_checking()
     {
         var w = await WorldAsync();

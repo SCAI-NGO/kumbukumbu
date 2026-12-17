@@ -234,7 +234,9 @@ settings show what it takes; `df` lists the drive with them. A pick that would p
 with the sentence the store uses ("This vault is out of space.") and what to untick. When files added on the server later
 would take the index past her limit, **indexing stops there**: new files are listed and readable but not indexed, and the
 drive shows "Index stopped: out of space" until she frees space or unticks a folder. *(Claude's call, from the builder
-check: the index never grows past the limit by itself, as no other write does.)*
+check: the index never grows past the limit by itself, as no other write does.)* Drives of one owner indexed at once
+share the room her limit left when the first of them started, so together they stop at the limit too. *(Decided
+2026-12-17: checks run in parallel, and each figuring the room on its own would let each fill it.)*
 
 ## 5. Keeping the index current
 

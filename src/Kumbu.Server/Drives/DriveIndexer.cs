@@ -65,6 +65,17 @@ public sealed class DriveIndexer : BackgroundService
     /// <summary>The longest a PDF waits for a sidecar that was away or busy before it is read again.</summary>
     public static readonly TimeSpan LongestWait = TimeSpan.FromDays(1);
 
+    /// <summary>An owner's storage room while index runs of her drives are under way, shared by them: figured once,
+    /// before any of them added, and what each adds counted against it, so drives checked at once can't each fill it.</summary>
+    private sealed class OwnerRoom(Task<long?> room)
+    {
+        public readonly Task<long?> Room = room;
+        public long Spent;
+        public int Runs;
+    }
+
+    private readonly Dictionary<string, OwnerRoom> _rooms = new(StringComparer.Ordinal);
+
     private sealed class RunProgress(int total)
     {
         public readonly int Total = total;
@@ -294,23 +305,51 @@ public sealed class DriveIndexer : BackgroundService
         if (todo.Count == 0) return DriveStatus.Ok;
         var progress = new RunProgress(todo.Count);
         _progress[v.Id] = progress;
+        var shared = v.Owner is { } owner ? Join(owner) : null;
         try
         {
-            return await IndexAsync(v, settings, todo, progress, until, ct);
+            return await IndexAsync(v, settings, todo, progress, shared, until, ct);
         }
         finally
         {
             _progress.TryRemove(KeyValuePair.Create(v.Id, progress));
+            if (shared is not null) Leave(v.Owner!, shared);
         }
     }
 
+    /// <summary>The owner's room for a run: the one her runs under way share, else figured anew.</summary>
+    private OwnerRoom Join(string owner)
+    {
+        lock (_rooms)
+        {
+            if (!_rooms.TryGetValue(owner, out var shared) || shared.Room.IsFaulted || shared.Room.IsCanceled)
+            {
+                _rooms[owner] = shared = new OwnerRoom(RoomAsync(owner, _stopping.Token));
+            }
+
+            shared.Runs++;
+            return shared;
+        }
+    }
+
+    private void Leave(string owner, OwnerRoom shared)
+    {
+        lock (_rooms)
+        {
+            if (--shared.Runs == 0 && _rooms.GetValueOrDefault(owner) == shared) _rooms.Remove(owner);
+        }
+    }
+
+    /// <summary>What the owner's storage limit leaves her now; null without a limit.</summary>
+    private async Task<long?> RoomAsync(string owner, CancellationToken ct) =>
+        await _quota.LimitAsync(owner, ct) is { } limit ? limit - (await _quota.FigureAsync(owner, ct)).Used : null;
+
     private async Task<DriveStatus> IndexAsync(
-        UnlockedVault v, DriveSettings settings, List<KeyValuePair<VaultPath, DriveFile>> todo, RunProgress progress, DateTimeOffset? until, CancellationToken ct)
+        UnlockedVault v, DriveSettings settings, List<KeyValuePair<VaultPath, DriveFile>> todo, RunProgress progress, OwnerRoom? shared, DateTimeOffset? until,
+        CancellationToken ct)
     {
         var ownerSlots = _byOwner.GetOrAdd(v.Owner ?? v.Id, _ => new SemaphoreSlim(PerOwner));
-        long? room = null;
-        if (v.Owner is { } owner && await _quota.LimitAsync(owner, ct) is { } limit) room = limit - (await _quota.FigureAsync(owner, ct)).Used;
-        long spent = 0;
+        long? room = shared is null ? null : await shared.Room.WaitAsync(ct);
         var credentials = new DriveCredentials(settings.Username, settings.Password);
         var gone = new ConcurrentBag<VaultPath>();
         var (full, refused) = (false, (DriveException?)null);
@@ -332,7 +371,7 @@ public sealed class DriveIndexer : BackgroundService
         async Task IndexFileAsync(VaultPath path, DriveFile file)
         {
             if (stop.IsCancellationRequested || _time.GetUtcNow() > until) return;
-            if (room is { } r && Interlocked.Read(ref spent) >= r)
+            if (room is { } r && Interlocked.Read(ref shared!.Spent) >= r)
             {
                 full = true;
                 return;
@@ -354,9 +393,9 @@ public sealed class DriveIndexer : BackgroundService
                 var chunks = await ReadAsync(v, settings.Address, credentials, path, file, stop.Token);
                 if (chunks is null) return;
                 var bytes = Bytes(v, chunks.Value.Chunks.Count, chunks.Value.Links);
-                if (room is { } left && Interlocked.Add(ref spent, bytes) > left)
+                if (room is { } left && Interlocked.Add(ref shared!.Spent, bytes) > left)
                 {
-                    Interlocked.Add(ref spent, -bytes);
+                    Interlocked.Add(ref shared.Spent, -bytes);
                     full = true;
                     return;
                 }
