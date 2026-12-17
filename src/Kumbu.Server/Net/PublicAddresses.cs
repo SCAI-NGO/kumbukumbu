@@ -31,6 +31,17 @@ internal static class PublicAddresses
     // Cloud metadata services outside the link-local range: AWS's over IPv6, Alibaba Cloud's in the carrier-grade NAT range.
     private static readonly IPAddress[] Metadata = [IPAddress.Parse("fd00:ec2::254"), IPAddress.Parse("100.100.100.200")];
 
+    /// <summary>A link-local address (169.254.0.0/16, fe80::/10), IPv4-mapped too, or a cloud metadata service: what even an
+    /// admin's own endpoint never is (the providers admin design §12).</summary>
+    internal static bool IsLinkLocalOrMetadata(IPAddress address)
+    {
+        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        var b = address.GetAddressBytes();
+        return Metadata.Contains(address)
+            || (address.AddressFamily == AddressFamily.InterNetwork && b[0] == 169 && b[1] == 254)
+            || address.IsIPv6LinkLocal;
+    }
+
     internal static bool AddressAllowed(IPAddress address, bool allowLoopback) =>
         IsPublicAddress(address) || (allowLoopback && IPAddress.IsLoopback(address));
 

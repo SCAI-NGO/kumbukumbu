@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Sockets;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Ai;
 using Kumbu.Server.Api;
@@ -88,6 +90,7 @@ public static class ProvidersAdminApi
     public const string EndpointSentence = "An address is an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434.";
     public const string KeySentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
+    public const string LinkLocalSentence = "An address may be any this server reaches but a link-local one or a cloud metadata service.";
     public const string UnboundSentence = "This connection's address can't be confirmed under the sealing key; remove the connection and add it again.";
     public const string OwnEmbeddingsKeySentence = "People can bring their own key for semantic search only to TensorX in this version.";
 
@@ -204,6 +207,7 @@ public static class ProvidersAdminApi
             // Its address is bound under the sealing key when it is added (ProviderStore.Bound): without one, it couldn't be.
             if (!deps.Sealing.Present) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
             endpoint = Endpoint(body.Endpoint);
+            await CheckNotLinkLocalAsync(endpoint, ct);
         }
         else if (body.Endpoint is not null) throw ApiErrors.BadRequest($"{type.Name} has a fixed address; only an Ollama connection takes one.");
 
@@ -542,6 +546,33 @@ public static class ProvidersAdminApi
         var label = given?.Trim();
         if (label is not { Length: >= 1 and <= 60 } || label.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)) throw ApiErrors.BadRequest(LabelSentence);
         return label;
+    }
+
+    /// <summary>
+    /// The admin's own hardware may be on loopback or a private network, but never on a link-local address or a cloud
+    /// metadata service: refused as typed and as the name resolves now. Checked when the address is saved, which binds it
+    /// (<see cref="ProviderStore.Bound"/>); a name that doesn't resolve yet is taken as it is.
+    /// </summary>
+    private static async Task CheckNotLinkLocalAsync(string endpoint, CancellationToken ct)
+    {
+        var host = new Uri(endpoint).Host.Trim('[', ']');
+        IPAddress[] addresses;
+        if (IPAddress.TryParse(host, out var literal)) addresses = [literal];
+        else
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                addresses = await Dns.GetHostAddressesAsync(host, wait.Token);
+            }
+            catch (Exception e) when (e is SocketException or OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+
+        if (addresses.Any(Net.PublicAddresses.IsLinkLocalOrMetadata)) throw ApiErrors.BadRequest(LinkLocalSentence);
     }
 
     /// <summary>As <c>KUMBU_OLLAMA_URL</c>'s rule, but without a path at all: Ollama's <c>/v1/</c> is added to it.</summary>

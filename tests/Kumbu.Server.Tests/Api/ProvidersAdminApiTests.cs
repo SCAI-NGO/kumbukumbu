@@ -363,6 +363,27 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.DoesNotContain(view["connections"]!.AsArray(), c => c!["endpoint"]?.GetValue<string>()?.Contains("secret", StringComparison.Ordinal) == true);
     }
 
+    [Theory]
+    [InlineData("http://169.254.169.254")]
+    [InlineData("http://169.254.10.1:11434")]
+    [InlineData("http://[fe80::1]:11434")]
+    [InlineData("http://[::ffff:169.254.169.254]")]
+    [InlineData("http://[fd00:ec2::254]")]
+    [InlineData("http://100.100.100.200")]
+    public async Task An_endpoint_on_a_link_local_address_or_a_metadata_service_is_refused(string endpoint)
+    {
+        var admin = await AdminAsync(Api());
+
+        using var created = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint });
+        using var loopback = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://localhost:11434" });
+        using var lan = await admin.SendAsync(HttpMethod.Post, "/api/admin/providers/connections", new { type = "ollama", label = "Ollama", endpoint = "http://192.168.1.20:11434" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, created.StatusCode);
+        Assert.Equal(ProvidersAdminApi.LinkLocalSentence, await ErrorAsync(created));
+        Assert.Equal(HttpStatusCode.Created, loopback.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, lan.StatusCode);
+    }
+
     [Fact]
     public async Task An_endpoint_is_added_only_with_a_sealing_key()
     {

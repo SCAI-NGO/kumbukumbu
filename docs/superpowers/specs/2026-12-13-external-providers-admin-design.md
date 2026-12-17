@@ -273,7 +273,8 @@ person, where each level can only narrow what the level above leaves open. Nothi
   warning and token rules of today's Ollama mode. A key is sealed with its connection's type and address in the
   context, and a keyless endpoint carries a MAC of both under the sealing key: one changed in the database serves
   nobody. *Why:* both are plain fields, and where a key and a vault's text go must not change with the database
-  alone.
+  alone. The admin's address may be loopback or a private network (the admin's own hardware), never link-local or a
+  cloud metadata service. *Why:* no Ollama runs there, and the key check would make the page a probe of them.
 - Budgets are enforced on the server; the browser only shows them.
 - Not for AI and discreet vaults are untouched by any of this; adult mode (More AI providers §6) applies on every key.
 
