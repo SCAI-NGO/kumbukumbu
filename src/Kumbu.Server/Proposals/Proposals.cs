@@ -116,6 +116,18 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
     /// <summary>The most open proposals one credential has at once: an agent that runs away fills nobody's database.</summary>
     public const int MaxOpen = 20;
 
+    /// <summary>The most open proposals one person has at once, of all her keys and connections: keys are many, and her
+    /// open proposals are stored outside her storage quota.</summary>
+    public const int MaxOpenOfPerson = 50;
+
+    /// <summary>The most content one person's open proposals hold together, of all her keys and connections.</summary>
+    public const long MaxBytesOfPerson = 64L * 1024 * 1024;
+
+    /// <summary>What an agent is told when its person's open proposals are at <see cref="MaxOpenOfPerson"/> or
+    /// <see cref="MaxBytesOfPerson"/>.</summary>
+    internal const string PersonFull =
+        "Too many changes are waiting for your user's approval already, from all of her agents: ask your user to look at them first (sh untrusted ls)";
+
     /// <summary>An open proposal TTL-deleted this long after it expired, should nothing have read it meanwhile.</summary>
     private static readonly TimeSpan Backstop = TimeSpan.FromDays(1);
 
@@ -171,6 +183,26 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
     /// <summary>How many open proposals <paramref name="credential"/> has.</summary>
     internal async Task<long> OpenCountAsync(string credential, CancellationToken ct) =>
         await Docs.CountDocumentsAsync(d => d.Credential == credential && d.State == ProposalStates.Open, cancellationToken: ct);
+
+    /// <summary>Whether the open proposals of <paramref name="person"/>, with <paramref name="current"/> (a new one if null)
+    /// holding <paramref name="bytes"/>, stay within <see cref="MaxOpenOfPerson"/> and <see cref="MaxBytesOfPerson"/>.</summary>
+    internal async Task<bool> WithinPersonAsync(string person, ProposalDocument? current, long bytes, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        await ExpireDueAsync(f.Eq(d => d.User, person), ct);
+        var others = f.Eq(d => d.User, person) & f.Eq(d => d.State, ProposalStates.Open);
+        if (current is not null) others &= f.Ne(d => d.Id, current.Id);
+        var total = await Docs.Aggregate().Match(others)
+            .Group(new BsonDocument
+            {
+                { "_id", BsonNull.Value },
+                { "count", new BsonDocument("$sum", 1) },
+                { "bytes", new BsonDocument("$sum", new BsonDocument("$binarySize", "$blob")) },
+            })
+            .FirstOrDefaultAsync(ct);
+        return (total?["count"].ToInt32() ?? 0) < MaxOpenOfPerson && (total?["bytes"].ToInt64() ?? 0) + bytes <= MaxBytesOfPerson;
+    }
 
     /// <summary>Stores <paramref name="content"/> as a new proposal (<paramref name="current"/> null), or in place of the
     /// content of <paramref name="current"/> if it is still as read. Returns the stored document.</summary>

@@ -331,6 +331,47 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
         Assert.Empty((await ProposalsAsync(alice))["proposals"]!.AsArray());
     }
 
+    /// <summary>Open proposals of <paramref name="user"/> in <paramref name="vaultId"/>, each of another key of hers, put
+    /// straight into the collection.</summary>
+    private async Task SeedOpenAsync(RestClient user, string vaultId, int count, int bytes)
+    {
+        var now = DateTime.UtcNow;
+        await Api.Services.GetRequiredService<Kumbu.Server.Proposals.Proposals>().Docs.InsertManyAsync(
+            Enumerable.Range(0, count).Select(i => new ProposalDocument
+            {
+                User = user.User.Id, Credential = $"key:seeded{i}", Vault = vaultId, CreatedAt = now, UpdatedAt = now,
+                ExpiresAt = now.AddDays(7), DeleteAt = now.AddDays(8), Notes = 1, Blob = new byte[bytes],
+            }),
+            cancellationToken: Ct);
+    }
+
+    [Fact]
+    public async Task A_persons_open_proposals_are_bounded_across_all_her_keys()
+    {
+        var (alice, bob, vaultId, key) = await SharedAsync();
+        await SeedOpenAsync(alice, vaultId, Kumbu.Server.Proposals.Proposals.MaxOpenOfPerson, 16);
+
+        var refused = await alice.ToolAsync("write", Args(("path", "/Team/a.md"), ("content", "a\n")), key);
+        Assert.True(refused.IsError, Text(refused));
+        Assert.EndsWith(Kumbu.Server.Proposals.Proposals.PersonFull, Text(refused), StringComparison.Ordinal);
+
+        // Bob's agent proposes in Alice's vault on his own account, not hers.
+        var bobs = await bob.ToolAsync("write", Args(("path", "/Team/b.md"), ("content", "b\n")), await KeyAsync(bob, vaultId));
+        Assert.Contains("Nothing is written yet", Text(bobs), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_persons_open_proposals_are_bounded_in_size_across_all_her_keys()
+    {
+        var (alice, _, vaultId, key) = await SharedAsync();
+        await SeedOpenAsync(alice, vaultId, 6, 11 * 1024 * 1024);
+
+        var refused = await alice.ToolAsync("write", Args(("path", "/Team/a.md"), ("content", "a\n")), key);
+
+        Assert.True(refused.IsError, Text(refused));
+        Assert.EndsWith(Kumbu.Server.Proposals.Proposals.PersonFull, Text(refused), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Trust_in_the_audience_lets_writes_through_until_someone_joins()
     {

@@ -80,10 +80,13 @@ public sealed class AgentProposals(
             var next = new ProposalContent(
                 caller.Writer, caller.WriterIn(vaultName), reference.Owner, reference.Kind, reference.Id, reference.Writer,
                 [.. overlay.Notes.Select(n => Sealed(access.ToVault(n.Path).Value, n, content))]);
-            if (Proposals.Serialised(next).Length > Proposals.MaxBytes)
+            var size = Proposals.Serialised(next).Length;
+            if (size > Proposals.MaxBytes)
             {
                 return refused with { Output = refused.Output + ". This is more than your proposal can hold beside what waits there: ask your user to look at it first (sh untrusted ls)" };
             }
+
+            if (!await proposals.WithinPersonAsync(person, doc, size, ct)) return refused with { Output = refused.Output + ". " + Proposals.PersonFull };
 
             try
             {
@@ -140,10 +143,13 @@ public sealed class AgentProposals(
 
             var reference = caller.ReferenceIn(access.Name);
             var content = new ProposalContent(caller.Writer, caller.WriterIn(access.Name), reference.Owner, reference.Kind, reference.Id, reference.Writer, next);
-            if (Proposals.Serialised(content).Length > Proposals.MaxBytes)
+            var size = Proposals.Serialised(content).Length;
+            if (size > Proposals.MaxBytes)
             {
                 return (null, "This is more than your proposal can hold beside what waits there: ask your user to look at it first (sh untrusted ls).");
             }
+
+            if (!await proposals.WithinPersonAsync(person, doc, size, ct)) return (null, Proposals.PersonFull + ".");
 
             try
             {
