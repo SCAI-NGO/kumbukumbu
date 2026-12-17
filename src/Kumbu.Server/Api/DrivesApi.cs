@@ -133,9 +133,9 @@ public static class DrivesApi
     }
 
     /// <summary>A request that reaches a drive's server: at most <see cref="AccountLimits.DriveRequestsPerUser"/> a minute
-    /// and <see cref="DriveCalls.PerPerson"/> at once per person (429 past either). The turn is disposed of when the
-    /// request is done.</summary>
-    private static async Task<IDisposable> ReachAsync(RequestCaller caller, AccountLimits limits, DriveCalls calls, CancellationToken ct)
+    /// and <see cref="DriveCalls.PerPerson"/> at once per person, folder counts <see cref="DriveCalls.CountsPerPerson"/> at
+    /// once besides (429 past either). The turn is disposed of when the request is done.</summary>
+    private static async Task<IDisposable> ReachAsync(RequestCaller caller, AccountLimits limits, DriveCalls calls, CancellationToken ct, bool count = false)
     {
         var person = caller.User!.Id;
         if (limits.DriveRequest(person) is { } retryAfter)
@@ -143,8 +143,10 @@ public static class DrivesApi
             throw ApiErrors.TooMany(retryAfter, $"You've asked drive servers {AccountLimits.DriveRequestsPerUser} times in the last minute; try again in a minute.");
         }
 
-        return await calls.EnterAsync(person, ct)
-            ?? throw ApiErrors.TooMany(BusyRetryAfter, $"{DriveCalls.PerPerson} of your requests to drive servers are still running; try again when one has finished.");
+        return await calls.EnterAsync(person, count, ct)
+            ?? throw ApiErrors.TooMany(BusyRetryAfter, count
+                ? $"{DriveCalls.CountsPerPerson} of your folder counts are still running; try again when one has finished."
+                : $"{DriveCalls.PerPerson} of your requests to drive servers are still running; try again when one has finished.");
     }
 
     private static readonly TimeSpan BusyRetryAfter = TimeSpan.FromSeconds(10);
@@ -253,7 +255,7 @@ public static class DrivesApi
         var path = Folder(folder, "folder");
         await RequireAllowedAsync(caller, mounts, ct);
         var (address, credentials, _) = await TargetAsync(connection, vault, http, caller, pending, drives, ct);
-        using var turn = await ReachAsync(caller, limits, calls, ct);
+        using var turn = await ReachAsync(caller, limits, calls, ct, count: true);
         return TypedResults.Ok(await WalkAsync(client, address, credentials, path, ct));
     }
 

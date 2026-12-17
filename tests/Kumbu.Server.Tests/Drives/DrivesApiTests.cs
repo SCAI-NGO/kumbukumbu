@@ -45,8 +45,11 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         private readonly HttpMessageInvoker _fake = new(server, disposeHandler: false);
 
-        /// <summary>Set: every request to the fake server signals <see cref="Held"/> and waits for this.</summary>
+        /// <summary>Set: every request to the fake server (with <see cref="Holds"/>, those it names) signals
+        /// <see cref="Held"/> and waits for this.</summary>
         public TaskCompletionSource? Gate { get; set; }
+
+        public Func<HttpRequestMessage, bool>? Holds { get; set; }
 
         public SemaphoreSlim Held { get; } = new(0);
 
@@ -55,7 +58,7 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (request.RequestUri!.Host == PrivateHost) return await _private.SendAsync(request, cancellationToken);
-            if (Gate is { } gate)
+            if (Gate is { } gate && Holds?.Invoke(request) != false)
             {
                 Held.Release();
                 await gate.Task.WaitAsync(cancellationToken);
@@ -523,7 +526,7 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Requests_to_drive_servers_are_limited_a_minute()
     {
-        Assert.Equal(30, Kumbu.Server.Api.AccountLimits.DriveRequestsPerUser);
+        Assert.Equal(120, Kumbu.Server.Api.AccountLimits.DriveRequestsPerUser);
         var (user, server) = await UserAsync();
         for (var i = 0; i < Kumbu.Server.Api.AccountLimits.DriveRequestsPerUser; i++)
         {
@@ -536,7 +539,7 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         using var started = await user.SendAsync(HttpMethod.Post, "/api/drives/nextcloud", new { address = "https://cloud.example.org" });
 
         Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
-        Assert.Equal("You've asked drive servers 30 times in the last minute; try again in a minute.", await RestClient.ErrorAsync(refused));
+        Assert.Equal("You've asked drive servers 120 times in the last minute; try again in a minute.", await RestClient.ErrorAsync(refused));
         Assert.Equal(HttpStatusCode.TooManyRequests, started.StatusCode);
         Assert.Equal(sent, server.Requests.Count);
     }
@@ -565,5 +568,31 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.OK, alsoAnswered.StatusCode);
         using var after = await user.GetAsync($"/api/drives/browse?connection={connection}&folder=/Photos");
         Assert.Equal(HttpStatusCode.OK, after.StatusCode);
+    }
+
+    [Fact]
+    public async Task Folder_counts_under_way_leave_room_for_other_requests_to_drive_servers()
+    {
+        var server = Server();
+        var routes = new Routes(server) { Holds = r => r.RequestUri!.AbsolutePath.Contains("/Notes/", StringComparison.Ordinal) || r.RequestUri.AbsolutePath.Contains("/Photos/", StringComparison.Ordinal) };
+        var user = await RestClient.NewAsync(Host(server, routes: routes, timeout: TimeSpan.FromMinutes(1)), "Arbeit");
+        var connection = await ConnectionAsync(user);
+        routes.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var first = user.GetAsync($"/api/drives/count?connection={connection}&folder=/Notes");
+        var second = user.GetAsync($"/api/drives/count?connection={connection}&folder=/Photos");
+        await routes.Held.WaitAsync(Ct);
+        await routes.Held.WaitAsync(Ct);
+        using var third = await user.GetAsync($"/api/drives/count?connection={connection}&folder=/Private");
+        using var browsed = await user.GetAsync($"/api/drives/browse?connection={connection}&folder=/");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
+        Assert.Equal("2 of your folder counts are still running; try again when one has finished.", await RestClient.ErrorAsync(third));
+        Assert.Equal(HttpStatusCode.OK, browsed.StatusCode);
+        routes.Gate.SetResult();
+        using var counted = await first;
+        using var alsoCounted = await second;
+        Assert.Equal(HttpStatusCode.OK, counted.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, alsoCounted.StatusCode);
     }
 }

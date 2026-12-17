@@ -469,10 +469,11 @@ public sealed class AccountLimits : IDisposable
     /// <summary>
     /// Requests of a user's that reach a drive's server (WebDAV drives design §3), a minute per user: connecting, browsing,
     /// counting, adding a drive, changing its folders or its password, and starting a Nextcloud sign-in, failed ones too.
-    /// Each sends requests to a host and port she names. The picker opens with a browse per folder shown and a count per
-    /// folder picked, well under this; a loop gets one every two seconds.
+    /// Each sends requests to a host and port she names. The picker browses each folder opened and counts each folder
+    /// shown, a count one request here however many folders it walks (<see cref="Drives.DriveCalls"/> bounds those at
+    /// once), well under this; a loop gets one every half second.
     /// </summary>
-    public const int DriveRequestsPerUser = 30;
+    public const int DriveRequestsPerUser = 120;
 
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 

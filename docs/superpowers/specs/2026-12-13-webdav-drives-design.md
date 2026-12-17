@@ -113,9 +113,11 @@ be changed. Because: a drive makes the server fetch from an address a person cho
   doesn't tell a closed port from a filtered one), certificate not trusted, private address not allowed ("Your admin
   hasn't allowed drives on private addresses").
 - **Limits on what reaches a server.** A person's requests that reach a drive's server (connect, browse, count, adding
-  a drive, changing its folders or password, starting a Nextcloud sign-in, failed ones too) are at most 30 a minute and
-  2 at once; a third waits up to 30 seconds for a turn, as the picker asks for several folders at once, then gets
-  "try again when one has finished" (429). An answer is read as it comes and only what an entry needs is kept, at most
+  a drive, changing its folders or password, starting a Nextcloud sign-in, failed ones too) are at most 120 a minute,
+  a count one however many folders it walks, and 2 at once, the picker's folder counts besides at most 2 at once of
+  their own; a third waits up to 30 seconds for a turn, as the picker asks for several folders at once, then gets
+  "try again when one has finished" (429). Because: a count walks up to 1,000 folders, so two counts under way would
+  otherwise keep her from browsing, adding the drive or changing its folders. An answer is read as it comes and only what an entry needs is kept, at most
   20,000 entries; a name over 1,024 bytes, a path over 4,096 bytes or an ETag over 256 characters leaves its entry out.
   A file the indexer reads is read within 2 minutes in all; a person's read keeps only the 10 seconds for each read, as
   a large file streamed to her browser may take longer. Because: the server sends requests to any host and port she names and reads
