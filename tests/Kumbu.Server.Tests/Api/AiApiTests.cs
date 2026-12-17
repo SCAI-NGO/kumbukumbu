@@ -36,6 +36,9 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         public List<LlmCall> Calls { get; } = [];
 
+        /// <summary>What to stream instead of the fixed answer.</summary>
+        public Func<CancellationToken, IAsyncEnumerable<LlmEvent>>? Script { get; set; }
+
         public string Id => _real.Id;
 
         public string Name => _real.Name;
@@ -52,6 +55,12 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         {
             lock (Calls) Calls.Add(call);
             await Task.Yield();
+            if (Script is { } script)
+            {
+                await foreach (var e in script(ct)) yield return e;
+                yield break;
+            }
+
             yield return LlmEvent.Thinking(12);
             yield return LlmEvent.Thinking(40);
             yield return LlmEvent.Delta("Fixed ");
@@ -147,7 +156,8 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("Anthropic · Claude", frames[0]["upstream"]!.GetValue<string>());
         var call = Assert.Single(_provider.Calls);
         Assert.Equal("claude-opus-5-5", call.Model);
-        Assert.Equal("<note>\nkumbu square is grate\n\n</note>", call.User);
+        Assert.Matches("^<(note-[0-9a-f]{16})>\nkumbu square is grate\n\n</\\1>$", call.User);
+        Assert.Contains($"inside <{call.User[1..22]}>", call.System);
         Assert.Contains("- Kumbu² (note-taking app)", call.System);
         Assert.Contains("- Ines Varga (coordinator)", call.System);
         var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
@@ -195,6 +205,43 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, noTarget.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, notForAi.StatusCode);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_vault_glossary_too_long_for_the_system_text_loses_its_last_terms()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        var rows = string.Concat(Enumerable.Range(0, 300).Select(i => $"| {i:D3}{new string('t', 95)} | {new string('n', 200)} |\n"));
+        await WriteAsync(user, "Glossary.md", "| Term | What it is |\n|---|---|\n" + rows);
+        var version = await WriteAsync(user, "Note.md", "Text.");
+
+        using (var run = await RunAsync(user, "Note.md", version))
+        {
+            Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+            await FramesAsync(run);
+        }
+
+        var call = Assert.Single(_provider.Calls);
+        Assert.InRange(call.System.Length, AiApi.MaxSystem - 400, AiApi.MaxSystem);
+        Assert.Contains("- 000" + new string('t', 95), call.System);
+        Assert.DoesNotContain("- 299" + new string('t', 95), call.System);
+    }
+
+    [Fact]
+    public async Task A_personal_glossary_too_long_for_the_system_text_is_refused_before_the_call()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        var terms = Enumerable.Range(0, 300).Select(i => new { term = $"{i:D3}{new string('t', 95)}", note = new string('n', 200) }).ToArray();
+        using (var saved = await user.SendAsync(HttpMethod.Put, "/api/ai/settings", new { glossary = terms })) Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        var version = await WriteAsync(user, "Note.md", "Text.");
+
+        using var run = await RunAsync(user, "Note.md", version);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, run.StatusCode);
+        Assert.Equal(AiApi.TooLongSystemSentence, (await RestClient.JsonAsync(run))["error"]!.GetValue<string>());
         Assert.Empty(_provider.Calls);
     }
 
@@ -467,6 +514,112 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         });
     }
 
+    private static long Quarter(long chars) => (chars + 3) / 4;
+
+    /// <summary>The month's use of <paramref name="me"/> once it is above 0: a run's charge comes after its response has ended.</summary>
+    private static async Task<long> ChargedAsync(ProviderUsage usage, Kumbu.Server.Accounts.User me)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if ((await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken)).Used is > 0 and var used) return used;
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        return 0;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_run_stopped_mid_stream_on_a_server_key_is_charged_what_it_used(bool inputReported)
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, usage) =>
+        {
+            var streaming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _provider.Script = ct => StopAfterText(inputReported, streaming, ct);
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+            var run = RunStoppableAsync(user, "Note.md", version, stop.Token);
+            await streaming.Task.WaitAsync(TestContext.Current.CancellationToken);
+            await stop.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+
+            var call = Assert.Single(_provider.Calls);
+            var input = inputReported ? 500 : Quarter(call.System.Length + call.User.Length);
+            Assert.Equal(input + Quarter("Partial answer".Length + 40), await ChargedAsync(usage, me));
+        });
+    }
+
+    private static Task<HttpResponseMessage> RunStoppableAsync(RestClient user, string path, string version, CancellationToken stop) =>
+        user.SendAsync(HttpMethod.Post, "/api/ai/run", new { vault = user.Vault, path, version, action = "proofread", level = "quick" }, cancel: stop);
+
+    private static async IAsyncEnumerable<LlmEvent> StopAfterText(bool inputReported, TaskCompletionSource streaming, [EnumeratorCancellation] CancellationToken ct)
+    {
+        if (inputReported) yield return LlmEvent.Usage(500);
+        yield return LlmEvent.Thinking(40);
+        yield return LlmEvent.Delta("Partial answer");
+        streaming.SetResult();
+        await Task.Delay(Timeout.Infinite, ct);
+    }
+
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("unreported")]
+    public async Task A_run_on_a_server_key_without_the_providers_count_is_charged_an_estimate(string end)
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, usage) =>
+        {
+            _provider.Script = _ => Ending(end);
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            var call = Assert.Single(_provider.Calls);
+            Assert.Equal(end == "failed" ? "error" : "done", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(Quarter(call.System.Length + call.User.Length) + Quarter("Partial answer".Length), await ChargedAsync(usage, me));
+        });
+    }
+
+    private static async IAsyncEnumerable<LlmEvent> Ending(string end)
+    {
+        await Task.Yield();
+        yield return LlmEvent.Delta("Partial answer");
+        yield return end == "failed" ? LlmEvent.Failed(LlmErrors.Timeout) : LlmEvent.Done("end_turn", 0, 0);
+    }
+
+    [Fact]
+    public async Task A_run_the_provider_refuses_before_answering_is_not_charged()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, usage) =>
+        {
+            _provider.Script = _ => Refused();
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            Assert.Equal("error", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(0, (await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken)).Used);
+        });
+    }
+
+    private static async IAsyncEnumerable<LlmEvent> Refused()
+    {
+        await Task.Yield();
+        yield return LlmEvent.Failed(LlmErrors.Rate);
+    }
+
     [Fact]
     public async Task A_run_on_an_own_key_is_never_charged()
     {
@@ -620,6 +773,57 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal((0, AiApi.NotForAiSourceSentence), (secret["count"]!.GetValue<int>(), secret["problem"]!.GetValue<string>()));
         Assert.Empty(secret["rows"]!.AsArray());
         Assert.Equal(AiApi.NotForAiPromptSentence, prompts.AsArray().Single()!["problem"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_saved_prompt_in_a_vault_marked_Not_for_AI_is_listed_as_unusable_and_never_runs()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Privat" })) Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var privat = RestClient.Existing(user.Api, user.User, user.UserKey, user.Session, "Privat");
+        await WriteAsync(privat, "Prompts/Diary.md", "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nKeep this prompt to myself.\n");
+        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/vaults/Privat/not-for-ai", new { notForAi = true })) Assert.True(marked.IsSuccessStatusCode);
+        var version = await WriteAsync(user, "Note.md", "Text.");
+
+        using var run = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = user.Vault, path = "Note.md", version, action = "prompt", level = "quick", prompt = new { path = "/Privat/Prompts/Diary.md" },
+        });
+        var prompts = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/prompts?vault={user.Vault}"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, run.StatusCode);
+        Assert.Equal(AiApi.NotForAiPromptSentence, (await RestClient.JsonAsync(run))["error"]!.GetValue<string>());
+        Assert.Equal(AiApi.NotForAiPromptSentence, prompts.AsArray().Single()!["problem"]!.GetValue<string>());
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task The_ai_view_names_no_prompt_of_a_hidden_discreet_vault()
+    {
+        var world = await Kumbu.Server.Tests.Discreet.HiddenWorld.NewAsync(Api());
+        var alice = world.Alice;
+        using (await SaveKeyAsync(alice, Key)) { }
+        await WriteAsync(world.In("Tagebuch"), "Prompts/Mood.md", "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nHow does this sound?\n");
+        var version = (await RestClient.JsonAsync(await alice.GetAsync("/api/notes/Work/plan.md")))["version"]!.GetValue<string>();
+        using (var run = await alice.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = "Work", path = "plan.md", version, action = "prompt", level = "quick", prompt = new { path = "/Tagebuch/Prompts/Mood.md" },
+        }))
+        {
+            Assert.Equal(HttpStatusCode.OK, run.StatusCode);
+            await FramesAsync(run);
+        }
+
+        var shown = await alice.GetAsync("/api/ai");
+        var before = await shown.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+        await world.HideAsync();
+        var hidden = await alice.GetAsync("/api/ai");
+        var after = await hidden.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+
+        Assert.Contains("/Tagebuch/Prompts/Mood.md", before);
+        Assert.Equal(HttpStatusCode.OK, hidden.StatusCode);
+        Assert.DoesNotContain("Tagebuch", after);
     }
 
     [Fact]

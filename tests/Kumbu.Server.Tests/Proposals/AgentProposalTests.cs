@@ -331,6 +331,47 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
         Assert.Empty((await ProposalsAsync(alice))["proposals"]!.AsArray());
     }
 
+    /// <summary>Open proposals of <paramref name="user"/> in <paramref name="vaultId"/>, each of another key of hers, put
+    /// straight into the collection.</summary>
+    private async Task SeedOpenAsync(RestClient user, string vaultId, int count, int bytes)
+    {
+        var now = DateTime.UtcNow;
+        await Api.Services.GetRequiredService<Kumbu.Server.Proposals.Proposals>().Docs.InsertManyAsync(
+            Enumerable.Range(0, count).Select(i => new ProposalDocument
+            {
+                User = user.User.Id, Credential = $"key:seeded{i}", Vault = vaultId, CreatedAt = now, UpdatedAt = now,
+                ExpiresAt = now.AddDays(7), DeleteAt = now.AddDays(8), Notes = 1, Blob = new byte[bytes],
+            }),
+            cancellationToken: Ct);
+    }
+
+    [Fact]
+    public async Task A_persons_open_proposals_are_bounded_across_all_her_keys()
+    {
+        var (alice, bob, vaultId, key) = await SharedAsync();
+        await SeedOpenAsync(alice, vaultId, Kumbu.Server.Proposals.Proposals.MaxOpenOfPerson, 16);
+
+        var refused = await alice.ToolAsync("write", Args(("path", "/Team/a.md"), ("content", "a\n")), key);
+        Assert.True(refused.IsError, Text(refused));
+        Assert.EndsWith(Kumbu.Server.Proposals.Proposals.PersonFull, Text(refused), StringComparison.Ordinal);
+
+        // Bob's agent proposes in Alice's vault on his own account, not hers.
+        var bobs = await bob.ToolAsync("write", Args(("path", "/Team/b.md"), ("content", "b\n")), await KeyAsync(bob, vaultId));
+        Assert.Contains("Nothing is written yet", Text(bobs), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_persons_open_proposals_are_bounded_in_size_across_all_her_keys()
+    {
+        var (alice, _, vaultId, key) = await SharedAsync();
+        await SeedOpenAsync(alice, vaultId, 6, 11 * 1024 * 1024);
+
+        var refused = await alice.ToolAsync("write", Args(("path", "/Team/a.md"), ("content", "a\n")), key);
+
+        Assert.True(refused.IsError, Text(refused));
+        Assert.EndsWith(Kumbu.Server.Proposals.Proposals.PersonFull, Text(refused), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Trust_in_the_audience_lets_writes_through_until_someone_joins()
     {
@@ -355,6 +396,52 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
             Assert.False(body["trusted"]!.GetValue<bool>());
             Assert.True(body["fellBack"]!.GetValue<bool>());
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Trust_given_while_an_invitation_is_open_falls_back_when_it_is_accepted(bool confirm)
+    {
+        var (alice, _, vaultId, key) = await SharedAsync();
+        var memberships = Api.Services.GetRequiredService<Memberships>();
+        var invite = await memberships.InviteAsync(alice.User.Id, alice.UserKey, vaultId, "Paul", MemberRole.Read, TimeSpan.FromDays(7), confirm, Ct);
+        using (var trust = await alice.SendAsync(HttpMethod.Put, "/api/vaults/Team/agent-trust", new { trusted = true }))
+        {
+            Assert.True((await RestClient.JsonAsync(trust))["trusted"]!.GetValue<bool>());
+        }
+
+        var paul = await RestClient.NewAsync(Api, vault: "Pauls");
+        await memberships.AcceptAsync(paul.User.Id, paul.UserKey, invite.Secret, "Team", Ct);
+        if (confirm)
+        {
+            var waiting = await alice.ToolAsync("write", Args(("path", "/Team/w.md"), ("content", "x\n")), key);
+            Assert.False(waiting.IsError, Text(waiting));
+            await memberships.ConfirmAsync(alice.User.Id, alice.UserKey, vaultId, invite.MembershipId, Ct);
+        }
+
+        var after = await alice.ToolAsync("write", Args(("path", "/Team/u.md"), ("content", "x\n")), key);
+        Assert.Contains("Nothing is written yet", Text(after), StringComparison.Ordinal);
+        using var state = await alice.GetAsync("/api/vaults/Team/agent-trust");
+        var body = await RestClient.JsonAsync(state);
+        Assert.False(body["trusted"]!.GetValue<bool>());
+        Assert.True(body["fellBack"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_members_agents_tab_counts_the_people_who_joined_not_open_invitations()
+    {
+        var (alice, bob, vaultId, _) = await SharedAsync();
+        async Task<int> OthersAsync()
+        {
+            using var state = await bob.GetAsync("/api/vaults/Team/agent-trust");
+            return (await RestClient.JsonAsync(state))["others"]!.GetValue<int>();
+        }
+
+        var before = await OthersAsync();
+        await Api.Services.GetRequiredService<Memberships>().InviteAsync(alice.User.Id, alice.UserKey, vaultId, "Paul", MemberRole.Read, TimeSpan.FromDays(7), confirm: false, Ct);
+
+        Assert.Equal(before, await OthersAsync());
     }
 
     [Fact]
@@ -459,6 +546,12 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
     [InlineData("![](\\\\evil.example/?d=1)", "//evil.example/?d=1")]
     [InlineData("<img src=\"https&#58;&#47;&#47;evil.example/x\">", "https://evil.example/x")]
     [InlineData("<a href=\"https:\\\\evil.example/x\">x</a>", "https://evil.example/x")]
+    [InlineData("<img src=\"&sol;&sol;evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"https&colon;&sol;&sol;evil.example/x\">", "https://evil.example/x")]
+    [InlineData("<img src=\"/&#9;/evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"/&Tab;/evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"/\n/evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"&#47&#47evil.example/p.png\">", "//evil.example/p.png")]
     public void A_link_out_is_listed_however_it_is_spelt(string after, string link) =>
         Assert.Contains(link, ProposalApi.LinksOut(after, ""));
 

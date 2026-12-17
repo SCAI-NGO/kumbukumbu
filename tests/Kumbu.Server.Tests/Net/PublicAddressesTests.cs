@@ -46,6 +46,14 @@ public sealed class PublicAddressesTests
     public void Link_local_and_metadata_addresses_are_found_in_every_form_that_carries_them(string address, bool expected) =>
         Assert.Equal(expected, PublicAddresses.IsLinkLocalOrMetadata(IPAddress.Parse(address)));
 
+    [Theory]
+    [InlineData("168.63.129.16")]
+    [InlineData("::ffff:168.63.129.16")]
+    [InlineData("64:ff9b::a83f:8110")]
+    [InlineData("2002:a83f:8110::1")]
+    public void Azures_platform_address_is_not_public(string address) =>
+        Assert.False(PublicAddresses.IsPublicAddress(IPAddress.Parse(address)));
+
     [Fact]
     public async Task The_oauth_client_still_refuses_loopback()
     {

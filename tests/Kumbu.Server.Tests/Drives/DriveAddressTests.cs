@@ -84,6 +84,7 @@ public sealed class DriveAddressTests
     [InlineData("ff02::1")]
     [InlineData("100.100.100.200")]
     [InlineData("fd00:ec2::254")]
+    [InlineData("168.63.129.16")]
     [InlineData("::127.0.0.1")]
     [InlineData("64:ff9b::7f00:1")]
     [InlineData("2002:7f00:1::1")]

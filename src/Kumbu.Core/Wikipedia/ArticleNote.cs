@@ -43,8 +43,10 @@ public static partial class ArticleNote
         [
             "wikidata", "wikipedia", "revision", "language", "licence",
             .. HandoffKeys.Names, AgentTaskKeys.Key, AgentTaskKeys.Done, .. CalendarKeys.Names, NotRelated.Key, .. PropertyTexts.Defaults,
-            // Read where no shared constant names them: a board's card, a named query or source, Obsidian (flags are tags).
+            // Read where no shared constant names them: a board's card, a named query or source, Obsidian (flags are tags),
+            // a board's definition, a citation's key, the AI actions' glossary and translations.
             "due", "column", "rank", "moved", "type", "params", "meaning", "url", "target", "tags", "aliases", "cssclasses", "publish",
+            "kumbu-board", "columns", "archive", "citekey", "glossary", "translations",
         ],
         StringComparer.OrdinalIgnoreCase);
 

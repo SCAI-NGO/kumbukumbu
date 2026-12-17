@@ -223,7 +223,7 @@ public sealed class ShellExternalTests(KumbuAppFactory app) : IAsyncDisposable
     private ZoteroItems Zotero(Env env, FakeZoteroWorld zotero)
     {
         var time = new FakeTimeProvider(DateTimeOffset.Parse("2037-03-02T10:00:00Z"));
-        return new ZoteroItems(zotero, app.PublicApi.Services.GetRequiredService<ZoteroKeys>(), env.Store, env.Caller, app.Database, ZoteroOn, new FetchLimits(ZoteroOn, time), time);
+        return new ZoteroItems(zotero, app.PublicApi.Services.GetRequiredService<ZoteroKeys>(), env.Store, env.Caller, app.Database, ZoteroOn, new FetchLimits(ZoteroOn, time), new FetchLimits(ZoteroOn, time), time);
     }
 
     [Fact]

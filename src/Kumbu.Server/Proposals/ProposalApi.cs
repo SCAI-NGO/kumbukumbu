@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using System.Text.RegularExpressions;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
@@ -276,10 +277,30 @@ public static partial class ProposalApi
         return [.. Links(after).Where(l => !had.Contains(l)).Distinct(StringComparer.Ordinal)];
     }
 
-    /// <summary>As a browser reads them: HTML entities decoded (twice, for one inside an attribute of Markdown's HTML) and
-    /// backslashes taken for slashes, as a browser does in an http(s) URL.</summary>
+    /// <summary>As a browser reads them: character references decoded as HTML5 does (twice, for one inside an attribute of
+    /// Markdown's HTML), backslashes taken for slashes, as a browser does in an http(s) URL, and tabs and line breaks
+    /// between two slashes dropped, as the URL parser drops them. Every link has its <c>//</c>, so that is where they count.</summary>
     private static IEnumerable<string> Links(string text) =>
-        LinkPattern().Matches(System.Net.WebUtility.HtmlDecode(System.Net.WebUtility.HtmlDecode(text)).Replace('\\', '/')).Select(m => m.Value);
+        LinkPattern().Matches(SplitSlashes().Replace(Decoded(Decoded(text)).Replace('\\', '/'), "//")).Select(m => m.Value);
+
+    /// <summary><paramref name="text"/> with its character references decoded: named ones from HTML5's table (with their
+    /// semicolon, or the legacy ones without), numeric ones with or without it.</summary>
+    private static string Decoded(string text) => CharacterReference().Replace(text, m =>
+    {
+        var name = m.Groups[1].Value;
+        if (name[0] != '#') return AngleSharp.Html.HtmlEntityProvider.Resolver.GetSymbol(m.Groups[2].Success ? name + ";" : name) ?? m.Value;
+        var hex = name[1] is 'x' or 'X';
+        return int.TryParse(name.AsSpan(hex ? 2 : 1), hex ? NumberStyles.AllowHexSpecifier : NumberStyles.None, CultureInfo.InvariantCulture, out var code)
+            && code is > 0 and <= 0x10FFFF and not (>= 0xD800 and <= 0xDFFF)
+                ? char.ConvertFromUtf32(code)
+                : "\uFFFD";
+    });
+
+    [GeneratedRegex("&(#[xX][0-9a-fA-F]+|#[0-9]+|[A-Za-z][A-Za-z0-9]{0,31})(;)?", RegexOptions.NonBacktracking)]
+    private static partial Regex CharacterReference();
+
+    [GeneratedRegex("/[\t\r\n]+/", RegexOptions.NonBacktracking)]
+    private static partial Regex SplitSlashes();
 
     // Without backtracking: the optional scheme is tried at every letter, which takes a backtracking engine quadratic
     // time over one long word, a note of a megabyte of letters many seconds.

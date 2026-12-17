@@ -71,7 +71,8 @@ public static partial class ZoteroApi
 
     /// <summary>The items' refusals as statuses: no folder or a bad parameter (400), no such item, block or library (404), a
     /// work already here or changed meanwhile (409), every refused right, the switch and a missing connection (403), each
-    /// with its code; Zotero asking us to wait (429 with <c>Retry-After</c>) or not answering (502).</summary>
+    /// with its code; her limits reached (429, <c>rate_limited</c>), Zotero asking us to wait (429 with <c>Retry-After</c>)
+    /// or not answering (502).</summary>
     private static async ValueTask<object?> Refusals(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         try
@@ -85,6 +86,7 @@ public static partial class ZoteroApi
                 ZoteroRefusedException.NotFolder or ZoteroRefusedException.Invalid => StatusCodes.Status400BadRequest,
                 ZoteroRefusedException.NotItem or ZoteroRefusedException.NotInLibrary => StatusCodes.Status404NotFound,
                 ZoteroRefusedException.AlreadyHere or ZoteroRefusedException.Changed => StatusCodes.Status409Conflict,
+                ZoteroRefusedException.RateLimited => StatusCodes.Status429TooManyRequests,
                 _ => StatusCodes.Status403Forbidden,
             };
             throw new ApiException(status, e.Message, code: e.Code);
@@ -167,7 +169,8 @@ public static partial class ZoteroApi
     }
 
     private static async Task<Ok<ZoteroAccountView>> SetAsync(
-        SetZoteroKeyRequest body, RequestCaller caller, ZoteroKeys keys, IZotero zotero, IOptions<KumbuOptions> options, CancellationToken ct)
+        SetZoteroKeyRequest body, RequestCaller caller, ZoteroKeys keys, IZotero zotero, IOptions<KumbuOptions> options,
+        [FromKeyedServices(Wikipedia.WikipediaArticles.SessionLimits)] Curl.FetchLimits limits, CancellationToken ct)
     {
         if (!Offered(options)) throw new ApiException(StatusCodes.Status403Forbidden, OffSentence, code: OffCode);
         // Checked before it goes anywhere: it travels in a header to Zotero.
@@ -175,7 +178,11 @@ public static partial class ZoteroApi
         ZoteroKey info;
         try
         {
-            info = await zotero.KeyAsync(key, ct);
+            info = await ZoteroItems.LimitedAsync(limits, caller.User!.Id, () => zotero.KeyAsync(key, ct), 1);
+        }
+        catch (ZoteroRefusedException e)
+        {
+            throw new ApiException(StatusCodes.Status429TooManyRequests, e.Message, code: e.Code);
         }
         catch (ZoteroKeyRejectedException)
         {

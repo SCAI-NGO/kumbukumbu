@@ -53,6 +53,12 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
                 throw new HttpRequestException("Connection refused");
             }
 
+            if (request.RequestUri!.Host == HeldHost)
+            {
+                HeldReached.TrySetResult();
+                await HeldGate.Task.WaitAsync(ct);
+            }
+
             if (request.Method == HttpMethod.Get && Gate is { } gate)
             {
                 Reached.TrySetResult();
@@ -68,6 +74,13 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
             return response;
         }
+
+        /// <summary>Set: every request to this host signals <see cref="HeldReached"/> and waits for <see cref="HeldGate"/>.</summary>
+        public string? HeldHost { get; set; }
+
+        public TaskCompletionSource HeldGate { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource HeldReached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         /// <summary>Set: every REPORT, once the server answered it, signals <see cref="ReportAnswered"/> and waits for this.</summary>
         public TaskCompletionSource? ReportGate { get; set; }
@@ -124,14 +137,17 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
             host.Services.GetRequiredService<VaultCatalog>(), time, marker, sidecar);
     }
 
-    private static async Task<UnlockedVault> DriveAsync(WebApplicationFactory<Program> host, RestClient user, string name, IReadOnlyList<string> picks)
+    private static async Task<UnlockedVault> DriveAsync(WebApplicationFactory<Program> host, RestClient user, string name, IReadOnlyList<string> picks, Uri? address = null)
     {
         var catalog = host.Services.GetRequiredService<VaultCatalog>();
         var drive = await catalog.CreateForUserAsync(name, user.User.Id, user.UserKey, Ct, kind: VaultKinds.WebDav);
         await host.Services.GetRequiredService<DriveStore>()
-            .SaveSettingsAsync(drive, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, picks, null, DriveStatus.Ok), Ct);
+            .SaveSettingsAsync(drive, new DriveSettings(address ?? FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, picks, null, DriveStatus.Ok), Ct);
         return drive;
     }
+
+    /// <summary>The same server under another host, which <see cref="Wire.HeldHost"/> can hold.</summary>
+    private static readonly Uri Slow = new("https://slow.example.org" + FakeWebDav.Base.AbsolutePath);
 
     private Task<long> DocsAsync(string collection, UnlockedVault v, VaultPath? path = null)
     {
@@ -286,6 +302,18 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_sync_answer_too_large_to_read_falls_back_to_the_walk()
+    {
+        var w = await WorldAsync();
+        w.Server.SyncTooLarge = true;
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.Contains(w.Server.Requests, r => r is { Method: "PROPFIND", Path: "/Notes/Sub" });
+    }
+
+    [Fact]
     public async Task A_removed_file_leaves_the_index()
     {
         var w = await WorldAsync();
@@ -352,6 +380,35 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         await w.Indexer.CheckAsync(w.Drive, Ct);
         Assert.True(w.Drive.Embeddings.ContainsKey(added));
         Assert.Equal(DriveStatus.Ok, w.Drive.Drive.Status);
+    }
+
+    [Fact]
+    public async Task Drives_of_one_owner_indexed_at_once_share_her_storage_room()
+    {
+        var w = await WorldAsync();
+        var quota = w.Host.Services.GetRequiredService<StorageQuota>();
+        var before = (await quota.FigureAsync(w.User.User.Id, Ct)).Used;
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        var used = (await quota.FigureAsync(w.User.User.Id, Ct)).Used;
+        // Room for one and a half drives' index.
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == w.User.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, used + (used - before) * 3 / 2), cancellationToken: Ct);
+        var one = await DriveAsync(w.Host, w.User, "One", ["/Notes"]);
+        var two = await DriveAsync(w.Host, w.User, "Two", ["/Notes"]);
+        w.Wire.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var turn = w.Indexer.TurnAsync(Ct);
+        // Both runs under way, neither with a file read yet.
+        while (w.Indexer.Progress(one.Id) is null || w.Indexer.Progress(two.Id) is null) await Task.Delay(20, Ct);
+        w.Wire.Gate.SetResult();
+        await turn;
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.InRange(one.Embeddings.Count + two.Embeddings.Count, 1, 7);
+        Assert.Contains(DriveStatus.OutOfSpace, new[] { one.Drive!.Status, two.Drive!.Status });
+
+        await app.Database.GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == w.User.User.Id, Builders<UserDocument>.Update.Set(u => u.Quota, null), cancellationToken: Ct);
     }
 
     [Fact]
@@ -663,5 +720,56 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         await indexer.TurnAsync(Ct);
         Assert.Contains(server.Dav.Requests, r => r is { Method: "GET", Path: "/Notes/plan.md" });
         Assert.True(drive.Embeddings.ContainsKey(P("/Cloud/Notes/plan.md")));
+    }
+
+    [Fact]
+    public async Task A_listing_stops_at_its_characters_and_keeps_what_fits()
+    {
+        var w = await WorldAsync();
+        // "/Notes/Sub/deep.md" and its ETag "e2" fit; the next file passes the budget.
+        w.Indexer.ListingChars = 25;
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(["/Cloud/Notes/Sub/deep.md"], w.Drive.Drive!.Listing.Files.Keys.Select(p => p.Value));
+    }
+
+    [Fact]
+    public async Task A_stuck_server_holds_up_no_other_drives_check()
+    {
+        var w = await WorldAsync();
+        var slow = await DriveAsync(w.Host, w.User, "Slow", ["/Notes"], Slow);
+        w.Wire.HeldHost = Slow.Host;
+
+        var turn = w.Indexer.TurnAsync(Ct);
+        await w.Wire.HeldReached.Task.WaitAsync(Ct);
+        while (w.Drive.Embeddings.Count < 4 && !turn.IsCompleted) await Task.Delay(20, Ct);
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.False(turn.IsCompleted);
+        w.Wire.HeldGate.SetResult();
+        await turn;
+        Assert.Equal(4, slow.Embeddings.Count);
+    }
+
+    [Fact]
+    public async Task A_check_starts_no_file_after_its_hour_and_the_next_takes_up_the_rest()
+    {
+        var w = await WorldAsync();
+        w.Wire.Gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var check = w.Indexer.CheckAsync(w.Drive, Ct);
+        await w.Wire.Reached.Task.WaitAsync(Ct);
+        w.Time.Advance(DriveIndexer.IndexingTime + TimeSpan.FromMinutes(1));
+        w.Wire.Gate.SetResult();
+        await check;
+
+        Assert.InRange(w.Drive.Embeddings.Count, 1, 2);
+        var indexed = w.Drive.Embeddings.Keys.ToList();
+        w.Server.Requests.Clear();
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET" && indexed.Any(p => p.Value == "/Cloud" + r.Path));
     }
 }

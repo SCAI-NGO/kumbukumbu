@@ -109,18 +109,19 @@ const refused = (e: unknown) => (e as { status?: unknown } | null)?.status === 4
 /**
  * Sends a change the person made, already applied and in the device's copy. One that can't go (signed out, offline, an
  * error) is pending, and goes at the next start; one the server refuses is dropped. The app's `own` write, at the
- * start, leaves pending as it is unless refused.
+ * start, leaves pending as it is unless refused; so does a change with `pend` false, such as a discreet vault's tree
+ * order, whose name never goes into storage (discreet spec §3.5): one that can't go is lost with the page.
  */
-export function sendSetting(change: SettingsChange, own = false): void {
+export function sendSetting(change: SettingsChange, own = false, pend = !own): void {
   const sending = send;
   const key = pendingKey;
-  if (!sending) return own ? undefined : markPending(namesOf(change), key);
+  if (!sending) return pend ? markPending(namesOf(change), key) : undefined;
   for (const part of parts(change)) {
     const names = namesOf(part);
     queue = queue.then(() =>
       sending(part, own).then(
         () => unmarkPending(names, key),
-        (e: unknown) => (refused(e) ? unmarkPending(names, key) : own ? undefined : markPending(names, key)),
+        (e: unknown) => (refused(e) ? unmarkPending(names, key) : pend ? markPending(names, key) : undefined),
       ),
     );
   }

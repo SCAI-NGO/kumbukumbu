@@ -118,13 +118,14 @@ const subscribe = (l: () => void) => {
 
 /**
  * The order of `vault`'s tree, for each vault on its own and on every device the person signs in to
- * (settings/account.ts). A discreet vault's is sent too, sealed on the account, but kept here for the page only.
+ * (settings/account.ts). A discreet vault's is sent too, sealed on the account, but kept here for the page only, and
+ * one that can't be sent is lost with it.
  */
 export function useTreeOrder(vault: string | null): [TreeOrder, (order: TreeOrder) => void] {
   const order = useSyncExternalStore(subscribe, () => storedOrder(vault));
   const choose = (next: TreeOrder) => {
     keep(vault, next);
-    if (vault) sendSetting({ treeOrders: { [vault]: next } });
+    if (vault) sendSetting({ treeOrders: { [vault]: next } }, false, keepsChoices(vault));
   };
   return [order, choose];
 }

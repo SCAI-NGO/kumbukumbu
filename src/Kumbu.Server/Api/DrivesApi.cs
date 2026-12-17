@@ -46,8 +46,8 @@ public sealed record DrivePasswordRequest(string? Password)
 }
 
 /// <summary>A drive's settings as its owner sees them: the password only by its last four characters (<c>passwordEnd</c>,
-/// none for a password shorter than eight), the files <c>indexed</c>, what the drive takes of her storage
-/// (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
+/// none for a password shorter than <see cref="DrivesApi.MinPasswordWithEnd"/>), the files <c>indexed</c>, what the drive
+/// takes of her storage (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
 /// <c>out-of-space</c> (indexing stopped at her limit); <c>signedInWithNextcloud</c>: its password came from a sign-in (§3.4);
 /// <c>missing</c>: picks the last check didn't find on the server ("The folder /X isn't on the server any more."), still
 /// picked so she can untick them; <c>indexing</c>: the index run under way, files <c>done</c> of <c>total</c> (none: no run).</summary>
@@ -93,19 +93,23 @@ public static class DrivesApi
 {
     public const int MaxCount = 10_000, MaxWalk = 1_000, MaxPicks = 100, MaxPath = 1024, MaxAddress = 2048, MaxUsername = 256, MaxPassword = 1024;
 
+    /// <summary>The shortest password whose last four characters the settings show: an app password is longer (Nextcloud's
+    /// have 29 or 72), while a shorter one may be the account's own password, typed in its place, of which none is shown.</summary>
+    public const int MinPasswordWithEnd = 24;
+
     public static void MapDrivesApi(this IEndpointRouteBuilder app)
     {
         var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(DriveRefusals).WithMetadata(SessionOnlyMetadata.Instance);
         api.MapGet("/account/drives", AccountAsync).Errors(401, 403);
-        api.MapPost("/drives/connect", ConnectAsync).Errors(400, 401, 403, 502);
-        api.MapGet("/drives/browse", BrowseAsync).Errors(400, 401, 403, 404, 502);
-        api.MapGet("/drives/count", CountAsync).Errors(400, 401, 403, 404, 502);
-        api.MapPost("/drives", CreateAsync).Errors(400, 401, 403, 404, 409, 413, 502);
+        api.MapPost("/drives/connect", ConnectAsync).Errors(400, 401, 403, 429, 502);
+        api.MapGet("/drives/browse", BrowseAsync).Errors(400, 401, 403, 404, 429, 502);
+        api.MapGet("/drives/count", CountAsync).Errors(400, 401, 403, 404, 429, 502);
+        api.MapPost("/drives", CreateAsync).Errors(400, 401, 403, 404, 409, 413, 429, 502);
         // A drive's own routes have a segment after its name, so no name (browse, count, connect, nextcloud) meets a
         // literal route of the same method and length.
         api.MapGet("/drives/{vault}/settings", SettingsAsync).Errors(401, 403, 404);
-        api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 413, 502);
-        api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 502);
+        api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 413, 429, 502);
+        api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 429, 502);
         api.MapPost("/drives/nextcloud", StartSignInAsync).Errors(400, 401, 403, 429, 502);
         api.MapPost("/drives/nextcloud/{flow}/poll", PollSignInAsync).Errors(400, 401, 403, 404, 502);
         api.MapDelete("/drives/nextcloud/{flow}", CancelSignInAsync).Errors(401, 403, 404);
@@ -127,6 +131,25 @@ public static class DrivesApi
             throw new ApiException(StatusCodes.Status400BadRequest, e.Message, code: e.Code);
         }
     }
+
+    /// <summary>A request that reaches a drive's server: at most <see cref="AccountLimits.DriveRequestsPerUser"/> a minute
+    /// and <see cref="DriveCalls.PerPerson"/> at once per person, folder counts <see cref="DriveCalls.CountsPerPerson"/> at
+    /// once besides (429 past either). The turn is disposed of when the request is done.</summary>
+    private static async Task<IDisposable> ReachAsync(RequestCaller caller, AccountLimits limits, DriveCalls calls, CancellationToken ct, bool count = false)
+    {
+        var person = caller.User!.Id;
+        if (limits.DriveRequest(person) is { } retryAfter)
+        {
+            throw ApiErrors.TooMany(retryAfter, $"You've asked drive servers {AccountLimits.DriveRequestsPerUser} times in the last minute; try again in a minute.");
+        }
+
+        return await calls.EnterAsync(person, count, ct)
+            ?? throw ApiErrors.TooMany(BusyRetryAfter, count
+                ? $"{DriveCalls.CountsPerPerson} of your folder counts are still running; try again when one has finished."
+                : $"{DriveCalls.PerPerson} of your requests to drive servers are still running; try again when one has finished.");
+    }
+
+    private static readonly TimeSpan BusyRetryAfter = TimeSpan.FromSeconds(10);
 
     private static async Task RequireAllowedAsync(RequestCaller caller, MountPolicy mounts, CancellationToken ct)
     {
@@ -196,24 +219,27 @@ public static class DrivesApi
         TypedResults.Ok(new DrivesAccountView(await mounts.AllowedAsync(caller.User!.Id, VaultKinds.WebDav, ct)));
 
     private static async Task<Ok<DriveConnectionView>> ConnectAsync(
-        ConnectDriveRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, WebDavClient client, CancellationToken ct)
+        ConnectDriveRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, WebDavClient client, AccountLimits limits,
+        DriveCalls calls, CancellationToken ct)
     {
         await RequireAllowedAsync(caller, mounts, ct);
         if (!DriveAddress.TryParse(Required(body.Address, "address", MaxAddress), out var address, out var error)) throw ApiErrors.BadRequest(error!);
         var username = Required(body.Username, "username", MaxUsername);
         if (username.Contains(':')) throw ApiErrors.BadRequest("A username can't contain a colon (:).");
         var credentials = new DriveCredentials(username, Required(body.Password, "password", MaxPassword));
+        using var turn = await ReachAsync(caller, limits, calls, ct);
         await client.ProbeAsync(address, credentials, ct);
         return TypedResults.Ok(new DriveConnectionView(pending.Add(Session(http), address, credentials), address.AbsoluteUri, address.Host));
     }
 
     private static async Task<Ok<IReadOnlyList<DriveEntryView>>> BrowseAsync(
         string? connection, string? vault, string? folder, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, DriveStore drives,
-        WebDavClient client, CancellationToken ct)
+        WebDavClient client, AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         var path = Folder(folder ?? "/", "folder");
         await RequireAllowedAsync(caller, mounts, ct);
         var (address, credentials, picks) = await TargetAsync(connection, vault, http, caller, pending, drives, ct);
+        using var turn = await ReachAsync(caller, limits, calls, ct);
         var entries = await client.ListAsync(address, credentials, path, ct);
         return TypedResults.Ok<IReadOnlyList<DriveEntryView>>([.. entries
             .OrderBy(e => !e.IsFolder).ThenBy(e => NameOf(e.Path), StringComparer.OrdinalIgnoreCase)
@@ -224,11 +250,12 @@ public static class DrivesApi
 
     private static async Task<Ok<DriveCountView>> CountAsync(
         string? connection, string? vault, string? folder, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, DriveStore drives,
-        WebDavClient client, CancellationToken ct)
+        WebDavClient client, AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         var path = Folder(folder, "folder");
         await RequireAllowedAsync(caller, mounts, ct);
         var (address, credentials, _) = await TargetAsync(connection, vault, http, caller, pending, drives, ct);
+        using var turn = await ReachAsync(caller, limits, calls, ct, count: true);
         return TypedResults.Ok(await WalkAsync(client, address, credentials, path, ct));
     }
 
@@ -324,7 +351,7 @@ public static class DrivesApi
 
     private static async Task<Created<VaultView>> CreateAsync(
         CreateDriveRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, VaultCatalog catalog, DriveStore drives,
-        WebDavClient client, StorageQuota quota, CancellationToken ct)
+        WebDavClient client, StorageQuota quota, AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         await RequireAllowedAsync(caller, mounts, ct);
         var picks = Picks(body.Picks);
@@ -340,8 +367,11 @@ public static class DrivesApi
             }
         }
 
-        await RequireFoldersAsync(client, connection.Address, connection.Credentials, picks, ct);
-        await RequireSpaceAsync(client, connection.Address, connection.Credentials, picks, quota, caller.User!.Id, ct);
+        using (await ReachAsync(caller, limits, calls, ct))
+        {
+            await RequireFoldersAsync(client, connection.Address, connection.Credentials, picks, ct);
+            await RequireSpaceAsync(client, connection.Address, connection.Credentials, picks, quota, caller.User!.Id, ct);
+        }
 
         UnlockedVault created;
         try
@@ -384,7 +414,7 @@ public static class DrivesApi
     /// </summary>
     private static async Task<Ok<DriveView>> SetPicksAsync(
         string vault, DrivePicksRequest body, RequestCaller caller, MountPolicy mounts, DriveStore drives, WebDavClient client, StorageQuota quota, SearchIndex index,
-        Admin admin, DriveIndexer indexer, CancellationToken ct)
+        Admin admin, DriveIndexer indexer, AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         var picks = Picks(body.Picks);
         await RequireAllowedAsync(caller, mounts, ct);
@@ -392,8 +422,12 @@ public static class DrivesApi
         var settings = await drives.SettingsAsync(v, ct);
         var added = picks.Where(p => !settings.Picks.Any(o => Under(p, o))).ToList();
         var credentials = new DriveCredentials(settings.Username, settings.Password);
-        await RequireFoldersAsync(client, settings.Address, credentials, added, ct);
-        await RequireSpaceAsync(client, settings.Address, credentials, added, quota, caller.User!.Id, ct);
+        if (added.Count > 0)
+        {
+            using var turn = await ReachAsync(caller, limits, calls, ct);
+            await RequireFoldersAsync(client, settings.Address, credentials, added, ct);
+            await RequireSpaceAsync(client, settings.Address, credentials, added, quota, caller.User!.Id, ct);
+        }
 
         var changed = settings with { Picks = picks, SyncToken = added.Count > 0 ? null : settings.SyncToken };
         await drives.SaveSettingsAsync(v, changed, ct);
@@ -422,12 +456,16 @@ public static class DrivesApi
     /// One she types is hers: an app password a sign-in made before is revoked, best effort.</summary>
     private static async Task<Ok<DriveView>> SetPasswordAsync(
         string vault, DrivePasswordRequest body, RequestCaller caller, DriveStore drives, WebDavClient client, NextcloudLogin login, Admin admin, DriveIndexer indexer,
-        CancellationToken ct)
+        AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         var password = Required(body.Password, "password", MaxPassword);
         var v = await DriveAsync(vault, caller, ct);
         var settings = await drives.SettingsAsync(v, ct);
-        await client.ProbeAsync(settings.Address, new DriveCredentials(settings.Username, password), ct);
+        using (await ReachAsync(caller, limits, calls, ct))
+        {
+            await client.ProbeAsync(settings.Address, new DriveCredentials(settings.Username, password), ct);
+        }
+
         var changed = settings with
         {
             Password = password,
@@ -502,32 +540,40 @@ public static class DrivesApi
     /// <summary>Starts Login Flow v2 at the instance (§3.4), at most <see cref="PendingConnections.SignInsPerPerson"/> waiting
     /// per person; <paramref name="vault"/>: the id of the drive it signs in again.</summary>
     private static async Task<Ok<NextcloudSignInView>> StartFlowAsync(
-        Uri instance, string? vault, HttpContext http, RequestCaller caller, PendingConnections pending, NextcloudLogin login, CancellationToken ct)
+        Uri instance, string? vault, HttpContext http, RequestCaller caller, PendingConnections pending, NextcloudLogin login, AccountLimits limits, DriveCalls calls,
+        CancellationToken ct)
     {
         var session = Session(http);
         var person = caller.User!.Id;
         if (!pending.MaySignIn(person)) throw new ApiException(StatusCodes.Status429TooManyRequests, FinishFirst);
-        var start = await login.StartAsync(instance, ct);
+        LoginStart start;
+        using (await ReachAsync(caller, limits, calls, ct))
+        {
+            start = await login.StartAsync(instance, ct);
+        }
+
         var flow = pending.StartSignIn(session, person, start, vault) ?? throw new ApiException(StatusCodes.Status429TooManyRequests, FinishFirst);
         return TypedResults.Ok(new NextcloudSignInView(flow, start.LoginUrl.AbsoluteUri));
     }
 
     private static async Task<Ok<NextcloudSignInView>> StartSignInAsync(
-        NextcloudSignInRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, NextcloudLogin login, CancellationToken ct)
+        NextcloudSignInRequest body, HttpContext http, RequestCaller caller, MountPolicy mounts, PendingConnections pending, NextcloudLogin login, AccountLimits limits,
+        DriveCalls calls, CancellationToken ct)
     {
         await RequireAllowedAsync(caller, mounts, ct);
-        return await StartFlowAsync(Instance(body.Address), null, http, caller, pending, login, ct);
+        return await StartFlowAsync(Instance(body.Address), null, http, caller, pending, login, limits, calls, ct);
     }
 
     /// <summary>"Sign in again" for her drive on a Nextcloud server: the same flow, which on success replaces the drive's
     /// password. Allowed where her admin has taken drives away, as replacing the password is.</summary>
     private static async Task<Ok<NextcloudSignInView>> SignInAgainAsync(
-        string vault, HttpContext http, RequestCaller caller, PendingConnections pending, NextcloudLogin login, DriveStore drives, CancellationToken ct)
+        string vault, HttpContext http, RequestCaller caller, PendingConnections pending, NextcloudLogin login, DriveStore drives, AccountLimits limits,
+        DriveCalls calls, CancellationToken ct)
     {
         var v = await DriveAsync(vault, caller, ct);
         var settings = await drives.SettingsAsync(v, ct);
         var instance = NextcloudLogin.InstanceOf(settings.Address) ?? throw ApiErrors.BadRequest("This drive isn't on a Nextcloud server: replace its password instead.");
-        return await StartFlowAsync(instance, v.Id, http, caller, pending, login, ct);
+        return await StartFlowAsync(instance, v.Id, http, caller, pending, login, limits, calls, ct);
     }
 
     /// <summary>
@@ -648,7 +694,7 @@ public static class DrivesApi
     private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, DriveIndexer indexer, CancellationToken ct)
     {
         var bytes = await admin.BytesByVaultAsync([v.Id], ct);
-        return new DriveView(s.Address.AbsoluteUri, s.Username, s.Password.Length >= 8 ? s.Password[^4..] : null, s.Picks, v.Embeddings.Count, bytes.GetValueOrDefault(v.Id),
+        return new DriveView(s.Address.AbsoluteUri, s.Username, s.Password.Length >= MinPasswordWithEnd ? s.Password[^4..] : null, s.Picks, v.Embeddings.Count, bytes.GetValueOrDefault(v.Id),
             s.Status switch
             {
                 DriveStatus.Unauthorised => "unauthorised",

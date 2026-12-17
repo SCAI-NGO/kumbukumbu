@@ -155,6 +155,14 @@ public sealed class ZoteroNoteTests
         Assert.Equal("### Title\n\none *two*\n\n- a\n- b\n  - c\n\n1. x\n2. y\n\nline  \nbreak\n\n1\\. not a list", md);
     }
 
+    /// <summary>Preformatted text stays code wherever it stands, in a list item or after a list, as a fence longer
+    /// than any run of backticks in it.</summary>
+    [Theory]
+    [InlineData("<ul><li>a<pre>[[X]] #t</pre></li></ul>", "- a\n  ```\n  [[X]] #t\n  ```")]
+    [InlineData("<ul><li>a</li></ul><pre>[[X]]\n- [ ] task</pre>", "- a\n\n```\n[[X]]\n- [ ] task\n```")]
+    [InlineData("<pre>a ``` b</pre>", "````\na ``` b\n````")]
+    public void Html_pre_is_fenced(string html, string expected) => Assert.Equal(expected, ZoteroHtml.ToMarkdown(html));
+
     [Fact]
     public void Html_nested_too_deeply_does_not_overflow()
     {

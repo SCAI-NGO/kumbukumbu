@@ -210,6 +210,11 @@ people's own keys are today.
 - The month is the calendar month in UTC, as voice counts today (`VoiceUsage`).
 - Counted only on the server's keys, after the call, from what the provider reports (tokens) or what was sent
   (characters) or granted (dictation minutes, as today). A call that has started finishes; the next one is refused.
+  An AI action that ends without the provider's count (stopped, failed, or on an upstream that reports no usage) is
+  charged an estimate: a token per four characters sent and streamed, reasoning included, the input tokens the
+  provider reported early where it did. Only a call the provider refused before answering costs nothing. *Why:* the
+  provider bills a stopped or failed call too, and a budget that only a run reaching its end counts could be
+  bypassed by stopping each run just before it.
 - At the limit, the action says what happened and what helps: "Your AI budget on this server is used up until 1 January.
   You can add your own key in Settings › External." (or "… for everyone on this server …" for the pool).
 - **Out of the box nothing is restricted on server keys:** empty budgets mean no limit. The admin limits with monthly

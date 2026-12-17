@@ -102,7 +102,13 @@ public static class AiApi
     public const string NotForAiPromptSentence = "This prompt is Not for AI.";
     public const string AdultOffSentence = "This server has adult mode off, so adult vaults have no AI actions.";
 
+    public const string TooLongSystemSentence = "Your prompt and your personal glossary are too long for an AI action together; shorten one of them.";
+
     public const int MaxBody = 400_000;
+
+    /// <summary>The longest system text: the prompt, the rules, the glossary and the fixed translations together.</summary>
+    public const int MaxSystem = 50_000;
+
     public const int MaxTargets = 8;
     public const int MaxGlossary = 300;
 
@@ -181,10 +187,14 @@ public static class AiApi
             offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup)));
 
     private static async Task<Ok<AiView>> InfoAsync(
-        RequestCaller caller, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options,
-        ProviderUsage usage, CancellationToken ct)
+        RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache,
+        IOptions<KumbuOptions> options, ProviderUsage usage, CancellationToken ct)
     {
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
+        // Prompts are named by their path: only those in vaults the caller sees now, so a hidden discreet vault's name
+        // isn't in the answer.
+        var vaults = (await notes.UnlockedVaultsAsync(ct)).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
+        bool Seen(string path) => vaults.Contains(path.TrimStart('/').Split('/')[0]);
         var (offers, problems) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
         var views = new List<AiUpstreamView>();
         foreach (var p in await upstreams.OfferedAsync(caller.User, ct))
@@ -205,10 +215,10 @@ public static class AiApi
             state.Levels.ToDictionary(),
             ResolveAll(offers, registry, state, adult: false, vaultId: null, maxGroup),
             options.Value.AiActions.AdultMode,
-            state.Remembered,
+            state.Remembered.Where(r => !r.Key.StartsWith("prompt:", StringComparison.Ordinal) || Seen(r.Key["prompt:".Length..])).ToDictionary(),
             state.Targets,
             [.. state.Glossary.Select(g => new AiGlossaryRow(g.Term, g.Note))],
-            state.RecentPrompts,
+            [.. state.RecentPrompts.Where(Seen)],
             views.Any(v => v.Shared && !AiUpstreams.IsEndpoint(v.Id)) ? await usage.ViewAsync(caller.User, Capabilities.Llm, ct) : null,
             maxGroup));
     }
@@ -322,7 +332,7 @@ public static class AiApi
         if (body.Glossary is { } glossary)
         {
             if (glossary.Count > MaxGlossary) throw ApiErrors.BadRequest($"A glossary holds at most {MaxGlossary} terms.");
-            if (glossary.Any(g => g is null || g.Term?.Trim() is not { Length: >= 1 and <= 100 } || (g.Note?.Length ?? 0) > 200))
+            if (glossary.Any(g => g is null || g.Term?.Trim() is not { Length: >= 1 and <= Glossary.MaxTerm } || (g.Note?.Length ?? 0) > Glossary.MaxNote))
             {
                 throw ApiErrors.BadRequest("A term is 1 to 100 characters, what it is at most 200.");
             }
@@ -372,8 +382,7 @@ public static class AiApi
         var path = ApiPaths.Parse(body.Vault ?? "", body.Path, note: true);
         var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no note {path.Value}.");
         if (note.Version != body.Version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
-        var rights = await notes.VaultRightsAsync(path.Segments[0], ct);
-        if (rights is { NotForAi: { Mine: true } or { Owner: true } } || note.NotForAi.Mine || note.NotForAi.Owner)
+        if (await VaultNotForAiAsync(notes, path.Segments[0], ct) || note.NotForAi.Mine || note.NotForAi.Owner)
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         }
@@ -416,11 +425,18 @@ public static class AiApi
 
         var model = offer.Model;
 
+        var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
-        var merged = Glossary.Merge(glossary, state.Glossary, Glossary.MaxTerms);
-        var system = Preambles.Wrap(
-            custom is not null ? ActionPrompts.Custom(action.Prompt, merged) : ActionPrompts.System(action, target, merged, translations),
-            model.Quirks, adult);
+        var tag = ActionPrompts.NewTag();
+        var system = FitSystem(
+            (terms, table) => Preambles.Wrap(
+                custom is not null
+                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag)
+                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag),
+                model.Quirks, adult),
+            glossary, translations, out var dropped)
+            ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
+        if (dropped > 0) log.LogWarning("An AI action left out {Dropped} of the vault's glossary terms and fixed translations to fit its system text", dropped);
 
         using var slot = runs.Enter(userId, options.Value.AiActions)
             ?? throw new ApiException(StatusCodes.Status429TooManyRequests, "Too many AI actions running at once; wait for one to finish.");
@@ -446,23 +462,34 @@ public static class AiApi
         http.Response.Headers.CacheControl = "no-store";
         await WriteAsync(http, new { t = "start", level = body.Level, model = model.Name, upstream = offer.UpstreamName, effort = resolved.Effort, mode = action.Mode.ToString().ToLowerInvariant(), name = custom?.Name }, ct);
 
-        var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var watch = Stopwatch.StartNew();
         LlmEvent? last = null;
-        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0), action.MaxTokens);
+        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0, tag), action.MaxTokens);
         var strip = model.Quirks?.StripThink == true ? new ThinkStripper() : null;
         // Reasoning comes in thousands of pieces: the browser hears of it at once, then at most once a second, so a long think
         // shows that it goes on without flooding the line.
         TimeSpan? thoughtAt = null;
+        // What the run used, for a charge without the provider's count: the input it reported early, else the characters
+        // sent; the characters streamed, reasoning included.
+        long reportedIn = 0, thought = 0, streamed = 0;
         try
         {
             await foreach (var e in provider.StreamAsync(call, key, ct))
             {
+                if (e.Type == "usage")
+                {
+                    reportedIn = e.In;
+                    continue;
+                }
+
                 if (e.Type == "thinking")
                 {
+                    thought = Math.Max(thought, e.In);
                     if (thoughtAt is { } at && watch.Elapsed - at < TimeSpan.FromSeconds(1)) continue;
                     thoughtAt = watch.Elapsed;
                 }
+
+                if (e.Type == "text") streamed += e.Text!.Length;
 
                 if (e.Type is "done" or "error") last = e;
                 if (strip is not null && e.Type is "done" or "error" && strip.Flush() is { Length: > 0 } rest) await WriteAsync(http, new { t = "text", d = rest }, ct);
@@ -480,14 +507,19 @@ public static class AiApi
         }
         finally
         {
-            // What the provider reported in its done frame is charged even when the browser went away after it, as the call was
-            // paid for; a run cancelled mid-stream, before that frame, reports nothing and is not charged. A failing charge is
-            // logged and never replaces the exception already on its way.
-            if (budgeted && last is not null)
+            // A run on the server's keys is charged what it used however it ends, as the provider bills it: what the provider
+            // reported, else an estimate of a token per four characters sent and streamed (a run stopped, failed, or on an
+            // upstream that reports no usage). A call is free only when the upstream answered with an error and nothing had
+            // arrived before it (no usage, reasoning or text); one stopped before anything arrived is charged the estimate of
+            // its input. A failing charge is logged and never replaces the exception already on its way.
+            var refused = last is { Type: "error" } && reportedIn == 0 && thought + streamed == 0;
+            if (budgeted && !refused)
             {
+                var input = last is { Type: "done", In: > 0 } ? last.In : reportedIn > 0 ? reportedIn : Quarter(call.System.Length + call.User.Length);
+                var output = last is { Type: "done", Out: > 0 } ? last.Out : Quarter(thought + streamed);
                 try
                 {
-                    await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
+                    await usage.AddAsync(userId, Capabilities.Llm, input + output, CancellationToken.None);
                 }
                 catch (Exception e)
                 {
@@ -501,6 +533,8 @@ public static class AiApi
                 last?.Error ?? last?.Stop ?? "cancelled");
         }
     }
+
+    private static long Quarter(long chars) => (chars + 3) / 4;
 
     private static async Task WriteAsync(HttpContext http, object frame, CancellationToken ct)
     {
@@ -518,10 +552,11 @@ public static class AiApi
         {
             var folder = VaultPath.Root.Child(own.Name).Child(PromptsFolder);
             var notForAi = await NotForAiAsync(notes, folder, ct);
+            var vaultNotForAi = await VaultNotForAiAsync(notes, own.Name, ct);
             foreach (var n in (await notes.ReadNotesUnderAsync(folder, ct)).OrderBy(n => n.Path.Value, StringComparer.Ordinal))
             {
                 var p = CustomPrompt.Parse(n.Content);
-                var problem = notForAi.Contains(n.Path) ? NotForAiPromptSentence : p.Problem;
+                var problem = vaultNotForAi || notForAi.Contains(n.Path) ? NotForAiPromptSentence : p.Problem;
                 list.Add(new AiPromptView(n.Path.Value, n.Path.Segments[^1][..^3], p.Text, p.Mode.ToString().ToLowerInvariant(), p.Level, VersionToken.Of(n.Content), problem));
             }
         }
@@ -531,8 +566,38 @@ public static class AiApi
 
     public const string PromptsFolder = "Prompts";
 
+    /// <summary>
+    /// The system text with as many of the vault's glossary terms and then fixed translations as fit into
+    /// <see cref="MaxSystem"/>, the last ones left out first, and how many were; null when the person's own parts (the
+    /// prompt and the personal glossary) alone don't fit. <i>Why:</i> anyone who writes in a shared vault writes its
+    /// glossary, and that must not block every member's actions.
+    /// </summary>
+    internal static string? FitSystem(
+        Func<IReadOnlyList<GlossaryTerm>, TranslationTable?, string> build, IReadOnlyList<GlossaryTerm> terms, TranslationTable? translations, out int dropped)
+    {
+        var rows = translations?.Rows ?? [];
+        string Kept(int n) => build(terms.Take(n).ToList(), translations is null ? null : translations with { Rows = rows.Take(Math.Max(0, n - terms.Count)).ToList() });
+
+        var all = terms.Count + rows.Count;
+        dropped = 0;
+        if (Kept(all) is { Length: <= MaxSystem } whole) return whole;
+        if (Kept(0) is not { Length: <= MaxSystem } own) return null;
+
+        // The longest that fits, by halving: each one kept makes the text longer.
+        var (fits, text, over) = (0, own, all);
+        while (over - fits > 1)
+        {
+            var mid = (fits + over) / 2;
+            if (Kept(mid) is { Length: <= MaxSystem } t) (fits, text) = (mid, t);
+            else over = mid;
+        }
+
+        dropped = all - fits;
+        return text;
+    }
+
     /// <summary>The notes a vault's glossary and fixed translations come from, with how many terms or rows each gave and why
-    /// one gave none (the studio's Glossary tab, spec §7).</summary>
+    /// one gave none or left some out (the studio's Glossary tab, spec §7).</summary>
     private static async Task<Ok<List<AiGlossarySourceView>>> GlossarySourcesAsync(string? vault, EncryptedNoteStore notes, CancellationToken ct)
     {
         if ((await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) is not { } access) throw ApiErrors.NotFound($"There is no vault '{vault}'.");
@@ -555,7 +620,11 @@ public static class AiApi
             var owned = (await notes.UnlockedVaultsAsync(ct)).Any(v => v.Name == path.Segments[0] && v.IsOwner && v.Membership is null);
             if (!owned || path.Segments.Count < 3 || path.Segments[1] != PromptsFolder) throw ApiErrors.BadRequest("A saved prompt is a note in Prompts/ of one of your own vaults.");
             var stored = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
-            if (stored.NotForAi.Mine || stored.NotForAi.Owner) throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
+            if (stored.NotForAi.Mine || stored.NotForAi.Owner || await VaultNotForAiAsync(notes, path.Segments[0], ct))
+            {
+                throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
+            }
+
             var saved = CustomPrompt.Parse(stored.Content);
             if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
             return ("prompt:" + path.Value, saved, path.Value, path.Segments[^1][..^3]);
@@ -622,6 +691,10 @@ public static class AiApi
     /// <summary>The notes below <paramref name="root"/> that are Not for AI for the caller: by her own mark or the owner's.</summary>
     private static async Task<HashSet<VaultPath>> NotForAiAsync(INoteReader notes, VaultPath root, CancellationToken ct) =>
         [.. (await notes.ListNoteStampsAsync(root, ct)).Where(s => s.NotForAi.Mine || s.NotForAi.Owner).Select(s => s.Path)];
+
+    /// <summary>Whether a vault is Not for AI for the caller: by her own mark or the owner's.</summary>
+    private static async Task<bool> VaultNotForAiAsync(EncryptedNoteStore notes, string vault, CancellationToken ct) =>
+        await notes.VaultRightsAsync(vault, ct) is { NotForAi: { Mine: true } or { Owner: true } };
 
     private static bool Flag(IReadOnlyDictionary<string, object?>? values, string key) =>
         values?.GetValueOrDefault(key) is true or "true";

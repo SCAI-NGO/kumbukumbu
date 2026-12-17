@@ -213,6 +213,12 @@ builder.Services.AddSingleton<VaultLanguages>();
 // switches say (external notes design §7).
 builder.Services.AddKeyedSingleton(WikipediaArticles.Limits, (sp, _) =>
     new Kumbu.Server.Curl.FetchLimits(Options.Create(new KumbuOptions()), sp.GetRequiredService<TimeProvider>()));
+// People's own sessions count too, more generously, so that one account can't hold them up for everyone else. No
+// bound for the server: the clients' own slots bound what the server asks at once, and a shared one here would let a
+// few people's sessions refuse everyone else's.
+builder.Services.AddKeyedSingleton(WikipediaArticles.SessionLimits, (sp, _) => new Kumbu.Server.Curl.FetchLimits(
+    Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = WikipediaArticles.SessionsPerHour, PerUser = WikipediaArticles.SessionsAtOnce, Server = int.MaxValue } }),
+    sp.GetRequiredService<TimeProvider>()));
 builder.Services.AddScoped<WikipediaArticles>();
 builder.Services.AddSingleton<MarketplaceFetcher>();
 builder.Services.AddSingleton<OAuthClients>();

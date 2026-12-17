@@ -37,23 +37,25 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         WikipediaArticles Articles, EncryptedNoteStore Store, FakeWikipediaWorld World, RestClient User, FakeTimeProvider Time, IMemoryCache Cache, RequestCaller Caller);
 
     /// <summary>A user with an ordinary vault for the articles beside her Arbeit, her languages, and the articles as her session.</summary>
-    private async Task<Env> NewAsync(string[]? languages, FakeWikipediaWorld? world = null)
+    private async Task<Env> NewAsync(string[]? languages, FakeWikipediaWorld? world = null, FetchLimits? sessionLimits = null)
     {
         var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
         using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = Vault });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         if (languages is not null) await Setting.SetAsync(user.User.Id, languages, Ct);
         var caller = RequestCaller.ForSession(user.User, user.UserKey, DateTime.UtcNow, true, Catalog);
-        return Make(user, caller, world ?? new FakeWikipediaWorld(), new FakeTimeProvider(DateTimeOffset.Parse("2037-03-02T10:00:00Z")), new MemoryCache(new MemoryCacheOptions()));
+        return Make(user, caller, world ?? new FakeWikipediaWorld(), new FakeTimeProvider(DateTimeOffset.Parse("2037-03-02T10:00:00Z")), new MemoryCache(new MemoryCacheOptions()),
+            sessionLimits: sessionLimits);
     }
 
-    private Env Make(RestClient user, RequestCaller caller, FakeWikipediaWorld world, FakeTimeProvider time, IMemoryCache cache, FetchLimits? limits = null)
+    private Env Make(RestClient user, RequestCaller caller, FakeWikipediaWorld world, FakeTimeProvider time, IMemoryCache cache, FetchLimits? limits = null, FetchLimits? sessionLimits = null)
     {
         var services = app.PublicApi.Services;
         var options = services.GetRequiredService<IOptions<KumbuOptions>>();
         var client = new WikipediaClient(new FakeWikipediaFactory(world), options, time, NullLogger<WikipediaClient>.Instance);
         var store = new EncryptedNoteStore(Catalog, caller.Credential);
-        var articles = new WikipediaArticles(client, store, Setting, new VaultLanguages(app.Database, Setting), limits ?? new FetchLimits(options, time), caller, time, cache,
+        var articles = new WikipediaArticles(
+            client, store, Setting, new VaultLanguages(app.Database, Setting), limits ?? new FetchLimits(options, time), sessionLimits ?? new FetchLimits(options, time), caller, time, cache,
             services.GetRequiredService<Kumbu.Server.Proposals.Proposals>());
         return new Env(articles, store, world, user, time, cache, caller);
     }
@@ -413,7 +415,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task An_agents_requests_count_against_its_limits_one_each_and_hers_dont()
+    public async Task An_agents_requests_count_against_its_limits_one_each_and_hers_apart()
     {
         var her = await NewAsync(["de"], Schiller());
         var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 4 } }), her.Time);
@@ -435,6 +437,23 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Null(Assert.Single(await own.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)).Refusal);
         her.Time.Advance(TimeSpan.FromHours(1));
         Assert.Null(Assert.Single(await agent.Articles.AddAsync(["Schiller (Band)"], "/Wikipedia", Ct)).Refusal);
+    }
+
+    [Fact]
+    public async Task Her_session_counts_each_of_her_requests_once_against_a_limit_of_its_own()
+    {
+        var world = Schiller();
+        var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 1 } }), TimeProvider.System);
+        var her = await NewAsync(["de"], world, limits);
+
+        var outcome = Assert.Single(await her.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
+
+        Assert.Equal("/Wikipedia/Weimar.md", outcome.Path);
+        Assert.True(world.Requests.Count > 1);
+        var next = Make(her.User, her.Caller, world, her.Time, her.Cache, sessionLimits: limits);
+        var asked = world.Requests.Count;
+        Assert.Equal(FetchRefusals.RateLimited, (await Assert.ThrowsAsync<WikipediaRefusedException>(() => next.Articles.SearchAsync("Weimar", null, Ct))).Code);
+        Assert.Equal(asked, world.Requests.Count);
     }
 
     [Fact]
