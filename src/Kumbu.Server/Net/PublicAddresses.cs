@@ -31,15 +31,32 @@ internal static class PublicAddresses
     // Cloud metadata services outside the link-local range: AWS's over IPv6, Alibaba Cloud's in the carrier-grade NAT range.
     private static readonly IPAddress[] Metadata = [IPAddress.Parse("fd00:ec2::254"), IPAddress.Parse("100.100.100.200")];
 
-    /// <summary>A link-local address (169.254.0.0/16, fe80::/10), IPv4-mapped too, or a cloud metadata service: what even an
-    /// admin's own endpoint never is (the providers admin design §12).</summary>
+    /// <summary>A link-local address (169.254.0.0/16, fe80::/10) or a cloud metadata service, also as the IPv4 address inside an
+    /// IPv6 one (IPv4-mapped or -compatible, NAT64, SIIT, 6to4): what even an admin's own endpoint never is (the providers
+    /// admin design §12).</summary>
     internal static bool IsLinkLocalOrMetadata(IPAddress address)
     {
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
+        if (Metadata.Contains(address) || address.IsIPv6LinkLocal) return true;
         var b = address.GetAddressBytes();
-        return Metadata.Contains(address)
-            || (address.AddressFamily == AddressFamily.InterNetwork && b[0] == 169 && b[1] == 254)
-            || address.IsIPv6LinkLocal;
+        if (address.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (b[..12].All(x => x == 0) || address.IsIPv4MappedToIPv6
+                || (b[0] == 0 && b[1] == 0x64 && b[2] == 0xff && b[3] == 0x9b && b[4..12].All(x => x == 0))
+                || (b[..8].All(x => x == 0) && b[8] == 0xff && b[9] == 0xff && b[10] == 0 && b[11] == 0))
+            {
+                b = b[12..];
+            }
+            else if (b[0] == 0x20 && b[1] == 0x02)
+            {
+                b = b[2..6];
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        return (b[0] == 169 && b[1] == 254) || Metadata.Contains(new IPAddress(b));
     }
 
     internal static bool AddressAllowed(IPAddress address, bool allowLoopback) =>

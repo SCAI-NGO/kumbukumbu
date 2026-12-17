@@ -26,6 +26,26 @@ public sealed class PublicAddressesTests
         Assert.Equal(expected, ClientMetadataFetcher.IsPublicAddress(IPAddress.Parse(address)));
     }
 
+    [Theory]
+    [InlineData("169.254.169.254", true)]
+    [InlineData("::ffff:169.254.169.254", true)]
+    [InlineData("::169.254.169.254", true)]
+    [InlineData("64:ff9b::169.254.169.254", true)]
+    [InlineData("64:ff9b::100.100.100.200", true)]
+    [InlineData("::ffff:0:169.254.0.1", true)]
+    [InlineData("2002:a9fe:a9fe::", true)]
+    [InlineData("fe80::1", true)]
+    [InlineData("fd00:ec2::254", true)]
+    [InlineData("100.100.100.200", true)]
+    [InlineData("64:ff9b::192.168.1.10", false)]
+    [InlineData("2002:c0a8:010a::", false)]
+    [InlineData("192.168.1.10", false)]
+    [InlineData("127.0.0.1", false)]
+    [InlineData("::1", false)]
+    [InlineData("fd12::1", false)]
+    public void Link_local_and_metadata_addresses_are_found_in_every_form_that_carries_them(string address, bool expected) =>
+        Assert.Equal(expected, PublicAddresses.IsLinkLocalOrMetadata(IPAddress.Parse(address)));
+
     [Fact]
     public async Task The_oauth_client_still_refuses_loopback()
     {
