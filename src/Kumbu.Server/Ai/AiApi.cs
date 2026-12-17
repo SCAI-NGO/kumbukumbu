@@ -427,11 +427,12 @@ public static class AiApi
 
         var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
+        var tag = ActionPrompts.NewTag();
         var system = FitSystem(
             (terms, table) => Preambles.Wrap(
                 custom is not null
-                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms))
-                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table),
+                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag)
+                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag),
                 model.Quirks, adult),
             glossary, translations, out var dropped)
             ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
@@ -463,7 +464,7 @@ public static class AiApi
 
         var watch = Stopwatch.StartNew();
         LlmEvent? last = null;
-        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0), action.MaxTokens);
+        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0, tag), action.MaxTokens);
         var strip = model.Quirks?.StripThink == true ? new ThinkStripper() : null;
         // Reasoning comes in thousands of pieces: the browser hears of it at once, then at most once a second, so a long think
         // shows that it goes on without flooding the line.

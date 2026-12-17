@@ -156,7 +156,8 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal("Anthropic · Claude", frames[0]["upstream"]!.GetValue<string>());
         var call = Assert.Single(_provider.Calls);
         Assert.Equal("claude-opus-5-5", call.Model);
-        Assert.Equal("<note>\nkumbu square is grate\n\n</note>", call.User);
+        Assert.Matches("^<(note-[0-9a-f]{16})>\nkumbu square is grate\n\n</\\1>$", call.User);
+        Assert.Contains($"inside <{call.User[1..22]}>", call.System);
         Assert.Contains("- Kumbu² (note-taking app)", call.System);
         Assert.Contains("- Ines Varga (coordinator)", call.System);
         var info = await RestClient.JsonAsync(await user.GetAsync("/api/ai"));
