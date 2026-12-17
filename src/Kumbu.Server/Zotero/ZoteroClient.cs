@@ -34,8 +34,9 @@ public static class ZoteroServices
 
 /// <summary>The server's only way to Zotero: <c>https://api.zotero.org</c>, API version 3, every request with the key it is
 /// asked with and no other. The one other host it reaches is where a file's 302 points, without the key. Library references and
-/// item keys are checked before they reach a URL, and every answer is bounded. Nothing is retried; a 429, a 5xx with
-/// Retry-After and a Backoff header hold the whole server back until they have passed, and requests meanwhile fail unsent.</summary>
+/// item keys are checked before they reach a URL, and every answer is bounded. Nothing is retried; a Backoff header holds
+/// the whole server back until it has passed, a 429 or a 5xx with Retry-After the key that was answered (Zotero limits per
+/// key), and requests meanwhile fail unsent.</summary>
 public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<KumbuOptions> options, TimeProvider time, ILogger<ZoteroClient> log) : IZotero
 {
     public const string Origin = "https://api.zotero.org", Host = "api.zotero.org";
@@ -50,8 +51,15 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
     private readonly SemaphoreSlim _slots = new(MaxInFlight);
     private readonly ConcurrentDictionary<(string Key, string Library), Scan> _scans = new();
 
-    // The instant, in UTC ticks, before which Zotero asked not to be asked again.
+    // The instant, in UTC ticks, before which Zotero asked not to be asked again: by anyone (Backoff, about Zotero's load),
+    // and with one key, by its hash (a 429 or a Retry-After, about what that key asked).
     private long _busyUntil;
+    private readonly ConcurrentDictionary<string, long> _keyBusyUntil = new(StringComparer.Ordinal);
+
+    /// <summary>Asked before each request the current call sends: null lets it go, else the sentence it is refused with
+    /// (<see cref="ZoteroRefusedException.RateLimited"/>). <see cref="ZoteroItems"/> sets it around a call, whose number of
+    /// requests depends on Zotero's answers, so that each request counts against the caller's limits.</summary>
+    internal static readonly AsyncLocal<Func<string?>?> Charge = new();
 
     /// <summary>How far a library has been paged through for <see cref="FindAsync"/>.</summary>
     private sealed class Scan(DateTimeOffset at)
@@ -137,7 +145,7 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
 
         var now = time.GetUtcNow();
         foreach (var stale in _scans.Where(s => now - s.Value.At > FindCacheTime).Select(s => s.Key)) _scans.TryRemove(stale, out _);
-        var id = (Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(apiKey))), library);
+        var id = (Hash(apiKey), library);
         var scan = _scans.GetOrAdd(id, _ => new Scan(now));
 
         await scan.Lock.WaitAsync(ct);
@@ -274,11 +282,12 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
             throw new InvalidOperationException("Only Zotero is asked, over https, and only it gets the key.");
         if (apiKey is not null && !KeyPattern().IsMatch(apiKey)) throw new ZoteroKeyRejectedException();
 
-        if (zotero) ThrowIfBusy();
+        if (zotero) ThrowIfBusy(apiKey);
+        if (Charge.Value?.Invoke() is { } refused) throw new ZoteroRefusedException(ZoteroRefusedException.RateLimited, refused);
         await _slots.WaitAsync(ct);
         try
         {
-            if (zotero) ThrowIfBusy();
+            if (zotero) ThrowIfBusy(apiKey);
             using var timer = new CancellationTokenSource(RequestTimeout, time);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct, timer.Token);
             try
@@ -295,11 +304,11 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
 
                 var status = (int)response.StatusCode;
                 if (status is 401 or 403 && zotero) throw new ZoteroKeyRejectedException();
-                if (status == 429) throw Busy(RetryAfter(response) ?? DefaultRetryAfter);
+                if (status == 429) throw Busy(RetryAfter(response) ?? DefaultRetryAfter, apiKey);
                 if (status is not (>= 200 and < 400 or 404))
                 {
                     var wait = RetryAfter(response);
-                    if (wait is { } w && zotero) Hold(w);
+                    if (wait is { } w && zotero) Hold(w, apiKey);
                     throw Unavailable($"Zotero answered {status}.", wait);
                 }
                 return await read(response, timeout.Token);
@@ -343,22 +352,34 @@ public sealed partial class ZoteroClient(IHttpClientFactory http, IOptions<Kumbu
 
     // -- Waiting ---------------------------------------------------------------------------------------------------------
 
-    private void ThrowIfBusy()
+    private void ThrowIfBusy(string? apiKey)
     {
-        var remaining = new DateTimeOffset(Interlocked.Read(ref _busyUntil), TimeSpan.Zero) - time.GetUtcNow();
+        var until = Math.Max(Interlocked.Read(ref _busyUntil), apiKey is null ? 0 : _keyBusyUntil.GetValueOrDefault(Hash(apiKey)));
+        var remaining = new DateTimeOffset(until, TimeSpan.Zero) - time.GetUtcNow();
         if (remaining > TimeSpan.Zero) throw new ZoteroUnavailableException($"Zotero is busy; try again in {(int)Math.Ceiling(remaining.TotalSeconds)} seconds.", remaining);
     }
 
-    private void Hold(TimeSpan wait)
+    /// <summary>Holds requests back for <paramref name="wait"/>: those with <paramref name="apiKey"/>, or every one.</summary>
+    private void Hold(TimeSpan wait, string? apiKey = null)
     {
-        var until = (time.GetUtcNow() + wait).UtcTicks;
-        long seen;
-        while ((seen = Interlocked.Read(ref _busyUntil)) < until && Interlocked.CompareExchange(ref _busyUntil, until, seen) != seen) { }
+        var now = time.GetUtcNow().UtcTicks;
+        var until = now + wait.Ticks;
+        if (apiKey is not null)
+        {
+            foreach (var passed in _keyBusyUntil.Where(k => k.Value <= now)) _keyBusyUntil.TryRemove(passed);
+            _keyBusyUntil.AddOrUpdate(Hash(apiKey), until, (_, seen) => Math.Max(seen, until));
+            return;
+        }
+
+        long held;
+        while ((held = Interlocked.Read(ref _busyUntil)) < until && Interlocked.CompareExchange(ref _busyUntil, until, held) != held) { }
     }
 
-    private ZoteroUnavailableException Busy(TimeSpan wait)
+    private static string Hash(string apiKey) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(apiKey)));
+
+    private ZoteroUnavailableException Busy(TimeSpan wait, string? apiKey)
     {
-        Hold(wait);
+        Hold(wait, apiKey);
         return new ZoteroUnavailableException($"Zotero is busy; try again in {(int)Math.Ceiling(wait.TotalSeconds)} seconds.", wait);
     }
 

@@ -430,7 +430,8 @@ public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider tim
     }
 
     /// <summary>Null when the fetch, of <paramref name="requests"/> requests made one after another, may start (then
-    /// <see cref="Leave"/> follows); else why not, as a sentence for the command's prefix.</summary>
+    /// <see cref="Leave"/> follows); else why not, as a sentence for the command's prefix. One whose requests are counted
+    /// as they are sent (<see cref="TryCount"/>, <paramref name="requests"/> 0) starts only while one more fits.</summary>
     public string? TryEnter(string userId, int requests = 1)
     {
         var curl = options.Value.Curl;
@@ -439,10 +440,7 @@ public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider tim
         {
             if (!_people.TryGetValue(userId, out var person)) _people[userId] = person = new Person();
             while (person.Started.Count > 0 && now - person.Started.Peek() >= Hour) person.Started.Dequeue();
-            if (person.Started.Count + requests > curl.PerHour)
-            {
-                return $"you've fetched {curl.PerHour} times in the last hour, the most this server allows; try again later";
-            }
+            if (person.Started.Count + Math.Max(requests, 1) > curl.PerHour) return Hourly(curl);
 
             if (person.Running >= curl.PerUser)
             {
@@ -456,6 +454,24 @@ public sealed class FetchLimits(IOptions<KumbuOptions> options, TimeProvider tim
             return null;
         }
     }
+
+    /// <summary>One more request of a fetch that has entered (<see cref="TryEnter"/>), counted as it is sent, for a fetch
+    /// whose requests depend on the answers: null when it may be sent, else why not.</summary>
+    public string? TryCount(string userId)
+    {
+        var curl = options.Value.Curl;
+        var now = time.GetUtcNow();
+        lock (_lock)
+        {
+            var started = _people[userId].Started;
+            while (started.Count > 0 && now - started.Peek() >= Hour) started.Dequeue();
+            if (started.Count >= curl.PerHour) return Hourly(curl);
+            started.Enqueue(now);
+            return null;
+        }
+    }
+
+    private static string Hourly(CurlOptions curl) => $"you've fetched {curl.PerHour} times in the last hour, the most this server allows; try again later";
 
     public void Leave(string userId)
     {

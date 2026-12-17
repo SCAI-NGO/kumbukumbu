@@ -71,7 +71,7 @@ public sealed class PrivateStripTests(KumbuAppFactory app)
         var store = new EncryptedNoteStore(Catalog, caller.Credential, null, null, null, null, null) { RelinkArticles = relink ? Relink : null };
 
         var options = Options.Create(new KumbuOptions { Zotero = new ZoteroOptions { Enabled = true } });
-        var items = relinking = new ZoteroItems(World, Keys, store, caller, app.Database, options, new FetchLimits(options, Time), Time);
+        var items = relinking = new ZoteroItems(World, Keys, store, caller, app.Database, options, new FetchLimits(options, Time), new FetchLimits(options, Time), Time);
         return new Person(client, store, items, new Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller)));
     }
 

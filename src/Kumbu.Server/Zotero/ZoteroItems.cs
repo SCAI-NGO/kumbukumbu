@@ -89,7 +89,8 @@ public sealed class ZoteroRefusedException(string code, string message) : Except
 /// </summary>
 public sealed partial class ZoteroItems(
     IZotero zotero, ZoteroKeys keys, EncryptedNoteStore notes, RequestCaller caller, IMongoDatabase db, IOptions<KumbuOptions> options,
-    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, TimeProvider time,
+    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits,
+    [Microsoft.Extensions.DependencyInjection.FromKeyedServices(WikipediaArticles.SessionLimits)] FetchLimits sessionLimits, TimeProvider time,
     Proposals.Proposals? proposals = null)
 {
     private const string Writer = "Zotero";
@@ -1177,24 +1178,27 @@ public sealed partial class ZoteroItems(
         }
     }
 
-    /// <summary>A request to Zotero; an agent's counts against the agents' own limit of external notes, beyond which
-    /// nothing is asked: the refusal says <c>rate_limited</c>.</summary>
-    private async Task<T> LimitedAsync<T>(Func<Task<T>> call)
-    {
-        if (!IsAgent || caller.User is not { } user) return await call();
-        if (limits.TryEnter(user.Id) is { } busy)
-        {
-            throw new ZoteroRefusedException(ZoteroRefusedException.RateLimited, char.ToUpperInvariant(busy[0]) + busy[1..] + ".");
-        }
+    /// <summary>A call to Zotero, counted against the person's limits of external notes: her agents' or her sessions'.</summary>
+    private async Task<T> LimitedAsync<T>(Func<Task<T>> call) =>
+        caller.User is { } user ? await LimitedAsync(IsAgent ? limits : sessionLimits, user.Id, call) : await call();
 
+    /// <summary>A call to Zotero for the person <paramref name="userId"/>, within <paramref name="limits"/>: one of the
+    /// calls she may have running at once, and each request it sends one count (<see cref="ZoteroClient.Charge"/>), as many
+    /// as Zotero's answers lead it to. Beyond them nothing more is asked: the refusal says <c>rate_limited</c>.</summary>
+    internal static async Task<T> LimitedAsync<T>(FetchLimits limits, string userId, Func<Task<T>> call)
+    {
+        if (limits.TryEnter(userId, 0) is { } busy) throw new ZoteroRefusedException(ZoteroRefusedException.RateLimited, Sentence(busy));
+        ZoteroClient.Charge.Value = () => limits.TryCount(userId) is { } refused ? Sentence(refused) : null;
         try
         {
             return await call();
         }
         finally
         {
-            limits.Leave(user.Id);
+            limits.Leave(userId);
         }
+
+        static string Sentence(string reason) => char.ToUpperInvariant(reason[0]) + reason[1..] + ".";
     }
 
     [GeneratedRegex(@"^[A-Z0-9]{8}\z")]

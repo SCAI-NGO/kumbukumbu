@@ -276,14 +276,39 @@ public sealed class ZoteroClientTests
         Assert.Equal(TimeSpan.FromSeconds(7), busy.RetryAfter);
         Assert.Equal("Zotero is busy; try again in 7 seconds.", busy.Message);
 
-        // Until then nothing is sent, for anybody's key.
-        await Assert.ThrowsAsync<ZoteroUnavailableException>(() => client.ItemAsync("OTHERKEY1", Library, "WQVG5X4X", Ct));
+        // Until then nothing is sent with that key; Zotero limits each key, so another one is asked.
+        await Assert.ThrowsAsync<ZoteroUnavailableException>(() => client.CollectionsAsync(ApiKey, Library, Ct));
         Assert.Single(fake.Requests);
+        fake.Answer = _ => Json("[]");
+        Assert.Empty(await client.CollectionsAsync("OTHERKEY1", Library, Ct));
+        Assert.Equal(2, fake.Requests.Count);
 
         time.Advance(TimeSpan.FromSeconds(7));
-        fake.Answer = _ => Json("[]");
         Assert.Empty(await client.CollectionsAsync(ApiKey, Library, Ct));
+        Assert.Equal(3, fake.Requests.Count);
+    }
+
+    [Fact]
+    public async Task Each_request_of_a_call_is_charged()
+    {
+        var (client, fake, _) = Make();
+        fake.Answer = r => r.RequestUri!.AbsolutePath switch
+        {
+            "/users/1234567/items/WQVG5X4X" => Json(Fixture("item.json")),
+            "/users/1234567/items/WQVG5X4X/children" => Json(Fixture("children.json")),
+            "/users/1234567/items/MFADRPAS/children" => Json(Fixture("annotations.json")),
+            _ => new HttpResponseMessage(HttpStatusCode.NotFound),
+        };
+        var charged = 0;
+        ZoteroClient.Charge.Value = () => ++charged > 2 ? "No more." : null;
+
+        var refused = await Assert.ThrowsAsync<ZoteroRefusedException>(() => client.ItemAsync(ApiKey, Library, "WQVG5X4X", Ct));
+
+        Assert.Equal((ZoteroRefusedException.RateLimited, "No more."), (refused.Code, refused.Message));
         Assert.Equal(2, fake.Requests.Count);
+        ZoteroClient.Charge.Value = null;
+        Assert.NotNull(await client.ItemAsync(ApiKey, Library, "WQVG5X4X", Ct));
+        Assert.Equal(3, charged);
     }
 
     [Fact]

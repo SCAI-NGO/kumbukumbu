@@ -97,11 +97,18 @@ public sealed class WikipediaRefusedException(string code, string message) : Exc
 /// </summary>
 public sealed partial class WikipediaArticles(
     WikipediaClient client, EncryptedNoteStore notes, WikipediaLanguagesSetting languages, VaultLanguages vaultLanguages,
-    [FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, RequestCaller caller, TimeProvider time, IMemoryCache cache,
+    [FromKeyedServices(WikipediaArticles.Limits)] FetchLimits limits, [FromKeyedServices(WikipediaArticles.SessionLimits)] FetchLimits sessionLimits,
+    RequestCaller caller, TimeProvider time, IMemoryCache cache,
     Proposals.Proposals proposals, Accounts.StorageQuota? quota = null)
 {
     /// <summary>The key of the agents' own <see cref="FetchLimits"/>: curl's defaults, its own counters.</summary>
     public const string Limits = "external";
+
+    /// <summary>The key of the people's sessions' own <see cref="FetchLimits"/>, more generous than the agents' (<see
+    /// cref="SessionsPerHour"/>, 2 at once): one account can't hold Wikipedia or Zotero up for everyone else.</summary>
+    public const string SessionLimits = "external-sessions";
+
+    public const int SessionsPerHour = 600;
 
     /// <summary>How long a check (<see cref="CheckAsync"/>) of one article's state stands.</summary>
     public static readonly TimeSpan CheckFor = TimeSpan.FromHours(1);
@@ -952,13 +959,14 @@ public sealed partial class WikipediaArticles(
 
     private static int Batches<T>(IEnumerable<T> values) => (values.Distinct().Count() + WikipediaClient.BatchSize - 1) / WikipediaClient.BatchSize;
 
-    /// <summary>A call to the client of <paramref name="requests"/> requests; an agent's count against its own limits
-    /// (<see cref="Limits"/>), each request one. Beyond them nothing is asked: the refusal says <c>rate_limited</c>.</summary>
+    /// <summary>A call to the client of <paramref name="requests"/> requests, each counted one against the person's
+    /// limits: her agents' (<see cref="Limits"/>) or her sessions' (<see cref="SessionLimits"/>). Beyond them nothing is
+    /// asked: the refusal says <c>rate_limited</c>.</summary>
     private async Task<T> LimitedAsync<T>(Func<Task<T>> call, int requests = 1)
     {
-        if (!IsAgent) return await call();
+        var counted = IsAgent ? limits : sessionLimits;
         var userId = caller.User!.Id;
-        if (limits.TryEnter(userId, requests) is { } busy)
+        if (counted.TryEnter(userId, requests) is { } busy)
         {
             throw new WikipediaRefusedException(WikipediaRefusedException.RateLimited, char.ToUpperInvariant(busy[0]) + busy[1..] + ".");
         }
@@ -969,7 +977,7 @@ public sealed partial class WikipediaArticles(
         }
         finally
         {
-            limits.Leave(userId);
+            counted.Leave(userId);
         }
     }
 }

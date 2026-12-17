@@ -126,11 +126,11 @@ public sealed partial class WikipediaArticles
             byte[]? bytes = null;
             try
             {
-                bytes = await client.ThumbnailAsync(image.Thumb, ct);
+                bytes = await LimitedAsync(() => client.ThumbnailAsync(image.Thumb, ct));
             }
-            catch (WikipediaBusyException)
+            catch (Exception e) when (e is WikipediaBusyException or WikipediaRefusedException { Code: WikipediaRefusedException.RateLimited })
             {
-                // The client holds every request back now: the rest stay as they are.
+                // The client holds every request back now, or the caller's limit is reached: the rest stay as they are.
                 busy = true;
             }
             catch (WikipediaUnavailableException)

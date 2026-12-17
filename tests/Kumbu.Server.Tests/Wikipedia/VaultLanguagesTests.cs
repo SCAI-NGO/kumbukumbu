@@ -52,7 +52,7 @@ public sealed class VaultLanguagesTests(KumbuAppFactory app)
         var caller = RequestCaller.ForSession(person.User, person.UserKey, DateTime.UtcNow, true, Catalog);
         var client = new WikipediaClient(new FakeWikipediaFactory(_world), options, _time, NullLogger<WikipediaClient>.Instance);
         return new WikipediaArticles(
-            client, new EncryptedNoteStore(Catalog, caller.Credential), Setting, new VaultLanguages(app.Database, Setting), new FetchLimits(options, _time), caller, _time,
+            client, new EncryptedNoteStore(Catalog, caller.Credential), Setting, new VaultLanguages(app.Database, Setting), new FetchLimits(options, _time), new FetchLimits(options, _time), caller, _time,
             new MemoryCache(new MemoryCacheOptions()), services.GetRequiredService<Kumbu.Server.Proposals.Proposals>());
     }
 

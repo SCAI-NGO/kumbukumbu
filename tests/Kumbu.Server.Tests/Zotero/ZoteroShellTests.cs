@@ -212,9 +212,28 @@ public sealed class ZoteroShellTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.True(isError);
         Assert.Equal("external search: You've fetched 120 times in the last hour, the most this server allows; try again later.", text);
         Assert.Empty(World.Calls);
-        // Her own session isn't limited.
+        // Her own session counts apart.
         using var searched = await anna.GetAsync("/api/zotero/search?q=Attention");
         Assert.Equal(HttpStatusCode.OK, searched.StatusCode);
         Assert.NotEmpty(World.Calls);
+    }
+
+    [Fact]
+    public async Task Her_sessions_limit_applies_and_the_app_hears_it()
+    {
+        AnnasLibrary();
+        var api = Api();
+        var anna = await RestClient.NewAsync(api, "Papers");
+        await ConnectAsync(anna, AnnaKey);
+        var limits = api.Services.GetRequiredKeyedService<FetchLimits>(WikipediaArticles.SessionLimits);
+        Assert.Null(limits.TryEnter(anna.User.Id, WikipediaArticles.SessionsPerHour));
+        limits.Leave(anna.User.Id);
+        World.Calls.Clear();
+
+        using var refused = await anna.GetAsync("/api/zotero/search?q=Attention");
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal(FetchRefusals.RateLimited, (await RestClient.JsonAsync(refused))["code"]?.GetValue<string>());
+        Assert.Empty(World.Calls);
     }
 }
