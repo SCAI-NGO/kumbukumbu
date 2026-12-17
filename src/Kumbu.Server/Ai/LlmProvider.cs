@@ -12,12 +12,15 @@ public sealed record LlmCall(string Model, string? Effort, string System, string
 
 /// <summary>What a call streams: <c>thinking</c> (with how many characters of reasoning came so far, in <see cref="In"/>; 0
 /// where the upstream shows none), <c>text</c> (with <see cref="Text"/>), <c>done</c> (with the stop reason and token counts)
-/// or <c>error</c> (with a kind of <see cref="LlmErrors"/>).</summary>
+/// or <c>error</c> (with a kind of <see cref="LlmErrors"/>); <c>usage</c> (with the input tokens in <see cref="In"/>) where an
+/// upstream says them before it is done.</summary>
 public sealed record LlmEvent(string Type, string? Text = null, string? Stop = null, long In = 0, long Out = 0, string? Error = null)
 {
     public static LlmEvent Thinking(long chars) => new("thinking", In: chars);
 
     public static LlmEvent Delta(string text) => new("text", text);
+
+    public static LlmEvent Usage(long input) => new("usage", In: input);
 
     public static LlmEvent Done(string stop, long input, long output) => new("done", Stop: stop, In: input, Out: output);
 
@@ -88,10 +91,13 @@ public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
     public string KeyUrl => "https://platform.claude.com/settings/keys";
 
     // One connection pool for every person's calls; the key goes with each client, never into the shared one.
-    // No redirects, as the server's other outbound clients follow none; a connect timeout, so a host that drops packets can't stall a call.
-    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
+    // No redirects and no proxy, as the server's other outbound clients; a connect timeout, so a host that drops packets can't stall a call.
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = Timeout.InfiniteTimeSpan };
 
-    private static AnthropicClient Client(string key) => new() { ApiKey = key, HttpClient = Http, MaxRetries = 1 };
+    public const string Host = "https://api.anthropic.com";
+
+    // The host named here, so that ANTHROPIC_BASE_URL in the server's environment can't send keys and notes elsewhere.
+    internal static AnthropicClient Client(string key) => new() { BaseUrl = Host, ApiKey = key, HttpClient = Http, MaxRetries = 1 };
 
     public async Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct)
     {
@@ -160,6 +166,7 @@ public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
                     if (e.TryPickStart(out var start))
                     {
                         input = start.Message.Usage.InputTokens;
+                        next = LlmEvent.Usage(input);
                     }
                     else if (e.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickThinking(out _))
                     {

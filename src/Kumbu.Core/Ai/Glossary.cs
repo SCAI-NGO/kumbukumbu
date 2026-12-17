@@ -63,6 +63,13 @@ public static partial class Glossary
 {
     public const int MaxTerms = 300;
 
+    /// <summary>The longest term and the longest note or translation entry, as for the personal glossary: a longer one,
+    /// which a vault's writer could put into every member's system text, is left out, whole (cut, it could mean something
+    /// else), and the note's problem says so.</summary>
+    public const int MaxTerm = 100;
+
+    public const int MaxNote = 200;
+
     public static IReadOnlyList<GlossaryTerm> ParseTerms(string content, out string? problem)
     {
         var terms = new List<GlossaryTerm>();
@@ -83,14 +90,19 @@ public static partial class Glossary
             }
         }
 
-        problem = terms.Count == 0 ? "No table or list of terms was found." : null;
-        return terms.Where(t => t.Term.Length > 0).ToList();
+        var kept = terms.Where(t => t.Term.Length is > 0 and <= MaxTerm && t.Note.Length <= MaxNote).ToList();
+        var left = terms.Count(t => t.Term.Length > MaxTerm || t.Note.Length > MaxNote);
+        problem = terms.Count == 0 ? "No table or list of terms was found."
+            : left > 0 ? $"{(left == 1 ? "1 term is" : $"{left} terms are")} left out: a term is at most {MaxTerm} characters, its note at most {MaxNote}."
+            : null;
+        return kept;
     }
 
     public static TranslationTable ParseTranslations(string content, out string? problem)
     {
         List<string>? targets = null;
         var rows = new List<TranslationRow>();
+        var left = 0;
         foreach (var line in Body(content))
         {
             if (Cells(line) is not { Count: > 0 } cells) continue;
@@ -102,10 +114,19 @@ public static partial class Glossary
 
             if (string.IsNullOrWhiteSpace(cells[0])) continue;
             var entries = targets.Select((_, i) => i + 1 < cells.Count && Clean(cells[i + 1]) is { Length: > 0 } e ? e : null).ToList();
-            rows.Add(new TranslationRow(Clean(cells[0]), entries));
+            var term = Clean(cells[0]);
+            if (term.Length > MaxTerm || entries.Any(e => e?.Length > MaxNote))
+            {
+                left++;
+                continue;
+            }
+
+            rows.Add(new TranslationRow(term, entries));
         }
 
-        problem = targets is null ? "No table of translations was found." : null;
+        problem = targets is null ? "No table of translations was found."
+            : left > 0 ? $"{(left == 1 ? "1 row is" : $"{left} rows are")} left out: a term is at most {MaxTerm} characters, an entry at most {MaxNote}."
+            : null;
         return new TranslationTable(targets ?? [], rows);
     }
 

@@ -14,7 +14,7 @@ public sealed class OpenAiCompatibleProviderTests
     /// <summary>A one-request upstream on a free local port: <paramref name="serve"/> writes the answer's lines; the returned
     /// gate, once set, lets the upstream close.</summary>
     private static (OpenAiCompatibleProvider Provider, TaskCompletionSource Release, Task Serving) Upstream(
-        Func<Stream, CancellationToken, Task> serve, TimeSpan silence)
+        Func<Stream, CancellationToken, Task> serve, TimeSpan silence, TimeSpan? listing = null)
     {
         var port = System.Net.Sockets.TcpListener.Create(0);
         port.Start();
@@ -44,7 +44,7 @@ public sealed class OpenAiCompatibleProviderTests
                 listener.Close();
             }
         }, ct);
-        return (new OpenAiCompatibleProvider("fake", "Fake", "https://example.org", new Uri($"http://127.0.0.1:{number}/"), silence), release, serving);
+        return (new OpenAiCompatibleProvider("fake", "Fake", "https://example.org", new Uri($"http://127.0.0.1:{number}/"), silence, listing), release, serving);
     }
 
     private static async Task Line(Stream s, string json, CancellationToken ct)
@@ -106,5 +106,87 @@ public sealed class OpenAiCompatibleProviderTests
 
         var e = Assert.Single(events);
         Assert.Equal(LlmErrors.Timeout, e.Error);
+    }
+
+    [Fact]
+    public async Task A_line_past_the_limit_ends_the_call_with_an_error()
+    {
+        var (provider, release, serving) = Upstream(async (s, ct) =>
+        {
+            await Line(s, """{"choices":[{"delta":{"content":"Start."}}]}""", ct);
+            await s.WriteAsync(Encoding.UTF8.GetBytes("data: " + new string('x', OpenAiCompatibleProvider.MaxLine + 1)), ct);
+            await s.FlushAsync(ct);
+        }, TimeSpan.FromSeconds(30));
+
+        var events = await AllAsync(provider);
+        release.SetResult();
+        await serving;
+
+        Assert.Equal(["text", "error"], events.Select(e => e.Type));
+        Assert.Equal(LlmErrors.Unavailable, events[^1].Error);
+    }
+
+    [Fact]
+    public async Task A_chunk_of_an_unexpected_shape_ends_the_call_with_an_error()
+    {
+        var (provider, release, serving) = Upstream(async (s, ct) =>
+        {
+            await Line(s, """{"choices":[{"delta":{"content":"Start."}}]}""", ct);
+            await Line(s, """{"choices":[{"delta":{"content":5}}]}""", ct);
+        }, TimeSpan.FromSeconds(30));
+        release.SetResult();
+
+        var events = await AllAsync(provider);
+        await serving;
+
+        Assert.Equal(["text", "error"], events.Select(e => e.Type));
+        Assert.Equal(LlmErrors.Unavailable, events[^1].Error);
+    }
+
+    [Fact]
+    public async Task A_model_list_past_its_size_is_unavailable()
+    {
+        var (provider, release, serving) = Upstream(async (s, ct) =>
+        {
+            await s.WriteAsync("""{"data":["""u8.ToArray(), ct);
+            await s.WriteAsync(new byte[OpenAiCompatibleProvider.MaxModelList], ct);
+        }, TimeSpan.FromSeconds(30));
+        release.SetResult();
+
+        var e = await Assert.ThrowsAsync<LlmUnavailableException>(() => provider.ListModelsAsync("k", TestContext.Current.CancellationToken));
+        await serving;
+
+        Assert.False(e.Refused);
+    }
+
+    [Fact]
+    public async Task A_model_list_that_never_ends_is_unavailable()
+    {
+        var (provider, release, serving) = Upstream(async (s, ct) =>
+        {
+            await s.WriteAsync("""{"data":["""u8.ToArray(), ct);
+            await s.FlushAsync(ct);
+        }, TimeSpan.FromSeconds(30), listing: TimeSpan.FromMilliseconds(500));
+
+        var e = await Assert.ThrowsAsync<LlmUnavailableException>(() => provider.ListModelsAsync("k", TestContext.Current.CancellationToken));
+        release.SetResult();
+        await serving;
+
+        Assert.False(e.Refused);
+    }
+
+    [Fact]
+    public void Anthropic_is_called_at_its_own_host_whatever_the_environment_says()
+    {
+        var before = Environment.GetEnvironmentVariable("ANTHROPIC_BASE_URL");
+        Environment.SetEnvironmentVariable("ANTHROPIC_BASE_URL", "https://elsewhere.example");
+        try
+        {
+            Assert.Equal("https://api.anthropic.com", AnthropicProvider.Client("k").BaseUrl.ToString().TrimEnd('/'));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("ANTHROPIC_BASE_URL", before);
+        }
     }
 }

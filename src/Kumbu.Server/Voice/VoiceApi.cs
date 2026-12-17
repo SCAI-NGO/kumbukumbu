@@ -204,7 +204,8 @@ public static class VoiceApi
         var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key.Key, setup, body.Voice, text, body.Language, ct), key);
         using (response)
         {
-            await meter.AddReadAsync(caller.User!, key, cost, ct);
+            // Charged even when the browser went away meanwhile: ElevenLabs bills the block once it answered.
+            await meter.AddReadAsync(caller.User!, key, cost, CancellationToken.None);
             http.Response.StatusCode = StatusCodes.Status200OK;
             http.Response.ContentType = "application/x-ndjson";
             await using var stream = await response.Content.ReadAsStreamAsync(ct);
@@ -254,8 +255,9 @@ public static class VoiceApi
             if (voices.Voices.All(v => v.Id != body.Voice)) throw ApiErrors.BadRequest(VoiceRefusedSentence);
             await Charged(async () => { await meter.CheckReadAsync(caller.User!, key, ct); return 0; });
             var (response, cost) = await CallAsync(() => elevenLabs.SpeakAsync(key.Key, setup, body.Voice, text, body.Language, ct), key);
+            // Charged once the provider answered, before its body is read, so a read cut short is charged too.
+            await meter.AddReadAsync(caller.User!, key, cost, CancellationToken.None);
             using (response) audio = await response.Content.ReadAsByteArrayAsync(ct);
-            await meter.AddReadAsync(caller.User!, key, cost, ct);
             cache.Set(name, audio, new MemoryCacheEntryOptions { AbsoluteExpirationRelativeToNow = SamplesKept, Size = null });
         }
 

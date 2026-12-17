@@ -16,10 +16,25 @@ export function noteParts(content: string): { head: string; body: string } {
 /** The note's body: what a run was sent, and what Changes compares the result with. */
 export const bodyOf = (content: string) => noteParts(content).body;
 
+/** A line of a frontmatter block: `key: value`, a list item, an indented line, or blank. */
+const yamlLine = /^([A-Za-z_][\w .-]*:(\s|$)|-(\s|$)|\s|$)/;
+
+/**
+ * A result as a body: a frontmatter block it starts with is dropped, so a model's answer never sets a note's properties;
+ * a block that doesn't read as one (a thematic break, then text) is kept.
+ */
+const resultBody = (result: string) => {
+  const text = result.trim();
+  const lines = text.split("\n").map((l) => l.replace(/\r$/, ""));
+  const end = frontmatterEnd(lines);
+  if (end < 0 || !lines.slice(1, end).every((l) => yamlLine.test(l))) return text;
+  return noteParts(text).body.trim();
+};
+
 /** The note's text once the result is accepted: the body replaced, or the result on top of it with a rule between. */
 export function accepted(mode: Exclude<AiMode, "new">, content: string, result: string): string {
   const { head, body } = noteParts(content);
-  const text = result.trim();
+  const text = resultBody(result);
   return mode === "replace" ? `${head}${text}\n` : `${head}${text}\n\n---\n\n${body.replace(/^\s*\n/, "")}`;
 }
 
@@ -45,5 +60,5 @@ export function newNoteName(path: string, target: string, n: number): string {
 /** A new note's text: a translation's with its language in the frontmatter where the target is one of the interface's. */
 export function newNoteText(target: string | null, result: string): string {
   const code = target === null ? null : languageOf(target);
-  return `${code ? `---\nlang: ${code}\n---\n` : ""}${result.trim()}\n`;
+  return `${code ? `---\nlang: ${code}\n---\n` : ""}${resultBody(result)}\n`;
 }
