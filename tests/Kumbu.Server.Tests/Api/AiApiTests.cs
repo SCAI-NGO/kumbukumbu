@@ -36,6 +36,9 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         public List<LlmCall> Calls { get; } = [];
 
+        /// <summary>What to stream instead of the fixed answer.</summary>
+        public Func<CancellationToken, IAsyncEnumerable<LlmEvent>>? Script { get; set; }
+
         public string Id => _real.Id;
 
         public string Name => _real.Name;
@@ -52,6 +55,12 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         {
             lock (Calls) Calls.Add(call);
             await Task.Yield();
+            if (Script is { } script)
+            {
+                await foreach (var e in script(ct)) yield return e;
+                yield break;
+            }
+
             yield return LlmEvent.Thinking(12);
             yield return LlmEvent.Thinking(40);
             yield return LlmEvent.Delta("Fixed ");
@@ -465,6 +474,112 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.Equal(13, after.Used);
             Assert.Equal(before.PoolUsed + 13, after.PoolUsed);
         });
+    }
+
+    private static long Quarter(long chars) => (chars + 3) / 4;
+
+    /// <summary>The month's use of <paramref name="me"/> once it is above 0: a run's charge comes after its response has ended.</summary>
+    private static async Task<long> ChargedAsync(ProviderUsage usage, Kumbu.Server.Accounts.User me)
+    {
+        for (var i = 0; i < 200; i++)
+        {
+            if ((await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken)).Used is > 0 and var used) return used;
+            await Task.Delay(50, TestContext.Current.CancellationToken);
+        }
+
+        return 0;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_run_stopped_mid_stream_on_a_server_key_is_charged_what_it_used(bool inputReported)
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, usage) =>
+        {
+            var streaming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _provider.Script = ct => StopAfterText(inputReported, streaming, ct);
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+            var run = RunStoppableAsync(user, "Note.md", version, stop.Token);
+            await streaming.Task.WaitAsync(TestContext.Current.CancellationToken);
+            await stop.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+
+            var call = Assert.Single(_provider.Calls);
+            var input = inputReported ? 500 : Quarter(call.System.Length + call.User.Length);
+            Assert.Equal(input + Quarter("Partial answer".Length + 40), await ChargedAsync(usage, me));
+        });
+    }
+
+    private static Task<HttpResponseMessage> RunStoppableAsync(RestClient user, string path, string version, CancellationToken stop) =>
+        user.SendAsync(HttpMethod.Post, "/api/ai/run", new { vault = user.Vault, path, version, action = "proofread", level = "quick" }, cancel: stop);
+
+    private static async IAsyncEnumerable<LlmEvent> StopAfterText(bool inputReported, TaskCompletionSource streaming, [EnumeratorCancellation] CancellationToken ct)
+    {
+        if (inputReported) yield return LlmEvent.Usage(500);
+        yield return LlmEvent.Thinking(40);
+        yield return LlmEvent.Delta("Partial answer");
+        streaming.SetResult();
+        await Task.Delay(Timeout.Infinite, ct);
+    }
+
+    [Theory]
+    [InlineData("failed")]
+    [InlineData("unreported")]
+    public async Task A_run_on_a_server_key_without_the_providers_count_is_charged_an_estimate(string end)
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, usage) =>
+        {
+            _provider.Script = _ => Ending(end);
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            var call = Assert.Single(_provider.Calls);
+            Assert.Equal(end == "failed" ? "error" : "done", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(Quarter(call.System.Length + call.User.Length) + Quarter("Partial answer".Length), await ChargedAsync(usage, me));
+        });
+    }
+
+    private static async IAsyncEnumerable<LlmEvent> Ending(string end)
+    {
+        await Task.Yield();
+        yield return LlmEvent.Delta("Partial answer");
+        yield return end == "failed" ? LlmEvent.Failed(LlmErrors.Timeout) : LlmEvent.Done("end_turn", 0, 0);
+    }
+
+    [Fact]
+    public async Task A_run_the_provider_refuses_before_answering_is_not_charged()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, usage) =>
+        {
+            _provider.Script = _ => Refused();
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+            var me = await UserOfAsync(api, user);
+
+            using var run = await RunAsync(user, "Note.md", version);
+            var frames = await FramesAsync(run);
+
+            Assert.Equal("error", frames[^1]["t"]!.GetValue<string>());
+            Assert.Equal(0, (await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken)).Used);
+        });
+    }
+
+    private static async IAsyncEnumerable<LlmEvent> Refused()
+    {
+        await Task.Yield();
+        yield return LlmEvent.Failed(LlmErrors.Rate);
     }
 
     [Fact]

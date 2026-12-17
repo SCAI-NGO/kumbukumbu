@@ -12,12 +12,15 @@ public sealed record LlmCall(string Model, string? Effort, string System, string
 
 /// <summary>What a call streams: <c>thinking</c> (with how many characters of reasoning came so far, in <see cref="In"/>; 0
 /// where the upstream shows none), <c>text</c> (with <see cref="Text"/>), <c>done</c> (with the stop reason and token counts)
-/// or <c>error</c> (with a kind of <see cref="LlmErrors"/>).</summary>
+/// or <c>error</c> (with a kind of <see cref="LlmErrors"/>); <c>usage</c> (with the input tokens in <see cref="In"/>) where an
+/// upstream says them before it is done.</summary>
 public sealed record LlmEvent(string Type, string? Text = null, string? Stop = null, long In = 0, long Out = 0, string? Error = null)
 {
     public static LlmEvent Thinking(long chars) => new("thinking", In: chars);
 
     public static LlmEvent Delta(string text) => new("text", text);
+
+    public static LlmEvent Usage(long input) => new("usage", In: input);
 
     public static LlmEvent Done(string stop, long input, long output) => new("done", Stop: stop, In: input, Out: output);
 
@@ -160,6 +163,7 @@ public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
                     if (e.TryPickStart(out var start))
                     {
                         input = start.Message.Usage.InputTokens;
+                        next = LlmEvent.Usage(input);
                     }
                     else if (e.TryPickContentBlockStart(out var block) && block.ContentBlock.TryPickThinking(out _))
                     {

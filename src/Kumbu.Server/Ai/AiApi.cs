@@ -454,15 +454,27 @@ public static class AiApi
         // Reasoning comes in thousands of pieces: the browser hears of it at once, then at most once a second, so a long think
         // shows that it goes on without flooding the line.
         TimeSpan? thoughtAt = null;
+        // What the run used, for a charge without the provider's count: the input it reported early, else the characters
+        // sent; the characters streamed, reasoning included.
+        long reportedIn = 0, thought = 0, streamed = 0;
         try
         {
             await foreach (var e in provider.StreamAsync(call, key, ct))
             {
+                if (e.Type == "usage")
+                {
+                    reportedIn = e.In;
+                    continue;
+                }
+
                 if (e.Type == "thinking")
                 {
+                    thought = Math.Max(thought, e.In);
                     if (thoughtAt is { } at && watch.Elapsed - at < TimeSpan.FromSeconds(1)) continue;
                     thoughtAt = watch.Elapsed;
                 }
+
+                if (e.Type == "text") streamed += e.Text!.Length;
 
                 if (e.Type is "done" or "error") last = e;
                 if (strip is not null && e.Type is "done" or "error" && strip.Flush() is { Length: > 0 } rest) await WriteAsync(http, new { t = "text", d = rest }, ct);
@@ -480,14 +492,18 @@ public static class AiApi
         }
         finally
         {
-            // What the provider reported in its done frame is charged even when the browser went away after it, as the call was
-            // paid for; a run cancelled mid-stream, before that frame, reports nothing and is not charged. A failing charge is
-            // logged and never replaces the exception already on its way.
-            if (budgeted && last is not null)
+            // A run on the server's keys is charged what it used however it ends, as the provider bills it: what the provider
+            // reported, else an estimate of a token per four characters sent and streamed (a run stopped, failed, or on an
+            // upstream that reports no usage). Only a call the provider refused before answering anything costs nothing. A
+            // failing charge is logged and never replaces the exception already on its way.
+            var refused = last is { Type: "error" } && reportedIn == 0 && thought + streamed == 0;
+            if (budgeted && !refused)
             {
+                var input = last is { Type: "done", In: > 0 } ? last.In : reportedIn > 0 ? reportedIn : Quarter(call.System.Length + call.User.Length);
+                var output = last is { Type: "done", Out: > 0 } ? last.Out : Quarter(thought + streamed);
                 try
                 {
-                    await usage.AddAsync(userId, Capabilities.Llm, last.In + last.Out, CancellationToken.None);
+                    await usage.AddAsync(userId, Capabilities.Llm, input + output, CancellationToken.None);
                 }
                 catch (Exception e)
                 {
@@ -501,6 +517,8 @@ public static class AiApi
                 last?.Error ?? last?.Stop ?? "cancelled");
         }
     }
+
+    private static long Quarter(long chars) => (chars + 3) / 4;
 
     private static async Task WriteAsync(HttpContext http, object frame, CancellationToken ct)
     {
