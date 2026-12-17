@@ -10,6 +10,7 @@ import { sizeText } from "../components/Sheet";
 import { FormError, inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { formatLocale } from "../i18n/i18n";
 import { useOpenNote } from "../shell/openInPane";
+import { keepsChoices } from "../state/deviceChoices";
 import WindowFrame from "../windows/WindowFrame";
 import { CAPTURE_CACHE, CAPTURE_VAULT as KEY, dropShare, fileOf, MAX_SHARE_BYTES, MAX_SHARES, sharesIn, type Shared } from "./shares";
 import { saveShare } from "./save";
@@ -25,7 +26,9 @@ const remembered = (): string | null => {
   }
 };
 
+/** Not a discreet vault, whose name never goes into storage: chosen, it holds for the page. */
 const remember = (vault: string) => {
+  if (!keepsChoices(vault)) return;
   try {
     localStorage.setItem(KEY, JSON.stringify(vault));
   } catch {

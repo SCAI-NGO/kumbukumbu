@@ -169,4 +169,15 @@ describe("settings on the account", () => {
     expect(localStorage.getItem("kumbu.treeOrder.Diary")).toBeNull();
     await waitFor(async () => expect(await patches(fetch)).toEqual([{ treeOrders: { Diary: "name-desc" } }]));
   });
+
+  it("a discreet vault's order that can't be sent is never kept as pending", async () => {
+    const { result } = renderHook(() => useTreeOrder("Diary"));
+    act(() => useDiscreet.getState().setFromVaults([{ name: "Diary", discreet: true }]));
+    act(() => result.current[1]("name-desc"));
+    const fetch = account({}, 500);
+    await sync();
+    act(() => result.current[1]("changed"));
+    await waitFor(async () => expect(await patches(fetch)).toEqual([{ treeOrders: { Diary: "name-desc" } }, { treeOrders: { Diary: "changed" } }]));
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
 });

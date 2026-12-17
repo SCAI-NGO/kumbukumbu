@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { useDiscreet } from "../discreet/state";
+import { useSession } from "../state/session";
+import { user } from "../test/app";
 import { CAPTURE_TARGETS, forgetCaptures } from "./shares";
 import { newNoteName, recentTargets, rememberTarget } from "./targets";
 
 beforeEach(() => localStorage.clear());
+afterEach(() => {
+  useDiscreet.getState().reset();
+  useSession.getState().reset();
+});
 
 describe("the recent targets of a share", () => {
   it("are none at first", () => {
@@ -34,6 +41,18 @@ describe("the recent targets of a share", () => {
     expect(recentTargets("Work")).toEqual([]);
     rememberTarget("Work", "A.md");
     expect(recentTargets("Work")).toEqual(["A.md"]);
+  });
+
+  it("of a revealed discreet vault are kept for the page only, never in storage", () => {
+    useSession.getState().signedIn({ user, previousSignInAt: null });
+    useDiscreet.getState().setFromVaults([{ name: "Diary", discreet: true }]);
+    rememberTarget("Diary", "A.md");
+    rememberTarget("Work", "B.md");
+    expect(recentTargets("Diary")).toEqual(["A.md"]);
+    expect(JSON.parse(localStorage.getItem(CAPTURE_TARGETS)!)).toEqual({ Work: ["B.md"] });
+
+    useSession.getState().signOut();
+    expect(recentTargets("Diary")).toEqual([]);
   });
 
   it("are forgotten with the shares", () => {

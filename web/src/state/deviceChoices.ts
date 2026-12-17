@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { vaultOf } from "../api/paths";
-import { forgetCaptures } from "../capture/shares";
+import { forgetCaptures, forgetCaptureVaults } from "../capture/shares";
 import { useDiscreet } from "../discreet/state";
 import { useSession } from "./session";
 
 /**
  * Choices this browser keeps per vault in local storage (S8-18): a query view's sort, collapsed groups and table or
  * chart (`kumbu.query.<kind>:/<vault>/<path>#<view>`), an embedded image shown in a note
- * (`kumbu.query.image:/<vault>/<note>#/<vault>/<image>`), a note's folded sections (`kumbu.query.fold:/<vault>/<note>`) and the tree's order (`kumbu.treeOrder.<vault>`). Their keys
+ * (`kumbu.query.image:/<vault>/<note>#/<vault>/<image>`), a note's folded sections (`kumbu.query.fold:/<vault>/<note>`) and the tree's order (`kumbu.treeOrder.<vault>`);
+ * the share target's vault and recent notes (capture/shares.ts) follow the same rule. Their keys
  * name the vault and its notes, and collapsed groups hold property values, so nothing of a discreet vault is kept
  * (discreet spec §3.5): its choices last as long as the page. A vault's go once it is known to be discreet or is
  * hidden again, and every one at the session's end, so the next person at the browser finds none.
@@ -46,7 +47,9 @@ export function forgetChoices(vaults?: ReadonlySet<string>): void {
 useDiscreet.subscribe((s, before) => {
   if (s.names === before.names && s.listed === before.listed && s.gone === before.gone) return;
   const discreet = new Set([...s.names, ...s.listed, ...s.gone]);
-  if (discreet.size > 0) forgetChoices(discreet);
+  if (discreet.size === 0) return;
+  forgetChoices(discreet);
+  forgetCaptureVaults(discreet);
 });
 useSession.subscribe((s, before) => {
   if (before.user !== null && s.user?.id !== before.user.id) forgetChoices();
