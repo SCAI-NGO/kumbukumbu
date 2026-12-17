@@ -131,7 +131,7 @@ export default {
       "Unten legst du fest, welche Anbieter die Leute mit ihren eigenen Schlüsseln nutzen dürfen. Damit auch die Schlüssel des Servers den Leuten dienen, mit Budgets, setze <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (ein Docker-Secret) und starte neu: Diese Schlüssel werden versiegelt unter einem Schlüssel aufbewahrt, den die Datenbank nie hat.",
     howToSeal: "So setzt du einen Versiegelungsschlüssel",
     unopenable:
-      "Einige Schlüssel lassen sich mit diesem Versiegelungsschlüssel nicht mehr öffnen. Gib sie neu ein; bis dahin hört auf, was sie bedienen.",
+      "Einige Schlüssel lassen sich mit diesem Versiegelungsschlüssel nicht mehr öffnen, oder die Adresse deines Servers lässt sich nicht bestätigen. Gib sie neu ein (dein Server ohne Token: wähle neu, wen er bedient); bis dahin hört auf, was sie bedienen.",
     names: {
       embeddings: "Semantische Suche",
       read: "Vorlesen",

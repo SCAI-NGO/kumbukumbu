@@ -400,10 +400,60 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
         var user = await RestClient.NewAsync(api);
 
         var remote = Entry(await ListAsync(user), "ollama");
-        await (await StoreAsync(api)).ChangeAsync(garage.Id, c => c.Endpoint = "http://127.0.0.1:11434", Ct);
+        // An address never changes: the connection is added again.
+        await (await StoreAsync(api)).RemoveAsync(garage.Id, Ct);
+        var local = await (await StoreAsync(api)).AddAsync("ollama", "Garage", "http://127.0.0.1:11434", Ct);
+        await ServeAsync(api, local.Id, key: null);
         var loopback = Entry(await ListAsync(user), "ollama");
 
         Assert.Equal(("Garage", true, false), (remote["label"]!.GetValue<string>(), remote["external"]!.GetValue<bool>(), remote["encrypted"]!.GetValue<bool>()));
         Assert.True(loopback["encrypted"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public async Task A_discreet_vault_moves_to_the_internal_model_and_takes_no_external_provider()
+    {
+        var api = Api();
+        await ServeAsync(api, TensorX);
+        await (await StoreAsync(api)).SetCapabilityAsync(Capabilities.Embeddings, c => c.DefaultConnection = TensorX, Ct);
+        var w = await Kumbu.Server.Tests.Discreet.HiddenWorld.NewAsync(api);
+        Assert.Equal("tensorx", await ProviderOfAsync(w.Alice, "Tagebuch"));
+
+        await w.RevealAsync();
+        using (var marked = await w.Alice.SendAsync(HttpMethod.Put, "/api/account/discreet/vaults/Tagebuch", new { discreet = true }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
+        }
+
+        using var external = await ChooseAsync(w.Alice, "tensorx", "Tagebuch");
+        using var internalModel = await ChooseAsync(w.Alice, EmbeddingProviders.Internal, "Tagebuch");
+        Assert.Equal("internal", await ProviderOfAsync(w.Alice, "Tagebuch"));
+        Assert.Equal(HttpStatusCode.BadRequest, external.StatusCode);
+        Assert.Equal("A discreet vault's text stays on this server: it can only use the internal model.", (await RestClient.JsonAsync(external))["error"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.OK, internalModel.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_discreet_vault_that_never_chose_is_stored_on_the_internal_model_once_its_owner_opens_it()
+    {
+        var api = Api();
+        await ServeAsync(api, TensorX);
+        await (await StoreAsync(api)).SetCapabilityAsync(Capabilities.Embeddings, c => c.DefaultConnection = TensorX, Ct);
+        var w = await Kumbu.Server.Tests.Discreet.HiddenWorld.NewAsync(api);
+
+        // Marked discreet without the endpoint that moves it (another process, before this version).
+        await w.HideAsync();
+        using (await w.Alice.GetAsync("/api/vaults"))
+        {
+        }
+
+        var tagebuch = api.Services.GetRequiredService<Kumbu.Server.Vaults.VaultCatalog>().OpenVaults.Single(v => v.Id == w.TagebuchId);
+        var providers = api.Services.GetRequiredService<SearchIndex>().Providers;
+        Assert.Equal(EmbeddingProviders.Internal, providers.RouteOf(tagebuch));
+        Assert.Same(providers.InternalProvider, providers.Resolve(tagebuch));
+        // Stored as her choice, so a caller that doesn't know the vault is discreet (an agent after a restart) finds it there.
+        Assert.Equal(EmbeddingProviders.Internal, tagebuch.EmbeddingProvider);
+        tagebuch.Discreet = false;
+        Assert.Same(providers.InternalProvider, providers.Resolve(tagebuch));
     }
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
 using MongoDB.Driver;
@@ -73,6 +74,15 @@ public sealed class ConnectionDocument
 
     [BsonElement("rows")]
     public Dictionary<string, RowDocument> Rows { get; set; } = [];
+
+    /// <summary>An endpoint's tie to its type and address under the sealing key (<see cref="SealingKey.Bind"/>), made when
+    /// it is added: one whose address was changed in the database since serves nobody.</summary>
+    [BsonElement("binding"), BsonIgnoreIfNull]
+    public byte[]? Binding { get; set; }
+
+    /// <summary>Raised by every change, which writes only over the revision it read (<see cref="ProviderStore.ChangeAsync"/>).</summary>
+    [BsonElement("rev")]
+    public long Rev { get; set; }
 }
 
 /// <summary>Settings per capability: the default connection and the budgets and price group where the capability has them.</summary>
@@ -132,7 +142,7 @@ public sealed record ProvidersView(bool Sealing, IReadOnlyList<ConnectionDocumen
 /// sealed under the <see cref="SealingKey"/>; without one, or under another one, they stay in the database untouched and
 /// open to nothing.
 /// </summary>
-public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
+public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing, ILogger<ProviderStore>? log = null)
 {
     public const string CollectionName = "providers";
     internal const string ConnectionKind = "connection";
@@ -150,6 +160,9 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
 
     private bool _ready;
     private long _version;
+
+    /// <summary>The endpoints whose binding didn't verify, logged once per process rather than on every read.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _unboundLogged = new(StringComparer.Ordinal);
 
     /// <summary>Raised by every write of this instance, so that readers can cache the page until it changes.</summary>
     public long Version => Interlocked.Read(ref _version);
@@ -231,7 +244,7 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
             var f = Builders<ConnectionDocument>.Filter;
             await Connections.UpdateManyAsync(
                 f.Eq(c => c.Kind, ConnectionKind) & f.In(c => c.Type, types) & f.Exists("rows." + Capabilities.Embeddings, false),
-                Builders<ConnectionDocument>.Update.Set("rows." + Capabilities.Embeddings, ClosedRow()),
+                Builders<ConnectionDocument>.Update.Set("rows." + Capabilities.Embeddings, ClosedRow()).Inc(c => c.Rev, 1),
                 cancellationToken: ct);
             await InsertMarkerAsync(marker, EmbeddingsSeededMarker, ct);
         }
@@ -290,18 +303,31 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
         var doc = New(t, label, endpoint, (last?.Order ?? -1) + 1);
         // A voice connection starts closed, as the seed does: own keys would open voice to everyone at once.
         if (t.Id == "elevenlabs") foreach (var row in doc.Rows.Values) row.Own = false;
+        if (t.Endpoint && sealing.Present) doc.Binding = sealing.Bind(doc.Id, doc.Type, doc.Endpoint);
         await Connections.InsertOneAsync(doc, cancellationToken: ct);
         Touch();
         return doc;
     }
 
+    /// <summary>
+    /// Writes <paramref name="change"/> only over the revision it was made on: when another change came in between (a key
+    /// removed, say), it is made again on the document as that left it, so no change brings back what another took away.
+    /// </summary>
     public async Task ChangeAsync(string id, Action<ConnectionDocument> change, CancellationToken ct)
     {
-        var doc = await Connections.Find(c => c.Id == id && c.Kind == ConnectionKind).FirstOrDefaultAsync(ct)
-            ?? throw new KeyNotFoundException($"No connection '{id}'.");
-        change(doc);
-        doc.Id = id;
-        await Connections.ReplaceOneAsync(c => c.Id == id, doc, cancellationToken: ct);
+        var f = Builders<ConnectionDocument>.Filter;
+        while (true)
+        {
+            var doc = await Connections.Find(c => c.Id == id && c.Kind == ConnectionKind).FirstOrDefaultAsync(ct)
+                ?? throw new KeyNotFoundException($"No connection '{id}'.");
+            var rev = doc.Rev;
+            change(doc);
+            (doc.Id, doc.Rev) = (id, rev + 1);
+            // A connection written before revisions has none, read as 0.
+            var unchanged = f.Eq(c => c.Id, id) & (rev == 0 ? f.Eq(c => c.Rev, 0L) | f.Exists(c => c.Rev, false) : f.Eq(c => c.Rev, rev));
+            if ((await Connections.ReplaceOneAsync(unchanged, doc, cancellationToken: ct)).MatchedCount == 1) break;
+        }
+
         Touch();
     }
 
@@ -312,23 +338,32 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
     }
 
     /// <summary>Seals <paramref name="key"/> for the connection, or for one capability's row; null removes it.</summary>
-    public async Task SetKeyAsync(string id, string? capability, string? key, CancellationToken ct)
+    public Task SetKeyAsync(string id, string? capability, string? key, CancellationToken ct) =>
+        ChangeAsync(id, c => SetKey(c, capability, key), ct);
+
+    /// <summary>As <see cref="SetKeyAsync"/>, on a document inside a <see cref="ChangeAsync"/>.</summary>
+    public void SetKey(ConnectionDocument c, string? capability, string? key)
     {
         if (key is not null && !sealing.Present) throw new InvalidOperationException("There is no sealing key.");
-        await ChangeAsync(id, c =>
+        var blob = key is null ? null : sealing.Seal(c.Id, c.Type, c.Endpoint, capability ?? "key", key);
+        var last4 = key is null ? null : key[^Math.Min(4, key.Length)..];
+        var keyId = key is null ? null : sealing.KeyId;
+        if (capability is null)
         {
-            var blob = key is null ? null : sealing.Seal(c.Id, capability ?? "key", key);
-            var last4 = key is null ? null : key[^Math.Min(4, key.Length)..];
-            var keyId = key is null ? null : sealing.KeyId;
-            if (capability is null)
-            {
-                (c.Key, c.KeyLast4, c.KeyId) = (blob, last4, keyId);
-                return;
-            }
+            (c.Key, c.KeyLast4, c.KeyId) = (blob, last4, keyId);
+            return;
+        }
 
-            if (!c.Rows.TryGetValue(capability, out var row)) c.Rows[capability] = row = new RowDocument();
-            (row.Key, row.KeyLast4, row.KeyId) = (blob, last4, keyId);
-        }, ct);
+        if (!c.Rows.TryGetValue(capability, out var row)) c.Rows[capability] = row = new RowDocument();
+        (row.Key, row.KeyLast4, row.KeyId) = (blob, last4, keyId);
+    }
+
+    /// <summary>Binds an endpoint to its type and the address it has now, under this sealing key (<see cref="Bound"/>): only
+    /// for an address the admin has just confirmed, inside a <see cref="ChangeAsync"/>.</summary>
+    public void Bind(ConnectionDocument c)
+    {
+        if (!sealing.Present) throw new InvalidOperationException("There is no sealing key.");
+        c.Binding = sealing.Bind(c.Id, c.Type, c.Endpoint);
     }
 
     public async Task SetCapabilityAsync(string capability, Action<CapabilityDocument> change, CancellationToken ct)
@@ -343,13 +378,38 @@ public sealed class ProviderStore(IMongoDatabase db, SealingKey sealing)
 
     /// <summary>
     /// The row's key for <paramref name="capability"/>, else the connection's. Null without a key, without a sealing key,
-    /// or when the stored one was sealed under another: the connection then serves nobody, and nothing throws.
+    /// when the stored one was sealed under another or for another type or address, or for an endpoint that isn't
+    /// <see cref="Bound"/>: the connection then serves nobody, and nothing throws.
     /// </summary>
     public string? OpenKey(ConnectionDocument c, string? capability)
     {
-        if (!sealing.Present) return null;
-        if (capability is not null && c.Rows.TryGetValue(capability, out var row) && row.Key is not null)
-            return row.KeyId == sealing.KeyId ? sealing.Open(c.Id, capability, row.Key) : null;
-        return c.Key is not null && c.KeyId == sealing.KeyId ? sealing.Open(c.Id, "key", c.Key) : null;
+        if (!sealing.Present || !Bound(c)) return null;
+        if (capability is not null && c.Rows.TryGetValue(capability, out var row) && row.Key is not null) return Open(c, capability, row.Key, row.KeyId);
+        return c.Key is null ? null : Open(c, "key", c.Key, c.KeyId);
     }
+
+    /// <summary>
+    /// Whether the connection is still the one the admin added: an endpoint only with a binding of its type and address
+    /// under this sealing key (a type with a fixed address always; its key carries both). One that isn't serves nobody, as a
+    /// key that doesn't open, and is logged once.
+    /// </summary>
+    public bool Bound(ConnectionDocument c)
+    {
+        if (ProviderTypes.Find(c.Type)?.Endpoint != true) return true;
+        if (sealing.Binds(c.Id, c.Type, c.Endpoint, c.Binding)) return true;
+        if (sealing.Present && _unboundLogged.TryAdd(c.Id, 0)) log?.LogWarning("Connection {Connection} isn't bound to its address under this sealing key and serves nobody", c.Id);
+        return false;
+    }
+
+    /// <summary>For the page: a key stored for the row (<paramref name="capability"/>), or for the connection (null), that
+    /// doesn't open under this sealing key; for the connection also an endpoint that isn't <see cref="Bound"/>.</summary>
+    public bool Unopenable(ConnectionDocument c, string? capability)
+    {
+        if (!sealing.Present) return false;
+        if (capability is not null) return c.Rows.GetValueOrDefault(capability) is { Key: { } blob } row && Open(c, capability, blob, row.KeyId) is null;
+        return (c.Key is not null && Open(c, "key", c.Key, c.KeyId) is null) || !Bound(c);
+    }
+
+    private string? Open(ConnectionDocument c, string slot, byte[] blob, string? keyId) =>
+        keyId == sealing.KeyId ? sealing.Open(c.Id, c.Type, c.Endpoint, slot, blob) : null;
 }

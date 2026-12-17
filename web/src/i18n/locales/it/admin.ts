@@ -139,7 +139,7 @@ export default {
       "Qui sotto decidi quali fornitori ciascuno può usare con la propria chiave. Perché anche le chiavi del server servano le persone, con budget, imposta <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (un secret Docker) e riavvia: quelle chiavi restano sigillate sotto una chiave che il database non ha mai.",
     howToSeal: "Come impostare una chiave di sigillatura",
     unopenable:
-      "Alcune chiavi non si aprono più con questa chiave di sigillatura. Inseriscile di nuovo; fino ad allora, ciò che servono si ferma.",
+      "Alcune chiavi non si aprono più con questa chiave di sigillatura, oppure l’indirizzo del tuo server non può essere confermato. Inseriscile di nuovo (il tuo server senza token: scegli di nuovo chi serve); fino ad allora, ciò che servono si ferma.",
     names: {
       embeddings: "Ricerca semantica",
       read: "Lettura ad alta voce",

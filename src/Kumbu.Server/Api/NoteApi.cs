@@ -420,10 +420,12 @@ public static class NoteApi
         // other owner-only endpoints.
         if (!access.IsOwner) throw ApiErrors.NotFound($"You have no vault named '{access.Name}'.");
         var unlocked = access.Vault;
-        // BYOK spec, "Decisions": never for a vault she keeps discreet.
-        if (body.Provider == Byok.Provider && (caller.Session?.IsDiscreet(access.Id) == true || unlocked.Discreet))
+        // BYOK spec, "Decisions": a vault she keeps discreet never uses her TensorX key, and while the page decides, no
+        // external provider at all (the providers admin design §12). The operator's Ollama of .env stays open to it (ADR 0076).
+        if ((index.Providers.Page is not null ? body.Provider != EmbeddingProviders.Internal : body.Provider == Byok.Provider)
+            && (caller.Session?.IsDiscreet(access.Id) == true || unlocked.Discreet))
         {
-            throw ApiErrors.BadRequest("A discreet vault's text stays on this server: it can't use TensorX.");
+            throw ApiErrors.BadRequest("A discreet vault's text stays on this server: it can only use the internal model.");
         }
 
         var key = await ChosenKeyAsync(body.Provider, caller, index, keys, ct);

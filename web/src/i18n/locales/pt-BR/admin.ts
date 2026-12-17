@@ -138,7 +138,7 @@ export default {
       "Abaixo você decide quais provedores cada pessoa pode usar com a própria chave. Para que as chaves do servidor também atendam as pessoas, com orçamentos, defina <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (um secret do Docker) e reinicie: essas chaves ficam seladas sob uma chave que o banco de dados nunca tem.",
     howToSeal: "Como definir uma chave de selagem",
     unopenable:
-      "Algumas chaves não abrem mais com esta chave de selagem. Digite-as de novo; até lá, o que elas atendem para.",
+      "Algumas chaves não abrem mais com esta chave de selagem, ou o endereço do seu servidor não pode ser confirmado. Digite-as de novo (seu servidor sem token: escolha de novo quem ele atende); até lá, o que elas atendem para.",
     names: {
       embeddings: "Busca semântica",
       read: "Leitura em voz alta",

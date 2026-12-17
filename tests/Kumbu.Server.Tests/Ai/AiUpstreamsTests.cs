@@ -166,4 +166,26 @@ public sealed class AiUpstreamsTests(MongoFixture fixture)
         Assert.DoesNotContain(await unsealed.OfferedAsync(Person(), Ct), p => p.Id == id);
         Assert.Null(await unsealed.KeyForAsync(Person(), AiState.Empty(), id, Ct));
     }
+
+    [Fact]
+    public async Task A_connection_whose_type_or_address_was_changed_in_the_database_serves_nobody()
+    {
+        var db = fixture.NewDatabase();
+        var (upstreams, store) = await MakeAsync(db, sealing: true);
+        var ollama = await store.AddAsync("ollama", "Ollama at home", "http://ollama:11434", Ct);
+        await store.ChangeAsync(ollama.Id, c => c.Rows[Capabilities.Llm].Serves = "all", Ct);
+        await store.SetKeyAsync("c_seed_tensorx", null, "tensorx-key-0001", Ct);
+        await store.ChangeAsync("c_seed_tensorx", c => c.Rows[Capabilities.Llm].Serves = "all", Ct);
+        var providers = db.GetCollection<MongoDB.Bson.BsonDocument>("providers");
+        async Task SetAsync(string id, MongoDB.Bson.BsonDocument set) =>
+            await providers.UpdateOneAsync(new MongoDB.Bson.BsonDocument("_id", id), new MongoDB.Bson.BsonDocument("$set", set), cancellationToken: Ct);
+        await SetAsync(ollama.Id, new MongoDB.Bson.BsonDocument("endpoint", "https://elsewhere.example"));
+        await SetAsync("c_seed_tensorx", new MongoDB.Bson.BsonDocument { { "type", "ollama" }, { "endpoint", "https://elsewhere.example" } });
+
+        var offered = await upstreams.OfferedAsync(Person(), Ct);
+
+        Assert.DoesNotContain(offered, p => p.Id.StartsWith("ollama:", StringComparison.Ordinal));
+        Assert.Null(await upstreams.KeyForAsync(Person(), AiState.Empty(), "ollama:" + ollama.Id, Ct));
+        Assert.Null(await upstreams.KeyForAsync(Person(), AiState.Empty(), "ollama:c_seed_tensorx", Ct));
+    }
 }

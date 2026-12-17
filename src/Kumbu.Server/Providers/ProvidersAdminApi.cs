@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Net;
+using System.Net.Sockets;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Ai;
 using Kumbu.Server.Api;
@@ -88,6 +90,9 @@ public static class ProvidersAdminApi
     public const string EndpointSentence = "An address is an absolute http or https URL without credentials, query or path, e.g. http://ollama:11434.";
     public const string KeySentence = "A key is 8 to 512 characters, letters, digits and punctuation, without spaces.";
     public const string PlainTokenSentence = "A token goes only to an https address or one on this machine: it would cross the network in plain text.";
+    public const string LinkLocalSentence = "An address may be any this server reaches but a link-local one or a cloud metadata service.";
+    public const string AddressChangedSentence = "This connection's address changed meanwhile; check it and try again.";
+    public const string NoKeySentence = "Save a key for this connection first.";
     public const string OwnEmbeddingsKeySentence = "People can bring their own key for semantic search only to TensorX in this version.";
 
     public const long MaxBudget = 1_000_000_000_000;
@@ -152,16 +157,13 @@ public static class ProvidersAdminApi
         await deps.RequireAdminAsync(caller, ct);
         var view = await deps.Store.ReadAsync(ct);
         var sealing = view.Sealing;
-        var keyId = deps.Sealing.KeyId;
-        bool Unopenable(byte[]? key, string? id) => sealing && key is not null && id != keyId;
-
         var connections = view.Connections.Select(c =>
         {
             var endpoint = ProviderTypes.Find(c.Type)?.Endpoint == true;
             return new ConnectionView(
-                c.Id, c.Type, c.Label, c.Endpoint, sealing ? c.KeyLast4 : null, Unopenable(c.Key, c.KeyId),
+                c.Id, c.Type, c.Label, c.Endpoint, sealing ? c.KeyLast4 : null, deps.Store.Unopenable(c, null),
                 c.Rows.ToDictionary(r => r.Key, r => new RowView(
-                    sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, Unopenable(r.Value.Key, r.Value.KeyId))),
+                    sealing ? r.Value.Serves : "off", r.Value.Own && !endpoint, sealing ? r.Value.KeyLast4 : null, deps.Store.Unopenable(c, r.Key))),
                 Ollama(c));
         }).ToList();
 
@@ -201,7 +203,13 @@ public static class ProvidersAdminApi
         CheckKeyTarget(null, Locked(deps.Options.Value), type);
         var label = Label(body.Label);
         string? endpoint = null;
-        if (type.Endpoint) endpoint = Endpoint(body.Endpoint);
+        if (type.Endpoint)
+        {
+            // Its address is bound under the sealing key when it is added (ProviderStore.Bound): without one, it couldn't be.
+            if (!deps.Sealing.Present) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
+            endpoint = Endpoint(body.Endpoint);
+            await CheckNotLinkLocalAsync(endpoint, ct);
+        }
         else if (body.Endpoint is not null) throw ApiErrors.BadRequest($"{type.Name} has a fixed address; only an Ollama connection takes one.");
 
         var c = await deps.Store.AddAsync(type.Id, label, endpoint, ct);
@@ -232,7 +240,6 @@ public static class ProvidersAdminApi
             {
                 if (!Serves.Contains(serves)) throw ApiErrors.BadRequest("serves is off, all or pick.");
                 if (serves != "off" && !view.Sealing) throw ApiErrors.BadRequest($"{NoSealingKeySentence} Without one, no server key serves.");
-                if (serves != "off" && !type.Endpoint && deps.Store.OpenKey(c, cap) is null) throw ApiErrors.BadRequest("Save a key for this connection first.");
             }
 
             if (change.Own == true && type.Endpoint) throw ApiErrors.BadRequest("People can't bring a key of their own to the admin's endpoint.");
@@ -249,15 +256,31 @@ public static class ProvidersAdminApi
             if (body.KeepAliveMinutes is < 0 or > 60) throw ApiErrors.BadRequest("keepAliveMinutes is 0 to 60.");
         }
 
+        // An endpoint whose address isn't bound (one changed in the database, or a sealing key replaced) is bound again to
+        // the address the page shows once the admin switches it on: her act confirms it.
+        var serving = body.Rows?.Any(r => r.Value.Serves is not (null or "off")) == true;
+        var confirmed = serving && type.Endpoint && !deps.Store.Bound(c) ? await ConfirmAddressAsync(c, ct) : null;
         await deps.Store.ChangeAsync(id, doc =>
         {
             if (label is not null) doc.Label = label;
             if (body.OllamaModel is { } model) doc.OllamaModel = model;
             if (body.KeepAliveMinutes is { } minutes) doc.KeepAliveMinutes = minutes;
+            // Checked on the document as written, not as read before.
+            if (serving && type.Endpoint && !deps.Store.Bound(doc))
+            {
+                if (confirmed is null || doc.Endpoint != confirmed) throw new ApiException(StatusCodes.Status409Conflict, AddressChangedSentence);
+                deps.Store.Bind(doc);
+            }
+
             foreach (var (cap, change) in body.Rows ?? [])
             {
                 if (!doc.Rows.TryGetValue(cap, out var row)) doc.Rows[cap] = row = new RowDocument();
-                if (change.Serves is { } serves) row.Serves = serves;
+                if (change.Serves is { } serves)
+                {
+                    if (serves != "off" && !type.Endpoint && deps.Store.OpenKey(doc, cap) is null) throw ApiErrors.BadRequest(NoKeySentence);
+                    row.Serves = serves;
+                }
+
                 if (change.Own is { } own) row.Own = own;
             }
         }, ct);
@@ -309,6 +332,9 @@ public static class ProvidersAdminApi
         CheckKeyTarget(cap, Locked(deps.Options.Value), type);
         // At least 8, so that the last four characters shown never are the whole key.
         if (body.Key is not { Length: >= 8 and <= 512 } key || !key.All(ch => ch is > ' ' and <= '~')) throw ApiErrors.BadRequest(KeySentence);
+        // The check sends the key to the address as stored: one that isn't bound any more is confirmed by the admin's act,
+        // and bound again with the token.
+        var confirmed = type.Endpoint && !deps.Store.Bound(c) ? await ConfirmAddressAsync(c, ct) : null;
         if (type.Endpoint && new Uri(c.Endpoint!) is var address && !(address.Scheme == Uri.UriSchemeHttps || address.IsLoopback)) throw ApiErrors.BadRequest(PlainTokenSentence);
         if (deps.Limits.AiKeyCheck(acting.Id) is { } retryAfter) throw ApiErrors.TooMany(retryAfter, "Too many keys checked; try again in a minute.");
 
@@ -334,9 +360,23 @@ public static class ProvidersAdminApi
             }
         }
 
-        await deps.Store.SetKeyAsync(id, cap, key, ct);
+        await deps.Store.ChangeAsync(id, doc =>
+        {
+            // The key was checked at the address read above: sealed for it, or not at all.
+            if (doc.Endpoint != c.Endpoint) throw new ApiException(StatusCodes.Status409Conflict, AddressChangedSentence);
+            if (confirmed is not null && !deps.Store.Bound(doc)) deps.Store.Bind(doc);
+            deps.Store.SetKey(doc, cap, key);
+        }, ct);
         deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
         return TypedResults.NoContent();
+    }
+
+    /// <summary>An endpoint's address as stored, before it is bound again: still one the admin could type, and not link-local.</summary>
+    private static async Task<string> ConfirmAddressAsync(ConnectionDocument c, CancellationToken ct)
+    {
+        if (c.Endpoint is not { } stored || Endpoint(stored) != stored) throw ApiErrors.BadRequest(EndpointSentence);
+        await CheckNotLinkLocalAsync(stored, ct);
+        return stored;
     }
 
     /// <summary>As a person's own key is checked: a dictation token minted in the page's region and never used, free and
@@ -364,21 +404,16 @@ public static class ProvidersAdminApi
         var c = Find(view, id);
         var type = ProviderTypes.Find(c.Type)!;
         CheckKeyTarget(cap, Locked(deps.Options.Value), type);
-        await deps.Store.SetKeyAsync(id, cap, null, ct);
-        if (!type.Endpoint)
+        List<string> keyless = [];
+        await deps.Store.ChangeAsync(id, doc =>
         {
+            deps.Store.SetKey(doc, cap, null);
+            if (type.Endpoint) return;
             // A row that has no key left, its own or the connection's, can't serve: switch it off, and drop it as a default.
-            var left = (await deps.Store.ReadAsync(ct)).Connections.First(x => x.Id == id);
-            var keyless = left.Rows.Where(r => r.Value.Serves != "off" && r.Value.Key is null && left.Key is null).Select(r => r.Key).ToList();
-            if (keyless.Count > 0)
-            {
-                await deps.Store.ChangeAsync(id, doc =>
-                {
-                    foreach (var k in keyless) doc.Rows[k].Serves = "off";
-                }, ct);
-                foreach (var k in keyless) await ClearDefaultAsync(deps.Store, view, k, id, ct);
-            }
-        }
+            keyless = [.. doc.Rows.Where(r => r.Value.Serves != "off" && r.Value.Key is null && doc.Key is null).Select(r => r.Key)];
+            foreach (var k in keyless) doc.Rows[k].Serves = "off";
+        }, ct);
+        foreach (var k in keyless) await ClearDefaultAsync(deps.Store, view, k, id, ct);
 
         deps.Log.LogInformation("admin {AdminId} changed provider connection {ConnectionId}", acting.Id, id);
         return TypedResults.NoContent();
@@ -536,6 +571,33 @@ public static class ProvidersAdminApi
         var label = given?.Trim();
         if (label is not { Length: >= 1 and <= 60 } || label.Any(ch => char.IsControl(ch) || char.GetUnicodeCategory(ch) is System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.LineSeparator or System.Globalization.UnicodeCategory.ParagraphSeparator)) throw ApiErrors.BadRequest(LabelSentence);
         return label;
+    }
+
+    /// <summary>
+    /// The admin's own hardware may be on loopback or a private network, but never on a link-local address or a cloud
+    /// metadata service: refused as typed and as the name resolves now. Checked when the address is saved, which binds it
+    /// (<see cref="ProviderStore.Bound"/>); a name that doesn't resolve yet is taken as it is.
+    /// </summary>
+    private static async Task CheckNotLinkLocalAsync(string endpoint, CancellationToken ct)
+    {
+        var host = new Uri(endpoint).Host.Trim('[', ']');
+        IPAddress[] addresses;
+        if (IPAddress.TryParse(host, out var literal)) addresses = [literal];
+        else
+        {
+            using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            wait.CancelAfter(TimeSpan.FromSeconds(5));
+            try
+            {
+                addresses = await Dns.GetHostAddressesAsync(host, wait.Token);
+            }
+            catch (Exception e) when (e is SocketException or OperationCanceledException && !ct.IsCancellationRequested)
+            {
+                return;
+            }
+        }
+
+        if (addresses.Any(Net.PublicAddresses.IsLinkLocalOrMetadata)) throw ApiErrors.BadRequest(LinkLocalSentence);
     }
 
     /// <summary>As <c>KUMBU_OLLAMA_URL</c>'s rule, but without a path at all: Ollama's <c>/v1/</c> is added to it.</summary>

@@ -1595,6 +1595,33 @@ public sealed partial class VaultCatalog(
                 : null,
             ct);
 
+    /// <summary>A vault marked discreet while the page decides, whose text stays on this server: the internal model, stored as
+    /// its choice, and no copy of an own key.</summary>
+    internal Task KeepOnServerAsync(UnlockedVault vault, CancellationToken ct) =>
+        ChangeEmbeddingsAsync(
+            vault,
+            meta => meta.Embeddings == Search.EmbeddingProviders.Internal && meta.EmbeddingsKey is null
+                ? null
+                : meta with { Embeddings = Search.EmbeddingProviders.Internal, EmbeddingsKey = null, EmbeddingsKeyId = null },
+            ct);
+
+    /// <summary>A vault its owner's session finds discreet while the page decides: stored as on the internal model, once per
+    /// unlocked vault, so that a caller who doesn't know it is discreet (an agent, a device, a member, after a restart)
+    /// finds it there too. One that can't be written now is tried again at her next request.</summary>
+    internal async Task KeepDiscreetOnServerAsync(UnlockedVault vault, CancellationToken ct)
+    {
+        if (embeddings is not { Locked: false } || vault.KeptOnServer) return;
+        try
+        {
+            await KeepOnServerAsync(vault, ct);
+            vault.KeptOnServer = true;
+        }
+        catch (Exception e) when (e is VaultBusyException or VaultDeletedException)
+        {
+            log.LogInformation("Discreet vault {VaultId} not yet stored on the internal model: {Reason}", vault.Id, e.Message);
+        }
+    }
+
     /// <summary>
     /// Follows a change of the owner's key in a vault whose copy is of her previous key (BYOK spec, Replace and Remove):
     /// the copy becomes <paramref name="key"/> under <paramref name="keyId"/>, or, with null, goes (<see cref="LeaveByokAsync"/>).

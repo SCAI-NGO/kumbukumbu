@@ -134,7 +134,7 @@ export default {
       "Hapa chini unaamua ni watoa huduma gani watu wanaweza kutumia kwa funguo zao wenyewe. Ili funguo za seva nazo ziwahudumie watu, pamoja na bajeti, weka <code>KUMBU_PROVIDERS_SEALING_KEY_FILE</code> (siri ya Docker) kisha uanzishe upya: funguo hizo hutunzwa zikiwa zimefungwa chini ya ufunguo ambao hifadhidata haina kamwe.",
     howToSeal: "Jinsi ya kuweka ufunguo wa kufunga",
     unopenable:
-      "Baadhi ya funguo haziwezi tena kufunguliwa kwa ufunguo huu wa kufunga. Ziingize tena; hadi hapo, wanachohudumia kinasimama.",
+      "Baadhi ya funguo haziwezi tena kufunguliwa kwa ufunguo huu wa kufunga, au anwani ya seva yako haiwezi kuthibitishwa. Ziingize tena (seva yako bila tokeni: chagua tena inamhudumia nani); hadi hapo, wanachohudumia kinasimama.",
     names: {
       embeddings: "Utafutaji wa kimaana",
       read: "Kusoma kwa sauti",
