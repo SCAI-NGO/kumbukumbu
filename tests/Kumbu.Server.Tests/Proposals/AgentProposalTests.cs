@@ -546,6 +546,12 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
     [InlineData("![](\\\\evil.example/?d=1)", "//evil.example/?d=1")]
     [InlineData("<img src=\"https&#58;&#47;&#47;evil.example/x\">", "https://evil.example/x")]
     [InlineData("<a href=\"https:\\\\evil.example/x\">x</a>", "https://evil.example/x")]
+    [InlineData("<img src=\"&sol;&sol;evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"https&colon;&sol;&sol;evil.example/x\">", "https://evil.example/x")]
+    [InlineData("<img src=\"/&#9;/evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"/&Tab;/evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"/\n/evil.example/p.png\">", "//evil.example/p.png")]
+    [InlineData("<img src=\"&#47&#47evil.example/p.png\">", "//evil.example/p.png")]
     public void A_link_out_is_listed_however_it_is_spelt(string after, string link) =>
         Assert.Contains(link, ProposalApi.LinksOut(after, ""));
 
