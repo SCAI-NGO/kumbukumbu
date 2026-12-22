@@ -1,7 +1,7 @@
 # 0201. A drive is a live view: Kumbu² keeps only its listing and a sealed index
 
 - **Date:** 2026-12-13
-- **Status:** Proposed; superseded in part by [0208](0208-what-isnt-the-persons-own-vault-changes-by-propose-approve-check-keep-write.md) for the versions a write to a drive replaces
+- **Status:** Proposed; superseded in part by [0208](0208-what-isnt-the-persons-own-vault-changes-by-propose-approve-check-keep-write.md) and [0209](0209-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md) for the versions a write to a drive replaces
 - **Decided by:** Chris
 - **Spec:** [WebDAV drives](../superpowers/specs/2026-12-13-webdav-drives-design.md)
 - **Supersedes:** [0175](0175-a-mount-vault-is-a-copy-that-never-leaves-its-owners-kumbu.md) for WebDAV (its "never
