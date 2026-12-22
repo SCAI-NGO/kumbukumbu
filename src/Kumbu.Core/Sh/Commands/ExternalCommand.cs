@@ -312,7 +312,7 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
     private static ShellResult Outcomes(IReadOnlyList<ExternalOutcome> outcomes, Func<ExternalOutcome, string> done)
     {
         var output = string.Join('\n', outcomes.Select(o =>
-            o.Refusal is { } refusal ? $"{o.Input}: {refusal}" : o.Proposal is not null ? $"{o.Input}: proposed: waits for the person's approval (untrusted ls){Pictures(o)}" : done(o)));
+            o.Refusal is { } refusal ? $"{o.Input}: {refusal}" : o.Proposal is not null ? $"{o.Input}: proposed: waits for the person's approval (untrusted ls){Pictures(o)}{Facts(o)}" : done(o)));
         if (!outcomes.All(o => o.Refusal is not null)) return ShellResult.Ok(output);
         var error = ShellResult.Error(output) with { Kind = ShellErrorKind.Conflict };
         return outcomes.Select(o => o.Code).FirstOrDefault(c => c is not null) is { } code

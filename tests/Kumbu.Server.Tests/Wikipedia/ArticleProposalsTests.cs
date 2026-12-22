@@ -162,6 +162,17 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
     }
 
     [Fact]
+    public async Task A_proposal_says_when_its_facts_are_missing()
+    {
+        var (alice, _, vaultId, _) = await SharedAsync();
+        World.Down = uri => uri.Query.Contains("claims", StringComparison.Ordinal);
+
+        var (_, text) = await alice.ShAsync("external add Q22670 --to /Team", await AgentKeyAsync(alice, vaultId));
+
+        Assert.Equal($"Q22670: {Proposed}; Wikidata couldn't be asked for its facts now, update it later to get them", text);
+    }
+
+    [Fact]
     public async Task A_waiting_article_keeps_its_source_and_the_agent_cant_write_its_text()
     {
         var (alice, _, vaultId, _) = await SharedAsync();

@@ -130,11 +130,12 @@ public static partial class WikidataFacts
             : Numbers.Contains(f.Name) ? f.Values[0]
             : FrontmatterWrites.Scalar(f.Values[0])));
 
-    /// <summary>Whether two articles' facts say the same, whatever revision of the item they were read at.</summary>
+    /// <summary>Whether two articles' facts say the same, whatever revision of the item they were read at. None read isn't
+    /// none found: only the latter drops the infobox's labels of the same names.</summary>
     public static bool Same(SourceFacts? a, SourceFacts? b)
     {
         var (left, right) = (a?.Items ?? [], b?.Items ?? []);
-        return left.Count == right.Count && left.Zip(right).All(p => p.First.Name == p.Second.Name && p.First.Values.SequenceEqual(p.Second.Values, StringComparer.Ordinal));
+        return a is null == b is null && left.Count == right.Count && left.Zip(right).All(p => p.First.Name == p.Second.Name && p.First.Values.SequenceEqual(p.Second.Values, StringComparer.Ordinal));
     }
 
     private static List<JsonElement> Best(JsonElement statements)

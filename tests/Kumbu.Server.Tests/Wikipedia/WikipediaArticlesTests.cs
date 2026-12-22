@@ -394,6 +394,47 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Equal(5, note.Source!.Facts!.Revision);
     }
 
+    /// <summary>As with an article added before there were facts.</summary>
+    [Fact]
+    public async Task An_item_without_facts_takes_the_infoboxs_label_too()
+    {
+        const string path = "/Wikipedia/Friedrich Schiller.md";
+        var world = new FakeWikipediaWorld();
+        world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet.", ("Born", "Marbach")), "German poet");
+        world.Down = uri => uri.Query.Contains("claims", StringComparison.Ordinal);
+        var env = await NewAsync(["en"], world);
+        await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct);
+        Assert.Contains("Born: Marbach", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+
+        env.World.Down = _ => false;
+        await env.Articles.UpdateAsync(path, null, Ct);
+
+        Assert.DoesNotContain("Born:", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+        Assert.True(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+    }
+
+    [Fact]
+    public async Task Facts_older_than_the_items_revision_are_asked_for_again()
+    {
+        const string path = "/Wikipedia/Friedrich Schiller.md";
+        var env = await NewAsync(["de"], Poet());
+        await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct);
+        var (old, edited) = (env.World.Items["Q22670"], (6L, Naming("P106", "Q214917")));
+        env.World.Items["Q22670"] = edited;
+        env.World.Down = uri =>
+        {
+            if (uri.Query.Contains("claims", StringComparison.Ordinal)) env.World.Items["Q22670"] = old;
+            return false;
+        };
+        Assert.True(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+
+        env.World.Down = _ => false;
+        env.World.Items["Q22670"] = edited;
+        await env.Articles.UpdateAsync(path, null, Ct);
+
+        Assert.Contains("  - playwright\n", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Wikimedia_busy_at_the_facts_keeps_the_article()
     {

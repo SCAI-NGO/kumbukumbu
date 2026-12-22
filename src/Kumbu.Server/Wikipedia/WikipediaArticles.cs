@@ -222,8 +222,9 @@ public sealed partial class WikipediaArticles(
         return outcomes;
     }
 
-    /// <summary>A proposal's outcome, counting the pictures it records.</summary>
-    private static AddOutcome Proposed(Pictures pictures, AddOutcome outcome) => outcome.Proposal is null ? outcome : pictures.Told(outcome);
+    /// <summary>A proposal's outcome, counting the pictures it records and saying whether its facts are missing.</summary>
+    private static AddOutcome Proposed(Pictures pictures, bool missed, AddOutcome outcome) =>
+        outcome.Proposal is null ? outcome : pictures.Told(outcome with { FactsMissed = missed });
 
     private static bool Written(AddOutcome outcome) => outcome.Refusal is null && outcome.Proposal is null;
 
@@ -514,7 +515,7 @@ public sealed partial class WikipediaArticles(
                 if (Proposing(vault))
                 {
                     var stored = vault.ToVault(free).Value;
-                    return Proposed(pictures, await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, pictures.Message, source), notes =>
+                    return Proposed(pictures, missed, await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, pictures.Message, source), notes =>
                         AlreadyProposed(vault, notes, target) is { } waiting ? $"Already proposed as {waiting}."
                         : notes.Any(n => n.Path == stored) ? $"{free.Value} was taken meanwhile; nothing was added."
                         : null, ct));
@@ -636,7 +637,8 @@ public sealed partial class WikipediaArticles(
         try
         {
             if (await LimitedAsync(() => client.FactsAsync(item, ct), 2) is not { } facts) return (kept, false);
-            if (revision is not null) cache.Set(key, facts, FactsFor);
+            // An answer older than the item's revision comes from a server of theirs that lags behind.
+            if (facts.Revision >= revision) cache.Set(key, facts, FactsFor);
             return (facts, false);
         }
         catch (Exception e) when (e is WikipediaBusyException or WikipediaUnavailableException or WikipediaRefusedException { Code: WikipediaRefusedException.RateLimited })
@@ -757,7 +759,7 @@ public sealed partial class WikipediaArticles(
                 // In place of an update of it the proposal holds already: this one is built on the vault's version too.
                 if (Proposing(vault))
                 {
-                    return Proposed(pictures, await ProposeAsync(
+                    return Proposed(pictures, missed, await ProposeAsync(
                         path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, pictures.Message, written), _ => null, ct));
                 }
 

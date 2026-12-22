@@ -65,8 +65,8 @@ notes that aren't articles; showing in the reading bar that only the item change
   to query people by them, and wrong ones hurt.
 
 They stand after the source's own keys and before the infobox's properties, and an infobox label that is one of
-their names, in any case (`Occupation`), gives way, also where the item lacks that fact: else `born` would be a date in one
-article and `Born` a text in the next. The stored body keeps the infobox whole.
+their names, in any case (`Occupation`), gives way once the item was asked, also where it lacks that fact: else `born` would be a date in one
+article and `Born` a text in the next. An article without an item keeps its labels. The stored body keeps the infobox whole.
 
 ## 4. Fetching and keeping
 
