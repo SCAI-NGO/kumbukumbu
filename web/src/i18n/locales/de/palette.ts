@@ -99,6 +99,7 @@ export default {
     callouts: "Callouts",
     accessHistory: "Zugriffsverlauf",
     recentChanges: "Letzte Änderungen",
+    backgroundJobs: "Hintergrund-Jobs",
     console: "Konsole",
     splitView: "Geteilte Ansicht",
     insertTemplate: "Vorlage einfügen",

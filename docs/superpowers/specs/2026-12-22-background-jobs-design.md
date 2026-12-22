@@ -21,7 +21,7 @@ action on a note, the offline copy); an admin's view over everybody's jobs.
 | Kind | What | Figure | Waits or stops because |
 |---|---|---|---|
 | `semantic-search` | A vault's notes and PDFs to be embedded | left, of all | `budget` (paused, until the month turns), `rate` (goes on slowly), `provider-down`, `model-preparing` |
-| `semantic-search`, failed | Notes and PDFs whose last attempt failed | how many | Try again |
+| `semantic-search`, failed | Notes and PDFs whose last attempt failed | how many | Try again; listed only for who may write in the vault, as a reader can do nothing about it |
 | `pdf-text` | PDFs whose text is read by the sidecar | left | `sidecar-down` |
 | `drive-index` | The index of a drive's picked folders | done of all | `rate`, `budget`, `next-check` |
 | `drive-index`, stopped | | | `unauthorised`, `out-of-space` |
@@ -67,7 +67,7 @@ people's jobs isn't told: it would tell her about them.
 
 **A page, Background jobs, in the Me window** (`/me/jobs`): it spans her vaults, which is what Me is for. Sections by what
 they ask of her: Needs you, Running, Waiting, Paused. Each job: what it does, the vault, the figure, a bar where the whole
-is known, the reason in a sentence with what to do, "Show the queue". Asked again every 2 seconds while something runs.
+is known, the reason in a sentence with what to do (Try again, or the drive's settings, where the password is replaced), "Show the queue". Asked again every 2 seconds while something runs, every 15 otherwise.
 
 **A line in the sidebar**, under Recent changes, only while something runs or needs her: "Working in the background", or
 "2 background jobs need you". It leads to the page. On a phone it is in Me & settings, whose closed header shows a dot.

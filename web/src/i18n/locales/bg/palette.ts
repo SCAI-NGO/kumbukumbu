@@ -99,6 +99,7 @@ export default {
     callouts: "Акценти",
     accessHistory: "История на достъпа",
     recentChanges: "Последни промени",
+    backgroundJobs: "Фонови задачи",
     console: "Конзола",
     splitView: "Разделен изглед",
     insertTemplate: "Вмъкване на шаблон",

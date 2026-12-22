@@ -112,6 +112,7 @@ export function commandRows({
     go("open.published", i18n.t("palette.place.me"), i18n.t("palette.command.published"), "/me/published"),
     go("open.callouts", i18n.t("palette.place.me"), i18n.t("palette.command.callouts"), "/me/callouts"),
     go("open.access-history", i18n.t("palette.place.me"), i18n.t("palette.command.accessHistory"), "/me/access-history"),
+    go("open.jobs", i18n.t("palette.place.me"), i18n.t("palette.command.backgroundJobs"), "/me/jobs"),
     go("open.recent", i18n.t("palette.place.open"), i18n.t("palette.command.recentChanges"), "/recent"),
     go("open.console", i18n.t("palette.place.open"), i18n.t("palette.command.console"), "/console"),
     ...schemes.map((s) => command(`scheme.${s.id}`, i18n.t("palette.place.scheme"), s.name, { scheme: s.id })),

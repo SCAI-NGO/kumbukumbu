@@ -78,6 +78,7 @@ The chapters build on each other. Who each part speaks to most:
 - **Vault switcher** with favourites and an emoji per vault; **command palette** (Ctrl/⌘+P) in levels: Kumbu² › vault › note.
 - **Tabs** for open notes on a laptop; **split view**, two notes side by side.
 - Twelve languages, themes by day and by night (Kumbu, Catppuccin Latte …), text sizes of your own; keyboard shortcuts that work on German, French and other layouts without AltGr.
+- *(1.1)* **Background jobs** (Me): what the server is still indexing, reading or re-encrypting, how much is left and why it waits; a line in the sidebar while something runs.
 - *(1.1)* Settings follow you to every device; the phone's sidebar folds into sections; each vault shows what kind it is (yours, shared by you, shared with you).
 
 ## Chapter 2 — Writing
@@ -342,7 +343,7 @@ The chapters build on each other. Who each part speaks to most:
 - History: `history`, `diff` (`--word`), `blame`, `restore`, `mkcp`/`lscp`/`rmcp`, `--version`, `--checkpoint`.
 - Files: `img` (an image to the model, sized and cropped), `pdf` (page by page, text, mixed and scanned pages as images), `pdfimages`, `csv`, `html` (CSS selectors), `xml` (XPath; DTDs refused).
 - Organising: `mv`, `cp` (also into another vault, re-sealed under its key), `rm`, `trash`, `archive`, `mkdir`, `df`, `du`.
-- Work: `board`, `calendar`, `tasks`, `handoff`, `agent-task` *(1.1)*, `query`, `publish`, `skills`, `curl`, `filter`, `external` *(1.1)*.
+- Work: `board`, `calendar`, `tasks`, `handoff`, `agent-task` *(1.1)*, `query`, `publish`, `skills`, `curl`, `filter`, `external` *(1.1)*, `jobs` *(1.1)*.
 - **One operator only:** `|`. No redirection, `&&`, `;` or `$()`. Content never goes through the shell: writes go through JSON tools.
 - `ls -l` *(1.1)* shows rights as Unix does: `drwxr-x---+ "Alice" "Alice" 1.2 MB … garten/ (shared by "Alice", write; key: read)`.
 - `uname -a`: `Kumbukumbu`, Kumbu² as the operating system.

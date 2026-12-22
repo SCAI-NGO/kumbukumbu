@@ -99,6 +99,7 @@ export default {
     callouts: "コールアウト",
     accessHistory: "アクセス履歴",
     recentChanges: "最近の変更",
+    backgroundJobs: "バックグラウンド処理",
     console: "コンソール",
     splitView: "分割表示",
     insertTemplate: "テンプレートを挿入",

@@ -103,6 +103,12 @@ public sealed class RekeyRunner(VaultCatalog catalog, Sync.SyncHub hub, IHostApp
         lock (_lock) return _entries.TryGetValue(vaultId, out var entry) && entry.State == State.Running;
     }
 
+    /// <summary>Whether an attempt failed and the next one waits for its time.</summary>
+    internal bool IsBackingOff(string vaultId)
+    {
+        lock (_lock) return _entries.TryGetValue(vaultId, out var entry) && entry.State == State.Backoff;
+    }
+
     private Entry Upsert(string vaultId, string userId, byte[] userKey, bool endBackoff)
     {
         Triggered?.Invoke(vaultId, userId);

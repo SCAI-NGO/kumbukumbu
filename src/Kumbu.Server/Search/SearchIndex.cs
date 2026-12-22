@@ -51,6 +51,8 @@ public sealed class SearchIndex : BackgroundService
     // Notes and PDFs whose last attempt failed, at which version and under which scheme (see Requeue).
     private readonly ConcurrentDictionary<(string Vault, VaultPath Path), (string Version, string Scheme)> _failed = new();
     private int _busy;
+    // What each route's queue is indexing now.
+    private readonly ConcurrentDictionary<string, (string Vault, VaultPath Path)> _indexing = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stopping = new();
     private readonly SemaphoreSlim _warming = new(1, 1);
     private Task _warm = Task.CompletedTask;
@@ -143,6 +145,29 @@ public sealed class SearchIndex : BackgroundService
     /// anew, after a switch of model, the count of what is left (the one being indexed not counted).</summary>
     public int QueuedIn(UnlockedVault vault) =>
         _queuedPerVault.TryGetValue((_providers.RouteOf(vault), vault.Id), out var n) ? n : 0;
+
+    /// <summary>The vault's note or PDF its provider's queue is indexing now, if any.</summary>
+    internal VaultPath? IndexingIn(UnlockedVault vault) =>
+        _indexing.TryGetValue(_providers.RouteOf(vault), out var now) && now.Vault == vault.Id ? now.Path : null;
+
+    /// <summary>The first <paramref name="max"/> of the vault's notes and PDFs that wait (<see cref="QueuedIn"/>), as they are served.</summary>
+    internal IReadOnlyList<VaultPath> QueueIn(UnlockedVault vault, int max) =>
+        _queues.TryGetValue(_providers.RouteOf(vault), out var queue) ? queue.Waiting(vault, max) : [];
+
+    /// <summary>How many notes and PDFs of the vault the index holds once nothing waits.</summary>
+    internal int IndexableIn(UnlockedVault vault) => vault.Notes.Count + Pdfs(vault).Count();
+
+    /// <summary>The vault's notes and PDFs whose last attempt failed at their current version (<see cref="HasFailed"/>).</summary>
+    internal IReadOnlyList<VaultPath> FailedIn(UnlockedVault vault) =>
+        [.. _failed.Keys.Where(k => k.Vault == vault.Id && HasFailed(vault, k.Path)).Select(k => k.Path)];
+
+    /// <summary>Queues anew what failed (<see cref="FailedIn"/>).</summary>
+    internal void RetryFailed(UnlockedVault vault)
+    {
+        var failed = FailedIn(vault);
+        foreach (var path in failed) _failed.TryRemove((vault.Id, path), out _);
+        Enqueue(vault, failed);
+    }
 
     /// <summary>Whose turn, rate and hold a vault's notes share: its owner's, over all her vaults; a vault without an owner,
     /// the dev token's, has its own.</summary>
@@ -394,6 +419,7 @@ public sealed class SearchIndex : BackgroundService
             var (vault, path) = await queue.TakeAsync(stoppingToken);
             // Off the queue before indexing: a write meanwhile queues the note again, so it isn't missed.
             Interlocked.Increment(ref _busy);
+            _indexing[provider.Name] = (vault.Id, path);
             if (_queued.TryRemove((provider.Name, vault.Id, path), out _)) _queuedPerVault.AddOrUpdate((provider.Name, vault.Id), 0, (_, n) => n - 1);
             try
             {
@@ -404,6 +430,7 @@ public sealed class SearchIndex : BackgroundService
             catch (EmbeddingUnavailableException e) when (e.ProviderDown)
             {
                 // Not this note's fault: it waits in the queue until the provider is back.
+                _indexing.TryRemove(provider.Name, out _);
                 Enqueue(vault, [path]);
                 await provider.Driver.WhenReadyAsync(stoppingToken);
             }
@@ -419,6 +446,7 @@ public sealed class SearchIndex : BackgroundService
             }
             finally
             {
+                _indexing.TryRemove(provider.Name, out _);
                 Interlocked.Decrement(ref _busy);
             }
         }
@@ -810,6 +838,17 @@ public sealed class SearchIndex : BackgroundService
                 var gone = line.Parked.Where(n => !may[n.Vault]).ToList();
                 foreach (var note in gone) line.Unpark(line.Places[(note.Vault.Id, note.Path)]);
                 return gone;
+            }
+        }
+
+        /// <summary>The first <paramref name="max"/> of the vault's notes, in the order they are served: parked ones come first once their hold is over.</summary>
+        public IReadOnlyList<VaultPath> Waiting(UnlockedVault vault, int max)
+        {
+            lock (this)
+            {
+                if (!_byOwner.TryGetValue(Account(vault), out var line)) return [];
+                var held = line.Hold is { } hold && hold.Until > time.GetUtcNow();
+                return [.. (held ? line.Fresh.Concat(line.Parked) : line.Parked.Concat(line.Fresh)).Where(n => n.Vault.Id == vault.Id).Take(max).Select(n => n.Path)];
             }
         }
 

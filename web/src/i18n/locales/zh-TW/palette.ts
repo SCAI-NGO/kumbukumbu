@@ -99,6 +99,7 @@ export default {
     callouts: "標註區塊",
     accessHistory: "存取記錄",
     recentChanges: "最近的變更",
+    backgroundJobs: "背景工作",
     console: "主控台",
     splitView: "分割畫面",
     insertTemplate: "插入範本",

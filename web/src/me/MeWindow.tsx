@@ -19,6 +19,7 @@ const entries = (t: TFunction): NavEntry[] => [
   { to: "/me/proposals", label: t("me.window.proposals"), match: "/me/proposals" },
   { to: "/me/access-history", label: t("me.window.accessHistory"), match: "/me/access-history" },
   { to: "/me/activity", label: t("me.window.activity"), match: "/me/activity" },
+  { to: "/me/jobs", label: t("me.window.jobs"), match: "/me/jobs" },
 ];
 
 /** Callouts' count: what needs the person ("5"), and the discoveries she hasn't opened ("· ✦2"); nothing when neither. */
@@ -33,7 +34,8 @@ function useCalloutsCount(): string | undefined {
 /**
  * What is the person's own across her vaults: what's on, her tasks, what she published, the callouts of her notes, the
  * agent changes waiting for her approval (ADR 0171), who came into or left her shared vaults (Access history, UX package
- * spec §11.6), and how much was written (Activity, activity chart design §4). The menu's What's on is a shortcut to its
+ * spec §11.6), how much was written (Activity, activity chart design §4),
+ * and what the server is still working on (Background jobs). The menu's What's on is a shortcut to its
  * tab, not a second home. Published goes while the server doesn't publish, as it did from the menu, but not from under the
  * person reading it: what is out can still be withdrawn there.
  */

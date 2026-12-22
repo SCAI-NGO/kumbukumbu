@@ -96,6 +96,7 @@ export default {
     callouts: "Callouts",
     accessHistory: "Access history",
     recentChanges: "Recent changes",
+    backgroundJobs: "Background jobs",
     console: "Console",
     splitView: "Split view",
     insertTemplate: "Insert template",

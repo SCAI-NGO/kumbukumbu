@@ -76,9 +76,11 @@ public sealed class DriveIndexer : BackgroundService
 
     private readonly Dictionary<string, OwnerRoom> _rooms = new(StringComparer.Ordinal);
 
-    private sealed class RunProgress(int total)
+    private sealed class RunProgress(List<KeyValuePair<VaultPath, DriveFile>> todo)
     {
-        public readonly int Total = total;
+        public readonly List<KeyValuePair<VaultPath, DriveFile>> Todo = todo;
+        public readonly ConcurrentDictionary<VaultPath, byte> Now = new();
+        public int Started;
         public int Done;
     }
 
@@ -140,7 +142,16 @@ public sealed class DriveIndexer : BackgroundService
     /// <summary>The index run of the drive under way, if any: the files done and those it has to do (§5, "Indexing 312
     /// of 1,204").</summary>
     public DriveProgress? Progress(string vaultId) =>
-        _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Total) : null;
+        _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Todo.Count) : null;
+
+    /// <summary>The files of the index run under way: those being indexed, the first <paramref name="max"/> after them, and how many wait in all.</summary>
+    internal (IReadOnlyList<VaultPath> Now, IReadOnlyList<VaultPath> Next, int Waiting) Files(string vaultId, int max)
+    {
+        if (!_progress.TryGetValue(vaultId, out var p)) return ([], [], 0);
+        // In order, as Parallel.ForEachAsync takes them from the list one by one.
+        var started = Volatile.Read(ref p.Started);
+        return ([.. p.Now.Keys.OrderBy(f => f.Value, StringComparer.Ordinal)], [.. p.Todo.Skip(started).Take(max).Select(f => f.Key)], p.Todo.Count - started);
+    }
 
     /// <summary>A turn of the timer: a check of each drive open now, <see cref="ChecksAtOnce"/> at a time, but for one
     /// whose check is still under way; none is opened for it. A check that waits for its owner's tokens (<see
@@ -305,7 +316,7 @@ public sealed class DriveIndexer : BackgroundService
                 && !Waiting(v, f.Key, f.Value, now) && !_index.IsEmbedded(v, f.Key, Version(f.Value)))
             .OrderBy(f => f.Key.Value, StringComparer.Ordinal).ToList();
         if (todo.Count == 0) return DriveStatus.Ok;
-        var progress = new RunProgress(todo.Count);
+        var progress = new RunProgress(todo);
         _progress[v.Id] = progress;
         var shared = v.Owner is { } owner ? Join(owner) : null;
         try
@@ -360,12 +371,15 @@ public sealed class DriveIndexer : BackgroundService
         await Parallel.ForEachAsync(todo, new ParallelOptions { MaxDegreeOfParallelism = PerDrive, CancellationToken = ct }, async (entry, _) =>
         {
             var (path, file) = entry;
+            Interlocked.Increment(ref progress.Started);
+            progress.Now[path] = 0;
             try
             {
                 await IndexFileAsync(path, file);
             }
             finally
             {
+                progress.Now.TryRemove(path, out byte _);
                 Interlocked.Increment(ref progress.Done);
             }
         });

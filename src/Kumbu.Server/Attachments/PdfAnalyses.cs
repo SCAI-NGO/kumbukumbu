@@ -320,6 +320,11 @@ public sealed class PdfAnalyses(VaultCatalog catalog, ILogger<PdfAnalyses> log, 
     public Task<List<PdfJobDocument>> JobsAsync(string vaultId, CancellationToken ct) =>
         catalog.PdfJobs.Find(Builders<PdfJobDocument>.Filter.Eq(d => d.Vault, vaultId)).SortBy(d => d.At).ToListAsync(ct);
 
+    /// <summary>How many jobs each of the vaults has; one without any isn't in it.</summary>
+    internal async Task<Dictionary<string, int>> JobCountsAsync(IReadOnlyCollection<string> vaultIds, CancellationToken ct) =>
+        (await catalog.PdfJobs.Aggregate().Match(Builders<PdfJobDocument>.Filter.In(d => d.Vault, vaultIds)).Group(d => d.Vault, g => new { g.Key, Count = g.Count() }).ToListAsync(ct))
+            .ToDictionary(c => c.Key, c => c.Count);
+
     public Task DeleteJobAsync(string vaultId, byte[] blobId, CancellationToken ct) =>
         catalog.PdfJobs.DeleteOneAsync(Builders<PdfJobDocument>.Filter.Eq(d => d.Vault, vaultId) & Builders<PdfJobDocument>.Filter.Eq(d => d.BlobId, blobId), ct);
 

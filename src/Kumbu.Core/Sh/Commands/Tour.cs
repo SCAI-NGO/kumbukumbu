@@ -60,6 +60,8 @@ public sealed class Tour : ICommand
         and `graph` for how notes connect; `tags`; `board`, `calendar` and `tasks` for what's on; `query`
         for typed properties; `cat`, `outline`, `head`, `tail`, `wc`, `sort`, `csv`, `html`, `xml`,
         `img`, `pdf`, `pdfimages` to read; `ls`, `df`, `du` to look around. → help <command>
+        What the server is still working on, such as notes not yet found by `semsearch`, and why it
+        waits: `jobs`. → help jobs
 
         6. Data
         A table in a note holds records, one per row. A `<!-- kumbu:table` comment ending right
