@@ -133,7 +133,8 @@ const networks = {
 
 /** The sign-in form offline: the username finds the copy, the password opens it. */
 async function unlock(page: Page, user: "alice" | "bob" = "alice") {
-  await expect(page).toHaveURL(/\/signin/);
+  // 30 s, as elsewhere here: Firefox on a loaded runner took longer than 10 s.
+  await expect(page).toHaveURL(/\/signin/, { timeout: 30_000 });
   await expect(page.getByText("You're offline. Signing in opens the notes kept on this device.")).toBeVisible();
   await page.getByLabel("Username").fill(usernames[user]);
   await page.getByLabel("Password", { exact: true }).fill(secrets().passwords[user]);
