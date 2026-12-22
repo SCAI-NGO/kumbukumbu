@@ -593,7 +593,7 @@ public sealed partial class WebDavClient(IHttpClientFactory http, ILogger<WebDav
         new(DriveException.NotWebDav, "This address isn't a WebDAV folder. Use the WebDAV address your server shows (Nextcloud: Files › Settings).");
 
     /// <summary>A status no request here expects: the server's trouble (5xx), or not a WebDAV server.</summary>
-    private static DriveException Failed(int status) => status >= 500
+    private static DriveException Failed(int status) => status is 408 or 423 or 425 or 429 or >= 500
         ? new(DriveException.Unreachable, $"The server answered with an error ({status}). Try again later.")
         : NotWebDav();
 

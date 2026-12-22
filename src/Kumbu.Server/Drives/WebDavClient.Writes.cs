@@ -54,8 +54,12 @@ public sealed partial class WebDavClient
     /// <inheritdoc cref="WriteStallTimeout"/>
     internal TimeSpan WriteAnswerTimeout { get; init; } = WriteAnswer;
 
-    /// <summary>How long the check waits for a weak ETag to become strong: Apache calls the ETag of a file changed within the
-    /// last second weak.</summary>
+    /// <summary>A file changed less than this before it is read may change again without a new ETag, as an ETag may be made of
+    /// the size and the time in whole seconds: it is no proof yet of what a later write meets (RFC 9110 §8.8.2.2).</summary>
+    public static readonly TimeSpan FreshlyChanged = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long is waited, once, for the ETag of a freshly changed file to hold (<see cref="FreshlyChanged"/>), and
+    /// by the check for a weak one to become strong, as Apache's does within a second.</summary>
     internal TimeSpan ETagSettles { get; init; } = TimeSpan.FromSeconds(3);
 
     /// <summary>The file or folder at <paramref name="path"/> as the server has it now; null: it has none, though the drive's
@@ -76,8 +80,23 @@ public sealed partial class WebDavClient
 
     /// <summary>The file of <paramref name="state"/>, to be kept before it is replaced or deleted. It is that file whole or a
     /// refusal: only a 200 with that very ETag will do, and a body of another length than the state's is refused, at the
-    /// latest when it ends.</summary>
+    /// latest when it ends. A file changed a moment ago is read again after <see cref="ETagSettles"/>, so that any change
+    /// after this one has another ETag; without the server's own times that can't be told, and the file stays read-only.</summary>
     public async Task<DavFile> GetForKeepingAsync(Uri address, DriveCredentials c, DavEntry state, long maxBytes, CancellationToken ct)
+    {
+        for (var again = false; ; again = true)
+        {
+            var (file, date, modified) = await ReadWholeAsync(address, c, state, maxBytes, ct);
+            // A time ahead of the server's, which some clients set, is as far from now as one behind.
+            if (date is { } d && modified is { } m && (d - m).Duration() >= FreshlyChanged) return file;
+            await file.DisposeAsync();
+            if (date is null || modified is null) throw NotWritable();
+            if (again) throw Changed();
+            await Task.Delay(ETagSettles, ct);
+        }
+    }
+
+    private async Task<(DavFile File, DateTimeOffset? Date, DateTimeOffset? Modified)> ReadWholeAsync(Uri address, DriveCredentials c, DavEntry state, long maxBytes, CancellationToken ct)
     {
         if (state is not { IsFolder: false, StrongETag: { } etag, Size: { } size and >= 0 }) throw NotWritable();
         if (size > maxBytes) throw FileTooLarge(maxBytes);
@@ -93,12 +112,13 @@ public sealed partial class WebDavClient
             if (Strong(sent) is null) throw NotWritable();
             var length = response.Content.Headers.ContentLength;
             if (sent != etag || (length is not null && length != size)) throw Changed();
-            return new DavFile(response, new DriveStream(await response.Content.ReadAsStreamAsync(ct), size, Timeout, Changed, KeepDeadline, exact: size))
+            var file = new DavFile(response, new DriveStream(await response.Content.ReadAsStreamAsync(ct), size, Timeout, Changed, KeepDeadline, exact: size))
             {
                 ETag = etag,
                 Length = size,
                 ContentType = response.Content.Headers.ContentType?.MediaType,
             };
+            return (file, response.Headers.Date, response.Content.Headers.LastModified);
         }
         catch
         {
@@ -161,7 +181,7 @@ public sealed partial class WebDavClient
             if (!Refused(await PutAsync(address, c, path, Condition.Still(old), third, ct))) return ConditionCheck.ReplaceIgnoresETag;
             if (!Refused(await DeleteAsync(address, c, path, Condition.Still(old), ct))) return ConditionCheck.DeleteIgnoresETag;
             if (await StateAsync(address, c, path, ct) is not { } state || state.StrongETag != current || state.Size != second.Length) return ConditionCheck.WritesAnyway;
-            await using (var file = await GetForKeepingAsync(address, c, state, second.Length, ct))
+            await using (var file = (await ReadWholeAsync(address, c, state, second.Length, ct)).File)
             {
                 var stored = new MemoryStream();
                 await file.Content.CopyToAsync(stored, ct);
@@ -181,7 +201,7 @@ public sealed partial class WebDavClient
                 {
                     try
                     {
-                        await using var file = await GetForKeepingAsync(address, c, state, MaxListingBytes, ct);
+                        await using var file = (await ReadWholeAsync(address, c, state, MaxListingBytes, ct)).File;
                         return etag;
                     }
                     catch (DriveException e) when (e.Code is DriveException.Changed or DriveException.NotWritable)
@@ -199,7 +219,7 @@ public sealed partial class WebDavClient
         {
             412 => true,
             >= 200 and < 300 => false,
-            var status => throw Failed(status!.Value),
+            var status => throw new DriveException(DriveException.Unreachable, $"The server answered a test of its conditions with an error ({status}), so nothing can be said about them. Try again later."),
         };
 
         // The answer, where it says something of the server and not of the moment.

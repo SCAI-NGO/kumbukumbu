@@ -107,7 +107,9 @@ Steps 1 and 2 are §5. The rest, for a replace or delete:
 4. **Keep.** `GET` the file and store it sealed (§7) as it streams. Only a 200 counts, with the ETag of step 3 and as
    many bytes as step 3 said: a connection cut early can look like a short file, and a short copy is no copy. For a
    change, the bytes must also be those the change was based on: a server whose ETag stays while the content changes is
-   caught here. Too large, out of storage, unreadable: nothing is written.
+   caught here. And the file's `Last-Modified` must lie at least 2 seconds from the server's own `Date`, else it is read
+   again after 3 seconds: where an ETag is made of a size and whole seconds, a second change within the same second would
+   keep it, and the write would destroy that change unseen. A server that sends neither time gives read-only files. Too large, out of storage, unreadable: nothing is written.
 5. **Write.** First the record's entry (§8), as *outcome unknown*; if it can't be written, nothing is. Then `PUT` or
    `DELETE` with `If-Match` and the ETag **of step 4**. MongoDB has acknowledged the kept version and the entry by
    majority before the request leaves.
@@ -213,8 +215,8 @@ towards the 120 requests a minute.
 - **Limit:** the check can't prove that a server compares and writes in one step. Nextcloud does on its own storage
   (§2); a folder on external storage, or on another backend than the one tried, may not. There a change from outside in
   the same few milliseconds could be lost; the version Kumbu² kept is still there. And a server whose ETag is a size and a
-  time in whole seconds normally fails at step 3, unless the second turned between the two writes; the next check finds
-  it then. Until it does, a change from outside of the same length in the same second as the file kept goes unseen.
+  time in whole seconds fails at step 3 only if both writes fall into one second, which over the internet they seldom do.
+  Keeping therefore doesn't rest on it (§4, step 4).
 
 ## 7. Kept versions
 

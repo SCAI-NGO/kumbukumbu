@@ -74,6 +74,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Set: how GET sends a file's ETag, from the one stored; null: without one.</summary>
     public Func<string, string?>? SentETag { get; set; }
 
+    /// <summary>Set: the Last-Modified GET sends for a file, given the Date it sends; null: neither. Unset, a file is old.</summary>
+    public Func<DateTimeOffset, DateTimeOffset?>? LastModified { get; set; }
+
     /// <summary>Listings tell no file's size.</summary>
     public bool Sizeless { get; set; }
 
@@ -166,10 +169,19 @@ internal sealed class FakeWebDav : HttpMessageHandler
         {
             var part = new HttpResponseMessage(GetStatus) { Content = new UnsizedContent(content[..cut]) };
             part.Headers.TryAddWithoutValidation("ETag", etag);
-            return part;
+            return Dated(part);
         }
 
-        return Bytes(GetStatus, content, "text/markdown", SentETag is null ? etag : SentETag(etag));
+        return Dated(Bytes(GetStatus, content, "text/markdown", SentETag is null ? etag : SentETag(etag)));
+    }
+
+    private HttpResponseMessage Dated(HttpResponseMessage response)
+    {
+        var date = DateTimeOffset.UtcNow;
+        if ((LastModified is null ? date.AddDays(-1) : LastModified(date)) is not { } modified) return response;
+        response.Headers.Date = date;
+        response.Content.Headers.LastModified = modified;
+        return response;
     }
 
     private async Task<HttpResponseMessage> WriteAsync(HttpRequestMessage request, string path, CancellationToken ct)

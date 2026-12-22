@@ -196,6 +196,27 @@ public sealed class WebDavWriteTests
         Assert.Equal(DriveException.TooLarge, (await Assert.ThrowsAsync<DriveException>(() => KeepAsync(client, Plan, max: 5))).Code);
     }
 
+    /// <summary>An ETag of size and whole seconds stays through a second change in the same second, which the write would then
+    /// overwrite unseen.</summary>
+    [Fact]
+    public async Task A_file_changed_a_moment_ago_is_kept_only_once_its_etag_can_hold()
+    {
+        var (client, server) = Drive();
+        server.LastModified = date => date.AddSeconds(-1);
+        Assert.Equal(DriveException.Changed, await KeepingRefusedAsync(client));
+
+        var reads = 0;
+        server.LastModified = date => date.AddSeconds(reads++ == 0 ? -1 : -4);
+        Assert.Equal("# Plan", await KeepAsync(client, Plan));
+        Assert.Equal(2, reads);
+
+        server.LastModified = date => date.AddYears(1);
+        Assert.Equal("# Plan", await KeepAsync(client, Plan));
+
+        server.LastModified = _ => null;
+        Assert.Equal(DriveException.NotWritable, await KeepingRefusedAsync(client));
+    }
+
     private static async Task<(ConditionCheck Check, string Name)> CheckAsync(WebDavClient client, FakeWebDav server)
     {
         string? name = null;
