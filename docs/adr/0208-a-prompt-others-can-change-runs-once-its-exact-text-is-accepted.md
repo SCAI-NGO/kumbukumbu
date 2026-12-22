@@ -14,8 +14,8 @@ could already change a prompt its owner then ran unseen.
 ## Decision
 
 Supersedes 0181 in part (own vaults only). Prompts from shared vaults are listed in a group of their own, with their vault
-and who last changed them. A prompt others can change (in a vault shared with the person, in her own while she shares it,
-or with a line someone else wrote) runs only once she has seen its full stored text and accepted it. The acceptance is hers
+and who last changed them. A prompt others can change or could once (in a vault shared with the person, or in one of her
+own that was ever shared) runs only once she has seen its full stored text and accepted it. The acceptance is hers
 alone, sealed in her AI state, and pinned to the text by its full SHA-256; the text is kept with it. Any change shows the
 difference and asks again. Accepting sends back the text that was shown and works only from the person's session.
 Invisible and direction-changing characters are shown as codes. In the prompt sheet it is accepted before it is edited or copied. Such a prompt never gets linked notes as context. A
@@ -30,5 +30,5 @@ weighed and left out: it gives up the one moment at which the person reads what 
 
 ## Consequences
 
-People who share a vault of their own are asked once per prompt in it, and after each change made outside the prompt
+People who share a vault of their own, or ever did, are asked once per prompt in it, and after each change made outside the prompt
 sheet. Acceptances and their texts take room in the user document, so both are capped.

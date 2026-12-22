@@ -39,11 +39,12 @@ version the run read, only the person's own session reaches `/api/ai`, and note 
 - The bee and the prompt sheet also list the prompts in `Prompts/` of the vaults shared with the person, in a group of
   their own, each with its vault and who last changed it. *(maintainer)* The name is the one History shows her: to a
   member another member is "another user" (collab design §8.2), and this doesn't loosen it.
-- **The rule: a prompt others can change, or have written in, needs accepting.** That is every prompt in a vault shared
-  with her, every prompt in a vault of her own that she shares with anyone, and, in one she no longer shares, every
-  prompt with a line another person wrote (by the note's record of who wrote what; a line without a record counts as
-  another's). *Why her own too:* a member with write access changes a prompt there just as well, and until now it ran
-  unseen. *Why by line, not by the last writer:* her own next edit would make a planted line look like hers.
+- **The rule: a prompt others can change, or could once, needs accepting.** That is every prompt in a vault shared with
+  her, and every prompt in a vault of her own that was ever shared: the vault document's `membershipsChanged` is above
+  zero. Every invitation and grant raises it and nothing resets it. *Why her own too:* a member with write access changes
+  a prompt there just as well, and until now it ran unseen. *Why "ever", not "now":* what a former member wrote stays
+  after they leave. *Why not by who wrote which line:* her own next edit makes the note look like hers, and a line someone
+  deleted ("never do …") leaves no trace. *Why not by the membership records:* they go with a member's account.
 - What she or an agent of hers writes or copies into a vault only she reaches is hers, as before. *Why:* whoever acts for
   her there can already write any note of hers; the copy says nothing about where its text came from.
 - A file on a drive is never a prompt, by its path neither. *Why:* people Kumbu² doesn't know write there.
@@ -131,8 +132,9 @@ Selection: only the range leaves; frontmatter, bounds, blank and split ranges re
 the range alone; a changed note is refused.
 Shared prompts: unaccepted, changed and moved prompts don't run; accepting a text that isn't the stored one fails; one
 person's acceptance is not another's; an API key can't accept; one's own shared vault asks too; a drive's file never runs;
-Not for AI; the ten-version flood still shows the difference; a line planted by a former member still asks after her own edit; an edited
-prompt run unsaved keeps its source's rules.
+Not for AI; the ten-version flood still shows the difference; a line planted or deleted
+by a former member still asks after her own edit, after sharing ended and after that member's account is gone; a vault
+never shared doesn't ask; an edited prompt run unsaved keeps its source's rules.
 Linked notes: foreign vault, second-degree, Not for AI, changed, over the limit; refused with a selection and with a
 shared prompt; nothing sent unless asked for.
 Policy: every combination of adult, provider and maker, with own and server keys; pins; the prompt's vault; members can't
