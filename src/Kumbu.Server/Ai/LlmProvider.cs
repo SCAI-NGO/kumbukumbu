@@ -53,10 +53,10 @@ public static class LlmErrors
     public static readonly TimeSpan Silence = TimeSpan.FromSeconds(90);
 
     /// <summary>What an upstream's 400 with <paramref name="message"/> means: too long where it speaks of that, no pictures
-    /// for a call that has some, else <paramref name="otherwise"/>.</summary>
+    /// for a call that has some (unless it is about money: Anthropic answers an empty balance with a 400), else <paramref name="otherwise"/>.</summary>
     internal static string OfBadRequest(string message, LlmCall call, string otherwise) =>
         message.Contains("too long", StringComparison.OrdinalIgnoreCase) || message.Contains("context", StringComparison.OrdinalIgnoreCase) ? TooLong
-        : call.Pictures > 0 ? NoPictures
+        : call.Pictures > 0 && !message.Contains("credit", StringComparison.OrdinalIgnoreCase) ? NoPictures
         : otherwise;
 }
 

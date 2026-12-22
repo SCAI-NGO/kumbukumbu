@@ -250,6 +250,7 @@ public sealed class OpenAiCompatibleProviderTests
     [InlineData(true, "prompt is too long: 210000 tokens > 200000 maximum", LlmErrors.TooLong)]
     [InlineData(false, "prompt is too long: 210000 tokens > 200000 maximum", LlmErrors.TooLong)]
     [InlineData(true, "Could not process image", LlmErrors.NoPictures)]
+    [InlineData(true, "Your credit balance is too low to access the API", LlmErrors.Unavailable)]
     [InlineData(false, "Something else", LlmErrors.Unavailable)]
     public void Anthropics_400_is_told_apart_the_same_way(bool pictures, string message, string kind) =>
         Assert.Equal(kind, LlmErrors.OfBadRequest(message, pictures ? WithPicture : Call, LlmErrors.Unavailable));
