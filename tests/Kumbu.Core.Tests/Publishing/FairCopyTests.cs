@@ -237,6 +237,8 @@ public class FairCopyTests
     [InlineData("- ```\n", "", "", 100_000)]
     [InlineData("[file:](x)", "", "", 100_000)]
     [InlineData("[https://kumbu.example.org/](x)", "", "", 35_000)]
+    [InlineData("https://old.example.net/n/", "", "", 35_000)]
+    [InlineData("//old.example.net&#47;", "", "", 35_000)]
     [InlineData("[obsidian://a](x)", "", "", 60_000)]
     public void Deep_nesting_finishes_quickly(string before, string middle, string after, int n)
     {
@@ -452,6 +454,32 @@ public class FairCopyTests
     [InlineData("<alice@example.org>")]
     [InlineData("[r][web]\n\n[web]: https://example.org/router")]
     public void Web_links_stay(string link) => Assert.Equal(link, Text(link));
+
+    /// <summary>A note's address keeps the host it was copied from: the server's name before it moved, or that of another way
+    /// in. A move of the note follows it whatever the host (<see cref="Kumbu.Core.Links.VaultLink"/>), so a copy must know it too.</summary>
+    [Theory]
+    [InlineData("a [plan](https://old.example.net/n/ID/Private/Plan.md#Work) b", "a plan b")]
+    [InlineData("a [plan][p] b\n\n[p]: https://old.example.net/n/ID/Private/Plan.md", "a plan b\n")]
+    [InlineData("a <http://old.example.net:8080/n/ID/Private/Plan.md> b", "a  b")]
+    [InlineData("a https://old.example.net/n/ID/Private/Plan.md, b", "a , b")]
+    [InlineData("a https://old.example.net/n/ID b", "a  b")]
+    [InlineData("a //old.example.net/n/ID/Private/Plan.md b", "a  b")]
+    [InlineData("a https://old.example.net&#47;n&#47;ID&#47;Private b", "a  b")]
+    [InlineData("a [plan](https://old.example.net/%6E/ID/Private/Plan.md) b", "a plan b")]
+    [InlineData("a ![shot](https://old.example.net/n/ID/Private/a.png) b", "a shot b")]
+    [InlineData("[x](https://example.org/r?u=https://old.example.net/n/ID/Private/Plan.md)", "x")]
+    [InlineData("[x](https://example.org/r \"https://old.example.net/n/ID/Private/Plan.md\")", "x")]
+    [InlineData("a https://old<b></b>.example.net/n/ID/Private/Plan.md b", "a  b")]
+    [InlineData("[x](https://example.org/n/0123/Plan)", "[x](https://example.org/n/0123/Plan)")]
+    [InlineData("[x](https://example.org/en/ID/Plan)", "[x](https://example.org/en/ID/Plan)")]
+    [InlineData("[x](https://example.org/a/n/ID/Plan)", "[x](https://example.org/a/n/ID/Plan)")]
+    public void An_address_of_a_note_is_a_vault_link_whatever_its_host(string content, string copy)
+    {
+        foreach (var own in new[] { "https://kumbu.example.org", null })
+        {
+            Assert.Equal(copy.Replace("ID", "0123456789abcdef0123456789abcdef", StringComparison.Ordinal), Text(content.Replace("ID", "0123456789abcdef0123456789abcdef", StringComparison.Ordinal), own));
+        }
+    }
 
     [Fact]
     public void Links_to_the_server_itself_are_vault_links()
