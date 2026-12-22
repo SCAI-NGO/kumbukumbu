@@ -175,6 +175,7 @@ public static class AiApi
         ai.MapGet("/glossary", GlossarySourcesAsync).Errors(400, 401, 403, 404);
         ai.MapGet("/links", LinksAsync).Errors(400, 401, 403, 404, 409);
         ai.MapPost("/run", RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 413, 429);
+        ai.MapPost("/describe", DescribeApi.RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 429, 502, 503);
     }
 
     private static async ValueTask<object?> Offered(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
@@ -269,7 +270,7 @@ public static class AiApi
             maxGroup));
     }
 
-    private static async Task<VaultAccess> AccessAsync(string vault, EncryptedNoteStore notes, CancellationToken ct) =>
+    internal static async Task<VaultAccess> AccessAsync(string vault, EncryptedNoteStore notes, CancellationToken ct) =>
         (await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == vault) ?? throw ApiErrors.NotFound($"There is no vault '{vault}'.");
 
     private static async Task<Ok<AiVaultView>> VaultAsync(
@@ -494,8 +495,7 @@ public static class AiApi
             ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
         if (dropped > 0) log.LogWarning("An AI action left out {Dropped} of the vault's glossary terms and fixed translations to fit its system text", dropped);
 
-        using var slot = runs.Enter(userId, options.Value.AiActions)
-            ?? throw new ApiException(StatusCodes.Status429TooManyRequests, "Too many AI actions running at once; wait for one to finish.");
+        using var slot = Enter(runs, userId, options.Value.AiActions);
 
         await store.ChangeAsync(userId, caller.UserKey!, s =>
         {
@@ -517,6 +517,10 @@ public static class AiApi
         var call = new LlmCall(route.Offer.Alias, route.Effort, system, ActionPrompts.User(body0, tag, linked), action.MaxTokens);
         await WriteFramesAsync(http, calls.StreamAsync(route, call, userId, custom is null ? action.Id : "prompt", ct), ct);
     }
+
+    /// <summary>A place among the running actions, or the refusal (429).</summary>
+    internal static IDisposable Enter(AiRuns runs, string userId, AiActionsOptions options) =>
+        runs.Enter(userId, options) ?? throw new ApiException(StatusCodes.Status429TooManyRequests, "Too many AI actions running at once; wait for one to finish.");
 
     /// <summary>Begins the NDJSON answer of a run with its <c>start</c> frame: what it runs with, and what its result is for.</summary>
     internal static async Task StartAsync(HttpContext http, AiRoute route, string level, AiMode mode, string? name, CancellationToken ct)
@@ -810,7 +814,7 @@ public static class AiApi
         [.. (await notes.ListNoteStampsAsync(root, ct)).Where(s => s.NotForAi.Mine || s.NotForAi.Owner).Select(s => s.Path)];
 
     /// <summary>Whether a vault is Not for AI for the caller: by her own mark or the owner's.</summary>
-    private static async Task<bool> VaultNotForAiAsync(EncryptedNoteStore notes, string vault, CancellationToken ct) =>
+    internal static async Task<bool> VaultNotForAiAsync(EncryptedNoteStore notes, string vault, CancellationToken ct) =>
         await notes.VaultRightsAsync(vault, ct) is { NotForAi: { Mine: true } or { Owner: true } };
 
     private static bool Flag(IReadOnlyDictionary<string, object?>? values, string key) =>
