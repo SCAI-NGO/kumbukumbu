@@ -1,4 +1,4 @@
-# 0209. A drive takes writes only while its server honours conditions
+# 0210. A drive takes writes only while its server honours conditions
 
 - **Date:** 2026-12-22
 - **Status:** Proposed
@@ -7,7 +7,7 @@
 
 ## Context
 
-The write path (ADR 0208) rests on `If-Match` and `If-None-Match`. Some servers send ETags and ignore the conditions.
+The write path (ADR 0209) rests on `If-Match` and `If-None-Match`. Some servers send ETags and ignore the conditions.
 
 ## Decision
 

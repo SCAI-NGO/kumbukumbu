@@ -4,10 +4,10 @@
 - **Decided by:** Chris (brief of 2026-12-22); what is marked *(Claude's call)* is a builder's decision he can overturn
 - **Builds on:** [WebDAV drives](2026-12-13-webdav-drives-design.md), whose §12 this replaces;
   [agent write proposals](2026-12-12-agent-write-proposals-design.md) (ADR 0171)
-- **ADRs:** [0208](../../adr/0208-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md),
-  [0209](../../adr/0209-a-drive-takes-writes-only-while-its-server-honours-conditions.md),
-  [0210](../../adr/0210-kept-versions-and-the-record-are-the-persons-and-outlive-the-drive.md),
-  [0211](../../adr/0211-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md)
+- **ADRs:** [0209](../../adr/0209-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md),
+  [0210](../../adr/0210-a-drive-takes-writes-only-while-its-server-honours-conditions.md),
+  [0211](../../adr/0211-kept-versions-and-the-record-are-the-persons-and-outlive-the-drive.md),
+  [0212](../../adr/0212-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md)
 
 ## 1. What and why
 
@@ -16,7 +16,8 @@ Drives are a read-only preview. They become writable in 1.1.0 (Chris), under one
 > **Kumbu² destroys nothing on a drive that it can't bring back.**
 
 It is enforced in the server, in one place, whoever writes and however clever an agent is. It is the drives' part of the
-principle for everything that isn't the person's own vault: **propose → approve → check → keep → write**. An agent's
+principle for everything that isn't the person's own vault (ADR 0208, rows D1 to D6 of its
+table): **propose → approve → check → keep → write**. An agent's
 write takes all five steps, a person's own the last three.
 
 The rule protects against **loss, not disclosure**: what lands in a folder others can read has been read.
@@ -212,7 +213,7 @@ towards the 120 requests a minute.
 
 - Every change and deletion leaves one, whatever the type, for **30 days; she can raise that to up to 90** (Chris).
   Raising it extends those already kept; lowering it applies to new ones only, so that no setting takes back a promise.
-- **They are the person's, not the drive's** (ADR 0210). A drive's key goes with the drive, and kept versions must
+- **They are the person's, not the drive's** (ADR 0211). A drive's key goes with the drive, and kept versions must
   outlive it. They are sealed under random keys of their own, kept as a list on her account under her user key. When
   that changes ("Re-encrypt my vaults", recovery; a new password alone doesn't), the list is re-sealed **and gets a new
   key for all that comes**, so that an old one opens nothing new; older keys stay for what they sealed. Only her web
