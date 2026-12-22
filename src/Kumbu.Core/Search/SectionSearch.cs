@@ -104,7 +104,8 @@ public static class SectionSearch
                 var (byMeaning, byWords) = wordsOnly.Count == 0 && stale.Count == 0 && edited.Count == 0
                     ? (chunks, [])
                     : (chunks.Where(c => !ByWords(c)).ToList(), chunks.Where(ByWords).ToList());
-                var alternates = alternate is null ? [] : await AlternatesAsync(byMeaning, semantic, bound, alternate, ct);
+                var alternates = alternate is null ? [] : await AlternatesAsync(
+                    edited.Count == 0 ? byMeaning : chunks.Where(c => !wordsOnly.Contains(c.Path.Vault!) && !stale.Contains(c.Path)).ToList(), semantic, bound, alternate, ct);
                 ranked = RankByMeaning([.. byMeaning, .. alternates], semantic, query, mode == SearchMode.Meaning);
                 if (pages) ranked = WithPages(ranked, semantic, pageChunks, ArchiveFolder.Shown(scope, archive), leftOut);
                 if (drives is not null)

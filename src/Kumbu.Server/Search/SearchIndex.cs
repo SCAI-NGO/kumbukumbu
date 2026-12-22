@@ -65,11 +65,6 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>The longest a written note waits before it is queued, however often it is written meanwhile.</summary>
     public static readonly TimeSpan WriteCeiling = TimeSpan.FromMinutes(2);
 
-    /// <summary>How long the vectors of a removed or changed text are kept in memory, so that a moved note or section
-    /// isn't paid for again: a move queues the old path before the new one, and the new one's writes may settle for
-    /// <see cref="WriteCeiling"/> first.</summary>
-    internal static readonly TimeSpan DroppedFor = TimeSpan.FromMinutes(10);
-
     /// <param name="analyses">Where the text of PDFs is read from; without it, PDFs aren't indexed.</param>
     /// <param name="tokenizer">What bounds the chunks; without it, the fallback bound.</param>
     /// <param name="page">The page's search-by-meaning settings: whenever they change, every open vault catches up, so a
@@ -535,16 +530,15 @@ public sealed class SearchIndex : BackgroundService
         vault.Embeddings = vault.Embeddings.Remove(path);
     }
 
-    /// <summary>Keeps the vectors of <paramref name="old"/> that <paramref name="next"/> doesn't hold for
-    /// <see cref="DroppedFor"/>, and lets go of older ones.</summary>
+    /// <summary>Keeps the vectors of <paramref name="old"/> that <paramref name="next"/> doesn't hold for a while
+    /// (<see cref="UnlockedVault.DroppedFor"/>).</summary>
     private void Drop(UnlockedVault vault, NoteEmbeddings old, NoteEmbeddings? next)
     {
         var now = _time.GetUtcNow();
-        while (vault.DroppedVectors.TryPeek(out var first) && now - first.At > DroppedFor) vault.DroppedVectors.Dequeue();
         var kept = next is not null && next.Model == old.Model ? VectorsOf(next).Select(v => v.Hash).ToHashSet(StringComparer.Ordinal) : [];
         foreach (var (hash, vector) in VectorsOf(old))
         {
-            if (kept.Add(hash)) vault.DroppedVectors.Enqueue((now, old.Model, hash, vector));
+            if (kept.Add(hash)) vault.Drop(old.Model, hash, vector, now);
         }
     }
 
@@ -589,6 +583,9 @@ public sealed class SearchIndex : BackgroundService
             ct);
     }
 
+    /// <summary>The scheme of a PDF's embeddings made from an earlier analysis of the same file (no chunker's).</summary>
+    private const string Outdated = "outdated";
+
     /// <summary>Embeds the chunks (start line or page, part, the text to embed, and an article's other language or null)
     /// and the properties (name and the text to embed) and stores them as the path's embeddings at <paramref name="version"/>
     /// under the current scheme; under the vault's index gate. Throws <see cref="EmbeddingHeldException"/>, nothing sent, where
@@ -619,15 +616,23 @@ public sealed class SearchIndex : BackgroundService
         // Vectors are reused by the hash of their text, but only the current model's: the same text gives
         // another vector under another model. Under another scheme it gives the same, so chunking anew keeps them.
         var wanted = hashes.ToHashSet(StringComparer.Ordinal);
-        var now = _time.GetUtcNow();
         var known = vault.Embeddings.Values.Where(e => e.Model == model).SelectMany(VectorsOf)
-            .Concat(vault.DroppedVectors.Where(d => d.Model == model && now - d.At <= DroppedFor).Select(d => (d.Hash, d.Vector)))
+            .Concat(vault.DroppedVectors(_time.GetUtcNow()).Where(d => d.Model == model).Select(d => (d.Hash, d.Vector)))
             .Where(v => wanted.Contains(v.Hash) && FitsLength(v.Vector, driver)).GroupBy(v => v.Hash).ToDictionary(g => g.Key, g => g.First().Vector);
         var missing = Enumerable.Range(0, texts.Count).Where(i => !known.ContainsKey(hashes[i])).DistinctBy(i => hashes[i]).ToList();
         // Once per note, and only where something would be sent: what costs nothing never waits, and a note under way is finished.
         if (mayHold && missing.Count > 0 && await HoldAsync(vault, ct) is { } hold)
         {
-            await KeepKnownAsync();
+            try
+            {
+                await KeepKnownAsync();
+            }
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                // The note waits all the same: at worst what was known is paid for again.
+                _log.LogWarning("Vault {VaultId}: keeping the known vectors of a note that waits failed: {Error}", vault.Id, e.GetType().Name);
+            }
+
             throw new EmbeddingHeldException(hold);
         }
 
@@ -691,6 +696,14 @@ public sealed class SearchIndex : BackgroundService
             var own = vault.Embeddings.GetValueOrDefault(path);
             // Another model's are kept as they are: its owner may switch back to it.
             if (own is not null && own.Model != model) return;
+            if (own?.Version == version && semantic is null)
+            {
+                // A PDF analysed anew, whose file didn't change: marked, or the next unlock would take its old pages for
+                // current. They are found meanwhile, as those of another scheme are.
+                if (IsCurrent(own, version, driver, pdf: true)) await StoreAsync(vault, path, filter, own with { Scheme = Outdated }, ct);
+                return;
+            }
+
             var has = own is null ? [] : VectorsOf(own).Select(v => v.Hash).ToHashSet(StringComparer.Ordinal);
             var more = Enumerable.Range(0, texts.Count).Where(i => known.ContainsKey(hashes[i]) && !has.Contains(hashes[i])).ToList();
             if (more.Count == 0) return;

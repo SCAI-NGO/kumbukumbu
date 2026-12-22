@@ -358,7 +358,7 @@ public sealed class DriveIndexer : BackgroundService
         long? room = shared is null ? null : await shared.Room.WaitAsync(ct);
         var credentials = new DriveCredentials(settings.Username, settings.Password);
         var gone = new ConcurrentBag<VaultPath>();
-        var (full, paused, refused) = (false, false, (DriveException?)null);
+        var (full, paused, locked, refused) = (false, false, false, (DriveException?)null);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         await Parallel.ForEachAsync(todo, new ParallelOptions { MaxDegreeOfParallelism = PerDrive, CancellationToken = ct }, async (entry, _) =>
@@ -376,7 +376,7 @@ public sealed class DriveIndexer : BackgroundService
 
         async Task IndexFileAsync(VaultPath path, DriveFile file)
         {
-            if (stop.IsCancellationRequested || _time.GetUtcNow() > until) return;
+            if (stop.IsCancellationRequested || locked || _time.GetUtcNow() > until) return;
             if (room is { } r && Interlocked.Read(ref shared!.Spent) >= r)
             {
                 full = true;
@@ -478,6 +478,9 @@ public sealed class DriveIndexer : BackgroundService
                     return false;
                 }
 
+                // Locked meanwhile, as nobody used it: the whole run ends, as its key doesn't stay in memory for the wait. The
+                // next unlock goes on.
+                if (locked = locked || !_catalog.IsOpen(v)) return false;
                 held?.TrySetResult();
                 if (hold.Until - _time.GetUtcNow() is { Ticks: > 0 } wait)
                 {
@@ -490,8 +493,7 @@ public sealed class DriveIndexer : BackgroundService
                         return false;
                     }
 
-                    // Locked meanwhile, as nobody used it: its key doesn't stay in memory for the wait. The next unlock goes on.
-                    if (!_catalog.IsOpen(v)) return false;
+                    if (locked = locked || !_catalog.IsOpen(v)) return false;
                 }
             }
         }

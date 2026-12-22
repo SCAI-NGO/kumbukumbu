@@ -422,7 +422,6 @@ public sealed partial class PageEmbeddingsIndexTests
     [Fact]
     public async Task While_held_a_note_edited_and_moved_and_a_section_moved_to_another_note_keep_what_was_paid_for()
     {
-        static string Section(string word) => $"# {word}\n\n{string.Join(' ', Enumerable.Repeat($"The {word} are in the garden again today.", 60))}\n\n";
         var (s, http, time, world) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
         await WriteAsync(s, "u1", "/Anna/old/farm.md", Section("hens") + Section("ducks"));
         await WriteAsync(s, "u1", "/Anna/barn.md", Section("cows") + Section("goats"));
@@ -434,7 +433,7 @@ public sealed partial class PageEmbeddingsIndexTests
         // Cut first, pasted afterwards, beside a new section, so that the other waits.
         await EditAsync(s, "u1", "/Anna/barn.md", Section("cows"));
         await EditAsync(s, "u1", "/Anna/other/barn.md", Section("owls") + Section("goats"));
-        time.Advance(SearchIndex.DroppedFor + Minute);
+        time.Advance(UnlockedVault.DroppedFor + Minute);
         await s.IdleAsync();
 
         // As stored: another process reads the same.
@@ -462,6 +461,90 @@ public sealed partial class PageEmbeddingsIndexTests
             .Count(c => !c.EmbeddingText.Contains("The ducks", StringComparison.Ordinal) && !c.EmbeddingText.Contains("The goats", StringComparison.Ordinal));
         Assert.InRange(http.Tokens - spent, 1, fresher * Embeddings.TokensPerText);
     }
+
+    [Fact]
+    public async Task A_note_waits_also_when_its_known_vectors_cant_be_stored()
+    {
+        var (s, _, time, world) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
+        await WriteAsync(s, "u1", "/Anna/a/hens.md", Section("hens"));
+        await LimitAsync(s, c => c.PersonBudget = 1);
+        // Every write of embeddings is refused.
+        await world.Db.RunCommandAsync<BsonDocument>(new BsonDocument { { "collMod", "embeddings" }, { "validator", new BsonDocument("nowhere", new BsonDocument("$exists", true)) } }, cancellationToken: Ct);
+
+        await WriteAsync(s, "u1", "/Anna/b/hens.md", Section("hens") + Section("ducks"));
+
+        Assert.Equal(1, s.Index.QueuedIn(await s.VaultAsync("u1", "Anna")));
+        await world.Db.RunCommandAsync<BsonDocument>(new BsonDocument { { "collMod", "embeddings" }, { "validator", new BsonDocument() } }, cancellationToken: Ct);
+        await LimitAsync(s, c => c.PauseOverBudget = false);
+        await AfterAsync(s, time, Minute);
+        Assert.True(await EmbeddedAsync(s, "u1", "/Anna/b/hens.md"));
+    }
+
+    [Fact]
+    public async Task Dropped_vectors_count_as_memory_and_go_after_ten_minutes_by_the_sweep()
+    {
+        var (s, _, time, _) = await LimitedAsync(_ => { });
+        await WriteAsync(s, "u1", At(0), Section("hens"));
+        var anna = await s.VaultAsync("u1", "Anna");
+        var before = anna.ApproxBytes;
+        await TrashAsync(s, "u1", At(0));
+
+        Assert.True(anna.HasDropped);
+        Assert.True(anna.ApproxBytes >= before);
+        time.Advance(UnlockedVault.DroppedFor - Minute);
+        s.Catalog.Sweep();
+        Assert.True(anna.HasDropped);
+        time.Advance(2 * Minute);
+        s.Catalog.Sweep();
+        Assert.True(s.Catalog.IsOpen(anna));
+        Assert.False(anna.HasDropped);
+        Assert.True(anna.ApproxBytes < before);
+    }
+
+    [Fact]
+    public async Task While_held_vectors_are_compared_only_for_text_that_is_still_there_and_where_it_is_now()
+    {
+        var (s, _, _, _) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
+        await WriteAsync(s, "u1", "/Anna/farm.md", Section("hens") + Section("ducks"));
+        await LimitAsync(s, c => c.PersonBudget = 1);
+        var text = Section("owls") + Section("ducks");
+        await EditAsync(s, "u1", "/Anna/farm.md", text);
+
+        var stored = await s.Notes("u1").VectorsAsync(P("/Anna"), Ct);
+
+        Assert.Equal(1, stored.Pending);
+        var ducks = Chunker.Split(new Note(P("/Anna/farm.md"), text), s.Index.Bound).Where(c => c.EmbeddingText.Contains("The ducks", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(ducks);
+        Assert.All(ducks, d => Assert.Contains(stored.Chunks, c => (c.StartLine, c.Part) == (d.StartLine, d.Part)));
+        var now = Chunker.Split(new Note(P("/Anna/farm.md"), text), s.Index.Bound).Where(c => c.EmbeddingText.Contains("The owls", StringComparison.Ordinal)).Select(c => (c.StartLine, c.Part)).ToHashSet();
+        Assert.DoesNotContain(stored.Chunks, c => now.Contains((c.StartLine, c.Part)));
+    }
+
+    [Fact]
+    public async Task While_held_an_articles_other_language_is_found_only_by_the_text_it_still_has()
+    {
+        static NoteSource Farm(string english, long revision) => new("wikipedia", "Q1",
+            new Dictionary<string, SourceLanguage> { ["de"] = new("Hof", revision, T0), ["en"] = new("Farm", 1, T0) }, "de",
+            new Dictionary<string, string> { ["de"] = "Ein Hof.\n", ["en"] = english });
+        static StoredNote Article(NoteSource source, long revision) => new(P("/Anna/Hof.md"),
+            Kumbu.Core.Wikipedia.ArticleNote.Compose(source, "de", (_, _) => null, P("/Anna/Hof.md")), revision, "Wikipedia", T0, [], Ref: WriterRef.ForSource("wikipedia"), Source: source);
+        var (s, _, _, _) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
+        var notes = s.Notes("u1");
+        Assert.True(await notes.TryCreateAsync(Article(Farm(Section("hens") + Section("ducks"), 1), 1), Ct));
+        await s.IdleAsync();
+        await LimitAsync(s, c => c.PersonBudget = 1);
+        var source = Farm(Section("owls") + Section("ducks"), 2);
+        Assert.True(await notes.TryReplaceAsync((await notes.GetAsync(P("/Anna/Hof.md"), Ct))!, Article(source, 2), Ct));
+        await s.IdleAsync();
+
+        var hits = (await notes.SearchAsync(P("/Anna"), "ducks", int.MaxValue, Ct)).Hits.Where(h => h.Lang == "en").ToList();
+
+        var english = Chunker.Split(new Note(P("/Anna/Hof.md"), Kumbu.Core.Wikipedia.ArticleNote.Searchable(source, "en")!), s.Index.Bound);
+        Assert.NotEmpty(hits);
+        Assert.All(hits, h => Assert.DoesNotContain("The owls", english.Single(c => (c.StartLine, c.Part) == (h.StartLine, h.Part)).EmbeddingText));
+    }
+
+    private static string Section(string word) => $"# {word}\n\n{string.Join(' ', Enumerable.Repeat($"The {word} are in the garden again today.", 60))}\n\n";
 
     private static async Task MoveAsync(Server s, string from, string to)
     {

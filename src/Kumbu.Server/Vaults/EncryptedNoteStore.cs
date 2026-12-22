@@ -1326,7 +1326,7 @@ public sealed class EncryptedNoteStore(
                         if (hold is not null)
                         {
                             edited.Add(access.ToCaller(path));
-                            embedded = StillAsEmbedded(path, note.Content, e);
+                            embedded = StillAsEmbedded(note, e, index.Bound);
                         }
                     }
 
@@ -1394,25 +1394,28 @@ public sealed class EncryptedNoteStore(
             Held = [.. held.OrderBy(h => h.Vault, StringComparer.Ordinal)],
         };
 
-        // The sections of the note as it is now whose text was embedded, wherever they moved to; an article's other
-        // languages as they were embedded, as only the source writes those.
-        IEnumerable<(EmbeddedChunk, int, int)> StillAsEmbedded(VaultPath path, string content, NoteEmbeddings e)
-        {
-            var byText = e.Chunks.Where(c => c.Lang is null).GroupBy(c => c.Hash, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-            foreach (var chunk in Kumbu.Core.Search.Chunker.Split(new Note(path, content), index.Bound))
-            {
-                if (byText.TryGetValue(Search.SearchIndex.Hash(chunk.EmbeddingText), out var known)) yield return (known, chunk.StartLine, chunk.Part);
-            }
-
-            foreach (var chunk in e.Chunks.Where(c => c.Lang is not null)) yield return (chunk, chunk.StartLine, chunk.Part);
-        }
-
         static string Why(Search.EmbeddingHold hold) => hold.Renews is { } renews
             ? $"this month's budget for semantic search is used up, until {renews.ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture)}"
             : "this server limits the tokens it embeds per minute";
 
         static string Named((Kumbu.Core.Search.SemanticState, string Reason, IReadOnlyList<VaultAccess> Vaults) u) =>
             $"{string.Join(", ", u.Vaults.Select(v => v.Name).Order(StringComparer.Ordinal))}: {u.Reason}";
+    }
+
+    /// <summary>The sections of the note as it is now, an article's other languages included, whose text was embedded, at the
+    /// line and part they are at now.</summary>
+    private static IEnumerable<(EmbeddedChunk Chunk, int StartLine, int Part)> StillAsEmbedded(StoredNote note, NoteEmbeddings e, Kumbu.Core.Search.ChunkBound bound)
+    {
+        var byText = e.Chunks.GroupBy(c => (c.Lang, c.Hash)).ToDictionary(g => g.Key, g => g.First());
+        IEnumerable<(string? Lang, string Text)> texts = [(null, note.Content)];
+        if (note.Source is { } source) texts = texts.Concat(Kumbu.Core.Wikipedia.ArticleNote.Alternates(source).Select(a => ((string?)a.Language, a.Text)));
+        foreach (var (lang, text) in texts)
+        {
+            foreach (var chunk in Kumbu.Core.Search.Chunker.Split(new Note(note.Path, text), bound))
+            {
+                if (byText.TryGetValue((lang, Search.SearchIndex.Hash(chunk.EmbeddingText)), out var known)) yield return (known, chunk.StartLine, chunk.Part);
+            }
+        }
     }
 
     /// <summary>
@@ -1454,11 +1457,20 @@ public sealed class EncryptedNoteStore(
             var model = provider.Driver.ModelKey;
             var within = access.ToVault(scope);
             var embeddings = vault.Embeddings;
-            foreach (var path in vault.Notes.Keys)
+            var held = index.HeldIn(vault) is not null;
+            foreach (var (path, (_, note)) in vault.Notes)
             {
                 if (!InScope(within, path) || HiddenIn(access, path)) continue;
                 if (!embeddings.TryGetValue(path, out var e) || e.Model != model || e.Scheme != scheme) { pending++; continue; }
                 var caller = access.ToCaller(path);
+                if (held && e.Version != note.Version)
+                {
+                    // Not for seconds but for as long as the hold lasts: only the text the note still has, where it is now.
+                    pending++;
+                    foreach (var (chunk, line, part) in StillAsEmbedded(note, e, index.Bound)) if (chunk.Lang is null) chunks.Add(new(caller, line, part, model, chunk.Vector));
+                    continue;
+                }
+
                 // An article's other languages aren't compared: similar and the graph go by the text a note shows.
                 foreach (var chunk in e.Chunks.Where(c => c.Lang is null)) chunks.Add(new(caller, chunk.StartLine, chunk.Part, model, chunk.Vector));
             }

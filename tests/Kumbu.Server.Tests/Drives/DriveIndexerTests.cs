@@ -741,21 +741,25 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
-    public async Task A_first_index_that_waits_for_the_rate_no_longer_keeps_the_drive_open()
+    public async Task A_first_index_that_waits_for_the_rate_no_longer_keeps_the_drive_open_and_ends_with_its_lock()
     {
         var w = await LimitedWorldAsync(c => c.TokensPerMinute = 1);
+        for (var i = 0; i < 40; i++) w.Server.Put($"/Notes/more/n{i}.txt", $"Text number {i}.\n");
 
         var first = w.Indexer.IndexPickAsync(w.Drive, "/Notes", Ct);
-        while (!first.IsCompleted)
+        while (w.Catalog.IsOpen(w.Drive))
         {
-            w.Time.Advance(TimeSpan.FromMinutes(1));
+            w.Time.Advance(TimeSpan.FromSeconds(30));
             w.Catalog.Sweep();
             await Task.Delay(20, Ct);
         }
 
-        await first;
-        Assert.False(w.Catalog.IsOpen(w.Drive));
-        Assert.InRange(w.Drive.Embeddings.Count, 1, 3);
+        // The wait under way ends, and no other file's begins.
+        var embedded = w.Drive.Embeddings.Count;
+        w.Time.Advance(TimeSpan.FromMinutes(1));
+        await first.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.InRange(w.Drive.Embeddings.Count, embedded, embedded + DriveIndexer.PerDrive);
+        Assert.True(embedded < 40);
     }
 
     [Fact]
