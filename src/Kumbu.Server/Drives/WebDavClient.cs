@@ -26,7 +26,12 @@ public sealed record DriveCredentials(string Username, string Password)
 /// with <c>/</c> (the address itself is <c>/</c>), without a trailing slash. <see cref="FolderSize"/> is a folder's size as
 /// the server tells it without a walk (<c>quota-used-bytes</c>, RFC 4331, or Nextcloud's <c>oc:size</c>). <see cref="ETag"/>
 /// is in the form <see cref="DavFile.ETag"/> has, so the two compare.</summary>
-public sealed record DavEntry(string Path, bool IsFolder, long? Size, DateTimeOffset? Modified, string? ETag, long? FolderSize);
+public sealed record DavEntry(string Path, bool IsFolder, long? Size, DateTimeOffset? Modified, string? ETag, long? FolderSize)
+{
+    /// <summary>A file's ETag exactly as the server sent it, where it is one strong, quoted tag: what a write's condition
+    /// may name. Null: this file can't be written.</summary>
+    public string? StrongETag { get; init; }
+}
 
 /// <summary>What changed below a folder since a sync token (RFC 6578), and the token to ask with next time.</summary>
 public sealed record SyncResult(string Token, IReadOnlyList<DavEntry> Changed, IReadOnlyList<string> Removed);
@@ -86,7 +91,7 @@ public static class WebDavServices
 
 /// <summary>
 /// The server's only way to a drive (the WebDAV drives design §3.2, ADR 0202): PROPFIND, REPORT <c>sync-collection</c> and
-/// GET below the drive's address, with the drive's credentials as HTTP Basic on each request, and the requests of
+/// GET below the drive's address, and the conditional writes (in <c>WebDavClient.Writes.cs</c>), with the drive's credentials as HTTP Basic on each request, and the requests of
 /// Nextcloud's sign-in (<see cref="NextcloudLogin"/>) through the same checks. Every answer is waited for
 /// at most <see cref="RequestTimeout"/>, and so is every read of its body; a listing is read to at most
 /// <see cref="MaxListingBytes"/> within <see cref="ListingReads"/> times that in all, a file to the caller's cap, and for
@@ -97,7 +102,7 @@ public static class WebDavServices
 /// <see cref="MaxETag"/>) are ignored. Every failure is a <see cref="DriveException"/> with its sentence; the server's
 /// log gets the method and the status only.
 /// </summary>
-public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> log)
+public sealed partial class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> log)
 {
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10);
     public const int MaxListingBytes = 8 * 1024 * 1024;
@@ -241,10 +246,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
     /// 401 and a 404 or 410 are refusals here; any other answer is the caller's to judge.</summary>
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, DriveCredentials? c, CancellationToken ct)
     {
-        if (c is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{c.Username}:{c.Password}")));
-        request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
-        // Uncompressed only, so the caps count what is read; a server that compresses all the same is refused below.
-        request.Headers.AcceptEncoding.ParseAdd("identity");
+        Prepare(request, c);
         using var client = http.CreateClient(WebDavServices.HttpClientName);
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         wait.CancelAfter(Timeout);
@@ -303,6 +305,14 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             throw new DriveException(DriveException.NotWebDav, "The server sent its answer compressed, though Kumbu² asked it not to.");
         }
         return response;
+    }
+
+    private static void Prepare(HttpRequestMessage request, DriveCredentials? c)
+    {
+        if (c is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{c.Username}:{c.Password}")));
+        request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+        // Uncompressed only, so the caps count what is read; a server that compresses all the same is refused.
+        request.Headers.AcceptEncoding.ParseAdd("identity");
     }
 
     private DriveException Refused(HttpRequestMessage request, string code, string message)
@@ -513,7 +523,8 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             folder ? null : Number(answer.Length),
             modified,
             etag,
-            folder ? Number(answer.Quota) ?? Number(answer.Size) : null);
+            folder ? Number(answer.Quota) ?? Number(answer.Size) : null)
+        { StrongETag = folder ? null : Strong(answer.ETag) };
     }
 
     /// <summary>An ETag as both a listing and a GET give it: quoted, without the weak marker <c>W/</c>, which says how the
@@ -604,8 +615,8 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
 
     /// <summary>A body read through the drive's bounds: at most <c>cap</c> bytes, each read within <c>timeout</c> and all
     /// of them within <c>total</c> (none: the caller bounds the whole), and a connection that breaks off is
-    /// <see cref="DriveException.Unreachable"/>.</summary>
-    private sealed class DriveStream(Stream inner, long cap, TimeSpan timeout, Func<DriveException> tooLarge, TimeSpan? total = null) : Stream
+    /// <see cref="DriveException.Unreachable"/>, as is a body that ends before <c>exact</c> bytes, where given.</summary>
+    private sealed class DriveStream(Stream inner, long cap, TimeSpan timeout, Func<DriveException> tooLarge, TimeSpan? total = null, long? exact = null) : Stream
     {
         private readonly CancellationTokenSource _deadline = new(total ?? System.Threading.Timeout.InfiniteTimeSpan);
         private long _read;
@@ -642,6 +653,7 @@ public sealed class WebDavClient(IHttpClientFactory http, ILogger<WebDavClient> 
             }
             _read += read;
             if (_read > cap) throw tooLarge();
+            if (read == 0 && buffer.Length > 0 && _read < exact) throw new DriveException(DriveException.Unreachable, "The server broke off while sending this file.");
             return read;
         }
 

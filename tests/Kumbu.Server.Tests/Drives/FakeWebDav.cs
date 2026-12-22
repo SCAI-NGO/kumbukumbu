@@ -7,8 +7,8 @@ using System.Text;
 namespace Kumbu.Server.Tests.Drives;
 
 /// <summary>A WebDAV server in the test process: a tree of files under <see cref="Base"/>, served to PROPFIND (Depth 0 and 1),
-/// REPORT <c>sync-collection</c> and GET with Basic auth, ETags, folder sizes and sync tokens, and switches for the ways a
-/// server goes wrong.</summary>
+/// REPORT <c>sync-collection</c> and GET with Basic auth, ETags, folder sizes and sync tokens, taking PUT and DELETE with their
+/// conditions, and switches for the ways a server goes wrong.</summary>
 internal sealed class FakeWebDav : HttpMessageHandler
 {
     public static readonly Uri Base = new("https://dav.example.org/remote.php/dav/files/chris/");
@@ -62,6 +62,51 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Set: which username and password the server takes, in place of <see cref="Username"/> and <see cref="Password"/>.</summary>
     public Func<string, string, bool>? Accepts { get; set; }
 
+    /// <summary>The conditions this server ignores: a method with its header, such as <c>PUT If-Match</c>.</summary>
+    public HashSet<string> Ignores { get; } = [];
+
+    /// <summary>A failed condition is answered 412, and the write made all the same.</summary>
+    public bool WritesDespite412 { get; set; }
+
+    /// <summary>Set: how GET sends a file's ETag, from the one stored; null: without one.</summary>
+    public Func<string, string?>? SentETag { get; set; }
+
+    /// <summary>Listings tell no file's size.</summary>
+    public bool Sizeless { get; set; }
+
+    /// <summary>Set: GET answers a file with this status.</summary>
+    public HttpStatusCode GetStatus { get; set; } = HttpStatusCode.OK;
+
+    /// <summary>GET sends only so many bytes of a file and ends, without a Content-Length.</summary>
+    public int? CutAfter { get; set; }
+
+    /// <summary>Set: PUT and DELETE answer this status and change nothing.</summary>
+    public int? WriteRefusal { get; set; }
+
+    /// <summary>Set: PUT and DELETE are made, then answered with this status.</summary>
+    public int? WriteAnswer { get; set; }
+
+    /// <summary>Set: where PUT and DELETE alone are sent on to.</summary>
+    public string? RedirectWritesTo { get; set; }
+
+    /// <summary>The answer to a PUT or DELETE never comes: made before (<c>true</c>) or not made (<c>false</c>).</summary>
+    public bool? LosesAnswer { get; set; }
+
+    /// <summary>Runs when a PUT or DELETE has arrived, before it is judged: someone else was faster.</summary>
+    public Action? BeforeWrite { get; set; }
+
+    /// <summary>Runs when a PUT or DELETE was made, before it is answered.</summary>
+    public Action? AfterWrite { get; set; }
+
+    /// <summary>What each PUT and DELETE carried: its conditions, its Content-Length and its body.</summary>
+    public List<(string Method, string Path, string? IfMatch, string? IfNoneMatch, long? Length, byte[]? Body)> Writes { get; } = [];
+
+    /// <summary>The files as they are, for a test that asserts nothing else changed.</summary>
+    public IReadOnlyDictionary<string, string> Files
+    {
+        get { lock (_files) return _files.ToDictionary(f => f.Key, f => Encoding.UTF8.GetString(f.Value.Content), StringComparer.Ordinal); }
+    }
+
     public List<(string Method, string Path, string? Authorization, string? Depth, string? AcceptEncoding)> Requests { get; } = [];
 
     public string Token => $"t{_version}";
@@ -102,11 +147,66 @@ internal sealed class FakeWebDav : HttpMessageHandler
         {
             "PROPFIND" => Propfind(path, depth?.Single() ?? "1"),
             "REPORT" => Report(path, await request.Content!.ReadAsStringAsync(ct)),
-            "GET" when _files.TryGetValue(path, out var file) => Bytes(HttpStatusCode.OK, file.Content, "text/markdown", file.ETag),
+            "GET" when _files.TryGetValue(path, out var file) => File(file.Content, file.ETag),
             "GET" => new HttpResponseMessage(HttpStatusCode.NotFound),
+            "PUT" or "DELETE" => await WriteAsync(request, path, ct),
             _ => new HttpResponseMessage(HttpStatusCode.MethodNotAllowed),
         };
     }
+
+    private HttpResponseMessage File(byte[] content, string etag)
+    {
+        if (CutAfter is { } cut)
+        {
+            var part = new HttpResponseMessage(GetStatus) { Content = new UnsizedContent(content[..cut]) };
+            part.Headers.TryAddWithoutValidation("ETag", etag);
+            return part;
+        }
+
+        return Bytes(GetStatus, content, "text/markdown", SentETag is null ? etag : SentETag(etag));
+    }
+
+    private async Task<HttpResponseMessage> WriteAsync(HttpRequestMessage request, string path, CancellationToken ct)
+    {
+        var method = request.Method.Method;
+        var ifMatch = Header(request, "If-Match");
+        var ifNoneMatch = Header(request, "If-None-Match");
+        var length = request.Content?.Headers.ContentLength;
+        var body = request.Content is null ? null : await request.Content.ReadAsByteArrayAsync(ct);
+        lock (Writes) Writes.Add((method, path, ifMatch, ifNoneMatch, length, body));
+        BeforeWrite?.Invoke();
+        if (RedirectWritesTo is not null) return new HttpResponseMessage(HttpStatusCode.TemporaryRedirect) { Headers = { Location = new Uri(RedirectWritesTo) } };
+        if (WriteRefusal is { } refusal) return new HttpResponseMessage((HttpStatusCode)refusal);
+        if (LosesAnswer is false) await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+
+        HttpResponseMessage answer;
+        lock (_files)
+        {
+            var exists = _files.TryGetValue(path, out var file);
+            var holds = (ifMatch is null || Ignores.Contains($"{method} If-Match") || (exists && (ifMatch == "*" || ifMatch == file.ETag) && !ifMatch.StartsWith("W/", StringComparison.Ordinal)))
+                && (ifNoneMatch != "*" || Ignores.Contains($"{method} If-None-Match") || !exists);
+            if (!holds && !WritesDespite412) return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+            if (method == "PUT")
+            {
+                if (!IsFolder(ParentOf(path)!)) return new HttpResponseMessage(HttpStatusCode.Conflict);
+                Put(path, body!);
+            }
+            else
+            {
+                if (!exists) return new HttpResponseMessage(HttpStatusCode.NotFound);
+                Remove(path);
+            }
+
+            answer = new HttpResponseMessage(!holds ? HttpStatusCode.PreconditionFailed : exists ? HttpStatusCode.NoContent : HttpStatusCode.Created);
+        }
+
+        AfterWrite?.Invoke();
+        if (LosesAnswer is true) await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+        return WriteAnswer is { } status ? new HttpResponseMessage((HttpStatusCode)status) : answer;
+    }
+
+    private static string? Header(HttpRequestMessage request, string name) =>
+        request.Headers.TryGetValues(name, out var values) ? string.Join(", ", values) : null;
 
     private bool Authorised(AuthenticationHeaderValue? header)
     {
@@ -184,7 +284,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
 
     private string Entry(string path)
     {
-        if (_files.TryGetValue(path, out var file)) return FileEntry(Href(path, false), file.Content.Length.ToString(), ListingETag?.Invoke(file.ETag) ?? file.ETag);
+        if (_files.TryGetValue(path, out var file)) return FileEntry(Href(path, false), Sizeless ? "" : file.Content.Length.ToString(), ListingETag?.Invoke(file.ETag) ?? file.ETag);
 
         var size = _files.Where(f => Under(f.Key, path)).Sum(f => (long)f.Value.Content.Length);
         var sizeProp = FolderSizes switch
@@ -215,7 +315,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
         content.Headers.ContentType = new MediaTypeHeaderValue(type);
         if (ContentEncoding is not null) content.Headers.ContentEncoding.Add(ContentEncoding);
         var response = new HttpResponseMessage(status) { Content = content };
-        if (etag is not null) response.Headers.ETag = EntityTagHeaderValue.Parse(etag);
+        if (etag is not null) response.Headers.TryAddWithoutValidation("ETag", etag);
         return response;
     }
 
