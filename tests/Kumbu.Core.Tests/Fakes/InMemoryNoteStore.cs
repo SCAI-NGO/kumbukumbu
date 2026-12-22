@@ -297,7 +297,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
             _notes[target.Path] = target with
             {
                 Authorship = Authorship.After(replaced[current.Path], target),
-                Travels = Ids.TryGetValue(current.Path.Vault!, out var id) ? Travels.After(replaced[current.Path], id, at) : null,
+                Travels = Ids.TryGetValue(current.Path.Vault!, out var id) ? Travels.After(replaced[current.Path], id, at, target.Travels?.Links) : null,
             };
             _moves.Add(new MoveRecord(current.Path, target.Path, by, at, batch.Changeset, byRef));
         }

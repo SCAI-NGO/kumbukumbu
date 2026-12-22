@@ -302,7 +302,7 @@ public sealed partial class NoteMover(INoteStore store, TimeProvider time, ICall
                 if (Apply(current.Content, own) is not { } content) return Changed(command, from);
                 // Only link targets change in a source's note (ADR 0176): the store lets the rewrite pass with the move.
                 moved = current.Source is null
-                    ? NoteWriter.Next(current, content, marked, reference, now, changeset) with { Path = to }
+                    ? NoteWriter.Next(current, content, marked, reference, now, changeset) with { Path = to, Travels = current.Travels?.Rewritten(own) }
                     : Relinked(current, content, now) with { Path = to };
                 if (current.Source is not null) batch.LinkRewrites.Add(to);
                 links += own.Count;
@@ -328,13 +328,13 @@ public sealed partial class NoteMover(INoteStore store, TimeProvider time, ICall
                 // only link targets change in a source's note (ADR 0176): the rewrite passes, as a version of its own that
                 // says what it was.
                 batch.Replaces.Add((current, current.Source is null
-                    ? NoteWriter.Next(current, content, marked, reference, now, null, message: LinkRewrite)
+                    ? NoteWriter.Next(current, content, marked, reference, now, null, message: LinkRewrite) with { Travels = current.Travels?.Rewritten(list) }
                     : Relinked(current, content, now)));
                 batch.LinkRewrites.Add(path);
             }
             else
             {
-                batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, changeset)));
+                batch.Replaces.Add((current, NoteWriter.Next(current, content, marked, reference, now, changeset) with { Travels = current.Travels?.Rewritten(list) }));
             }
 
             links += list.Count;

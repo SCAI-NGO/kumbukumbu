@@ -591,7 +591,7 @@ public sealed class EncryptedNoteStore(
                     var was = vault.Notes[current.Path].Note;
                     var target = given with
                     {
-                        Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given), Travels = Travels.After(was, vault.Id, at),
+                        Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given), Travels = Travels.After(was, vault.Id, at, given.Travels?.Links),
                     };
                     var id = ObjectId.GenerateNewId();
                     WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
