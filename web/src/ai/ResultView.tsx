@@ -14,7 +14,7 @@ import MarkdownView from "../note/MarkdownView";
 import { useCopied } from "../shell/useCopied";
 import { useOpenNote } from "../shell/openInPane";
 import { useEditor } from "../state/editor";
-import { levels } from "./api";
+import { levels, usePrompts } from "./api";
 import { Bee } from "./Bee";
 import { accepted, acceptedOn, bodyOf, newNoteName, newNoteText } from "./compose";
 import { effortText, useResolvedFor } from "./Levels";
@@ -76,7 +76,11 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const start = useRun();
-  const { resolved } = useResolvedFor(run.path);
+  const here = useResolvedFor(run.path).resolved;
+  // A prompt brings its vault's rules (deepened AI actions spec §4).
+  const from = run.prompt?.path;
+  const prompts = usePrompts(vaultOf(run.path), from !== undefined).data;
+  const resolved = prompts?.find((p) => p.path === from)?.resolved ?? here;
   // Run again is the same run, whatever is selected now: on the whole note, or on its range, whose offsets mean the same
   // text only while the note is at the version it read.
   const on = run.selection && { ...run.selection, version: run.base.version };

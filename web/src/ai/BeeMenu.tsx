@@ -79,7 +79,7 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
   const keyed = connectedOn(info);
   const { resolved } = useResolvedFor(path);
   /** Why a run at `level` can't start here: nothing resolves to it (more AI providers spec §4, step 6). */
-  const unresolved = (level: AiLevel) => (keyed && resolved && !resolved[level].name ? (resolved[level].reason ?? "") : null);
+  const unresolved = (level: AiLevel, at = resolved) => (keyed && at && !at[level].name ? (at[level].reason ?? "") : null);
 
   const run = (action: AiAction) => {
     if (!keyed) return navigate("/settings/services/ai-actions");
@@ -89,8 +89,8 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
   const keyFirst = (then: () => void) => () => (keyed ? then() : navigate("/settings/services/ai-actions"));
   const ai = { disabled: blocked !== null, title: blocked ?? undefined, needsConnection: true };
 
-  const atLevel = (level: AiLevel, problem: string | null = null) => {
-    const why = blocked ?? problem ?? unresolved(level);
+  const atLevel = (level: AiLevel, problem: string | null = null, at = resolved) => {
+    const why = blocked ?? problem ?? unresolved(level, at);
     return { disabled: why !== null, title: why ?? undefined };
   };
 
@@ -100,7 +100,7 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
     label: prompt.name,
     icon: MessageSquareText,
     ...ai,
-    ...atLevel(promptLevelOf(info, prompt), prompt.problem),
+    ...atLevel(promptLevelOf(info, prompt), prompt.problem, prompt.resolved ?? resolved),
     group: "actions",
     onSelect: keyFirst(() => void runPrompt(path, { action: "prompt", level: promptLevelOf(info, prompt), prompt: savedPrompt(prompt) })),
     after: (
@@ -111,7 +111,7 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
             {prompt.changedBy !== null && <span className="truncate">{t("ai.accept.changedBy", { name: prompt.changedBy })}</span>}
           </span>
         )}
-        {keyed && <LevelChip level={promptLevelOf(info, prompt)} resolved={resolved?.[promptLevelOf(info, prompt)]} />}
+        {keyed && <LevelChip level={promptLevelOf(info, prompt)} resolved={(prompt.resolved ?? resolved)?.[promptLevelOf(info, prompt)]} />}
       </>
     ),
   });

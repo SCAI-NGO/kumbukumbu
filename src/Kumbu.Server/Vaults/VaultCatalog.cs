@@ -1584,6 +1584,11 @@ public sealed partial class VaultCatalog(
     internal Task SetAdultAsync(UnlockedVault vault, bool adult, CancellationToken ct) =>
         ChangeEmbeddingsAsync(vault, meta => (meta.Adult == true) == adult ? null : meta with { Adult = adult ? true : null }, ct);
 
+    /// <summary>The owner's limit on AI actions (ADR 0214), sealed in the meta as the provider is; null is none.
+    /// <paramref name="change"/> gets the stored one and may throw where that isn't the one she meant to replace.</summary>
+    internal Task SetAiPolicyAsync(UnlockedVault vault, Func<Ai.AiPolicy?, Ai.AiPolicy?> change, CancellationToken ct) =>
+        ChangeEmbeddingsAsync(vault, meta => meta with { AiPolicy = change(meta.AiPolicy) }, ct);
+
     /// <summary>The caller's read-only mark on the vault (ADR 0147), sealed in the meta as the provider is: the owner's
     /// (<paramref name="membership"/> null) or a member's own, by her membership id.</summary>
     internal Task SetReadOnlyAsync(UnlockedVault vault, string? membership, bool readOnly, CancellationToken ct) =>
@@ -1686,6 +1691,7 @@ public sealed partial class VaultCatalog(
         // Read before the gate, once: the provider the changed meta runs on is resolved against it.
         var page = await EmbeddingsPageAsync(ct);
         await vault.Gate.WaitAsync(ct);
+        var gateHeld = true;
         try
         {
             // Deleted since the request read it (here, or in another process: then only its document is gone), or
@@ -1697,10 +1703,26 @@ public sealed partial class VaultCatalog(
             if (change(meta) is not { } changed) return;
             if (MetaFaultAt is { } fault) await fault("before-provider-write");
             var f = Builders<VaultDocument>.Filter;
-            var result = await Vaults.UpdateOneAsync(
-                f.Eq(v => v.Id, vault.Id) & f.Eq(v => v.Meta, doc.Meta),
-                Builders<VaultDocument>.Update.Set(v => v.Meta, vault.SealMeta(changed)),
-                cancellationToken: ct);
+            UpdateResult result;
+            try
+            {
+                result = await Vaults.UpdateOneAsync(
+                    f.Eq(v => v.Id, vault.Id) & f.Eq(v => v.Meta, doc.Meta),
+                    Builders<VaultDocument>.Update.Set(v => v.Meta, vault.SealMeta(changed)),
+                    cancellationToken: ct);
+                if (MetaFaultAt is { } lost) await lost("after-provider-write");
+            }
+            catch (Exception)
+            {
+                // It may have landed all the same: read the vault again rather than go on by an older mark or limit, as after a rename.
+                gateHeld = false;
+                await UnderLoadingAsync(vault, () =>
+                {
+                    if (_open.TryGetValue(vault.Id, out var unknown)) Forget(unknown, new InvalidOperationException("The outcome of a change of the vault's settings isn't known."));
+                });
+                throw;
+            }
+
             if (result.MatchedCount == 0) throw VaultBusyException.Just();
             // As at unlock, so that a vault the Ollama mode or a switched-off BYOK sets aside isn't put back on its
             // stored choice by a change of something else. The copy's id is taken as her key's, as before: this
@@ -1711,11 +1733,20 @@ public sealed partial class VaultCatalog(
             vault.Semantic = changed.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults;
             vault.NotForAi = changed.NotForAi == true;
             vault.Adult = changed.Adult == true;
+            vault.AiPolicy = changed.AiPolicy;
             vault.Protection = Payload.Protection(changed.ReadOnly, changed.ReadOnlyBy);
+            // As after a rename: a request may hold an older object, and the current one, read before the write, would go
+            // on by the older marks and limit. By _open, not Current(): that is null while a re-encryption or a deletion waits,
+            // which may yet give up and leave the vault as it is.
+            gateHeld = false;
+            await UnderLoadingAsync(vault, () =>
+            {
+                if (_open.TryGetValue(vault.Id, out var current) && !ReferenceEquals(current, vault)) Forget(current, new InvalidOperationException("Its settings were changed through an older copy."));
+            });
         }
         finally
         {
-            vault.Gate.Release();
+            if (gateHeld) vault.Gate.Release();
         }
     }
 
@@ -1787,7 +1818,8 @@ public sealed partial class VaultCatalog(
             {
                 // Failed or cancelled, the commit may have landed all the same: read the vault again rather than guess. A
                 // reason of its own, as Forget logs it and this one's message could hold the name.
-                await UnderLoadingAsync(() =>
+                gateHeld = false;
+                await UnderLoadingAsync(vault, () =>
                 {
                     if (Current(vault.Id) is { } unknown) Forget(unknown, new InvalidOperationException("The outcome of a rename isn't known."));
                 });
@@ -1798,7 +1830,8 @@ public sealed partial class VaultCatalog(
             vault.ForgetRebased();
             // A load that read the meta before the commit has published by the time _loading is ours. A request may hold an
             // older object: the current one must not lose the name either.
-            await UnderLoadingAsync(() =>
+            gateHeld = false;
+            await UnderLoadingAsync(vault, () =>
             {
                 if (Current(vault.Id) is { } current)
                 {
@@ -1811,25 +1844,25 @@ public sealed partial class VaultCatalog(
         {
             if (gateHeld) vault.Gate.Release();
         }
+    }
 
-        // Queued before the gate goes, which keeps renames in order; not waited for under it. A deletion holds _loading
+    /// <summary><paramref name="action"/> under <c>_loading</c>, after a change of the meta under the vault's gate, which goes here.</summary>
+    private async Task UnderLoadingAsync(UnlockedVault vault, Action action)
+    {
+        // Queued before the gate goes, which keeps the changes in order; not waited for under it. A deletion holds _loading
         // across its transaction and a load across its reads, and this vault's writers, who never need it, would wait on
         // the gate meanwhile. Plain _loading, not EnterLoadingAsync: a run of this vault needs the gate, which goes only
         // once this wait is queued, and while a run holds the vault Current() is null, so the action does nothing.
-        async Task UnderLoadingAsync(Action action)
+        var loading = _loading.WaitAsync(CancellationToken.None);
+        vault.Gate.Release();
+        await loading;
+        try
         {
-            var loading = _loading.WaitAsync(CancellationToken.None);
-            vault.Gate.Release();
-            gateHeld = false;
-            await loading;
-            try
-            {
-                action();
-            }
-            finally
-            {
-                _loading.Release();
-            }
+            action();
+        }
+        finally
+        {
+            _loading.Release();
         }
     }
 
@@ -2048,9 +2081,9 @@ public sealed partial class VaultCatalog(
             // In its two-key period: named, so that it isn't reported missing or created again, and nothing else.
             // Never in the working set, never with a current key id, never announced to the search index.
             // Under its display name too: beside a new vault of the stored name, the stored one would name two vaults.
-            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
+            if (doc.RekeyStartedAt is not null) return new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Pending = true, Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true, AiPolicy = meta.AiPolicy };
 
-            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true };
+            var vault = new UnlockedVault(id, meta.Name, vaultKey, Now, LocksFor(id)) { Owner = owner, EmbeddingProvider = provider, EmbeddingKey = key, EmbeddingKeyId = keyId, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, DisplayName = meta.DisplayName, Kind = doc.Kind, Semantic = meta.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults, Protection = Payload.Protection(meta.ReadOnly, meta.ReadOnlyBy), NotForAi = meta.NotForAi == true, Adult = meta.Adult == true, AiPolicy = meta.AiPolicy };
             // A dead copy (of a key the owner replaced or removed meanwhile) goes now; should another writer come
             // between, the next unlock tries again. It counts for nothing either way.
             if (meta.EmbeddingsKey is not null && keyId is null)

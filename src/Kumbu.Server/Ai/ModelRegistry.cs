@@ -56,17 +56,21 @@ public sealed class ModelRegistry
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip };
 
-    private sealed record File(List<string> RestrictedInAdult, List<RegistryModel> Models);
+    private sealed record File(List<string> RestrictedInAdult, Dictionary<string, string> Makers, List<RegistryModel> Models);
 
-    public ModelRegistry(IReadOnlyList<RegistryModel> models, IReadOnlyList<string> restrictedInAdult)
+    public ModelRegistry(IReadOnlyList<RegistryModel> models, IReadOnlyList<string> restrictedInAdult, IReadOnlyDictionary<string, string>? makers = null)
     {
         Models = models;
         RestrictedInAdult = restrictedInAdult;
+        Makers = [.. models.Where(m => m.Kind == "chat").Select(m => m.Creator).Distinct().Select(c => (c, makers?.GetValueOrDefault(c) ?? c))];
     }
 
     public IReadOnlyList<RegistryModel> Models { get; }
 
     public IReadOnlyList<string> RestrictedInAdult { get; }
+
+    /// <summary>The makers of the chat models, by id and name: what a vault's policy can name (ADR 0214).</summary>
+    public IReadOnlyList<(string Id, string Name)> Makers { get; }
 
     /// <summary>The registry shipped with this build.</summary>
     public static ModelRegistry Shipped { get; } = Load(typeof(ModelRegistry).Assembly.GetManifestResourceStream("Kumbu.Server.Ai.models.json")
@@ -75,7 +79,7 @@ public sealed class ModelRegistry
     public static ModelRegistry Load(Stream json)
     {
         var file = JsonSerializer.Deserialize<File>(json, Json) ?? throw new InvalidOperationException("models.json is empty");
-        return new ModelRegistry(file.Models, file.RestrictedInAdult);
+        return new ModelRegistry(file.Models, file.RestrictedInAdult, file.Makers);
     }
 
     public RegistryModel? Find(string id) => Models.FirstOrDefault(m => m.Id == id);
@@ -86,14 +90,22 @@ public sealed class ModelRegistry
         model.Creator == Unknown || RestrictedInAdult.Contains(model.Creator, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The registry's model behind <paramref name="name"/> at <paramref name="upstream"/>: by alias, then
-    /// mechanically (maker prefix dropped, dots as dashes, lowercase), else a model of its own with score 0.</summary>
+    /// mechanically (dots as dashes, lowercase, without the maker's prefix), else a model of its own with score 0. A name that
+    /// doesn't say it is the maker's (<c>someone/ergo</c>, or a bare one where names have a prefix) stays unknown, but what
+    /// the admin's own endpoint calls a model is the admin's word.</summary>
     public RegistryModel Match(string upstream, string name)
     {
         if (Models.FirstOrDefault(m => m.Aliases.GetValueOrDefault(upstream) == name) is { } aliased) return aliased;
         var plain = Plain(name);
-        if (Models.FirstOrDefault(m => Plain(m.Id) == plain || m.Aliases.Values.Any(a => Plain(a) == plain)) is { } matched) return matched;
+        var prefix = Prefix(name);
+        bool ByItsMaker(RegistryModel m) =>
+            upstream.StartsWith(AiUpstreams.EndpointPrefix, StringComparison.Ordinal) ||
+            (prefix is null ? m.Aliases.GetValueOrDefault(upstream) is { } own && Prefix(own) is null : prefix == m.Creator || m.Aliases.Values.Any(a => Prefix(a) == prefix));
+        if (Models.FirstOrDefault(m => ByItsMaker(m) && (Plain(m.Id) == plain || m.Aliases.Values.Any(a => Plain(a) == plain))) is { } matched) return matched;
         return new RegistryModel($"{upstream}/{name}", name, Unknown, "chat", new() { [upstream] = name }, [], [], []);
     }
+
+    private static string? Prefix(string name) => name.LastIndexOf('/') is >= 0 and var end ? name[..end].ToLowerInvariant() : null;
 
     private static string Plain(string name) => name[(name.LastIndexOf('/') + 1)..].Replace('.', '-').Replace('_', '-').ToLowerInvariant();
 }

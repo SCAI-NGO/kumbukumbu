@@ -6,6 +6,7 @@ using Kumbu.Server.Ai;
 using Kumbu.Server.Providers;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Sharing;
+using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -47,9 +48,19 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         public Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct) => Task.FromResult(key == Key ? KeyCheck.Good : KeyCheck.Refused);
 
-        public Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct) => key == Key
-            ? Task.FromResult<IReadOnlyList<string>>(["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-experimental"])
-            : throw new LlmUnavailableException(refused: true);
+        /// <summary>What happens during the next listing, once.</summary>
+        public Func<Task>? Listing { get; set; }
+
+        public async Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct)
+        {
+            if (Listing is { } meanwhile)
+            {
+                Listing = null;
+                await meanwhile();
+            }
+
+            return key == Key ? ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-experimental"] : throw new LlmUnavailableException(refused: true);
+        }
 
         public async IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, [EnumeratorCancellation] CancellationToken ct)
         {
@@ -1243,5 +1254,234 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Empty(_provider.Calls);
         Assert.Equal((HttpStatusCode.OK, null), await RefusalAsync(RunWithAsync(member, version, links, prompt: new { text = "Softly.", mode = "show" })));
         Assert.Contains("unless the instruction above asks for it", _provider.Calls.Single().System);
+    }
+
+    /// <summary>Sets the policy over the one that is stored now.</summary>
+    private static async Task<HttpStatusCode> LimitAsync(RestClient user, object policy)
+    {
+        var body = System.Text.Json.JsonSerializer.SerializeToNode(policy)!.AsObject();
+        body["was"] = (await RestClient.JsonAsync(await user.GetAsync($"/api/ai/vaults/{user.Vault}")))["policy"]?.DeepClone();
+        using var set = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { policy = body });
+        return set.StatusCode;
+    }
+
+    private static async Task<(HttpStatusCode Status, string? Error)> RunNoteAsync(RestClient user)
+    {
+        var note = await RestClient.JsonAsync(await user.GetAsync($"/api/notes/{user.Vault}/Note.md"));
+        using var run = await RunAsync(user, "Note.md", note["version"]!.GetValue<string>());
+        var body = await run.Content.ReadAsStringAsync(Ct);
+        return (run.StatusCode, run.IsSuccessStatusCode ? null : JsonNode.Parse(body)!["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task An_owners_policy_binds_everyone_in_the_vault_and_only_the_owner_sets_it()
+    {
+        var (owner, member) = await TeamAsync();
+        var team = In(member, "Team");
+
+        Assert.Equal((HttpStatusCode.OK, null), await RunNoteAsync(team));
+        Assert.Equal(HttpStatusCode.Forbidden, await LimitAsync(team, new { providers = new[] { "anthropic" } }));
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(owner, new { providers = new[] { "mistral" } }));
+
+        var calls = _provider.Calls.Count;
+        var refused = await RunNoteAsync(team);
+        Assert.Equal(HttpStatusCode.Conflict, refused.Status);
+        Assert.StartsWith("The owner of the vault Team limits which AI providers and models may be used there.", refused.Error);
+        Assert.Equal(HttpStatusCode.Conflict, (await RunNoteAsync(owner)).Status);
+        Assert.Equal(calls, _provider.Calls.Count);
+        // Her own vault is as it was.
+        Assert.Equal((HttpStatusCode.OK, null), await RunNoteAsync(member));
+
+        var view = await RestClient.JsonAsync(await team.GetAsync("/api/ai/vaults/Team"));
+        Assert.Equal(["mistral"], view["policy"]!["providers"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.StartsWith("The owner of the vault Team", view["resolved"]!["quick"]!["reason"]!.GetValue<string>());
+        Assert.Contains(view["providers"]!.AsArray(), p => p!["id"]!.GetValue<string>() == "ollama");
+        Assert.DoesNotContain(view["providers"]!.AsArray(), p => p!["id"]!.GetValue<string>() == "elevenlabs");
+
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(owner, new { providers = new[] { "anthropic" }, makers = new[] { "anthropic" } }));
+        Assert.Equal((HttpStatusCode.OK, null), await RunNoteAsync(team));
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(owner, new { makers = new[] { "mistralai" } }));
+        Assert.Equal(HttpStatusCode.Conflict, (await RunNoteAsync(team)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(owner, new { }));
+        Assert.Equal((HttpStatusCode.OK, null), await RunNoteAsync(team));
+    }
+
+    [Fact]
+    public async Task A_run_that_waits_for_the_models_obeys_a_policy_set_meanwhile()
+    {
+        var user = await RestClient.NewAsync(Api(), "Work");
+        using (await SaveKeyAsync(user, Key)) { }
+        await WriteAsync(user, "Note.md", "Text.");
+        var catalog = user.Api.Services.GetRequiredService<VaultCatalog>();
+        var statuses = new List<HttpStatusCode>();
+        _provider.Listing = async () =>
+        {
+            // The first loses its answer, so the second goes to the vault read again, which the run doesn't hold.
+            catalog.MetaFaultAt = point => point == "after-provider-write" ? throw new InvalidOperationException("The answer was lost.") : Task.CompletedTask;
+            statuses.Add(await LimitAsync(user, new { providers = new[] { "tensorx" } }));
+            catalog.MetaFaultAt = null;
+            statuses.Add(await LimitAsync(user, new { providers = new[] { "mistral" } }));
+        };
+
+        Assert.Equal(AiApi.VaultChangedSentence, (await RunNoteAsync(user)).Error);
+
+        Assert.Equal([HttpStatusCode.InternalServerError, HttpStatusCode.NoContent], statuses);
+        Assert.Contains("The owner of the vault Work limits", (await RunNoteAsync(user)).Error);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_policy_set_through_an_older_object_holds_though_a_reencryption_gave_up_meanwhile()
+    {
+        var user = await RestClient.NewAsync(Api(), "Work");
+        using (await SaveKeyAsync(user, Key)) { }
+        await WriteAsync(user, "Note.md", "Text.");
+        var catalog = user.Api.Services.GetRequiredService<VaultCatalog>();
+        var id = (await RestClient.JsonAsync(await user.GetAsync("/api/vaults"))).AsArray().Single(v => v!["name"]!.GetValue<string>() == "Work")!["id"]!.GetValue<string>();
+        using var givesUp = new CancellationTokenSource();
+        var locks = catalog.LocksFor(id);
+        await locks.IndexGate.WaitAsync(TestContext.Current.CancellationToken);
+        Task? reencryption = null;
+        try
+        {
+            catalog.MetaFaultAt = async point =>
+            {
+                if (point == "before-provider-write")
+                {
+                    catalog.Forget(catalog.Current(id)!, new InvalidOperationException("Read again, by a test."));
+                    await RestClient.JsonAsync(await user.GetAsync("/api/ai/vaults/Work"));
+                }
+                else if (point == "after-provider-write")
+                {
+                    reencryption = catalog.RekeyAsync(id, "x", new byte[32], givesUp.Token);
+                }
+            };
+            Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(user, new { providers = new[] { "mistral" } }));
+        }
+        finally
+        {
+            catalog.MetaFaultAt = null;
+            await givesUp.CancelAsync();
+            locks.IndexGate.Release();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reencryption!);
+        Assert.Contains("The owner of the vault Work limits", (await RunNoteAsync(user)).Error);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_policy_is_never_empty_unknown_or_lifted_by_a_mistake()
+    {
+        var user = await RestClient.NewAsync(Api());
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(user, new { providers = new[] { "mistral" } }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, await LimitAsync(user, new { providers = Array.Empty<string>() }));
+        Assert.Equal(HttpStatusCode.BadRequest, await LimitAsync(user, new { providers = new[] { "elevenlabs" } }));
+        Assert.Equal(HttpStatusCode.BadRequest, await LimitAsync(user, new { providers = new[] { "mistral", "mistral" } }));
+        Assert.Equal(HttpStatusCode.BadRequest, await LimitAsync(user, new { providers = new string?[] { null } }));
+        Assert.Equal(HttpStatusCode.BadRequest, await LimitAsync(user, new { makers = new[] { ModelRegistry.Unknown } }));
+        Assert.Equal(HttpStatusCode.BadRequest, await LimitAsync(user, new { provider = new[] { "mistral" } }));
+        using (var other = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { adult = false, overrides = new { }, policy = (object?)null })) Assert.Equal(HttpStatusCode.NoContent, other.StatusCode);
+
+        // A page read before the limit was set, or before another one.
+        foreach (var policy in new object[] { new { }, new { makers = new[] { "amazon" } }, new { was = new { providers = new[] { "anthropic" } } } })
+        {
+            using var late = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { policy });
+            Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        }
+
+        using (var unknown = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { polcy = new { } })) Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+
+        var view = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/vaults/{user.Vault}"));
+        Assert.Equal("""{"providers":["mistral"]}""", view["policy"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task A_policy_holds_after_other_changes_a_reencryption_and_a_restart()
+    {
+        var user = await RestClient.NewAsync(Api(), "Work");
+        using (await SaveKeyAsync(user, Key)) { }
+        await WriteAsync(user, "Note.md", "Text.");
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(user, new { providers = new[] { "mistral" } }));
+
+        foreach (var on in new[] { true, false })
+        {
+            using (var marked = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/not-for-ai", new { notForAi = on })) Assert.True(marked.IsSuccessStatusCode);
+            using (var adult = await user.SendAsync(HttpMethod.Put, "/api/ai/vaults/Work", new { adult = on })) Assert.True(adult.IsSuccessStatusCode);
+        }
+
+        Assert.Contains("The owner of the vault Work limits", (await RunNoteAsync(user)).Error);
+        using (var rekeyed = await user.SendAsync(HttpMethod.Post, "/api/vaults/Work/rekey", new { password = RestClient.Password })) Assert.True(rekeyed.IsSuccessStatusCode, $"{rekeyed.StatusCode}");
+        Assert.Contains("The owner of the vault Work limits", (await RunNoteAsync(user)).Error);
+        var catalog = user.Api.Services.GetRequiredService<VaultCatalog>();
+        catalog.MetaFaultAt = point => point == "after-provider-write" ? throw new InvalidOperationException("The answer was lost.") : Task.CompletedTask;
+        try
+        {
+            Assert.Equal(HttpStatusCode.InternalServerError, await LimitAsync(user, new { makers = new[] { "amazon" } }));
+        }
+        finally
+        {
+            catalog.MetaFaultAt = null;
+        }
+
+        // It landed, though she was told it failed: the vault is read again, not run by what it was before.
+        var stored = await RestClient.JsonAsync(await user.GetAsync("/api/ai/vaults/Work"));
+        Assert.Equal("""{"makers":["amazon"]}""", stored["policy"]!.ToJsonString());
+
+        var vault = (await RestClient.JsonAsync(await user.GetAsync("/api/vaults"))).AsArray().Single(v => v!["name"]!.GetValue<string>() == "Work")!["id"]!.GetValue<string>();
+        // The other way round: written through an object another request had read again meanwhile, from the older meta.
+        catalog.MetaFaultAt = async point =>
+        {
+            if (point != "before-provider-write") return;
+            catalog.MetaFaultAt = null;
+            catalog.Forget(catalog.Current(vault)!, new InvalidOperationException("Read again, by a test."));
+            await RestClient.JsonAsync(await user.GetAsync("/api/ai/vaults/Work"));
+        };
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(user, new { makers = new[] { "z-ai" } }));
+        Assert.Equal("""{"makers":["z-ai"]}""", (await RestClient.JsonAsync(await user.GetAsync("/api/ai/vaults/Work")))["policy"]!.ToJsonString());
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(user, new { makers = new[] { "amazon" } }));
+
+        using (var renamed = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/name", new { name = "Works" })) Assert.True(renamed.IsSuccessStatusCode, $"{renamed.StatusCode}");
+        user = In(user, "Works");
+        Assert.Contains("The owner of the vault Works limits", (await RunNoteAsync(user)).Error);
+        var restarted = RestClient.Existing(Api(), user.User, user.UserKey, user.Session, "Works");
+        Assert.Contains("The owner of the vault Works limits", (await RunNoteAsync(restarted)).Error);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_prompt_brings_the_rules_of_its_vault_along()
+    {
+        var (owner, member) = await TeamAsync();
+        const string prompt = "/Team/Prompts/Loud.md";
+        await WriteAsync(member, "Prompts/Mine.md", Shouting);
+        Assert.Equal(HttpStatusCode.NoContent, await AcceptAsync(member, prompt, Shouting));
+        Assert.Null((await ListedAsync(member, prompt))["resolved"]);
+        Assert.Equal(Ran, await RunPromptAsync(member, prompt));
+
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(owner, new { providers = new[] { "mistral" } }));
+        var limited = await ListedAsync(member, prompt);
+        Assert.StartsWith("The owner of the vault Team limits", limited["resolved"]!["quick"]!["reason"]!.GetValue<string>());
+        Assert.Null((await ListedAsync(member, "/Own/Prompts/Mine.md"))["resolved"]);
+        Assert.Equal(HttpStatusCode.Conflict, (await RunPromptAsync(member, prompt)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await RunPromptAsync(member, prompt, "Write it softly.")).Status);
+        Assert.Equal(Ran, await RunPromptAsync(member, "/Own/Prompts/Mine.md"));
+        // Both vaults' policies hold.
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(owner, new { providers = new[] { "anthropic" } }));
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(member, new { providers = new[] { "mistral" } }));
+        Assert.StartsWith("The owner of the vault Own limits", (await ListedAsync(member, prompt))["resolved"]!["quick"]!["reason"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.Conflict, (await RunPromptAsync(member, prompt)).Status);
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(member, new { }));
+
+        // Adult as well: Anthropic's models are out for it on any note, though her vault isn't adult.
+        Assert.Equal(HttpStatusCode.NoContent, await LimitAsync(owner, new { }));
+        using (var marked = await owner.SendAsync(HttpMethod.Put, "/api/ai/vaults/Work", new { adult = true })) Assert.Equal(HttpStatusCode.NoContent, marked.StatusCode);
+        Assert.Equal(LevelResolver.NoModel, (await ListedAsync(member, prompt))["resolved"]!["quick"]!["reason"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.Conflict, (await RunPromptAsync(member, prompt)).Status);
+        var off = RestClient.Existing(Api(adultMode: false), member.User, member.UserKey, member.Session, "Own");
+        Assert.Equal(AiApi.AdultOffSentence, (await ListedAsync(off, prompt))["problem"]!.GetValue<string>());
+        Assert.Equal(HttpStatusCode.Forbidden, (await RunPromptAsync(off, prompt)).Status);
+        Assert.Equal(2, _provider.Calls.Count);
     }
 }

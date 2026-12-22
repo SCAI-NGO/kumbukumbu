@@ -18,7 +18,7 @@ public sealed record UpstreamKey(string Key, bool Server, string? ConnectionId);
 /// </summary>
 public sealed class AiUpstreams(IEnumerable<ILlmProvider> providers, ProviderStore store, SealingKey sealing, ILogger<AiUpstreams> log)
 {
-    private const string EndpointPrefix = "ollama:";
+    internal const string EndpointPrefix = "ollama:";
 
     /// <summary>The connections whose unopenable key was logged: once per process, not on every request.</summary>
     private readonly ConcurrentDictionary<string, byte> _unopenableLogged = new(StringComparer.Ordinal);

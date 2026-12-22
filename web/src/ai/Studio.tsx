@@ -77,7 +77,8 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
   const [to, setTo] = useState(info.targets[0] ?? "");
   const translate = choice.kind === "action" && choice.action === "translate";
   const keyed = connectedOn(info);
-  const { resolved } = useResolvedFor(path);
+  const here = useResolvedFor(path).resolved;
+  const resolved = prompt?.resolved ?? here;
   // Neither on a selection, nor on a drive, nor with a prompt others can change (deepened AI actions spec §3).
   const vault = useVaults().data?.find((v) => v.name === vaultOf(path));
   const selected = useSelected(path);

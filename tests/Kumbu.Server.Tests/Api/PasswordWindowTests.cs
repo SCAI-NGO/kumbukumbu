@@ -349,7 +349,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["DELETE /api/ai/keys/{provider}"] = "removing the own key reduces what goes out",
         ["PUT /api/ai/settings"] = "levels, glossary and remembered choices of the caller's own: it grants nothing",
         ["GET /api/ai/vaults/{vault}"] = Reading,
-        ["PUT /api/ai/vaults/{vault}"] = "the caller's own level overrides, and the owner's adult mark, which only narrows which models a vault's actions may use: it grants nothing (ADR 0186)",
+        ["PUT /api/ai/vaults/{vault}"] = "the caller's own level overrides, and the owner's adult mark and limit on providers and makers, which only choose among the providers each member set up: neither, set or lifted, gives anyone access (ADRs 0186, 0214)",
         ["GET /api/ai/prompts"] = Reading,
         ["GET /api/ai/prompts/acceptance"] = Reading,
         ["POST /api/ai/prompts/accept"] = "the caller's own note that she read a prompt others can change: it changes no content and grants nothing (ADR 0213)",
