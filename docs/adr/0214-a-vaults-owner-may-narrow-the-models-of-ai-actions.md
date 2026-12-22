@@ -1,4 +1,4 @@
-# 0209. A vault's owner may narrow the models of AI actions
+# 0214. A vault's owner may narrow the models of AI actions
 
 - **Date:** 2026-12-22
 - **Status:** Proposed

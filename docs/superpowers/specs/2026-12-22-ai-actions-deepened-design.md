@@ -6,11 +6,13 @@ brief, the rest was decided while writing this, each with its reason.
 
 Four units, built one after the other as they share the code of a run: §1 selection, §2 prompts from shared vaults, §3
 linked notes, §4 the owner's model policy. Two of them move a trust boundary and have a record of their own: §2
-([ADR 0208](../../adr/0208-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md)) and §4
-([ADR 0209](../../adr/0209-a-vaults-owner-may-narrow-the-models-of-ai-actions.md)).
+([ADR 0213](../../adr/0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md)) and §4
+([ADR 0214](../../adr/0214-a-vaults-owner-may-narrow-the-models-of-ai-actions.md)).
 
 What stays as it was: a call has no tools, its answer is a proposal the person reviews, Accept is an ordinary edit on the
 version the run read, only the person's own session reaches `/api/ai`, and note text, prompts and keys are never logged.
+In the table of [changes outside the person's own vaults](2026-12-22-changes-outside-own-vaults-design.md) that is S28: a
+run writes nothing, and what comes of it is saved by S1, checked against the version and kept.
 
 ## 1. Running on a selection
 
