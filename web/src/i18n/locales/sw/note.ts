@@ -227,6 +227,7 @@ export default {
     headings: "Vichwa vya kuunganisha",
     blocks: "Vizuizi vya kuunganisha",
     dates: "Tarehe za kuunganisha",
+    told: "Wengine katika {{vault}} wataona jina na folda hii.",
   },
   dateShortcuts: {
     today: "Leo, {{date}}",

@@ -21,8 +21,9 @@ public sealed class Backlinks(INoteReader notes) : ICommand
         backlinks [--archive] [--unlinked] <path>
           List the lines in the vault of a note or attachment that link to it or embed it, as
           path:line:text (like rg), in order. A link counts if it resolves to it by the rules in
-          'help links'. Notes in the vault's archive (_archive/) are left out, unless the path itself
-          lies there. In a drive, the lines are read live from its server; while it can't be reached,
+          'help links'. Lines that hold its web address count too, those of your other vaults last.
+          Notes in the vault's archive (_archive/) are left out, unless the path itself lies there.
+          In a drive, the lines are read live from its server; while it can't be reached,
           they are listed as path:line.
 
           --archive   list the lines of archived notes too

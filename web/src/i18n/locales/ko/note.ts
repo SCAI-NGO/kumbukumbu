@@ -227,6 +227,7 @@ export default {
     headings: "링크할 제목",
     blocks: "링크할 블록",
     dates: "링크할 날짜",
+    told: "{{vault}}의 다른 사람들도 이 이름과 폴더를 볼 수 있습니다.",
   },
   dateShortcuts: {
     today: "오늘, {{date}}",

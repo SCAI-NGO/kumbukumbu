@@ -158,7 +158,7 @@ export function useFileMarks(path: string | null): FileMarks & { sentence: strin
 }
 
 /** An external note's source type (`wikipedia`, `zotero`); null for any other note. A server before Zotero said only that a source wrote it: Wikipedia then. */
-const sourceTypeOf = (note: { source?: boolean | null; external?: string | null } | undefined): string | null | undefined =>
+export const sourceTypeOf = (note: { source?: boolean | null; external?: string | null } | undefined): string | null | undefined =>
   note === undefined ? undefined : note.source ? (note.external ?? "wikipedia") : null;
 
 /**
@@ -577,6 +577,10 @@ export const useLinks = (path: string, version: string | undefined) =>
 
 export const useBacklinks = (path: string) =>
   useQuery({ queryKey: ["backlinks", path], queryFn: () => call(api.GET("/api/backlinks/{vault}/{path}", { params: params(path) })) });
+
+/** Where the note or file once at `path` is now (links across vaults design §4); null for nowhere the caller can see. */
+export const useMoved = (path: string) =>
+  useQuery({ queryKey: ["moved", path], queryFn: () => call(api.GET("/api/moved/{vault}/{path}", { params: params(path) })), staleTime: 0, gcTime: 0, retry: false });
 
 /** Lines elsewhere that name this note without linking it; asked only while `enabled` (the section is open). */
 export const useMentions = (path: string, enabled: boolean) =>

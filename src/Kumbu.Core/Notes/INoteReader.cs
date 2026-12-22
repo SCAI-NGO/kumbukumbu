@@ -83,6 +83,10 @@ public interface INoteReader
     /// <summary>The names of the vaults the caller can see, empty ones included.</summary>
     Task<IReadOnlyList<string>> ListVaultsAsync(CancellationToken ct);
 
+    /// <summary>The ids of the vaults the caller can open, by the caller's names for them (links across vaults design §1): what
+    /// a web address names a vault by. A vault being re-encrypted isn't among them; none if the reader doesn't know ids.</summary>
+    Task<IReadOnlyDictionary<string, string>> VaultIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
+
     /// <summary>The most recent move away from <paramref name="from"/>, or null.</summary>
     Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct);
 

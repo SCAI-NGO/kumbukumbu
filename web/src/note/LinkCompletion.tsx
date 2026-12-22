@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { useQueries, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useMemo, useState, type RefObject, type SyntheticEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useNote, useTree } from "../api/notes";
+import { treeQuery, useNote, useTree, useVaults, type TreeView } from "../api/notes";
 import { crumbOf, titleOf, vaultOf } from "../api/paths";
 import {
   blocksFor,
+  completeAddress,
   completeLink,
   completeMarkdown,
   completeSubpath,
@@ -13,8 +15,10 @@ import {
   linkedNote,
   linkQuery,
   linkTarget,
+  looksElsewhere,
   markdownFragment,
   markdownPath,
+  MAX_ELSEWHERE,
   notePaths,
   rankNotes,
   type LinkQuery,
@@ -22,11 +26,15 @@ import {
 import { completeDate, dateOptions } from "./dateShortcuts";
 import { headingLink } from "./outline";
 import type { SourceArea } from "./sourceArea";
+import { webAddress } from "./vaultLinks";
 
 const keepFocus = (e: SyntheticEvent) => e.preventDefault();
 
-/** A row of the list: what it shows, and what picking it inserts (a note's path, a heading's link text or `#fragment`, `^id`). */
-type Option = { key: string; label: string; detail: string; value: string };
+/** A row of the list: what it shows, and what picking it inserts (a note's path, a heading's link text or `#fragment`, `^id`); `address`: a note of another vault, linked by it. */
+type Option = { key: string; label: string; detail: string; value: string; address?: string };
+
+/** The notes of each tree read so far, no attachments; one array for as long as the trees are the same. */
+const notesOf = (trees: UseQueryResult<TreeView>[]) => trees.map((tree) => (tree.data ? notePaths(tree.data.root).filter((p) => /\.md$/i.test(p)) : []));
 
 /** A Markdown link's path as written (`/My%20Plan.md`), decoded where it is well-formed, as the server reads it. */
 function decoded(path: string) {
@@ -57,8 +65,15 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
   // Asked for (or taken from the cache) only once a `[[` is typed.
   const tree = useTree(at && at.kind !== "date" ? vaultOf(path) : null);
   const all = useMemo(() => (tree.data ? notePaths(tree.data.root) : []), [tree.data]);
+  // Other vaults' notes. A discreet vault's are never offered in one that isn't:
+  // the link would say for good that it exists (links across vaults design §2).
+  const vaults = useVaults({ passive: true }).data;
+  const own = vaults?.find((v) => v.name === vaultOf(path));
+  const elsewhere = useMemo(() => (own ? vaults!.filter((v) => v !== own && !v.pending && (!v.discreet || own.discreet)) : []), [vaults, own]);
+  const wide = looksElsewhere(at);
+  const others = useQueries({ queries: elsewhere.map((v) => ({ ...treeQuery(v.name), staleTime: 60_000, enabled: wide })), combine: notesOf });
   // The open note's text as it is written, for its own headings and blocks (`[[#`): taken as the caret moves.
-  const [own, setOwn] = useState("");
+  const [ownText, setOwnText] = useState("");
   const [active, setActive] = useState(0);
   // Escape closes the list for this `[[`; a new one opens it again.
   const [dismissed, setDismissed] = useState<number | null>(null);
@@ -71,7 +86,7 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
   // Another note is read as the note view reads it, so it comes from the cache when it was open before; and only
   // then, as reading it again would replace the text a view of it (the split view's other pane) shows.
   const other = useNote(target !== path ? target : null, { cached: true });
-  const content = target === path ? own : other.data?.content;
+  const content = target === path ? ownText : other.data?.content;
   const loading = target !== null && target !== path && other.isPending;
 
   const options = useMemo((): Option[] => {
@@ -85,7 +100,12 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
       });
     }
     if (at?.kind === "note" || at?.kind === "markdown") {
-      return rankNotes(all.filter((p) => p !== path), at.query).map((p) => ({ key: p, label: titleOf(p), detail: crumbOf(p), value: p }));
+      const option = (p: string) => ({ key: p, label: titleOf(p), detail: crumbOf(p), value: p });
+      const ids = new Map(elsewhere.map((v) => [v.name, v.id]));
+      return [
+        ...rankNotes(all.filter((p) => p !== path), at.query).map(option),
+        ...(wide ? rankNotes(others.flat(), at.query).slice(0, MAX_ELSEWHERE).map((p) => ({ ...option(p), address: webAddress(ids.get(vaultOf(p))!, p) })) : []),
+      ];
     }
     if (!at || content === undefined) return [];
     if (at.kind === "block") return blocksFor(content, at.query).map((b) => ({ key: b.id, label: b.text, detail: `^${b.id}`, value: `^${b.id}` }));
@@ -93,8 +113,10 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
       .filter((h) => headingLink(h.text) !== "")
       // Inserted as shown, not as written: Markdown marks inside a link's brackets keep it from rendering.
       .map((h) => ({ key: String(h.line), label: h.text, detail: `H${h.level}`, value: at.kind === "markdownHeading" ? markdownFragment(h.text) : headingLink(h.text) }));
-  }, [all, at, content, path, i18n.language, t]);
+  }, [all, at, content, elsewhere, others, path, wide, i18n.language, t]);
   const open = !!at && at.start !== dismissed && options.length > 0;
+  // In a vault others read, before the link is written: its words and address are theirs to read too.
+  const told = open && !!own && (own.shared || !!own.owner) && options.some((o) => o.address);
   const waiting = !!at && at.start !== dismissed && loading;
 
   /** Called on every change of text or caret. */
@@ -103,7 +125,7 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
     if (!area) return;
     const next = area.selectionStart === area.selectionEnd ? linkQuery(area.value, area.selectionStart) : null;
     setAt((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-    if (next && "note" in next) setOwn(area.value);
+    if (next && "note" in next) setOwnText(area.value);
     setActive(0);
   }, [textarea]);
 
@@ -111,7 +133,8 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
     const area = textarea.current;
     if (!area || !at) return;
     const caret = area.selectionStart;
-    if (at.kind === "date") area.edit(completeDate(area.value, caret, at, option.value));
+    if (option.address) area.edit(completeAddress(area.value, caret, at, option.label, option.address));
+    else if (at.kind === "date") area.edit(completeDate(area.value, caret, at, option.value));
     else if (at.kind === "note") area.edit(completeLink(area.value, caret, at, linkTarget(option.value, all), embedsAsImage(option.value)));
     else if (at.kind === "heading" || at.kind === "block") area.edit(completeSubpath(area.value, caret, at, option.value));
     else if (at.kind === "markdown") area.edit(completeMarkdown(area.value, caret, at, markdownPath(option.value)));
@@ -138,7 +161,12 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
   const list = (
     <>
       {open && (
-        <ul id="link-completion" role="listbox" aria-label={t(`note.linkCompletion.${listNames[at.kind]}`)} className={box}>
+        <ul
+          id="link-completion"
+          role="listbox"
+          aria-label={t(`note.linkCompletion.${listNames[at.kind]}`)}
+          className={box}
+        >
           {options.map((option, i) => (
             <li
               key={option.key}
@@ -156,10 +184,10 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
           ))}
         </ul>
       )}
-      {/* There while a link is typed, before its text, so a screen reader announces "Loading…" when it comes. */}
+      {/* There while a link is typed, before its text, so a screen reader announces "Loading…", or who will read the link, when it comes. */}
       {at && (
-        <p id="link-completion-status" role="status" className={waiting ? `${box} px-3 py-2 text-[0.9375rem] text-muted` : undefined}>
-          {waiting ? t("common.loading") : ""}
+        <p id="link-completion-status" role="status" className={waiting ? `${box} px-3 py-2 text-[0.9375rem] text-muted` : told ? "mx-2 mb-1.5 flex-none px-3 text-[0.8125rem] text-muted" : undefined}>
+          {waiting ? t("common.loading") : told ? t("note.linkCompletion.told", { vault: own.name }) : ""}
         </p>
       )}
     </>

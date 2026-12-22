@@ -40,6 +40,7 @@ public sealed class ApiKeyReachTests(KumbuAppFactory app)
         "GET /api/legal",
         "GET /api/links/{vault}/{**path}",
         "GET /api/mentions/{vault}/{**path}",
+        "GET /api/moved/{vault}/{**path}",
         "GET /api/notes/{vault}/{**path}",
         "GET /api/openapi.json",
         "GET /api/s/",

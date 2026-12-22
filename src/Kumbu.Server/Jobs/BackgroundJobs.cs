@@ -19,7 +19,7 @@ namespace Kumbu.Server.Jobs;
 public sealed record JobFiles(IReadOnlyList<string> Now, IReadOnlyList<string> Next, int More);
 
 /// <summary>
-/// The background jobs of the vaults the caller sees (background jobs design; ADR 0216), asked of the parts of the server that do the
+/// The background jobs of the vaults the caller sees (background jobs design; ADR 0218), asked of the parts of the server that do the
 /// work whenever the list is read: nothing is recorded. Only vaults the caller opens and her session doesn't hide, and no file that is
 /// hidden from the caller (ADR 0148), not even in a count.
 /// </summary>

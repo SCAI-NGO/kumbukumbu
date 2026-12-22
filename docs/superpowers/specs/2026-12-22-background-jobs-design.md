@@ -1,6 +1,6 @@
 # Background jobs: what the server is working on, and why something waits
 
-Date: 2026-12-22. Target: 1.1.0. Decision: [ADR 0216](../../adr/0216-background-jobs-are-read-from-where-they-run-and-never-recorded.md).
+Date: 2026-12-22. Target: 1.1.0. Decision: [ADR 0218](../../adr/0218-background-jobs-are-read-from-where-they-run-and-never-recorded.md).
 Prototype of the design round: https://claude.ai/artifact/PjwmHEFGv3E1E8GwGWbVee
 
 ## 1. What and why
