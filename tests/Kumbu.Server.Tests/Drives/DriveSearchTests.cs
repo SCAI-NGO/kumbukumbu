@@ -154,6 +154,19 @@ public sealed class DriveSearchTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_web_address_in_another_vault_leads_to_the_drives_file()
+    {
+        var w = await IndexedAsync();
+        var (store, shell) = ShellOf(w);
+        var id = (await store.VaultIdsAsync(Ct))["Cloud"];
+        var address = $"{RestClient.Origin}/n/{id}/Notes/plan.md";
+        await w.User.CreateAsync("across.md", address + "\n");
+
+        Assert.Equal($"1: {address} → /Cloud/Notes/plan.md", (await ShellOf(w).Item2.RunAsync($"links /{w.User.Vault}/across.md", Ct)).Output);
+        Assert.Contains($"/{w.User.Vault}/across.md:1:{address}", (await ShellOf(w).Item2.RunAsync("backlinks /Cloud/Notes/plan.md", Ct)).Output);
+    }
+
+    [Fact]
     public async Task Backlinks_show_path_and_line_when_the_drive_cant_be_reached()
     {
         var w = await IndexedAsync();

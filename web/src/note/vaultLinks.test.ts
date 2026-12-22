@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { completeAddress, linkQuery } from "./linkCompletion";
+import { completeAddress, linkQuery, looksElsewhere } from "./linkCompletion";
 import { vaultAddress, webAddress } from "./vaultLinks";
 
 const id = "0123456789abcdef0123456789abcdef";
@@ -44,4 +44,16 @@ describe("completing with a note of another vault", () => {
   it("links where an embed was begun", () => expect(complete("![[pla")).toBe("[Plan \\[new\\]](https://k/n/x/plan.md)"));
 
   it("fills a Markdown link's destination", () => expect(complete("[the plan](pla")).toBe("[the plan](https://k/n/x/plan.md)"));
+});
+
+describe("offering notes of other vaults", () => {
+  const offers = (value: string) => looksElsewhere(linkQuery(value, value.length));
+
+  it("does from two characters on", () => {
+    expect(["[[p", "[[pl", "[x](p", "[x](pl"].map(offers)).toEqual([false, true, false, true]);
+  });
+
+  it("doesn't for a path in this vault, a web address, or an image", () => {
+    for (const value of ["[[/pro", "[x](/pro", "[x](ht", "[x](https", "[x](https://exam", "[x](mailto:a", "[x](www.a", "![x](road"]) expect(offers(value), value).toBe(false);
+  });
 });

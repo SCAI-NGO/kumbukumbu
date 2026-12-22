@@ -60,8 +60,12 @@ public static class NoteLinks
     public static async Task<IReadOnlyList<Backlink>> ToAsync(INoteReader notes, VaultPath path, CancellationToken ct)
     {
         var within = await WithinAsync(notes, path, ct);
-        var known = within.Select(b => (b.Source, b.Line)).ToHashSet();
-        return [.. within, .. (await VaultLinks.ToAsync(notes, path, ct)).Where(b => !known.Contains((b.Source, b.Line)))];
+        var addressed = await new VaultLinks(notes).ToAsync(path, ct);
+        // A line is listed once; one that may mean the note and also holds its address does mean it.
+        var certain = addressed.Select(b => (b.Source, b.Line)).ToHashSet();
+        var shown = within.Where(b => !b.Ambiguous || !certain.Contains((b.Source, b.Line))).ToList();
+        var known = shown.Select(b => (b.Source, b.Line)).ToHashSet();
+        return [.. shown, .. addressed.Where(b => !known.Contains((b.Source, b.Line)))];
     }
 
     private static async Task<IReadOnlyList<Backlink>> WithinAsync(INoteReader notes, VaultPath path, CancellationToken ct)

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { entryOf, fileKindOfEntry, sourceTypeOf, treeQuery, useVaults } from "../api/notes";
 import { titleOf, vaultOf, viewUrl } from "../api/paths";
+import { useOffline } from "../offline/mode";
 import { useNoteHref } from "../shell/openInPane";
 import { useInWindow } from "../windows/context";
 import NoteLink from "./NoteLink";
@@ -26,7 +27,9 @@ export default function VaultAddressLink({ address, from, plain, children }: { a
   const tree = useQuery({ ...treeQuery(vault?.name ?? null), staleTime: 60_000 });
   const noteHref = useNoteHref();
   const inWindow = useInWindow();
-  if (!vault) return plain;
+  const offline = useOffline();
+  // Offline, a vault this device keeps no copy of can't be opened either.
+  if (!vault || (offline && !tree.data)) return plain;
 
   const path = `/${vault.name}/${address.rest}`;
   const entry = entryOf(tree.data, path);

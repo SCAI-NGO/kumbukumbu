@@ -15,6 +15,7 @@ import {
   linkedNote,
   linkQuery,
   linkTarget,
+  looksElsewhere,
   markdownFragment,
   markdownPath,
   MAX_ELSEWHERE,
@@ -64,12 +65,12 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
   // Asked for (or taken from the cache) only once a `[[` is typed.
   const tree = useTree(at && at.kind !== "date" ? vaultOf(path) : null);
   const all = useMemo(() => (tree.data ? notePaths(tree.data.root) : []), [tree.data]);
-  // Other vaults' notes, once two characters say what is meant. A discreet vault's are never offered in one that isn't:
+  // Other vaults' notes. A discreet vault's are never offered in one that isn't:
   // the link would say for good that it exists (links across vaults design §2).
   const vaults = useVaults({ passive: true }).data;
   const own = vaults?.find((v) => v.name === vaultOf(path));
   const elsewhere = useMemo(() => (own ? vaults!.filter((v) => v !== own && !v.pending && (!v.discreet || own.discreet)) : []), [vaults, own]);
-  const wide = (at?.kind === "note" || at?.kind === "markdown") && at.query.trim().length >= 2 && !at.query.startsWith("/");
+  const wide = looksElsewhere(at);
   const others = useQueries({ queries: elsewhere.map((v) => ({ ...treeQuery(v.name), staleTime: 60_000, enabled: wide })), combine: notesOf });
   // The open note's text as it is written, for its own headings and blocks (`[[#`): taken as the caret moves.
   const [ownText, setOwnText] = useState("");
@@ -164,7 +165,6 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
           id="link-completion"
           role="listbox"
           aria-label={t(`note.linkCompletion.${listNames[at.kind]}`)}
-          aria-describedby={told ? "link-completion-told" : undefined}
           className={box}
         >
           {options.map((option, i) => (
@@ -184,15 +184,10 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
           ))}
         </ul>
       )}
-      {told && (
-        <p id="link-completion-told" className="mx-2 mb-1.5 flex-none px-3 text-[0.8125rem] text-muted">
-          {t("note.linkCompletion.told", { vault: own.name })}
-        </p>
-      )}
-      {/* There while a link is typed, before its text, so a screen reader announces "Loading…" when it comes. */}
+      {/* There while a link is typed, before its text, so a screen reader announces "Loading…", or who will read the link, when it comes. */}
       {at && (
-        <p id="link-completion-status" role="status" className={waiting ? `${box} px-3 py-2 text-[0.9375rem] text-muted` : undefined}>
-          {waiting ? t("common.loading") : ""}
+        <p id="link-completion-status" role="status" className={waiting ? `${box} px-3 py-2 text-[0.9375rem] text-muted` : told ? "mx-2 mb-1.5 flex-none px-3 text-[0.8125rem] text-muted" : undefined}>
+          {waiting ? t("common.loading") : told ? t("note.linkCompletion.told", { vault: own.name }) : ""}
         </p>
       )}
     </>

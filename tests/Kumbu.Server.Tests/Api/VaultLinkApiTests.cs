@@ -126,7 +126,7 @@ public sealed class VaultLinkApiTests(KumbuAppFactory app)
         var (failed, said) = await work.ShAsync("mv /Work/plan.md /Work/p.md", key);
 
         Assert.False(failed);
-        Assert.Contains("the old web address still stands in /Home/diary.md", said, StringComparison.Ordinal);
+        Assert.Contains("the old web address may still stand in /Home/diary.md", said, StringComparison.Ordinal);
         Assert.Equal($"{At(id, "plan.md")}\n", await TextAsync(home, "diary.md"));
     }
 
@@ -155,6 +155,28 @@ public sealed class VaultLinkApiTests(KumbuAppFactory app)
         Assert.DoesNotContain("diary", said, StringComparison.Ordinal);
         Assert.Contains("a note hidden from you", said, StringComparison.Ordinal);
         Assert.Equal($"{At(id, "p.md")}\n", await TextAsync(home, "diary.md"));
+    }
+
+    [Fact]
+    public async Task An_agents_move_leaves_a_skill_alone_and_keeps_a_read_only_note_right()
+    {
+        var (work, home) = await TwoVaultsAsync();
+        var (id, homeId) = (await work.VaultIdAsync(), await home.VaultIdAsync());
+        await work.CreateAsync("plan.md", "Plan\n");
+        var skill = $"---\nname: tidy\ndescription: x\n---\n{At(id, "plan.md")}\n";
+        await home.CreateAsync("_skills/tidy/SKILL.md", skill);
+        await home.CreateAsync("locked.md", $"{At(id, "plan.md")}\n");
+        using (var marked = await work.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Home/locked.md", readOnly = true })) Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        var key = await KeyAsync(work, (id, KeyRight.Write), (homeId, KeyRight.Write));
+
+        var (failed, said) = await work.ShAsync("mv /Work/plan.md /Work/p.md", key);
+
+        Assert.False(failed);
+        Assert.Contains("may still stand in /Home/_skills/tidy/SKILL.md", said, StringComparison.Ordinal);
+        Assert.Equal(skill, await TextAsync(home, "_skills/tidy/SKILL.md"));
+        Assert.Equal($"{At(id, "p.md")}\n", await TextAsync(home, "locked.md"));
+        using var history = await home.GetAsync(home.Url("locked.md", "history"));
+        Assert.Equal(2, (await RestClient.JsonAsync(history)).AsArray().Count);
     }
 
     [Fact]

@@ -106,7 +106,7 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
             described.Add((l.Link.Line, l.Link.Start, $"{l.Link.Line + 1}: {l.Link.Raw} → {text}"));
         }
 
-        foreach (var l in (await VaultLinks.OfAsync(notes, content!, ct)).Where(l => l.Link.Line >= range.From && l.Link.Line < range.To))
+        foreach (var l in (await new VaultLinks(notes).OfAsync(content!, ct)).Where(l => l.Link.Line >= range.From && l.Link.Line < range.To))
         {
             described.Add((l.Link.Line, l.Link.Start, $"{l.Link.Line + 1}: {l.Link.Raw} → {Describe(l)}"));
         }
@@ -137,6 +137,7 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
         var resolver = new LinkResolver(
             vault.Segments[0], all.Select(n => n.Path), await StoreAttachments.PathsUnderAsync(notes, vault, ct), NoteAliases.Of(all, ct));
         var prefix = dir.Value + "/";
+        var addresses = new VaultLinks(notes);
         var output = new List<string>();
         var targets = all.ToDictionary(n => n.Path, n => (IReadOnlyList<string>?)Lines.Split(n.Content));
         var targetIds = new Dictionary<VaultPath, HashSet<string>?>();
@@ -156,7 +157,7 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
                 }
             }
 
-            foreach (var l in (await VaultLinks.OfAsync(notes, source.Content, ct)).Where(l => l.Resolution.Kind == LinkKind.NotFound))
+            foreach (var l in (await addresses.OfAsync(source.Content, ct)).Where(l => l.Resolution.Kind == LinkKind.NotFound))
             {
                 output.Add($"{source.Path.Value}:{l.Link.Line + 1}: {l.Link.Raw} → {Describe(l)}");
             }

@@ -354,11 +354,8 @@ public sealed partial class NoteMover(INoteStore store, TimeProvider time, ICall
         links += elsewhere?.Links ?? 0;
         hidden += elsewhere?.Hidden ?? 0;
         changed.AddRange(elsewhere?.Changed.Except(changed) ?? []);
-        // The moved note named itself by its address: its version is the one after that rewrite.
-        if (version is not null && map.Count == 1 && elsewhere?.Changed.Contains(map.Values.First()) == true && await store.GetAsync(map.Values.First(), ct) is { } again)
-        {
-            version = version with { Token = again.Version };
-        }
+        // The moved note named itself by its address: its version is the one that rewrite made.
+        if (version is not null && map.Count == 1 && elsewhere?.Versions.GetValueOrDefault(map.Values.First()) is { } again) version = version with { Token = again };
 
         if (!rewriteLinks) message += "; links left as they are (--keep-links)";
         else if (changed.Count + hidden == 0) message += "; no links needed rewriting";

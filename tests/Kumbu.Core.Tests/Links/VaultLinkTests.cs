@@ -25,6 +25,13 @@ public class VaultLinkTests
     [InlineData("see {0}.", "plan.md", "/plan.md", "")]
     [InlineData("see <{0}>", "plan.md#^goal", "/plan.md", "#^goal")]
     [InlineData("| {0} |", "caf%C3%A9.md", "/café.md", "")]
+    // The same cases as web/src/note/VaultAddressLink.test.tsx: both read an address alike.
+    [InlineData("参照{0}", "plan.md", "/plan.md", "")]
+    [InlineData("_{0}_", "plan.md", "/plan.md", "")]
+    [InlineData("(see {0})", "plan(b).md", "/plan(b).md", "")]
+    [InlineData("[x](<{0}>)", "My Plan.md", "/My Plan.md", "")]
+    [InlineData("[x]({0})", "a(b).md", "/a(b).md", "")]
+    [InlineData("[x]({0})", "a\\_b.md", "/a_b.md", "")]
     public void An_address_is_read_in_every_form(string line, string path, string expected, string subpath)
     {
         var link = Assert.Single(VaultLink.Parse("x\n" + string.Format(line, At(Work, path)) + "\n"));
@@ -164,8 +171,33 @@ public class VaultLinkTests
         var said = await sh.RunAsync("mv /Work/projects/plan.md /Work/p.md", CancellationToken.None);
 
         Assert.False(said.IsError);
-        Assert.EndsWith("; the old web address still stands in /Home/diary.md and leads here for 30 days", said.Output);
+        Assert.EndsWith("; the old web address may still stand in /Home/diary.md and leads here for 30 days", said.Output);
         Assert.NotNull(await Content("/Work/p.md"));
+    }
+
+    [Fact]
+    public async Task A_move_stands_where_another_writer_or_the_database_stops_the_rewrite()
+    {
+        _store.Contended = p => p == P("/Home/diary.md");
+        var changed = await _sh.RunAsync("mv /Work/projects/plan.md /Work/p.md", CancellationToken.None);
+        Assert.False(changed.IsError);
+        Assert.EndsWith("; the old web address may still stand in /Home/diary.md and leads here for 30 days", changed.Output);
+
+        _store.Contended = p => p == P("/Home/diary.md") ? throw new TimeoutException() : false;
+        _store.Put(new StoredNote(P("/Home/diary.md"), At(Work, "p.md") + "\n", 5, Writers.Seed, InMemoryNoteStore.Seeded, [], Ref: WriterRef.Server));
+        var failed = await _sh.RunAsync("mv /Work/p.md /Work/q.md", CancellationToken.None);
+        Assert.False(failed.IsError);
+        Assert.EndsWith("; the old web address may still stand in Home and leads here for 30 days", failed.Output);
+        Assert.NotNull(await Content("/Work/q.md"));
+        Assert.Contains("→ /Work/q.md (moved from /Work/p.md)", await Run("links /Home/diary.md"));
+    }
+
+    [Fact]
+    public async Task A_line_that_may_mean_the_note_and_holds_its_address_means_it()
+    {
+        _store.Put(new StoredNote(P("/Work/other/plan.md"), "Other\n", 1, Writers.Seed, InMemoryNoteStore.Seeded, [], Ref: WriterRef.Server));
+
+        Assert.DoesNotContain("ambiguous", (await Run("backlinks /Work/projects/plan.md")).Split("/Home/")[0]);
     }
 
     [Fact]

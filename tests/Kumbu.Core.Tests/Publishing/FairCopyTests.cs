@@ -178,6 +178,7 @@ public class FairCopyTests
             "",
             "Uses [p][e] [p][f] [p][g] [p][h] [p][i].",
             "",
+            "Across https://kumbu.example.org/n/0123456789abcdef0123456789abcdef/Private/Plan.md [it](https://kumbu.example.org/n/0123456789abcdef0123456789abcdef/Private/Plan.md#Work).",
             "Own https://kumbu.example.org/notes/Work/Private/Plan.md, <http://KUMBU.example.org.:8080/notes/Work/a.md>,",
             "www.kumbu.example.org/notes/Work/b.md and kumbu.example.org/notes/Work/c.md;",
             "[own](//kumbu.example.org:9/Work) [w](https://www.kumbu.example.org/Work) [https://kumbu.example.org/Work](https://example.org).",
@@ -207,7 +208,7 @@ public class FairCopyTests
             "[[Private/Plan.md]] [x](Private/Plan.md)",
             "```");
         var copy = FairCopies.Make(Note, content, _ => null, _ => true, "https://kumbu.example.org");
-        foreach (var leak in new[] { "Private/", "Plan.md", "obsidian", "file:", "Work", "[[", "private", "kumbu" })
+        foreach (var leak in new[] { "Private/", "Plan.md", "obsidian", "file:", "Work", "[[", "private", "kumbu", "0123456789abcdef" })
         {
             Assert.DoesNotContain(leak, copy.Markdown, StringComparison.Ordinal);
         }

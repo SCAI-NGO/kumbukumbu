@@ -1178,7 +1178,7 @@ public static class NoteApi
     /// design §4). Null for whatever reason there is none: no such vault for the caller, or no such note.</summary>
     private static async Task<Ok<NowAtView>> MovedAsync(string vault, string? path, INoteStore store, CancellationToken ct)
     {
-        var target = await VaultLinks.FollowAsync(store, ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment), ct);
+        var target = await new VaultLinks(store).FollowAsync(ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment), ct);
         return TypedResults.Ok(new NowAtView(target is not null && !(await store.HiddenAsync(VaultPath.Root.Child(target.Segments[0]), ct)).Contains(target) ? target.Value : null));
     }
 

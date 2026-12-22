@@ -40,7 +40,7 @@ the note it leads to doesn't know of it, and it dies when that note moves.
 ### 1. What counts as one
 
 An `http(s)` address whose path is `/n/<vault id>/<path>`, the id being 32 lower-case hex digits, as a Markdown link, in
-angle brackets or bare; not in code. Its fragment (`#Heading`, `#^block`) says where in the note.
+angle brackets or bare; not in code. The server and the web app end an address alike, as Markdown does; one list of cases tests both. Its fragment (`#Heading`, `#^block`) says where in the note.
 
 **The id decides, not the host.** The ids are random and belong to one vault anywhere. So an address from before the
 instance moved to another domain still leads to its note, and an address that borrows a real id opens our note rather
@@ -89,7 +89,7 @@ A note at the old path always wins over the record.
 ### 5. The web app
 
 - **In a note:** the link looks as a link to a note, with its preview, its source's mark if it leads to an article, and opens in the same pane. After it stands the vault's name, small. A bare address shows the note's title in its place. If the note isn't there, a click asks where it went, and ends at the "not here" page.
-- **`[[` and `](`:** below the vault's own matches, up to three notes of other vaults, once two characters are typed, each with its vault and folder. Picking one writes `[Title](address)`. Own matches always come first, so the list a person knows doesn't change under their fingers.
+- **`[[` and `](`:** below the vault's own matches, up to three notes of other vaults, once two characters are typed, each with its vault and folder. None for a path in this vault, a web address being typed (it would read every vault for nothing), or an image. Picking one writes `[Title](address)`. Own matches always come first, so the list a person knows doesn't change under their fingers.
 - **Copy link to share between vaults:** the menu of a note or file gains **Copy web address**, beside the other copies.
 - **Linked from:** notes of other vaults in the same list, after the vault's own, the crumb beginning with the vault's name.
 - **Offline:** links into vaults kept on the device open; the others are web links. "Linked from" needs the server, as today.

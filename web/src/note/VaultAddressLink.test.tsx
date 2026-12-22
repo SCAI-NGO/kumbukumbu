@@ -3,12 +3,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useOfflineMode } from "../offline/mode";
 import { fakeApi, json } from "../test/app";
 import MarkdownView from "./MarkdownView";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  useOfflineMode.setState({ offline: false });
 });
 
 const work = "0123456789abcdef0123456789abcdef";
@@ -76,6 +78,27 @@ describe("a link by web address", () => {
     for (const link of screen.getAllByRole("link")) expect(link).toHaveAttribute("target", "_blank");
     expect(screen.getByRole("link", { name: at(strange, "b.md") })).toHaveAttribute("href", at(strange, "b.md"));
     expect(document.querySelector("p")!.textContent).toBe(`theirs and ${at(strange, "b.md")}`);
+  });
+
+  it("is any web link offline, where the device has no copy of the vault", () => {
+    useOfflineMode.setState({ offline: true });
+    show(`[the plan](${at(work, "My%20plan.md")})`);
+    expect(screen.getByRole("link", { name: "the plan" })).toHaveAttribute("target", "_blank");
+    expect(screen.queryByText("Work")).toBeNull();
+  });
+
+  // The same cases as Kumbu.Core.Tests' VaultLinkTests: both read an address alike.
+  it.each([
+    ["参照{0}", "plan.md", "plan.md"],
+    ["_{0}_", "plan.md", "plan.md"],
+    ["(see {0})", "plan(b).md", "plan(b).md"],
+    ["[x](<{0}>)", "My Plan.md", "My%20Plan.md"],
+    ["[x]({0})", "a(b).md", "a%28b%29.md"],
+    ["[x]({0})", "a\\_b.md", "a_b.md"],
+  ])("reads %s with %s as the server does", async (line, path, expected) => {
+    show(line.replace("{0}", at(work, path)));
+    await screen.findByText("Work");
+    expect(screen.getByRole("link").getAttribute("href")).toBe(`/n/${work}/${expected.replace("(", "%28").replace(")", "%29")}`);
   });
 
   it("stays a web link in a checkpoint", () => {

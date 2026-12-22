@@ -35,18 +35,44 @@ public sealed partial record VaultLink(int Line, int Start, string Raw, string V
             if (code[i] || !lines[i].Contains("/n/", StringComparison.Ordinal)) continue;
             var spans = NoteLink.CodeSpans(lines[i]);
             var span = 0;
+            var end = 0;
             foreach (Match m in AddressRegex().Matches(lines[i]))
             {
                 while (span < spans.Count && spans[span].End <= m.Index) span++;
                 if (span < spans.Count && spans[span].Start <= m.Index) continue;
-                // What ends a sentence isn't part of a bare address, as GFM has it.
-                var rest = m.Groups["path"].Value.TrimEnd('.', ',', ';', ':', '!', '?', '*', '_', '~', '\'');
-                if (Decode(rest) is not var (path, subpath)) continue;
-                result.Add(new VaultLink(i, m.Index, m.Value[..(m.Groups["path"].Index - m.Index + rest.Length)], m.Groups["id"].Value, path, subpath));
+                var start = m.Index + m.Length;
+                if (start < end) continue;
+                var (rest, escaped) = Rest(lines[i], m.Index, start);
+                end = start + rest.Length;
+                if (Decode(escaped ? EscapeRegex().Replace(rest, "$1") : rest) is not var (path, subpath)) continue;
+                result.Add(new VaultLink(i, m.Index, lines[i][m.Index..end], m.Groups["id"].Value, path, subpath));
             }
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// What follows the vault's id in an address that begins at <paramref name="start"/>, as Markdown ends it: in a link's
+    /// angle brackets at the ">", spaces included; as a link's destination at a space or the bracket that closes the link;
+    /// else, bare or in brackets of its own, as GFM ends one, without the punctuation of the sentence around it. A
+    /// destination may hold Markdown's escapes. The web app gets the same from its Markdown parser (vaultLinks.ts).
+    /// </summary>
+    private static (string Text, bool Escaped) Rest(string line, int start, int from)
+    {
+        var before = line.AsSpan(0, start);
+        if (before.EndsWith("](<") && line.IndexOf('>', from) is >= 0 and var close) return (line[from..close], true);
+        var destination = before.EndsWith("](");
+        var (at, open) = (from, 0);
+        for (; at < line.Length && !char.IsWhiteSpace(line[at]) && line[at] is not ('<' or '>'); at++)
+        {
+            if (destination && line[at] == '\\' && at + 1 < line.Length && char.IsAsciiLetterOrDigit(line[at + 1]) is false && line[at + 1] != ' ') at++;
+            else if (!destination && line[at] is '[' or ']' or '"' or '`' or '|' or '\\') break;
+            else if (line[at] == '(') open++;
+            else if (line[at] == ')' && --open < 0) break;
+        }
+
+        return destination ? (line[from..at], true) : (line[from..at].TrimEnd('.', ',', ';', ':', '!', '?', '*', '_', '~', '\''), false);
     }
 
     /// <summary>The same address leading to <paramref name="target"/>, a path with its vault, in the vault of this id; its host and fragment unchanged.</summary>
@@ -70,6 +96,10 @@ public sealed partial record VaultLink(int Line, int Start, string Raw, string V
         return VaultPath.TryParse("/" + string.Join('/', segments), out var parsed) ? (parsed, subpath) : null;
     }
 
-    [GeneratedRegex(@"\bhttps?://[^\s/()<>\[\]""`|\\]+/n/(?<id>[0-9a-f]{32})/(?<path>[^\s()<>\[\]""`|\\]+)")]
+    // Not after a letter, as GFM has it: Chinese and Japanese put no space before an address.
+    [GeneratedRegex(@"(?<![A-Za-z])https?://[^\s/()<>\[\]""`|\\]+/n/(?<id>[0-9a-f]{32})/")]
     private static partial Regex AddressRegex();
+
+    [GeneratedRegex(@"\\([!-/:-@\[-`{-~])")]
+    private static partial Regex EscapeRegex();
 }
