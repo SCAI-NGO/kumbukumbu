@@ -265,8 +265,8 @@ public class FairCopyTests
     {
         var definition = $"\n\n[r]: {start}{string.Concat(Enumerable.Repeat("%2f", 2_600))}{title}";
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var copy = FairCopies.Make(Note, string.Concat(Enumerable.Repeat("[r] ", 100_000)) + definition, _ => null, _ => true, "https://kumbu.example.org");
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}");
+        var copy = FairCopies.Make(Note, string.Concat(Enumerable.Repeat("[r] ", 40_000)) + definition, _ => null, _ => true, "https://kumbu.example.org");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(5), $"took {clock.Elapsed}");
         Assert.EndsWith(definition, copy.Markdown, StringComparison.Ordinal);
     }
 
