@@ -310,6 +310,10 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "PUT /api/drives/{vault}/password",
             "PUT /api/drives/{vault}/picks",
         ],
+        ["- drives: the owner's switch, whose check writes and deletes a test file of its own (writing to drives design §6)"] =
+        [
+            "PUT /api/drives/{vault}/writing",
+        ],
         ["- publishing: a copy outside the vault"] =
         [
             "DELETE /api/publications/{vault}/{**path}",

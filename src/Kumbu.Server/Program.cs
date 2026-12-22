@@ -207,6 +207,7 @@ builder.Services.AddSingleton<Kumbu.Server.Drives.DriveKeys>();
 builder.Services.AddSingleton<Kumbu.Server.Drives.KeptVersions>();
 builder.Services.AddSingleton<Kumbu.Server.Drives.DriveRecord>();
 builder.Services.AddHostedService<Kumbu.Server.Drives.KeptVersionSweeper>();
+builder.Services.AddSingleton<Kumbu.Server.Drives.DriveWriter>();
 builder.Services.AddSingleton<PendingConnections>();
 builder.Services.AddSingleton<NextcloudLogin>();
 builder.Services.AddSingleton<PendingSweep>();

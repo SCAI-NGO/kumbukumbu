@@ -163,6 +163,38 @@ public sealed partial class WebDavClient(IHttpClientFactory http, ILogger<WebDav
         return entries.FirstOrDefault(e => e.Path == "/") is { IsFolder: true } root ? root : throw NotWebDav();
     }
 
+    /// <summary>What names the server's software and version, so that a change of it is noticed: Nextcloud's <c>status.php</c>, asked
+    /// without credentials, else the <c>Server</c> header; empty for a server that tells neither.</summary>
+    public async Task<string> VersionAsync(Uri address, DriveCredentials c, CancellationToken ct)
+    {
+        if (NextcloudLogin.InstanceOf(address) is { } instance)
+        {
+            try
+            {
+                using var status = new HttpRequestMessage(HttpMethod.Get, new Uri(instance, "status.php"));
+                var (code, body) = await ExchangeAsync(status, null, ct);
+                using var parsed = code == 200 ? System.Text.Json.JsonDocument.Parse(body) : null;
+                if (parsed?.RootElement is { ValueKind: System.Text.Json.JsonValueKind.Object } json
+                    && json.TryGetProperty("version", out var version) && version.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    return Short("nextcloud " + version.GetString());
+                }
+            }
+            catch (Exception e) when (e is DriveException or System.Text.Json.JsonException)
+            {
+                // Not there, or not Nextcloud's: the header says what there is to know.
+            }
+        }
+
+        using var request = new HttpRequestMessage(Propfind, address);
+        request.Headers.Add("Depth", "0");
+        using var response = await SendAsync(request, c, ct);
+        if ((int)response.StatusCode != 207) throw Failed((int)response.StatusCode);
+        return Short(response.Headers.Server.ToString());
+
+        static string Short(string s) => s.Length <= MaxETag ? s : s[..MaxETag];
+    }
+
     /// <summary>The folder's children (PROPFIND, Depth 1), the folder itself and anything deeper left out.</summary>
     public async Task<IReadOnlyList<DavEntry>> ListAsync(Uri address, DriveCredentials c, string folder, CancellationToken ct)
     {

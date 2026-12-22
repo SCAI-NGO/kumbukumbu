@@ -90,6 +90,18 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Set: PUT and DELETE answer this status and change nothing.</summary>
     public int? WriteRefusal { get; set; }
 
+    /// <summary>What the Server header names.</summary>
+    public string Software { get; set; } = "Fake/1.0";
+
+    /// <summary>Runs when a file was read by GET, before it is answered.</summary>
+    public Action? AfterGet { get; set; }
+
+    /// <summary>Paths whose PROPFIND is answered 403.</summary>
+    public HashSet<string> Forbids { get; } = [];
+
+    /// <summary>PROPFIND breaks off after this many PUT and DELETE: looking fails too.</summary>
+    public int? BlindAfterWrites { get; set; }
+
     /// <summary>Set: which PUT and DELETE, counted from 1, answers this status and changes nothing.</summary>
     public (int Number, int Status)? RefusesOnly { get; set; }
 
@@ -151,17 +163,26 @@ internal sealed class FakeWebDav : HttpMessageHandler
         if (PlainWebPage) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html><body>Welcome</body></html>", Encoding.UTF8, "text/html") };
         if (!Authorised(request.Headers.Authorization))
             return new HttpResponseMessage(HttpStatusCode.Unauthorized) { Headers = { WwwAuthenticate = { new AuthenticationHeaderValue("Basic", "realm=\"dav\"") } } };
+        if (BlindAfterWrites is { } writes && Writes.Count >= writes && request.Method.Method == "PROPFIND") throw new HttpRequestException("Connection refused");
+        if (path is not null && request.Method.Method == "PROPFIND" && Forbids.Contains(path)) return new HttpResponseMessage(HttpStatusCode.Forbidden);
         if (path is null || AddressGone) return new HttpResponseMessage(HttpStatusCode.NotFound);
 
         return request.Method.Method switch
         {
             "PROPFIND" => Propfind(path, depth?.Single() ?? "1"),
             "REPORT" => Report(path, await request.Content!.ReadAsStringAsync(ct)),
-            "GET" when _files.TryGetValue(path, out var file) => Dated(path, File(file.Content, file.ETag)),
+            "GET" when _files.TryGetValue(path, out var file) => Dated(path, Read(file.Content, file.ETag)),
             "GET" => new HttpResponseMessage(HttpStatusCode.NotFound),
             "PUT" or "DELETE" => await WriteAsync(request, path, ct),
             _ => new HttpResponseMessage(HttpStatusCode.MethodNotAllowed),
         };
+    }
+
+    private HttpResponseMessage Read(byte[] content, string etag)
+    {
+        var answer = File(content, etag);
+        AfterGet?.Invoke();
+        return answer;
     }
 
     private HttpResponseMessage File(byte[] content, string etag)
@@ -335,6 +356,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
         content.Headers.ContentType = new MediaTypeHeaderValue(type);
         if (ContentEncoding is not null) content.Headers.ContentEncoding.Add(ContentEncoding);
         var response = new HttpResponseMessage(status) { Content = content };
+        response.Headers.TryAddWithoutValidation("Server", Software);
         if (etag is not null) response.Headers.TryAddWithoutValidation("ETag", etag);
         return response;
     }

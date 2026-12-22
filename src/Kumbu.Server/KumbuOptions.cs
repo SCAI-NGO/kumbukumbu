@@ -408,6 +408,10 @@ public sealed class DrivesOptions
     /// link-local ranges are refused at startup, so that no list opens them.</summary>
     public string PrivateNetworks { get; set; } = "";
 
+    /// <summary><c>KUMBU_DRIVES_WRITING</c>: may a drive's owner let Kumbu² change files on it (writing to drives design §6); default
+    /// false. Off, nothing is written to any drive, whatever its own switch says.</summary>
+    public bool Writing { get; set; }
+
     /// <summary>The entries of <see cref="PrivateNetworks"/>, as written.</summary>
     internal IEnumerable<string> Entries => PrivateNetworks.Split([',', ' ', ';', '\n', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 

@@ -9,6 +9,7 @@ using Kumbu.Server.Search;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.Extensions.Options;
 
 namespace Kumbu.Server.Api;
 
@@ -50,10 +51,18 @@ public sealed record DrivePasswordRequest(string? Password)
 /// takes of her storage (<c>indexBytes</c>), and its <c>status</c>: <c>ok</c>, <c>unauthorised</c> (the server refused the password) or
 /// <c>out-of-space</c> (indexing stopped at her limit); <c>signedInWithNextcloud</c>: its password came from a sign-in (§3.4);
 /// <c>missing</c>: picks the last check didn't find on the server ("The folder /X isn't on the server any more."), still
-/// picked so she can untick them; <c>indexing</c>: the index run under way, files <c>done</c> of <c>total</c> (none: no run).</summary>
+/// picked so she can untick them; <c>indexing</c>: the index run under way, files <c>done</c> of <c>total</c> (none: no run);
+/// <c>writing</c>: whether Kumbu² may change files on it.</summary>
 public sealed record DriveView(
     string Address, string Username, string? PasswordEnd, IReadOnlyList<string> Picks, int Indexed, long IndexBytes, string Status, bool SignedInWithNextcloud,
-    IReadOnlyList<string> Missing, DriveProgress? Indexing);
+    IReadOnlyList<string> Missing, DriveProgress? Indexing, DriveWritingView Writing);
+
+/// <summary>Whether Kumbu² may change files on a drive (writing to drives design §6): <c>available</c>, the admin's switch;
+/// <c>allowed</c>, the owner's; the last check of the server's conditions, <c>checkedAt</c> and why it <c>failed</c> (a sentence); and
+/// <c>left</c>, test files a check may have left on the server.</summary>
+public sealed record DriveWritingView(bool Available, bool Allowed, DateTimeOffset? CheckedAt, string? Failed, IReadOnlyList<string> Left);
+
+public sealed record DriveWritingRequest(bool? Allow);
 
 /// <summary>The Nextcloud instance to sign in to, as typed (https, a sub-path allowed).</summary>
 public sealed record NextcloudSignInRequest(string? Address);
@@ -108,8 +117,9 @@ public static class DrivesApi
         // A drive's own routes have a segment after its name, so no name (browse, count, connect, nextcloud) meets a
         // literal route of the same method and length.
         api.MapGet("/drives/{vault}/settings", SettingsAsync).Errors(401, 403, 404);
-        api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 413, 429, 502);
-        api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 429, 502);
+        api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 409, 413, 429, 502);
+        api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 409, 429, 502);
+        api.MapPut("/drives/{vault}/writing", SetWritingAsync).Errors(400, 401, 403, 404, 429, 502);
         api.MapPost("/drives/nextcloud", StartSignInAsync).Errors(400, 401, 403, 429, 502);
         api.MapPost("/drives/nextcloud/{flow}/poll", PollSignInAsync).Errors(400, 401, 403, 404, 502);
         api.MapDelete("/drives/nextcloud/{flow}", CancelSignInAsync).Errors(401, 403, 404);
@@ -401,10 +411,10 @@ public static class DrivesApi
             new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: false, Members: 0, Kind: VaultKinds.WebDav));
     }
 
-    private static async Task<Ok<DriveView>> SettingsAsync(string vault, RequestCaller caller, DriveStore drives, Admin admin, DriveIndexer indexer, CancellationToken ct)
+    private static async Task<Ok<DriveView>> SettingsAsync(string vault, RequestCaller caller, DriveStore drives, Admin admin, DriveIndexer indexer, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         var v = await DriveAsync(vault, caller, ct);
-        return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, ct));
+        return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, options, ct));
     }
 
     /// <summary>
@@ -414,7 +424,7 @@ public static class DrivesApi
     /// </summary>
     private static async Task<Ok<DriveView>> SetPicksAsync(
         string vault, DrivePicksRequest body, RequestCaller caller, MountPolicy mounts, DriveStore drives, WebDavClient client, StorageQuota quota, SearchIndex index,
-        Admin admin, DriveIndexer indexer, AccountLimits limits, DriveCalls calls, CancellationToken ct)
+        Admin admin, DriveIndexer indexer, IOptions<KumbuOptions> options, AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         var picks = Picks(body.Picks);
         await RequireAllowedAsync(caller, mounts, ct);
@@ -429,10 +439,11 @@ public static class DrivesApi
             await RequireSpaceAsync(client, settings.Address, credentials, added, quota, caller.User!.Id, ct);
         }
 
-        var changed = settings with { Picks = picks, SyncToken = added.Count > 0 ? null : settings.SyncToken };
-        await drives.SaveSettingsAsync(v, changed, ct);
+        var changed = await drives.ChangeSettingsAsync(v, now => now.Picks.SequenceEqual(settings.Picks, StringComparer.Ordinal)
+            ? now with { Picks = picks, SyncToken = added.Count > 0 ? null : now.SyncToken }
+            : throw new ApiException(StatusCodes.Status409Conflict, "This drive's folders were changed meanwhile. Look at them again."), ct);
         await DropUnpickedAsync(v, picks, drives, index, ct);
-        return TypedResults.Ok(await ViewAsync(v, changed, admin, indexer, ct));
+        return TypedResults.Ok(await ViewAsync(v, changed, admin, indexer, options, ct));
     }
 
     private static async Task DropUnpickedAsync(UnlockedVault v, IReadOnlyList<string> picks, DriveStore drives, SearchIndex index, CancellationToken ct)
@@ -456,7 +467,7 @@ public static class DrivesApi
     /// One she types is hers: an app password a sign-in made before is revoked, best effort.</summary>
     private static async Task<Ok<DriveView>> SetPasswordAsync(
         string vault, DrivePasswordRequest body, RequestCaller caller, DriveStore drives, WebDavClient client, NextcloudLogin login, Admin admin, DriveIndexer indexer,
-        AccountLimits limits, DriveCalls calls, CancellationToken ct)
+        IOptions<KumbuOptions> options, AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         var password = Required(body.Password, "password", MaxPassword);
         var v = await DriveAsync(vault, caller, ct);
@@ -466,15 +477,37 @@ public static class DrivesApi
             await client.ProbeAsync(settings.Address, new DriveCredentials(settings.Username, password), ct);
         }
 
-        var changed = settings with
+        var replaced = settings;
+        var changed = await drives.ChangeSettingsAsync(v, now =>
         {
-            Password = password,
-            Status = settings.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : settings.Status,
-            SignedInWithNextcloud = false,
-        };
-        await drives.SaveSettingsAsync(v, changed, ct);
-        await RevokeReplacedAsync(settings, password, login);
-        return TypedResults.Ok(await ViewAsync(v, changed, admin, indexer, ct));
+            if (now.Username != settings.Username) throw new ApiException(StatusCodes.Status409Conflict, "Someone signed in to this drive meanwhile. Look at its settings again.");
+            replaced = now;
+            return now with { Password = password, Status = now.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : now.Status, SignedInWithNextcloud = false };
+        }, ct);
+        await RevokeReplacedAsync(replaced, password, login);
+        return TypedResults.Ok(await ViewAsync(v, changed, admin, indexer, options, ct));
+    }
+
+    /// <summary>Lets Kumbu² change files on the drive, after a check of the server that makes a test file for a moment, or stops
+    /// it at once. A failed check is no error: the view says what failed, and the drive stays read-only.</summary>
+    private static async Task<Ok<DriveView>> SetWritingAsync(
+        string vault, DriveWritingRequest body, RequestCaller caller, DriveStore drives, DriveWriter writer, Admin admin, DriveIndexer indexer, IOptions<KumbuOptions> options,
+        AccountLimits limits, DriveCalls calls, CancellationToken ct)
+    {
+        if (body.Allow is not { } allow) throw ApiErrors.BadRequest("Give 'allow'.");
+        var v = await DriveAsync(vault, caller, ct);
+        var owner = new DriveOwner(caller.User!.Id, caller.UserKey!);
+        if (allow)
+        {
+            using var turn = await ReachAsync(caller, limits, calls, ct);
+            await writer.AllowAsync(v, owner, true, ct);
+        }
+        else
+        {
+            await writer.AllowAsync(v, owner, false, ct);
+        }
+
+        return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, options, ct));
     }
 
     /// <summary>The app password of <paramref name="old"/> revoked once a new one replaced it, if a sign-in made it.</summary>
@@ -647,14 +680,17 @@ public static class DrivesApi
             ?? throw ApiErrors.NotFound("This drive is gone.");
         var settings = await drives.SettingsAsync(access.Vault, ct);
         if (settings.Address != address) throw ApiErrors.BadRequest($"You signed in as another account than this drive's. Sign in as {settings.Username}.");
-        var changed = settings with
+        await drives.ChangeSettingsAsync(access.Vault, now =>
         {
-            Username = grant.LoginName,
-            Password = grant.AppPassword,
-            Status = settings.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : settings.Status,
-            SignedInWithNextcloud = true,
-        };
-        await drives.SaveSettingsAsync(access.Vault, changed, ct);
+            settings = now;
+            return now with
+            {
+                Username = grant.LoginName,
+                Password = grant.AppPassword,
+                Status = now.Status == DriveStatus.Unauthorised ? DriveStatus.Ok : now.Status,
+                SignedInWithNextcloud = true,
+            };
+        }, ct);
         await RevokeReplacedAsync(settings, grant.AppPassword, login);
         return new(null, address, access.Name, grant.LoginName);
     }
@@ -691,7 +727,7 @@ public static class DrivesApi
         return TypedResults.NoContent();
     }
 
-    private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, DriveIndexer indexer, CancellationToken ct)
+    private static async Task<DriveView> ViewAsync(UnlockedVault v, DriveSettings s, Admin admin, DriveIndexer indexer, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         var bytes = await admin.BytesByVaultAsync([v.Id], ct);
         return new DriveView(s.Address.AbsoluteUri, s.Username, s.Password.Length >= MinPasswordWithEnd ? s.Password[^4..] : null, s.Picks, v.Embeddings.Count, bytes.GetValueOrDefault(v.Id),
@@ -701,6 +737,7 @@ public static class DrivesApi
                 DriveStatus.OutOfSpace => "out-of-space",
                 DriveStatus.Paused => "paused",
                 _ => "ok",
-            }, s.SignedInWithNextcloud, [.. (s.Missing ?? []).Where(s.Picks.Contains)], indexer.Progress(v.Id));
+            }, s.SignedInWithNextcloud, [.. (s.Missing ?? []).Where(s.Picks.Contains)], indexer.Progress(v.Id),
+            new DriveWritingView(options.Value.Drives.Writing, s.Writing.Allowed, s.Writing.Check?.At, s.Writing.Check?.Failed is { } failed ? DriveWriter.FailedSentence(failed) : null, s.Writing.Left));
     }
 }

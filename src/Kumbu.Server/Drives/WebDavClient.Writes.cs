@@ -7,8 +7,8 @@ using System.Text;
 namespace Kumbu.Server.Drives;
 
 /// <summary>What a PUT or DELETE was answered. <see cref="Status"/> null: no answer came, and whether the write was made
-/// is unknown. Nothing here says a write wasn't made; only looking at the file does (writing to drives design §4).</summary>
-public readonly record struct DavWrite(int? Status)
+/// is unknown. <see cref="ETag"/>: a strong one the answer gave the file written. Nothing here says a write wasn't made; only looking at the file does (writing to drives design §4).</summary>
+public readonly record struct DavWrite(int? Status, string? ETag = null)
 {
     public bool Succeeded => Status is 200 or 201 or 204;
 }
@@ -95,9 +95,9 @@ public sealed partial class WebDavClient
 
     /// <summary>The file or folder at <paramref name="path"/> as the server has it now; null: it has none, though the drive's
     /// address still answers. Where that answers 404 too, nothing is known of the file.</summary>
-    public async Task<DavEntry?> StateAsync(Uri address, DriveCredentials c, string path, CancellationToken ct)
+    public async Task<DavEntry?> StateAsync(Uri address, DriveCredentials c, string path, CancellationToken ct, bool folder = false)
     {
-        var (url, own) = Target(address, path, folder: false);
+        var (url, own) = Target(address, path, folder);
         try
         {
             return (await PropfindAsync(address, url, c, "0", ct)).FirstOrDefault(e => e.Path == own) ?? throw NotWebDav();
@@ -187,8 +187,9 @@ public sealed partial class WebDavClient
 
         await named(path);
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (Answered(await PutAsync(address, c, path, Condition.New, first, ct)).Status != 201)
-            return new ConditionCheck(ConditionCheck.NotCreated, LeftBehind: await StateAsync(address, c, path, ct) is not null);
+        if (Answered(await PutAsync(address, c, path, Condition.New, first, ct)).Status is var made and not 201)
+            // Accepted for later (202), it may still come.
+            return new ConditionCheck(ConditionCheck.NotCreated, LeftBehind: await StateAsync(address, c, path, ct) is not null || made == 202);
 
         string? failed;
         var timely = false;
@@ -336,7 +337,7 @@ public sealed partial class WebDavClient
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, wait.Token);
             log.LogInformation("WebDAV {Method}: {Status}", method.Method, (int)response.StatusCode);
-            return new DavWrite((int)response.StatusCode);
+            return new DavWrite((int)response.StatusCode, Strong(SentETag(response)));
         }
         catch (Exception e)
         {

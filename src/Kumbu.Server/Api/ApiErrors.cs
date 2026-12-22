@@ -154,7 +154,13 @@ public static class ApiErrors
             var status = e.Code switch
             {
                 Kumbu.Server.Drives.DriveException.Gone => StatusCodes.Status404NotFound,
-                Kumbu.Server.Drives.DriveException.TooLarge => StatusCodes.Status400BadRequest,
+                Kumbu.Server.Drives.DriveException.TooLarge or Kumbu.Server.Drives.DriveException.BadName or Kumbu.Server.Drives.DriveException.BadContent
+                    or Kumbu.Server.Drives.DriveException.NotWritable => StatusCodes.Status400BadRequest,
+                // A write the file or its folder isn't there for any more, or never was.
+                Kumbu.Server.Drives.DriveException.Changed or Kumbu.Server.Drives.DriveException.Exists or Kumbu.Server.Drives.DriveException.NoFolder
+                    or Kumbu.Server.Drives.DriveException.Locked => StatusCodes.Status409Conflict,
+                Kumbu.Server.Drives.DriveException.WritingOff or Kumbu.Server.Drives.DriveException.CheckFailed
+                    or Kumbu.Server.Drives.DriveException.Forbidden => StatusCodes.Status403Forbidden,
                 _ => StatusCodes.Status502BadGateway,
             };
             return TypedResults.Json(new ApiError(e.Message, Code: e.Code), statusCode: status);
