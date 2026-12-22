@@ -226,7 +226,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0213](0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) | A prompt others can change runs once its exact text is accepted | Proposed |
 | [0214](0214-a-vaults-owner-may-narrow-the-models-of-ai-actions.md) | A vault's owner may narrow the models of AI actions | Proposed |
 | [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md) | Semantic search on a server key has a rate, and its budgets may pause indexing | Accepted |
-| [0216](0216-ai-actions-read-files-as-pictures-kumbu-renders.md) | AI actions read files as pictures Kumbu² renders | Accepted |
 | [0219](0219-notes-from-a-pdf-are-a-background-job-whose-draft-the-person-saves.md) | Notes from a PDF are a background job whose draft the person saves | Accepted |
+| [0220](0220-ai-actions-read-files-as-pictures-kumbu-renders.md) | AI actions read files as pictures Kumbu² renders | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

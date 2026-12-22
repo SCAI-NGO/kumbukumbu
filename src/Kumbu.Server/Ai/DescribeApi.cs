@@ -14,7 +14,7 @@ namespace Kumbu.Server.Ai;
 public sealed record DescribeRequest(string Vault, string Path, string Version, string Level, string Language);
 
 /// <summary>
-/// Describes an image (understanding documents spec §2, ADR 0216): a picture of it the sidecar renders goes to the model of
+/// Describes an image (understanding documents spec §2, ADR 0220): a picture of it the sidecar renders goes to the model of
 /// the level, never the file, its name or its path, and the answer comes back as the frames of <c>/api/ai/run</c>. Nothing is stored.
 /// </summary>
 internal static class DescribeApi

@@ -5,7 +5,7 @@ Two AI actions on files, for 1.1.0. Extends [AI actions](2026-12-12-ai-actions-d
 The maintainer asked for both, "with a bee": a description of an image, OCR included, and all the knowledge of a PDF as
 notes. What is marked *(maintainer)* is theirs; the rest was decided while writing this, each with its reason.
 
-Records: [ADR 0216](../../adr/0216-ai-actions-read-files-as-pictures-kumbu-renders.md) (how a file reaches a model) and
+Records: [ADR 0220](../../adr/0220-ai-actions-read-files-as-pictures-kumbu-renders.md) (how a file reaches a model) and
 [ADR 0219](../../adr/0219-notes-from-a-pdf-are-a-background-job-whose-draft-the-person-saves.md) (the job and its draft).
 
 Two pull requests: §2 with what both need (§1), then §3.
@@ -18,7 +18,7 @@ Two pull requests: §2 with what both need (§1), then §3.
 - **What goes out:** pictures that our own sidecar renders, never the file. An image goes as a picture of at most 1,568 px on
   its long edge, in the sidecar's output format; a PDF page as such a picture plus the page's text from the analysis. *Why:*
   of the curated models only Claude takes a PDF, but all but one take pictures; a rendered picture also carries no metadata
-  (place, camera) and no script. ADR 0216.
+  (place, camera) and no script. ADR 0220.
 - **Which models:** the registry says `vision` per model; checked against the providers' model lists on 2026-12-22, it holds
   for all curated models but Ergo 1.0. A level is resolved among the models that see, after the vault's rules. A
   pinned model that doesn't see gives way to Auto for these two actions. *Why not a refusal:* the pin was made for text; the

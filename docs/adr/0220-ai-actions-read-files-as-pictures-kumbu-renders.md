@@ -1,4 +1,4 @@
-# 0216. AI actions read files as pictures Kumbu² renders
+# 0220. AI actions read files as pictures Kumbu² renders
 
 - **Date:** 2026-12-22
 - **Status:** Accepted
