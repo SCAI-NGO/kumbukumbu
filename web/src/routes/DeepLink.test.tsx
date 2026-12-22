@@ -23,13 +23,15 @@ const tree = (name: string, notes: ReturnType<typeof entry>[], folders: unknown[
 
 function api(name: string, root = tree(name, [entry(`/${name}/Roses.md`), entry(`/${name}/rose.png`, "image")], [
   { name: "Garten Ü", path: `/${name}/Garten Ü`, folders: [], notes: [entry(`/${name}/Garten Ü/Rosen #1.md`)] },
-])) {
+]), extra: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
     "GET /api/vaults": () => json(200, [vault(name)]),
     [`GET /api/vaults/${name}/tree`]: () => json(200, root),
     [`GET /api/vaults/${name}/versions`]: () => json(200, { notes: [{ path: `/${name}/_archive/Fotos 2026-11-08 213005/rose.png` }, { path: `/${name}/_archive/Fotos 2026-11-08 213005/.vaultkeep` }] }),
     [`GET /api/notes/${name}/_archive/Old.md`]: () => json(200, { path: `/${name}/_archive/Old.md`, content: "Old\n", version: "v", modified: "2026-11-17T00:00:00Z" }),
+    "GET /api/moved/*": () => json(200, { path: null }),
+    ...extra,
   });
 }
 
@@ -108,11 +110,19 @@ describe("DeepLink", () => {
     expect(screen.getByRole("searchbox", { name: "Search" })).toHaveValue("Gone");
   });
 
+  it("a_moved_note_is_followed_to_its_heading", async () => {
+    api("gartenarbeit", undefined, { "GET /api/moved/gartenarbeit/Tulips.md": () => json(200, { path: "/gartenarbeit/Roses.md" }) });
+    const router = renderApp("/n/v1/Tulips.md#Red%20ones");
+    await waitFor(() => expect(path(router)).toBe("/notes/gartenarbeit/Roses.md"));
+    expect(router.state.location.state).toMatchObject({ heading: "Red ones" });
+  });
+
   it("a_vault_whose_tree_is_refused_shows_the_one_page", async () => {
     fakeApi({
       "GET /api/session": () => json(200, { user, previousSignInAt: null }),
       "GET /api/vaults": () => json(200, [vault("gartenarbeit")]),
       "GET /api/vaults/gartenarbeit/tree": () => json(404, { error: "No such vault." }),
+      "GET /api/moved/*": () => json(200, { path: null }),
     });
     renderApp("/n/v1/Roses.md");
     expect(await screen.findByText(sentence)).toBeInTheDocument();

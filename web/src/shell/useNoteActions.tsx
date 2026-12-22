@@ -264,7 +264,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
         ...(mayPresent ? [entry("note.export-word", () => void exportWord(wordTitle(titleOf(path), noteText ?? null)))] : []),
         ...(mayPresent ? [entry("note.export-ipynb", () => void exportNotebook(path, noteText!))] : []),
         ...(shell.onGraph ? [entry("note.graph", () => shell.onGraph!(path))] : []),
-        ...copyItems(path, noteNamesInVault, true, copied.copy),
+        ...copyItems(path, noteNamesInVault, true, noteVault?.id, copied.copy),
         ...(publishedLink ? [entry("note.copy-published-link", () => copied.copy(publishedLink))] : []),
         // Once the list is read: a change before would replace it. The change lets go of the vault's favourites whose note is gone.
         // None for an archived note: the server takes none.

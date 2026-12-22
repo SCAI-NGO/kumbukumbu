@@ -52,6 +52,7 @@ export default {
     "not-for-ai": "AI 사용 안 함",
     "read-only": "읽기 전용",
     copy: "복사",
+    "copy-web-address": "웹 주소 복사",
     "copy-path": "파일 경로 복사",
     rename: "이름 바꾸기 또는 이동…",
     trash: "휴지통으로 이동",

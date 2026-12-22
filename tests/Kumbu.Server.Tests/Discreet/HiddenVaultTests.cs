@@ -5,6 +5,7 @@ using Kumbu.Server.Auth;
 using Kumbu.Server.Search;
 using Kumbu.Server.Sync;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Tests.Sharing;
 using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,6 +63,30 @@ public sealed class HiddenVaultTests(KumbuAppFactory app)
         Assert.Equal([("Skills", false), ("Work", false)], await w.VaultsAsync());
     }
 
+    [Fact]
+    public async Task Links_from_and_into_a_hidden_vault_are_mentioned_nowhere()
+    {
+        var w = await HiddenWorld.NewAsync(Api);
+        var workId = await w.Alice.VaultIdAsync();
+        await w.In("Tagebuch").CreateAsync("heute.md", $"{RestClient.Origin}/n/{workId}/plan.md\n");
+        await w.Alice.CreateAsync("list.md", $"{RestClient.Origin}/n/{w.TagebuchId}/geheim.md\n");
+        Assert.Contains("/Tagebuch/heute.md", await w.ConsoleAsync("backlinks /Work/plan.md"), StringComparison.Ordinal);
+
+        await w.HideAsync();
+
+        Assert.DoesNotContain("Tagebuch", await w.ConsoleAsync("backlinks /Work/plan.md"), StringComparison.Ordinal);
+        Assert.Equal("(no links)", (await w.ConsoleAsync("links /Work/list.md")).Trim());
+        using (var moved = await w.Alice.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Work/plan.md", to = "/Work/p.md" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+            Assert.DoesNotContain("Tagebuch", await moved.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
+        }
+
+        await w.RevealAsync();
+        Assert.Contains("/plan.md", (await w.In("Tagebuch").ReadAsync("heute.md"))["content"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("/Tagebuch/heute.md", await w.ConsoleAsync("backlinks /Work/p.md"), StringComparison.Ordinal);
+    }
+
     private static readonly (string Method, string Path)[] Reads =
     [
         ("GET", "/api/vaults/{v}/tree"),
@@ -70,6 +95,7 @@ public sealed class HiddenVaultTests(KumbuAppFactory app)
         ("GET", "/api/links/{v}/geheim.md"),
         ("GET", "/api/backlinks/{v}/geheim.md"),
         ("GET", "/api/mentions/{v}/geheim.md"),
+        ("GET", "/api/moved/{v}/geheim.md"),
         ("GET", "/api/history/{v}/geheim.md"),
         ("GET", "/api/blame/{v}/geheim.md"),
         ("GET", "/api/version/{v}/geheim.md"),
