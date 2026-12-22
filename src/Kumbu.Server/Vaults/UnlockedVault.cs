@@ -1117,15 +1117,26 @@ internal sealed record NotePayload(
 
 /// <summary>A note's <see cref="Kumbu.Core.Notes.Travels"/> as sealed.</summary>
 internal sealed record TravelsPayload(
-    [property: JsonPropertyName("from")] List<string> Places,
-    [property: JsonPropertyName("links"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string>? Links = null)
+    [property: JsonPropertyName("from")] List<TravelsPlacePayload> Places,
+    [property: JsonPropertyName("links"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, TravelsLeftPayload>? Links = null)
 {
     public static TravelsPayload? From(Travels? t) => t is null ? null : new(
-        [.. t.Places.Select(p => p.Value)], t.Links.Count == 0 ? null : t.Links.ToDictionary(l => l.Key, l => l.Value.Value, StringComparer.Ordinal));
+        [.. t.Places.Select(p => new TravelsPlacePayload(p.Path.Value, p.Since, p.Until))],
+        t.Links.Count == 0 ? null : t.Links.ToDictionary(l => l.Key, l => new TravelsLeftPayload(l.Value.To?.Value, l.Value.From.Value, l.Value.At), StringComparer.Ordinal));
 
     public Travels ToTravels() => new(
-        Places.ConvertAll(Payload.Path), (Links ?? []).ToDictionary(l => l.Key, l => Payload.Path(l.Value), StringComparer.Ordinal));
+        [.. Places.Select(p => new Travels.Place(Payload.Path(p.Path), DateTime.SpecifyKind(p.Since, DateTimeKind.Utc), DateTime.SpecifyKind(p.Until, DateTimeKind.Utc)))],
+        (Links ?? []).ToDictionary(
+            l => l.Key, l => new Travels.Left(l.Value.To is null ? null : Payload.Path(l.Value.To), Payload.Path(l.Value.From), DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc)),
+            StringComparer.Ordinal));
 }
+
+internal sealed record TravelsPlacePayload(
+    [property: JsonPropertyName("p")] string Path, [property: JsonPropertyName("since")] DateTime Since, [property: JsonPropertyName("until")] DateTime Until);
+
+internal sealed record TravelsLeftPayload(
+    [property: JsonPropertyName("to"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? To,
+    [property: JsonPropertyName("in")] string From, [property: JsonPropertyName("at")] DateTime At);
 
 /// <summary>A note's <see cref="NoteSource"/> as sealed: its languages by code, each with its title, revision and time.</summary>
 internal sealed record SourcePayload(

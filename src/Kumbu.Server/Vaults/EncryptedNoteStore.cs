@@ -385,7 +385,7 @@ public sealed class EncryptedNoteStore(
 
         RequireUnprotected(access, batch);
         RequireSourceWrites(access, batch, byRef);
-        var origins = await TravelsAsync(batch, vault, ct);
+        var origins = await OriginsAsync(batch, vault, ct);
         var owners = SourceFiles(access, batch, byRef, origins);
         RequireNoArticlesInSkills(access, [
             .. batch.Creates.Where(c => (IsSource(byRef) && c.Source is not null) || origins.ContainsKey(c.Path)).Select(c => c.Path),
@@ -2877,7 +2877,7 @@ public sealed class EncryptedNoteStore(
     /// <summary>The vaults and stored paths of the articles a batch's creates copy (<see cref="NoteBatch.SourceCopies"/>), by
     /// the create's path; one in a vault the caller can't open, or in the batch's own vault, is left out, and its copy starts
     /// without a source.</summary>
-    private async Task<Dictionary<VaultPath, (VaultAccess Access, VaultPath Path)>> TravelsAsync(NoteBatch batch, UnlockedVault target, CancellationToken ct)
+    private async Task<Dictionary<VaultPath, (VaultAccess Access, VaultPath Path)>> OriginsAsync(NoteBatch batch, UnlockedVault target, CancellationToken ct)
     {
         var origins = new Dictionary<VaultPath, (VaultAccess, VaultPath)>();
         foreach (var (copy, origin) in batch.SourceCopies)

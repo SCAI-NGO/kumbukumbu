@@ -45,14 +45,14 @@ public sealed class NoteBatch
     public Changeset? Changeset { get; init; }
 
     /// <summary>The batch of a move (<c>mv</c>, WebDAV's <c>MOVE</c>, <see cref="NoteMover"/>): its replaces are the links it
-    /// rewrites, and what it trashes is what the move replaces. It adds no data of its own, so the storage quota lets it
-    /// pass even when full (WebDAV design §3.10), decided by this kind and not by bytes. Only <see cref="NoteMover"/> sets
-    /// it, and a store copies it when it translates a batch's paths; nothing else may, or a content write slips past the quota.</summary>
+    /// rewrites, and what it trashes is what the move replaces; or the links mended after a move into another vault (<see cref="TreeWriter.MoveAcrossAsync"/>). It adds no data of its own, so the storage quota lets it
+    /// pass even when full (WebDAV design §3.10), decided by this kind and not by bytes. Only <see cref="NoteMover"/> and
+    /// that mending set it, and a store copies it when it translates a batch's paths; nothing else may, or a content write slips past the quota.</summary>
     public bool IsMove { get; init; }
 
     /// <summary>The replaces of a move that rewrite links in read-only notes (ADR 0147) or a source's notes (ADR 0176), by
     /// path, and the moves of a source's notes that rewrite their own links, by target: the system's upkeep, which the
-    /// store lets pass where it refuses every other write to them. Only <see cref="NoteMover"/> adds to it, and a store
+    /// store lets pass where it refuses every other write to them. Only <see cref="NoteMover"/> and <see cref="TreeWriter"/> add to it, and a store
     /// copies it when it translates a batch's paths.</summary>
     public HashSet<Paths.VaultPath> LinkRewrites { get; } = [];
 

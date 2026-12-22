@@ -14,11 +14,12 @@ write) only if the note had kept its folder.
 
 ## Decision
 
-- **A note takes along where it came from**, sealed in its own record: the places it lay at in other vaults, and for each link to a note it left behind, the text of the link and the note it led to.
-- **A move into another vault mends by it, in both orders**: the moved note's links to notes that went there earlier, and the links of notes there to the one that comes now. Only links that lead nowhere are touched; each mended note keeps its version before.
+- **A note keeps where it lay before**, sealed in its own record: its last ten places, each with the time it lay there, from moves within a vault as well. Moving to another vault, it also takes along its links whose notes stayed behind: the link as written, and the note it led to.
+- **A move into another vault mends by it, in both orders**: the moved note's links to notes that are there already, and the links of notes there to the one that comes now. Only links that lead to no note are touched, and a mended note keeps its version before.
+- **A place and a time name a note**, so another note that took the old place meanwhile never gets the link, and a rename between the two moves doesn't lose it.
 - **It is never shown**, to nobody, and no answer is made from it but the mended link.
 - **Only links that came along count.** One written later isn't looked up in the other vault's old folders.
-- Nothing is chosen between two notes that lay at the same place one after the other. A copy (`cp`) takes nothing along.
+- A copy (`cp`) takes nothing along.
 
 ## Why
 
@@ -31,4 +32,5 @@ write) only if the note had kept its folder.
 
 - A vault's sealed records hold the ids and paths of other vaults its notes came from. Whoever has the vault's key and the database could read them; the server shows them to nobody.
 - Notes moved before this version took nothing along: they are found by name only, as before.
+- Where a note of the same name is in the new vault already, a link by name (`[[plan]]`) leads to that one as soon as its note arrives, and stays with it: it leads somewhere, so it isn't touched. If the note it meant moved first, the link is made to lead there.
 - Files have no such record: they come along with the note that links to them.

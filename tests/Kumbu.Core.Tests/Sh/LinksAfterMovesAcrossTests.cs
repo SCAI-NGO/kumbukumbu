@@ -3,6 +3,7 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Tests.Fakes;
+using Microsoft.Extensions.Time.Testing;
 
 namespace Kumbu.Core.Tests.Sh;
 
@@ -27,7 +28,8 @@ public class LinksAfterMovesAcrossTests
             store.Ids[name] = id;
         }
 
-        return (store, TestShell.Of(store));
+        // A minute passes with every look at the clock, so no two moves are at one time.
+        return (store, TestShell.Of(store, new FakeTimeProvider(InMemoryNoteStore.Seeded.AddDays(1)) { AutoAdvanceAmount = TimeSpan.FromMinutes(1) }));
     }
 
     private static async Task<string> RunAsync(Shell shell, string line)
@@ -78,7 +80,7 @@ public class LinksAfterMovesAcrossTests
         Assert.Equal("moved /W/F/b.md to /P/G/c.md; the original, with its history, is in W's trash; 1 link in /P/a.md leads to it again", answer);
         var note = (await store.GetAsync(P("/P/a.md"), Ct))!;
         Assert.Equal("[b](/G/c.md)\n", note.Content);
-        Assert.Equal(2, note.Revision);
+        Assert.Equal("[b](/F/b.md)\n", Assert.Single(note.History).Content);
     }
 
     [Fact]
@@ -133,7 +135,7 @@ public class LinksAfterMovesAcrossTests
     }
 
     [Fact]
-    public async Task Two_notes_that_came_from_one_place_are_not_chosen_between()
+    public async Task Of_two_notes_that_lay_at_one_place_the_link_leads_to_the_one_it_led_to_last()
     {
         var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "one\n"));
         await RunAsync(shell, "mv /W/F/b.md /P/one.md");
@@ -142,7 +144,7 @@ public class LinksAfterMovesAcrossTests
 
         await RunAsync(shell, "mv /W/a.md /P/a.md");
 
-        Assert.Equal("[b](/F/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+        Assert.Equal("[b](/two.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
     }
 
     [Fact]
@@ -204,5 +206,122 @@ public class LinksAfterMovesAcrossTests
         await RunAsync(shell, "mv /W/F/c.md /P/H/c.md");
 
         Assert.Equal("[b](/G/b.md) [c](/H/c.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task Another_note_that_took_the_old_place_meanwhile_does_not_get_the_link()
+    {
+        var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"), ("/W/c.md", "C\n"));
+        await RunAsync(shell, "mv /W/a.md /P/a.md");
+        await RunAsync(shell, "mv /W/F/b.md /W/G/b.md");
+        await RunAsync(shell, "mv /W/c.md /W/F/b.md");
+
+        await RunAsync(shell, "mv /W/F/b.md /P/H/c.md");
+        Assert.Equal("[b](/F/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+
+        await RunAsync(shell, "mv /W/G/b.md /P/H/b.md");
+        Assert.Equal("[b](/H/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public async Task Renamed_in_the_old_vault_between_the_two_moves(string link)
+    {
+        var (_, shell) = With(("/W/F/a.md", $"see {link}\n"), ("/W/F/b.md", "---\naliases: [Bee]\n---\n# Part\n"));
+
+        await RunAsync(shell, "mv /W/F/a.md /P/Notes/a.md");
+        await RunAsync(shell, "mv /W/F/ /W/G/");
+        await RunAsync(shell, "mv /W/G/b.md /P/Elsewhere/c.md");
+
+        Assert.StartsWith("/P/Elsewhere/c.md", await LeadsAsync(shell, "/P/Notes/a.md"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public async Task The_linking_note_moved_within_the_old_vault_between_the_two_moves(string link)
+    {
+        var (_, shell) = With(("/W/F/a.md", $"see {link}\n"), ("/W/F/b.md", "---\naliases: [Bee]\n---\n# Part\n"));
+
+        await RunAsync(shell, "mv /W/F/b.md /P/Elsewhere/c.md");
+        await RunAsync(shell, "mv /W/F/a.md /W/G/a.md");
+        await RunAsync(shell, "mv /W/G/a.md /P/Notes/a.md");
+
+        Assert.StartsWith("/P/Elsewhere/c.md", await LeadsAsync(shell, "/P/Notes/a.md"), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("mv /W/F/b.md /P/b.md", "mv /W/F/a.md /Q/a.md", "mv /P/b.md /Q/G/c.md")]
+    [InlineData("mv /W/F/b.md /P/b.md", "mv /W/F/a.md /Q/a.md", "mv /P/b.md /P/K/b.md", "mv /P/K/b.md /Q/G/c.md")]
+    [InlineData("mv /W/F/a.md /P/a.md", "mv /W/F/b.md /Q/G/c.md", "mv /P/a.md /Q/a.md")]
+    public async Task They_meet_in_a_third_vault_by_different_ways(params string[] moves)
+    {
+        var (store, shell) = With(("/W/F/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"));
+
+        foreach (var move in moves) await RunAsync(shell, move);
+
+        Assert.Equal("[b](/G/c.md)\n", await store.ReadAsync(P("/Q/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task Home_again_after_its_target_was_renamed_there()
+    {
+        var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"));
+
+        await RunAsync(shell, "mv /W/a.md /P/a.md");
+        await RunAsync(shell, "mv /W/F/b.md /W/G/c.md");
+        await RunAsync(shell, "mv /P/a.md /W/a.md");
+
+        Assert.Equal("[b](/G/c.md)\n", await store.ReadAsync(P("/W/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task A_link_two_notes_there_could_answer_leads_to_the_one_it_meant()
+    {
+        var (store, shell) = With(("/W/a.md", "[[b]]\n"), ("/W/F/b.md", "B\n"), ("/P/X/b.md", "x\n"), ("/P/Y/b.md", "y\n"));
+
+        await RunAsync(shell, "mv /W/a.md /P/a.md");
+        await RunAsync(shell, "mv /W/F/b.md /P/G/b.md");
+
+        Assert.Equal("[[G/b]]\n", await store.ReadAsync(P("/P/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task A_linking_note_saved_meanwhile_is_mended_all_the_same()
+    {
+        var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"));
+        await RunAsync(shell, "mv /W/a.md /P/a.md");
+        var conflicts = 0;
+        store.Contended = p => p == P("/P/a.md") && conflicts++ == 0;
+
+        await RunAsync(shell, "mv /W/F/b.md /P/G/b.md");
+
+        Assert.True(conflicts > 1);
+        Assert.Equal("[b](/G/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task A_link_that_could_not_be_mended_is_told_and_the_move_stands()
+    {
+        var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"));
+        await RunAsync(shell, "mv /W/a.md /P/a.md");
+        store.Contended = p => p == P("/P/a.md");
+
+        var answer = await RunAsync(shell, "mv /W/F/b.md /P/G/b.md");
+
+        Assert.EndsWith("; links in P that led to it may still lead nowhere", answer, StringComparison.Ordinal);
+        Assert.Equal("B\n", await store.ReadAsync(P("/P/G/b.md"), Ct));
+    }
+
+    [Fact]
+    public async Task The_trash_keeps_what_it_takes_to_mend()
+    {
+        var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"));
+        await RunAsync(shell, "mv /W/F/b.md /P/G/b.md");
+        await RunAsync(shell, "rm /P/G/b.md");
+        await RunAsync(shell, "restore /P/G/b.md");
+
+        await RunAsync(shell, "mv /W/a.md /P/a.md");
+
+        Assert.Equal("[b](/G/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
     }
 }
