@@ -258,6 +258,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/proposals/{id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/octet-stream": string;
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/proposals/{id}/reject": {
         parameters: {
             query?: never;
@@ -20940,6 +21004,7 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             expiresAt: string;
+            drive?: null | string;
         };
         ProposalsView: {
             proposals: components["schemas"]["ProposalSummaryView"][];
@@ -20955,6 +21020,28 @@ export interface components {
             /** Format: int64 */
             revision: number | string;
             notes: components["schemas"]["ProposalNoteView"][];
+            drive?: null | components["schemas"]["ProposalDriveView"];
+        };
+        ProposalDriveView: {
+            host: string;
+            folder: string;
+            name: string;
+            action: string;
+            before: null | string;
+            after: null | string;
+            file: boolean;
+            /** Format: int64 */
+            size: null | number | string;
+            /** Format: date-time */
+            modified: null | string;
+            links: string[];
+            message: null | string;
+            shrinks: null | string;
+            /** Format: date-time */
+            keptUntil: null | string;
+            blocked: null | string;
+            stale: boolean;
+            sha256: null | string;
         };
         SeenNote: {
             path: string;

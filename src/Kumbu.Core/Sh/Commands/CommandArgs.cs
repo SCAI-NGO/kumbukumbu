@@ -54,9 +54,10 @@ internal static class CommandArgs
         var content = await notes.ReadAsync(path, ct);
         if (content is not null)
         {
-            // A drive's file is read-only as its drive is: asked of the store, it would be fetched again.
-            var readOnly = await DrivePaths.DriveAsync(notes, path, ct) is not null
-                || notes is INoteStore store && await store.GetAsync(path, ct) is { ReadOnly.Any: true };
+            // A drive's file is as its drive is: asked of the store, it would be fetched again.
+            var readOnly = await DrivePaths.DriveAsync(notes, path, ct) is { } drive
+                ? !drive.DriveTakesChanges || drive.ReadOnly
+                : notes is INoteStore store && await store.GetAsync(path, ct) is { ReadOnly.Any: true };
             return ShellResult.Ok(content) with { Version = new NoteVersion(path.Value, VersionToken.Of(content), readOnly) };
         }
 

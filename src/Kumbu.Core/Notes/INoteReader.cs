@@ -30,11 +30,12 @@ public sealed record MoveRecord(VaultPath From, VaultPath To, string MovedBy, Da
 /// <paramref name="Drive"/>, whether it is a drive, whose files are read live from its server and never leave it (the
 /// WebDAV drives design §6.4, §7); for a drive, <paramref name="DriveHost"/>, the server it reads from, and
 /// <paramref name="DrivePicks"/>, the folders picked, as server paths (<c>/Notes</c>, <c>/</c> for all), which are its
-/// paths below the drive's name (§6.2).
+/// paths below the drive's name (§6.2); <paramref name="DriveTakesChanges"/>, whether its owner and the server allow
+/// changes there (writing to drives design §6).
 /// </summary>
 public sealed record VaultInfo(
     string? Owner, AccessLevel Level, bool Shared, bool ReadOnly = false, bool NotForAi = false, bool NeedsApproval = false, bool Adult = false,
-    bool Drive = false, string? DriveHost = null, IReadOnlyList<string>? DrivePicks = null);
+    bool Drive = false, string? DriveHost = null, IReadOnlyList<string>? DrivePicks = null, bool DriveTakesChanges = false);
 
 /// <summary>
 /// What <c>ls -l</c> shows of the caller's rights to a vault (ADR 0166). <paramref name="Owner"/>, <paramref name="Group"/>:

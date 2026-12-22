@@ -40,6 +40,19 @@ public sealed class DriveReader(DriveStore store, WebDavClient client, IOptions<
         }
     }
 
+    /// <summary>The listed Markdown or Python file at <paramref name="path"/>, read now to be changed: its text with LF line ends, the version a
+    /// change is based on, and its entry in the listing.</summary>
+    public async Task<(string Text, DriveTextVersion Version, DriveFile File)> ReadForChangeAsync(UnlockedVault v, VaultPath path, CancellationToken ct)
+    {
+        if (!DriveText.IsEditable(path.Name)) throw new DriveException(DriveException.NotWritable, "Kumbu² changes only Markdown and Python files on a drive.");
+        await using var read = await OpenAsync(v, path, ct);
+        // One byte more than it takes, so DriveText sees a file that is too large.
+        var bytes = new byte[NoteWriter.MaxBytes + 1];
+        var length = await read.Content.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct);
+        var (text, version) = DriveText.Read(bytes.AsSpan(0, length), read.StrongETag ?? throw WebDavClient.NotWritable());
+        return (text, version, v.Drive?.Listing.Files.GetValueOrDefault(path) ?? throw new DriveException(DriveException.Gone, "This file or folder is no longer on the server."));
+    }
+
     /// <summary>The listed file at <paramref name="path"/>, as the server sends it, up to the largest file a vault keeps;
     /// <see cref="DriveException.Gone"/> if it isn't listed or the server no longer has it.</summary>
     public Task<DavFile> OpenAsync(UnlockedVault v, VaultPath path, CancellationToken ct) => OpenAsync(v, path, options.Value.Vaults.MaxFileBytes, ct);

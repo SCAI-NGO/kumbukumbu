@@ -22,7 +22,7 @@ namespace Kumbu.Server.Tests.Drives;
 public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
 {
     private const string Sentence =
-        "Cloud is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.";
+        "Cloud is a drive: its files live on another server, and this way doesn't change them.";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -127,7 +127,7 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
 
         var listed = await user.ShAsync("ls /", key);
         Assert.False(listed.IsError, listed.Text);
-        Assert.Contains("Cloud/ (drive, live from dav.example.org, read-only preview)", listed.Text);
+        Assert.Contains("Cloud/ (drive, live from dav.example.org, read-only)", listed.Text);
 
         var refusals = new List<(string What, string Text)>();
         async Task Tool(string what, string tool, Dictionary<string, object?> args)
@@ -169,7 +169,10 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         await Sh("calendar set /Cloud/Notes/plan.md --when 2026-12-24");
         await Sh("cp /Arbeit/mine.md /Cloud/Notes/");
 
-        Assert.All(refusals, r => Assert.Contains(Sentence, r.Text));
+        // Where changes are off, a write, a removal and an upload say so; whatever no agent does on any drive has its own sentence.
+        string[] switchedOff = ["write over", "write new", "write csv", "edit", "edit csv", "upload", "rm /Cloud/Notes/plan.md", "rm /Cloud/Notes/data.csv"];
+        Assert.All(refusals, r => Assert.Contains(
+            switchedOff.Contains(r.What) ? "Your admin hasn't switched on changes to drives." : r.What == "rm /Cloud/Notes/" ? "a drive's folders stay" : Sentence, r.Text));
         // Out of a drive into a vault: its files stay on its server.
         var copied = await user.ShAsync("cp /Cloud/Notes/plan.md /Arbeit/", key);
         Assert.True(copied.IsError, copied.Text);

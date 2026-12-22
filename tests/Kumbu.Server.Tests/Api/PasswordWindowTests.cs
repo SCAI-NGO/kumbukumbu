@@ -373,6 +373,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/proposals"] = Reading,
         ["GET /api/proposals/count"] = Reading,
         ["GET /api/proposals/{id}"] = Reading,
+        ["GET /api/proposals/{id}/file"] = Reading,
         ["POST /api/proposals/{id}/approve"] = "a content write the person could make herself, into a vault she writes to, exactly as she saw it: it grants nothing (ADR 0171)",
         ["POST /api/proposals/{id}/reject"] = "drops an agent's proposal: it writes nothing and grants nothing (ADR 0171)",
         ["GET /api/vaults/{vault}/agent-trust"] = Reading,

@@ -6,7 +6,7 @@ using Kumbu.Core.Proposals;
 namespace Kumbu.Core.Sh.Commands;
 
 /// <summary>
-/// <c>untrusted</c> (ADR 0171): where the agent's own proposals stand, the changes to shared vaults and skills that wait
+/// <c>untrusted</c> (ADR 0171): where the agent's own proposals stand, the changes to shared vaults, skills and drives that wait
 /// for its user's approval, and withdrawing one. No approval here: only a person approves, in the web app.
 /// </summary>
 public sealed class Untrusted(IAgentProposals? proposals) : ICommand
@@ -15,7 +15,7 @@ public sealed class Untrusted(IAgentProposals? proposals) : ICommand
 
     public string Usage => "untrusted ls | rm <id>";
 
-    public string Summary => "your changes to shared vaults and skills that wait for your user's approval; rm withdraws one";
+    public string Summary => "your changes to shared vaults, skills and drives that wait for your user's approval; rm withdraws one";
 
     public string Help => """
         untrusted ls
@@ -23,8 +23,12 @@ public sealed class Untrusted(IAgentProposals? proposals) : ICommand
           A write or edit of a note in a vault others read, or of a skill, isn't applied: it becomes a
           proposal, which your user approves or rejects in Kumbu² after seeing what you changed. Your writes
           to one vault within ten minutes of each other are one proposal. A proposal expires after 7 days.
+          On a drive every change is one: a proposal holds one file (written, uploaded or removed), and can't be
+          approved any more once that file changes on its server. cat it again and propose again.
           ls lists your proposals (this key's or connection's): open ones with their notes, then those
-          decided in the last 7 days (approved, rejected, withdrawn, expired), without their notes.
+          decided in the last 7 days (approved, rejected, withdrawn, expired), without their notes. On a drive,
+          applying is one being written now, and unknown one whose server never said whether it took the change:
+          cat the file before you propose again.
           rm withdraws one of your open proposals; nothing of it is applied.
           Only your user approves, in Kumbu²; there is no command for it. Tell them when a change waits.
 
@@ -56,7 +60,7 @@ public sealed class Untrusted(IAgentProposals? proposals) : ICommand
         var text = new StringBuilder();
         foreach (var line in lines)
         {
-            var notes = line.Notes == 1 ? "1 note" : $"{line.Notes} notes";
+            var notes = line.Drive is not null ? line.Drive.Length > 0 ? line.Drive : "1 file" : line.Notes == 1 ? "1 note" : $"{line.Notes} notes";
             var when = line.State == "open"
                 ? $"made {Day(line.CreatedAt)}, expires {Day(line.ExpiresAt)}"
                 : $"made {Day(line.CreatedAt)}";

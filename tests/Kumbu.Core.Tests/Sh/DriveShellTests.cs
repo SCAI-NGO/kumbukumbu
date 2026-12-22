@@ -39,7 +39,7 @@ public class DriveShellTests
         var result = await Run(Store(), "ls /");
 
         Assert.False(result.IsError, result.Output);
-        Assert.Equal("Cloud/ (drive, live from cloud.example.org, read-only preview)\nWork/", result.Output);
+        Assert.Equal("Cloud/ (drive, live from cloud.example.org, read-only)\nWork/", result.Output);
     }
 
     [Fact]

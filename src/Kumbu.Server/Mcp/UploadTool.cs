@@ -9,6 +9,7 @@ using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Metrics;
 using Kumbu.Server.OAuth;
+using Kumbu.Server.Proposals;
 using Kumbu.Server.Vaults;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Protocol;
@@ -31,15 +32,16 @@ public static class UploadTool
         UploadTickets tickets,
         RequestCaller caller,
         INoteStore store,
+        DriveProposals drives,
         IHttpContextAccessor http,
         IOptions<KumbuOptions> options,
         [Description("Absolute path the file is to have, e.g. /Work/images/diagram.png or /Work/data/report.xlsx; any name but a note's (.md)")] string path,
         [Description("Version token of the file when it exists and is to be replaced; leave out to create a new file")] string? version = null,
         CancellationToken ct = default) =>
-        await ToolResult.RunAsync(KumbuMetrics.Tool.Upload, () => IssueAsync(tickets, caller, store, http, options, path, version, ct));
+        await ToolResult.RunAsync(KumbuMetrics.Tool.Upload, () => IssueAsync(tickets, caller, store, drives, http, options, path, version, ct));
 
     private static async Task<ShellResult> IssueAsync(
-        UploadTickets tickets, RequestCaller caller, INoteStore store, IHttpContextAccessor http, IOptions<KumbuOptions> options,
+        UploadTickets tickets, RequestCaller caller, INoteStore store, DriveProposals drives, IHttpContextAccessor http, IOptions<KumbuOptions> options,
         string path, string? version, CancellationToken ct)
     {
         if (http.HttpContext is not { } context || BearerOf(context) is not { Length: > 0 } bearer)
@@ -63,20 +65,23 @@ public static class UploadTool
 
         // After the catch, so a note's path still points at write; the refusal names the tool itself.
         if (((ICaller)caller).Refuse("upload", filePath) is { } refused) return refused with { Kind = ShellErrorKind.Refused };
-        // No upload URL for a drive: the PUT would only be refused (the WebDAV drives design §6.2).
-        if (await store.VaultInfoAsync(filePath.Segments[0], ct) is { Drive: true })
+        var (onDrive, notThere) = await drives.CheckUploadAsync(filePath, version, ct);
+        if (notThere is not null) return notThere;
+        // No upload URL for a drive where the PUT would only be refused.
+        if (!onDrive && await store.VaultInfoAsync(filePath.Segments[0], ct) is { Drive: true })
             return Refusals.Of("upload", Refusals.DriveReadOnly, Refusals.DriveIsReadOnly(filePath.Segments[0])) with { Kind = ShellErrorKind.Refused };
 
         // What the PUT refuses by the name alone; a format's bytes it checks then.
         var skillsVault = await store.SkillsVaultAsync(ct);
-        var format = AttachmentFormat.ForPath(filePath, skillsVault);
+        // A drive takes any file as it is, a new one only, which was asked above.
+        var format = onDrive ? AttachmentFormat.File : AttachmentFormat.ForPath(filePath, skillsVault);
         var refusal = format == AttachmentFormat.Marker ? "a folder is made with sh mkdir, not uploaded"
             : format?.Kind == AttachmentKind.Text ? "a skill's text file is written with the write tool, not uploaded"
             // The path names the file once, before the sentence.
             : format == AttachmentFormat.File && AttachmentFormat.Problem(filePath, [], skillsVault) is not null ? AttachmentFormat.SkillFolderMessage : null;
         if (refusal is not null) return ShellResult.Error($"upload: {filePath.Value}: {refusal}") with { Kind = ShellErrorKind.Invalid };
 
-        var existing = await FileApi.Files(store).GetAttachmentAsync(filePath, ct);
+        var existing = onDrive ? null : await FileApi.Files(store).GetAttachmentAsync(filePath, ct);
         if (existing is not null && existing.Version != version)
         {
             return ShellResult.Error(version is null
@@ -98,6 +103,17 @@ public static class UploadTool
         var vaultId = store is EncryptedNoteStore encrypted ? await AgentUploadApi.VaultIdAsync(encrypted, filePath, ct) : null;
         var (token, expiresAt) = tickets.Issue(Encoding.UTF8.GetBytes(bearer), connectionId, filePath.Value, version, holder, vaultId);
         var url = $"{OAuthUrls.Origin(context, options.Value.PublicUrl)}/api/agent-upload/{token}";
+        if (onDrive)
+        {
+            return ShellResult.Ok($"""
+                {url}
+                expires {expiresAt:yyyy-MM-ddTHH:mm:ssZ}
+                curl -sS -X PUT --data-binary @<local file> '{url}'
+
+                Run that curl line in a shell on the machine that holds the file, with <local file> its path. The URL works once and until the time above; at most {FileTooLargeException.Shown(DriveProposals.MaxUploadBytes)} (ask your user to upload a larger file themselves, in Kumbu²). {filePath.Segments[0]} is a drive: the file doesn't go there yet but waits for your user's approval, and the PUT answers with the link to it.
+                """);
+        }
+
         return ShellResult.Ok($"""
             {url}
             expires {expiresAt:yyyy-MM-ddTHH:mm:ssZ}

@@ -15,8 +15,12 @@ public static class DrivePaths
     public static async Task<VaultInfo?> DriveAsync(INoteReader notes, VaultPath path, CancellationToken ct) =>
         path.Vault is { } vault && await notes.VaultInfoAsync(vault, ct) is { Drive: true } info ? info : null;
 
-    /// <summary>How <c>ls /</c> marks a drive.</summary>
-    public static string Mark(VaultInfo drive) => $"drive, live from {drive.DriveHost ?? "its server"}, read-only preview";
+    /// <summary>How <c>ls /</c> marks a drive; one its owner marked read-only or Not for AI takes no agent's changes.</summary>
+    public static string Mark(VaultInfo drive) => $"drive, live from {drive.DriveHost ?? "its server"}, {(drive is { DriveTakesChanges: true, ReadOnly: false, NotForAi: false } ? "changes wait for your user's approval" : "read-only")}";
+
+    /// <summary>The refusal of <paramref name="command"/>, which asks for what a vault keeps of its files, on a drive; null elsewhere.</summary>
+    internal static async Task<ShellResult?> KeptAsync(string command, INoteReader notes, VaultPath path, CancellationToken ct) =>
+        await DriveAsync(notes, path, ct) is not null ? Refusals.Of(command, Refusals.DriveReadOnly, Refusals.DriveKeepsForThePerson(path.Segments[0])) with { Kind = ShellErrorKind.Refused } : null;
 
     /// <summary>Whether a note is at <paramref name="path"/>: on a drive by its listing, which reads nothing from the server.</summary>
     public static async Task<bool> NoteExistsAsync(INoteReader notes, VaultPath path, CancellationToken ct) =>

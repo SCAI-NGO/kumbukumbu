@@ -18,6 +18,7 @@ public static class WriteTools
     public static async Task<CallToolResult> Write(
         NoteWriter writer,
         AgentProposals proposals,
+        DriveProposals drives,
         DeepLinks links,
         [Description("Absolute path of the note, SVG, data file (.csv, .json, …) or skill text file, e.g. /Work/projects/plan.md")] string path,
         [Description("The full content (Markdown for a note, UTF-8 text for a file)")] string content,
@@ -26,6 +27,8 @@ public static class WriteTools
         CancellationToken ct = default) =>
         await ToolResult.RunAsync(KumbuMetrics.Tool.Write, async () =>
         {
+            // On a drive it always becomes one (writing to drives design §5).
+            if (await drives.WriteAsync(path, content, version, message, ct) is { } proposed) return proposed;
             // Into a shared vault or a skill an agent's write becomes a proposal its person approves (ADR 0171).
             var result = await writer.WriteAsync(path, content, version, ct, message);
             return await proposals.ProposeAsync("write", path, result, w => w.WriteAsync(path, content, version, ct, message), ct);
@@ -35,6 +38,7 @@ public static class WriteTools
     public static async Task<CallToolResult> Edit(
         NoteWriter writer,
         AgentProposals proposals,
+        DriveProposals drives,
         DeepLinks links,
         [Description("Absolute path of the note, e.g. /Work/projects/plan.md, or of one section: /Work/projects/plan.md#Goals; or of a data file (.csv, …) to append to")] string path,
         [Description("Version token from cat or the last write/edit")] string version,
@@ -47,6 +51,12 @@ public static class WriteTools
         CancellationToken ct = default) =>
         await ToolResult.RunAsync(KumbuMetrics.Tool.Edit, async () =>
         {
+            var append = old_text is null && edits is null && !replace_section && !replace_all ? new_text : null;
+            if (await drives.EditAsync(path, version, append, message, (w, v) => EditAsync(w, path, v, new_text, old_text, replace_section, replace_all, message, edits, ct), ct) is { } proposed)
+            {
+                return proposed;
+            }
+
             var result = await EditAsync(writer, path, version, new_text, old_text, replace_section, replace_all, message, edits, ct);
             return await proposals.ProposeAsync(
                 "edit", path, result, w => EditAsync(w, path, version, new_text, old_text, replace_section, replace_all, message, edits, ct), ct);

@@ -8,6 +8,7 @@ import type { components } from "../api/schema";
 export type ProposalSummary = components["schemas"]["ProposalSummaryView"];
 export type Proposal = components["schemas"]["ProposalView"];
 export type ProposalNote = components["schemas"]["ProposalNoteView"];
+export type ProposalDrive = components["schemas"]["ProposalDriveView"];
 export type AgentTrust = Omit<components["schemas"]["AgentTrustView"], "others"> & { others: number };
 
 export const proposalsKey = ["proposals"] as const;
@@ -28,6 +29,23 @@ export function useProposals() {
 
 export function useProposal(id: string) {
   return useQuery({ queryKey: [...proposalsKey, "one", id], queryFn: () => call(api.GET("/api/proposals/{id}", { params: { path: { id } } })) });
+}
+
+/** The bytes an agent wants to put on a drive, as a download: nothing here opens them. */
+export const proposalFileUrl = (id: string) => `/api/proposals/${encodeURIComponent(id)}/file`;
+
+/** Asks which proposal waits next after `id` was decided: the oldest of the others, as it expires first. */
+export function useNextProposal(id: string) {
+  const queryClient = useQueryClient();
+  return async (): Promise<string | undefined> => {
+    try {
+      const { proposals } = await queryClient.fetchQuery({ queryKey: [...proposalsKey, "list"], queryFn: () => call(api.GET("/api/proposals")) });
+      return proposals.filter((p) => p.id !== id).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt))[0]?.id;
+    } catch {
+      // The decision stands whether or not the list could be read; the list says for itself what is wrong.
+      return undefined;
+    }
+  };
 }
 
 /**

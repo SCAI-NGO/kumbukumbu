@@ -73,6 +73,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         if (operands.Count > 1) return ShellResult.Error($"history: too many arguments{CommandArgs.QuoteHint}");
         if (!CommandArgs.TryParsePath(Name, operands[0], out var path, out var pathError)) return pathError!;
 
+        if (await DrivePaths.KeptAsync(Name, notes, path, ct) is { } drive) return drive;
         DateTime? since = null;
         if (options.Value("since") is "last") return await SinceLastAsync(path, ct);
 
@@ -164,9 +165,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         // The caller's own entries, by their reference in each vault (collab design §8.1), never by label.
         bool Own(string vault, WriterRef? reference) => othersOnly && caller is not null && reference is not null && reference == caller.ReferenceIn(vault);
         var rows = new List<(DateTime At, string Writer, string What, string Tail)>();
-        // A drive's files have no history here, and each read would ask its server (WebDAV drives design §6.4).
-        var drive = !dir.IsRoot && await notes.VaultInfoAsync(dir.Segments[0], ct) is { Drive: true };
-        foreach (var path in drive ? [] : await notes.ListNotesUnderAsync(dir, ct))
+        foreach (var path in await notes.ListNotesUnderAsync(dir, ct))
         {
             if (await notes.GetAsync(path, ct) is not { } note) continue;
             var states = new List<(string Content, string Writer, WriterRef? Ref, DateTime At, Changeset? Changeset, bool Gap)>

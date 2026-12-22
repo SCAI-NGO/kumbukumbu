@@ -56,13 +56,13 @@ public sealed class DriveWriter(
             return (await store.SettingsAsync(v, ct)).Writing;
         }
 
-        await RequireServerAllowsAsync(v, owner, ct);
+        await RequireServerAllowsAsync(v, owner.UserId, ct);
         using var open = store.KeepOpen(v);
         // Before the turn, which may take long to come: a switching off meanwhile is the later wish.
         var off = (await store.SettingsAsync(v, ct)).Writing.SwitchedOff;
         using var turn = await TurnAsync(v, ct);
         var settings = await store.SettingsAsync(v, ct);
-        var check = await CheckAsync(v, owner, settings, await client.VersionAsync(settings.Address, Credentials(settings), ct), w => w.SwitchedOff == off, ct);
+        var check = await CheckAsync(v, owner.UserId, settings, await client.VersionAsync(settings.Address, Credentials(settings), ct), w => w.SwitchedOff == off, ct);
         if (check.Failed is null)
         {
             await store.ChangeWritingAsync(v, w => w.SwitchedOff == off ? w with { Allowed = true } : w, ct, Credentials(settings));
@@ -70,6 +70,26 @@ public sealed class DriveWriter(
         }
 
         return (await store.SettingsAsync(v, ct)).Writing;
+    }
+
+    /// <summary>What a write to <paramref name="path"/> would meet now, for the drive's owner <paramref name="owner"/>; nothing is written.
+    /// A new file (<paramref name="create"/>): null, once its folder is there and its name is free. Otherwise the file as its server
+    /// has it. Refuses as the write itself would, but for the check of the server's conditions.</summary>
+    public async Task<DavEntry?> LookAsync(UnlockedVault v, string owner, VaultPath path, bool create, CancellationToken ct)
+    {
+        using var open = store.KeepOpen(v);
+        await RequireServerAllowsAsync(v, owner, ct);
+        var settings = await store.SettingsAsync(v, ct);
+        RequireOn(settings);
+        if (create)
+        {
+            await NewFileAsync(v, settings, path, ct);
+            return null;
+        }
+
+        if (v.Drive!.Listing.Files.GetValueOrDefault(path)?.Path is not { } target) throw GoneNow();
+        RequirePicked(settings, target);
+        return await client.StateAsync(settings.Address, Credentials(settings), target, ct) is { IsFolder: false } state ? state : throw GoneNow();
     }
 
     /// <summary>Puts a new file of <paramref name="length"/> bytes at <paramref name="path"/>, never onto an existing one.</summary>
@@ -282,7 +302,7 @@ public sealed class DriveWriter(
     private async Task<DriveSettings> ReadyAsync(DriveJob job, CancellationToken ct)
     {
         var v = job.Drive;
-        await RequireServerAllowsAsync(v, job.Owner, ct);
+        await RequireServerAllowsAsync(v, job.Owner.UserId, ct);
         var settings = await store.SettingsAsync(v, ct);
         if (_stopped.TryGetValue(v.Id, out var caught))
         {
@@ -295,7 +315,7 @@ public sealed class DriveWriter(
         var age = settings.Writing.Check is { Failed: null } last && last.Server == server ? time.GetUtcNow() - last.At : TimeSpan.MaxValue;
         if (age < TimeSpan.Zero || age >= CheckHolds)
         {
-            if ((await CheckAsync(v, job.Owner, settings, server, w => w.Allowed, ct)).Failed is { } failed) throw new DriveException(DriveException.CheckFailed, FailedSentence(failed));
+            if ((await CheckAsync(v, job.Owner.UserId, settings, server, w => w.Allowed, ct)).Failed is { } failed) throw new DriveException(DriveException.CheckFailed, FailedSentence(failed));
         }
 
         return settings;
@@ -314,21 +334,21 @@ public sealed class DriveWriter(
         });
     }
 
-    private async Task RequireServerAllowsAsync(UnlockedVault v, DriveOwner owner, CancellationToken ct)
+    private async Task RequireServerAllowsAsync(UnlockedVault v, string owner, CancellationToken ct)
     {
-        if (v.Drive is null || v.Owner != owner.UserId) throw new InvalidOperationException($"Vault {v.Id} is no drive of the caller's");
+        if (v.Drive is null || v.Owner != owner) throw new InvalidOperationException($"Vault {v.Id} is no drive of the caller's");
         store.CheckWritable(v);
         // The note store asks the mark of every write (ADR 0147), and this one doesn't pass there.
         if ((v.Protection ?? Protection.None).SeenBy(null).Any) throw new DriveException(DriveException.WritingOff, "This drive is marked read-only. Its owner can lift the mark.");
         if (!options.Value.Drives.Writing) throw new DriveException(DriveException.WritingOff, "Your admin hasn't switched on changes to drives.");
-        if (!await mounts.AllowedAsync(owner.UserId, VaultKinds.WebDav, ct)) throw new DriveException(DriveException.WritingOff, "Your admin doesn't allow drives.");
+        if (!await mounts.AllowedAsync(owner, VaultKinds.WebDav, ct)) throw new DriveException(DriveException.WritingOff, "Your admin doesn't allow drives.");
     }
 
     /// <summary>What may have changed since the start of the write, keeping a large file taking long: whatever was switched off, marked or
     /// unpicked meanwhile holds, and a drive removed has no settings any more.</summary>
     private async Task RequireStillAsync(DriveJob job, string target, CancellationToken ct)
     {
-        await RequireServerAllowsAsync(job.Drive, job.Owner, ct);
+        await RequireServerAllowsAsync(job.Drive, job.Owner.UserId, ct);
         var now = await store.SettingsAsync(job.Drive, ct);
         RequireOn(now);
         RequirePicked(now, target);
@@ -351,7 +371,7 @@ public sealed class DriveWriter(
     /// switches writing off. The test file's name is stored before the file is made, so a crash leaves none unnamed; and right
     /// before it is made, whatever stops a write stops it as well, the switch as <paramref name="wanted"/> has it.</summary>
     private async Task<DriveCheck> CheckAsync(
-        UnlockedVault v, DriveOwner owner, DriveSettings settings, string server, Func<DriveWriting, bool> wanted, CancellationToken ct)
+        UnlockedVault v, string owner, DriveSettings settings, string server, Func<DriveWriting, bool> wanted, CancellationToken ct)
     {
         if (await ForgetGoneAsync(v, settings, ct) >= MaxLeft)
         {
