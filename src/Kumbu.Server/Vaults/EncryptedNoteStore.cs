@@ -2150,10 +2150,7 @@ public sealed class EncryptedNoteStore(
         await vault.Gate.WaitAsync(ct);
         try
         {
-            // The access is as the request found it; whether a person's approval is needed (ADR 0171) is asked again here,
-            // since the vault may have been shared, or her trust taken back, while a long request ran (ADR 0208).
-            if (Agent && access is { ReadOnlyCode: null }) access = (await catalog.GuardForAgentAsync([access], ct))[0];
-            catalog.CheckWritable(vault, access);
+            catalog.CheckWritable(vault, access is null ? null : await catalog.GuardedNowAsync(access, ct));
             using var session = await catalog.StartSessionAsync(ct);
             session.StartTransaction();
             Action? apply;

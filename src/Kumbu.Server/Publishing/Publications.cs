@@ -1010,7 +1010,7 @@ internal sealed partial class Publications(VaultCatalog catalog, PublicationStor
         await vault.Gate.WaitAsync(ct);
         try
         {
-            catalog.CheckWritable(vault, access);
+            catalog.CheckWritable(vault, await catalog.GuardedNowAsync(access, ct));
             using var session = await catalog.StartSessionAsync(ct);
             session.StartTransaction();
             Action? committed;

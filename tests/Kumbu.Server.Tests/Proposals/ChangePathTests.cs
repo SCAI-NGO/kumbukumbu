@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Publishing;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.Dav;
@@ -412,10 +413,10 @@ public sealed class ChangePathTests(KumbuAppFactory app)
         await alice.CreateAsync("a.md", "x\n");
         var device = await alice.KeyAsync("Phone", KeyRight.Write, ApiKeyKind.Device);
 
-        foreach (var path in new[] { "/mcp", "/MCP" })
+        foreach (var (method, path) in new[] { ("POST", "/mcp"), ("POST", "/MCP"), ("POST", "/mcp/"), ("GET", "/mcp"), ("DELETE", "/mcp"), ("GET", "/mcp/sse") })
         {
-            using var response = await alice.SendAsync(HttpMethod.Post, path, new { jsonrpc = "2.0", id = 1, method = "tools/list" }, device);
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+            using var response = await alice.SendAsync(new HttpMethod(method), path, method == "POST" ? new { jsonrpc = "2.0", id = 1, method = "tools/list" } : null, device);
+            Assert.True(response.StatusCode == HttpStatusCode.Forbidden, $"{method} {path}: {response.StatusCode}");
         }
 
         using var rest = await alice.GetAsync(alice.Url("a.md"), device);
@@ -436,10 +437,20 @@ public sealed class ChangePathTests(KumbuAppFactory app)
 
         // The request has its vaults open; then the vault is shared, and only then it writes.
         Assert.Null(await store.GetAsync(note.Path, Ct));
+        await alice.CreateAsync("b.md", "y\n");
+        var access = (await store.UnlockedVaultsAsync(Ct)).Single() with { MayPublish = true };
         await alice.ShareWithAsync(bob, "Mine");
 
-        var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(() => store.TryCreateAsync(note, Ct));
-        Assert.Equal(Refusals.NeedsApproval, refused.Code);
+        foreach (var write in new Func<Task>[]
+        {
+            () => store.TryCreateAsync(note, Ct),
+            () => Api.Services.GetRequiredService<Publications>().PublishAsync(access, store, Kumbu.Core.Paths.VaultPath.Root.Child("Mine").Child("b.md"), alice.User.Id, "Claude", note.Ref!, "https://kumbu.test", Ct),
+            () => Api.Services.GetRequiredService<PublicationStore>().ChangeAsync(access, r => r with { Marketplaces = [] }, Ct),
+        })
+        {
+            var refused = await Assert.ThrowsAsync<VaultReadOnlyException>(write);
+            Assert.Equal(Refusals.NeedsApproval, refused.Code);
+        }
     }
 
     /// <summary>A preview's plan, then the change it names, as a person's session makes it.</summary>
@@ -502,6 +513,16 @@ public sealed class ChangePathTests(KumbuAppFactory app)
         }
 
         await AssertBobsKeptAsync(team, "S16 revert", "Bob again\n");
+
+        // On a state nobody touched since, it goes back to what the changeset found, and what it undoes stays too.
+        var undone = await TeamAsync(trusted: true);
+        (error, written) = await CallAsync(undone, "write", """{"path":"/Team/a.md","content":"agent\n","version":"{a.md}"}""");
+        Assert.False(error, written);
+        var changed = (await undone.VaultAsync()).Notes.Values.Single(n => n.Note.Path.Name == "a.md").Note.Changeset!.Id;
+        await ApplyAsync(undone.Alice, $"/api/vaults/Team/changesets/{changed}/preview", $"/api/vaults/Team/changesets/{changed}/revert", []);
+        Assert.Equal(BobsNote, (await undone.VaultAsync()).Notes.Values.Single(n => n.Note.Path.Name == "a.md").Note.Content);
+        Assert.Contains("agent\n", await undone.KeptAsync());
+        await AssertBobsKeptAsync(undone, "S16 revert");
     }
 
     [Fact]

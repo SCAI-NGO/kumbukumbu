@@ -12,7 +12,7 @@ namespace Kumbu.Server.Tests.Proposals;
 /// ADR 0208: every way the server has to change content stands in the table of
 /// docs/superpowers/specs/2026-12-22-changes-outside-own-vaults-design.md. A new route that isn't a read, a new shell command
 /// or MCP tool fails here until it is listed: by hand on purpose, under the row it belongs to (a way of its own gets its
-/// own row there, and its case in <see cref="ChangePathTests"/>), or after "- " with why it changes no content. A new
+/// own row there, and a test of what the row says), or after "- " with why it changes no content. A new
 /// subcommand of a command, or action of a tool, isn't seen here; whoever reviews it looks for its row.
 /// </summary>
 [Collection("app")]
@@ -407,8 +407,8 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
     [Fact]
     public void Every_tool_has_its_row() => AssertListed(Tools, typeof(Program).Assembly.GetTypes()
         .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
-        .Select(m => m.GetCustomAttribute<McpServerToolAttribute>()?.Name)
-        .OfType<string>());
+        .Where(m => m.GetCustomAttribute<McpServerToolAttribute>() is not null)
+        .Select(m => m.GetCustomAttribute<McpServerToolAttribute>()!.Name ?? m.Name));
 
     private static void AssertListed(Dictionary<string, string[]> listed, IEnumerable<string> there)
     {

@@ -50,6 +50,21 @@ public sealed class HistorySinceLastTests
     }
 
     [Fact]
+    public async Task A_version_whose_predecessor_is_gone_shows_no_line_counts()
+    {
+        await Write(_person, "/Demo/plan.md", "left by the person\n");
+        for (var i = 0; i < 12; i++)
+        {
+            _time.Advance(TimeSpan.FromHours(1));
+            await Write(_agent, "/Demo/plan.md", string.Concat(Enumerable.Repeat("line\n", 20 + i)));
+        }
+
+        var lines = (await Run("history /Demo")).Output.Split('\n').Where(l => l.Contains("/Demo/plan.md", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains("(earlier version gone)", Assert.Single(lines, l => !l.Contains(" -", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_first_call_lists_the_latest_writes_and_starts_the_cursor()
     {
         var first = await Run("history /Demo --since last");

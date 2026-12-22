@@ -600,6 +600,21 @@ public class NoteWriterTests
     }
 
     [Fact]
+    public void AStateAnotherWriterLeftIsKeptThoughItsTextIsOnTop()
+    {
+        // The agent wrote "c", Bob something else and then "c" again; now the agent writes on alone.
+        IReadOnlyList<HistoryEntry> history = [By("c", "agent", 3), By("start", "agent", 2)];
+        history = NoteWriter.HistoryAfterWrite(history, By("c", "bob", 4), null, null, keepCurrent: true);
+        for (var i = 0; i < 15; i++) history = NoteWriter.HistoryAfterWrite(history, By($"agent {i}", "agent", 5), null, null, keepCurrent: true);
+
+        Assert.Equal(("c", "bob"), (history[^1].Content, history[^1].WrittenBy));
+        Assert.Equal(NoteWriter.HistoryLimit, history.Count);
+
+        // The same writer's is not kept twice.
+        Assert.Same(history, NoteWriter.HistoryAfterWrite(history, By("agent 14", "agent", 6), null, null, keepCurrent: true));
+    }
+
+    [Fact]
     public void WithMoreWritersThanPlacesTheOldestStateGoes()
     {
         IReadOnlyList<HistoryEntry> history = [.. Enumerable.Range(0, NoteWriter.HistoryLimit).Select(i => By($"{i}", $"w{i}", 20 - i))];
@@ -709,7 +724,7 @@ public class NoteWriterTests
     [Fact]
     public void AStateAlreadyOnTopOfTheHistoryIsNotStoredTwice()
     {
-        var note = new StoredNote(P("/Work/a.md"), "x", 3, "other", InMemoryNoteStore.Seeded, [new HistoryEntry("x", "seed", InMemoryNoteStore.Seeded)], Ref: WriterRef.Server);
+        var note = new StoredNote(P("/Work/a.md"), "x", 3, "other", InMemoryNoteStore.Seeded, [new HistoryEntry("x", "seed", InMemoryNoteStore.Seeded, Ref: WriterRef.Server)], Ref: WriterRef.Server);
         var next = NoteWriter.Next(note, "y", Writers.Dev, WriterRef.Server, InMemoryNoteStore.Seeded.AddDays(1));
         Assert.Equal(["x"], next.History.Select(h => h.Content));
     }

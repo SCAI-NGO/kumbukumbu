@@ -134,8 +134,9 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         where T : IEarlierState<T>
     {
         var coalesce = Coalesces(history.Count, replacedChangeset, changeset, keepCurrent);
-        // A state already on top of the history (after a restore, say) is not kept twice.
-        var duplicate = history.Count > 0 && history[0].SameState(replaced);
+        // A state already on top of the history (after a restore, say) is not kept twice, unless another writer left it
+        // there: each one's is kept for as long as it is that writer's latest.
+        var duplicate = history.Count > 0 && history[0].SameState(replaced) && history[0].WriterKey == replaced.WriterKey;
         if (coalesce || duplicate) return history;
         List<T> kept = [replaced, .. history];
         while (kept.Count > HistoryLimit)

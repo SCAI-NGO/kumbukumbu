@@ -421,7 +421,8 @@ public class VersionCommandsTests
         var history = await PlanHistory();
         Assert.DoesNotContain(history, l => l.Contains("(restored)", StringComparison.Ordinal));
         Assert.EndsWith("(current)", history[0], StringComparison.Ordinal);
-        Assert.Single(history, l => l.StartsWith(V(V1), StringComparison.Ordinal));
+        // The seed wrote it and dev brought it back: each one's stays (ADR 0208), unless dev writes on in the same changeset.
+        Assert.Equal(sameChangeset ? ["seed"] : ["dev", "seed"], history.Where(l => l.StartsWith(V(V1), StringComparison.Ordinal)).Select(l => l.Split("  ")[2]));
     }
 
     [Fact]
