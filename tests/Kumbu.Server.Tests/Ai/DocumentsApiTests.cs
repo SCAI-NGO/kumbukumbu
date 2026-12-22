@@ -543,11 +543,27 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
         Assert.Empty(_provider.Calls);
     }
 
-    [Fact]
-    public async Task A_mark_set_while_the_models_are_listed_keeps_the_pages_from_the_provider()
+    [Theory]
+    [InlineData("not-for-ai", "not-for-ai")]
+    [InlineData("vault-not-for-ai", "not-for-ai")]
+    [InlineData("owners-vault-not-for-ai", "not-for-ai")]
+    [InlineData("read", "refused")]
+    [InlineData("revoked", "gone")]
+    public async Task What_changes_while_the_models_are_listed_keeps_the_pages_from_the_provider(string what, string reason)
     {
         var api = Api();
-        var (user, version) = await PersonAsync(api);
+        var (user, _) = await PersonAsync(api);
+        var alice = await RestClient.NewAsync(api, "Team");
+        var membership = await alice.ShareWithAsync(user, "Shared", MemberRole.Write);
+        var shared = await alice.CreateFileAsync("Plan.pdf", Pdf("plan while listing"));
+        Task<HttpResponseMessage> ChangeAsync() => what switch
+        {
+            "not-for-ai" => user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Shared/Plan.pdf", notForAi = true }),
+            "vault-not-for-ai" => user.SendAsync(HttpMethod.Put, "/api/vaults/Shared/not-for-ai", new { notForAi = true }),
+            "owners-vault-not-for-ai" => alice.SendAsync(HttpMethod.Put, $"/api/vaults/{alice.Vault}/not-for-ai", new { notForAi = true }),
+            "read" => alice.SendAsync(HttpMethod.Put, $"/api/vaults/{alice.Vault}/memberships/{membership}/role", new { role = "read" }),
+            _ => alice.SendAsync(HttpMethod.Post, $"/api/vaults/{alice.Vault}/memberships/{membership}/revoke", new { }),
+        };
         var changed = new TaskCompletionSource<HttpStatusCode>(TaskCreationOptions.RunContinuationsAsynchronously);
         // The list is kept a day: forgotten once the pages are there, it is asked for again right before they go.
         _sidecar.BeforePage = page =>
@@ -559,17 +575,17 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
             {
                 _provider.Listing = null;
                 Task<HttpStatusCode> asked;
-                using (ExecutionContext.SuppressFlow()) asked = Task.Run(() => StatusAsync(user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/Manuals/Pump manual.pdf", notForAi = true })));
+                using (ExecutionContext.SuppressFlow()) asked = Task.Run(() => StatusAsync(ChangeAsync()));
                 changed.SetResult(await asked);
             };
             return Task.CompletedTask;
         };
 
-        var id = await StartAsync(user, version);
-        var job = await UntilAsync(user, id, "failed");
+        var id = await StartAsync(user, shared, path: "Plan.pdf", vault: "Shared");
 
+        // Nobody who left the vault sees its jobs, so the stored one is asked.
+        Assert.Equal(("failed", reason), await StoredAsync(id));
         Assert.True((int)await changed.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct) is >= 200 and < 300);
-        Assert.Equal("not-for-ai", job["reason"]!.GetValue<string>());
         Assert.Empty(_provider.Calls);
     }
 

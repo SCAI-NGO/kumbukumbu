@@ -216,13 +216,17 @@ public sealed class DescribeApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Empty(_provider.Calls);
     }
 
-    [Fact]
-    public async Task A_mark_set_while_the_picture_is_prepared_keeps_it_here()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_mark_set_while_the_picture_is_prepared_keeps_it_here(bool vault)
     {
         var (user, version) = await WithImageAsync();
         _provider.Listing = async () =>
         {
-            using var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/{Image}", notForAi = true });
+            using var marked = vault
+                ? await user.SendAsync(HttpMethod.Put, $"/api/vaults/{user.Vault}/not-for-ai", new { notForAi = true })
+                : await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/{Image}", notForAi = true });
             Assert.True(marked.IsSuccessStatusCode);
         };
 

@@ -91,8 +91,13 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
                 (var pages, problem) = await scope.RunAsync(access, (services, caller) => DrawAsync(services, caller, job, access.UserKey, tag, first, last, ct), ct);
                 if (pages is not null)
                 {
+                    // The route may ask an upstream for its models, so the access is asked for once more, in a scope of its own:
+                    // one keeps what it read.
+                    var found = await scope.RunAsync(access, (services, caller) => RouteAsync(services, caller, job, access.UserKey, ct), ct);
                     var system = PdfPrompt.System(tag, headings, tail);
-                    (text, problem) = await scope.RunAsync(access, (services, caller) => CallAsync(services, caller, job, access.UserKey, pages, system, ct), ct);
+                    (text, problem) = found is var (_, route)
+                        ? await scope.RunAsync(access, (services, caller) => CallAsync(services, caller, job, route, pages, system, ct), ct)
+                        : (null, LlmErrors.Unavailable);
                 }
             }
             catch (VaultBusyException) when (attempt < Waits.Length)
@@ -163,10 +168,8 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
     }
 
     private async Task<(string? Text, string? Problem)> CallAsync(
-        IServiceProvider services, RequestCaller caller, DocumentJob job, byte[] userKey, List<LlmPart> pages, string system, CancellationToken ct)
+        IServiceProvider services, RequestCaller caller, DocumentJob job, AiRoute route, List<LlmPart> pages, string system, CancellationToken ct)
     {
-        if (await RouteAsync(services, caller, job, userKey, ct) is not var (_, route)) return (null, LlmErrors.Unavailable);
-        // The route may have asked an upstream for its models: once more, as for an image's description.
         await OpenAsync(services, caller, job, ct);
         var text = new StringBuilder();
         LlmEvent? end = null;
@@ -189,7 +192,7 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
         var notes = services.GetRequiredService<EncryptedNoteStore>();
         var file = await notes.GetAttachmentAsync(InVault(access, job.Details.Path), ct);
         if (file is null || file.Version != job.Details.Version) throw DocumentStoppedException.Failed(DocumentReasons.Gone);
-        if (await AiApi.VaultNotForAiAsync(notes, access.Name, ct) || file.NotForAi.Mine || file.NotForAi.Owner) throw DocumentStoppedException.Failed(DocumentReasons.NotForAi);
+        if (await notes.VaultNotForAiAsync(access.Name, ct) || file.NotForAi.Mine || file.NotForAi.Owner) throw DocumentStoppedException.Failed(DocumentReasons.NotForAi);
         return (access, file);
     }
 

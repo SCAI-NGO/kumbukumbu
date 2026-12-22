@@ -458,7 +458,7 @@ public static class AiApi
         var path = ApiPaths.Parse(body.Vault ?? "", body.Path, note: true);
         var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no note {path.Value}.");
         if (note.Version != body.Version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
-        if (await VaultNotForAiAsync(notes, path.Segments[0], ct) || note.NotForAi.Mine || note.NotForAi.Owner)
+        if (await notes.VaultNotForAiAsync(path.Segments[0], ct) || note.NotForAi.Mine || note.NotForAi.Owner)
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         }
@@ -583,7 +583,7 @@ public static class AiApi
         foreach (var v in vaults.OrderBy(v => !IsHers(v)).ThenBy(v => v.Name != vault).ThenBy(v => v.Name, StringComparer.Ordinal))
         {
             var others = !never.Contains(v.Id);
-            var vaultNotForAi = await VaultNotForAiAsync(notes, v.Name, ct);
+            var vaultNotForAi = await notes.VaultNotForAiAsync(v.Name, ct);
             IReadOnlyDictionary<string, AiResolvedView>? resolved = null;
             if (v.Id != on?.Id && (v.Vault.Adult || v.Vault.AiPolicy is not null))
             {
@@ -644,7 +644,7 @@ public static class AiApi
         var others = !IsHers(vault) || !(await catalog.NeverSharedAsync([vault.Id], ct)).Contains(vault.Id);
         var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
         if (note.Source is not null) throw ApiErrors.BadRequest(NoPromptSentence);
-        if (note.NotForAi.Mine || note.NotForAi.Owner || await VaultNotForAiAsync(notes, path.Segments[0], ct))
+        if (note.NotForAi.Mine || note.NotForAi.Owner || await notes.VaultNotForAiAsync(path.Segments[0], ct))
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
         }
@@ -813,10 +813,6 @@ public static class AiApi
     /// <summary>The notes below <paramref name="root"/> that are Not for AI for the caller: by her own mark or the owner's.</summary>
     private static async Task<HashSet<VaultPath>> NotForAiAsync(INoteReader notes, VaultPath root, CancellationToken ct) =>
         [.. (await notes.ListNoteStampsAsync(root, ct)).Where(s => s.NotForAi.Mine || s.NotForAi.Owner).Select(s => s.Path)];
-
-    /// <summary>Whether a vault is Not for AI for the caller: by her own mark or the owner's.</summary>
-    internal static async Task<bool> VaultNotForAiAsync(EncryptedNoteStore notes, string vault, CancellationToken ct) =>
-        await notes.VaultRightsAsync(vault, ct) is { NotForAi: { Mine: true } or { Owner: true } };
 
     private static bool Flag(IReadOnlyDictionary<string, object?>? values, string key) =>
         values?.GetValueOrDefault(key) is true or "true";

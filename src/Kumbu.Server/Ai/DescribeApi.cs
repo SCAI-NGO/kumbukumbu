@@ -66,7 +66,7 @@ internal static class DescribeApi
     {
         var file = await files.GetAttachmentAsync(path, ct) ?? throw await NoteApi.MissingAsync(files, path, ct);
         if (file.Version != version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
-        if (await AiApi.VaultNotForAiAsync(files, path.Segments[0], ct) || file.NotForAi.Mine || file.NotForAi.Owner)
+        if (await files.VaultNotForAiAsync(path.Segments[0], ct) || file.NotForAi.Mine || file.NotForAi.Owner)
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         }

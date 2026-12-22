@@ -237,14 +237,22 @@ public sealed class EncryptedNoteStore(
         var groupLevel = isOwner
             ? await group.HighestLevelAsync(catalog, access.Id, ct) is { } highest ? seen.Mine ? AccessLevel.Read : highest : (AccessLevel?)null
             : access.Writable ? access.Level : AccessLevel.Read;
-        var notForAi = isOwner
-            ? new ReadOnlySeen(Mine: access.Vault.NotForAi, Owner: false)
-            : new ReadOnlySeen(Mine: MineNotForAi is { } mine && (await mine(ct)).Contains(access.Id), Owner: access.Vault.NotForAi);
+        var notForAi = await NotForAiAsync(access, ct);
         return _rights[vault] = new VaultRights(
             owner, await group.NameAsync(catalog, ct), isOwner, OwnerWrites: isOwner ? access.Writable : !seen.Owner && inactive is null,
             groupLevel, role, Key: access.Level < role && inactive is null ? access.Level : null, inactive,
             new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult);
     }
+
+    /// <summary>Whether the vault is Not for AI for the caller, by her own mark or the owner's: as it is now, not once per
+    /// request, as it is asked again right before a text or picture goes out.</summary>
+    public async Task<bool> VaultNotForAiAsync(string vault, CancellationToken ct) =>
+        (await VaultsAsync(ct)).TryGetValue(vault, out var access) && await NotForAiAsync(access, ct) is { Mine: true } or { Owner: true };
+
+    private async Task<ReadOnlySeen> NotForAiAsync(VaultAccess access, CancellationToken ct) =>
+        access.IsOwner && access.Membership is null
+            ? new ReadOnlySeen(Mine: access.Vault.NotForAi, Owner: false)
+            : new ReadOnlySeen(Mine: MineNotForAi is { } mine && (await mine(ct)).Contains(access.Id), Owner: access.Vault.NotForAi);
 
     public async Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct) =>
         await VaultAsync(VaultPath.Root.Child(vault), ct) is { Vault: var v }
