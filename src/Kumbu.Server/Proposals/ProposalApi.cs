@@ -133,7 +133,7 @@ public static partial class ProposalApi
         {
             var path = access.ToCaller(AgentProposals.ParsePath(note.Path));
             var current = await store.GetAsync(path, ct);
-            var stale = current is not null && note.BaseVersion is not null && current.Version != note.BaseVersion;
+            var stale = current is not null && note.IsStale(current);
             var blocked = note.BaseVersion is not null && current is null ? "removed"
                 : note.BaseVersion is null && current is not null ? "created"
                 // An external note's update was fetched for the version it was based on, and only goes onto that one.

@@ -21,7 +21,7 @@ const ready = (notes = [pipes]) => json(200, { state: "ready", notes, pending: 0
 const vaults = (level = "owner") => () => json(200, [{ name: "Work", notes: 2, level }]);
 const written = () => json(200, { path: PUMP, version: "v2" });
 
-function show() {
+function show(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const router = createMemoryRouter(
     [
       { path: "/notes/*", element: <p>a note</p> },
@@ -30,7 +30,7 @@ function show() {
     { initialEntries: ["/"] },
   );
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -60,6 +60,19 @@ describe("similar notes", () => {
     await userEvent.click(screen.getByRole("button", { name: /^pipes/ }));
     expect(router.state.location.pathname).toBe("/notes/Work/Water/pipes.md");
     expect(router.state.location.state).toEqual({ line: 3 });
+  });
+
+  it("marks an article with its source, from the tree at hand, and none of her own notes", async () => {
+    const schiller = { ...pipes, path: "/Work/Water/Schiller.md" };
+    const fetch = fakeApi({ [similarUrl]: () => ready([pipes, schiller]), "GET /api/vaults": vaults() });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const water = { name: "Water", path: "/Work/Water", folders: [], notes: [{ path: pipes.path }, { path: schiller.path, source: true, external: "wikipedia" }] };
+    client.setQueryData(["tree", "Work"], { damaged: 0, root: { name: "Work", path: "/Work", notes: [], folders: [water] } });
+    show(client);
+    await openSection();
+    expect(await screen.findByRole("button", { name: /^Schiller ?Wikipedia article/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("img", { name: "Wikipedia article" })).toHaveLength(1);
+    expect(fetch.mock.calls.some(([r]) => new URL((r as Request).url).pathname.endsWith("/tree"))).toBe(false);
   });
 
   it("adds a link", async () => {

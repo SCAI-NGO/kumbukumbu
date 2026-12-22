@@ -77,7 +77,7 @@ export type ZoteroState = components["schemas"]["ZoteroState"];
 /** One block of it: whose, whether her person left, whether she may update it, and its library item. */
 export type ZoteroBlockState = components["schemas"]["ZoteroBlockState"];
 
-/** Asked once as the item opens, as an article's state is; the server reads the stored note and asks Zotero only what her own key reaches. */
+/** Asked as the item opens and after a later write, as an article's state is; the server reads the stored note and asks Zotero only what her own key reaches. */
 export const useZoteroState = (path: string, enabled: boolean) =>
   useQuery({
     queryKey: ["zotero-state", path],

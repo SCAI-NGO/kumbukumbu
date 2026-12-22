@@ -666,6 +666,24 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task An_update_of_another_language_alone_ends_its_newer_at_once()
+    {
+        var world = Schiller();
+        var env = await NewAsync(["de", "en"], world);
+        var path = Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)).Path!;
+        world["en", "Friedrich Schiller"].Revision = 2000;
+        world["en", "Friedrich Schiller"].Html = Html("Schiller was a poet and playwright.");
+        var before = await NoteAsync(env, path);
+        Assert.Equal(["en"], (await env.Articles.CheckAsync(path, Ct)).Newer);
+
+        Assert.Null(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Refusal);
+
+        // The shown text, and so the note's version, stayed as it was.
+        Assert.Equal(before.Version, (await NoteAsync(env, path)).Version);
+        Assert.Empty((await env.Articles.CheckAsync(path, Ct)).Newer);
+    }
+
+    [Fact]
     public async Task An_article_gone_from_Wikipedia_keeps_its_last_copy()
     {
         var env = await NewAsync(["de"], Schiller());

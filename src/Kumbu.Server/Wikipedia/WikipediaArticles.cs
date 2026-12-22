@@ -255,7 +255,7 @@ public sealed partial class WikipediaArticles(
                 if (Existing(articles, proposed.Item, Titles(proposed)) is not null) return false;
                 if (await notes.GetForUpkeepAsync(at, ct) is not null || (await notes.ListNotesUnderAsync(at, ct)).Count > 0) return false;
             }
-            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Type: NoteSources.Wikipedia } || current.Version != note.BaseVersion
+            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Type: NoteSources.Wikipedia } || note.IsStale(current)
                 || current.Version != before?.Version || current.ReadOnly.Any)
             {
                 return false;
@@ -324,9 +324,9 @@ public sealed partial class WikipediaArticles(
 
         if (!ask) return State(source, vault, langs, [], []);
 
-        // By its text's version too: an update, a relink or a new main language asks afresh. What is hers (her view, her
+        // By its texts' version too: an update, a relink or a new main language asks afresh. What is hers (her view, her
         // right to set the main language) is read on every call.
-        var key = $"wikipedia-check:{caller.User?.Id}:{vault.Id}:{vault.ToVault(at).Value}:{note.Version}";
+        var key = $"wikipedia-check:{caller.User?.Id}:{vault.Id}:{vault.ToVault(at).Value}:{ArticleNote.FullVersion(note)}";
         var now = time.GetUtcNow();
         if (cache.TryGetValue<(List<string> Newer, List<string> Gained, DateTimeOffset At)>(key, out var known) && now - known.At < CheckFor)
         {
@@ -744,7 +744,7 @@ public sealed partial class WikipediaArticles(
                 return new AddOutcome(path.Value, null, $"{path.Value} was moved or removed meanwhile; nothing was updated.");
             }
 
-            if (now.Version != article.Version) return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
+            if (ArticleNote.FullVersion(now) != ArticleNote.FullVersion(article)) return new AddOutcome(path.Value, null, $"{path.Value} changed meanwhile; nothing was updated.");
             while (true)
             {
                 var written = updated with { Images = pictures.Stored };
@@ -760,7 +760,7 @@ public sealed partial class WikipediaArticles(
                 if (Proposing(vault))
                 {
                     return Proposed(pictures, missed, await ProposeAsync(
-                        path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, pictures.Message, written), _ => null, ct));
+                        path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, pictures.Message, written, ArticleNote.FullVersion(now)), _ => null, ct));
                 }
 
                 var batch = new NoteBatch { Replaces = { (now, next) } };

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Kumbu.Core.AgentTasks;
@@ -206,4 +207,19 @@ public static partial class ArticleNote
     /// <summary>Each stored language other than the main one, with its <see cref="Searchable"/> text, in code order.</summary>
     public static IEnumerable<(string Language, string Text)> Alternates(NoteSource source) =>
         source.Bodies.Keys.Order(StringComparer.Ordinal).Select(l => (Language: l, Text: Searchable(source, l))).Where(a => a.Text is not null).Select(a => (a.Language, a.Text!));
+
+    /// <summary>
+    /// The version of all <paramref name="note"/> holds, which search embeds it at: the note's own, and with other stored
+    /// languages also which text of them it is. A note's version is a hash of its shown text, which an update of another
+    /// language alone doesn't change. From what <see cref="Alternates"/> composes each text from, not from the texts, as a
+    /// search compares it for every note: Wikipedia's text of a revision stays as it is. Whatever else those texts come to
+    /// hold belongs here too.
+    /// </summary>
+    public static string FullVersion(StoredNote note)
+    {
+        if (note.Source is not { Type: Type } source || source.Languages.Count < 2) return note.Version;
+        var others = source.Languages.Where(l => l.Key != source.Main).OrderBy(l => l.Key, StringComparer.Ordinal)
+            .Select(l => $"{l.Key}\n{l.Value.Title}\n{l.Value.Revision.ToString(CultureInfo.InvariantCulture)}");
+        return $"{note.Version}+{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', [source.Item ?? "", .. others]))))[..12]}";
+    }
 }
