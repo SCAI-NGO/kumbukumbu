@@ -208,7 +208,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0195](0195-provider-keys-entered-by-an-admin-are-sealed-under-a-key-outside-the-database.md) | Provider keys entered by an admin are sealed under a key outside the database | Proposed |
 | [0196](0196-connections-deliver-capabilities-and-each-pairing-has-a-server-key-and-an-own-key-switch.md) | Connections deliver capabilities, and each pairing has a server-key and an own-key switch | Proposed |
 | [0197](0197-a-capability-configured-in-the-environment-is-locked-in-the-admin-page.md) | A capability configured in the environment is locked in the admin page | Proposed |
-| [0198](0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) | Budgets are per capability, in its own unit, for the server's keys only | Proposed |
+| [0198](0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) | Budgets are per capability, in its own unit, for the server's keys only | Superseded in part by [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md) |
 | [0199](0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) | Models carry hand-assigned price groups, and server keys reach up to one | Proposed |
 | [0200](0200-a-wikipedia-articles-free-images-are-stored-with-it-as-the-sources-attachments.md) | A Wikipedia article's free images are stored with it, as the source's attachments | Proposed |
 | [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Superseded in part by [0208](0208-what-isnt-the-persons-own-vault-changes-by-propose-approve-check-keep-write.md) and [0209](0209-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md) |
@@ -225,5 +225,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0212](0212-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md) | Every agent write to a drive is a proposal of one file | Proposed |
 | [0213](0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) | A prompt others can change runs once its exact text is accepted | Proposed |
 | [0214](0214-a-vaults-owner-may-narrow-the-models-of-ai-actions.md) | A vault's owner may narrow the models of AI actions | Proposed |
+| [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md) | Semantic search on a server key has a rate, and its budgets may pause indexing | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

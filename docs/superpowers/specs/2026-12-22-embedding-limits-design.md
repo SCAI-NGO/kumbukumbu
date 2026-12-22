@@ -3,7 +3,8 @@
 Date: 2026-12-22. Target: 1.1.0. Changes §6 of
 [External providers in the admin page](2026-12-13-external-providers-admin-design.md) for embeddings; supersedes in part
 [ADR 0198](../../adr/0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) ("their limits are
-warning thresholds, not stops") with a record of its own, numbered when it merges.
+warning thresholds, not stops") with
+[ADR 0215](../../adr/0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md).
 
 ## 1. What and why
 
@@ -55,7 +56,8 @@ month turns, and so is the rest of a first import that is larger than the budget
 6. **It resumes by itself** within a minute of the month turning, the budget or rate being raised, or the choice going
    back to "warn".
 7. **Others don't wait.** A held account holds up neither another account's notes nor her vaults on the internal model.
-8. **If the budget can't be read,** the note waits a minute and is tried again. Nothing is spent on a guess.
+8. **If the budget can't be read,** the note waits a minute and is tried again. Nothing is spent on a guess, and no reason
+   is shown: the notes just count as left.
 9. The rate lives in the server process's memory: a restart forgives a debt, two servers on one database each allow the
    full rate. Accepted: the monthly budget, which is stored, is the hard bound.
 
@@ -70,7 +72,8 @@ most 30 seconds late, outside its fingerprint: a changed budget must not make ev
 
 `EmbeddingLimits` (new, `Search/`) answers for an owner "may she send now, else until when and why", keeps the rate per
 owner on the injected `TimeProvider`, and is told the tokens of each indexing call. The budget question reads her figure
-and this month's use (`ProviderUsage`), only where `pauseOverBudget` is on.
+and this month's use (`ProviderUsage`), only where `pauseOverBudget` is on, and remembers a refusal for its minute, so that
+a backlog doesn't ask the database once per note.
 
 `SearchIndex.EmbedAsync` asks it once, after it has worked out which texts are missing and only if there are any, before
 the first batch. A refusal throws `EmbeddingHeldException` (until, why); the vault's index gate is released, nothing waits
@@ -81,13 +84,15 @@ her hold is over. A hold is never longer than a minute; then one parked note is 
 renewed. So a paused account costs one attempt a minute however much waits. A path queued again leaves the parked line.
 
 **A locked vault's key must not stay in memory for a month.** Queue entries refer to the unlocked vault. Each time a hold
-is renewed, parked notes of vaults that may no longer be indexed (`VaultCatalog.MayIndex`, or no longer in the working
-set) are dropped; the next unlock's catch-up queues them again.
+is renewed, parked notes of vaults that may no longer be indexed (their owner inactive, or no longer open,
+`VaultCatalog.IsOpen`) are dropped; the next unlock's catch-up queues them again.
 
 **Drives** (`DriveIndexer`) don't use the queue and would fetch each file before finding out. So a drive's run asks
 before it reads a file: over the budget, the run ends with the status `paused`, and the next check (15 minutes) asks
-again; over the rate, the run waits, holding no slot that other people's drives need. `EmbedTextAsync` itself doesn't refuse: at
-most the two files under way go over.
+again; over the rate, the run waits beside the round of checks, holding no slot that other people's drives need, and ends if the
+vault is locked meanwhile. `EmbedTextAsync` itself doesn't refuse: at
+most the two files under way go over. A file moved in a drive while it is paused loses its vectors and is paid for again, as
+Kumbu² keeps no text to recognise it by before reading it. Accepted.
 
 ## 6. Found by words, and why
 
@@ -97,8 +102,8 @@ combined ranking, and the footer points to `--words`. That is fine for seconds, 
 - a note never embedded is ranked by words (`StaleNotes`, as notes being chunked anew are);
 - an edited note is matched section by section, by the hash of its text: unchanged sections keep their vectors at their
   new lines, changed ones are ranked by words;
-- `semsearch` says so in its footer: `3 notes of Work aren't indexed by meaning: this month's budget for semantic search
-  is used up, until 1 January; they are ranked by words`.
+- `semsearch` says so in its footer: `3 notes of Work wait to be indexed by meaning: this month's budget for semantic
+  search is used up, until 1 January; meanwhile words find their new text`.
 
 What can't be found by words there either: pages of a PDF not yet embedded (`rg` reads PDF text) and files of a drive, of
 which Kumbu² keeps no text. The help says so.
