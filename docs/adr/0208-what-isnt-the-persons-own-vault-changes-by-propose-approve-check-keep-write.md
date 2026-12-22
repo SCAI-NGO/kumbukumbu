@@ -32,7 +32,7 @@ proposal, not only by default as ADR 0203 has it.
 The rule is held in one place per kind of target (the store for vaults, one writer for drives, and
 the caller's right for skills), and
 the table in the spec lists every way content can change against the five steps. A way that isn't in the table doesn't
-ship: a test holds the server's routes, commands and tools against it.
+ship: a test holds the server's routes, commands and tools against it, and a reviewer their subcommands and actions.
 
 "The person's own vault" is one nobody else has a membership or an open invitation in. Skills count as outside it in
 every vault, as ADR 0171 has it: they are instructions, not only text.
