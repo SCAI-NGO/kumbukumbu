@@ -18,7 +18,9 @@ public sealed class KumbuAppFactory : WebApplicationFactory<Program>, IAsyncLife
 
     private string MongoConnectionString { get; set; } = "";
 
-    public static string SamplesPath { get; } = Path.Combine(FindRepoRoot(), "samples");
+    public static string RepoRoot { get; } = FindRepoRoot();
+
+    public static string SamplesPath { get; } = Path.Combine(RepoRoot, "samples");
 
     public string RecoveryPath { get; } = Directory.CreateTempSubdirectory("kumbu-app-recovery-").FullName;
 

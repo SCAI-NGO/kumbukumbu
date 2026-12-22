@@ -501,7 +501,7 @@ public sealed class WebDavClientTests
         var notes = await client.ListAsync(FakeWebDav.Base, Chris, "/Notes", Ct);
 
         Assert.Equal(
-            [new DavEntry("/Notes/Sub", true, null, null, null, 77), new DavEntry("/Notes/a.md", false, 12, null, "\"one\"", null)],
+            [new DavEntry("/Notes/Sub", true, null, null, null, 77), new DavEntry("/Notes/a.md", false, 12, null, "\"one\"", null) { StrongETag = "\"one\"" }],
             notes.OrderBy(e => e.Path, StringComparer.Ordinal));
     }
 
