@@ -12,7 +12,7 @@ import { describePicture, remember, type AiLevel } from "./api";
 import { noteParts, numberedName } from "./compose";
 import type { RunProgress } from "./run";
 
-/** The description as a callout, as the skill ingest-attachments writes it; `of`: the picture's name, where the callout says it. */
+/** The description as a callout, as the skill ingest-attachments writes it; `of`: the picture as its link names it, where the callout says so. */
 function calloutOf(description: string, of?: string): string[] {
   // A lone \r ends a line in Markdown too, and what comes from a picture must not get out of the callout.
   const lines = description.trim().split(/\r\n?|\n/);
@@ -59,13 +59,10 @@ export function withDescription(note: string, image: string, description: string
     return i;
   };
 
-  const blockStart = (at: number) => {
+  const blockEnd = (at: number) => {
     let start = at;
     while (start > 0 && !blank(start - 1)) start--;
-    return start;
-  };
-  const blockEnd = (at: number) => {
-    const list = lines.slice(blockStart(at), at + 1).some((line) => listItem.test(line)) || indented.test(lines[at]);
+    const list = lines.slice(start, at + 1).some((line) => listItem.test(line)) || indented.test(lines[at]);
     for (let i = at + 1; i < lines.length; i++) {
       if (code[i]) continue;
       if (heading.test(lines[i]) || described.test(lines[i])) return i;
@@ -80,20 +77,20 @@ export function withDescription(note: string, image: string, description: string
   // Two pictures may have the same name: the link that gives more of the folder is the one.
   const mine = embeds.filter((link) => names(link.target, image));
   const most = Math.max(...mine.map((link) => segmentsOf(link.target).length));
-  const name = titleOf(image);
-  const places = mine
-    .filter((link) => segmentsOf(link.target).length === most)
-    .map((link) => {
-      const start = blockStart(link.line);
-      const end = blockEnd(link.line);
-      const shared = embeds.some((other) => other.line >= start && other.line < end && isPicture(other.target) && !mine.includes(other));
-      let past = end;
-      for (let at = pastBlanks(end); at < lines.length && described.test(lines[at]); at = pastBlanks(past)) {
-        past = pastCallout(at);
-        if (!shared || lines[at].trimEnd().endsWith(`: ${name}`)) return { end, callout: at, of: shared ? name : undefined };
-      }
-      return { end: past, callout: null, of: shared ? name : undefined };
-    });
+  const itself = mine.filter((link) => segmentsOf(link.target).length === most);
+  const places = itself.map((link) => {
+    const end = blockEnd(link.line);
+    const shared = embeds.some((other) => isPicture(other.target) && !itself.includes(other) && blockEnd(other.line) === end);
+    const of = shared ? link.target : undefined;
+    let past = end;
+    for (let at = pastBlanks(end); at < lines.length && described.test(lines[at]); at = pastBlanks(past)) {
+      past = pastCallout(at);
+      // One that names a picture is that picture's, whatever stands above it now.
+      const named = /: (.+)$/.exec(lines[at].trimEnd())?.[1];
+      if (named && isPicture(named) ? named === link.target : !shared) return { end, callout: at, of };
+    }
+    return { end: past, callout: null, of };
+  });
   if (places.length === 0) return null;
   const { end, callout, of } = places.find((place) => place.callout !== null) ?? places[0];
 

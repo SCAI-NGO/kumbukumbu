@@ -61,6 +61,22 @@ describe("withDescription", () => {
     expect(put("![[board.png]]\n![[Shed]]\n\n> [!described]\n> old\n")?.replaced).toBe(true);
   });
 
+  it("loses no description of another picture, in a list with room between its items or with one name twice", () => {
+    for (const [note, one, two] of [
+      ["- one\n\n  ![[a.png]]\n- two\n\n  ![[b.png]]\n", "/Work/a.png", "/Work/b.png"],
+      ["- ![[a.png]]\n\n  text\n- ![[b.png]]\n", "/Work/a.png", "/Work/b.png"],
+      ["![[s/b.png]] ![[x/b.png]]\n", "/Work/s/b.png", "/Work/x/b.png"],
+      ["![[b.png]] ![[x/b.png]]\n", "/Work/b.png", "/Work/x/b.png"],
+    ])
+      for (const [first, second] of [[one, two], [two, one]]) {
+        const text = withDescription(withDescription(note, first, "First.")!.text, second, "Second.")!;
+        expect(text.replaced).toBe(false);
+        expect(text.text).toMatch(/> First\.[^]*> Second\./);
+        expect(withDescription(text.text, first, "Third.")).toEqual({ text: text.text.replace("First", "Third"), replaced: true });
+      }
+    expect(put("![[board.png]]\n\n> [!described] Description: gone.png\n> old\n")?.replaced).toBe(false);
+  });
+
   it("goes to the picture of its folder where two have the same name", () => {
     expect(put("![[board.png]]\n\n> [!described]\n> old\n\n![[shots/board.png]]\n")).toEqual({ text: `![[board.png]]\n\n> [!described]\n> old\n\n![[shots/board.png]]\n\n${callout}\n`, replaced: false });
   });
