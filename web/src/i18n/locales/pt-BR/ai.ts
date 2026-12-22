@@ -191,6 +191,7 @@ export default {
     goesTo: "A descrição vai abaixo da imagem em “{{note}}”, assim a busca encontra o que há nela.",
     inserted: "A descrição está agora abaixo da imagem em “{{note}}”.",
     refusal: "{{upstream}} recusou esta imagem.",
+    changed: "A imagem mudou nesse meio-tempo. Execute de novo sobre a imagem como ela está agora.",
     tooLarge: "Esta imagem é grande demais para o modelo.",
   },
   settings: {

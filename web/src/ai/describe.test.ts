@@ -50,6 +50,25 @@ describe("withDescription", () => {
     expect(answer).toEqual({ text: `![[board.png]]\n\n${callout}\n\n![[other.png]]\n\n> [!described]\n> other\n`, replaced: false });
   });
 
+  it("keeps the callouts of a block's pictures apart, each naming its own", () => {
+    const named = callout.replace("Description", "Description: board.png");
+    const other = "> [!described] Description: other.png\n> other";
+    for (const block of ["![[board.png]]\n![[other.png]]", "![[board.png]] ![[other.png]]", "- ![[board.png]]\n- ![[other.png]]"]) {
+      expect(put(`${block}\n\nNext.\n`)).toEqual({ text: `${block}\n\n${named}\n\nNext.\n`, replaced: false });
+      expect(put(`${block}\n\n${other}\n\nNext.\n`)).toEqual({ text: `${block}\n\n${other}\n\n${named}\n\nNext.\n`, replaced: false });
+      expect(put(`${block}\n\n${other}\n\n> [!described] Description: board.png\n> old\n`)).toEqual({ text: `${block}\n\n${other}\n\n${named}\n`, replaced: true });
+    }
+    expect(put("![[board.png]]\n![[Shed]]\n\n> [!described]\n> old\n")?.replaced).toBe(true);
+  });
+
+  it("goes to the picture of its folder where two have the same name", () => {
+    expect(put("![[board.png]]\n\n> [!described]\n> old\n\n![[shots/board.png]]\n")).toEqual({ text: `![[board.png]]\n\n> [!described]\n> old\n\n![[shots/board.png]]\n\n${callout}\n`, replaced: false });
+  });
+
+  it("keeps every line in the callout, whatever ends it", () => {
+    expect(withDescription("![[board.png]]", image, "one\r# two\r\nthree")?.text).toBe("![[board.png]]\n\n> [!described] Description\n> one\n> # two\n> three\n");
+  });
+
   it("reads sized wiki links, paths, any case, and Markdown images with an encoded name", () => {
     for (const embed of ["![[board.png|300]]", "![[shots/board.png]]", "![[Board.PNG]]", "![x](board.png)", "![](../shots/board.png)", "![](/Work/shots/board.png)"]) expect(put(embed)?.text).toBe(`${embed}\n\n${callout}\n`);
     expect(withDescription("![](my%20board.png)", "/Work/my board.png", "x")?.replaced).toBe(false);

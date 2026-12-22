@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { EditorView } from "@codemirror/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +11,7 @@ import { useSession } from "../state/session";
 import { aiInfo, aiVault, autoResolved, noModel, resolvedTo } from "../test/ai";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import type { DescribeBody } from "./api";
+import { useDescription } from "./describe";
 
 // The test setup drops a request's signal, so what ends a run is read where it is handed over.
 const signals = vi.hoisted((): AbortSignal[] => []);
@@ -280,6 +283,29 @@ describe("the description of a picture (understanding documents design §2)", ()
     await waitFor(() => expect(puts.at(-1)?.content).toBe(`${described}More.\n`));
     expect(editor.state.doc.toString()).toBe(`${described}More.\n`);
     await waitFor(() => expect(router.state.location.pathname).toBe("/notes/Work/Shed.md"));
+  });
+
+  it("writes no description of a picture replaced since, until it is run again", async () => {
+    server();
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const { result, rerender } = renderHook(({ version }) => useDescription(picture, version, "quick"), { wrapper, initialProps: { version: "p1" } });
+    await waitFor(() => expect(result.current.run.phase).toBe("done"));
+    expect(result.current.stale).toBe(false);
+    rerender({ version: "p2" });
+    expect(result.current.stale).toBe(true);
+    act(() => result.current.again("quick"));
+    await waitFor(() => expect(result.current).toMatchObject({ stale: false, run: { phase: "done" } }));
+  });
+
+  it("leaves the arrows in the panel to its text", async () => {
+    server();
+    const router = view();
+    const panel = await describeIt();
+    await done(panel);
+    act(() => panel.getByRole("button", { name: "Copy" }).focus());
+    await userEvent.keyboard("{ArrowRight}");
+    expect(router.state.location.pathname).toBe(`/view${picture}`);
   });
 
   it("becomes a note of its own beside the picture, numbered where the name is taken", async () => {

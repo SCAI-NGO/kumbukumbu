@@ -6,16 +6,17 @@ import { parseLinks } from "eidolon-core/links/parse";
 import { codeLines } from "eidolon-core/links/text";
 import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
-import { inVault, titleOf, vaultOf } from "../api/paths";
+import { fileKindOf, inVault, titleOf, vaultOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
 import { describePicture, remember, type AiLevel } from "./api";
 import { noteParts, numberedName } from "./compose";
 import type { RunProgress } from "./run";
 
-/** The description as a callout, as the skill ingest-attachments writes it. */
-function calloutOf(description: string): string[] {
-  const lines = description.trim().split(/\r?\n/);
-  return [`> [!described] ${i18n.t("ai.describe.word")}`, ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))];
+/** The description as a callout, as the skill ingest-attachments writes it; `of`: the picture's name, where the callout says it. */
+function calloutOf(description: string, of?: string): string[] {
+  // A lone \r ends a line in Markdown too, and what comes from a picture must not get out of the callout.
+  const lines = description.trim().split(/\r\n?|\n/);
+  return [`> [!described] ${i18n.t("ai.describe.word")}${of ? `: ${of}` : ""}`, ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))];
 }
 
 const quoted = /^ {0,3}>/;
@@ -23,6 +24,8 @@ const described = /^ {0,3}>\s*\[!described\]/i;
 const heading = /^ {0,3}#{1,6}(\s|$)/;
 const listItem = /^\s*([-*+]|\d{1,9}[.)])\s/;
 const indented = /^( {2,}|\t)/;
+
+const isPicture = (target: string) => fileKindOf(`/_/${target}`) === "image";
 
 const segmentsOf = (path: string) => path.normalize("NFC").toLowerCase().split("/").filter((s) => s !== "" && s !== "." && s !== "..");
 
@@ -36,6 +39,7 @@ function names(target: string, path: string): boolean {
  * The note's text with `description` as a callout below the block that embeds the picture at `image`, or in place of the
  * described callout that stands there already; null where the note doesn't embed it. A block goes up to the next blank line
  * outside code, and in a list on to what is indented under its item, so that no list, table, quote or code is cut in two.
+ * Below a block with other pictures too, each has a callout of its own, which names it.
  */
 export function withDescription(note: string, image: string, description: string): { text: string; replaced: boolean } | null {
   const { head, body } = noteParts(note);
@@ -49,10 +53,19 @@ export function withDescription(note: string, image: string, description: string
     return i;
   };
 
-  const blockEnd = (at: number) => {
+  const pastCallout = (from: number) => {
+    let i = from;
+    while (i < lines.length && quoted.test(lines[i])) i++;
+    return i;
+  };
+
+  const blockStart = (at: number) => {
     let start = at;
     while (start > 0 && !blank(start - 1)) start--;
-    const list = lines.slice(start, at + 1).some((line) => listItem.test(line)) || indented.test(lines[at]);
+    return start;
+  };
+  const blockEnd = (at: number) => {
+    const list = lines.slice(blockStart(at), at + 1).some((line) => listItem.test(line)) || indented.test(lines[at]);
     for (let i = at + 1; i < lines.length; i++) {
       if (code[i]) continue;
       if (heading.test(lines[i]) || described.test(lines[i])) return i;
@@ -63,25 +76,35 @@ export function withDescription(note: string, image: string, description: string
     }
     return lines.length;
   };
-  const places = parseLinks(body)
-    .filter((link) => link.embed && names(link.target, image))
+  const embeds = parseLinks(body).filter((link) => link.embed);
+  // Two pictures may have the same name: the link that gives more of the folder is the one.
+  const mine = embeds.filter((link) => names(link.target, image));
+  const most = Math.max(...mine.map((link) => segmentsOf(link.target).length));
+  const name = titleOf(image);
+  const places = mine
+    .filter((link) => segmentsOf(link.target).length === most)
     .map((link) => {
+      const start = blockStart(link.line);
       const end = blockEnd(link.line);
-      const next = pastBlanks(end);
-      return { end, callout: next < lines.length && described.test(lines[next]) ? next : null };
+      const shared = embeds.some((other) => other.line >= start && other.line < end && isPicture(other.target) && !mine.includes(other));
+      let past = end;
+      for (let at = pastBlanks(end); at < lines.length && described.test(lines[at]); at = pastBlanks(past)) {
+        past = pastCallout(at);
+        if (!shared || lines[at].trimEnd().endsWith(`: ${name}`)) return { end, callout: at, of: shared ? name : undefined };
+      }
+      return { end: past, callout: null, of: shared ? name : undefined };
     });
   if (places.length === 0) return null;
-  const { end, callout } = places.find((place) => place.callout !== null) ?? places[0];
+  const { end, callout, of } = places.find((place) => place.callout !== null) ?? places[0];
 
-  let rest = callout ?? end;
-  if (callout !== null) while (rest < lines.length && quoted.test(lines[rest])) rest++;
+  const rest = callout === null ? end : pastCallout(callout);
   const eol = body.includes("\r\n") ? "\r" : "";
   const before = raw.slice(0, callout ?? end);
   // The last line has no line break of its own to take a `\r` from.
   if (end === raw.length) before[before.length - 1] = lines[end - 1] + eol;
   const gap = blank(before.length - 1) ? [] : [eol];
   const after = rest < lines.length && blank(rest) ? [] : [rest < lines.length ? eol : ""];
-  return { text: head + [...before, ...gap, ...calloutOf(description).map((line) => line + eol), ...after, ...raw.slice(rest)].join("\n"), replaced: callout !== null };
+  return { text: head + [...before, ...gap, ...calloutOf(description, of).map((line) => line + eol), ...after, ...raw.slice(rest)].join("\n"), replaced: callout !== null };
 }
 
 /** The picture's name without its extension: what a note about it is called. */
@@ -102,7 +125,8 @@ const begun = (level: AiLevel): RunProgress => ({ level, model: null, upstream: 
 
 /**
  * The description of the picture at `path`, begun as this mounts and ended as it goes (the panel closed, another file
- * shown). `again` runs it anew, in place of the one going on; `stop` keeps the text so far, to copy.
+ * shown). `again` runs it anew, in place of the one going on; `stop` keeps the text so far, to copy. `stale`: the picture was
+ * replaced since the run began.
  */
 export function useDescription(path: string, version: string, first: AiLevel) {
   const queryClient = useQueryClient();
@@ -110,6 +134,7 @@ export function useDescription(path: string, version: string, first: AiLevel) {
   const abort = useRef<AbortController | null>(null);
   const file = useRef(version);
   file.current = version;
+  const [of, setOf] = useState(version);
 
   const again = useCallback(
     async (level: AiLevel) => {
@@ -121,6 +146,7 @@ export function useDescription(path: string, version: string, first: AiLevel) {
       const end = (change: Partial<RunProgress>) => update({ endedAt: Date.now(), ...change });
       const fail = (error: string) => end({ phase: "failed", error });
       setRun(begun(level));
+      setOf(file.current);
       remember(queryClient, "describe", level, null);
       try {
         let text = "";
@@ -155,5 +181,5 @@ export function useDescription(path: string, version: string, first: AiLevel) {
     abort.current?.abort();
     setRun((r) => ({ ...r, phase: "stopped", endedAt: Date.now() }));
   };
-  return { run, again: (level: AiLevel) => void again(level), stop };
+  return { run, again: (level: AiLevel) => void again(level), stop, stale: of !== version };
 }

@@ -191,6 +191,7 @@ export default {
     goesTo: "설명은 ‘{{note}}’의 이미지 아래에 들어가요. 그러면 이미지 속 내용도 검색으로 찾을 수 있어요.",
     inserted: "이제 설명이 ‘{{note}}’의 이미지 아래에 있어요.",
     refusal: "{{upstream}}에서 이 이미지를 거절했어요.",
+    changed: "그사이 이미지가 바뀌었어요. 지금 이미지로 다시 실행하세요.",
     tooLarge: "이 이미지는 모델에 비해 너무 커요.",
   },
   settings: {

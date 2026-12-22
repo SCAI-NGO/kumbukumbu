@@ -191,6 +191,7 @@ export default {
     goesTo: "La description se place sous l’image dans « {{note}} » : la recherche trouve ainsi ce qu’elle contient.",
     inserted: "La description se trouve maintenant sous l’image dans « {{note}} ».",
     refusal: "{{upstream}} a refusé cette image.",
+    changed: "L’image a changé entre-temps. Relancez sur l’image telle qu’elle est maintenant.",
     tooLarge: "Cette image est trop grande pour le modèle.",
   },
   settings: {

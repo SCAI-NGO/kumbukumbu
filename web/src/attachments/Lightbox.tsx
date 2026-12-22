@@ -174,6 +174,8 @@ export default function Lightbox() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (topDialog() !== frame.current || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      // In the panel they select text and scroll a wide table; paging on would throw the description away.
+      if (e.target instanceof Element && e.target.closest("[data-keeps-arrows]")) return;
       if (e.key === "ArrowLeft" && previous) show(previous);
       else if (e.key === "ArrowRight" && next) show(next);
       else return;
@@ -300,7 +302,7 @@ export default function Lightbox() {
             <h1 className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium" title={path}>
               {name}
             </h1>
-            {ai && kind === "image" && !readOnly && (
+            {ai && kind === "image" && !undrawable && !readOnly && (
               <FileBee path={path} info={ai} ready={!!current} className={controlClass} onDescribe={(level) => setDescribing((d) => ({ path, level, n: (d?.n ?? 0) + 1 }))} />
             )}
             <button type="button" aria-label={t("attachments.lightbox.info")} aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)} className={controlClass}>

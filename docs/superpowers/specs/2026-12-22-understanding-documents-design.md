@@ -24,11 +24,12 @@ Two pull requests: §2 with what both need (§1), then §3.
   pinned model that doesn't see gives way to Auto for these two actions. *Why not a refusal:* the pin was made for text; the
   person asked for a description, and the model is named before and after the run. An admin's own endpoint has no registry
   entry: its model can be used when pinned, and a refusal by it says that the model may not read pictures.
+  Some servers (Ollama) drop a picture for such a model without a word; the answer then says that it sees none.
 - **Same rules as every AI action:** the person's own session only; Not for AI on the file or its vault; the owner's policy
   and the adult mark; budgets and price groups; no tools; the file's content is framed as data; nothing of the content,
   the names or the keys is logged.
-- A file the sidecar doesn't read (over 15 MB, password-protected, an image too large to decode) is refused with the
-  sentence the viewer already uses for it.
+- A file the sidecar doesn't read (over 15 MB, password-protected, an image too large to decode) is refused, and the
+  sentence says why. An image the viewer itself finds too large to draw has no bee.
 
 ## 2. Describe an image
 
@@ -44,7 +45,8 @@ Two pull requests: §2 with what both need (§1), then §3.
 - **What the person can do with it.** *Insert in note*, where the viewer was opened from a note they may change: a callout
   `> [!described]` goes below the block that holds the picture. *Why a callout:* it is what the `ingest-attachments`
   skill writes, so people and agents leave the same trace, and search then finds what is in the picture. If one stands there
-  already, the button says *Replace description*. *New note*: beside the picture, named after it, with the picture embedded
+  already, the button says *Replace description*. In a block with several pictures each has its own, which names the picture.
+  Was the picture replaced since the run, it is run again before anything is written. *New note*: beside the picture, named after it, with the picture embedded
   and the text below. Both write as the person's ordinary edit, on the version they saw. On a drive, in a Zotero item's
   folder and where they can't write, Copy is left.
 - No job and nothing stored: it takes seconds, and the person waits for it.

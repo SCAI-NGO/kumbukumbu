@@ -191,6 +191,7 @@ export default {
     goesTo: "描述會放在「{{note}}」中的圖片下方，搜尋就能找到圖片裡的內容。",
     inserted: "描述現在位於「{{note}}」中的圖片下方。",
     refusal: "{{upstream}} 拒絕處理這張圖片。",
+    changed: "這段期間圖片已有變動。請以目前的圖片再執行一次。",
     tooLarge: "這張圖片對模型來說太大了。",
   },
   settings: {

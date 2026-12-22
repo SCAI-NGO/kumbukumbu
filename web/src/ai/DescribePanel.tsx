@@ -30,7 +30,7 @@ const noop = () => {};
 export default function DescribePanel({ path, version, note, level, onClose, onInserted }: { path: string; version: string; note: string | null; level: AiLevel; onClose(): void; onInserted(): void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const { run, again, stop } = useDescription(path, version, level);
+  const { run, again, stop, stale } = useDescription(path, version, level);
   const { resolved } = useResolvedFor(path, true);
   const openNote = useOpenNote();
   const save = useSaveNote(note ?? "");
@@ -50,7 +50,8 @@ export default function DescribePanel({ path, version, note, level, onClose, onI
   const held = [useFileMarks(note).sentence !== null, useIsArticle(note), !useMayChange(note ?? path)].some(Boolean);
   const place = useMemo(() => (own && !held && content !== undefined ? withDescription(content, path, "") : null), [own, held, content, path]);
   const beside = useMayChange(describedNoteName(path, 1)) && own;
-  const acceptable = run.phase === "done" && run.text.trim() !== "" && !writing;
+  const acceptable = run.phase === "done" && run.text.trim() !== "" && !writing && !stale;
+  const shownProblem = problem ?? run.error ?? (stale ? t("ai.describe.changed") : null);
 
   const write = async (work: () => Promise<void>) => {
     setProblem(null);
@@ -89,6 +90,7 @@ export default function DescribePanel({ path, version, note, level, onClose, onI
   return (
     <section
       aria-label={t("ai.result.label")}
+      data-keeps-arrows
       className="flex h-[60%] min-h-0 flex-none flex-col gap-3 border-t border-line bg-surface p-3 pb-[max(12px,env(safe-area-inset-bottom))] text-text sm:landscape:h-auto sm:landscape:w-[min(30rem,45%)] sm:landscape:border-t-0 sm:landscape:border-l lg:h-auto lg:w-[min(30rem,45%)] lg:border-t-0 lg:border-l"
     >
       <div className="flex items-center gap-2">
@@ -109,7 +111,7 @@ export default function DescribePanel({ path, version, note, level, onClose, onI
         {run.text && <MarkdownView source={run.text} links={undefined} tasksDisabled onToggleTask={noop} onCreateMissing={noop} tagsStill />}
       </div>
       {place && acceptable && <p className="text-sm text-text-body">{t("ai.describe.goesTo", { note: titleOf(note!) })}</p>}
-      {(problem ?? run.error) && <FormError>{problem ?? run.error}</FormError>}
+      {shownProblem && <FormError>{shownProblem}</FormError>}
       {copied}
       <div className="flex flex-wrap gap-2">
         {place && (

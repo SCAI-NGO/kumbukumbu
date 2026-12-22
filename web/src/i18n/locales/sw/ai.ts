@@ -191,6 +191,7 @@ export default {
     goesTo: "Maelezo yatawekwa chini ya picha katika “{{note}}”, ili utafutaji upate kilichomo.",
     inserted: "Maelezo sasa yako chini ya picha katika “{{note}}”.",
     refusal: "{{upstream}} amekataa picha hii.",
+    changed: "Picha imebadilika wakati huo huo. Iendeshe tena kwenye picha jinsi ilivyo sasa.",
     tooLarge: "Picha hii ni kubwa mno kwa modeli.",
   },
   settings: {
