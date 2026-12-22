@@ -1117,15 +1117,15 @@ internal sealed record NotePayload(
 
 /// <summary>A note's <see cref="Kumbu.Core.Notes.Travels"/> as sealed.</summary>
 internal sealed record TravelsPayload(
-    [property: JsonPropertyName("from")] List<TravelsPlacePayload> Places,
+    [property: JsonPropertyName("from")] List<TravelsPlacePayload> Places, [property: JsonPropertyName("here")] DateTime Here,
     [property: JsonPropertyName("links"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, TravelsLeftPayload>? Links = null)
 {
     public static TravelsPayload? From(Travels? t) => t is null ? null : new(
-        [.. t.Places.Select(p => new TravelsPlacePayload(p.Path.Value, p.Since, p.Until))],
+        [.. t.Places.Select(p => new TravelsPlacePayload(p.Path.Value, p.Since, p.Until))], t.Here,
         t.Links.Count == 0 ? null : t.Links.ToDictionary(l => l.Key, l => new TravelsLeftPayload(l.Value.To?.Value, l.Value.From.Value, l.Value.At), StringComparer.Ordinal));
 
     public Travels ToTravels() => new(
-        [.. Places.Select(p => new Travels.Place(Payload.Path(p.Path), DateTime.SpecifyKind(p.Since, DateTimeKind.Utc), DateTime.SpecifyKind(p.Until, DateTimeKind.Utc)))],
+        [.. Places.Select(p => new Travels.Place(Payload.Path(p.Path), DateTime.SpecifyKind(p.Since, DateTimeKind.Utc), DateTime.SpecifyKind(p.Until, DateTimeKind.Utc)))], DateTime.SpecifyKind(Here, DateTimeKind.Utc),
         (Links ?? []).ToDictionary(
             l => l.Key, l => new Travels.Left(l.Value.To is null ? null : Payload.Path(l.Value.To), Payload.Path(l.Value.From), DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc)),
             StringComparer.Ordinal));

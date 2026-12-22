@@ -162,9 +162,9 @@ public sealed partial class TreeWriter
         var after = new LinkResolver(targetVault, [.. there.Extracts.Keys, .. notes.Select(n => n.To)], afterFiles, aliases);
         // What is hidden from the caller is no target of a mended link, which would name it to them.
         var hidden = await store.HiddenAsync(VaultPath.Root.Child(targetVault), ct);
-        var arrived = new Arrivals(await store.TravelsAsync(targetVault, ct), aliases);
         var ids = await store.VaultIdsAsync(ct);
         var (home, targetId) = (ids.GetValueOrDefault(sourceVault), ids.GetValueOrDefault(targetVault));
+        var arrived = new Arrivals(targetId ?? "", await store.TravelsAsync(targetVault, ct), aliases);
         var travels = new Dictionary<VaultPath, Travels>();
         var leaving = Now;
         var (rewritten, leftBehind) = (0, 0);
@@ -257,7 +257,7 @@ public sealed partial class TreeWriter
         var graph = await store.GraphAsync(VaultPath.Root.Child(vault), ct);
         var aliases = graph.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases);
         var came = moved.ToHashSet();
-        var arrived = new Arrivals(travels, aliases);
+        var arrived = new Arrivals(id, travels, aliases);
         var candidates = new List<(VaultPath Path, NoteLink Link, VaultPath Meant, bool Known)>();
         foreach (var (path, extract) in graph.Extracts)
         {

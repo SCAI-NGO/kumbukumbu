@@ -249,4 +249,24 @@ public sealed class VaultLinkApiTests(KumbuAppFactory app)
         Assert.False(failed, said);
         Assert.Equal("[Plan](/F/plan.md)\n", await TextAsync(home, "list.md"));
     }
+
+    [Fact]
+    public async Task A_note_renamed_removed_and_restored_between_the_moves_is_still_found_and_what_had_its_place_is_not()
+    {
+        var (work, home) = await TwoVaultsAsync();
+        await work.CreateAsync("list.md", "[Plan](/F/plan.md)\n");
+        await work.CreateAsync("F/plan.md", "Plan\n");
+        await work.CreateAsync("other.md", "Other\n");
+        await MoveAsync(work, "/Work/list.md", "/Home/list.md");
+        await MoveAsync(work, "/Work/F/plan.md", "/Work/G/plan.md");
+        await MoveAsync(work, "/Work/other.md", "/Work/F/plan.md");
+        var key = await KeyAsync(work, (await work.VaultIdAsync(), KeyRight.Write));
+        Assert.False((await work.ShAsync("rm /Work/G/plan.md", key)).Item1);
+        Assert.False((await work.ShAsync("restore /Work/G/plan.md", key)).Item1);
+
+        await MoveAsync(work, "/Work/F/plan.md", "/Home/other.md");
+        Assert.Equal("[Plan](/F/plan.md)\n", await TextAsync(home, "list.md"));
+        await MoveAsync(work, "/Work/G/plan.md", "/Home/H/plan.md");
+        Assert.Equal("[Plan](/H/plan.md)\n", await TextAsync(home, "list.md"));
+    }
 }

@@ -286,11 +286,15 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         {
             var entry = _trash.Find(t => t.IsSameEntry(trashed))!;
             _trash.Remove(entry);
-            _notes[restored.Path] = restored with { Authorship = Authorship.After(entry.Note, restored) };
+            _notes[restored.Path] = restored with { Authorship = Authorship.After(entry.Note, restored), Travels = Back(entry, at) };
         }
         foreach (var (current, target) in batch.Moves)
         {
-            _notes[target.Path] = target with { Authorship = Authorship.After(replaced[current.Path], target) };
+            _notes[target.Path] = target with
+            {
+                Authorship = Authorship.After(replaced[current.Path], target),
+                Travels = Ids.TryGetValue(current.Path.Vault!, out var id) ? Travels.After(replaced[current.Path], id, at) : null,
+            };
             _moves.Add(new MoveRecord(current.Path, target.Path, by, at, batch.Changeset, byRef));
         }
 
@@ -317,6 +321,9 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
 
         return Task.FromResult<IReadOnlyList<VaultPath>>([]);
     }
+
+    /// <summary>As the real store records it, for a vault that has an id here.</summary>
+    private Travels? Back(TrashedNote trashed, DateTime at) => Ids.TryGetValue(trashed.Note.Path.Vault!, out var id) ? Travels.Back(trashed, id, at) : null;
 
     private readonly List<(Checkpoint Checkpoint, IReadOnlyList<Note> Notes)> _checkpoints = [];
 
@@ -364,7 +371,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
         if (latest is null || _notes.ContainsKey(path)) return Task.FromResult<StoredNote?>(null);
 
         var restored = NoteWriter.Restored(latest.Note, writer, reference, at, changeset);
-        restored = restored with { Authorship = Authorship.After(latest.Note, restored) };
+        restored = restored with { Authorship = Authorship.After(latest.Note, restored), Travels = Back(latest, at) };
         _trash.Remove(latest);
         _notes[path] = restored;
         return Task.FromResult<StoredNote?>(restored);

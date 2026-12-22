@@ -324,4 +324,40 @@ public class LinksAfterMovesAcrossTests
 
         Assert.Equal("[b](/G/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
     }
+
+    [Fact]
+    public async Task A_note_back_from_the_trash_does_not_get_the_link_to_the_one_that_had_its_place()
+    {
+        var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"), ("/W/c.md", "C\n"));
+        foreach (var line in new[] { "rm /W/F/b.md", "mv /W/c.md /W/F/b.md", "mv /W/a.md /P/a.md", "mv /W/F/b.md /W/c.md", "restore /W/F/b.md", "mv /W/F/b.md /P/H/old.md" }) await RunAsync(shell, line);
+        Assert.Equal("[b](/F/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+
+        await RunAsync(shell, "mv /W/c.md /P/H/c.md");
+
+        Assert.Equal("[b](/H/c.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task A_note_a_checkpoint_moved_back_is_found_by_the_place_it_had_in_between()
+    {
+        var (store, shell) = With(("/W/a.md", "[b](/F/b.md)\n"), ("/W/F/b.md", "B\n"));
+        foreach (var line in new[] { "mkcp /W/F now", "mv /W/F/b.md /W/F/G/b.md", "mv /W/a.md /P/a.md" }) await RunAsync(shell, line);
+        var plan = (await RunAsync(shell, "restore --checkpoint now /W/F")).Split("plan: ")[1].Split('\n')[0].Trim();
+        await RunAsync(shell, $"restore --checkpoint now --plan {plan} /W/F");
+        await RunAsync(shell, "mv /W/F/b.md /P/H/b.md");
+
+        Assert.Equal("[b](/H/b.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task A_name_is_looked_up_only_where_notes_left_the_vault()
+    {
+        var (store, shell) = With(("/W/a.md", "[[b]]\n"), ("/W/F/b.md", "B\n"));
+        foreach (var line in new[] { "mv /W/F/b.md /W/G/b.md", "mv /W/G/b.md /P/H/c.md", "mv /W/a.md /P/a.md" }) await RunAsync(shell, line);
+        Assert.Equal("[[c]]\n", await store.ReadAsync(P("/P/a.md"), Ct));
+
+        (store, shell) = With(("/W/F/seed.md", "[[b]]\n"), ("/W/F/b.md", "X\n"), ("/W/G/y.md", "B\n"));
+        foreach (var line in new[] { "mv /W/F/b.md /W/F/x.md --keep-links", "mv /W/G/y.md /W/G/b.md", "mv /W/F/x.md /P/x.md", "mv /W/G/b.md /P/c.md", "mv /W/F/seed.md /P/seed.md" }) await RunAsync(shell, line);
+        Assert.Equal("[[c]]\n", await store.ReadAsync(P("/P/seed.md"), Ct));
+    }
 }

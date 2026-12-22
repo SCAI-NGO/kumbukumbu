@@ -256,7 +256,6 @@ public sealed partial class NoteMover(INoteStore store, TimeProvider time, ICall
         var graph = rewriteLinks ? await store.GraphAsync(vault, ct) : null;
         var rewrites = graph is null ? []
             : Rewrites(graph.Extracts.Where(e => !replaced.Contains(e.Key)).ToDictionary(), moves, [.. graph.Attachments.Where(p => !replaced.Contains(p))]);
-        var id = (await store.VaultIdsAsync(ct)).GetValueOrDefault(vault.Segments[0]);
         var now = time.GetUtcNow().UtcDateTime;
         var writer = caller.WriterIn(vault.Segments[0]);
         var reference = caller.ReferenceIn(vault.Segments[0]);
@@ -311,8 +310,6 @@ public sealed partial class NoteMover(INoteStore store, TimeProvider time, ICall
             }
             else if (Skill(from, to)) moved = NoteWriter.Next(current, current.Content, marked, reference, now, changeset) with { Path = to };
 
-            // A link another vault's note took along may name it by the place it leaves here (ADR 0221).
-            if (id is not null) moved = moved with { Travels = Travels.After(current, id, now) };
             batch.Moves.Add((current, moved));
             version = new NoteVersion(to.Value, moved.Version);
         }
