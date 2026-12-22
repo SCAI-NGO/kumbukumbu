@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { BookOpenCheck, BotMessageSquare, FileText, Languages, MessageSquareText, SlidersHorizontal, SpellCheck, SquarePen, type LucideIcon } from "lucide-react";
+import { BookOpenCheck, BotMessageSquare, FileText, Languages, MessageSquareText, SlidersHorizontal, SpellCheck, SquarePen, Users, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { isNotForAi, useFileMarks, useVaults } from "../api/notes";
 import { vaultOf } from "../api/paths";
 import { Menu, type MenuItem } from "../components/Menu";
 import type { HandoffState } from "../handoff/store";
-import { actions, connectedOn, levelOf, promptLevelOf, usePrompts, type AiAction, type AiInfo, type AiLevel, type AiPrompt, type Resolved } from "./api";
+import { actions, connectedOn, levelOf, promptLevelOf, savedPrompt, usePrompts, type AiAction, type AiInfo, type AiLevel, type AiPrompt, type Resolved } from "./api";
 import { Bee } from "./Bee";
 import { useResolvedFor } from "./Levels";
 import { openPicker, openPrompts, openStudio, useRun, useSelected, useStartRun } from "./run";
@@ -94,6 +94,28 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
     return { disabled: why !== null, title: why ?? undefined };
   };
 
+  const shared = recent.filter((prompt) => prompt.shared);
+  const promptItem = (prompt: AiPrompt): MenuItem => ({
+    id: `prompt:${prompt.path}`,
+    label: prompt.name,
+    icon: MessageSquareText,
+    ...ai,
+    ...atLevel(promptLevelOf(info, prompt), prompt.problem),
+    group: "actions",
+    onSelect: keyFirst(() => void runPrompt(path, { action: "prompt", level: promptLevelOf(info, prompt), prompt: savedPrompt(prompt) })),
+    after: (
+      <>
+        {prompt.shared && (
+          <span className="flex min-w-0 max-w-40 flex-col text-right text-[0.8125rem] text-muted">
+            <span className="truncate">{vaultOf(prompt.path)}</span>
+            {prompt.changedBy !== null && <span className="truncate">{t("ai.accept.changedBy", { name: prompt.changedBy })}</span>}
+          </span>
+        )}
+        {keyed && <LevelChip level={promptLevelOf(info, prompt)} resolved={resolved?.[promptLevelOf(info, prompt)]} />}
+      </>
+    ),
+  });
+
   const items: MenuItem[] = [
     ...(keyed || blocked
       ? []
@@ -117,18 +139,10 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
       }),
     ),
     { id: "prompts", label: t("ai.menu.prompts"), icon: MessageSquareText, onSelect() {}, group: "actions", render: () => heading(t("ai.menu.prompts"), true) },
-    ...recent.map(
-      (prompt): MenuItem => ({
-        id: `prompt:${prompt.path}`,
-        label: prompt.name,
-        icon: MessageSquareText,
-        ...ai,
-        ...atLevel(promptLevelOf(info, prompt), prompt.problem),
-        group: "actions",
-        onSelect: keyFirst(() => void runPrompt(path, { action: "prompt", level: promptLevelOf(info, prompt), prompt: { ref: { path: prompt.path }, name: prompt.name, mode: prompt.mode } })),
-        after: keyed && <LevelChip level={promptLevelOf(info, prompt)} resolved={resolved?.[promptLevelOf(info, prompt)]} />,
-      }),
-    ),
+    ...recent.filter((prompt) => !prompt.shared).map(promptItem),
+    ...(shared.length > 0
+      ? [{ id: "shared", label: t("ai.menu.shared"), icon: Users, onSelect() {}, group: "actions", render: () => heading(t("ai.menu.shared")) }, ...shared.map(promptItem)]
+      : []),
     { id: "custom", label: t("ai.menu.custom"), icon: SquarePen, ...ai, group: "actions", onSelect: keyFirst(() => openPrompts(path)) },
     { id: "studio", label: t("ai.menu.studio"), icon: SlidersHorizontal, ...ai, group: "agent", onSelect: keyFirst(() => openStudio(path)) },
     { id: "handoff", label: t("ai.menu.handoff"), icon: BotMessageSquare, group: "agent", needsConnection, onSelect: handoff.open },

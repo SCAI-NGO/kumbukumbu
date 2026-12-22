@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { flowMap, parseProperties, splitFrontmatter, type Property } from "./properties";
+import { flowMap, frontmatterEnd, parseProperties, splitFrontmatter, type Property } from "./properties";
+
+export { frontmatterEnd };
 
 /** A block in a note's body that looks like frontmatter: 0-based lines of its opening and closing `---`. */
 export type PropertyBlock = { start: number; end: number; keys: string[] };
@@ -13,12 +15,6 @@ const atxHeading = /^ {0,3}#{1,6}(\s|$)/;
 /** The text after a leading BOM, and the BOM to put back first. */
 const withoutBom = (content: string) =>
   content.startsWith(BOM) ? { bom: BOM, text: content.slice(1) } : { bom: "", text: content };
-
-/** The frontmatter's closing line as `splitFrontmatter` finds it, or -1 where there is none. */
-export function frontmatterEnd(lines: string[]): number {
-  if (lines[0]?.trimEnd() !== "---") return -1;
-  return lines.findIndex((l, i) => i > 0 && (l.trimEnd() === "---" || l.trimEnd() === "..."));
-}
 
 /** Where each line starts in the text, with the text's length after the last one. */
 function lineStarts(lines: string[]): number[] {

@@ -5,6 +5,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { create } from "zustand";
+import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { inVault, vaultOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
@@ -50,8 +51,16 @@ export type Range = { from: number; to: number };
 /** A range as an earlier run had it: it means that text only while the note is at `version`. */
 export type RangeAt = Range & { version: string };
 
+/** A prompt others can change that the person is asked to accept, and what goes on once she has. */
+export interface Accepting {
+  /** The prompt's note. */
+  prompt: string;
+  then(): void;
+}
+
 interface RunStore {
   run: AiRun | null;
+  accepting: Accepting | null;
   /** The note whose Translate picker is open, from the menu or as "Other language…", there with the range of the run before, null for its whole note. */
   picking: { path: string; on?: RangeAt | null } | null;
   /** The note whose Custom prompt sheet is open, with the prompt to load into its editor (a path), if any. */
@@ -60,14 +69,17 @@ interface RunStore {
   studio: string | null;
 }
 
-export const useAiRun = create<RunStore>(() => ({ run: null, picking: null, prompting: null, studio: null }));
+export const useAiRun = create<RunStore>(() => ({ run: null, accepting: null, picking: null, prompting: null, studio: null }));
 
-/** What a run is asked to do; a prompt's mode and name are known before the server says them. */
+/** The server's refusal of a run with a prompt whose text the person hasn't accepted (ADR 0213). */
+const UNACCEPTED = "ai-prompt-unaccepted";
+
+/** What a run is asked to do; a prompt's mode and name are known before the server says them, and maybe that she has to accept it first. */
 export interface RunSpec {
   action: AiRunAction;
   level: AiLevel;
   target?: string | null;
-  prompt?: { ref: PromptRef; name: string; mode: AiMode } | null;
+  prompt?: { ref: PromptRef; name: string; mode: AiMode; unaccepted?: boolean } | null;
 }
 
 let abort: AbortController | null = null;
@@ -123,7 +135,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"],
   try {
     const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}), ...(selection ? { selection } : {}) };
     for await (const frame of runAction(body, controller.signal)) {
-      if (frame.t === "start") update(id, (run) => ({ model: frame.model, upstream: frame.upstream, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && "path" in run.prompt && frame.name ? frame.name : run.name }));
+      if (frame.t === "start") update(id, (run) => ({ model: frame.model, upstream: frame.upstream, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && !("text" in run.prompt) && frame.name ? frame.name : run.name }));
       else if (frame.t === "thinking") update(id, { thought: frame.n });
       else if (frame.t === "text") update(id, (run) => ({ phase: run.phase === "stopped" ? run.phase : "writing", text: run.text + frame.d }));
       else if (frame.t === "done")
@@ -134,6 +146,11 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"],
     end({ phase: "failed", error: i18n.t("ai.result.brokeOff") });
   } catch (e) {
     if (controller.signal.aborted) return;
+    // Changed since the list was read, or since the run before: the same run again once it is accepted.
+    if (e instanceof HttpError && e.code === UNACCEPTED && prompt?.ref.path) {
+      closeRun();
+      return openAcceptance(prompt.ref.path, () => void startRun(path, spec, base, selection));
+    }
     end({ phase: "failed", error: errorText(e) });
   } finally {
     if (abort === controller) abort = null;
@@ -159,6 +176,8 @@ export const closePicker = () => useAiRun.setState({ picking: null });
 export const openPrompts = (path: string, prompt: string | null = null) => useAiRun.setState({ prompting: { path, prompt }, studio: null });
 export const closePrompts = () => useAiRun.setState({ prompting: null });
 export const openStudio = (path: string) => useAiRun.setState({ studio: path });
+export const openAcceptance = (prompt: string, then: () => void) => useAiRun.setState({ accepting: { prompt, then } });
+export const closeAcceptance = () => useAiRun.setState({ accepting: null });
 export const closeStudio = () => useAiRun.setState({ studio: null });
 
 /** The open editor's selection in this note, if an action can run on it. */
@@ -207,8 +226,12 @@ export function useRun() {
         range = ranges.find((r) => r && note.content.slice(r.from, r.to) === wanted) ?? null;
         if (!range) return showToast(i18n.t("ai.run.changed"));
       }
-      remember(queryClient, spec.action, spec.level, spec.target ?? null, spec.prompt?.ref ?? null);
-      void startRun(path, spec, { version: note.version, content: note.content }, range && { from: range.from, to: range.to });
+      const start = () => {
+        remember(queryClient, spec.action, spec.level, spec.target ?? null, spec.prompt?.ref ?? null);
+        void startRun(path, spec, { version: note.version, content: note.content }, range && { from: range.from, to: range.to });
+      };
+      if (spec.prompt?.unaccepted && spec.prompt.ref.path) openAcceptance(spec.prompt.ref.path, start);
+      else start();
     },
     [queryClient],
   );

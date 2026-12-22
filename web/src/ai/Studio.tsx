@@ -8,11 +8,11 @@ import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from 
 import { Sheet } from "../components/Sheet";
 import { useOpenNote } from "../shell/openInPane";
 import { vaultPageUrl } from "../vaults/open";
-import { actions, connectedOn, levelOf, levels, promptLevelOf, useAi, useGlossarySources, usePrompts, type AiAction, type AiInfo, type AiLevel } from "./api";
+import { actions, connectedOn, levelOf, levels, promptLevelOf, savedPrompt, unaccepted, useAi, useGlossarySources, usePrompts, type AiAction, type AiInfo, type AiLevel, type AiPrompt } from "./api";
 import { PreviewBadge, useBlocked } from "./BeeMenu";
 import { LevelsSection, resolvedText, useResolvedFor } from "./Levels";
 import { OnSelection } from "./OnSelection";
-import { closeStudio, openPrompts, useAiRun, useRun } from "./run";
+import { closeStudio, openAcceptance, openPrompts, useAiRun, useRun } from "./run";
 import { TargetField } from "./TranslateSheet";
 
 type Tab = "actions" | "levels" | "glossary";
@@ -80,7 +80,21 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
 
   const submit = () => {
     if (choice.kind === "action") void run(path, { action: choice.action, level, target: translate ? to.trim().slice(0, 100) : null });
-    else if (prompt) void run(path, { action: "prompt", level, prompt: { ref: { path: prompt.path }, name: prompt.name, mode: prompt.mode } });
+    else if (prompt) void run(path, { action: "prompt", level, prompt: savedPrompt(prompt) });
+  };
+
+  const shared = prompts.filter((p) => p.shared);
+  const promptChoice = (p: AiPrompt) => {
+    const on = choice.kind === "prompt" && choice.path === p.path;
+    return (
+      <button key={p.path} type="button" role="radio" aria-checked={on} title={p.problem ?? undefined} onClick={() => setChoice({ kind: "prompt", path: p.path })} className={choiceClass(on)}>
+        <span className={`min-w-0 flex-1 truncate ${p.problem ? "opacity-50" : ""}`}>{p.name}</span>
+        <span className="flex max-w-[50%] min-w-0 flex-col text-right text-[0.8125rem] text-muted">
+          <span className="truncate">{vaultOf(p.path)}</span>
+          {p.shared && p.changedBy !== null && <span className="truncate">{t("ai.accept.changedBy", { name: p.changedBy })}</span>}
+        </span>
+      </button>
+    );
   };
 
   return (
@@ -99,15 +113,9 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
           {t("ai.menu.prompts")}
           <PreviewBadge />
         </p>
-        {prompts.map((p) => {
-          const on = choice.kind === "prompt" && choice.path === p.path;
-          return (
-            <button key={p.path} type="button" role="radio" aria-checked={on} title={p.problem ?? undefined} onClick={() => setChoice({ kind: "prompt", path: p.path })} className={choiceClass(on)}>
-              <span className={`min-w-0 flex-1 truncate ${p.problem ? "opacity-50" : ""}`}>{p.name}</span>
-              <span className="text-[0.8125rem] text-muted">{vaultOf(p.path)}</span>
-            </button>
-          );
-        })}
+        {prompts.filter((p) => !p.shared).map(promptChoice)}
+        {shared.length > 0 && <p className="pt-2 font-mono text-[0.6875rem] tracking-[0.08em] text-muted uppercase">{t("ai.menu.shared")}</p>}
+        {shared.map(promptChoice)}
       </div>
       <button type="button" onClick={() => openPrompts(path)} className={`${secondaryButtonClass} self-start`}>
         {t("ai.studio.newPrompt")}
@@ -146,10 +154,21 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
             {t("ai.studio.prompt")} · {t(`ai.prompts.modes.${prompt.mode}`)}
           </span>
           {prompt.problem && <p className="text-sm text-danger">{prompt.problem}</p>}
-          <pre className="max-h-48 overflow-y-auto rounded-[12px] border border-line bg-bg px-3 py-2 font-mono text-sm break-words whitespace-pre-wrap text-text">{prompt.text}</pre>
-          <button type="button" onClick={() => openPrompts(path, prompt.path)} className={`${secondaryButtonClass} self-start`}>
-            {t("ai.studio.edit")}
-          </button>
+          {unaccepted(prompt) ? (
+            <>
+              <p className="text-sm text-text-body">{t("ai.accept.why")}</p>
+              <button type="button" onClick={() => openAcceptance(prompt.path, () => {})} className={`${secondaryButtonClass} self-start`}>
+                {t("ai.accept.read")}
+              </button>
+            </>
+          ) : (
+            <>
+              <pre className="max-h-48 overflow-y-auto rounded-[12px] border border-line bg-bg px-3 py-2 font-mono text-sm break-words whitespace-pre-wrap text-text">{prompt.text}</pre>
+              <button type="button" onClick={() => openPrompts(path, prompt.path)} className={`${secondaryButtonClass} self-start`}>
+                {t("ai.studio.edit")}
+              </button>
+            </>
+          )}
         </div>
       )}
       {!keyed && <p className="text-sm text-text-body">{t("ai.menu.noKey")}</p>}

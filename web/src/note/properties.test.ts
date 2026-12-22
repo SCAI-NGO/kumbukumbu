@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { flowMap, parseProperties } from "./properties";
+import { frontmatterEnd, flowMap, parseProperties } from "./properties";
 
 describe("parseProperties", () => {
   it("reads texts, inline lists and block lists, unquoting values", () => {
@@ -94,5 +94,13 @@ describe("flowMap", () => {
     expect(flowMap('{ "Running, late": 2026-11-14 }')).toBeNull();
     expect(flowMap("{ Running }")).toBeNull();
     expect(flowMap("Running: 2026-11-14")).toBeNull();
+  });
+});
+
+describe("where the properties end", () => {
+  it("is the same line as on the server, which takes U+0085 after the dashes for space", () => {
+    expect(frontmatterEnd(["---", "a: 1", "---\u0085", "text", "---"])).toBe(2);
+    expect(frontmatterEnd(["---\u0085", "...  ", "text"])).toBe(1);
+    expect(frontmatterEnd(["---", "--- x", "text"])).toBe(-1);
   });
 });

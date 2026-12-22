@@ -118,7 +118,7 @@ export interface AiVault {
   overrides: Overrides;
   resolved: Record<AiLevel, Resolved>;
 }
-/** A saved prompt (spec §6.1): a note in `Prompts/` of one of the person's own vaults. */
+/** A saved prompt (spec §6.1): a note in `Prompts/` of one of the person's vaults, or of one shared with her. */
 export interface AiPrompt {
   path: string;
   name: string;
@@ -128,6 +128,21 @@ export interface AiPrompt {
   version: string;
   /** Why it can't run (an unknown mode or level, say), or null. */
   problem: string | null;
+  /** Whether its vault is shared with the person. */
+  shared: boolean;
+  /** Null where only she could ever change it; else whether she accepted it as it is, and until then its text is "" (ADR 0213). */
+  acceptance: PromptAcceptance | null;
+  /** Who last changed it, for one that has to be accepted. */
+  changedBy: string | null;
+}
+export type PromptAcceptance = "new" | "changed" | "accepted";
+/** What is accepted: the prompt's note as it is stored, and the text accepted before it, if another and still kept. */
+export interface AcceptanceView {
+  path: string;
+  text: string;
+  before: string | null;
+  acceptance: PromptAcceptance;
+  changedBy: string;
 }
 /** A note the vault's glossary or fixed translations come from (spec §5.1), with what it gave or why it gave none. */
 export interface GlossarySource {
@@ -141,7 +156,8 @@ export interface GlossarySource {
   rows: (string | null)[][];
 }
 /** The prompt a run names: a saved one by its path, or one as the editor holds it, run once unsaved. */
-export type PromptRef = { path: string } | { text: string; mode: AiMode };
+/** A saved prompt by its path, or an unsaved text, with the path of the saved one it was edited from, whose rules hold for it. */
+export type PromptRef = { path: string } | { path?: string; text: string; mode: AiMode };
 export interface RunBody {
   vault: string;
   path: string;
@@ -177,6 +193,7 @@ type NoContent = { headers: Record<string, unknown>; content?: never };
 type Refused = Answer<{ error: string }>;
 type NoParameters = { query?: never; header?: never; path?: never; cookie?: never };
 type VaultQuery = { query: { vault: string }; header?: never; path?: never; cookie?: never };
+type PathQuery = { query: { path: string }; header?: never; path?: never; cookie?: never };
 type ProviderParameter = { query?: never; header?: never; path: { provider: string }; cookie?: never };
 type VaultParameter = { query?: never; header?: never; path: { vault: string }; cookie?: never };
 type Responses<Ok> = { 200: Ok; 204: NoContent; default: Refused };
@@ -197,6 +214,8 @@ interface AiPaths {
     put: Operation<VaultParameter, { adult?: boolean; overrides?: Overrides }, NoContent>;
   };
   "/api/ai/prompts": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<AiPrompt[]>> };
+  "/api/ai/prompts/acceptance": { parameters: PathQuery; get: Bodiless<PathQuery, Answer<AcceptanceView>> };
+  "/api/ai/prompts/accept": { parameters: NoParameters; post: Operation<NoParameters, { path: string; text: string }, NoContent> };
   "/api/ai/glossary": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<GlossarySource[]>> };
   "/api/ai/run": { parameters: NoParameters; post: Operation<NoParameters, RunBody, Answer<unknown>> };
 }
@@ -247,7 +266,7 @@ export function remember(queryClient: QueryClient, action: AiRunAction, level: A
   queryClient.setQueryData<AiInfo | null>(["ai"], (info) => {
     if (!info) return info;
     if (action === "prompt") {
-      if (!prompt || !("path" in prompt)) return info;
+      if (!prompt || "text" in prompt) return info;
       const recentPrompts = [prompt.path, ...(info.recentPrompts ?? []).filter((p) => p !== prompt.path)].slice(0, 8);
       return { ...info, remembered: { ...info.remembered, [promptKey(prompt.path)]: level }, recentPrompts };
     }
@@ -257,7 +276,7 @@ export function remember(queryClient: QueryClient, action: AiRunAction, level: A
 }
 
 /**
- * The saved prompts of the person's own vaults, `vault` first (spec §6.2); asked only while `enabled`. Kept a minute:
+ * The saved prompts of the person's own vaults, `vault` first (spec §6.2), and of those shared with her; asked only while `enabled`. Kept a minute:
  * the prompt sheet's own writes refresh it.
  */
 export const usePrompts = (vault: string, enabled = true) =>
@@ -267,6 +286,17 @@ export const usePrompts = (vault: string, enabled = true) =>
     staleTime: 60_000,
     enabled,
   });
+
+/** A saved prompt as a run names it. */
+export const savedPrompt = (prompt: AiPrompt) => ({ ref: { path: prompt.path }, name: prompt.name, mode: prompt.mode, unaccepted: unaccepted(prompt) });
+
+/** Whether the person has to accept this prompt's text before it is loaded or run (ADR 0213). */
+export const unaccepted = (prompt: AiPrompt) => prompt.acceptance === "new" || prompt.acceptance === "changed";
+
+export const readAcceptance = (path: string) => call(aiApi.GET("/api/ai/prompts/acceptance", { params: { query: { path } } }));
+
+/** Accepts `text`, the prompt's note as it was shown; refused with 409 if another is stored by now. */
+export const acceptPrompt = (path: string, text: string) => call(aiApi.POST("/api/ai/prompts/accept", { body: { path, text } }));
 
 /** The notes `vault`'s glossary and fixed translations come from, for the studio's Glossary tab. */
 export const useGlossarySources = (vault: string) =>

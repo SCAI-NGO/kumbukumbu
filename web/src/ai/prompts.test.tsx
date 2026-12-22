@@ -12,7 +12,7 @@ import { closeRun, useAiRun } from "./run";
 
 afterEach(() => {
   closeRun();
-  useAiRun.setState({ picking: null, prompting: null, studio: null });
+  useAiRun.setState({ accepting: null, picking: null, prompting: null, studio: null });
   cleanup();
   localStorage.clear();
   useSession.getState().reset();
@@ -35,6 +35,9 @@ const prompt = (name: string, extra: object = {}) => ({
   level: "balanced",
   version: `p-${name}`,
   problem: null,
+  shared: false,
+  acceptance: null,
+  changedBy: null,
   ...extra,
 });
 const prompts = [
@@ -221,7 +224,7 @@ describe("the Custom prompt sheet (spec §6.3)", () => {
     await userEvent.selectOptions(sheet.getByLabelText("Level"), "Balanced");
     await userEvent.click(sheet.getByRole("button", { name: "Run" }));
     const view = within(await result());
-    expect(runs).toEqual([{ vault: "Work", path: "inbox.md", version: "v1", action: "prompt", level: "balanced", target: null, prompt: { text: "Turn this into minutes. Keep it short.", mode: "show" } }]);
+    expect(runs).toEqual([{ vault: "Work", path: "inbox.md", version: "v1", action: "prompt", level: "balanced", target: null, prompt: { path: "/Work/Prompts/Minutes.md", text: "Turn this into minutes. Keep it short.", mode: "show" } }]);
     expect(view.getByRole("heading", { name: "Custom prompt" })).toBeInTheDocument();
   });
 

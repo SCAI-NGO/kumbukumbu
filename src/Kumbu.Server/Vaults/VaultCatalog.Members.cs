@@ -236,6 +236,15 @@ public sealed partial class VaultCatalog
         return await (session is null ? docs.Find(filter) : docs.Find(session, filter)).AnyAsync(ct);
     }
 
+    /// <summary>
+    /// Of the vaults <paramref name="ids"/>, those no one but the owner could ever change: never an invitation or a
+    /// grant, which each raise the vault document's counter that nothing resets (ADR 0213). Read afresh on every call, as
+    /// the vault in memory may be older than its first share; a vault without a document isn't among them.
+    /// </summary>
+    internal async Task<IReadOnlySet<string>> NeverSharedAsync(IEnumerable<string> ids, CancellationToken ct) =>
+        (await Vaults.Find(Builders<VaultDocument>.Filter.In(v => v.Id, ids) & Builders<VaultDocument>.Filter.Not(Builders<VaultDocument>.Filter.Gt(v => v.MembershipsChanged, 0)))
+            .Project(v => v.Id).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
+
     /// <summary>The key of a vault <paramref name="ownerId"/> owns, from her user slot: <see cref="ArgumentException"/> if
     /// it isn't hers, <see cref="VaultBusyException"/> while it is re-keyed.</summary>
     internal async Task<byte[]> OwnerVaultKeyAsync(string ownerId, byte[] ownerKey, string vaultId, CancellationToken ct)

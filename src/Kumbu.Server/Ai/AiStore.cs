@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Kumbu.Core.Ai;
 using Kumbu.Core.Crypto;
+using Kumbu.Core.Notes;
 using Kumbu.Server.Accounts;
 using MongoDB.Driver;
 
@@ -30,7 +31,39 @@ public sealed record AiState(
     /// <summary>Their personal override of the levels per vault id; a level missing is Inherit.</summary>
     public Dictionary<string, Dictionary<string, LevelOverride>> VaultLevels { get; init; } = [];
 
+    /// <summary>The prompts others can change that she accepted, latest first (ADR 0213).</summary>
+    public List<AcceptedPrompt> Accepted { get; init; } = [];
+
+    /// <summary>Her acceptance of the prompt at <paramref name="path"/> of the vault, whatever its text is now.</summary>
+    public AcceptedPrompt? AcceptanceOf(string vaultId, string path) => Accepted.FirstOrDefault(a => a.Vault == vaultId && a.Path == path);
+
+    /// <summary>Accepts <paramref name="text"/> as the prompt at <paramref name="path"/>, in place of what was accepted there.
+    /// Bounded, as it lies in the user document: the oldest acceptances go first, and of the texts the oldest, whose hash
+    /// stays.</summary>
+    public void Accept(string vaultId, string path, string text)
+    {
+        Accepted.RemoveAll(a => a.Vault == vaultId && a.Path == path);
+        Accepted.Insert(0, new AcceptedPrompt(vaultId, path, VersionToken.Hash(text), text));
+        if (Accepted.Count > AcceptedPrompt.MaxCount) Accepted.RemoveRange(AcceptedPrompt.MaxCount, Accepted.Count - AcceptedPrompt.MaxCount);
+        var kept = 0;
+        for (var i = 0; i < Accepted.Count; i++)
+        {
+            kept += Accepted[i].Text?.Length ?? 0;
+            if (kept > AcceptedPrompt.MaxTexts) Accepted[i] = Accepted[i] with { Text = null };
+        }
+    }
+
     public static AiState Empty() => new([], [], [], [], []);
+}
+
+/// <summary>A prompt others can change, as she accepted it (ADR 0213): the vault's id, the note's path in it, the full
+/// SHA-256 of its text, and the text itself, to show what changed since; null once older texts had to go.</summary>
+public sealed record AcceptedPrompt(string Vault, string Path, string Hash, string? Text)
+{
+    public const int MaxCount = 200;
+
+    /// <summary>The characters all accepted texts take together.</summary>
+    public const int MaxTexts = 200_000;
 }
 
 /// <summary>
@@ -43,7 +76,11 @@ public sealed class AiStore(IMongoDatabase db, ILogger<AiStore> log)
     private const string Label = "kumbu/v1/ai-state";
     private const int Attempts = 3;
 
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        // Sealed and read only here: an accepted prompt in Japanese takes three bytes a character, not six.
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    };
 
     private IMongoCollection<UserDocument> Users { get; } = db.GetCollection<UserDocument>("users");
 
