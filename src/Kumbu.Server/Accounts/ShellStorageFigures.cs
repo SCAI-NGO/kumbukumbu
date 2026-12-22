@@ -12,7 +12,7 @@ namespace Kumbu.Server.Accounts;
 /// her (a member's key sees her own vaults only), each with the storage quota's figure (<see cref="StorageQuota.RecentFigureAsync"/>,
 /// the admin's aggregation, at most 30 seconds old) and its current notes and attachments, without the trash. The dev token's vaults
 /// have no owner and no limit; they get the same aggregation for themselves. A web session's hidden vaults (discreet vaults
-/// design, Decision 16) have no row but count as owned, and its total is that of every vault she owns, as the quota counts.
+/// design, Decision 16) have no row but count as owned, and its total is that of every vault she owns and of what was kept of her drives, as the quota counts.
 /// </summary>
 public sealed class ShellStorageFigures(EncryptedNoteStore store, RequestCaller caller, StorageQuota quota, Admin admin) : IStorageFigures
 {
@@ -29,9 +29,9 @@ public sealed class ShellStorageFigures(EncryptedNoteStore store, RequestCaller 
             var figure = await quota.RecentFigureAsync(user.Id, ct);
             (bytes, limit) = (figure.ByVault, figure.Limit);
             // A session opens or hides every vault she owns; keys and MCP keep the sum of their rows.
-            if (caller.Session is not null) total = figure.ByVault.Values.Sum();
+            if (caller.Session is not null) total = figure.Used;
             // Only whether more vaults count against the limit, never which or how much.
-            else allOwned = figure.ByVault.Keys.All(id => own.Any(v => v.Id == id));
+            else allOwned = figure.Kept == 0 && figure.ByVault.Keys.All(id => own.Any(v => v.Id == id));
         }
         else bytes = await admin.BytesByVaultAsync([.. own.Select(v => v.Id)], ct);
 

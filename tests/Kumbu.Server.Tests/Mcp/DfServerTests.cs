@@ -115,7 +115,7 @@ public sealed class DfServerTests(KumbuAppFactory app) : IAsyncDisposable
 
         Assert.DoesNotContain("Privat", text, StringComparison.Ordinal);
         Assert.DoesNotContain("%", text, StringComparison.Ordinal);
-        Assert.Matches(@"\nTotal +\d+(\.\d)? [KMG]?B  \(vaults this key opens; your other vaults count against the 2\.0 GB limit too\)$", text);
+        Assert.Matches(@"\nTotal +\d+(\.\d)? [KMG]?B  \(vaults this key opens; what else is yours counts against the 2\.0 GB limit too\)$", text);
         // A key for both: the percentage is back.
         var vaults = await Api.Services.GetRequiredService<VaultCatalog>().OpenForUserAsync(carol.User.Id, carol.UserKey, Ct);
         var both = (await Api.Services.GetRequiredService<ApiKeys>().CreateAsync(

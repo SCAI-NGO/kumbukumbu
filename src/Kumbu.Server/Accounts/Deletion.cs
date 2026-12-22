@@ -119,6 +119,7 @@ public sealed class Deletion(
             ?? throw new NotPermittedException("Your account changed meanwhile; nothing was deleted.");
         // After the commit, and whatever happens to the request now: the deletion is done either way.
         await list.AddAsync(user.Id, CancellationToken.None, summary.Closing);
+        await DropKeptChunksAsync(user.Id);
         log.LogInformation(
             "User {UserId} deleted their account: {Vaults} vaults, {Notes} notes, {Attachments} attachments, {Keys} API keys, {Connections} connections, {Invitations} invitations erased, {Documents} documents",
             user.Id, summary.Vaults, summary.Notes, summary.Attachments, summary.ApiKeys, summary.Connections, summary.Invitations, summary.Documents);
@@ -149,6 +150,7 @@ public sealed class Deletion(
             ?? throw new NotPermittedException("The user changed meanwhile; nothing was deleted.");
         // The choice goes on the list with the id: a repeat after a restore applies it again.
         var listed = await list.AddAsync(userId, CancellationToken.None, summary.Closing);
+        await DropKeptChunksAsync(userId);
         log.LogInformation(
             "{Admin} deleted user {UserId}: {Vaults} vaults, {Notes} notes, {Attachments} attachments, {Keys} API keys, {Connections} connections, {Invitations} invitations erased, {Documents} documents",
             acting.Username, target.Id, summary.Vaults, summary.Notes, summary.Attachments, summary.ApiKeys, summary.Connections, summary.Invitations, summary.Documents);
@@ -192,6 +194,7 @@ public sealed class Deletion(
             }
 
             if (summary is null) continue;
+            await DropKeptChunksAsync(target.Id);
             log.LogInformation(
                 "{Admin} deleted user {UserId} again after a restore: {Vaults} vaults, {Notes} notes, {Attachments} attachments, {Keys} API keys, {Connections} connections, {Invitations} invitations erased, {Documents} documents",
                 acting.Username, target.Id, summary.Vaults, summary.Notes, summary.Attachments, summary.ApiKeys, summary.Connections, summary.Invitations, summary.Documents);
@@ -199,6 +202,20 @@ public sealed class Deletion(
         }
 
         return done;
+    }
+
+    /// <summary>The chunks of the versions kept of her drives, maybe gigabytes, once the account is gone and on the list. Nothing opens them
+    /// any more, and what stays the sweep takes.</summary>
+    private async Task DropKeptChunksAsync(string userId)
+    {
+        try
+        {
+            await Drives.KeptVersions.DeleteChunksOfUserAsync(db, userId, CancellationToken.None);
+        }
+        catch (Exception e) when (e is MongoException or TimeoutException)
+        {
+            log.LogWarning("The kept versions' chunks of deleted user {UserId} are left to the sweep ({Error})", userId, e.GetType().Name);
+        }
     }
 
     private static bool ConfirmsUsername(string typed, string username) => string.Equals(typed.Trim(), username, StringComparison.OrdinalIgnoreCase);
@@ -319,6 +336,8 @@ public sealed class Deletion(
                     await Kumbu.Server.Notes.HistoryCursors.DeleteOfUserInAsync(db, s, userId, token);
                     await Watches.DeleteOfUserInAsync(db, s, userId, token);
                     await Proposals.Proposals.DeleteOfUserInAsync(db, s, userId, token);
+                    await Drives.KeptVersions.DeleteOfUserInAsync(db, s, userId, token);
+                    await Drives.DriveRecord.DeleteOfUserInAsync(db, s, userId, token);
                     await VaultCatalog.DeleteAgentTrustOfUserInAsync(db, s, userId, token);
                 },
                 ct,
@@ -336,6 +355,8 @@ public sealed class Deletion(
         }
 
         if (FaultAt is { } fault) await fault("after-commit");
+        // The account is gone: what follows, and the caller's entry in the deletion list, happens whatever becomes of the request.
+        ct = CancellationToken.None;
         // Nothing more of a closing vault is indexed in this process; others learn it from the members' next request.
         foreach (var vaultId in closing.Keys) catalog.OwnerActive(vaultId, false);
         // Her own key isn't used for her closing vaults any more, nor kept in them or in this process.

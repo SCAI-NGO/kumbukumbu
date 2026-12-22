@@ -63,7 +63,7 @@ public class DfTests
     {
         var result = await Run("df", allOwned: false);
 
-        Assert.EndsWith("\n──────────────────────────────────────────\nTotal        223.3 MB  (vaults this key opens; your other vaults count against the 2.0 GB limit too)", result.Output);
+        Assert.EndsWith("\n──────────────────────────────────────────\nTotal        223.3 MB  (vaults this key opens; what else is yours counts against the 2.0 GB limit too)", result.Output);
         Assert.DoesNotContain("%", result.Output);
         Assert.EndsWith("\nTotal        223.3 MB (no limit)", (await Run("df", limit: null, allOwned: false)).Output);
     }
@@ -160,7 +160,7 @@ public class DfTests
         Assert.Contains("trash", df);
         Assert.Contains("embeddings", df);
         Assert.Contains("counts against its owner", df);
-        Assert.Contains("your other vaults count against the limit too", df);
+        Assert.Contains("what else is yours counts against the limit too", df);
 
         var du = (await Run("help du")).Output;
         Assert.StartsWith("du [-h] [-b] [-s] [-d N] [path]", du);

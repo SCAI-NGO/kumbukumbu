@@ -23,7 +23,8 @@ public sealed class WebDavWriteTests
     }
 
     /// <summary>A kept version as only a test may make one: nothing was kept.</summary>
-    private sealed class Kept(string path, string etag) : KeptVersion(path, etag);
+    private sealed class Kept(string path, string etag, TimeSpan age = default)
+        : KeptVersion(FakeWebDav.Base, path, etag, default, System.Diagnostics.Stopwatch.GetTimestamp() - (long)(age.TotalSeconds * System.Diagnostics.Stopwatch.Frequency));
 
     private static (WebDavClient Client, FakeWebDav Server) Drive(ILogger<WebDavClient>? log = null)
     {
@@ -65,13 +66,13 @@ public sealed class WebDavWriteTests
     public async Task A_replacement_and_a_deletion_carry_the_kept_versions_etag()
     {
         var (client, server) = Drive();
-        var kept = new Kept(Plan, server.ETagOf(Plan));
+        var old = server.ETagOf(Plan);
 
-        Assert.True((await client.ReplaceFileAsync(FakeWebDav.Base, Chris, kept, "# New"u8.ToArray(), Ct)).Succeeded);
-        Assert.Equal(412, (await client.ReplaceFileAsync(FakeWebDav.Base, Chris, kept, "# Newer"u8.ToArray(), Ct)).Status);
-        Assert.Equal(412, (await client.DeleteFileAsync(FakeWebDav.Base, Chris, kept, Ct)).Status);
+        Assert.True((await client.ReplaceFileAsync(Chris, new Kept(Plan, old), "# New"u8.ToArray(), Ct)).Succeeded);
+        Assert.Equal(412, (await client.ReplaceFileAsync(Chris, new Kept(Plan, old), "# Newer"u8.ToArray(), Ct)).Status);
+        Assert.Equal(412, (await client.DeleteFileAsync(Chris, new Kept(Plan, old), Ct)).Status);
         Assert.Equal("# New", server.Files[Plan]);
-        Assert.True((await client.DeleteFileAsync(FakeWebDav.Base, Chris, new Kept(Plan, server.ETagOf(Plan)), Ct)).Succeeded);
+        Assert.True((await client.DeleteFileAsync(Chris, new Kept(Plan, server.ETagOf(Plan)), Ct)).Succeeded);
 
         Assert.DoesNotContain(Plan, server.Files.Keys);
         Assert.All(server.Writes, w => Assert.Null(w.IfNoneMatch));
@@ -100,7 +101,7 @@ public sealed class WebDavWriteTests
         var (client, server) = Drive();
         server.RedirectWritesTo = target;
 
-        Assert.Equal(307, (await client.DeleteFileAsync(FakeWebDav.Base, Chris, new Kept(Plan, server.ETagOf(Plan)), Ct)).Status);
+        Assert.Equal(307, (await client.DeleteFileAsync(Chris, new Kept(Plan, server.ETagOf(Plan)), Ct)).Status);
         Assert.Equal(307, (await CreateAsync(client, "/Notes/new.md", "new")).Status);
 
         Assert.Equal(2, server.Requests.Count);
@@ -363,6 +364,31 @@ public sealed class WebDavWriteTests
         Assert.Throws<ArgumentException>(() => new Kept(Plan, etag!));
 
     [Fact]
+    public async Task A_kept_version_allows_one_write_and_not_for_long()
+    {
+        var (client, server) = Drive();
+        var once = new Kept(Plan, server.ETagOf(Plan));
+        server.WriteRefusal = 423;
+        Assert.Equal(423, (await client.DeleteFileAsync(Chris, once, Ct)).Status);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.DeleteFileAsync(Chris, once, Ct));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => client.ReplaceFileAsync(Chris, new Kept(Plan, server.ETagOf(Plan), KeptVersion.Holds), "late"u8.ToArray(), Ct));
+        Assert.Single(server.Writes);
+    }
+
+    /// <summary>However steadily its body moves: after that its version could be deleted.</summary>
+    [Fact]
+    public async Task A_write_by_a_kept_version_is_broken_off_at_its_deadline()
+    {
+        var server = new FakeWebDav { LosesAnswer = false };
+        server.Put(Plan, "# Plan");
+        var client = new WebDavClient(new Factory(server), NullLogger<WebDavClient>.Instance) { KeptWriteTimeout = TimeSpan.FromMilliseconds(200) };
+
+        Assert.Null((await client.ReplaceFileAsync(Chris, new Kept(Plan, server.ETagOf(Plan)), "# New"u8.ToArray(), Ct)).Status);
+        Assert.Equal("# Plan", server.Files[Plan]);
+    }
+
+    [Fact]
     public async Task A_caller_who_leaves_after_the_write_is_told_to_look()
     {
         var (client, server) = Drive();
@@ -370,10 +396,10 @@ public sealed class WebDavWriteTests
         server.AfterWrite = leaves.Cancel;
         server.LosesAnswer = true;
 
-        Assert.Null((await client.ReplaceFileAsync(FakeWebDav.Base, Chris, new Kept(Plan, server.ETagOf(Plan)), "# New"u8.ToArray(), leaves.Token)).Status);
+        Assert.Null((await client.ReplaceFileAsync(Chris, new Kept(Plan, server.ETagOf(Plan)), "# New"u8.ToArray(), leaves.Token)).Status);
         Assert.Equal("# New", server.Files[Plan]);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DeleteFileAsync(FakeWebDav.Base, Chris, new Kept(Plan, server.ETagOf(Plan)), leaves.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DeleteFileAsync(Chris, new Kept(Plan, server.ETagOf(Plan)), leaves.Token));
         Assert.Single(server.Writes);
     }
 

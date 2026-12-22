@@ -83,7 +83,7 @@ public sealed class HiddenNamesTests(KumbuAppFactory app)
         Assert.False(isError, text);
         Assert.Equal(before, text);
         Assert.DoesNotContain("Tagebuch", text, StringComparison.Ordinal);
-        Assert.Matches(@"\nTotal +\d+  \(vaults this key opens; your other vaults count against the 2147483648 limit too\)$", text);
+        Assert.Matches(@"\nTotal +\d+  \(vaults this key opens; what else is yours counts against the 2147483648 limit too\)$", text);
         Assert.Equal(RowSum(text), Total(text));
     }
 

@@ -95,6 +95,10 @@ public sealed record PreparedRotation(
     /// <summary>Her Zotero key (Zotero items design §5.1), sealed again under the new user key.</summary>
     public ListReseal ZoteroKey { get; init; } = new(null, null);
 
+    /// <summary>The keys of their drives' kept versions and record, sealed again under the new user key, with a new one for all
+    /// that comes (ADR 0211).</summary>
+    public ListReseal DriveKeys { get; init; } = new(null, null);
+
     /// <summary>Their own ElevenLabs key (voice spec), sealed again under the new user key.</summary>
     public ListReseal VoiceKey { get; init; } = new(null, null);
 
@@ -202,6 +206,7 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             EmbeddingsKey = await PrepareEmbeddingsKeyAsync(userId, oldUserKey, newUserKey, ct),
             FetchKey = await PrepareFetchKeyAsync(userId, oldUserKey, newUserKey, ct),
             ZoteroKey = await PrepareZoteroKeyAsync(userId, oldUserKey, newUserKey, ct),
+            DriveKeys = await PrepareDriveKeysAsync(userId, oldUserKey, newUserKey, ct),
             VoiceKey = await PrepareVoiceKeyAsync(userId, oldUserKey, newUserKey, ct),
             AiState = await PrepareAiStateAsync(userId, oldUserKey, newUserKey, ct),
             TwoFactorSecret = await PrepareTwoFactorSecretAsync(userId, oldUserKey, newUserKey, ct),
@@ -235,6 +240,21 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
         }
 
         return new ListReseal(old, Zotero.ZoteroKeys.Seal(userId, newUserKey, key));
+    }
+
+    /// <summary>Their drive keys sealed again under the new key, with a new one; a list that doesn't open with the old key is left as
+    /// it is, and nothing is written to their drives while it doesn't.</summary>
+    private async Task<ListReseal> PrepareDriveKeysAsync(string userId, byte[] oldUserKey, byte[] newUserKey, CancellationToken ct)
+    {
+        var old = await Users.Find(u => u.Id == userId).Project(u => u.DriveKeys).FirstOrDefaultAsync(ct);
+        if (old is null) return new ListReseal(null, null);
+        if (Drives.DriveKeys.Rotated(userId, oldUserKey, newUserKey, old) is not { } resealed)
+        {
+            log.LogWarning("The drive keys of user {UserId} do not open; they are left as they are", userId);
+            return new ListReseal(old, old);
+        }
+
+        return new ListReseal(old, resealed);
     }
 
     /// <summary>The secret of their second factor sealed again under the new key; one that doesn't open with the old key is
@@ -468,6 +488,18 @@ public sealed class UserKeyRotation(IMongoDatabase db, Argon2Kdf kdf, TimeProvid
             Require(await Users.UpdateOneAsync(session, zoteroUnchanged, Builders<UserDocument>.Update.Set(u => u.ZoteroKey, resealedZotero), cancellationToken: ct));
         }
         else if (!await Users.Find(session, zoteroUnchanged).AnyAsync(ct))
+        {
+            throw new RotationConflictException();
+        }
+
+        // Their drive keys likewise: a list made meanwhile, under the old user key, would never open again.
+        var drives = rotation.DriveKeys;
+        var drivesUnchanged = users.Eq(u => u.Id, userId) & (drives.Old is { } oldDrives ? users.Eq(u => u.DriveKeys, oldDrives) : users.Exists(u => u.DriveKeys, false));
+        if (drives.New is { } resealedDrives)
+        {
+            Require(await Users.UpdateOneAsync(session, drivesUnchanged, Builders<UserDocument>.Update.Set(u => u.DriveKeys, resealedDrives), cancellationToken: ct));
+        }
+        else if (!await Users.Find(session, drivesUnchanged).AnyAsync(ct))
         {
             throw new RotationConflictException();
         }
