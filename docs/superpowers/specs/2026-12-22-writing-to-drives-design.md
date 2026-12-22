@@ -285,7 +285,7 @@ On `FakeWebDav`, which gains `PUT` and `DELETE` with conditions and a switch per
 | 8 | Server ignores `If-None-Match` | check fails |
 | 9 | No ETag; weak ETag (listing, `GET`, or only one of them) | file read-only |
 | 10 | ETag unchanged, content changed | stale |
-| 11 | 423 | reported; one write request; proposal open again, and approved again after a crash still open |
+| 11 | 423 | reported; one write request; proposal open again; approved again and crashed before sending: open again |
 | 12 | Timeout after a `PUT` that worked; that didn't; looking fails too | done; not written; unknown; never a second `PUT` |
 | 13 | The same for `DELETE`, and a 404 or 412 after a resent one | as 12 |
 | 14 | Storage full while keeping; too large to keep; kept copy cut short | no write; no remains stored |
