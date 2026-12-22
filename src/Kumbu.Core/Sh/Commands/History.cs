@@ -25,7 +25,8 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         history [--since T] <path>
           List the versions of a note, newest first: version, time written (UTC), writer, lines, then
           '— message' if the write gave one; the current version ends in (current) and is the first line.
-          Up to {NoteWriter.HistoryLimit} earlier versions are kept. Writes by one
+          Up to {NoteWriter.HistoryLimit} earlier versions are kept; past that the oldest goes first, but
+          not the last one a writer left while that writer's older ones can go. Writes by one
           writer close together in time form a changeset (it ends after {Changeset.Idle.TotalMinutes} minutes without a write,
           {Changeset.HumanIdle.TotalMinutes} for a person in the web app or Obsidian, or after {Changeset.MaxLength.TotalHours} hour), and a changeset
           gives each note one version, whatever tool wrote it, so the state before a session survives. A note's first
@@ -35,7 +36,7 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
           The version is computed from the text, so the same version can appear twice (after a restore,
           or after changing a text back); either line restores the same text. A current line marked
           (restored) came back from the trash, with the writer and time of the restore; the next write
-          leaves one line of that version, unmarked.
+          clears the mark, and leaves one line of that version if the same writer wrote both.
 
           An attachment (any file: an image, a PDF, a text file …) lists the same way, with its kind and size
           instead of lines and no message.
@@ -43,7 +44,8 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
 
         history [--since T] <directory>
           The latest writes below a directory or vault (or / for every vault), newest first: time,
-          writer, note, version, lines added and removed, and the changeset: writes by one writer
+          writer, note, version, lines added and removed ('earlier version gone' where the history
+          no longer has what it replaced), and the changeset: writes by one writer
           close together in time, which count as one version per note. Moves and removals (to the
           trash) get a row of their own (a folder move one row). --since takes 30m, 2h, 1d or a UTC time;
           without it, the last {DefaultLimit}. Only what the histories still hold ({NoteWriter.HistoryLimit} versions per note, one per
@@ -167,19 +169,21 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         foreach (var path in drive ? [] : await notes.ListNotesUnderAsync(dir, ct))
         {
             if (await notes.GetAsync(path, ct) is not { } note) continue;
-            var states = new List<(string Content, string Writer, WriterRef? Ref, DateTime At, Changeset? Changeset)>
+            var states = new List<(string Content, string Writer, WriterRef? Ref, DateTime At, Changeset? Changeset, bool Gap)>
             {
-                (note.Content, note.LastWriter, note.Ref, note.LastWriteAt, note.Changeset),
+                (note.Content, note.LastWriter, note.Ref, note.LastWriteAt, note.Changeset, false),
             };
-            states.AddRange(note.History.Select(h => (h.Content, h.WrittenBy, h.Ref, h.WrittenAt, h.Changeset)));
+            states.AddRange(note.History.Select(h => (h.Content, h.WrittenBy, h.Ref, h.WrittenAt, h.Changeset, h.Gap)));
             for (var i = 0; i < states.Count; i++)
             {
-                var (content, writer, reference, at, changeset) = states[i];
+                var (content, writer, reference, at, changeset, gap) = states[i];
                 if ((since is { } from && at < from) || Own(path.Segments[0], reference)) continue;
                 var (added, removed) = TextDiff.Count(i + 1 < states.Count ? states[i + 1].Content : "", content);
+                // What it replaced is gone, and the next older one left isn't that.
+                var change = gap ? "(earlier version gone)" : $"+{added} -{removed}";
                 var cs = changeset is null ? "" : $"  changeset {changeset.Short}";
                 var mark = i == 0 && note.Restored ? RestoredMark : "";
-                rows.Add((at, await ShownAsync(path.Segments[0], writer, reference, ct), path.Value, $"{VersionToken.Of(content)}  +{added} -{removed}{cs}{mark}"));
+                rows.Add((at, await ShownAsync(path.Segments[0], writer, reference, ct), path.Value, $"{VersionToken.Of(content)}  {change}{cs}{mark}"));
             }
         }
 

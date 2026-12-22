@@ -1717,6 +1717,11 @@ public sealed class EncryptedNoteStore(
         return await WriteAsync(vault, [], async session =>
         {
             if (vault.Checkpoints.FirstOrDefault(c => c.Checkpoint.Name == name) is not { } stored) return null;
+            if (Agent && (await catalog.IsSharedAsync(session, vault.Id, ct) || HoldsSkills(stored.Checkpoint)))
+            {
+                throw new VaultReadOnlyException(Refusals.NeedsApproval, $"checkpoint '{name}' stays: in a shared vault, or where it holds skills, only your user removes one, in Kumbu²");
+            }
+
             // Also on the name's id: an object of the vault's old key computes one that a resealed document no longer has.
             var deleted = await catalog.Checkpoints.DeleteOneAsync(session, F.Eq(d => d.Id, stored.Id) & F.Eq(d => d.PathId, vault.NameId(name)), cancellationToken: ct);
             if (deleted.DeletedCount == 0) return null;
@@ -1730,6 +1735,10 @@ public sealed class EncryptedNoteStore(
 
             return () => vault.Checkpoints = vault.Checkpoints.Remove(stored);
         }, ct);
+
+        // The vault Skills never opens to an agent for writing; here the _skills folders of the others.
+        static bool HoldsSkills(Checkpoint checkpoint) =>
+            checkpoint.Notes.Select(n => n.Path).Concat(checkpoint.Attachments.Select(a => a.Path)).Any(p => SkillPaths.LocationOf(p, skillsVault: null) is not null);
     }
 
     public async Task<IReadOnlyList<Note>> ReadCheckpointAsync(Checkpoint checkpoint, CancellationToken ct)
@@ -2141,7 +2150,7 @@ public sealed class EncryptedNoteStore(
         await vault.Gate.WaitAsync(ct);
         try
         {
-            catalog.CheckWritable(vault, access);
+            catalog.CheckWritable(vault, access is null ? null : await catalog.GuardedNowAsync(access, ct));
             using var session = await catalog.StartSessionAsync(ct);
             session.StartTransaction();
             Action? apply;
@@ -2501,6 +2510,9 @@ public sealed class EncryptedNoteStore(
     /// <summary>The caller is a person, whom a refusal tells "by you" (<see cref="VaultAccess.By"/>): her session, or her
     /// own device.</summary>
     private bool Person => credential is UserCredential or ApiKeyCredential { Device: true };
+
+    /// <summary>An agent's credential (ADR 0171), as <see cref="Auth.RequestCaller.IsAgent"/> has it.</summary>
+    private bool Agent => credential is ConnectionCredential or ApiKeyCredential { Device: false };
 
     /// <summary>
     /// An agent's proposal of a write of the note at <paramref name="path"/> is refused as the write itself would be by the

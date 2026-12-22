@@ -38,6 +38,10 @@ public sealed record VaultAccess(UnlockedVault Vault, string Name, AccessLevel L
     /// rather than send it to a right no share can be given.</summary>
     public bool ViaShare { get; init; }
 
+    /// <summary>Opened by an agent's key or connection, for which sharing and trust decide
+    /// (<see cref="VaultCatalog.GuardForAgentAsync"/>).</summary>
+    public bool ByAgent { get; init; }
+
     /// <summary>Who marked the vault read-only, as its refusal says it (<see cref="Refusals.Protected"/>, ADR 0147); null
     /// while it isn't.</summary>
     public string? ProtectedBy { get; init; }

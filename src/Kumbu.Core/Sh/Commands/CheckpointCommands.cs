@@ -77,7 +77,8 @@ public sealed class Rmcp(Checkpoints checkpoints) : ICommand
     public string Help => """
         rmcp <path> <name>
           Remove the checkpoint <name> of the vault <path> lies in. The notes stay as they are; only the
-          checkpoint and the content only it held go. Remove checkpoints only when the user asks.
+          checkpoint and the content only it held go. Remove checkpoints only when the user asks. In a
+          shared vault, and where one holds skills, only the user removes it, in Kumbu².
 
           rmcp /Demo before-cleanup
         """;

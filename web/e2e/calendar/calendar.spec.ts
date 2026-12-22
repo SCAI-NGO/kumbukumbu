@@ -423,9 +423,13 @@ test("calendar #17: an agent reads and writes the calendar through sh, and the c
     expect(refused.isError).toBe(true);
     expect(refused.text).toMatch(/checkpoint can't be changed/);
   } finally {
+    // A checkpoint of a shared vault can't be brought back, so removing it is a person's (ADR 0208), whatever else an agent may do.
     const removed = await keeper.mcp.sh(`rmcp /Work ${cp}`);
     await keeper.dispose();
-    expect(removed.isError, "rmcp removes the checkpoint").toBe(false);
+    const byPerson = await aliceApi.send("DELETE", `/api/vaults/Work/checkpoints/${cp}`);
+    expect(removed.isError, "rmcp is refused to an agent").toBe(true);
+    expect(removed.text).toContain("only your user removes one");
+    expect(byPerson.ok(), "a person removes the checkpoint").toBe(true);
   }
 
   const reads = await aliceApi.console("calendar /Work");
