@@ -458,6 +458,12 @@ public sealed partial class NoteMover(INoteStore store, TimeProvider time, ICall
         return Found(resolved) && resolved.Target == meant ? kept : vaultPath;
     }
 
+    /// <summary>The text of <paramref name="link"/>, in the note at <paramref name="linking"/>, made to lead to
+    /// <paramref name="meant"/>, which moved: a wikilink in its form where it can (<see cref="NewTarget"/>), a Markdown link absolute.</summary>
+    internal static string Retargeted(NoteLink link, VaultPath linking, VaultPath meant, LinkResolver after) => link is WikiLink w
+        ? w.WithTarget(NewTarget(w.Target, linking, meant, namedMovedNote: true, after))
+        : ((MarkdownLink)link).WithPath(meant);
+
     /// <summary>Whether a link leads to one note or attachment.</summary>
     internal static bool Found(LinkResolution r) => r.Kind is LinkKind.Note or LinkKind.Attachment && r.Target is not null;
 

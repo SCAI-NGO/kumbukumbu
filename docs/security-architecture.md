@@ -948,7 +948,7 @@ What stays: **the invitations the user created**, and the one they joined with a
 
 ### Sharing a vault
 
-What one account learns of another without a share, or after one was revoked, is tested for every route, shell command and MCP tool (ADR 0221, `tests/Kumbu.Server.Tests/Isolation/`; a few that take a code or a password instead name the test that covers them): nothing, not even that a thing is there. One exception is kept: a consent request of another account's says so (§6, "The consent is bound to the session and to the request"), its id being 128 random bits.
+What one account learns of another without a share, or after one was revoked, is tested for every route, shell command and MCP tool (ADR 0223, `tests/Kumbu.Server.Tests/Isolation/`; a few that take a code or a password instead name the test that covers them): nothing, not even that a thing is there. One exception is kept: a consent request of another account's says so (§6, "The consent is bound to the session and to the request"), its id being 128 random bits.
 
 All routes in `src/Kumbu.Server/Sharing/SharingApi.cs`, for a signed-in session only: an API key, a connection or the dev token gets 403. Every route that changes a membership filters on the vault id resolved from the owner's own slot, or on the caller as the member, and on the statuses it may move from (a change within a status, as of a role, only for an active membership); anything else answers 404, so nobody reaches a membership of a vault that isn't theirs by its id (`Memberships.BoundFilter`; every such route, the alias and the provider OK included, is tested with someone else's membership id in `tests/Kumbu.Server.Tests/Sharing/BoundMembershipWriteTests.cs`).
 

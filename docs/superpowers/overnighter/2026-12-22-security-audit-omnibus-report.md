@@ -7,7 +7,7 @@ This report is public. Its findings are named here by id and severity only; the 
 ## How it was reviewed
 
 - The changes were read by area against `docs/security-architecture.md`, the ADRs and the specs, by code trace. Every finding was confirmed by a failing test before it was fixed.
-- **Isolation between accounts.** Every route, shell command and MCP tool was asked with another person's ids, paths and keys, as a stranger and as a former member, by session, API key, an app's token and the console. Nothing of the owner's was answered or changed. The questions stay as a test that runs in CI ([ADR 0221](../../adr/0221-every-route-command-and-tool-is-tested-against-another-account.md)): a new route, command or tool without a row in it fails the build.
+- **Isolation between accounts.** Every route, shell command and MCP tool was asked with another person's ids, paths and keys, as a stranger and as a former member, by session, API key, an app's token and the console. Nothing of the owner's was answered or changed. The questions stay as a test that runs in CI ([ADR 0223](../../adr/0221-every-route-command-and-tool-is-tested-against-another-account.md)): a new route, command or tool without a row in it fails the build.
 - **Changes meeting on a drive.** Every kind of write to a drive ran with someone else's change before every single request to the server, and behind gateways that answer with an error to a request they carried out. Nothing was lost in any order. These stay as tests, too.
 - Two independent reviewers read the fixes and the isolation test; what they found was worked in before the merge.
 - Advisory lookups: `pnpm audit` at the root and in `pdf/`, and `dotnet list package --vulnerable --include-transitive`: none.

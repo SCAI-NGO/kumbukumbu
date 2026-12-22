@@ -45,7 +45,7 @@ The search tests that need the real embedding model run with `KUMBU_MODEL_DIR` p
 
 Against a shared mongod (`KUMBU_TEST_MONGO`, where Docker can't run) start it with `--replSet rs0`; the tests drop their databases when done. Where the open-file limit is low, add `--wiredTigerEngineConfigString "file_manager=(close_idle_time=5,close_scan_interval=5,close_handle_minimum=250)"` so WiredTiger closes idle files.
 
-A new route, shell command or MCP tool needs a row in the isolation matrix (`tests/Kumbu.Server.Tests/Isolation/IsolationMatrix.cs`, ADR 0221), which says what it answers to another account; without one the build fails.
+A new route, shell command or MCP tool needs a row in the isolation matrix (`tests/Kumbu.Server.Tests/Isolation/IsolationMatrix.cs`, ADR 0223), which says what it answers to another account; without one the build fails.
 
 Tests stay deterministic under a loaded runner:
 - A fixed `FakeTimeProvider` in a test that writes to MongoDB starts in the future (2037, which keeps 2026's weekdays from March on): MongoDB's TTL monitor deletes, once a minute and by the real clock, every document whose expiry has passed, so a fake clock in the past loses sessions and slots mid-test. Starting it at the real time (`DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds())`) works as well.

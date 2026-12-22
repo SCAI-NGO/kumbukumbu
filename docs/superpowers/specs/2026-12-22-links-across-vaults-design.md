@@ -1,6 +1,6 @@
 # Links across vaults — design
 
-Status: decided in the omnibus run of 2026-12-22 for 1.1.0, for Chris's review; the open calls are listed at the end.
+Status: decided in the omnibus run of 2026-12-22 for 1.1.0, and reviewed by Chris the same day; the calls left to him are answered at the end.
 Builds on [Note deep links](2026-11-17-note-deep-links-design.md) and ADR 0208. Record: [ADR 0216](../../adr/0216-a-link-into-another-vault-is-its-web-address.md).
 
 ## Why
@@ -121,8 +121,8 @@ backlinks from another vault, by an old address, from a hidden note, from a driv
 Server: member and owner under different names; a caller without the vault sees neither link nor backlink; a key for one vault; a hidden discreet vault; the lookup of a moved note answers the same for "no such vault" and "no such note"; a published copy.
 Web: rendering known, unknown and moved; the vault's name; suggestions, their order, the discreet rule and the line for shared vaults; the copy entry; "Linked from".
 
-## Open calls, for Chris
+## Open calls, answered by Chris on 2026-12-22
 
-1. **Links written in shared vaults aren't rewritten by a move**, so they end after 30 days. Recommended: keep it so. The alternative is a proposal to the vault's members per move.
-2. **The hint in shared vaults is a line, not a question.** Recommended: keep the line.
-3. **Moving a note to another of one's own vaults** could turn the links it leaves behind into links across vaults. Left out here; recommended as the next step if this is used.
+1. **Links written in shared vaults aren't rewritten by a move**, so they end after 30 days. Stays so: a note that others link to by now hardly ever moves to another vault; what does move is one made in the wrong vault a moment ago.
+2. **The hint in shared vaults is a line, not a question.** Stays so: whoever links to a delicate note mostly has delicate things in the note itself.
+3. **Moving a note to another of one's own vaults** doesn't turn the links it leaves behind into links across vaults. Stays so, on one condition: **once the note with the link moves there too, the link works again.** Until then that held only for links by name and for notes that kept their folder; [ADR 0221](../../adr/0221-links-between-two-notes-hold-again-once-both-have-moved.md) makes it hold always.

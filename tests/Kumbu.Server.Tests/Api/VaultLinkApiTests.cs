@@ -190,4 +190,83 @@ public sealed class VaultLinkApiTests(KumbuAppFactory app)
         Assert.Null(await MovedAsync(work, "Secret", "a.md"));
         Assert.Null(await MovedAsync(work, "Nowhere", "a.md"));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Two_notes_moved_one_after_the_other_into_a_shared_vault_link_again_and_its_members_never_hear_from_where(bool linkingFirst)
+    {
+        var (work, home) = await TwoVaultsAsync();
+        var member = await RestClient.NewAsync(app.PublicApi, "Diary");
+        await home.ShareWithAsync(member, "Team");
+        await work.CreateAsync("Private/list.md", "[Plan](/Private/plan.md)\n");
+        await work.CreateAsync("Private/plan.md", "Plan\n");
+        var moves = new[] { ("/Work/Private/list.md", "/Home/list.md"), ("/Work/Private/plan.md", "/Home/Plans/plan.md") };
+
+        foreach (var (from, to) in linkingFirst ? moves : [.. moves.Reverse()]) await MoveAsync(work, from, to);
+
+        Assert.Equal("[Plan](/Plans/plan.md)\n", await TextAsync(home, "list.md"));
+        var workId = await work.VaultIdAsync();
+        foreach (var url in new[] { home.Url("Plans/plan.md"), home.Url("Plans/plan.md", "history"), "/api/vaults/Team/activity" })
+        {
+            using var response = await In(member, "Team").GetAsync(url.Replace("/Home/", "/Team/", StringComparison.Ordinal));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var text = await response.Content.ReadAsStringAsync(Ct);
+            Assert.DoesNotContain(workId, text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Private", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_note_hidden_from_the_agent_that_moves_its_target_is_mended_and_never_named()
+    {
+        var (work, home) = await TwoVaultsAsync();
+        await work.CreateAsync("F/diary.md", "[Plan](/F/plan.md)\n");
+        await work.CreateAsync("F/plan.md", "Plan\n");
+        await MoveAsync(work, "/Work/F/diary.md", "/Home/diary.md");
+        using (var marked = await work.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Home/diary.md", notForAi = true })) Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        var key = await KeyAsync(work, (await work.VaultIdAsync(), KeyRight.Write), (await home.VaultIdAsync(), KeyRight.Write));
+
+        var (failed, said) = await work.ShAsync("mv /Work/F/plan.md /Home/G/plan.md", key);
+
+        Assert.False(failed, said);
+        Assert.EndsWith("; 1 link in a note hidden from you leads to it again", said.TrimEnd(), StringComparison.Ordinal);
+        Assert.Equal("[Plan](/G/plan.md)\n", await TextAsync(home, "diary.md"));
+    }
+
+    [Fact]
+    public async Task An_agent_is_not_led_to_a_note_hidden_from_it()
+    {
+        var (work, home) = await TwoVaultsAsync();
+        await work.CreateAsync("F/list.md", "[Plan](/F/plan.md)\n");
+        await work.CreateAsync("F/plan.md", "Plan\n");
+        await MoveAsync(work, "/Work/F/plan.md", "/Home/Secret/plan.md");
+        using (var marked = await work.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Home/Secret/plan.md", notForAi = true })) Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        var key = await KeyAsync(work, (await work.VaultIdAsync(), KeyRight.Write), (await home.VaultIdAsync(), KeyRight.Write));
+
+        var (failed, said) = await work.ShAsync("mv /Work/F/list.md /Home/list.md", key);
+
+        Assert.False(failed, said);
+        Assert.Equal("[Plan](/F/plan.md)\n", await TextAsync(home, "list.md"));
+    }
+
+    [Fact]
+    public async Task A_note_renamed_removed_and_restored_between_the_moves_is_still_found_and_what_had_its_place_is_not()
+    {
+        var (work, home) = await TwoVaultsAsync();
+        await work.CreateAsync("list.md", "[Plan](/F/plan.md)\n");
+        await work.CreateAsync("F/plan.md", "Plan\n");
+        await work.CreateAsync("other.md", "Other\n");
+        await MoveAsync(work, "/Work/list.md", "/Home/list.md");
+        await MoveAsync(work, "/Work/F/plan.md", "/Work/G/plan.md");
+        await MoveAsync(work, "/Work/other.md", "/Work/F/plan.md");
+        var key = await KeyAsync(work, (await work.VaultIdAsync(), KeyRight.Write));
+        Assert.False((await work.ShAsync("rm /Work/G/plan.md", key)).Item1);
+        Assert.False((await work.ShAsync("restore /Work/G/plan.md", key)).Item1);
+
+        await MoveAsync(work, "/Work/F/plan.md", "/Home/other.md");
+        Assert.Equal("[Plan](/F/plan.md)\n", await TextAsync(home, "list.md"));
+        await MoveAsync(work, "/Work/G/plan.md", "/Home/H/plan.md");
+        Assert.Equal("[Plan](/H/plan.md)\n", await TextAsync(home, "list.md"));
+    }
 }

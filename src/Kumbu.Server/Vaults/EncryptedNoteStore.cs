@@ -141,6 +141,11 @@ public sealed class EncryptedNoteStore(
     public async Task<IReadOnlyDictionary<string, string>> VaultIdsAsync(CancellationToken ct) =>
         (await VaultsAsync(ct)).Values.Where(a => !a.Vault.Pending).ToDictionary(a => a.Name, a => a.Id, StringComparer.Ordinal);
 
+    public async Task<IReadOnlyDictionary<VaultPath, Travels>> TravelsAsync(string vault, CancellationToken ct) =>
+        await VaultAsync(VaultPath.Root.Child(vault), ct) is { } a
+            ? a.Vault.Notes.Values.Where(n => n.Note.Travels is not null).ToDictionary(n => a.ToCaller(n.Note.Path), n => n.Note.Travels!)
+            : new Dictionary<VaultPath, Travels>();
+
     public async Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct)
     {
         if (await VaultAsync(from, ct) is not { } a) return null;
@@ -495,7 +500,7 @@ public sealed class EncryptedNoteStore(
                     });
                 }
 
-                var restoring = new List<(StoredNote Was, StoredNote Restored)>();
+                var restoring = new List<(TrashedNote Was, StoredNote Restored)>();
                 foreach (var (trashed, restored) in batch.Restores)
                 {
                     var entry = vault.Trash.FirstOrDefault(t => t.Trashed.IsSameEntry(trashed));
@@ -503,7 +508,7 @@ public sealed class EncryptedNoteStore(
                     var removed = await catalog.Trash.DeleteOneAsync(
                         session, F.Eq(d => d.Id, entry.Id) & F.Eq(d => d.PathId, vault.PathId(trashed.Note.Path)), cancellationToken: ct);
                     if (removed.DeletedCount == 0) return Refuse(restored.Path);
-                    restoring.Add((entry.Trashed.Note, restored));
+                    restoring.Add((entry.Trashed, restored));
                     apply.Add(() => vault.Trash = vault.Trash.Remove(entry));
                 }
 
@@ -553,7 +558,11 @@ public sealed class EncryptedNoteStore(
                 foreach (var (was, given) in restoring)
                 {
                     // Who wrote which line carries on from the state that went to the trash.
-                    var restored = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
+                    var restored = given with
+                    {
+                        Authorship = Authorship.After(was.Note, given), Protection = was.Note.Protection, Source = SourceAfter(byRef, was.Note, given),
+                        Travels = Travels.Back(was, vault.Id, at),
+                    };
                     var id = ObjectId.GenerateNewId();
                     WriterRef.RequireStorable(restored.Ref);
                     if (!await InsertNoteAsync(session, vault, id, restored, ct)) return Refuse(restored.Path);
@@ -577,9 +586,13 @@ public sealed class EncryptedNoteStore(
                 foreach (var (current, given) in batch.Moves)
                 {
                     // The source is still in the working set: it leaves it only once the transaction stands.
-                    // Its marks move with it (ADR 0147), and so does the source's record (ADR 0176).
+                    // Its marks move with it (ADR 0147), and so does the source's record (ADR 0176). A link that another vault's
+                    // note took along may name it by the place it leaves here (ADR 0221).
                     var was = vault.Notes[current.Path].Note;
-                    var target = given with { Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given) };
+                    var target = given with
+                    {
+                        Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given), Travels = Travels.After(was, vault.Id, at),
+                    };
                     var id = ObjectId.GenerateNewId();
                     WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
                     if (!await InsertNoteAsync(session, vault, id, target, ct)) return Refuse(target.Path);
@@ -1902,7 +1915,7 @@ public sealed class EncryptedNoteStore(
 
             var note = latest.Trashed.Note;
             restored = NoteWriter.Restored(note, writer, reference, at, changeset);
-            restored = restored with { Authorship = Authorship.After(note, restored) };
+            restored = restored with { Authorship = Authorship.After(note, restored), Travels = Travels.Back(latest.Trashed, vault.Id, at) };
             var id = ObjectId.GenerateNewId();
             WriterRef.RequireStorable(restored.Ref);
             var files = Files(latest.Trashed);

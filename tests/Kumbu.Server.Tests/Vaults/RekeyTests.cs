@@ -378,6 +378,23 @@ public sealed class RekeyTests(MongoFixture fixture) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task What_a_note_took_along_from_another_vault_is_sealed_with_it_and_stays_through_a_new_key()
+    {
+        var a = await AccountAsync("Arbeit");
+        var (from, to) = (P("/0123456789abcdef0123456789abcdef/F/a.md"), P("/0123456789abcdef0123456789abcdef/F/b.md"));
+        Assert.True(await Store(a).TryCreateAsync(New("/Arbeit/a.md", "[b](b.md)\n") with { Travels = new Travels([new(from, Now, Now.AddMinutes(1))], Now.AddMinutes(1), new Dictionary<string, Travels.Left> { ["(b.md"] = new(to, from, Now), ["[[c"] = new(null, from, Now) }) }, Ct));
+
+        await Catalog().RekeyAsync(a.Id("Arbeit"), a.User.Id, a.Key, Ct);
+
+        var travels = Assert.Single(await Store(a, NewCatalog()).TravelsAsync("Arbeit", Ct));
+        Assert.Equal(P("/Arbeit/a.md"), travels.Key);
+        Assert.Equal([new(from, Now, Now.AddMinutes(1))], travels.Value.Places);
+        Assert.Equal(Now.AddMinutes(1), travels.Value.Here);
+        Assert.Equal(new(to, from, Now), travels.Value.Links["(b.md"]);
+        Assert.Equal(new(null, from, Now), travels.Value.Links["[[c"]);
+    }
+
+    [Fact]
     public async Task Everything_opens_with_the_new_key_and_reads_the_same()
     {
         var a = await FilledAsync();

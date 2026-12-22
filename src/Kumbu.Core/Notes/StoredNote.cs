@@ -119,6 +119,7 @@ public interface IEarlierState<T>
 /// (ADR 0025). A note stored before the mark existed reads as not copied.</param>
 /// <param name="Source">What its source keeps about an external note it wrote, in any vault (ADR 0176, 0188); null for every other note.
 /// Only the source writes a note that has one; the store keeps it against every other writer.</param>
+/// <param name="Travels">What it takes along from the vaults it moved out of, for mending links (ADR 0221); null if it never did.</param>
 public sealed record StoredNote(
     VaultPath Path,
     string Content,
@@ -136,7 +137,8 @@ public sealed record StoredNote(
     Authorship? Authorship = null,
     bool Copied = false,
     Protection? Protection = null,
-    NoteSource? Source = null)
+    NoteSource? Source = null,
+    Travels? Travels = null)
 {
     public string Version => VersionToken.Of(Content);
 
