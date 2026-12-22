@@ -106,6 +106,37 @@ public class ActionPromptsTests
         Assert.Equal(("---\ntags: [a]\n---\n", "Text\n"), ActionPrompts.Split("---\ntags: [a]\n---\nText\n"));
         Assert.Equal(("", "Text"), ActionPrompts.Split("Text"));
     }
+
+    [Fact]
+    public void A_passage_is_said_to_be_one_in_a_built_in_action_and_in_a_custom_prompt()
+    {
+        Assert.Contains(ActionPrompts.PassageLine, ActionPrompts.System(ActionPrompts.Find("proofread")!, null, [], null, "note-0", passage: true));
+        Assert.Contains(ActionPrompts.PassageLine, ActionPrompts.Custom("Make minutes.", [], "note-0", passage: true));
+        Assert.DoesNotContain(ActionPrompts.PassageLine, ActionPrompts.System(ActionPrompts.Find("proofread")!, null, [], null, "note-0"));
+    }
+
+    [Theory]
+    // The body starts at 13, behind the frontmatter.
+    [InlineData(13, 14, true)]
+    [InlineData(13, 21, true)]
+    [InlineData(12, 14, false)]
+    [InlineData(0, 21, false)]
+    [InlineData(-1, 14, false)]
+    [InlineData(13, 13, false)]
+    [InlineData(18, 17, false)]
+    [InlineData(17, 22, false)]
+    [InlineData(17, int.MaxValue, false)]
+    // Blank, and through the middle of the bee (18 and 19) at either end.
+    [InlineData(14, 17, false)]
+    [InlineData(17, 19, false)]
+    [InlineData(19, 21, false)]
+    [InlineData(17, 20, true)]
+    public void A_passage_lies_within_the_body_holds_text_and_splits_no_character(int from, int to, bool good)
+    {
+        const string content = "---\na: b\n---\nx \n\ny\U0001F41Dz"; // x at 13, blank to 16, y at 17, the bee at 18 and 19, z at 20
+
+        Assert.Equal(good, ActionPrompts.Passage(content, from, to) is not null);
+    }
 }
 
 public class CustomPromptTests

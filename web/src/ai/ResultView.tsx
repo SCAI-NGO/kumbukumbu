@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
-import { useSaveNote } from "../api/notes";
+import { useNote, useSaveNote } from "../api/notes";
 import { inVault, titleOf, vaultOf } from "../api/paths";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { useDesktop } from "../hooks/useDesktop";
@@ -13,9 +13,10 @@ import { formatLocale } from "../i18n/i18n";
 import MarkdownView from "../note/MarkdownView";
 import { useCopied } from "../shell/useCopied";
 import { useOpenNote } from "../shell/openInPane";
+import { useEditor } from "../state/editor";
 import { levels } from "./api";
 import { Bee } from "./Bee";
-import { accepted, bodyOf, newNoteName, newNoteText } from "./compose";
+import { accepted, acceptedOn, bodyOf, newNoteName, newNoteText } from "./compose";
 import { effortText, useResolvedFor } from "./Levels";
 import { closeRun, openPicker, stopRun, useAiRun, useRun, type AiRun } from "./run";
 import { wordDiff } from "./wordDiff";
@@ -76,8 +77,12 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const queryClient = useQueryClient();
   const start = useRun();
   const { resolved } = useResolvedFor(run.path);
+  // A run on a selection: its offsets mean the same text only while the note is at the version it read.
+  const on = run.selection ? { ...run.selection, version: run.base.version } : undefined;
+  const moved = useNote(run.path, { cached: true }).data?.version !== run.base.version;
+  const stale = on && moved ? t("ai.run.changed") : null;
   const again = (level: (typeof levels)[number]) =>
-    start(run.path, { action: run.action, level, target: run.target, prompt: run.prompt && { ref: run.prompt, name: run.name ?? "", mode: run.mode } });
+    void start(run.path, { action: run.action, level, target: run.target, prompt: run.prompt && { ref: run.prompt, name: run.name ?? "", mode: run.mode } }, on);
   // A new note's suffix: the translation's target, or the prompt's name.
   const suffix = run.target ?? run.name;
   const save = useSaveNote(run.path);
@@ -95,7 +100,8 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   }, [running]);
   useEffect(() => setProblem(null), [run.id]);
   const shownView = view === "changes" && run.mode !== "replace" ? "rendered" : view;
-  const diff = useMemo(() => (shownView === "changes" ? wordDiff(bodyOf(run.base.content), run.text) : null), [shownView, run.base.content, run.text]);
+  const read = run.selection ? run.base.content.slice(run.selection.from, run.selection.to) : bodyOf(run.base.content);
+  const diff = useMemo(() => (shownView === "changes" ? wordDiff(read, run.text) : null), [shownView, read, run.text]);
 
   const seconds = ((run.endedAt ?? now) - run.startedAt) / 1000;
   const tenths = seconds.toLocaleString(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -105,6 +111,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
       ? t(run.phase === "thinking" ? "ai.result.thinking" : "ai.result.writing", { seconds: Math.floor(seconds) })
       : t(run.phase === "done" ? "ai.result.done" : "ai.result.stopped", { seconds: tenths }),
     run.phase === "thinking" && run.thought > 0 && t("ai.result.thought", { chars: run.thought.toLocaleString(formatLocale()) }),
+    run.selection && t("ai.result.onSelection"),
     t(`ai.levels.${run.level}`),
     run.model && run.upstream ? t("ai.via", { model: run.model, upstream: run.upstream }) : run.model,
     effort,
@@ -136,8 +143,12 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
           return;
         }
       }
-      const result = await save.mutateAsync({ content: accepted(run.mode, run.base.content, run.text), version: run.base.version });
-      if ("conflict" in result) return setProblem(t("ai.result.changed"));
+      const content = run.selection ? acceptedOn(run.selection, run.base.content, run.text) : accepted(run.mode, run.base.content, run.text);
+      // Open in Edit mode, the text goes through the editor, which would otherwise keep the old one and run into this
+      // write: one step of its undo, saved on its version, a newer one meanwhile being its conflict to ask about.
+      const { putText } = useEditor.getState();
+      const written = putText?.path === run.path ? await putText.put(run.base.content, content) : !("conflict" in (await save.mutateAsync({ content, version: run.base.version })));
+      if (!written) return setProblem(t(run.selection ? "ai.run.changed" : "ai.result.changed"));
       closeRun();
     } catch (e) {
       setProblem(errorText(e));
@@ -172,8 +183,8 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
               key={level}
               type="button"
               aria-pressed={level === run.level}
-              disabled={none !== null}
-              title={none ?? undefined}
+              disabled={none !== null || stale !== null}
+              title={none ?? stale ?? undefined}
               onClick={() => again(level)}
               className={`${chipClass(level === run.level)} disabled:opacity-40`}
             >
@@ -182,7 +193,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
           );
         })}
         {run.action === "translate" && (
-          <button type="button" onClick={() => openPicker(run.path)} className={chipClass(false)}>
+          <button type="button" disabled={stale !== null} title={stale ?? undefined} onClick={() => openPicker(run.path, on)} className={`${chipClass(false)} disabled:opacity-40`}>
             {t("ai.result.otherLanguage")}
           </button>
         )}
@@ -228,7 +239,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
       <div className="flex flex-wrap gap-2">
         {run.mode !== "show" && (
           <button type="button" disabled={!acceptable} onClick={() => void accept()} className={accentButtonClass}>
-            {t(`ai.result.accept.${run.mode}`)}
+            {t(run.selection ? "ai.result.accept.selection" : `ai.result.accept.${run.mode}`)}
           </button>
         )}
         <button type="button" onClick={closeRun} className={secondaryButtonClass}>

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { accepted, bodyOf, languageOf, newNoteName, newNoteText } from "./compose";
+import { accepted, acceptedOn, bodyOf, languageOf, newNoteName, newNoteText, selectable } from "./compose";
 
 const note = "---\ntags: [work]\nwhen: 2026-12-12\n---\n# Lindenhof\n\nwe met teh team.\n";
 
@@ -54,5 +54,28 @@ describe("a translation's new note (spec §8.4)", () => {
     expect(languageOf("Wiener Dialekt")).toBeNull();
     expect(newNoteText("Français", "# Bonjour")).toBe("---\nlang: fr\n---\n# Bonjour\n");
     expect(newNoteText("Wiener Dialekt", "# Servus\n\n")).toBe("# Servus\n");
+  });
+});
+
+describe("a result on a selection (deepened AI actions spec §1)", () => {
+  const range = (content: string, text: string) => ({ from: content.indexOf(text), to: content.indexOf(text) + text.length });
+
+  it("replaces the range alone and keeps the white space around its text", () => {
+    expect(acceptedOn(range(note, "we met teh team.\n"), note, "\nWe met the team.\n\n")).toBe("---\ntags: [work]\nwhen: 2026-12-12\n---\n# Lindenhof\n\nWe met the team.\n");
+    expect(acceptedOn(range("a\n  - teh\nb", "  - teh"), "a\n  - teh\nb", "- the")).toBe("a\n  - the\nb");
+  });
+
+  it("never gives the note properties", () => {
+    expect(acceptedOn({ from: 0, to: 3 }, "teh rest", "---\nglossary: true\n---\nThe")).toBe("The rest");
+    // An opening line whose closing one stands further down in the note.
+    expect(acceptedOn({ from: 0, to: 3 }, "teh\n---\nrest", "---\nglossary: true")).toBe("\n---\nglossary: true\n---\nrest");
+  });
+
+  it("is offered below the properties, for a range that holds text", () => {
+    const body = note.indexOf("# Lindenhof");
+    expect(selectable(note, body, body + 3)).toBe(true);
+    expect(selectable(note, body - 1, body + 3)).toBe(false);
+    expect(selectable(note, body, body)).toBe(false);
+    expect(selectable("a\n\n\nb", 1, 4)).toBe(false);
   });
 });

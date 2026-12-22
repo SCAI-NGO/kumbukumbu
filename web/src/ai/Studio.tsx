@@ -11,6 +11,7 @@ import { vaultPageUrl } from "../vaults/open";
 import { actions, connectedOn, levelOf, levels, promptLevelOf, useAi, useGlossarySources, usePrompts, type AiAction, type AiInfo, type AiLevel } from "./api";
 import { PreviewBadge, useBlocked } from "./BeeMenu";
 import { LevelsSection, resolvedText, useResolvedFor } from "./Levels";
+import { OnSelection } from "./OnSelection";
 import { closeStudio, openPrompts, useAiRun, useRun } from "./run";
 import { TargetField } from "./TranslateSheet";
 
@@ -78,12 +79,13 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
   const ready = keyed && blocked === null && !!resolved?.[level].name && (translate ? to.trim() !== "" : choice.kind === "action" || (!!prompt && prompt.problem === null));
 
   const submit = () => {
-    if (choice.kind === "action") run(path, { action: choice.action, level, target: translate ? to.trim().slice(0, 100) : null });
-    else if (prompt) run(path, { action: "prompt", level, prompt: { ref: { path: prompt.path }, name: prompt.name, mode: prompt.mode } });
+    if (choice.kind === "action") void run(path, { action: choice.action, level, target: translate ? to.trim().slice(0, 100) : null });
+    else if (prompt) void run(path, { action: "prompt", level, prompt: { ref: { path: prompt.path }, name: prompt.name, mode: prompt.mode } });
   };
 
   return (
     <>
+      <OnSelection path={path} />
       <div role="radiogroup" aria-label={t("ai.studio.action")} className="flex flex-col gap-1">
         {actions.map((action) => {
           const on = choice.kind === "action" && choice.action === action;

@@ -25,6 +25,10 @@ public static class ActionPrompts
         + "(testing the microphone, how long the speaker has talked, and the like). Return only the resulting Markdown, with no preface, "
         + "no commentary and no code fence around it.";
 
+    /// <summary>Added to the rule block for a run on a selection (deepened AI actions spec §1).</summary>
+    public const string PassageLine =
+        "The text is a passage from a longer note: work on it alone, and don't complete, introduce or comment on what surrounds it.";
+
     public static readonly IReadOnlyList<AiAction> BuiltIn =
     [
         new("proofread",
@@ -56,10 +60,11 @@ public static class ActionPrompts
     public const string LanguageLine = "Unless the instruction above asks for another language, answer in the same language as the note.";
 
     /// <summary>A custom prompt's system text (spec §6.1): the prompt, the rule block, the language line, the glossary.</summary>
-    public static string Custom(string prompt, IReadOnlyList<GlossaryTerm> glossary, string tag)
+    public static string Custom(string prompt, IReadOnlyList<GlossaryTerm> glossary, string tag, bool passage = false)
     {
         var text = new StringBuilder(prompt.Trim());
         text.Append("\n\n").Append(Rules(tag)).Append(' ').Append(LanguageLine);
+        if (passage) text.Append(' ').Append(PassageLine);
         AppendGlossary(text, glossary);
         return text.ToString();
     }
@@ -71,10 +76,11 @@ public static class ActionPrompts
         foreach (var g in glossary) text.Append("\n- ").Append(g.Term).Append(g.Note.Length > 0 ? $" ({g.Note})" : "");
     }
 
-    public static string System(AiAction action, string? target, IReadOnlyList<GlossaryTerm> glossary, TranslationTable? translations, string tag)
+    public static string System(AiAction action, string? target, IReadOnlyList<GlossaryTerm> glossary, TranslationTable? translations, string tag, bool passage = false)
     {
         var text = new StringBuilder(action.Prompt.Replace("{target}", target?.Trim() ?? ""));
         text.Append("\n\n").Append(Rules(tag));
+        if (passage) text.Append(' ').Append(PassageLine);
         AppendGlossary(text, glossary);
 
         if (action.Id == "translate" && target is not null && translations is { Rows.Count: > 0 })
@@ -110,5 +116,17 @@ public static class ActionPrompts
         if (end == 0) return ("", content);
         var head = string.Join('\n', lines.Take(end)) + "\n";
         return (head, content.Length > head.Length ? content[head.Length..] : "");
+    }
+
+    /// <summary>The part of <paramref name="content"/> between two UTF-16 offsets, or null unless they are a range of the
+    /// note's body that holds text and splits no character (deepened AI actions spec §1).</summary>
+    public static string? Passage(string content, int from, int to)
+    {
+        if (from < Split(content).Frontmatter.Length || to <= from || to > content.Length) return null;
+        if (Splits(from) || Splits(to)) return null;
+        var passage = content[from..to];
+        return string.IsNullOrWhiteSpace(passage) ? null : passage;
+
+        bool Splits(int at) => at > 0 && at < content.Length && char.IsHighSurrogate(content[at - 1]) && char.IsLowSurrogate(content[at]);
     }
 }

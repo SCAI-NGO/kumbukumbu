@@ -80,7 +80,11 @@ public sealed record AiUpstreamSetting(string Id, bool On);
 public sealed record SetAiSettingsRequest(
     Dictionary<string, LevelPin>? Pins = null, List<AiUpstreamSetting>? Upstreams = null, List<AiGlossaryRow>? Glossary = null, List<string>? Forget = null);
 
-public sealed record AiRunRequest(string Vault, string Path, string Version, string Action, string Level, string? Target = null, AiPromptRef? Prompt = null);
+public sealed record AiRunRequest(string Vault, string Path, string Version, string Action, string Level, string? Target = null, AiPromptRef? Prompt = null, AiSelection? Selection = null);
+
+/// <summary>The part of the note a run works on: UTF-16 offsets into its text at the version the run names, never the text
+/// itself, so what goes out is always the stored note's (deepened AI actions spec §1).</summary>
+public sealed record AiSelection(int From, int To);
 
 /// <summary>
 /// AI actions (AI actions spec, more AI providers spec, ADRs 0178 and 0183 to 0186): a person runs an action on a note, the
@@ -387,7 +391,12 @@ public static class AiApi
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         }
 
-        var body0 = ActionPrompts.Split(note.Content).Body;
+        var passage = body.Selection is not null;
+        var body0 = body.Selection is { } range
+            ? ActionPrompts.Passage(note.Content, range.From, range.To) ?? throw ApiErrors.BadRequest("selection is a range of the note's text below its properties, and not blank.")
+            : ActionPrompts.Split(note.Content).Body;
+        // A result on a selection replaces it, whatever the action's or the prompt's own mode; "show" stays Copy only.
+        if (passage && action.Mode != AiMode.Show) action = action with { Mode = AiMode.Replace };
         if (body0.Length > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, "This note is too long for an AI action.");
 
         var access = await AccessAsync(path.Segments[0], notes, ct);
@@ -431,8 +440,8 @@ public static class AiApi
         var system = FitSystem(
             (terms, table) => Preambles.Wrap(
                 custom is not null
-                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag)
-                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag),
+                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag, passage)
+                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag, passage),
                 model.Quirks, adult),
             glossary, translations, out var dropped)
             ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);

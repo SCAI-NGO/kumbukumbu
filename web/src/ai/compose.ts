@@ -16,6 +16,9 @@ export function noteParts(content: string): { head: string; body: string } {
 /** The note's body: what a run was sent, and what Changes compares the result with. */
 export const bodyOf = (content: string) => noteParts(content).body;
 
+/** Whether an AI action can run on this range of a note: below the properties, and not blank (deepened AI actions spec §1). */
+export const selectable = (content: string, from: number, to: number) => to > from && content.slice(from, to).trim() !== "" && from >= noteParts(content).head.length;
+
 /** A line of a frontmatter block: `key: value`, a list item, an indented line, or blank. */
 const yamlLine = /^([A-Za-z_][\w .-]*:(\s|$)|-(\s|$)|\s|$)/;
 
@@ -36,6 +39,16 @@ export function accepted(mode: Exclude<AiMode, "new">, content: string, result: 
   const { head, body } = noteParts(content);
   const text = resultBody(result);
   return mode === "replace" ? `${head}${text}\n` : `${head}${text}\n\n---\n\n${body.replace(/^\s*\n/, "")}`;
+}
+
+/** The note's text once a result on a selection is accepted: the range replaced, the white space around its text kept. */
+export function acceptedOn({ from, to }: { from: number; to: number }, content: string, result: string): string {
+  const range = content.slice(from, to);
+  const start = from + (range.length - range.trimStart().length);
+  const end = to - (range.length - range.trimEnd().length);
+  const text = content.slice(0, start) + resultBody(result) + content.slice(end);
+  // A rule at the note's start and one further down would read as properties: a blank line before it keeps it a rule.
+  return !noteParts(content).head && noteParts(text).head ? `\n${text}` : text;
 }
 
 /** The interface language a target names, by its own name or its code ("Deutsch", "de"), else null. */
