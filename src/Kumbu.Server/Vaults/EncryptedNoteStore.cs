@@ -1975,7 +1975,7 @@ public sealed class EncryptedNoteStore(
             return () =>
             {
                 // Also on a newer object of the vault (one locked and opened again meanwhile): the ids are the documents'.
-                foreach (var target in new[] { v, catalog.Current(v.Id) }.OfType<UnlockedVault>().Distinct())
+                foreach (var target in new[] { v, catalog.Loaded(v.Id) }.OfType<UnlockedVault>().Distinct())
                 {
                     target.Trash = target.Trash.RemoveAll(t => noteIds.Contains(t.Id));
                     target.AttachmentTrash = target.AttachmentTrash.RemoveAll(t => fileIds.Contains(t.Id));
@@ -2270,7 +2270,7 @@ public sealed class EncryptedNoteStore(
     {
         if (paths.Count == 0) return;
         var targets = new List<UnlockedVault> { vault };
-        if (catalog.Current(vault.Id) is { } current && !ReferenceEquals(current, vault))
+        if (catalog.Loaded(vault.Id) is { } current && !ReferenceEquals(current, vault))
         {
             try
             {

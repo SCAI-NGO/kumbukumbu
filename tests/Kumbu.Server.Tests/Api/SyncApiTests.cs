@@ -300,6 +300,54 @@ public sealed class SyncApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_write_through_an_older_object_reaches_the_current_one_though_a_reencryption_gave_up_meanwhile()
+    {
+        var user = await NewAsync(Api);
+        await user.CreateAsync("a.md", "a\n");
+        var stale = new EncryptedNoteStore(Catalog, new UserCredential(user.User.Id, user.UserKey));
+        Assert.Contains(user.Vault, await stale.ListVaultsAsync(Ct));
+        _time.Advance(TimeSpan.FromMinutes(20));
+        Catalog.Sweep();
+        var current = (await Catalog.OpenForUserAsync(user.User.Id, user.UserKey, Ct)).Single(v => v.Name == user.Vault).Vault;
+        var path = Kumbu.Core.Paths.VaultPath.Root.Child(user.Vault).Child("late.md");
+        // Asked for right after the commit, it waits for the index and is given up.
+        using var givesUp = new CancellationTokenSource();
+        var locks = Catalog.LocksFor(current.Id);
+        await locks.IndexGate.WaitAsync(Ct);
+        Task? reencryption = null;
+        Action<UnlockedVault, IReadOnlyList<Kumbu.Core.Paths.VaultPath>> asks = (vault, _) =>
+        {
+            if (vault.Id == current.Id) reencryption ??= Catalog.RekeyAsync(current.Id, "x", new byte[32], givesUp.Token);
+        };
+        // Told of last: what follows the write waits for the index as well.
+        var recorded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action<string> tells = id =>
+        {
+            if (id == current.Id) recorded.TrySetResult();
+        };
+        Catalog.Written += asks;
+        Catalog.NotesChanged += tells;
+        try
+        {
+            var write = stale.TryCreateAsync(new Kumbu.Core.Notes.StoredNote(path, "late\n", 1, "lea", _time.GetUtcNow().UtcDateTime, [], Ref: Kumbu.Core.Notes.WriterRef.Server), Ct);
+            await recorded.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+            await givesUp.CancelAsync();
+            locks.IndexGate.Release();
+            Assert.True(await write);
+        }
+        finally
+        {
+            Catalog.Written -= asks;
+            Catalog.NotesChanged -= tells;
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reencryption!);
+        Assert.Same(current, Catalog.Current(current.Id));
+        Assert.True(current.Notes.ContainsKey(path));
+        Assert.True(current.ChangedAt.ContainsKey(path));
+    }
+
+    [Fact]
     public async Task A_committed_write_through_an_older_object_succeeds_when_reading_it_again_fails()
     {
         var user = await NewAsync(Api);
