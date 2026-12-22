@@ -23,7 +23,7 @@ action on a note, the offline copy); an admin's view over everybody's jobs.
 | `semantic-search` | A vault's notes and PDFs to be embedded | left, of all | `budget` (paused, until the month turns), `rate` (goes on slowly), `provider-down`, `key-refused` (the vault's own key; the owner is needed), `model-preparing`, `settling` (just written, queued once no write came for 20 seconds) |
 | `semantic-search`, failed | Notes and PDFs whose last attempt failed | how many | Try again; listed only for who may write in the vault, as a reader can do nothing about it |
 | `pdf-text` | PDFs whose text is read by the sidecar | left | `sidecar-down` |
-| `drive-index` | The index of a drive's picked folders | done of all | `rate`, `budget`, `next-check` |
+| `drive-index` | The index of a drive's picked folders | done of all | `rate`, `budget`, `next-check`, `provider-down`, `key-refused`, `model-preparing` |
 | `drive-index`, stopped | | | `unauthorised`, `out-of-space` |
 | `re-encryption` | A vault under a new key | none | `retry` (after a failed attempt) |
 | `pdf-notes` | A PDF turned into notes by an AI action (its own design) | pages, done of all | `budget`, `provider`, `restarted`; its own failures |
@@ -46,9 +46,9 @@ content at an unlock; a second record of them could only be wrong. It also adds 
 outside the vault's seal. The price: what is finished is gone from the list. The empty page says "Nothing is running or waiting", and no more:
 "everything is indexed" would be wrong for a vault whose provider is gone or on a server without semantic search. `pdf-notes` is the exception and keeps its own, sealed, as its result is a draft she waits for.
 
-A locked vault has no jobs: nothing runs in it. Asked by a session, the list leaves it locked and out, and keeps no vault open:
+A locked vault isn't listed: once locked, nothing new starts in it (what was under way may still end). Asked by a session, the list leaves it locked and out, and keeps no vault open:
 *why*, the sidebar asks every minute, and a vault it unlocked each time would never lock. A drive's run that ended with files left,
-as its hour was up or its server went out of reach, says so in memory until its next check (`next-check`).
+as its hour was up or its server or the embedding provider went out of reach, says so in memory until its next check (`next-check`).
 
 ## 4. API
 
@@ -69,11 +69,11 @@ people's jobs isn't told: it would tell her about them.
 
 **A page, Background jobs, in the Me window** (`/me/jobs`): it spans her vaults, which is what Me is for. Sections by what
 they ask of her: Needs you, Running, Waiting, Paused. Each job: what it does, the vault, the figure, a bar where the whole
-is known, the reason in a sentence with what to do (Try again, the drive's settings, where the password is replaced, or the settings of her own key), "Show the queue". Asked again every 2 seconds while something runs, every 15 otherwise.
+is known, the reason in a sentence with what to do (Try again, the drive's settings, where the password is replaced, or the settings of her own key), "Show the queue". Asked again every 2 seconds while something runs or waits, every 15 otherwise.
 
 **A line in the sidebar**, under Recent changes, only while something runs or needs her (what waits isn't being worked on, and a note just written would make it flicker): "Working in the background", or
 "2 background jobs need you". It leads to the page. On a phone it is in Me & settings, whose closed header shows a dot.
-Not for `paused`: a budget used up on the 10th would stand there for three weeks, with nothing she can do about it.
+Not for files that couldn't be indexed: one that a provider refuses for good would stand there for ever; the page has them. Not for `paused`: a budget used up on the 10th would stand there for three weeks, with nothing she can do about it.
 Asked every minute, every 5 seconds while something runs, not while the tab is hidden or offline.
 
 The lines in the vault list, on a vault's Search tab and above a drive's tree stay: they answer the question where it arises.
@@ -93,9 +93,9 @@ where the draft waits, and a finished draft is `needsYou`.
 
 ## 8. Tests, written first
 
-List: a queue under way, notes just written, a locked vault left locked, files hidden from agents, a refused own key, a drive's hour over, a held one by budget and by rate, one in a hidden discreet vault, another person's vault, a member of a shared
+List: a queue under way, notes just written, a locked vault left locked, files hidden from agents, a refused own key, a drive's hour over, a held one by budget, one in a hidden discreet vault, another person's vault, a member of a shared
 one. Files: order, what is worked on first, the cap, failed ones, another's vault. Retry: queues again; a reader is refused. PDFs: waiting,
-sidecar down. Drives: progress, refused password, paused. Re-encryption. `sh jobs`: each sentence, a vault given, nothing to do. Web: each
+sidecar down. Drives: progress, refused password, full storage, paused, a model that doesn't answer. Re-encryption. `sh jobs`: each sentence, a vault given, nothing to do. Web: each
 section, each reason, the line in the sidebar appearing and leaving, the queue opened, retry, a discreet vault hidden while its jobs are shown, a server that no longer answers.
 
 ## 9. For the audit

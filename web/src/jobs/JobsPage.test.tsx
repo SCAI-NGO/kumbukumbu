@@ -141,10 +141,12 @@ describe("Me › Background jobs, beside other things", () => {
   it("says that the server no longer answers, above what it said last", async () => {
     let down = false;
     api(() => [job({ left: 3, total: 9 })], { "GET /api/jobs": () => (down ? json(500, { message: "Down." }) : json(200, { jobs: [job({ left: 3, total: 9 })] })) });
-    renderApp("/me/jobs");
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderApp("/me/jobs", queryClient);
     await section("Running");
     down = true;
-    await waitFor(() => expect(screen.queryByRole("link", { name: /Working in the background/ })).toBeNull(), { timeout: 4_000 });
+    await act(() => queryClient.refetchQueries({ queryKey: ["jobs"] }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: /Working in the background/ })).toBeNull());
     expect(within(screen.getByRole("region", { name: "Running" }).parentElement!).getByRole("alert")).toBeInTheDocument();
   });
 
@@ -168,6 +170,25 @@ describe("Me › Background jobs, beside other things", () => {
     expect(screen.queryByText("Tagebuch", { selector: "li p" })).toBeNull();
     expect(JSON.stringify(queryClient.getQueryCache().findAll({ queryKey: ["jobs"] }).map((q) => q.state.data ?? null))).not.toMatch(/Tagebuch|geheim/);
   });
+
+  it("closes a discreet drive's settings as it is hidden", async () => {
+    let hidden = false;
+    api(() => (hidden ? [] : [job({ kind: "drive-index", vault: "Tagebuch", state: "failed", reason: "unauthorised", needsYou: true })]), {
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: !hidden, until: null } }),
+      "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }, ...(hidden ? [] : [{ name: "Tagebuch", notes: 0, discreet: true, kind: "webdav" }])]),
+      "GET /api/drives/Tagebuch/settings": () => new Promise<Response>(() => {}),
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = renderApp("/me/jobs", queryClient);
+    await userEvent.click(within(await section("Needs you")).getByRole("button", { name: "Open the drive's settings" }));
+    expect(await screen.findByRole("dialog", { name: /Tagebuch/ })).toBeInTheDocument();
+    await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
+    hidden = true;
+    await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: "/me/jobs" }));
+    await screen.findByText("Nothing is running or waiting");
+    expect(screen.queryByRole("dialog", { name: /Tagebuch/ })).toBeNull();
+    expect(document.body.textContent).not.toContain("Tagebuch");
+  });
 });
 
 describe("the sidebar's line", () => {
@@ -188,7 +209,7 @@ describe("the sidebar's line", () => {
     expect(screen.queryByRole("link", { name: /background/ })).toBeNull();
 
     cleanup();
-    jobs = [job({ state: "failed", left: 1, needsYou: true }), job({ left: 3, total: 9 })];
+    jobs = [job({ kind: "drive-index", state: "failed", reason: "unauthorised", needsYou: true }), job({ state: "failed", left: 1, needsYou: true }), job({ left: 3, total: 9 })];
     renderApp("/");
     expect(await screen.findByRole("link", { name: "1 background job needs you" })).toBeInTheDocument();
 

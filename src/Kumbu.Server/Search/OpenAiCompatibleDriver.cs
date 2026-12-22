@@ -80,8 +80,6 @@ public sealed class OpenAiCompatibleDriver : IEmbeddingDriver
     /// <summary>Whether a search query can be embedded now (what the search and the provider list ask).</summary>
     public SemanticState State => PausedFor(query: true) is null ? SemanticState.Ready : SemanticState.Off;
 
-    public SemanticState IndexState => PausedFor(query: false) is null ? SemanticState.Ready : SemanticState.Off;
-
     public string? Reason => PausedFor(query: true)?.Reason;
 
     private PauseState? PausedFor(bool query)

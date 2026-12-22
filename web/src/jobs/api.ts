@@ -32,16 +32,16 @@ const jobsKey = ["jobs"] as const;
 export const isBusy = (j: Job) => j.state === "running" || j.state === "waiting";
 
 /**
- * The background jobs, asked again every `busy` ms while one runs or waits, every `idle` ms else; not while the tab is
+ * The background jobs, asked again every `busy` ms while one is busy (`isBusy`: runs or waits, unless the caller says otherwise), every `idle` ms else; not while the tab is
  * hidden (TanStack Query's default).
  */
-export function useJobs({ enabled = true, busy, idle }: { enabled?: boolean; busy: number; idle: number }) {
+export function useJobs({ enabled = true, busy, idle, isBusy: counts = isBusy }: { enabled?: boolean; busy: number; idle: number; isBusy?(job: Job): boolean }) {
   return useQuery({
     queryKey: jobsKey,
     queryFn: async () => (await call(untyped.GET<{ jobs: Job[] }>("/api/jobs", { params: {} }))).jobs,
     enabled,
     retry: false,
-    refetchInterval: (query) => (query.state.data?.some(isBusy) ? busy : idle),
+    refetchInterval: (query) => (query.state.data?.some(counts) ? busy : idle),
   });
 }
 

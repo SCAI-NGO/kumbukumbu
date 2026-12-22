@@ -146,6 +146,7 @@ public sealed class JobsApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.False(w.Catalog.IsOpen(w.Drive));
 
         Assert.Empty(await JobsAsync(w.User));
+        using (var files = await w.User.GetAsync("/api/jobs/drive-index/Cloud/files")) Assert.Equal(HttpStatusCode.NotFound, files.StatusCode);
 
         Assert.DoesNotContain(w.Catalog.OpenVaults, v => v.Owner == w.User.User.Id);
     }
@@ -310,6 +311,31 @@ public sealed class JobsApiTests(KumbuAppFactory app) : IAsyncDisposable
         w.Drive.Drive = w.Drive.Drive! with { Status = Kumbu.Server.Drives.DriveStatus.Unauthorised };
         var stopped = Assert.Single(await JobsAsync(w.User), j => Text(j, "kind") == "drive-index");
         Assert.Equal(("failed", "unauthorised", true), (Text(stopped, "state"), Text(stopped, "reason"), stopped["needsYou"]!.GetValue<bool>()));
+        w.Drive.Drive = w.Drive.Drive! with { Status = Kumbu.Server.Drives.DriveStatus.OutOfSpace };
+        Assert.Equal("out-of-space", Text(Assert.Single(await JobsAsync(w.User), j => Text(j, "kind") == "drive-index"), "reason"));
+        // Paused by the last check, but nothing holds it any more.
+        w.Drive.Drive = w.Drive.Drive! with { Status = Kumbu.Server.Drives.DriveStatus.Paused };
+        Assert.Equal("next-check", Text(Assert.Single(await JobsAsync(w.User), j => Text(j, "kind") == "drive-index"), "reason"));
+    }
+
+    [Fact]
+    public async Task A_drive_whose_model_doesnt_answer_says_so_and_one_refused_file_holds_up_no_other()
+    {
+        var embedder = new FakeEmbedder { Failure = new EmbeddingUnavailableException("down", providerDown: true) };
+        var w = await DriveIndexerTests.NewWorldAsync(app, b => b.ConfigureServices(s =>
+        {
+            s.RemoveAll<IEmbeddingDriver>();
+            s.AddSingleton<IEmbeddingDriver>(embedder);
+        }), "/Notes");
+        await Assert.ThrowsAnyAsync<EmbeddingUnavailableException>(() => w.Indexer.CheckAsync(w.Drive, Ct));
+
+        var job = Assert.Single(await JobsAsync(w.User), j => Text(j, "kind") == "drive-index");
+        Assert.Equal(("waiting", "provider-down", 4), (Text(job, "state"), Text(job, "reason"), Left(job)));
+
+        (embedder.Failure, embedder.Refuses) = (null, t => t.Contains("Deep", StringComparison.Ordinal));
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.Equal(3, w.Drive.Embeddings.Count);
+        Assert.DoesNotContain(await JobsAsync(w.User), j => Text(j, "kind") == "drive-index");
     }
 
     [Fact]

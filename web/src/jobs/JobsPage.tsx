@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { CircleAlert, FileCheck, Hourglass, LoaderCircle, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { errorText } from "../api/error-text";
 import { FormError, secondaryButtonClass } from "../components/form";
-import DriveSettings from "../drives/DriveSettings";
+import { showDriveDialog, useDriveDialog } from "../drives/files";
 import { formatLocale } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
 import { useJobFiles, useJobs, useRetry, type Job } from "./api";
@@ -105,7 +105,7 @@ function Files({ job, id }: { job: Job; id: string }) {
   );
 }
 
-function JobCard({ job, onDriveSettings }: { job: Job; onDriveSettings(vault: string): void }) {
+function JobCard({ job }: { job: Job }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const id = useId();
@@ -127,7 +127,7 @@ function JobCard({ job, onDriveSettings }: { job: Job; onDriveSettings(vault: st
     );
   if (job.kind === "drive-index" && failed)
     actions.push(
-      <button key="drive" type="button" onClick={() => onDriveSettings(job.vault)} className={secondaryButtonClass}>
+      <button key="drive" type="button" onClick={() => showDriveDialog({ kind: "settings", vault: job.vault })} className={secondaryButtonClass}>
         {t("jobs.page.driveSettings")}
       </button>,
     );
@@ -194,8 +194,12 @@ export default function JobsPage() {
   const { t } = useTranslation();
   const offline = useOffline();
   const jobs = useJobs({ enabled: !offline, busy: 2_000, idle: 15_000 });
-  // Here, not on its card: the card goes once the password is right, and the dialog says so.
-  const [drive, setDrive] = useState<string | null>(null);
+  // The drive's settings closed, the password in them may be right now.
+  const { refetch } = jobs;
+  const dialog = useDriveDialog((s) => s.open !== null);
+  useEffect(() => {
+    if (dialog) return () => void refetch();
+  }, [dialog, refetch]);
   if (offline) return <p className="text-muted">{t("jobs.page.offline")}</p>;
   if (jobs.isError && !jobs.data) return <FormError>{errorText(jobs.error)}</FormError>;
   if (!jobs.data) return <p className="text-muted">{t("common.loading")}</p>;
@@ -217,21 +221,12 @@ export default function JobsPage() {
             <h3 className="text-sm font-medium text-muted">{t(`jobs.section.${section}`)}</h3>
             <ul className="flex flex-col gap-2">
               {shown.map((j) => (
-                <JobCard key={keyOf(j)} job={j} onDriveSettings={setDrive} />
+                <JobCard key={keyOf(j)} job={j} />
               ))}
             </ul>
           </section>
         );
       })}
-      {drive !== null && (
-        <DriveSettings
-          vault={drive}
-          onClose={() => {
-            setDrive(null);
-            void jobs.refetch();
-          }}
-        />
-      )}
     </div>
   );
 }

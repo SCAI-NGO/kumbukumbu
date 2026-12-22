@@ -82,7 +82,7 @@ public sealed class FakeEmbedder(SemanticState state = SemanticState.Ready, stri
         if (Refuses is { } refuses && texts.Any(refuses))
         {
             Refused++;
-            throw new InvalidOperationException("The provider refuses this text");
+            throw new EmbeddingUnavailableException("the provider refuses this text", providerDown: false);
         }
 
         if (texts.Count > MaxBatch) throw new ArgumentException($"At most {MaxBatch} texts per call", nameof(texts));

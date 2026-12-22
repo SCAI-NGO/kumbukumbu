@@ -50,7 +50,7 @@ public sealed class BackgroundJobs(
 
             if (vault.Kind == VaultKinds.WebDav)
             {
-                if (await DriveAsync(vault, name, ct) is { } drive) jobs.Add(drive);
+                if (await DriveAsync(access, ct) is { } drive) jobs.Add(drive);
                 continue;
             }
 
@@ -81,10 +81,11 @@ public sealed class BackgroundJobs(
     }
 
     /// <summary>The files behind the job of <paramref name="kind"/> of the vault, or with <paramref name="failed"/> those that failed; null
-    /// if the caller has no such vault. Empty for a job without files.</summary>
+    /// if the caller has no such vault, or it is locked. Empty for a job without files.</summary>
     public async Task<JobFiles?> FilesAsync(string kind, string vaultName, bool failed, CancellationToken ct)
     {
-        if (await FindAsync(vaultName, ct) is not { Vault: { Pending: false } vault } access) return null;
+        // Asked again and again while the queue is shown: as the list, it unlocks nothing.
+        if (Named(await caller.VaultsOpenNowAsync(ct), vaultName) is not { Vault: { Pending: false } vault } access) return null;
         switch (kind)
         {
             case JobKinds.SemanticSearch when failed:
@@ -108,7 +109,7 @@ public sealed class BackgroundJobs(
     /// <summary>Queues anew what failed to be indexed; null if the caller has no such vault, false if she may not write to it.</summary>
     public async Task<bool?> RetryAsync(string vaultName, CancellationToken ct)
     {
-        if (await FindAsync(vaultName, ct) is not { } access) return null;
+        if (Named(await caller.OpenVaultsAsync(ct), vaultName) is not { } access) return null;
         if (!MayRetry(access)) return false;
         if (!access.Vault.Pending) index.RetryFailed(access.Vault);
         return true;
@@ -120,9 +121,7 @@ public sealed class BackgroundJobs(
         var indexing = index.IndexingIn(vault) is { } now && Shows(access, now);
         var queued = store.MayHide ? index.QueueIn(vault).Count(p => Shows(access, p)) : index.QueuedIn(vault);
         var left = queued + (indexing ? 1 : 0) + index.SettlingIn(vault).Count(p => Shows(access, p));
-        if (left == 0 || index.Providers.Resolve(vault) is not { Driver: { } driver } provider) return null;
-        // On a server without semantic search the queue is never worked off: nothing the person waits for.
-        if (provider.Name == EmbeddingProviders.Internal && driver.State == SemanticState.Off && !options.Value.Search.Enabled) return null;
+        if (left == 0 || index.Providers.Resolve(vault) is not { } provider || NeverIndexed(provider)) return null;
         // What left the vault waits to leave the index too, so more may be left than there is.
         var job = new Job(JobKinds.SemanticSearch, access.Name, JobStates.Running, left, Math.Max(left, index.IndexableIn(vault).Count(p => Shows(access, p))));
         if (queued == 0 && !indexing) return job with { State = JobStates.Waiting, Reason = JobReasons.Settling };
@@ -133,23 +132,38 @@ public sealed class BackgroundJobs(
                 : job with { Reason = JobReasons.Rate };
         }
 
-        return driver.IndexState switch
-        {
-            SemanticState.Ready => job,
-            // Her own key, which TensorX refuses until she replaces it.
-            SemanticState.Off when vault.EmbeddingProvider == Byok.Provider && vault.EmbeddingKey is { } key && index.Providers.Byok?.RefusedAt(key) is not null =>
-                job with { State = JobStates.Paused, Reason = JobReasons.KeyRefused, NeedsYou = access.IsOwner },
-            SemanticState.Preparing => job with { State = JobStates.Waiting, Reason = JobReasons.ModelPreparing },
-            _ => job with { State = JobStates.Waiting, Reason = JobReasons.ProviderDown },
-        };
+        return Stalled(job, access) ?? job;
     }
 
-    private async Task<Job?> DriveAsync(UnlockedVault vault, string name, CancellationToken ct)
+    /// <summary>The job where the vault's embedding model or its provider holds it up; null where it doesn't.</summary>
+    private Job? Stalled(Job job, VaultAccess access)
     {
+        var vault = access.Vault;
+        if (index.Providers.Resolve(vault) is not { } provider) return null;
+        if (provider.Driver.State == SemanticState.Preparing) return job with { State = JobStates.Waiting, Reason = JobReasons.ModelPreparing };
+        // An external provider's own state also pauses for a search that failed; what the index last heard of it counts.
+        if (index.UnansweredSince(vault) is not { } since)
+        {
+            return provider.External || provider.Driver.State == SemanticState.Ready ? null : job with { State = JobStates.Waiting, Reason = JobReasons.ProviderDown };
+        }
+
+        // Her own key, which TensorX refuses until she replaces it.
+        return vault.EmbeddingProvider == Byok.Provider && vault.EmbeddingKey is { } key && index.Providers.Byok?.RefusedAt(key) >= since
+            ? job with { State = JobStates.Paused, Reason = JobReasons.KeyRefused, NeedsYou = access.IsOwner }
+            : job with { State = JobStates.Waiting, Reason = JobReasons.ProviderDown };
+    }
+
+    /// <summary>On a server without semantic search nothing is ever indexed: nothing the person waits for.</summary>
+    private bool NeverIndexed(EmbeddingProvider provider) =>
+        provider.Name == EmbeddingProviders.Internal && provider.Driver.State == SemanticState.Off && !options.Value.Search.Enabled;
+
+    private async Task<Job?> DriveAsync(VaultAccess access, CancellationToken ct)
+    {
+        var (vault, name) = (access.Vault, access.Name);
         if (drives.Progress(vault.Id) is { } progress)
         {
             var job = new Job(JobKinds.DriveIndex, name, JobStates.Running, progress.Total - progress.Done, progress.Total);
-            return await index.HoldAsync(vault, ct) is { Why: EmbeddingHoldReason.Rate } ? job with { Reason = JobReasons.Rate } : job;
+            return await index.HoldAsync(vault, ct) is { Why: EmbeddingHoldReason.Rate } ? job with { Reason = JobReasons.Rate } : Stalled(job, access) ?? job;
         }
 
         switch (vault.Drive?.Status)
@@ -164,7 +178,9 @@ public sealed class BackgroundJobs(
                     ? new(JobKinds.DriveIndex, name, JobStates.Paused, Reason: JobReasons.Budget, Until: hold.Renews)
                     : new(JobKinds.DriveIndex, name, JobStates.Waiting, Reason: JobReasons.NextCheck);
             default:
-                return drives.LeftFor(vault.Id) is > 0 and var left ? new(JobKinds.DriveIndex, name, JobStates.Waiting, left, Reason: JobReasons.NextCheck) : null;
+                if (drives.LeftFor(vault.Id) is not (> 0 and var left) || index.Providers.Resolve(vault) is not { } provider || NeverIndexed(provider)) return null;
+                var rest = new Job(JobKinds.DriveIndex, name, JobStates.Waiting, left, Reason: JobReasons.NextCheck);
+                return Stalled(rest, access) ?? rest;
         }
     }
 
@@ -199,5 +215,5 @@ public sealed class BackgroundJobs(
 
     private static string Inside(VaultPath path) => string.Join('/', path.Segments.Skip(1));
 
-    private async Task<VaultAccess?> FindAsync(string name, CancellationToken ct) => (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Name == name);
+    private static VaultAccess? Named(IReadOnlyList<VaultAccess> vaults, string name) => vaults.FirstOrDefault(a => a.Name == name);
 }

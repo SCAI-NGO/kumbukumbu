@@ -53,6 +53,8 @@ public sealed class SearchIndex : BackgroundService
     private int _busy;
     // What each route's queue is indexing now.
     private readonly ConcurrentDictionary<string, (string Vault, VaultPath Path)> _indexing = new(StringComparer.Ordinal);
+    // Each route whose provider doesn't answer the index, since when; gone with its next answer. A failed search doesn't count.
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _unanswered = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stopping = new();
     private readonly SemaphoreSlim _warming = new(1, 1);
     private Task _warm = Task.CompletedTask;
@@ -145,6 +147,9 @@ public sealed class SearchIndex : BackgroundService
     /// anew, after a switch of model, the count of what is left (the one being indexed not counted).</summary>
     public int QueuedIn(UnlockedVault vault) =>
         _queuedPerVault.TryGetValue((_providers.RouteOf(vault), vault.Id), out var n) ? n : 0;
+
+    /// <summary>Since when the vault's provider doesn't answer the index; null while it does.</summary>
+    internal DateTimeOffset? UnansweredSince(UnlockedVault vault) => _unanswered.TryGetValue(_providers.RouteOf(vault), out var since) ? since : null;
 
     /// <summary>The vault's note or PDF its provider's queue is indexing now, if any.</summary>
     internal VaultPath? IndexingIn(UnlockedVault vault) =>
@@ -689,9 +694,11 @@ public sealed class SearchIndex : BackgroundService
             if (_providers.RouteOf(vault) != provider || !MayIndex(vault, path)) return;
             Embedded embedded;
             var started = Stopwatch.GetTimestamp();
+            var asked = _time.GetUtcNow();
             try
             {
                 embedded = await driver.EmbedCountedAsync([.. batch.Select(i => texts[i])], query: false, embedding.Token);
+                _unanswered.TryRemove(provider, out _);
             }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
@@ -702,6 +709,7 @@ public sealed class SearchIndex : BackgroundService
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
+                if (e is EmbeddingUnavailableException { ProviderDown: true }) _unanswered.TryAdd(provider, asked);
                 KumbuMetrics.EmbeddingFailed(kind);
                 throw;
             }

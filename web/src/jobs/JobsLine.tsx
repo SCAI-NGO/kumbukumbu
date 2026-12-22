@@ -4,19 +4,22 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { formatLocale } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
-import { useJobs } from "./api";
+import { useJobs, type Job } from "./api";
+
+const runs = (j: Job) => j.state === "running";
 
 /**
- * What the sidebar says of the background jobs (background jobs design §5): how many need her, else how many run; null
+ * What the sidebar says of the background jobs (background jobs design §5): how many need her, but for files that
+ * couldn't be indexed (a file a provider refuses for good would stand here for ever), else how many run; null
  * for none, and while the server can't be asked. One that waits isn't being worked on, and a paused one would stand there for
  * weeks, with nothing she can do.
  */
 export function useJobsNotice(): { needs: boolean; count: number } | null {
   const offline = useOffline();
-  const asked = useJobs({ enabled: !offline, busy: 5_000, idle: 60_000 });
+  const asked = useJobs({ enabled: !offline, busy: 5_000, idle: 60_000, isBusy: runs });
   const jobs = offline || asked.isError ? [] : (asked.data ?? []);
-  const needs = jobs.filter((j) => j.needsYou).length;
-  const count = needs || jobs.filter((j) => j.state === "running").length;
+  const needs = jobs.filter((j) => j.needsYou && !(j.kind === "semantic-search" && j.state === "failed")).length;
+  const count = needs || jobs.filter(runs).length;
   return count > 0 ? { needs: needs > 0, count } : null;
 }
 

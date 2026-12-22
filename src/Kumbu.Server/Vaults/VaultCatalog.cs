@@ -377,7 +377,7 @@ public sealed partial class VaultCatalog(
             UnlockedVault? vault;
             try
             {
-                vault = await LoadAsync(slot.Vault, vaultKey, ct);
+                vault = await LoadAsync(slot.Vault, vaultKey, ct, openOnly);
             }
             catch (VaultBusyException)
             {
@@ -386,7 +386,7 @@ public sealed partial class VaultCatalog(
                 var again = await Slots.Find(f.Eq(s => s.Kind, slot.Kind) & f.Eq(s => s.Lookup, lookup) & f.Eq(s => s.Vault, slot.Vault)
                     & f.Eq(s => s.Membership, slot.Membership)).FirstOrDefaultAsync(ct);
                 if (again is null || OpenUserSlot(again) is not { } newKey) continue;
-                vault = await LoadAsync(slot.Vault, vaultKey = newKey, ct);
+                vault = await LoadAsync(slot.Vault, vaultKey = newKey, ct, openOnly);
             }
 
             if (vault is null) continue;
@@ -2048,7 +2048,7 @@ public sealed partial class VaultCatalog(
     /// documents, with the vault's id.</summary>
     internal Func<string, Task>? LoadBetweenReads { get; set; }
 
-    private async Task<UnlockedVault?> LoadAsync(string id, byte[] vaultKey, CancellationToken ct)
+    private async Task<UnlockedVault?> LoadAsync(string id, byte[] vaultKey, CancellationToken ct, bool openOnly = false)
     {
         await EnterLoadingAsync(id, ct);
         try
@@ -2068,7 +2068,7 @@ public sealed partial class VaultCatalog(
             }
 
             var doc = await Vaults.Find(v => v.Id == id).FirstOrDefaultAsync(ct);
-            if (doc is null) return null;
+            if (doc is null || (openOnly && doc.RekeyStartedAt is null)) return null;
             VaultMeta meta;
             try
             {
