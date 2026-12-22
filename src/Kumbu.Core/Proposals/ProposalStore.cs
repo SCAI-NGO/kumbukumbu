@@ -120,6 +120,8 @@ public sealed class ProposalStore(INoteStore inner, IEnumerable<ProposedNote> pr
 
     public Task<IReadOnlyDictionary<string, string>> VaultIdsAsync(CancellationToken ct) => inner.VaultIdsAsync(ct);
 
+    public Task<IReadOnlyDictionary<VaultPath, Travels>> TravelsAsync(string vault, CancellationToken ct) => inner.TravelsAsync(vault, ct);
+
     public Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct) => inner.FindMoveAsync(from, ct);
 
     public Task<IReadOnlyList<MoveRecord>> ListMovesAsync(VaultPath dir, CancellationToken ct) => inner.ListMovesAsync(dir, ct);

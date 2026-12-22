@@ -118,6 +118,10 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
 
     public Task<IReadOnlyDictionary<string, string>> VaultIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<string, string>>(Ids);
 
+    public Task<IReadOnlyDictionary<VaultPath, Travels>> TravelsAsync(string vault, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<VaultPath, Travels>>(
+            _notes.Values.Where(n => n.Path.Vault == vault && n.Travels is not null).ToDictionary(n => n.Path, n => n.Travels!));
+
     public Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct) =>
         Task.FromResult(_moves.Where(m => m.From == from).OrderByDescending(m => m.MovedAt).FirstOrDefault());
 

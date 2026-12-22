@@ -56,7 +56,8 @@ public sealed partial class TreeWriter
         if (stayed is null)
         {
             var message = copied.Result.Output.Replace($"copied {source.Value} to", $"moved {source.Value} to", StringComparison.Ordinal);
-            return new TreeChange(ShellResult.Ok($"{message}; the original, with its history, is in {source.Vault}'s trash") with { Version = copied.Result.Version }, leave.Trashes)
+            message += $"; the original, with its history, is in {source.Vault}'s trash" + await MendLinksToAsync(target.Vault!, copied.Created);
+            return new TreeChange(ShellResult.Ok(message) with { Version = copied.Result.Version }, leave.Trashes)
             {
                 Created = copied.Created,
             };
@@ -73,10 +74,13 @@ public sealed partial class TreeWriter
         ShellResult.Error($"{Mv}: nothing was moved: {changed.Value} changed meanwhile; try again") with { Kind = ShellErrorKind.Conflict };
 
     /// <summary>What a copy into another vault writes beyond the plain copy: each note's text with its links rewritten,
-    /// the files brought along, and what it says about them; <see cref="Changed"/> names a path that changed while read.</summary>
+    /// the files brought along, and what it says about them; <see cref="Changed"/> names a path that changed while read, and
+    /// <see cref="Travels"/> is what each note takes along if the original goes (ADR 0221).</summary>
     private sealed record Across(Dictionary<VaultPath, string> Contents, List<(StoredAttachment From, VaultPath To)> Brought, int Rewritten, int LeftBehind)
     {
         public VaultPath? Changed { get; init; }
+
+        public IReadOnlyDictionary<VaultPath, Travels> Travels { get; init; } = new Dictionary<VaultPath, Travels>();
 
         public string Sentence(string sourceVault)
         {
@@ -156,9 +160,17 @@ public sealed partial class TreeWriter
         var aliases = there.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases);
         foreach (var (from, to) in notes) aliases[to] = here.Extracts.GetValueOrDefault(from.Path)?.Aliases ?? [];
         var after = new LinkResolver(targetVault, [.. there.Extracts.Keys, .. notes.Select(n => n.To)], afterFiles, aliases);
+        // What came from another vault earlier, but for what is hidden from the caller: a rewritten link would name it to them.
+        var hidden = await store.HiddenAsync(VaultPath.Root.Child(targetVault), ct);
+        var arrived = new Arrivals((await store.TravelsAsync(targetVault, ct)).Where(t => !hidden.Contains(t.Key)), aliases);
+        var ids = await store.VaultIdsAsync(ct);
+        var (home, targetId) = (ids.GetValueOrDefault(sourceVault), ids.GetValueOrDefault(targetVault));
+        var travels = new Dictionary<VaultPath, Travels>();
         var (rewritten, leftBehind) = (0, 0);
         foreach (var (from, to) in notes)
         {
+            var left = new Dictionary<string, VaultPath>(StringComparer.Ordinal);
+            if (home is not null) travels[to] = Travels.After(from, home, left);
             // An article's text is its source's, to be copied as it is; the source's relink points its links in the other vault.
             if (from.Source is not null) continue;
             var list = new List<(NoteLink Link, string Replacement)>();
@@ -166,16 +178,29 @@ public sealed partial class TreeWriter
             {
                 if (link.Target.Trim().Length == 0) continue;
                 var was = before.Resolve(from.Path, link);
-                if (!NoteMover.Found(was)) continue;
-                if (!map.TryGetValue(was.Target!, out var meant))
+                VaultPath? meant;
+                if (!NoteMover.Found(was))
+                {
+                    // It may name a note that went to the target vault before this one, or one there that this one left (ADR 0221).
+                    if (was.Kind != LinkKind.NotFound || home is null) continue;
+                    var named = from.Travels?.Links.GetValueOrDefault(link.Target);
+                    meant = (named is null ? null : arrived.At(named) ?? Home(named)) ?? arrived.Named(from.Path.WithVault(home), link);
+                    if (meant is null)
+                    {
+                        if (named is not null) left.TryAdd(link.Target, named);
+                        continue;
+                    }
+                }
+                else if (!map.TryGetValue(was.Target!, out meant))
                 {
                     leftBehind++;
+                    if (home is not null && was.Kind == LinkKind.Note) left.TryAdd(link.Target, was.Target!.WithVault(home));
                     continue;
                 }
 
                 var now = after.Resolve(to, link);
                 if (NoteMover.Found(now) && now.Target == meant) continue;
-                list.Add((link, link is WikiLink w ? w.WithTarget(NoteMover.NewTarget(w.Target, to, meant, namedMovedNote: true, after)) : ((MarkdownLink)link).WithPath(meant)));
+                list.Add((link, NoteMover.Retargeted(link, to, meant, after)));
             }
 
             if (list.Count == 0) continue;
@@ -184,7 +209,75 @@ public sealed partial class TreeWriter
             rewritten += list.Count;
         }
 
-        return new Across(contents, brought, rewritten, leftBehind);
+        return new Across(contents, brought, rewritten, leftBehind) { Travels = travels };
+
+        VaultPath? Home(VaultPath named) =>
+            named.Vault == targetId && named.WithVault(targetVault) is var at && there.Extracts.ContainsKey(at) && !hidden.Contains(at) ? at : null;
+    }
+
+    /// <summary>
+    /// After a move into <paramref name="vault"/>, the links there that named one of the <paramref name="moved"/> notes where it
+    /// lay before and led nowhere since are made to lead to it again (ADR 0221): links of notes that came from the same vault
+    /// earlier, by what they took along, or, as a note comes home, of those that stayed. The move is written and stands, so this never fails it.
+    /// Returns what it did, as the end of the move's message.
+    /// </summary>
+    private async Task<string> MendLinksToAsync(string vault, IReadOnlyList<VaultPath> moved)
+    {
+        // The move is done, whether or not its caller still waits.
+        var ct = CancellationToken.None;
+        try
+        {
+            if (!(await store.VaultIdsAsync(ct)).TryGetValue(vault, out var id)) return "";
+            var travels = await store.TravelsAsync(vault, ct);
+            var graph = await store.GraphAsync(VaultPath.Root.Child(vault), ct);
+            var aliases = graph.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases);
+            var came = moved.ToHashSet();
+            var arrived = new Arrivals(travels, aliases);
+            var before = new LinkResolver(vault, graph.Extracts.Keys.Where(p => !came.Contains(p)), graph.Attachments.Where(p => !came.Contains(p)), aliases);
+            var after = new LinkResolver(vault, graph.Extracts.Keys, graph.Attachments, aliases);
+            var (writer, reference, now) = (caller.WriterIn(vault), caller.ReferenceIn(vault), Now);
+            var changeset = await ChangesetAsync(VaultPath.Root.Child(vault), ct);
+            var batch = new NoteBatch { Changeset = changeset, IsMove = true };
+            var (links, hidden, named) = (0, 0, new List<string>());
+            foreach (var (path, extract) in graph.Extracts)
+            {
+                if (came.Contains(path)) continue;
+                var took = travels.GetValueOrDefault(path)?.Links;
+                var list = new List<(NoteLink Link, string Replacement)>();
+                foreach (var link in extract.Links)
+                {
+                    // Only what a note took along is read as from another vault: any link written since could be a guess at
+                    // that vault's folders, and mending it would confirm it.
+                    var meant = (took?.GetValueOrDefault(link.Target) is { } place ? arrived.At(place) : null) ?? arrived.Named(path.WithVault(id), link);
+                    if (meant is null || !came.Contains(meant) || before.Resolve(path, link).Kind != LinkKind.NotFound) continue;
+                    if (after.Resolve(path, link) is var leads && NoteMover.Found(leads) && leads.Target == meant) continue;
+                    list.Add((link, NoteMover.Retargeted(link, path, meant, after)));
+                }
+
+                // An article's text is its source's; what may not be written, or changed since it was read, keeps its link.
+                if (list.Count == 0 || caller.Refuse(Mv, path) is not null || await store.GetForUpkeepAsync(path, ct) is not { Source: null } current
+                    || NoteMover.Apply(current.Content, list) is not { } content) continue;
+                // Upkeep of the system's, as the links within a vault (ADR 0147, 0148).
+                var upkeep = current.ReadOnly.Any || current.Hidden;
+                if (upkeep) batch.LinkRewrites.Add(path);
+                batch.Replaces.Add((current, NoteWriter.Next(
+                    current, content, Writers.Marked(writer, Mv), reference, now, upkeep ? null : changeset, message: upkeep ? NoteMover.LinkRewrite : null)));
+                links += list.Count;
+                // Never named to an agent it is hidden from.
+                if (current.Hidden) hidden++;
+                else named.Add(path.Value);
+            }
+
+            if (batch.Replaces.Count == 0 || (await store.TryCommitAsync(batch, writer, reference, now, ct)).Count > 0) return "";
+            named.Sort(TextOrder.Default);
+            if (hidden > 0) named.Add(hidden == 1 ? "a note hidden from you" : $"{hidden} notes hidden from you");
+            return $"; {links} {(links == 1 ? "link" : "links")} in {string.Join(", ", named)} {(links == 1 ? "leads" : "lead")} to {(moved.Count == 1 ? "it" : "what moved")} again";
+        }
+        catch (Exception)
+        {
+            // Whatever stopped it, the move before it stands and must not be reported as failed.
+            return "";
+        }
     }
 
     private async Task<bool> FolderBlockedAsync(VaultPath path, CancellationToken ct)
