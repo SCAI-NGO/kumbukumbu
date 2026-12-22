@@ -14,6 +14,7 @@ import { isDrive, mayChange, useBacklinks, useFileMarks, useSourceType, useMayCh
 import { boardUrl, crumbOf, folderOf, noteUrl, titleOf, vaultOf } from "../api/paths";
 import { useNotRelated } from "../api/similar";
 import { usePublications } from "../api/publications";
+import { useDriveFolders } from "../drives/files";
 import { LoadBoundary, LoadFailedSheet, RenderBoundary } from "../components/AppError";
 import { dangerButtonClass, secondaryButtonClass } from "../components/form";
 import { topDialog, useDialog } from "../hooks/useDialog";
@@ -213,7 +214,7 @@ export default function NoteView({
   const vaults = useVaults();
   const vault = vaults.data?.find((v) => v.name === vaultOf(path));
   // A drive's file is read live from its server and only read (WebDAV drives design §6.1): its level is `read`
-  // (`levelOf`), and it has no flags, no calendar and no board.
+  // (`levelOf`), and it has no flags, no calendar and no board. Its changes go through dialogs of their own (`DriveBar`).
   const drive = isDrive(vault);
   const unnamed = useUnnamedVault(path);
   // Offline, a vault this device doesn't keep has nowhere to take a write: the note is only read there.
@@ -233,7 +234,8 @@ export default function NoteView({
   // Where the top bar's Write is on: not while the note is renamed, nor while the server's refusal of a save holds.
   const writeOn = useEditor((s) => mayWrite && !s.renaming.includes(path) && !(s.refused?.path === path && vaults.dataUpdatedAt <= s.refused.at));
   // Files dropped on the note are an upload into its folder: none below `write`.
-  const uploads = useMayChange(path, true);
+  const driveTakes = useDriveFolders(vault);
+  const uploads = useMayChange(path, true) || driveTakes(folderOf(path));
   const createNote = useCreateNote();
   const openNote = useOpenNote();
   const location = useLocation();
@@ -977,7 +979,7 @@ export default function NoteView({
       {note.data && card && !zen && !drive && <BoardLine column={card.column} since={card.since} />}
       {/* Once the vault list says whose vault it is: the owner's bar and a member's differ. */}
       {vault && !zen && !drive && <PublicationBar path={path} owner={vault.owner == null} lastWriteAt={note.data?.lastWriteAt} />}
-      {drive && note.data && !zen && <DriveBar vault={vault!.name} readAt={note.dataUpdatedAt} />}
+      {drive && note.data && !zen && <DriveBar vault={vault!} path={path} marked={marked} readAt={note.dataUpdatedAt} />}
       {sourceType === "wikipedia" && !zen && <ArticleBar path={path} state={articleState} chosen={viewing} shown={shownLanguage} onLanguage={chooseLanguage} textError={textError} hint={typed} />}
       {sourceType === "zotero" && !zen && <ZoteroBar path={path} state={zoteroState} address={props?.find((p) => p.key === "zotero")?.value} hint={typed} />}
       {!zen && (
@@ -1106,7 +1108,7 @@ export default function NoteView({
             {zen && sourceType === "wikipedia" && <ArticleAttribution state={articleState} language={shownLanguage} />}
           </article>
         )}
-        {note.data && drive && !zen && <DriveReadOnlyLine />}
+        {note.data && drive && !zen && <DriveReadOnlyLine vault={vault!} path={path} marked={marked} />}
         {note.data && !panel && !zen && (
           <div className="print:hidden">
             <BacklinksList path={path} />

@@ -88,7 +88,7 @@ public sealed class HiddenDrives
 }
 
 /// <summary>What a kept version is of: the drive's name and the file's path as they were.</summary>
-public sealed record KeptVersionInfo(string Id, string Drive, string DriveName, string Path, DateTime At, DateTime ExpiresAt, long Size, DateTimeOffset? Modified);
+public sealed record KeptVersionInfo(string Id, string Drive, string DriveName, string Path, DateTime At, DateTime ExpiresAt, long Size, DateTimeOffset? Modified, bool Deletable);
 
 /// <summary>A person, as a web session has them: the only caller who can keep, read or delete versions.</summary>
 public sealed record DriveOwner(string UserId, byte[] UserKey)
@@ -400,7 +400,7 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
         return drive is null ? filter : filter & f.Eq(h => h.Drive, drive);
     }
 
-    private static KeptVersionInfo Info(KeptVersionDocument d, Head h) => new(d.Id.ToString(), d.Drive, h.DriveName, h.Path, d.At, d.ExpiresAt, d.Size, h.Modified);
+    private KeptVersionInfo Info(KeptVersionDocument d, Head h) => new(d.Id.ToString(), d.Drive, h.DriveName, h.Path, d.At, d.ExpiresAt, d.Size, h.Modified, d.BusyUntil is null || d.BusyUntil <= Now);
 
     private static Head? OpenHead(DriveKeyring ring, KeptVersionDocument doc)
     {

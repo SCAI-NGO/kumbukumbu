@@ -56,6 +56,11 @@ export default {
     rename: "Renomear ou mover…",
     trash: "Mover para a lixeira",
   },
+  drive: {
+    edit: "Editar…",
+    versions: "Versões anteriores…",
+    delete: "Excluir do servidor…",
+  },
   mark: {
     "prevent-publishing": "Impedir publicação",
     "allow-publishing": "Permitir publicação",

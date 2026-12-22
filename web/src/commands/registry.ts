@@ -83,7 +83,7 @@ type Command = {
  * Every command of a note's or file's menu, defined once (UX package spec §9.1): the tree's menu, the open note's menu,
  * Shift+F10 and the palette show it with the same label (the key `commands.<id>`), icon and key. `note.` acts on a note,
  * `file.` on a note or an attachment, `folder.` on a folder, `mark.` on a note, file or folder; Copy file path and Rename
- * or move… on a folder too.
+ * or move… on a folder too. `drive.` acts on a drive's file.
  */
 export const commands = {
   "folder.new-note": { icon: FilePlus, group: "create" },
@@ -148,6 +148,10 @@ export const commands = {
   "note.publish": { icon: Share2, group: "publish" },
   "mark.prevent-publishing": { icon: EyeOff, group: "publish" },
   "mark.allow-publishing": { icon: Eye, group: "publish" },
+  // A drive's file (writing to drives design §9): each opens a dialog, as nothing on a drive is changed in passing.
+  "drive.edit": { icon: Pencil, group: "open" },
+  "drive.versions": { icon: History, group: "open" },
+  "drive.delete": { icon: Trash2, group: "danger", danger: true },
   "folder.trash": { icon: Trash2, group: "danger", danger: true },
   // The toolbar's tools, in the vault menu where the row has no room for them (spec §3): the tree's, then the views.
   "tree.sort": { icon: ArrowDownUp, group: "tree" },

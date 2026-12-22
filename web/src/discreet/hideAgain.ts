@@ -121,7 +121,7 @@ async function tellServer({ again = false } = {}) {
 let running: Promise<void> | null = null;
 
 /** The answers a view on screen may still show as the vaults are hidden: emptied and asked again, not removed. */
-const ASKED_AGAIN = ["whats-on", "recent", "keys", "dav-shares", "connections"];
+const ASKED_AGAIN = ["whats-on", "recent", "keys", "dav-shares", "connections", "drive-versions", "drive-writes"];
 
 /**
  * Hides the discreet vaults again in this tab (spec §3.8): the open discreet note saves first, then (`tell`) the
@@ -202,8 +202,8 @@ async function run(queryClient: QueryClient, navigate: NavigateFunction, tell: b
     forgetDiscreet();
 
     // What's on and its count named the discreet vaults' entries, as Recent changes and the lists of keys, shares and
-    // connections did: the app's icon is cleared, and each, kept for the views still showing them (the badge, the What's
-    // on page, Recent changes, the Access tabs), is emptied at once and asked again; a removed query would stay on screen
+    // connections and what is kept of drives did: the app's icon is cleared, and each, kept for the views still showing them
+    // (the badge, the What's on page, Recent changes, the Access tabs, the kept versions), is emptied at once and asked again; a removed query would stay on screen
     // with what it had until its view rendered again.
     clearAppBadge();
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" && !ASKED_AGAIN.includes(q.queryKey[0] as string) });

@@ -10,6 +10,7 @@ import { useFavourites } from "../api/favourites";
 import { useSeenOnOpen } from "../watch/api";
 import { useWatchItem } from "../watch/WatchItem";
 import { entry } from "../commands/registry";
+import { driveItems, useDriveWrites } from "../drives/files";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { topDialog } from "../hooks/useDialog";
 import type { MenuItem } from "../components/Menu";
@@ -237,6 +238,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
   const python = useRunAll(path);
   // Asked by the note's header already; read here for the swatches' ring. A drive's files have none (WebDAV drives design §6.1).
   const drive = isDrive(noteVault);
+  const driveWrites = useDriveWrites(noteVault);
   const flag = useFlag(path && flaggable(path) && !drive ? path : null).data?.flag;
   // The blocks of UX package spec §1: open and view, copy, organise, publish, and Move to trash last, alone and in red.
   const items: MenuItem[] = path
@@ -245,7 +247,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
           ? [
               entry("note.find", () => useEditor.getState().setNoteTool("find")),
               // Not in the preview: a version restored would go under the editor's text.
-              ...(preview ? [] : [entry("note.history", () => setHistory(path), { needsConnection: true })]),
+              ...(preview || drive ? [] : [entry("note.history", () => setHistory(path), { needsConnection: true })]),
               // Read mode only, as Note history: the window shows the server's state, which could lag behind the editor's.
               entry("note.blame", () => navigate(blameUrl(path)), { needsConnection: true }),
               hidePropertiesEntry,
@@ -299,6 +301,7 @@ export function useNoteActions(path: string | null, shell: NoteActionsShell): { 
               ...(boxless && mode === "read" && !preview && !marks.sentence && !article ? [entry("note.add-property", () => useEditor.getState().setNoteTool("addProperty"))] : []),
             ])
           : []),
+        ...(drive ? driveItems(path, driveWrites && !marks.sentence) : []),
         ...publishingActions,
         ...(noteChanges ? needing(guarded([{ ...trashItem(ownNote && published, () => shell.onDelete({ kind: "note", path }), "note"), ...(article ? { needsConnection: moves } : {}) }])) : []),
       ]

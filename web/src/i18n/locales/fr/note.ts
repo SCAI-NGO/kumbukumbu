@@ -8,9 +8,11 @@ export default {
   },
   drive: {
     readLive: "Lu en direct depuis {{host}} {{when}}",
-    pill: "Aperçu · lecture seule",
-    notWritten: "Lecture seule dans cet aperçu : Kumbu² 1.1.0 lit les lecteurs mais n'y écrit pas.",
-    readOnly: "Lecture seule dans cet aperçu : Kumbu² 1.1.0 lit les lecteurs mais n'y écrit pas. Pour écrire sur ce fichier, utilisez une note dans l'un de vos coffres.",
+    pill: "Lecture seule",
+    notWritten: "Un fichier d'un lecteur a son propre éditeur : là où les modifications sont autorisées, Modifier se trouve au-dessus du fichier et dans son menu.",
+    adminOff: "Lecture seule : l'administration de ce serveur n'a pas autorisé les modifications sur les lecteurs.",
+    off: "Lecture seule : les modifications sont désactivées pour ce lecteur.",
+    onlyMarkdown: "Parmi les textes d'un lecteur, Kumbu² ne modifie ici que le Markdown, et Python par vos agents.",
   },
   addProperty: {
     title: "Ajouter une propriété",

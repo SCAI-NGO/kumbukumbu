@@ -137,12 +137,15 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/account/fetch-sources/confirm",
         "POST /api/account/two-factor/setup",
         "PUT /api/account/zotero",
+        "DELETE /api/account/drive-versions",
+        "DELETE /api/account/drive-versions/{id}",
     ];
 
     private const string Wikipedia = "public encyclopaedia text read or added in her own vault, and her language choice: nothing account-sensitive";
     private const string Zotero = "her own Zotero items read with her own key, added to or updated in vaults she writes to, or counted there: it grants nothing (Zotero items design §5)";
     private const string Drive = "her own server's files through her own credentials, brought into a vault of hers: no credential of Kumbu²'s, no right widened, "
         + "none of her notes sent out; unlike the guarded fetch sites, agents reach only the files of its listing, at an address fixed when she adds it";
+    private const string DriveFile = "a file of her own server, as a note of her own: a change and a deletion leave a copy, whose deletion needs the window";
     private const string Reading = "reading: the session reads anyway";
     private const string CleaningUp = "revoking and signing out are never guarded";
     private const string OwnPassword = "asks for the password itself, which opens the window";
@@ -254,6 +257,16 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/drives/{vault}/settings"] = Reading,
         ["PUT /api/drives/{vault}/picks"] = Drive,
         ["PUT /api/drives/{vault}/password"] = "a password her server took already (a probe): it widens no access in Kumbu²",
+        ["PUT /api/drives/{vault}/writing"] = "her own server's files, changed only by this session: an agent asks, and no credential gets a right it lacked (ADR 0209)",
+        ["GET /api/drives/{vault}/text/{**path}"] = Reading,
+        ["PUT /api/drives/{vault}/text/{**path}"] = DriveFile,
+        ["GET /api/drives/{vault}/state/{**path}"] = Reading,
+        ["PUT /api/drives/{vault}/files/{**path}"] = DriveFile,
+        ["DELETE /api/drives/{vault}/files/{**path}"] = DriveFile,
+        ["GET /api/account/drive-versions"] = Reading,
+        ["GET /api/account/drive-versions/{id}/content"] = Reading,
+        ["PUT /api/account/drive-versions/days"] = "how long later copies are kept, 30 days at least: it takes none away and widens no access",
+        ["GET /api/account/drive-writes"] = Reading,
         // Nextcloud's sign-in (§3.4): she signs in on her instance's own page; the app password stays on the server.
         ["PUT /api/drives/{vault}/writing"] = "her own server's files, changed only by this session: an agent asks, and no credential gets a right it lacked (ADR 0209)",
         ["POST /api/drives/nextcloud"] = Drive,

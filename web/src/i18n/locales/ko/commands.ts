@@ -56,6 +56,11 @@ export default {
     rename: "이름 바꾸기 또는 이동…",
     trash: "휴지통으로 이동",
   },
+  drive: {
+    edit: "편집…",
+    versions: "이전 버전…",
+    delete: "서버에서 삭제…",
+  },
   mark: {
     "prevent-publishing": "게시 막기",
     "allow-publishing": "게시 허용",

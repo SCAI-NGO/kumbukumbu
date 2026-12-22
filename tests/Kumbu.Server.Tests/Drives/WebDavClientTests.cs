@@ -402,6 +402,7 @@ public sealed class WebDavClientTests
     [Theory]
     [InlineData(403)]
     [InlineData(405)]
+    [InlineData(415)]
     [InlineData(501)]
     public async Task Sync_without_support_returns_null(int status)
     {

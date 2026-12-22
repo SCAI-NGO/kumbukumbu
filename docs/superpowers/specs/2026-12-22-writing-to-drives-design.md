@@ -276,6 +276,10 @@ Walked through as someone who edits a note on her Nextcloud, someone who tidies 
 - The pill "Preview · read-only" goes where writing is on; where it isn't, the line below the file says why (admin, drive,
   this file) and links to the switch where she can turn it on.
 - Someone else saved meanwhile: her text stays in the editor, with "Compare" and "Copy my text". No overwriting.
+  The same where nobody knows whether a save was made: a second try could only say that the file has changed.
+- Unsaved text stays in the tab's memory over a session that ended, for the same person only, and holds updates. A
+  discreet drive that is hidden takes the editor with it; its text waits out of view until she shows the drive again. It
+  isn't saved by itself as a note is, since every save to a drive is her own press of a button.
 - Upload: on a drive's folder, with the same button and drop as in a vault. A name that exists is refused with the name.
 - Delete: names the file and "kept until 21 January"; if it can't be kept, "delete it on the server itself" with a link.
 - **Kept versions and the record** in the drive's settings, and under Settings › Data for all drives, removed ones too.

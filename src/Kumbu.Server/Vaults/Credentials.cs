@@ -48,6 +48,10 @@ public sealed class UserCredential(string userId, byte[] userKey, DiscreetFilter
 
     private Opened? _opened;
 
+    /// <summary>The filter for what is kept beside the vaults, by the ids of drives that may be gone.</summary>
+    internal Drives.HiddenDrives HiddenDrives => discreet is null || discreet.Revealed ? Drives.HiddenDrives.None
+        : discreet.Ids is { } ids ? Drives.HiddenDrives.Of(ids) : Drives.HiddenDrives.All;
+
     public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct)
     {
         if (_opened is { } opened) return opened.Visible;

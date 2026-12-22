@@ -165,6 +165,11 @@ public static class ApiErrors
             };
             return TypedResults.Json(new ApiError(e.Message, Code: e.Code), statusCode: status);
         }
+        // Nothing on her drives changes until her kept versions can be sealed again (writing to drives design §7).
+        catch (Kumbu.Server.Drives.DriveKeysUnreadableException e)
+        {
+            return Result(StatusCodes.Status409Conflict, e.Message);
+        }
         // The owner gets the code, which the web app shows her storage's notice for; a member the sentence alone, so she
         // learns nothing of the owner's figures (WebDAV design §3.10). Sync devices too: the plugin treats 507 as final.
         catch (Kumbu.Core.Notes.QuotaExceededException e)

@@ -7,7 +7,7 @@ import { useLocation, useMatch, useNavigate } from "react-router-dom";
 import { useShallow } from "zustand/react/shallow";
 import { errorText } from "../api/error-text";
 import { onRefusal } from "../api/client";
-import { atLeast, refusalOf, useCreateUntitled, type NewNote, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults } from "../api/notes";
+import { atLeast, isDrive, refusalOf, useCreateUntitled, type NewNote, useLevel, useNote, useNoteLoaded, useNoteMissing, useShownVaults, useTree, useVaults } from "../api/notes";
 import { besideOf, folderOf, inSkills, noteUrl, paneUrl, pathFromRoute, vaultOf } from "../api/paths";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { primaryButtonClass, secondaryButtonClass } from "../components/form";
@@ -85,6 +85,7 @@ import { useTabs } from "../tabs/store";
 // Loaded on first use, which keeps the main bundle small: upload, rename and move are seldom used, and search has
 // its own sheet over the note.
 const UploadSheet = lazy(() => import("../upload/UploadSheet"));
+const DriveUpload = lazy(() => import("../drives/DriveUpload"));
 // Its name field is focused on open, and iOS raises the keyboard only for a focus inside the tap: fetched ahead, and
 // once loaded rendered directly (React.lazy would suspend on first render even then, mounting it in a later task).
 let LoadedMoveDialog: (typeof import("./MoveDialog"))["default"] | null = null;
@@ -781,7 +782,11 @@ export default function MobileShell() {
       {overlay === "upload" && upload && (
         <LoadBoundary fallback={<LoadFailedSheet onClose={() => setOverlay("none")} />}>
           <Suspense>
-            <UploadSheet folder={upload.folder} dropped={upload.dropped} start={upload.start} onWritten={upload.onWritten} />
+            {isDrive(vaults.data?.find((v) => v.name === vaultOf(upload.folder))) ? (
+              <DriveUpload folder={upload.folder} dropped={upload.dropped} />
+            ) : (
+              <UploadSheet folder={upload.folder} dropped={upload.dropped} start={upload.start} onWritten={upload.onWritten} />
+            )}
           </Suspense>
         </LoadBoundary>
       )}

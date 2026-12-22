@@ -175,8 +175,22 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
         [
             "POST /api/join",
         ],
+        ["D1"] =
+        [
+            "PUT /api/drives/{vault}/files/{**path}",
+        ],
+        ["D2"] =
+        [
+            "PUT /api/drives/{vault}/text/{**path}",
+        ],
+        ["D3"] =
+        [
+            "DELETE /api/drives/{vault}/files/{**path}",
+        ],
         ["Section 5"] =
         [
+            "DELETE /api/account/drive-versions",
+            "DELETE /api/account/drive-versions/{id}",
             "POST /api/account/delete",
             "POST /api/admin/deletions/repeat",
             "POST /api/admin/users/{id}/delete",
@@ -263,6 +277,7 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "PUT /api/account/calendar",
             "PUT /api/account/discreet/open-note",
             "PUT /api/account/discreet/vaults/{vault}",
+            "PUT /api/account/drive-versions/days",
             "PUT /api/account/embeddings-key",
             "PUT /api/account/favourites",
             "PUT /api/account/fetch-sites/any-host",

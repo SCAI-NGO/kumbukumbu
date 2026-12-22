@@ -8,9 +8,11 @@ export default {
   },
   drive: {
     readLive: "Lido ao vivo de {{host}} {{when}}",
-    pill: "Prévia · somente leitura",
-    notWritten: "Somente leitura nesta prévia: o Kumbu² 1.1.0 lê unidades, mas não escreve nelas.",
-    readOnly: "Somente leitura nesta prévia: o Kumbu² 1.1.0 lê unidades, mas não escreve nelas. Para escrever sobre este arquivo, use uma nota em um dos seus cofres.",
+    pill: "Somente leitura",
+    notWritten: "Um arquivo de uma unidade tem um editor próprio: onde alterações são permitidas, Editar fica acima do arquivo e no menu dele.",
+    adminOff: "Somente leitura: a administração deste servidor não permitiu alterações em unidades.",
+    off: "Somente leitura: as alterações estão desligadas para esta unidade.",
+    onlyMarkdown: "Dos textos de uma unidade, o Kumbu² altera aqui apenas Markdown, e Python por meio dos seus agentes.",
   },
   addProperty: {
     title: "Adicionar propriedade",

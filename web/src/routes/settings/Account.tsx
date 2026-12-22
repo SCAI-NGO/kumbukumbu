@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { DeleteAccountRow, ExportRow, ImportRow } from "./Data";
+import { DeleteAccountRow, DriveVersionsRow, ExportRow, ImportRow } from "./Data";
 import { TwoFactorRow } from "../../twoFactor/TwoFactorRow";
 import RouteTabs, { type RouteTab } from "./RouteTabs";
 import { DiscreetRow, DownloadsRow, PasskeysRow, PasswordRow, ReencryptRow, RecoveryRow, SessionsList } from "./Security";
@@ -50,6 +50,7 @@ const tabs = (t: TFunction): readonly RouteTab[] => [
       <>
         <ExportRow />
         <ImportRow />
+        <DriveVersionsRow />
         <DeleteAccountRow />
       </>
     ),

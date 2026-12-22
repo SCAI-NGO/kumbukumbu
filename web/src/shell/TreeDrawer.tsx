@@ -13,6 +13,7 @@ import { boardUrl, calendarUrl, folderOf, historyUrl, inSkills, inVault, manuscr
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
+import { driveItems, showDriveDialog, useDriveFolders, useDriveWrites } from "../drives/files";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { formatLocale, i18n } from "../i18n/i18n";
 import { useLegal } from "../legal/legal";
@@ -184,6 +185,8 @@ type FolderActions = {
    * the folder is no skills location, where the server takes no article.
    */
   addFrom(folder: string): boolean;
+  /** Whether a drive's folder takes an upload, though the drive is no vault to write in (writing to drives design §9). */
+  uploads(folder: string): boolean;
   /** Update articles in this folder…, where the server offers Wikipedia to update them from; null where it doesn't. */
   onUpdateArticles: ((folder: string) => void) | null;
 };
@@ -207,7 +210,7 @@ const withPrompts = (root: TreeFolder, vault: string): TreeFolder =>
     ? root
     : { ...root, folders: [...root.folders, { name: "Prompts", path: promptsFolder(vault), folders: [], notes: [], reserved: true } as Reserved] };
 
-function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, addFrom, onUpdateArticles }: FolderActions): MenuItem[] {
+function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFolder, onMove, onTrash, onPhoto, onManuscript, copy, level, publishing, keepOffline, onCopyItem, paste, watch, addFrom, uploads, onUpdateArticles }: FolderActions): MenuItem[] {
   const reserved = (folder as Reserved).reserved === true;
   const inner = !reserved && folder.path.split("/").length > 2;
   const writes = atLeast(level, "write");
@@ -229,7 +232,12 @@ function folderItems(folder: TreeFolder, { onNewNote, onNewFromTemplate, onNewFo
           ...(inner && onUpdateArticles && hasArticle(folder) ? [entry("folder.update-articles", () => onUpdateArticles(folder.path), { needsConnection: true })] : []),
           ...(paste && !reserved ? [pasteItem(paste, folder.path)] : []),
         ]
-      : []),
+      : uploads(folder.path)
+        ? [
+            entry("folder.upload", () => useEditor.getState().openUpload(folder.path), { needsConnection: true }),
+            ...(isPhone() ? [entry("folder.photo", () => onPhoto(folder.path), { needsConnection: true })] : []),
+          ]
+        : []),
     // Reading only: every member may compile what they can read.
     ...(inner ? [entry("folder.manuscript", () => onManuscript(folder.path))] : []),
     ...(inner ? [entry("file.copy", () => onCopyItem({ kind: "folder", path: folder.path }))] : []),
@@ -420,6 +428,7 @@ function FileMenu({
   const setNotForAi = useSetNotForAi();
   // Not while the note is being named from its heading: a name given by hand must not lose that race.
   const renaming = useEditor((s) => s.renaming.includes(path));
+  const driveWrites = useDriveWrites(vault) && !marked;
   // Whether the note has a date is asked for once its menu opens, not for every note in the tree.
   const [asked, setAsked] = useState(false);
   const dated = useNoteEntry(note ? path : null, asked && changes && !!onDate);
@@ -456,6 +465,7 @@ function FileMenu({
           }),
         ]
       : []),
+    ...(isDrive(vault) ? driveItems(path, driveWrites) : []),
     // An attachment can be marked too: a copy that holds it is then withdrawn (publish spec §3.6).
     ...entriesOf(publishing, path, note),
     ...(!changes
@@ -920,6 +930,8 @@ export default function TreeDrawer(props: {
       }
     : null;
   const marks = ownVault ? publications.data?.unpublishable : undefined;
+  const driveWrites = useDriveWrites(active);
+  const driveTakes = useDriveFolders(active);
   // Take photo (spec §5): the camera's photo goes through the upload sheet at once, named after the moment it came back.
   const camera = useRef<HTMLInputElement>(null);
   const photoFolder = useRef<string | null>(null);
@@ -973,6 +985,7 @@ export default function TreeDrawer(props: {
     onCopyItem: copyItem,
     paste,
     watch,
+    uploads: driveTakes,
     addFrom: (folder) => offersSource && !inSkills(active, folder) && !isDrive(active),
     onUpdateArticles: offersWikipedia ? setUpdating : null,
   };
@@ -1021,6 +1034,10 @@ export default function TreeDrawer(props: {
   const fileKeys = (e: React.KeyboardEvent<HTMLLIElement>, row: Extract<Row, { kind: "note" }>) => {
     if ((e.key !== "F2" && e.key !== "Delete") || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !(e.target as HTMLElement).hasAttribute("data-tree-row")) return;
     const note = row.fileKind === "note";
+    if (e.key === "Delete" && driveWrites && !offline && !isMarked(marksOf(active, row))) {
+      e.preventDefault();
+      return showDriveDialog({ kind: "delete", path: row.path });
+    }
     if (!mayChange(level, row.path) || (offline && (e.key === "F2" || !note || row.source))) return;
     e.preventDefault();
     if (e.key === "F2") {

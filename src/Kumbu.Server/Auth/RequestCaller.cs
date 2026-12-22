@@ -5,6 +5,7 @@ using Kumbu.Core.Paths;
 using Kumbu.Core.Sh;
 using Kumbu.Core.Skills;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Drives;
 using Kumbu.Server.OAuth;
 using Kumbu.Server.Vaults;
 
@@ -180,6 +181,10 @@ public sealed class RequestCaller : ICaller
     /// <summary>The credential of a web session; null for every other caller. Only <see cref="ForSession"/> gives it a
     /// filter, so it is the only credential that hides discreet vaults.</summary>
     internal UserCredential? Session => Kind == CallerKind.Session ? Credential as UserCredential : null;
+
+    /// <summary>The drives whose kept versions and record are hidden (writing to drives design §7): a session's discreet vaults while it
+    /// doesn't show them, those already removed too. Everything, for any caller that is no session.</summary>
+    internal HiddenDrives HiddenDrives => Session is { } session ? session.HiddenDrives : HiddenDrives.All;
 
     /// <summary>The ids of the vaults this session hides (opening its vaults first): those of the discreet vaults while
     /// it doesn't show them. None for every other caller, which sees every vault it has.</summary>

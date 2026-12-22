@@ -26,6 +26,7 @@ const view = (more: object = {}) => ({
   signedInWithNextcloud: false,
   missing: [],
   indexing: null,
+  writing: { available: true, allowed: false, checkedAt: null, failed: null, left: [] },
   ...more,
 });
 const folder = (path: string, hasChildren = true) => ({ name: path.slice(path.lastIndexOf("/") + 1), path, folder: true, size: null, folderSize: MB, hasChildren, picked: false });
@@ -162,5 +163,26 @@ describe("DriveSettings", () => {
     await userEvent.type(within(confirm).getByLabelText("Your password"), "secret");
     await userEvent.click(within(confirm).getByRole("button", { name: "Remove Cloud" }));
     expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
+  it("allows changes only once the server passed, and says why when it didn't", async () => {
+    const writing = { available: true, allowed: false, checkedAt: null, failed: null, left: [] };
+    const failed = "The server doesn't say reliably which version of a file it holds, so this drive stays read-only.";
+    const { calls } = setup(view({ writing }), { "PUT /api/drives/Cloud/writing": () => json(200, view({ writing: { ...writing, failed, left: ["/Documents/Notes/.kumbu-check-1"] } })) });
+    const toggle = await within(await settings()).findByRole("switch", { name: "Allow changes" });
+    expect(toggle).not.toBeChecked();
+    await userEvent.click(toggle);
+    expect(await screen.findByText(failed)).toBeInTheDocument();
+    expect(await calls("PUT /api/drives/Cloud/writing")[0].json()).toEqual({ allow: true });
+    expect(screen.getByRole("switch", { name: "Allow changes" })).not.toBeChecked();
+    expect(screen.getByText("/Documents/Notes/.kumbu-check-1")).toBeInTheDocument();
+  });
+
+  it("offers no switching on where the admin hasn't allowed it, and switching off always", async () => {
+    setup(view({ writing: { available: false, allowed: false, checkedAt: null, failed: null, left: [] } }));
+    expect(await within(await settings()).findByRole("switch", { name: "Allow changes" })).toBeDisabled();
+    cleanup();
+    setup(view({ writing: { available: false, allowed: true, checkedAt: null, failed: null, left: [] } }));
+    expect(await within(await settings()).findByRole("switch", { name: "Allow changes" })).toBeEnabled();
   });
 });

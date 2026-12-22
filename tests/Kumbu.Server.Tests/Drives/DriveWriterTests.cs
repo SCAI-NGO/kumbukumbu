@@ -28,7 +28,7 @@ public sealed class DriveWriterTests(KumbuAppFactory app) : IAsyncDisposable
     private static readonly HiddenDrives None = HiddenDrives.None;
 
     private readonly List<WebApplicationFactory<Program>> _hosts = [];
-    private readonly Lines _log = new();
+    private readonly LogLines _log = new();
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -39,91 +39,11 @@ public sealed class DriveWriterTests(KumbuAppFactory app) : IAsyncDisposable
         foreach (var host in _hosts) await host.DisposeAsync();
     }
 
-    private sealed class Lines : ILoggerProvider, ILogger
-    {
-        public System.Collections.Concurrent.ConcurrentQueue<string> Written { get; } = [];
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? e, Func<TState, Exception?, string> format) => Written.Enqueue(format(state, e) + e);
-        public void Dispose() { }
-    }
-
-    private sealed record World(WebApplicationFactory<Program> Host, RestClient User, FakeWebDav Server, UnlockedVault Drive)
-    {
-        public T Get<T>() where T : notnull => Host.Services.GetRequiredService<T>();
-
-        public DriveWriter Writer => Get<DriveWriter>();
-
-        public DriveOwner Owner => new(User.User.Id, User.UserKey);
-
-        public DriveJob Job => new(Drive, Owner);
-
-        public string ETag(string path) => Server.ETagOf(path);
-
-        public DriveTextVersion Version(string path) => DriveText.Read(Encoding.UTF8.GetBytes(Server.Files[path]), ETag(path)).Version;
-
-        public Task<DriveWritten> ReplaceAsync(string text, DriveTextVersion? based = null) => Writer.ReplaceAsync(Job, P("/Cloud/Notes/plan.md"), based ?? Version("/Notes/plan.md"), text, Ct);
-
-        public Task<DriveWritten> DeleteAsync(string path = "/Notes/beach.jpg", string? etag = null) => Writer.DeleteAsync(Job, P("/Cloud" + path), etag ?? ETag(path), Ct);
-
-        public Task<DriveWritten> CreateAsync(string path, string text) =>
-            Writer.CreateAsync(Job, P("/Cloud" + path), new MemoryStream(Encoding.UTF8.GetBytes(text)), Encoding.UTF8.GetByteCount(text), Ct);
-
-        public Task<IReadOnlyList<KeptVersionInfo>> KeptAsync() => Get<KeptVersions>().ListAsync(Owner, null, None, Ct);
-
-        public Task<IReadOnlyList<DriveWriteEntry>> RecordAsync() => Get<DriveRecord>().ListAsync(Owner, null, None, null, 50, Ct);
-
-        public async Task<string> ReadKeptAsync(string id)
-        {
-            var (_, content) = (await Get<KeptVersions>().OpenAsync(Owner, id, None, Ct))!.Value;
-            using var reader = new StreamReader(content);
-            return await reader.ReadToEndAsync(Ct);
-        }
-
-        public Task<DriveSettings> SettingsAsync() => Get<DriveStore>().SettingsAsync(Drive, Ct);
-    }
-
-    /// <summary>A drive Cloud of a <see cref="FakeWebDav"/>, which picked /Notes, open for changes unless not <paramref name="allowed"/>.</summary>
-    private async Task<World> WorldAsync(bool allowed = true, bool server = true, IReadOnlyList<string>? picks = null)
-    {
-        var fake = new FakeWebDav();
-        fake.Put("/Notes/plan.md", Plan);
-        fake.Put("/Notes/Sub/deep.md", "# Deep\n");
-        fake.Put("/Notes/beach.jpg", "not really a picture");
-        fake.Put("/Private/secret.md", "# Secret\n");
-        var wait = TimeSpan.FromMilliseconds(500);
-        var host = app.PublicApi.WithWebHostBuilder(b =>
-        {
-            b.UseSetting("Kumbu:Mounts:WebDav", "true");
-            b.UseSetting("Kumbu:Drives:Writing", server ? "true" : "false");
-            b.ConfigureTestServices(s =>
-            {
-                s.AddSingleton<ILoggerProvider>(_log);
-                s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => fake);
-                s.AddSingleton(sp => new WebDavClient(sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILogger<WebDavClient>>())
-                {
-                    WriteStallTimeout = wait, WriteAnswerTimeout = wait, ETagSettles = TimeSpan.Zero,
-                });
-            });
-        });
-        _hosts.Add(host);
-        var user = await RestClient.NewAsync(host, "Arbeit");
-        var catalog = host.Services.GetRequiredService<VaultCatalog>();
-        host.Services.GetRequiredService<DriveIndexer>().RunsOnItsOwn = false;
-        var drive = await catalog.CreateForUserAsync("Cloud", user.User.Id, user.UserKey, Ct, kind: VaultKinds.WebDav);
-        var drives = host.Services.GetRequiredService<DriveStore>();
-        await drives.SaveSettingsAsync(drive, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, picks ?? ["/Notes"], null, DriveStatus.Ok), Ct);
-        await host.Services.GetRequiredService<DriveIndexer>().CheckAsync(drive, Ct);
-        var world = new World(host, user, fake, drive);
-        if (allowed && server) Assert.True((await world.Writer.AllowAsync(drive, world.Owner, true, Ct)).Allowed);
-        fake.Writes.Clear();
-        fake.Requests.Clear();
-        return world;
-    }
+    private async Task<DriveWorld> WorldAsync(bool allowed = true, bool server = true, IReadOnlyList<string>? picks = null) =>
+        await DriveWorld.NewAsync(app, _hosts, _log, allowed, server, picks);
 
     /// <summary>The refusal, after which the server's files are as <paramref name="before"/> and it was sent <paramref name="writes"/> writes.</summary>
-    private static async Task<string> RefusedAsync(World w, Func<Task> write, int writes = 0, IReadOnlyDictionary<string, string>? before = null)
+    private static async Task<string> RefusedAsync(DriveWorld w, Func<Task> write, int writes = 0, IReadOnlyDictionary<string, string>? before = null)
     {
         before ??= w.Server.Files;
         var code = (await Assert.ThrowsAsync<DriveException>(write)).Code;
@@ -279,7 +199,7 @@ public sealed class DriveWriterTests(KumbuAppFactory app) : IAsyncDisposable
     [InlineData("replace"), InlineData("delete"), InlineData("create")]
     public async Task After_a_lost_answer_the_server_is_looked_at(string action)
     {
-        Task Write(World w) => action switch { "replace" => w.ReplaceAsync("mine"), "delete" => w.DeleteAsync(), _ => w.CreateAsync("/Notes/new.md", "mine") };
+        Task Write(DriveWorld w) => action switch { "replace" => w.ReplaceAsync("mine"), "delete" => w.DeleteAsync(), _ => w.CreateAsync("/Notes/new.md", "mine") };
 
         var w = await WorldAsync();
         w.Server.LosesAnswer = true;
@@ -455,7 +375,7 @@ public sealed class DriveWriterTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Empty(await w.KeptAsync());
     }
 
-    private static async Task MarkAsync(World w, bool readOnly)
+    private static async Task MarkAsync(DriveWorld w, bool readOnly)
     {
         using var response = await w.User.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Cloud", readOnly });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(Ct));
@@ -561,7 +481,7 @@ public sealed class DriveWriterTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal((false, ConditionCheck.ReplaceIgnoresETag), (writing.Allowed, writing.Check?.Failed));
     }
 
-    private static Task ForgetCheckAsync(World w) => w.Get<DriveStore>().ChangeWritingAsync(w.Drive, d => d with { Check = null }, Ct);
+    private static Task ForgetCheckAsync(DriveWorld w) => w.Get<DriveStore>().ChangeWritingAsync(w.Drive, d => d with { Check = null }, Ct);
 
     [Theory]
     [InlineData("off", false), InlineData("marked", false), InlineData("unpicked", false)]
