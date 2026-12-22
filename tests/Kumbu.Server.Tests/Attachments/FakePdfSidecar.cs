@@ -40,6 +40,9 @@ public sealed class FakePdfSidecar : IPdfSidecar
     /// <summary>The PDF each text-boxes request carried.</summary>
     public List<byte[]> TextBoxPdfs { get; } = [];
 
+    /// <summary>Awaited before a page is answered: what happens meanwhile.</summary>
+    public Func<int, Task>? BeforePage { get; set; }
+
     public int Analyses => Volatile.Read(ref _analyses);
 
     public int Renders => Volatile.Read(ref _renders);
@@ -106,6 +109,7 @@ public sealed class FakePdfSidecar : IPdfSidecar
         Interlocked.Increment(ref _renders);
         lock (PageRequests) { PageRequests.Add((page, target, crop)); PageRotations.Add(rotate); }
         await AnswerAsync(ct);
+        if (BeforePage is { } before) await before(page);
         var (w, h) = crop is null ? PageSize : (crop.Width, crop.Height);
         if (crop is null && Rotation.SwapsSides(rotate)) (w, h) = (h, w);
         var (width, height) = Fit(w * 600 / 72, h * 600 / 72, target);

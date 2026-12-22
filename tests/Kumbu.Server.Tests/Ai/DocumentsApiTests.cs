@@ -493,6 +493,66 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
         }
     }
 
+    /// <summary>What another session does while the last page of the first call is drawn.</summary>
+    private Task<HttpStatusCode> WhileDrawing(Func<Task<HttpResponseMessage>> change)
+    {
+        var changed = new TaskCompletionSource<HttpStatusCode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _sidecar.BeforePage = async page =>
+        {
+            if (page != 4) return;
+            _sidecar.BeforePage = null;
+            // Not in the job's flow, whose HttpContext a request in the test host would take.
+            Task<HttpStatusCode> asked;
+            using (ExecutionContext.SuppressFlow()) asked = Task.Run(() => StatusAsync(change()));
+            changed.SetResult(await asked);
+        };
+        return changed.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+    }
+
+    [Theory]
+    [InlineData("not-for-ai", "failed", "not-for-ai")]
+    [InlineData("vault-not-for-ai", "failed", "not-for-ai")]
+    [InlineData("gone", "failed", "gone")]
+    [InlineData("limited", "failed", "refused")]
+    [InlineData("key", "paused", "model")]
+    public async Task What_changes_while_the_pages_are_drawn_keeps_them_from_the_provider(string what, string state, string reason)
+    {
+        var (user, version) = await PersonAsync(Api());
+        var changed = WhileDrawing(() => what switch
+        {
+            "not-for-ai" => user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/Manuals/Pump manual.pdf", notForAi = true }),
+            "vault-not-for-ai" => user.SendAsync(HttpMethod.Put, $"/api/vaults/{user.Vault}/not-for-ai", new { notForAi = true }),
+            "gone" => user.SendAsync(HttpMethod.Delete, user.Url("Manuals/Pump manual.pdf", "files")),
+            "limited" => user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { policy = new { providers = new[] { "mistral" } } }),
+            _ => user.SendAsync(HttpMethod.Delete, "/api/ai/keys/anthropic"),
+        });
+
+        var id = await StartAsync(user, version);
+        var job = await UntilAsync(user, id, state);
+
+        Assert.True((int)await changed is >= 200 and < 300, $"{await changed}");
+        Assert.Equal(reason, job["reason"]!.GetValue<string>());
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_right_taken_away_while_the_pages_are_drawn_keeps_them_from_the_provider()
+    {
+        var api = Api();
+        var (user, _) = await PersonAsync(api);
+        var alice = await RestClient.NewAsync(api, "Team");
+        var membership = await alice.ShareWithAsync(user, "Shared", MemberRole.Write);
+        var shared = await alice.CreateFileAsync("Plan.pdf", Pdf("plan while drawing"));
+        var changed = WhileDrawing(() => alice.SendAsync(HttpMethod.Post, $"/api/vaults/{alice.Vault}/memberships/{membership}/revoke", new { }));
+
+        var id = await StartAsync(user, shared, path: "Plan.pdf", vault: "Shared");
+
+        // Nobody who left the vault sees its jobs, so the stored one is asked.
+        Assert.Equal(("failed", "gone"), await StoredAsync(id));
+        Assert.True((int)await changed is >= 200 and < 300, $"{await changed}");
+        Assert.Empty(_provider.Calls);
+    }
+
     [Fact]
     public async Task Two_savings_at_once_write_one_set_of_notes()
     {
