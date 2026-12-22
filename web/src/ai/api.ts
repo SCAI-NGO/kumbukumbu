@@ -242,18 +242,18 @@ export type Frame =
   | { t: "done"; stop: AiStop; in: number; out: number }
   | { t: "error"; kind: AiErrorKind };
 
-type Answer<T> = { headers: Record<string, unknown>; content: { "application/json": T } };
-type NoContent = { headers: Record<string, unknown>; content?: never };
+export type Answer<T> = { headers: Record<string, unknown>; content: { "application/json": T } };
+export type NoContent = { headers: Record<string, unknown>; content?: never };
 type Refused = Answer<{ error: string }>;
-type NoParameters = { query?: never; header?: never; path?: never; cookie?: never };
+export type NoParameters = { query?: never; header?: never; path?: never; cookie?: never };
 type VaultQuery = { query: { vault: string }; header?: never; path?: never; cookie?: never };
 type PathQuery = { query: { path: string }; header?: never; path?: never; cookie?: never };
 type LinksQuery = { query: { vault: string; path: string; version: string }; header?: never; path?: never; cookie?: never };
 type ProviderParameter = { query?: never; header?: never; path: { provider: string }; cookie?: never };
 type VaultParameter = { query?: never; header?: never; path: { vault: string }; cookie?: never };
 type Responses<Ok> = { 200: Ok; 204: NoContent; default: Refused };
-type Operation<P, Body, Ok> = { parameters: P; requestBody: { content: { "application/json": Body } }; responses: Responses<Ok> };
-type Bodiless<P, Ok> = { parameters: P; requestBody?: never; responses: Responses<Ok> };
+export type Operation<P, Body, Ok> = { parameters: P; requestBody: { content: { "application/json": Body } }; responses: Responses<Ok> };
+export type Bodiless<P, Ok> = { parameters: P; requestBody?: never; responses: Responses<Ok> };
 
 interface AiPaths {
   "/api/ai": { parameters: NoParameters; get: Bodiless<NoParameters, Answer<AiInfo>> };
@@ -493,8 +493,8 @@ function frameOf(line: string): Frame | null {
   }
 }
 
-/** The frames of an NDJSON stream as they arrive: a line may come split over chunks, and a chunk hold several. */
-export async function* readFrames(stream: ReadableStream<Uint8Array>): AsyncGenerator<Frame> {
+/** The lines of an NDJSON stream as they arrive: a line may come split over chunks, and a chunk hold several. */
+export async function* readLines(stream: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let rest = "";
@@ -504,15 +504,19 @@ export async function* readFrames(stream: ReadableStream<Uint8Array>): AsyncGene
       rest += done ? decoder.decode() : decoder.decode(value, { stream: true });
       const lines = rest.split("\n");
       rest = done ? "" : lines.pop()!;
-      for (const line of lines) {
-        const frame = line.trim() ? frameOf(line) : null;
-        if (frame) yield frame;
-      }
+      for (const line of lines) if (line.trim()) yield line;
       if (done) return;
     }
   } finally {
     // Left early (a stop, an error frame): the answer is closed, which cancels the run on the server.
     void reader.cancel().catch(() => {});
+  }
+}
+
+export async function* readFrames(stream: ReadableStream<Uint8Array>): AsyncGenerator<Frame> {
+  for await (const line of readLines(stream)) {
+    const frame = frameOf(line);
+    if (frame) yield frame;
   }
 }
 

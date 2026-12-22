@@ -74,6 +74,7 @@ public sealed class LegalTexts(IOptions<KumbuOptions> options, VoiceAccess voice
         {
             ["curl"] = options.Curl.Enabled,
             ["embeddings"] = embeddings ?? (options.Embeddings.Offered.Count > 0 || options.Embeddings.ByokOffered),
+            ["aiactions"] = options.AiActions.Enabled,
             ["marketplaces"] = options.Skills.Marketplaces.Enabled,
             ["publish"] = options.Publish.Enabled,
             ["python"] = options.Python.Enabled,

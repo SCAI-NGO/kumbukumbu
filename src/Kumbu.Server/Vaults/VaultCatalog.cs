@@ -986,6 +986,7 @@ public sealed partial class VaultCatalog(
                         await Accounts.Watches.DeleteOfVaultsInAsync(db, s, ids, token);
                         await WriteActivity.DeleteOfVaultsInAsync(db, s, ids, token);
                         await Proposals.Proposals.DeleteOfVaultsInAsync(db, s, ids, token);
+                        await Ai.Documents.DocumentJobs.DeleteOfVaultsInAsync(db, s, ids, token);
                         await DeleteAgentTrustOfVaultsInAsync(db, s, ids, token);
 
                         await Sharing.VaultEvents.DeleteAsync(db, s, ids, null, token);

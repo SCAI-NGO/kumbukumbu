@@ -55,6 +55,9 @@ Solo cuando tú o el operador lo decidís:
 <!-- if:embeddings -->
 - **Búsqueda semántica con un proveedor externo.** Por defecto, la búsqueda se ejecuta en este servidor. Si el propietario de una bóveda, o el operador, eligió un proveedor externo para ella, el texto de sus notas y sus búsquedas van a ese proveedor.
 <!-- end -->
+<!-- if:aiactions -->
+- **Acciones de IA.** Cuando ejecutas una acción de IA, aquello con lo que trabaja va de este servidor al proveedor del modelo que la ejecuta: el texto de una nota o la parte seleccionada, las notas enlazadas que añadiste, el glosario de la bóveda y el tuyo, una imagen o las páginas de un PDF. Nada sale antes de que inicies una. Lo que el proveedor hace con ello lo dice su propia política de privacidad. El borrador de las notas hechas a partir de un PDF se guarda cifrado, de modo que solo tú puedes abrirlo, hasta que lo guardes o lo elimines, y como máximo 30 días desde el último paso de la lectura.
+<!-- end -->
 <!-- if:voice -->
 - **Dictado y lectura en voz alta.** Mientras dictas, el sonido de tu micrófono va de tu navegador directamente a ElevenLabs (ElevenLabs Inc.), que lo convierte en texto; mientras haces que se lea una nota, su texto va allí y vuelve como voz. La dirección IP de tu navegador va con ello. No se envía nada mientras no hagas ninguna de las dos cosas, y nada pasa por este servidor.
 <!-- end -->

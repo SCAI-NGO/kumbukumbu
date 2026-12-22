@@ -12,11 +12,21 @@ import { describePicture, remember, type AiLevel } from "./api";
 import { noteParts, numberedName } from "./compose";
 import type { RunProgress } from "./run";
 
+// A lone \r ends a line in Markdown too, and what comes from a picture must not get out of its callout.
+const lineEnd = /\r\n?|\n/;
+
 /** The description as a callout, as the skill ingest-attachments writes it; `of`: the picture as its link names it, where the callout says so. */
 function calloutOf(description: string, of?: string): string[] {
-  // A lone \r ends a line in Markdown too, and what comes from a picture must not get out of the callout.
-  const lines = description.trim().split(/\r\n?|\n/);
+  const lines = description.trim().split(lineEnd);
   return [`> [!described] ${i18n.t("ai.describe.word")}${of ? `: ${of}` : ""}`, ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))];
+}
+
+/** What a model wrote with what would open a comment, and hide the rest of the note, as text: `%%` and `<!--` outside fenced code.
+ * Also within code in a line, as what counts as that has rules of its own; a backslash too many is better than a text half hidden. */
+export function withoutComments(text: string): string {
+  const lines = text.split(lineEnd);
+  const code = codeLines(lines);
+  return lines.map((line, i) => (code[i] ? line : line.replace(/%{2,}|<!--/g, (m) => (m === "<!--" ? "<\\!--" : m.replaceAll("%", "\\%"))))).join("\n");
 }
 
 const quoted = /^ {0,3}>/;
@@ -153,7 +163,7 @@ export function useDescription(path: string, version: string, first: AiLevel) {
             upstream = frame.upstream ?? upstream;
             update({ model: frame.model, upstream: frame.upstream, effort: frame.effort, level: frame.level });
           } else if (frame.t === "thinking") update({ thought: frame.n });
-          else if (frame.t === "text") update({ phase: "writing", text: (text += frame.d) });
+          else if (frame.t === "text") update({ phase: "writing", text: withoutComments((text += frame.d)) });
           else if (frame.t === "done") return void (frame.stop === "refusal" ? end({ phase: "failed", stop: frame.stop, error: i18n.t("ai.describe.refusal", { upstream }) }) : end({ phase: "done", stop: frame.stop }));
           else return void fail(frame.kind === "too-long" ? i18n.t("ai.describe.tooLarge") : i18n.t(`ai.result.errors.${frame.kind}`, { upstream }));
         }

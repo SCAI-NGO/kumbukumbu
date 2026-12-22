@@ -55,6 +55,9 @@ Somente quando você ou o operador decidirem:
 <!-- if:embeddings -->
 - **Pesquisa semântica com um fornecedor externo.** Por padrão, a pesquisa roda neste servidor. Se o dono de um cofre, ou o operador, escolheu um fornecedor externo para um cofre, o texto das notas e as consultas de pesquisa desse cofre são enviados a esse fornecedor.
 <!-- end -->
+<!-- if:aiactions -->
+- **Ações de IA.** Quando você executa uma ação de IA, aquilo com que ela trabalha vai deste servidor para o fornecedor do modelo que a executa: o texto de uma nota ou a parte selecionada, as notas vinculadas que você adicionou, o glossário do cofre e o seu, uma imagem ou as páginas de um PDF. Nada sai antes de você iniciar uma. O que o fornecedor faz com isso está na política de privacidade dele. O rascunho das notas feitas a partir de um PDF é armazenado criptografado, de modo que só você pode abri-lo, até você salvá-lo ou excluí-lo, e por no máximo 30 dias após a última etapa da leitura.
+<!-- end -->
 <!-- if:voice -->
 - **Ditado e leitura em voz alta.** Enquanto você dita, o som do seu microfone vai do navegador diretamente para a ElevenLabs (ElevenLabs Inc.), que o transforma em texto; enquanto você ouve a leitura de uma nota, o texto dela vai para lá e volta como fala. O endereço IP do seu navegador vai junto. Nada é enviado quando você não está fazendo nenhuma das duas coisas, e nada disso passa por este servidor.
 <!-- end -->

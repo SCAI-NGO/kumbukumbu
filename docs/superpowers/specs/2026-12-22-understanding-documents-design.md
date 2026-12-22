@@ -84,17 +84,23 @@ Two pull requests: §2 with what both need (§1), then §3.
 
 - One job a person runs at a time, others of hers wait; four at once on the server. *Why:* a job is long, and the sidecar and the
   providers' rate limits serve everyone.
-- **Whose access:** the job works with the access of the session that started it, held in memory only. Before every call it is
-  checked anew: her account and key are the ones in force, the vault opens and she may write there, the PDF is
-  the version it began with, nothing is Not for AI, the owner's policy and the budget allow it. Signing out pauses her jobs
-  and drops the key; the idle timeout does not, as a long job is what she left the computer for.
-- **States:** waiting, running, paused, done, failed. Paused, with *Go on*: the budget is spent (and until when), the
-  provider, a restart of the server, signed out. Failed: too large, unreadable, gone or changed, Not for AI,
+- **Whose access:** the job works with the access of the session that started it, held in memory only and for a day at most,
+  waiting included. Before every call it is
+  checked anew: her account is active, her password and key are the ones in force, the vault opens and she may write there, the PDF is
+  the version it began with, nothing is Not for AI, the owner's policy and the budget allow it. Whatever signs
+  her out, in any session (a sign-out, ended sessions, too many wrong passwords, a new password or key, deactivation), pauses all her jobs
+  and drops the key; the idle timeout does not, as a long job is what she left the computer for. *Why any session:* someone who signs
+  a lost device out must not have to know which session a job came from.
+- **States:** waiting, running, paused, done, saved, failed. Paused, with *Go on*: the budget is spent (and until when), the
+  provider, no model that can read pictures, a restart of the server, signed out (or a day is over), a fault of the server. Failed: unreadable (no page
+  could be read), gone or changed, Not for AI,
   not allowed (rights or policy). Pages already read are kept over a pause.
 - **What is stored:** `document_jobs` and `document_parts`. In the clear: ids of the job, the person and the vault, the state,
-  page counts and times. Sealed with a random key that lies in the person's sealed AI state: path, title, options and the text
-  read. *Why there:* it is sealed anew when her key changes, and nobody else, the vault's owner included, reads a draft.
-- **How long:** a draft or a paused job 30 days, a saved, failed or cancelled one 7, by a TTL index; all go with the account,
+  page counts and times. Sealed with a random key of the job's own that lies in the person's sealed AI state: path, options, figures
+  and the text read. *Why there:* it is sealed anew when her key changes, and nobody else, the vault's owner included,
+  reads a draft. *Why one per job:* once a job is gone, so is its key.
+- **How long:** a draft or a paused job 30 days from its last step, a saved or failed one 7, by a TTL index; a cancelled or
+  discarded one is deleted at once. The key of a job that is gone goes at her next start; all go with the account,
   and with the vault. A job of a vault she can't open now (left, hidden) answers 404.
 
 ### 3.4 Saving the draft
@@ -110,7 +116,7 @@ Two pull requests: §2 with what both need (§1), then §3.
 ### 3.5 API
 
 `/api/ai/documents`, session only: `POST` starts (`{ vault, path, version, first, last, level }`, answers `{ id }`; the
-same PDF's unfinished job is answered instead of a second one), `GET /{id}` the job and, once done, both forms
+unfinished job for the same pages at the same level is answered instead of a second one; at most 20 a person, drafts to save included), `GET /{id}` the job and, once done, both forms
 of the draft, `POST /{id}/resume`, `POST /{id}/accept`, `DELETE /{id}` cancels, discards or clears it.
 
 ## 4. Approaches weighed

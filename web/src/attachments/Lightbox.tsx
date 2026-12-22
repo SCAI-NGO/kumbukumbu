@@ -5,6 +5,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAi, type AiLevel } from "../ai/api";
 import DescribePanel from "../ai/DescribePanel";
+import StartDialog from "../ai/documents/StartDialog";
 import FileBee from "../ai/FileBee";
 import { useCheckpointTree } from "../api/history";
 import { driveItems, useDriveWrites } from "../drives/files";
@@ -61,7 +62,8 @@ function folderOrder(root: TreeFolder | undefined, vault: string, path: string):
  * folder: swipe, the arrow keys or the side buttons. Top: close, the name, info, a menu; bottom: download, move,
  * copy a link to paste into a note, delete. Escape, or a swipe down on an image, closes it. It is a window: opened in
  * the app it lies over what it was opened from (a note, the graph), dimmed behind it, and closing goes back there.
- * Where the server offers AI actions, the bee describes an image in a panel beside it (`FileBee`, `DescribePanel`).
+ * Where the server offers AI actions, the bee describes an image in a panel beside it (`FileBee`, `DescribePanel`)
+ * and makes notes of a PDF (`StartDialog`).
  *
  * With `?version=` (from the history or the activity) it shows that earlier version, with `?checkpoint=` the file as
  * that checkpoint held it: read only, so only the download is left of the actions.
@@ -112,13 +114,15 @@ export default function Lightbox() {
   const driveVault = useVaults().data?.find((v) => v.name === vault);
   const drive = isDrive(driveVault);
   const driveMarked = !!useFileMarks(drive ? path : null).sentence;
+  // Notes made from a PDF go into its own vault: not on a drive, and not where she only reads.
+  const noted = useMayChange(path, true) && !drive;
   const driveWrites = useDriveWrites(driveVault) && !driveMarked;
   const textPreview = kind === "file" && isTextPreviewPath(path) && !drive;
   const waiting = (kind === "image" || textPreview) && !served && (readOnly ? (version ? history.isPending : checkpointTree.isPending) : info.isPending);
   const name = titleOf(path);
 
   const [showInfo, setShowInfo] = useState(false);
-  const [dialog, setDialog] = useState<"move" | "delete" | "history" | null>(null);
+  const [dialog, setDialog] = useState<"move" | "delete" | "history" | "notes" | null>(null);
   // Counts restores from the history: each shows the file anew, as it is now.
   const [restores, setRestores] = useState(0);
   const [copy, setCopy] = useState<"copied" | "failed" | null>(null);
@@ -302,8 +306,8 @@ export default function Lightbox() {
             <h1 className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium" title={path}>
               {name}
             </h1>
-            {ai && kind === "image" && !undrawable && !readOnly && (
-              <FileBee path={path} info={ai} ready={!!current} className={controlClass} onDescribe={(level) => setDescribing((d) => ({ path, level, n: (d?.n ?? 0) + 1 }))} />
+            {ai && ((kind === "image" && !undrawable) || (kind === "pdf" && noted)) && !readOnly && (
+              <FileBee path={path} kind={kind} info={ai} ready={!!current && ((kind === "image" && !undrawable) || !!pdf)} className={controlClass} onNotes={() => setDialog("notes")} onDescribe={(level) => setDescribing((d) => ({ path, level, n: (d?.n ?? 0) + 1 }))} />
             )}
             <button type="button" aria-label={t("attachments.lightbox.info")} aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)} className={controlClass}>
               <Info size={20} aria-hidden />
@@ -429,6 +433,7 @@ export default function Lightbox() {
           />
         </Suspense>
       )}
+      {dialog === "notes" && ai && current && pdf && <StartDialog path={path} version={current} pages={pdf.pages} info={ai} onClose={() => setDialog(null)} />}
       {dialog === "delete" && current && writes && (
         <DeleteFileDialog
           path={path}

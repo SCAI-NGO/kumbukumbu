@@ -93,6 +93,18 @@ public sealed class LegalApiTests(KumbuAppFactory app) : IDisposable
     }
 
     [Fact]
+    public async Task What_ai_actions_send_is_covered_in_every_language_while_they_are_on()
+    {
+        using var off = Legal(("Kumbu:AiActions:Enabled", "false"));
+        using var on = Legal(("Kumbu:AiActions:Enabled", "true"));
+
+        foreach (var language in LegalTexts.Languages)
+            Assert.True((await ReadAsync(on, $"?lang={language}")).Privacy.Length > (await ReadAsync(off, $"?lang={language}")).Privacy.Length, language);
+        Assert.DoesNotContain("AI actions", (await ReadAsync(off)).Privacy, StringComparison.Ordinal);
+        Assert.Contains("the pages of a PDF", (await ReadAsync(on)).Privacy, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Requests_for_access_are_covered_while_the_server_takes_them_with_its_days()
     {
         using var off = Legal();

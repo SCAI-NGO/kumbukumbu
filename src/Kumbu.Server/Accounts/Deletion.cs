@@ -336,6 +336,7 @@ public sealed class Deletion(
                     await Kumbu.Server.Notes.HistoryCursors.DeleteOfUserInAsync(db, s, userId, token);
                     await Watches.DeleteOfUserInAsync(db, s, userId, token);
                     await Proposals.Proposals.DeleteOfUserInAsync(db, s, userId, token);
+                    await Ai.Documents.DocumentJobs.DeleteOfUserInAsync(db, s, userId, token);
                     await Drives.KeptVersions.DeleteOfUserInAsync(db, s, userId, token);
                     await Drives.DriveRecord.DeleteOfUserInAsync(db, s, userId, token);
                     await VaultCatalog.DeleteAgentTrustOfUserInAsync(db, s, userId, token);

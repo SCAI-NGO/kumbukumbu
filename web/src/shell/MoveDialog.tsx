@@ -15,10 +15,10 @@ import { movedPanesUrl, panesNow } from "./openInPane";
 /** What is being moved: a note (`/Work/plan.md`), an image or PDF (`/Work/shot.png`) or a folder (`/Work/projects`). */
 export type MoveSubject = { kind: "note" | "attachment" | "folder"; path: string };
 
-const allFolders = (f: TreeFolder): TreeFolder[] => [f, ...f.folders.flatMap(allFolders)];
+export const allFolders = (f: TreeFolder): TreeFolder[] => [f, ...f.folders.flatMap(allFolders)];
 
 /** `/Work/projects/deep` → `Work / projects / deep`, the vault's root as `Work (top level)`. */
-const folderLabel = (path: string) => (path.split("/").length === 2 ? i18n.t("shell.move.topLevel", { vault: path.slice(1) }) : path.slice(1).split("/").join(" / "));
+export const folderLabel = (path: string) => (path.split("/").length === 2 ? i18n.t("shell.move.topLevel", { vault: path.slice(1) }) : path.slice(1).split("/").join(" / "));
 
 /** The server's sentence after its first `; `: what happened to the links (`rewrote 2 links in …`). */
 function linksSentence(message: string) {
