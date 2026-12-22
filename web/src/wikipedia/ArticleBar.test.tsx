@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -73,6 +74,7 @@ function server({
   const puts: { path: string; content: string }[] = [];
   const updates: unknown[] = [];
   const mains: unknown[] = [];
+  const elsewhere = { writes: 0 };
   const asked = { state: 0, note: 0, text: [] as string[] };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
@@ -89,7 +91,7 @@ function server({
       if (path === ARTICLE) asked.note++;
       const written = puts.find((p) => p.path === path);
       const content = path === ARTICLE ? german : (written?.content ?? "# Mine\n");
-      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: path === ARTICLE, ...(path === ARTICLE ? marks : {}) });
+      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: `2026-12-03T10:${12 + updates.length + elsewhere.writes}:00Z`, current: true, source: path === ARTICLE, ...(path === ARTICLE ? marks : {}) });
     },
     "PUT /api/notes/*": async (r) => {
       const path = pathOf(r, "/api/notes");
@@ -98,6 +100,7 @@ function server({
       puts.push({ path, content });
       return json(201, { path, content, version: "v2", lastWriter: "ada", lastWriteAt: "2026-12-12T10:00:00Z", current: true, source: false });
     },
+    "GET /api/version/*": (r) => json(200, { path: pathOf(r, "/api/version"), version: "v1", lastWriter: "Wikipedia", lastWriteAt: `2026-12-03T10:${12 + updates.length + elsewhere.writes}:00Z` }),
     "GET /api/links/*": () => json(200, []),
     "GET /api/backlinks/*": () => json(200, []),
     "GET /api/changes": () => json(200, []),
@@ -121,7 +124,7 @@ function server({
       return noContent();
     },
   });
-  return { puts, updates, mains, asked };
+  return { puts, updates, mains, asked, elsewhere };
 }
 
 const bar = () => screen.findByRole("region", { name: "Wikipedia article" });
@@ -308,8 +311,55 @@ describe("reading a Wikipedia article", () => {
 
     expect(await within(region).findByRole("status")).toHaveTextContent("Updated.");
     expect(updates).toEqual([{ path: ARTICLE }]);
-    await waitFor(() => expect(asked.state).toBe(2));
+    await waitFor(() => expect(asked.state).toBeGreaterThan(1));
     await waitFor(() => expect(asked.note).toBeGreaterThan(notes));
+  });
+
+  it("shows the new text of another language after an update that left the main one, and so the version, as it was", async () => {
+    let updated = false;
+    const { updates } = server({ view: "en", text: () => json(200, { markdown: updated ? "# S\n\nSchiller was a playwright.\n" : english }) });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller was a poet.");
+
+    updated = true;
+    await userEvent.click(await within(region).findByRole("button", { name: "Update" }));
+
+    expect(await screen.findByText("Schiller was a playwright.")).toBeInTheDocument();
+    expect(updates).toHaveLength(1);
+  });
+
+  it("notices when someone else updated another language alone, the version staying as it was", async () => {
+    const { elsewhere, asked } = server({ view: "en", text: () => json(200, { markdown: elsewhere.writes ? "# S\n\nSchiller was a playwright.\n" : english }) });
+    renderApp(`/notes${ARTICLE}`);
+    await screen.findByText("Schiller was a poet.");
+
+    const before = asked.state;
+    elsewhere.writes++;
+
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh" }, { timeout: 10_000 }));
+    expect(await screen.findByText("Schiller was a playwright.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull());
+    // What the bar says of its languages is read again as well.
+    expect(asked.state).toBeGreaterThan(before);
+  }, 15_000);
+
+  it("keeps the language being read when the note is read again and its text can't be, as when the connection drops", async () => {
+    let down = false;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { asked, elsewhere } = server({ view: "en", text: () => (down ? json(503, { error: "" }) : json(200, { markdown: english })) });
+    renderApp(`/notes${ARTICLE}`, client);
+    await screen.findByText("Schiller was a poet.");
+
+    // The device's copy says another time for the same version.
+    down = true;
+    elsewhere.writes++;
+    await act(() => client.invalidateQueries({ queryKey: ["note", ARTICLE] }));
+
+    await waitFor(() => expect(asked.text).toEqual(["en", "en"]));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(screen.getByText("Schiller was a poet.")).toBeInTheDocument();
+    expect(screen.queryByText("Schiller war ein Dichter.")).toBeNull();
   });
 
   it("says nothing of newer languages where Wikipedia has none", async () => {

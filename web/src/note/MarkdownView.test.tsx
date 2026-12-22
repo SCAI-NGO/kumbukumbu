@@ -37,18 +37,20 @@ function show(
   find: { query: string; current: number } | null = null,
 ) {
   render(
-    <MemoryRouter>
-      <MarkdownView
-        source={source}
-        links={links}
-        tasksDisabled={false}
-        onToggleTask={handlers.onToggleTask ?? vi.fn()}
-        onCreateMissing={handlers.onCreateMissing ?? vi.fn()}
-        onResolveComment={handlers.onResolveComment}
-        highlight={highlight}
-        find={find}
-      />
-    </MemoryRouter>,
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter>
+        <MarkdownView
+          source={source}
+          links={links}
+          tasksDisabled={false}
+          onToggleTask={handlers.onToggleTask ?? vi.fn()}
+          onCreateMissing={handlers.onCreateMissing ?? vi.fn()}
+          onResolveComment={handlers.onResolveComment}
+          highlight={highlight}
+          find={find}
+        />
+      </MemoryRouter>
+    </QueryClientProvider>,
   );
 }
 

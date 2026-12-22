@@ -521,10 +521,10 @@ public sealed class SourceAttachmentsStoreTests(KumbuAppFactory app)
         Assert.Empty(await store.TryCommitAsync(batch, "Wikipedia", Source, now, Ct));
     }
 
-    /// <summary>Her folder move reverted after the source updated one of its articles: that article stays where it is, with
-    /// its pictures, and the other goes back with its own.</summary>
+    /// <summary>Her folder move reverted after the source updated one of its articles: both go back, each with its
+    /// pictures, the updated one with its text as it is now.</summary>
     [Fact]
-    public async Task Revert_of_folder_move_leaves_an_updated_article_with_its_pictures()
+    public async Task Revert_of_folder_move_takes_an_updated_article_back_with_its_new_text_and_pictures()
     {
         var (user, store, shell) = await NewAsync();
         var schiller = await ArticleAsync(store, "/A/Poets/Schiller.md", "Schiller");
@@ -533,11 +533,10 @@ public sealed class SourceAttachmentsStoreTests(KumbuAppFactory app)
         var updated = schiller with { Bodies = new Dictionary<string, string> { ["de"] = $"Schiller war ein deutscher Dichter.\n\n![Schiller 1794](kumbu-source-image:{Picture})\n" } };
         await UpdateAsync(store, "/A/Dichter/Schiller.md", updated);
 
-        var changes = await RevertAsync(user);
+        Assert.EndsWith("|[]", await RevertAsync(user), StringComparison.Ordinal);
 
-        Assert.Contains("\"path\":\"/A/Dichter/Schiller.md\",\"reason\":\"changed\"", changes, StringComparison.Ordinal);
         await AssertCarriedAsync(store, "/A/Poets/Goethe.md", goethe, gone: "/A/Dichter/Goethe.md");
-        await AssertCarriedAsync(store, "/A/Dichter/Schiller.md", updated, gone: "/A/Poets/Schiller.md");
+        await AssertCarriedAsync(store, "/A/Poets/Schiller.md", updated, gone: "/A/Dichter/Schiller.md");
     }
 
     /// <summary>Her rename reverted after the source replaced only the article's picture: the article goes back with it.</summary>

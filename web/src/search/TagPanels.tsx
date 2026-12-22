@@ -6,6 +6,7 @@ import { errorText } from "../api/error-text";
 import { crumbOf, titleOf } from "../api/paths";
 import { useTagNotes, useTags, type TagLine } from "../api/tags";
 import { secondaryButtonClass } from "../components/form";
+import NoteMark from "../external/NoteMark";
 
 const SHOWN = 30;
 
@@ -101,7 +102,10 @@ export function TaggedNotes({ tag, onOpen, onRename }: { tag: string; onOpen(pat
               onClick={() => onOpen(l.path, Number(l.line))}
               className="flex min-h-11 w-full flex-col gap-1 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
             >
-              <span className="truncate font-medium text-text">{titleOf(l.path)}</span>
+              <span className="flex items-center gap-1.5">
+                <span className="truncate font-medium text-text">{titleOf(l.path)}</span>
+                <NoteMark path={l.path} />
+              </span>
               <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(l.path)}</span>
               <span className="line-clamp-2 text-[0.875rem] text-text-body">{l.text.trim()}</span>
             </button>

@@ -6,6 +6,7 @@ import { errorText, isVaultBusy } from "../api/error-text";
 import { useMayChange } from "../api/notes";
 import { crumbOf, titleOf, type NoteAt } from "../api/paths";
 import { useAddLink, useNotRelated, useSimilarNotes, type SimilarNote } from "../api/similar";
+import NoteMark from "../external/NoteMark";
 import { useOfflineMode } from "../offline/mode";
 import { useOpenNote } from "../shell/openInPane";
 
@@ -121,7 +122,10 @@ export default function SimilarNotes({ path }: { path: string }) {
                       {/* In a narrow row the title comes first: its column never shrinks below the title (the line doesn't
                           widen it), up to the row's width less the icon and a gap; the folder takes what is left. */}
                       <span className="flex max-w-[calc(100%-38px)] min-w-0 flex-[1_0_auto] flex-col py-1.5">
-                        <span className="truncate">{title}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate">{title}</span>
+                          <NoteMark path={n.path} />
+                        </span>
                         <span className="w-0 min-w-full truncate text-[0.8125rem] text-dim">{n.text}</span>
                       </span>
                       <span className="max-w-[30%] min-w-0 truncate font-mono text-[0.6875rem] text-dim">{crumbOf(n.path)}</span>

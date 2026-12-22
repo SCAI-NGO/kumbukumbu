@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { folderOf, noteUrl, titleOf } from "../api/paths";
 import { secondaryButtonClass } from "../components/form";
+import NoteMark from "../external/NoteMark";
 import { useDialog } from "../hooks/useDialog";
 import { useInWindow } from "../windows/context";
 
@@ -50,7 +51,10 @@ export default function AmbiguousLinkDialog({
                 onClick={onClose}
                 className="flex min-h-11 min-w-0 flex-col justify-center rounded-[8px] px-2 py-1 focus-visible:outline-2 focus-visible:outline-accent"
               >
-                <span className="truncate text-accent-text">{titleOf(path)}</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="truncate text-accent-text">{titleOf(path)}</span>
+                  <NoteMark path={path} />
+                </span>
                 <span className="font-mono text-[0.75rem] [overflow-wrap:anywhere] text-muted">{folderOf(path).slice(1).split("/").join(" / ")}</span>
               </Link>
             </li>

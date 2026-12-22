@@ -379,7 +379,10 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
 
         var now = Live.At(vault, path);
         if (now is null) return (null, DeletedSince(vault, path, id, kind) ?? new Skip(path, RevertSkipReason.Deleted, null, null, kind, "gone"));
-        if (now.Version != file.Version) return (null, new Skip(path, RevertSkipReason.Changed, now.Label, now.Ref, kind, now.Version));
+        // An article is moved back with its text as it is now (ReplayLinkRewritesAsync), so what its source wrote since, an
+        // update or a link, doesn't hold its rename; its history tells it from a different article put at its path since.
+        var renamedArticle = file.Kind == ActivityFileKind.Renamed && now.Note?.Source is not null;
+        if (now.Version != file.Version && !(renamedArticle && now.Has(file.Version))) return (null, new Skip(path, RevertSkipReason.Changed, now.Label, now.Ref, kind, now.Version));
         if (MovedSince(vault, row, path) is { } move) return (null, new Skip(path, RevertSkipReason.Moved, move.MovedBy, move.Ref, kind, now.Version));
 
         switch (file.Kind)
@@ -395,12 +398,12 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
 
             case ActivityFileKind.Renamed:
                 var from = Parse(file.From!);
-                if (file.Before is null || (file.Before != file.Version && (file.BeforeLost || !now.Has(file.Before))))
+                if (!renamedArticle && (file.Before is null || (file.Before != file.Version && (file.BeforeLost || !now.Has(file.Before)))))
                 {
                     return (null, new Skip(path, RevertSkipReason.Lost, null, null, kind, now.Version));
                 }
 
-                return (new Step(RevertChangeKind.Move, from, path, kind, now.Version, now.Move(from, file.Before))
+                return (new Step(RevertChangeKind.Move, from, path, kind, now.Version, now.Move(from, renamedArticle ? now.Version : file.Before!))
                 {
                     Files = [.. now.Files.Select(f => ((VaultPath?)f.Path, (VaultPath?)now.Rebased(f, from)))],
                 }, null);
