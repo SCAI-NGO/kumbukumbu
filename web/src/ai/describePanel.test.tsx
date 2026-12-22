@@ -142,6 +142,17 @@ describe("the bee in the viewer (understanding documents design §1)", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/settings/services/ai-actions"));
   });
 
+  it("closes the result with Escape first, then the viewer", async () => {
+    server();
+    view();
+    await done(await describeIt());
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("region", { name: "AI result" })).not.toBeInTheDocument();
+    await viewer();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "board.png" })).not.toBeInTheDocument());
+  });
+
   it("closes its menu with Escape, not the viewer", async () => {
     server();
     const router = view();

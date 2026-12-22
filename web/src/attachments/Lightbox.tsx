@@ -154,8 +154,8 @@ export default function Lightbox() {
     [back, navigate, checkpoint, vault],
   );
   // A dialog over whatever the shell shows (the graph's included): it answers Escape and keeps Tab, focus starts on
-  // Close and goes back to the opener.
-  const frame = useDialog<HTMLDivElement>(close);
+  // Close and goes back to the opener. With a result beside the image, Escape closes that first: it isn't kept anywhere.
+  const frame = useDialog<HTMLDivElement>(() => (describing ? setDescribing(null) : close()), undefined, { onOutside: close });
   // Over the app it was opened in, the app shows dimmed through; reached from outside (a deep link, the gallery), the
   // shell behind it is only the vault list, and black hides it.
   const over = useWindows((s) => s.inApp);
