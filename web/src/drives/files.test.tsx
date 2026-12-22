@@ -117,22 +117,85 @@ describe("a drive's text in its editor (writing to drives design §9)", () => {
     expect(screen.getByRole("button", { name: "Save to Home" })).toBeEnabled();
   });
 
+  it("marks unsaved text beside the title, for as long as it is unsaved", async () => {
+    setup({ [`GET ${text}`]: () => json(200, { text: "a", version: version("e1") }), [`PUT ${text}`]: () => json(200, { version: version("e2"), kept: "k" }) });
+    showDriveDialog({ kind: "edit", path: FILE, draft: null });
+    await screen.findByRole("textbox");
+    expect(screen.queryByText(/Unsaved changes/)).toBeNull();
+    await write("b");
+    expect(screen.getByText(/Unsaved changes/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save to Home" }));
+    await screen.findByText(/^Saved\./);
+    expect(screen.queryByText(/Unsaved changes/)).toBeNull();
+  });
+
   it("asks before unsaved text is left, by Close or by going elsewhere, and keeps it over a session that ended", async () => {
     const { router } = setup({ [`GET ${text}`]: () => json(200, { text: "a", version: version("e1") }) });
     showDriveDialog({ kind: "edit", path: FILE, draft: null });
     await write("b");
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Go on writing" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
     void router.navigate("/elsewhere");
-    await screen.findByRole("alertdialog", { name: "Leave without saving?" });
+    await screen.findByRole("alertdialog", { name: "Unsaved changes" });
     expect(router.state.location.pathname).toBe("/");
-    await userEvent.click(screen.getByRole("button", { name: "Go on writing" }));
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(router.state.location.pathname).toBe("/");
 
     cleanup();
     setup({});
     expect(source(await screen.findByRole("textbox")).value).toBe("b");
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    await userEvent.click(await screen.findByRole("button", { name: "Discard my text" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(useDriveDialog.getState().open).toBeNull();
+  });
+
+  it("discards on going elsewhere, with nothing saved", async () => {
+    const { router, calls } = setup({ [`GET ${text}`]: () => json(200, { text: "a", version: version("e1") }) });
+    showDriveDialog({ kind: "edit", path: FILE, draft: null });
+    await write("b");
+    void router.navigate("/elsewhere");
+    await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/elsewhere"));
+    expect(useDriveDialog.getState().open).toBeNull();
+    expect(calls(`PUT ${text}`)).toHaveLength(0);
+  });
+
+  it.each(["Close", "going elsewhere"])("saves on leaving by %s, and leaves only once it is saved", async (way) => {
+    let answer!: (r: Response) => void;
+    const { router, calls } = setup({ [`GET ${text}`]: () => json(200, { text: "a", version: version("e1") }), [`PUT ${text}`]: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    showDriveDialog({ kind: "edit", path: FILE, draft: null });
+    await write("b");
+    if (way === "Close") await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    else void router.navigate("/elsewhere");
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    const asked = within(screen.getByRole("alertdialog"));
+    expect(asked.getByRole("button", { name: "Saving…" })).toBeDisabled();
+    expect(asked.getByRole("button", { name: "Discard" })).toBeDisabled();
+    expect(useDriveDialog.getState().open).not.toBeNull();
+    expect(router.state.location.pathname).toBe("/");
+    await act(async () => answer(json(200, { version: version("e2"), kept: "k" })));
+    await waitFor(() => expect(useDriveDialog.getState().open).toBeNull());
+    expect(router.state.location.pathname).toBe(way === "Close" ? "/" : "/elsewhere");
+    expect(calls(`PUT ${text}`)).toHaveLength(1);
+  });
+
+  it("stays with her text and says why when saving on leaving fails, and offers no Save where none is possible", async () => {
+    const { router } = setup({
+      [`GET ${text}`]: () => json(200, { text: "a", version: version("e1") }),
+      [`PUT ${text}`]: () => json(409, { error: "Someone else changed this file meanwhile.", code: "changed" }),
+    });
+    showDriveDialog({ kind: "edit", path: FILE, draft: null });
+    await write("b");
+    void router.navigate("/elsewhere");
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Someone else changed this file meanwhile, so nothing was saved/)).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(source(screen.getByRole("textbox")).value).toBe("b");
+    expect(router.state.location.pathname).toBe("/");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    const asked = within(await screen.findByRole("alertdialog", { name: "Unsaved changes" }));
+    expect(asked.queryByRole("button", { name: "Save" })).toBeNull();
+    await userEvent.click(asked.getByRole("button", { name: "Discard" }));
     expect(useDriveDialog.getState().open).toBeNull();
   });
 

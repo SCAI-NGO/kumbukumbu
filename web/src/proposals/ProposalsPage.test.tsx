@@ -409,3 +409,137 @@ describe("An agent's change of a drive's file (writing to drives design §5)", (
     expect(await screen.findByRole("listitem", { name: "Claude" })).toHaveTextContent("Cloud · deletion · expires in 1 day");
   });
 });
+
+describe("Several agent changes at once (ADR 0222)", () => {
+  const summary = (id: string, extra = {}) => ({ id, agent: "Claude", vault: "Team", paths: [`/Team/${id}.md`], createdAt: at(-DAY), expiresAt: at(5 * DAY), ...extra });
+  const one = (id: string, extra: Partial<ProposalNote> = {}): Proposal => ({ ...proposal([note({ path: `/Team/${id}.md`, links: [], ...extra })]), id });
+
+  it("decides nothing before each selected change was shown, then approves each as shown, one after the other", async () => {
+    const sent: [string, unknown][] = [];
+    const approve = (id: string) => async (r: Request) => (sent.push([id, await r.json()]), noContent());
+    api({
+      "GET /api/proposals": () => json(200, { proposals: [summary("A"), summary("B"), summary("C")] }),
+      "GET /api/proposals/A": () => json(200, one("A")),
+      "GET /api/proposals/B": () => json(200, one("B", { version: "v9" })),
+      "POST /api/proposals/A/approve": approve("A"),
+      "POST /api/proposals/B/approve": approve("B"),
+    });
+    renderApp("/me/proposals");
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Select /Team/A.md" }));
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select /Team/B.md" }));
+    expect(screen.queryByRole("button", { name: /Approve|Reject/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Look at the selected ones (2)" }));
+    expect((await screen.findAllByText("Ship in June."))).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Approve selected (2)…" }));
+    expect(screen.getByText(/Apply the selected changes \(2\) in Team\?/)).toBeInTheDocument();
+    expect(sent).toEqual([]);
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("Done.")).toHaveFocus();
+    expect(screen.getAllByText(/· approved/)).toHaveLength(2);
+    expect(sent).toEqual([
+      ["A", { revision: 3, seen: [{ path: "/Team/A.md", version: "v7" }] }],
+      ["B", { revision: 3, seen: [{ path: "/Team/B.md", version: "v9" }] }],
+    ]);
+  });
+
+  it("goes on after one that is refused, and says which and why; it can be tried again", async () => {
+    let refuse = true;
+    api({
+      "GET /api/proposals/A": () => json(200, one("A")),
+      "GET /api/proposals/B": () => json(200, one("B")),
+      "POST /api/proposals/A/approve": () => (refuse ? json(409, { error: "/Team/A.md changed just now; look at it again." }) : noContent()),
+      "POST /api/proposals/B/approve": () => noContent(),
+    });
+    renderApp("/me/proposals?several=A,B");
+    await userEvent.click(await screen.findByRole("button", { name: "Approve selected (2)…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText(/Not everything could be done/)).toBeInTheDocument();
+    expect(within(screen.getAllByRole("region", { name: "/Team/A.md" })[0]!).getByText("/Team/A.md changed just now; look at it again.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "/Team/B.md" })).toHaveTextContent("approved");
+    refuse = false;
+    await userEvent.click(screen.getByRole("button", { name: "Approve selected (1)…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    expect(await screen.findByText("Done.")).toBeInTheDocument();
+  });
+
+  it("leaves out what is unticked, what can only be rejected, and a deletion, which has its own page", async () => {
+    const rejected: string[] = [];
+    const reject = (id: string) => () => (rejected.push(id), noContent());
+    const deletion: Proposal = {
+      ...proposal([]),
+      id: "D",
+      vault: "Cloud",
+      drive: { host: "cloud.example", folder: "/Cloud", name: "Old.md", action: "delete", before: null, after: null, file: false, size: 2048, modified: null, links: [], message: null, shrinks: null, keptUntil: null, blocked: null, stale: false, sha256: null },
+    };
+    api({
+      "GET /api/proposals/A": () => json(200, one("A")),
+      "GET /api/proposals/B": () => json(200, one("B", { blocked: "removed" })),
+      "GET /api/proposals/C": () => json(200, one("C")),
+      "GET /api/proposals/D": () => json(200, deletion),
+      "POST /api/proposals/A/reject": reject("A"),
+      "POST /api/proposals/B/reject": reject("B"),
+      "POST /api/proposals/D/reject": reject("D"),
+    });
+    renderApp("/me/proposals?several=A,B,C,D");
+    expect(await screen.findByRole("button", { name: "Approve selected (2)…" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select /Team/C.md" }));
+    expect(screen.getByRole("button", { name: "Approve selected (1)…" })).toBeEnabled();
+    expect(screen.getByRole("link", { name: "Open it" })).toHaveAttribute("href", "/me/proposals/D");
+    await userEvent.click(screen.getByRole("button", { name: "Reject selected (3)" }));
+    expect(await screen.findByText("Done.")).toBeInTheDocument();
+    expect(rejected).toEqual(["A", "B", "D"]);
+    expect(screen.getByRole("checkbox", { name: "Select /Team/C.md" })).not.toBeChecked();
+  });
+
+  it("takes the tick from one that changed, its message or its article too, and turns no button into another under the pointer", async () => {
+    let now = one("A");
+    let approved: unknown;
+    api({
+      "GET /api/proposals/A": () => json(200, now),
+      "GET /api/proposals/B": () => json(200, one("B")),
+      "POST /api/proposals/A/approve": async (r) => ((approved = await r.json()), noContent()),
+      "POST /api/proposals/B/approve": () => noContent(),
+    });
+    const queryClient = new QueryClient();
+    renderApp("/me/proposals?several=A,B", queryClient);
+    await userEvent.click(await screen.findByRole("button", { name: "Approve selected (2)…" }));
+    now = { ...one("A", { message: "Another word." }), revision: 4 };
+    await act(() => queryClient.invalidateQueries({ queryKey: ["proposals", "one", "A"] }));
+    expect(await screen.findByText(/its tick is gone/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Select /Team/A.md" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("button", { name: "Approve selected (1)…" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("checkbox", { name: "Select /Team/A.md" }));
+    expect(screen.queryByText(/its tick is gone/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Approve selected (2)…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await screen.findByText("Done.");
+    expect(approved).toMatchObject({ revision: 4 });
+  });
+
+  it("decides nothing while one of them has yet to be shown", async () => {
+    let answer!: (r: Response) => void;
+    api({ "GET /api/proposals/A": () => json(200, one("A")), "GET /api/proposals/B": () => new Promise<Response>((resolve) => (answer = resolve)) });
+    renderApp("/me/proposals?several=A,B");
+    await screen.findByText("Ship in June.");
+    expect(screen.getByRole("button", { name: "Approve selected (1)…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Reject selected (1)" })).toBeDisabled();
+    await act(async () => answer(json(200, one("B"))));
+    expect(await screen.findByRole("button", { name: "Approve selected (2)…" })).toBeEnabled();
+  });
+
+  it("offers nothing for one that no longer waits, and keeps the ticks on the way back", async () => {
+    api({
+      "GET /api/proposals": () => json(200, { proposals: [summary("A"), summary("C")] }),
+      "GET /api/proposals/A": () => json(200, one("A")),
+      "GET /api/proposals/B": () => json(404, { error: "There is no such proposal waiting." }),
+    });
+    renderApp("/me/proposals?several=A,B");
+    expect(await screen.findByText(/This change no longer waits/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reject selected (1)" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("link", { name: "Agent changes" , current: false }));
+    expect(await screen.findByRole("checkbox", { name: "Select /Team/A.md" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select /Team/C.md" })).not.toBeChecked();
+  });
+});

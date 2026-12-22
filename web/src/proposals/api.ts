@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, call } from "../api/client";
 import type { components } from "../api/schema";
 
@@ -27,8 +27,15 @@ export function useProposals() {
   return useQuery({ queryKey: [...proposalsKey, "list"], queryFn: () => call(api.GET("/api/proposals")) });
 }
 
+const proposalQuery = (id: string) => ({ queryKey: [...proposalsKey, "one", id], queryFn: () => call(api.GET("/api/proposals/{id}", { params: { path: { id } } })) });
+
 export function useProposal(id: string) {
-  return useQuery({ queryKey: [...proposalsKey, "one", id], queryFn: () => call(api.GET("/api/proposals/{id}", { params: { path: { id } } })) });
+  return useQuery(proposalQuery(id));
+}
+
+/** Several of them, in the order of `ids`; one in `decided` is no longer asked for. */
+export function useProposalsOf(ids: readonly string[], decided: ReadonlySet<string>) {
+  return useQueries({ queries: ids.map((id) => ({ ...proposalQuery(id), enabled: !decided.has(id) })) });
 }
 
 /** The bytes an agent wants to put on a drive, as a download: nothing here opens them. */
@@ -52,17 +59,45 @@ export function useNextProposal(id: string) {
  * Approves a proposal as the person saw it: its revision (the agent's text) and each note's path and version exactly as
  * the review got them, so that anything changed since is refused (409) and nothing is applied that she didn't see.
  */
+const approveProposal = (proposal: Proposal) =>
+  call(
+    api.POST("/api/proposals/{id}/approve", {
+      params: { path: { id: proposal.id } },
+      body: { revision: proposal.revision, seen: proposal.notes.map((n) => ({ path: n.path, version: n.version })) },
+    }),
+  );
+
+const rejectProposal = (id: string) => call(api.POST("/api/proposals/{id}/reject", { params: { path: { id } } }));
+
 export function useApprove(proposal: Proposal) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () =>
-      call(
-        api.POST("/api/proposals/{id}/approve", {
-          params: { path: { id: proposal.id } },
-          body: { revision: proposal.revision, seen: proposal.notes.map((n) => ({ path: n.path, version: n.version })) },
-        }),
-      ),
+    mutationFn: () => approveProposal(proposal),
     onSettled: (_, error) => settled(queryClient, proposal.id, error),
+  });
+}
+
+/**
+ * Decides several, one after the other and each by the request it would get alone, so each is checked on its own and one
+ * refused stops no other. `onEach` hears each answer once what it changed has been asked again.
+ */
+export function useDecideSeveral(onEach: (id: string, error: Error | null) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (decision: { approve: Proposal[] } | { reject: string[] }) => {
+      const requests =
+        "approve" in decision
+          ? decision.approve.map((p) => ({ id: p.id, send: () => approveProposal(p) }))
+          : decision.reject.map((id) => ({ id, send: () => rejectProposal(id) }));
+      for (const { id, send } of requests) {
+        const error = await send().then(
+          () => null,
+          (e: Error) => e,
+        );
+        await settled(queryClient, id, error);
+        onEach(id, error);
+      }
+    },
   });
 }
 
@@ -81,7 +116,7 @@ function settled(queryClient: QueryClient, id: string, error: Error | null) {
 export function useReject(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: () => call(api.POST("/api/proposals/{id}/reject", { params: { path: { id } } })),
+    mutationFn: () => rejectProposal(id),
     onSettled: (_, error) => settled(queryClient, id, error),
   });
 }

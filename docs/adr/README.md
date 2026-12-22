@@ -231,5 +231,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0218](0218-background-jobs-are-read-from-where-they-run-and-never-recorded.md) | Background jobs are read from where they run and never recorded | Proposed |
 | [0219](0219-notes-from-a-pdf-are-a-background-job-whose-draft-the-person-saves.md) | Notes from a PDF are a background job whose draft the person saves | Accepted |
 | [0220](0220-ai-actions-read-files-as-pictures-kumbu-renders.md) | AI actions read files as pictures Kumbu² renders | Accepted |
+| [0222](0222-several-proposals-are-decided-together-once-each-was-shown.md) | Several proposals are decided together once each was shown | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
