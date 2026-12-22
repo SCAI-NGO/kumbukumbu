@@ -11,7 +11,7 @@ public abstract class KeptVersion
     private protected KeptVersion(string path, string etag)
     {
         Path = path;
-        ETag = etag;
+        ETag = WebDavClient.Strong(etag) ?? throw new ArgumentException("No write rests on such an ETag.", nameof(etag));
     }
 
     public string Path { get; }

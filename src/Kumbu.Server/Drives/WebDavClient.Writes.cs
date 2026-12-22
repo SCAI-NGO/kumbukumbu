@@ -58,7 +58,8 @@ public sealed partial class WebDavClient
     /// last second weak.</summary>
     internal TimeSpan ETagSettles { get; init; } = TimeSpan.FromSeconds(3);
 
-    /// <summary>The file or folder at <paramref name="path"/> as the server has it now; null: it has none.</summary>
+    /// <summary>The file or folder at <paramref name="path"/> as the server has it now; null: it has none, though the drive's
+    /// address still answers. Where that answers 404 too, nothing is known of the file.</summary>
     public async Task<DavEntry?> StateAsync(Uri address, DriveCredentials c, string path, CancellationToken ct)
     {
         var (url, own) = Target(address, path, folder: false);
@@ -68,6 +69,7 @@ public sealed partial class WebDavClient
         }
         catch (DriveException e) when (e.Code == DriveException.Gone)
         {
+            await PropfindAsync(address, Target(address, "/", folder: true).Url, c, "0", ct);
             return null;
         }
     }
@@ -84,6 +86,8 @@ public sealed partial class WebDavClient
         var response = await SendAsync(request, c, ct);
         try
         {
+            // Another success (a part, a proxy's rewrite) isn't the file as it is.
+            if (response is { IsSuccessStatusCode: true, StatusCode: not HttpStatusCode.OK }) throw NotWritable();
             if (response.StatusCode != HttpStatusCode.OK) throw Failed((int)response.StatusCode);
             var sent = SentETag(response);
             if (Strong(sent) is null) throw NotWritable();
@@ -105,32 +109,34 @@ public sealed partial class WebDavClient
 
     /// <summary>Makes a new file of <paramref name="length"/> bytes, never over an existing one.</summary>
     public Task<DavWrite> CreateFileAsync(Uri address, DriveCredentials c, string path, Stream content, long length, CancellationToken ct) =>
-        WriteAsync(HttpMethod.Put, address, c, path, ifMatch: null, content, length, ct);
+        WriteAsync(HttpMethod.Put, address, c, path, Condition.New, content, length, ct);
 
     /// <summary>Replaces the file <paramref name="kept"/> holds, if it is still that one.</summary>
     public Task<DavWrite> ReplaceFileAsync(Uri address, DriveCredentials c, KeptVersion kept, ReadOnlyMemory<byte> content, CancellationToken ct) =>
-        PutAsync(address, c, kept.Path, kept.ETag, content, ct);
+        PutAsync(address, c, kept.Path, Condition.Still(kept.ETag), content, ct);
 
     /// <summary>Deletes the file <paramref name="kept"/> holds, if it is still that one.</summary>
     public Task<DavWrite> DeleteFileAsync(Uri address, DriveCredentials c, KeptVersion kept, CancellationToken ct) =>
-        WriteAsync(HttpMethod.Delete, address, c, kept.Path, kept.ETag, null, 0, ct);
+        DeleteAsync(address, c, kept.Path, Condition.Still(kept.ETag), ct);
 
     /// <summary>
     /// Tries, on a file of its own in <paramref name="folder"/>, whether the server honours the conditions the writes rest on
     /// (writing to drives design §6, ADR 0210): a write with a wrong one must be answered 412 and change nothing. The file's
     /// name is random and goes to <paramref name="named"/> before the file is made, so it can be found after a crash. It is
-    /// touched only if the server said it made it. A server that stops answering is a <see cref="DriveException"/>.
+    /// touched only if the server said it made it. A server that stops answering, or answers that it can't just now, is a
+    /// <see cref="DriveException"/> and no verdict; after any exception the file may be left behind.
     /// </summary>
     public async Task<ConditionCheck> CheckConditionsAsync(Uri address, DriveCredentials c, string folder, Func<string, Task> named, CancellationToken ct)
     {
         var path = $"{(folder == "/" ? "" : folder)}/kumbu-check-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8))}.txt";
-        byte[] first = Encoding.UTF8.GetBytes("Kumbu² checks whether this server takes changes safely. You can delete this file.\n"),
-            second = [.. first, .. "Second version.\n"u8], third = [.. second, .. "This must never be stored.\n"u8];
+        // The first two are of one length, so an ETag made of a size and a time in whole seconds shows itself.
+        byte[] first = Encoding.UTF8.GetBytes("Kumbu² checks whether this server takes changes safely. You can delete this file. 1\n"),
+            second = Encoding.UTF8.GetBytes("Kumbu² checks whether this server takes changes safely. You can delete this file. 2\n"),
+            third = [.. second, .. "This must never be stored.\n"u8];
 
         await named(path);
-        var made = await PutAsync(address, c, path, null, first, ct);
-        if (made.Status is null) throw new DriveException(DriveException.Unreachable, Unreachable);
-        if (made.Status != 201) return new ConditionCheck(ConditionCheck.NotCreated, LeftBehind: made.Succeeded);
+        if (Answered(await PutAsync(address, c, path, Condition.New, first, ct)).Status != 201)
+            return new ConditionCheck(ConditionCheck.NotCreated, LeftBehind: await StateAsync(address, c, path, ct) is not null);
 
         string? failed;
         try
@@ -148,12 +154,12 @@ public sealed partial class WebDavClient
         async Task<string?> StepsAsync()
         {
             if (await SettledAsync() is not { } old) return ConditionCheck.NoStrongETag;
-            if (!Refused(await PutAsync(address, c, path, null, third, ct))) return ConditionCheck.CreateOverwrites;
-            if (!Answered(await PutAsync(address, c, path, old, second, ct)).Succeeded) return ConditionCheck.ReplaceRefused;
+            if (!Refused(await PutAsync(address, c, path, Condition.New, third, ct))) return ConditionCheck.CreateOverwrites;
+            if (!Answered(await PutAsync(address, c, path, Condition.Still(old), second, ct)).Succeeded) return ConditionCheck.ReplaceRefused;
             if (await SettledAsync() is not { } current) return ConditionCheck.NoStrongETag;
             if (current == old) return ConditionCheck.ETagStays;
-            if (!Refused(await PutAsync(address, c, path, old, third, ct))) return ConditionCheck.ReplaceIgnoresETag;
-            if (!Refused(await WriteAsync(HttpMethod.Delete, address, c, path, old, null, 0, ct))) return ConditionCheck.DeleteIgnoresETag;
+            if (!Refused(await PutAsync(address, c, path, Condition.Still(old), third, ct))) return ConditionCheck.ReplaceIgnoresETag;
+            if (!Refused(await DeleteAsync(address, c, path, Condition.Still(old), ct))) return ConditionCheck.DeleteIgnoresETag;
             if (await StateAsync(address, c, path, ct) is not { } state || state.StrongETag != current || state.Size != second.Length) return ConditionCheck.WritesAnyway;
             await using (var file = await GetForKeepingAsync(address, c, state, second.Length, ct))
             {
@@ -162,7 +168,7 @@ public sealed partial class WebDavClient
                 if (!stored.ToArray().AsSpan().SequenceEqual(second)) return ConditionCheck.WritesAnyway;
             }
 
-            return Answered(await WriteAsync(HttpMethod.Delete, address, c, path, current, null, 0, ct)).Succeeded && await StateAsync(address, c, path, ct) is null
+            return Answered(await DeleteAsync(address, c, path, Condition.Still(current), ct)).Succeeded && await StateAsync(address, c, path, ct) is null
                 ? null : ConditionCheck.DeleteRefused;
         }
 
@@ -188,9 +194,23 @@ public sealed partial class WebDavClient
             }
         }
 
-        static bool Refused(DavWrite write) => Answered(write).Status == 412;
+        // Only a success shows that a condition was ignored; a third answer shows nothing.
+        static bool Refused(DavWrite write) => Answered(write).Status switch
+        {
+            412 => true,
+            >= 200 and < 300 => false,
+            var status => throw Failed(status!.Value),
+        };
 
-        static DavWrite Answered(DavWrite write) => write.Status is null ? throw new DriveException(DriveException.Unreachable, Unreachable) : write;
+        // The answer, where it says something of the server and not of the moment.
+        static DavWrite Answered(DavWrite write) => write.Status switch
+        {
+            null => throw new DriveException(DriveException.Unreachable, Unreachable),
+            401 => throw new DriveException(DriveException.Unauthorised, "The server refused the username or password."),
+            >= 300 and < 400 => throw new DriveException(DriveException.Redirect, "The server sends this file elsewhere, and Kumbu² follows no redirects."),
+            408 or 423 or 425 or 429 or >= 500 => throw new DriveException(DriveException.Unreachable, $"The server answered with an error ({write.Status}). Try again later."),
+            _ => write,
+        };
 
         // Whatever a failed check left goes, by its current ETag where it has one: the file is the check's own.
         async Task<bool> RemovedAsync()
@@ -199,7 +219,7 @@ public sealed partial class WebDavClient
             try
             {
                 if (await StateAsync(address, c, path, limit.Token) is not { } state) return true;
-                await WriteAsync(HttpMethod.Delete, address, c, path, state.StrongETag ?? "*", null, 0, limit.Token);
+                await DeleteAsync(address, c, path, state.StrongETag is { } etag ? Condition.Still(etag) : Condition.OwnFile, limit.Token);
                 return await StateAsync(address, c, path, limit.Token) is null;
             }
             catch (Exception e) when (e is DriveException or OperationCanceledException)
@@ -209,32 +229,56 @@ public sealed partial class WebDavClient
         }
     }
 
-    private Task<DavWrite> PutAsync(Uri address, DriveCredentials c, string path, string? ifMatch, ReadOnlyMemory<byte> content, CancellationToken ct) =>
-        WriteAsync(HttpMethod.Put, address, c, path, ifMatch, new MemoryStream(content.ToArray(), writable: false), content.Length, ct);
+    private Task<DavWrite> PutAsync(Uri address, DriveCredentials c, string path, Condition condition, ReadOnlyMemory<byte> content, CancellationToken ct) =>
+        WriteAsync(HttpMethod.Put, address, c, path, condition, new MemoryStream(content.ToArray(), writable: false), content.Length, ct);
 
-    /// <summary>Sends one write, with <c>If-Match</c> or, without an ETag, <c>If-None-Match: *</c>, once. Whatever goes wrong
-    /// on the way, a refused connection included, is "no answer": the runtime may have sent the request on an idle
-    /// connection before. Every status is the caller's to judge, a redirect's too, which is not followed.</summary>
-    private async Task<DavWrite> WriteAsync(HttpMethod method, Uri address, DriveCredentials c, string path, string? ifMatch, Stream? content, long length, CancellationToken ct)
+    // With an empty body, which is what keeps the runtime from sending it again.
+    private Task<DavWrite> DeleteAsync(Uri address, DriveCredentials c, string path, Condition condition, CancellationToken ct) =>
+        WriteAsync(HttpMethod.Delete, address, c, path, condition, Stream.Null, 0, ct);
+
+    /// <summary>The condition a write goes with. There is no write without one.</summary>
+    private readonly record struct Condition
+    {
+        private Condition(string header, string value) => (Header, Value) = (header, value);
+
+        public string Header { get; }
+
+        public string Value { get; }
+
+        /// <summary>No file is there yet.</summary>
+        public static Condition New { get; } = new("If-None-Match", "*");
+
+        /// <summary>Whatever is there: only for the check's own file, on a server that gives it no strong ETag.</summary>
+        public static Condition OwnFile { get; } = new("If-Match", "*");
+
+        /// <summary>The file is still the one with this ETag.</summary>
+        public static Condition Still(string etag) => new("If-Match", Strong(etag) ?? throw new ArgumentException("No write rests on such an ETag.", nameof(etag)));
+    }
+
+    /// <summary>Sends one write with its condition, once. Whatever goes wrong from there on, the content's own failure and the
+    /// caller's cancelling included, is "no answer": the server may have made the write, and only looking tells. Every
+    /// status is the caller's to judge, a redirect's too, which is not followed.</summary>
+    private async Task<DavWrite> WriteAsync(HttpMethod method, Uri address, DriveCredentials c, string path, Condition condition, Stream content, long length, CancellationToken ct)
     {
         var (url, own) = Target(address, path, folder: false);
         if (own == "/") throw new ArgumentException("The drive itself is no file.", nameof(path));
+        ct.ThrowIfCancellationRequested();
         using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using var request = new HttpRequestMessage(method, url);
         Prepare(request, c);
-        if (ifMatch is null) request.Headers.IfNoneMatch.Add(EntityTagHeaderValue.Any);
-        else request.Headers.TryAddWithoutValidation("If-Match", ifMatch);
-        if (content is not null) request.Content = new OnceContent(content, length, () => wait.CancelAfter(WriteStallTimeout), () => wait.CancelAfter(WriteAnswerTimeout));
+        request.Headers.Add(condition.Header, condition.Value);
+        request.Content = new OnceContent(content, length, () => wait.CancelAfter(WriteStallTimeout), () => wait.CancelAfter(WriteAnswerTimeout));
+        if (method == HttpMethod.Put) request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
 
         using var client = http.CreateClient(WebDavServices.HttpClientName);
-        wait.CancelAfter(content is null ? WriteAnswerTimeout : WriteStallTimeout);
+        wait.CancelAfter(WriteStallTimeout);
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, wait.Token);
             log.LogInformation("WebDAV {Method}: {Status}", method.Method, (int)response.StatusCode);
             return new DavWrite((int)response.StatusCode);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        catch (Exception e)
         {
             // The type only: a runtime's message may carry the address.
             log.LogInformation("WebDAV {Method} failed with {Exception}", method.Method, e.GetType().Name);
@@ -248,7 +292,7 @@ public sealed partial class WebDavClient
 
     /// <summary>The ETag, if it is one strong, quoted tag of plain characters; <c>W/"…"</c>, <c>*</c>, a list and an unquoted
     /// value aren't, and a write can't rest on them.</summary>
-    private static string? Strong(string? etag) =>
+    internal static string? Strong(string? etag) =>
         etag is { Length: > 2 and <= MaxETag } && etag[0] == '"' && etag[^1] == '"'
         && etag.AsSpan(1, etag.Length - 2).IndexOfAnyExcept(Visible) < 0 ? etag : null;
 
@@ -262,8 +306,9 @@ public sealed partial class WebDavClient
     private static DriveException Changed() =>
         new(DriveException.Changed, "This file changed on the server meanwhile.");
 
-    /// <summary>A body of exactly the length it declares, sent once: the runtime can't send it again on a second connection, and
-    /// one that ends early or runs over breaks the request off.</summary>
+    /// <summary>A body of exactly the length it declares, sent once: the runtime can't send it again on a second connection.
+    /// Its last part goes only when the source has ended, at that length and without an error, so the server never holds a
+    /// complete body of a source that broke off or runs over.</summary>
     private sealed class OnceContent : HttpContent
     {
         private readonly Stream _content;
@@ -274,7 +319,6 @@ public sealed partial class WebDavClient
         public OnceContent(Stream content, long length, Action moved, Action done)
         {
             (_content, _length, _moved, _done) = (content, length, moved, done);
-            Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
             Headers.ContentLength = length;
         }
 
@@ -283,18 +327,21 @@ public sealed partial class WebDavClient
         protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken ct)
         {
             if (Interlocked.Exchange(ref _sent, 1) != 0) throw new IOException("A write is sent once.");
-            var buffer = new byte[81920];
-            var left = _length;
-            while (left > 0)
+            byte[] held = new byte[81920], next = new byte[81920];
+            var holds = await _content.ReadAsync(held, ct);
+            var total = (long)holds;
+            while (holds > 0)
             {
-                var read = await _content.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, left)), ct);
-                if (read == 0) throw new IOException("The content ended early.");
-                await stream.WriteAsync(buffer.AsMemory(0, read), ct);
-                left -= read;
+                var read = await _content.ReadAsync(next, ct);
+                if ((total += read) > _length) throw new IOException("The content is longer than it said.");
+                if (read == 0) break;
+                await stream.WriteAsync(held.AsMemory(0, holds), ct);
                 _moved();
+                (held, next, holds) = (next, held, read);
             }
 
-            if (await _content.ReadAsync(buffer.AsMemory(0, 1), ct) != 0) throw new IOException("The content is longer than it said.");
+            if (total != _length) throw new IOException("The content is not as long as it said.");
+            await stream.WriteAsync(held.AsMemory(0, holds), ct);
             _done();
         }
 

@@ -65,8 +65,11 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>The conditions this server ignores: a method with its header, such as <c>PUT If-Match</c>.</summary>
     public HashSet<string> Ignores { get; } = [];
 
-    /// <summary>A failed condition is answered 412, and the write made all the same.</summary>
-    public bool WritesDespite412 { get; set; }
+    /// <summary>The conditions, written as in <see cref="Ignores"/>, that are answered 412 while the write is made all the same.</summary>
+    public HashSet<string> WritesDespite412 { get; } = [];
+
+    /// <summary>Set: what a file's ETag is made of, in place of a new one for every write.</summary>
+    public Func<byte[], string>? MakesETag { get; set; }
 
     /// <summary>Set: how GET sends a file's ETag, from the one stored; null: without one.</summary>
     public Func<string, string?>? SentETag { get; set; }
@@ -82,6 +85,9 @@ internal sealed class FakeWebDav : HttpMessageHandler
 
     /// <summary>Set: PUT and DELETE answer this status and change nothing.</summary>
     public int? WriteRefusal { get; set; }
+
+    /// <summary>Set: which PUT and DELETE, counted from 1, answers this status and changes nothing.</summary>
+    public (int Number, int Status)? RefusesOnly { get; set; }
 
     /// <summary>Set: PUT and DELETE are made, then answered with this status.</summary>
     public int? WriteAnswer { get; set; }
@@ -116,7 +122,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
     public void Put(string path, byte[] content, string? etag = null)
     {
         _version++;
-        _files[path] = (content, etag ?? $"\"e{_version}\"", _version);
+        _files[path] = (content, etag ?? MakesETag?.Invoke(content) ?? $"\"e{_version}\"", _version);
         _removed.Remove(path);
     }
 
@@ -177,6 +183,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
         BeforeWrite?.Invoke();
         if (RedirectWritesTo is not null) return new HttpResponseMessage(HttpStatusCode.TemporaryRedirect) { Headers = { Location = new Uri(RedirectWritesTo) } };
         if (WriteRefusal is { } refusal) return new HttpResponseMessage((HttpStatusCode)refusal);
+        if (RefusesOnly is { } only && only.Number == Writes.Count) return new HttpResponseMessage((HttpStatusCode)only.Status);
         if (LosesAnswer is false) await Task.Delay(Timeout.InfiniteTimeSpan, ct);
 
         HttpResponseMessage answer;
@@ -185,7 +192,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
             var exists = _files.TryGetValue(path, out var file);
             var holds = (ifMatch is null || Ignores.Contains($"{method} If-Match") || (exists && (ifMatch == "*" || ifMatch == file.ETag) && !ifMatch.StartsWith("W/", StringComparison.Ordinal)))
                 && (ifNoneMatch != "*" || Ignores.Contains($"{method} If-None-Match") || !exists);
-            if (!holds && !WritesDespite412) return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
+            if (!holds && !WritesDespite412.Contains($"{method} {(ifMatch is null ? "If-None-Match" : "If-Match")}")) return new HttpResponseMessage(HttpStatusCode.PreconditionFailed);
             if (method == "PUT")
             {
                 if (!IsFolder(ParentOf(path)!)) return new HttpResponseMessage(HttpStatusCode.Conflict);

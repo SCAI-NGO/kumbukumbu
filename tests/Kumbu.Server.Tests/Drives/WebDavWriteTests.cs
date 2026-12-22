@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Text;
+using System.Text.RegularExpressions;
 using Kumbu.Server.Drives;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -138,6 +139,9 @@ public sealed class WebDavWriteTests
 
         Assert.Null(await client.StateAsync(FakeWebDav.Base, Chris, "/Notes/none.md", Ct));
         Assert.True((await client.StateAsync(FakeWebDav.Base, Chris, "/Notes", Ct))!.IsFolder);
+        server.AddressGone = true;
+        Assert.Equal(DriveException.Gone, (await Assert.ThrowsAsync<DriveException>(() => client.StateAsync(FakeWebDav.Base, Chris, Plan, Ct))).Code);
+        server.AddressGone = false;
         server.PropfindBody = "";
         await Assert.ThrowsAsync<DriveException>(() => client.StateAsync(FakeWebDav.Base, Chris, Plan, Ct));
     }
@@ -180,9 +184,9 @@ public sealed class WebDavWriteTests
         server.CutAfter = null;
 
         server.GetStatus = System.Net.HttpStatusCode.PartialContent;
-        await KeepingRefusedAsync(client);
+        Assert.Equal(DriveException.NotWritable, await KeepingRefusedAsync(client));
         server.GetStatus = System.Net.HttpStatusCode.NonAuthoritativeInformation;
-        await KeepingRefusedAsync(client);
+        Assert.Equal(DriveException.NotWritable, await KeepingRefusedAsync(client));
         server.GetStatus = System.Net.HttpStatusCode.OK;
 
         server.Sizeless = true;
@@ -232,14 +236,50 @@ public sealed class WebDavWriteTests
         Assert.Equal(Untouched, server.Files);
     }
 
-    [Fact]
-    public async Task A_server_that_answers_412_and_writes_fails()
+    [Theory]
+    [InlineData("PUT If-None-Match", ConditionCheck.ReplaceRefused)]
+    [InlineData("PUT If-Match", ConditionCheck.WritesAnyway)]
+    [InlineData("DELETE If-Match", ConditionCheck.WritesAnyway)]
+    public async Task A_server_that_answers_412_and_writes_fails(string written, string step)
     {
         var (client, server) = Drive();
-        server.WritesDespite412 = true;
+        server.WritesDespite412.Add(written);
 
-        Assert.False((await CheckAsync(client, server)).Check.Passed);
+        Assert.Equal(new ConditionCheck(step, LeftBehind: false), (await CheckAsync(client, server)).Check);
         Assert.Equal(Untouched, server.Files);
+    }
+
+    /// <summary>A server that can't just now says nothing of its conditions, at whichever step.</summary>
+    [Theory]
+    [InlineData(503), InlineData(500), InlineData(429), InlineData(423), InlineData(401)]
+    public async Task A_server_that_cannot_just_now_is_an_error_not_a_verdict(int status)
+    {
+        for (var write = 1; write <= 6; write++)
+        {
+            var (client, server) = Drive();
+            server.RefusesOnly = (write, status);
+
+            await Assert.ThrowsAsync<DriveException>(() => CheckAsync(client, server));
+            Assert.Equal(Untouched, server.Files);
+        }
+    }
+
+    [Fact]
+    public async Task An_etag_of_size_and_whole_seconds_fails()
+    {
+        var (client, server) = Drive();
+        server.MakesETag = content => $"\"20370101120000-{content.Length}\"";
+
+        Assert.Equal(ConditionCheck.ETagStays, (await CheckAsync(client, server)).Check.Failed);
+    }
+
+    [Fact]
+    public async Task A_test_file_made_without_a_201_is_not_called_gone()
+    {
+        var (client, server) = Drive();
+        server.WriteAnswer = 202;
+
+        Assert.Equal(new ConditionCheck(ConditionCheck.NotCreated, LeftBehind: true), (await CheckAsync(client, server)).Check);
     }
 
     [Fact]
@@ -286,15 +326,38 @@ public sealed class WebDavWriteTests
         await Assert.ThrowsAsync<DriveException>(() => CheckAsync(client, server));
     }
 
+    [Theory]
+    [InlineData("*"), InlineData(""), InlineData("W/\"a\""), InlineData("a"), InlineData("\"a\"\r\nX-Injected: 1"), InlineData(null)]
+    public void No_kept_version_carries_an_etag_a_write_cannot_rest_on(string? etag) =>
+        Assert.Throws<ArgumentException>(() => new Kept(Plan, etag!));
+
+    [Fact]
+    public async Task A_caller_who_leaves_after_the_write_is_told_to_look()
+    {
+        var (client, server) = Drive();
+        using var leaves = new CancellationTokenSource();
+        server.AfterWrite = leaves.Cancel;
+        server.LosesAnswer = true;
+
+        Assert.Null((await client.ReplaceFileAsync(FakeWebDav.Base, Chris, new Kept(Plan, server.ETagOf(Plan)), "# New"u8.ToArray(), leaves.Token)).Status);
+        Assert.Equal("# New", server.Files[Plan]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.DeleteFileAsync(FakeWebDav.Base, Chris, new Kept(Plan, server.ETagOf(Plan)), leaves.Token));
+        Assert.Single(server.Writes);
+    }
+
     /// <summary>The wall itself (ADR 0209): only the check's own file and the drive writer write, and only the step that stores
     /// a file's content makes a kept version.</summary>
     [Fact]
     public void Nothing_else_in_the_server_can_write_to_a_drive()
     {
-        string[] writes = ["CreateFileAsync(", "ReplaceFileAsync(", "DeleteFileAsync("];
-        var callers = Directory.EnumerateFiles(Path.Combine(KumbuAppFactory.RepoRoot, "src"), "*.cs", SearchOption.AllDirectories)
-            .Where(f => writes.Any(File.ReadAllText(f).Contains)).Select(Path.GetFileName);
-        Assert.Empty(callers.Except(["WebDavClient.Writes.cs", "DriveWriter.cs"]));
+        string[] Naming(string pattern) => [.. Directory.EnumerateFiles(Path.Combine(KumbuAppFactory.RepoRoot, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), pattern)).Select(f => Path.GetFileName(f)!)];
+        Assert.Empty(Naming(@"\b(CreateFileAsync|ReplaceFileAsync|DeleteFileAsync)\b").Except(["WebDavClient.Writes.cs", "DriveWriter.cs"]));
+
+        // The other ways to the drives' HTTP client: Nextcloud's sign-in, and the client itself.
+        Assert.Empty(Naming(@"\bExchangeAsync\b").Except(["WebDavClient.cs", "NextcloudLogin.cs"]));
+        Assert.Empty(Naming("WebDavServices\\.HttpClientName|CreateClient\\(\"webdav\"").Except(["WebDavClient.cs", "WebDavClient.Writes.cs"]));
 
         var makers = typeof(KeptVersion).Assembly.GetTypes().Where(t => t.IsSubclassOf(typeof(KeptVersion)));
         Assert.DoesNotContain(makers, t => !t.IsNestedPrivate || t.DeclaringType!.Name != "KeptVersions");
