@@ -292,6 +292,11 @@ public sealed class UnlockedVault
     /// <summary>The embeddings of the notes, for semantic search; filled and kept current by the search index.</summary>
     public ImmutableDictionary<VaultPath, NoteEmbeddings> Embeddings { get; set; } = ImmutableDictionary<VaultPath, NoteEmbeddings>.Empty;
 
+    /// <summary>The vectors <see cref="Embeddings"/> lost a moment ago, by when, the model and the text's hash, oldest first:
+    /// text that moved to another note is found again there (<see cref="Search.SearchIndex.DroppedFor"/>). In memory only;
+    /// read and written under <see cref="IndexGate"/>.</summary>
+    internal Queue<(DateTimeOffset At, string Model, string Hash, float[] Vector)> DroppedVectors { get; } = new();
+
     /// <summary>
     /// The embedding provider of this vault: the one its owner chose, or the instance's default
     /// (<see cref="EmbeddingsOptions.Default"/>) if they never chose. The choice is sealed in the vault's meta: someone

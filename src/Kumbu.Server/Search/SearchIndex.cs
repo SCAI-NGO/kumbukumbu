@@ -65,6 +65,11 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>The longest a written note waits before it is queued, however often it is written meanwhile.</summary>
     public static readonly TimeSpan WriteCeiling = TimeSpan.FromMinutes(2);
 
+    /// <summary>How long the vectors of a removed or changed text are kept in memory, so that a moved note or section
+    /// isn't paid for again: a move queues the old path before the new one, and the new one's writes may settle for
+    /// <see cref="WriteCeiling"/> first.</summary>
+    internal static readonly TimeSpan DroppedFor = TimeSpan.FromMinutes(10);
+
     /// <param name="analyses">Where the text of PDFs is read from; without it, PDFs aren't indexed.</param>
     /// <param name="tokenizer">What bounds the chunks; without it, the fallback bound.</param>
     /// <param name="page">The page's search-by-meaning settings: whenever they change, every open vault catches up, so a
@@ -172,7 +177,9 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>Queues notes to be indexed by the vault's provider. While it is off, its queue just waits; it holds
     /// each note once, however often it is written; one that waits for its owner's hold is looked at anew at once, as it may
     /// cost nothing now (deleted, or back as it was). A vault whose provider isn't configured isn't indexed.</summary>
-    public void Enqueue(UnlockedVault vault, IEnumerable<VaultPath> paths)
+    public void Enqueue(UnlockedVault vault, IEnumerable<VaultPath> paths) => Enqueue(vault, paths, parkedToo: true);
+
+    private void Enqueue(UnlockedVault vault, IEnumerable<VaultPath> paths, bool parkedToo)
     {
         if (_providers.Resolve(vault) is not { } provider) return;
         var queue = Queue(provider);
@@ -182,7 +189,7 @@ public sealed class SearchIndex : BackgroundService
             lock (queue)
             {
                 if (_queued.TryAdd((provider.Name, vault.Id, path), 0)) _queuedPerVault.AddOrUpdate((provider.Name, vault.Id), 1, (_, n) => n + 1);
-                else if (!queue.Unpark(vault, path)) continue;
+                else if (!parkedToo || !queue.Unpark(vault, path)) continue;
                 queue.Add(vault, path);
             }
         }
@@ -191,17 +198,26 @@ public sealed class SearchIndex : BackgroundService
     /// <summary>A note whose owner is held waits beside the queue (<see cref="OwnerQueue"/>), unless it was queued again
     /// meanwhile. As the hold is renewed, her waiting notes of vaults locked meanwhile, or not indexed any more, go, and with them the
     /// unlocked vault each refers to: a hold may last a month, and a locked vault's key must not stay in memory for it.
-    /// The next unlock queues them again.</summary>
+    /// The next unlock queues them again; where that was already, its catch-up passed them over as queued, so they are queued
+    /// for the vault as it is open now.</summary>
     private void Park(string route, OwnerQueue queue, UnlockedVault vault, VaultPath path, EmbeddingHold hold)
     {
+        IReadOnlyList<(UnlockedVault Vault, VaultPath Path)> dropped;
         lock (queue)
         {
             var waits = _queued.TryAdd((route, vault.Id, path), 0);
             if (waits) _queuedPerVault.AddOrUpdate((route, vault.Id), 1, (_, n) => n + 1);
-            foreach (var gone in queue.Hold(vault, waits ? path : null, hold, _time.GetUtcNow(), v => _catalog.IsOpen(v) && !_catalog.OwnerInactive(v.Id)))
+            dropped = queue.Hold(vault, waits ? path : null, hold, _time.GetUtcNow(), v => _catalog.IsOpen(v) && !_catalog.OwnerInactive(v.Id));
+            foreach (var gone in dropped)
             {
                 if (_queued.TryRemove((route, gone.Vault.Id, gone.Path), out _)) _queuedPerVault.AddOrUpdate((route, gone.Vault.Id), 0, (_, n) => n - 1);
             }
+        }
+
+        // Outside the lock: the vault may be on another route by now.
+        foreach (var gone in dropped)
+        {
+            if (_catalog.Current(gone.Vault.Id) is { } current && !ReferenceEquals(current, gone.Vault)) Enqueue(current, [gone.Path]);
         }
     }
 
@@ -222,8 +238,8 @@ public sealed class SearchIndex : BackgroundService
 
     /// <summary>Queues what a search found stale, but not a note or PDF whose last attempt at its current version, under
     /// the current scheme, failed: each search would send it to the provider again. A write (a new version), another
-    /// scheme or the next unlock tries it again.</summary>
-    public void Requeue(UnlockedVault vault, IEnumerable<VaultPath> paths) => Enqueue(vault, paths.Where(p => !HasFailed(vault, p)));
+    /// scheme or the next unlock tries it again. One that waits for its owner's hold goes on waiting.</summary>
+    public void Requeue(UnlockedVault vault, IEnumerable<VaultPath> paths) => Enqueue(vault, paths.Where(p => !HasFailed(vault, p)), parkedToo: false);
 
     internal bool HasFailed(UnlockedVault vault, VaultPath path) =>
         _failed.TryGetValue((vault.Id, path), out var failed) && failed == (CurrentVersion(vault, path), Bound.Scheme);
@@ -510,8 +526,43 @@ public sealed class SearchIndex : BackgroundService
 
     private async Task RemoveAsync(UnlockedVault vault, VaultPath path, FilterDefinition<SealedDocument> filter, CancellationToken ct)
     {
-        if (vault.Embeddings.ContainsKey(path)) await _catalog.Embeddings.DeleteOneAsync(filter, ct);
+        if (vault.Embeddings.TryGetValue(path, out var stored))
+        {
+            await _catalog.Embeddings.DeleteOneAsync(filter, ct);
+            Drop(vault, stored, null);
+        }
+
         vault.Embeddings = vault.Embeddings.Remove(path);
+    }
+
+    /// <summary>Keeps the vectors of <paramref name="old"/> that <paramref name="next"/> doesn't hold for
+    /// <see cref="DroppedFor"/>, and lets go of older ones.</summary>
+    private void Drop(UnlockedVault vault, NoteEmbeddings old, NoteEmbeddings? next)
+    {
+        var now = _time.GetUtcNow();
+        while (vault.DroppedVectors.TryPeek(out var first) && now - first.At > DroppedFor) vault.DroppedVectors.Dequeue();
+        var kept = next is not null && next.Model == old.Model ? VectorsOf(next).Select(v => v.Hash).ToHashSet(StringComparer.Ordinal) : [];
+        foreach (var (hash, vector) in VectorsOf(old))
+        {
+            if (kept.Add(hash)) vault.DroppedVectors.Enqueue((now, old.Model, hash, vector));
+        }
+    }
+
+    private static IEnumerable<(string Hash, float[] Vector)> VectorsOf(NoteEmbeddings e) =>
+        e.Chunks.Select(c => (c.Hash, c.Vector)).Concat((e.Properties ?? []).Select(p => (p.Hash, p.Vector)));
+
+    private async Task StoreAsync(UnlockedVault vault, VaultPath path, FilterDefinition<SealedDocument> filter, NoteEmbeddings embeddings, CancellationToken ct)
+    {
+        await _catalog.Embeddings.UpdateOneAsync(
+            filter,
+            Builders<SealedDocument>.Update
+                .Set(d => d.Blob, vault.SealEmbeddings(path, embeddings))
+                .SetOnInsert(d => d.Vault, vault.Id)
+                .SetOnInsert(d => d.PathId, vault.PathId(path)),
+            new UpdateOptions { IsUpsert = true },
+            ct);
+        if (vault.Embeddings.TryGetValue(path, out var old)) Drop(vault, old, embeddings);
+        vault.Embeddings = vault.Embeddings.SetItem(path, embeddings);
     }
 
     /// <summary>
@@ -540,8 +591,9 @@ public sealed class SearchIndex : BackgroundService
 
     /// <summary>Embeds the chunks (start line or page, part, the text to embed, and an article's other language or null)
     /// and the properties (name and the text to embed) and stores them as the path's embeddings at <paramref name="version"/>
-    /// under the current scheme; under the vault's index gate. Throws <see cref="EmbeddingHeldException"/>, nothing sent and
-    /// nothing changed, where texts would have to be sent while the owner is held (unless not <paramref name="mayHold"/>).</summary>
+    /// under the current scheme; under the vault's index gate. Throws <see cref="EmbeddingHeldException"/>, nothing sent, where
+    /// texts would have to be sent while the owner is held (unless not <paramref name="mayHold"/>); what is known of the
+    /// path's text from elsewhere is stored with it first, still as of an earlier version.</summary>
     private async Task EmbedAsync(
         UnlockedVault vault, VaultPath path, FilterDefinition<SealedDocument> filter, EmbeddingProvider configured, string version,
         IReadOnlyList<(int StartLine, int Part, string Text, string? Lang)> chunks, IReadOnlyList<(string Name, string Text)> properties, CancellationToken ct,
@@ -567,12 +619,18 @@ public sealed class SearchIndex : BackgroundService
         // Vectors are reused by the hash of their text, but only the current model's: the same text gives
         // another vector under another model. Under another scheme it gives the same, so chunking anew keeps them.
         var wanted = hashes.ToHashSet(StringComparer.Ordinal);
-        var known = vault.Embeddings.Values.Where(e => e.Model == model)
-            .SelectMany(e => e.Chunks.Select(c => (c.Hash, c.Vector)).Concat((e.Properties ?? []).Select(p => (p.Hash, p.Vector))))
+        var now = _time.GetUtcNow();
+        var known = vault.Embeddings.Values.Where(e => e.Model == model).SelectMany(VectorsOf)
+            .Concat(vault.DroppedVectors.Where(d => d.Model == model && now - d.At <= DroppedFor).Select(d => (d.Hash, d.Vector)))
             .Where(v => wanted.Contains(v.Hash) && FitsLength(v.Vector, driver)).GroupBy(v => v.Hash).ToDictionary(g => g.Key, g => g.First().Vector);
         var missing = Enumerable.Range(0, texts.Count).Where(i => !known.ContainsKey(hashes[i])).DistinctBy(i => hashes[i]).ToList();
         // Once per note, and only where something would be sent: what costs nothing never waits, and a note under way is finished.
-        if (mayHold && missing.Count > 0 && await HoldAsync(vault, ct) is { } hold) throw new EmbeddingHeldException(hold);
+        if (mayHold && missing.Count > 0 && await HoldAsync(vault, ct) is { } hold)
+        {
+            await KeepKnownAsync();
+            throw new EmbeddingHeldException(hold);
+        }
+
         // The chunker keeps every text within the bound; a last check, counted afresh, so that a slip shows in the log.
         var over = Oversized(Bound, missing.Select(i => texts[i]));
         if (over > 0)
@@ -623,15 +681,25 @@ public sealed class SearchIndex : BackgroundService
         // or deleted the vault.
         if (_providers.RouteOf(vault) != provider) return;
         if (!MayIndex(vault, path)) return;
-        await _catalog.Embeddings.UpdateOneAsync(
-            filter,
-            Builders<SealedDocument>.Update
-                .Set(d => d.Blob, vault.SealEmbeddings(path, embeddings))
-                .SetOnInsert(d => d.Vault, vault.Id)
-                .SetOnInsert(d => d.PathId, vault.PathId(path)),
-            new UpdateOptions { IsUpsert = true },
-            ct);
-        vault.Embeddings = vault.Embeddings.SetItem(path, embeddings);
+        await StoreAsync(vault, path, filter, embeddings, ct);
+
+        // The hold may last weeks, and the note the text came from may lose it any moment: a moved note's, say. The path's
+        // own vectors stay, and its version, so it still counts as not indexed.
+        async Task KeepKnownAsync()
+        {
+            if (_providers.RouteOf(vault) != provider || !_catalog.MayIndex(vault)) return;
+            var own = vault.Embeddings.GetValueOrDefault(path);
+            // Another model's are kept as they are: its owner may switch back to it.
+            if (own is not null && own.Model != model) return;
+            var has = own is null ? [] : VectorsOf(own).Select(v => v.Hash).ToHashSet(StringComparer.Ordinal);
+            var more = Enumerable.Range(0, texts.Count).Where(i => known.ContainsKey(hashes[i]) && !has.Contains(hashes[i])).ToList();
+            if (more.Count == 0) return;
+            var found = more.Where(i => i < chunks.Count).Select(i => new EmbeddedChunk(chunks[i].StartLine, hashes[i], known[hashes[i]], chunks[i].Part, chunks[i].Lang));
+            var named = more.Where(i => i >= chunks.Count).Select(i => new EmbeddedProperty(properties[i - chunks.Count].Name, hashes[i], known[hashes[i]])).ToList();
+            await StoreAsync(vault, path, filter, own is null
+                ? new NoteEmbeddings(model, "", [.. found], scheme, named)
+                : own with { Chunks = [.. own.Chunks, .. found], Properties = own.Properties is { } p ? [.. p, .. named.Where(n => p.All(h => h.Name != n.Name))] : null }, ct);
+        }
     }
 
     /// <summary>
@@ -720,7 +788,9 @@ public sealed class SearchIndex : BackgroundService
                 if (path is null && !_byOwner.ContainsKey(Account(vault))) return [];
                 var line = LineOf(vault);
                 var renewed = line.Hold is not { } old || old.Until <= now;
-                line.Hold = hold;
+                // One under way isn't put off by the notes that come meanwhile: at its end a parked note is tried, and the
+                // vaults locked since are let go.
+                line.Hold = renewed || line.Hold!.Until > hold.Until ? hold : hold with { Until = line.Hold.Until };
                 if (path is { } p) line.Places[(vault.Id, p)] = line.Parked.AddLast((vault, p));
                 if (!renewed) return [];
                 var may = line.Parked.Select(n => n.Vault).Distinct().ToDictionary(v => v, indexed);

@@ -46,7 +46,9 @@ month turns, and so is the rest of a first import that is larger than the budget
    delayed,** also past the budget: its query is a few tokens, and refusing it would switch off everything already
    indexed. Queries count towards the budget as today, not towards the rate.
 3. **Nothing that costs nothing waits.** Only an actual call is held back. A deleted note leaves the index at once, a
-   moved one keeps its vectors, an unchanged text is never sent again.
+   moved one keeps its vectors, an unchanged text is never sent again. For that, vectors a path loses stay in the open
+   vault's memory for ten minutes, and a note that must wait first takes what is known of its text: a move queues the old
+   path before the new one.
 4. **The rate is an average with a burst of one minute.** The tokens of a call are known only afterwards, so an account
    may go below zero with one note and then waits until the minutes have paid it off. A note or PDF that has started is
    finished, never cut in half: a large PDF overshoots once and is followed by a longer wait. *Why not stop inside it:*
@@ -54,7 +56,7 @@ month turns, and so is the rest of a first import that is larger than the budget
 5. **The budget is checked before a note, not reserved:** the last note of a month may go over it, as with AI actions.
    Her own figure beats the default, −1 is none; everyone's budget pauses everyone.
 6. **It resumes by itself** within a minute of the month turning, the budget or rate being raised, or the choice going
-   back to "warn".
+   back to "warn". A debt stays when the rate is raised, and is paid off at the new rate.
 7. **Others don't wait.** A held account holds up neither another account's notes nor her vaults on the internal model.
 8. **If the budget can't be read,** the note waits a minute and is tried again. Nothing is spent on a guess, and no reason
    is shown: the notes just count as left.
@@ -83,14 +85,15 @@ under it. The loop then **parks** the note.
 her hold is over. A hold is never longer than a minute; then one parked note is tried, and if it is refused the hold is
 renewed. So a paused account costs one attempt a minute however much waits. A path queued again leaves the parked line.
 
-**A locked vault's key must not stay in memory for a month.** Queue entries refer to the unlocked vault. Each time a hold
+**A locked vault's key must not stay in memory for a month.** A hold under way is never put off by notes that come
+meanwhile, so it is renewed at least once a minute. Queue entries refer to the unlocked vault. Each time a hold
 is renewed, parked notes of vaults that may no longer be indexed (their owner inactive, or no longer open,
 `VaultCatalog.IsOpen`) are dropped; the next unlock's catch-up queues them again.
 
 **Drives** (`DriveIndexer`) don't use the queue and would fetch each file before finding out. So a drive's run asks
 before it reads a file: over the budget, the run ends with the status `paused`, and the next check (15 minutes) asks
 again; over the rate, the run waits beside the round of checks, holding no slot that other people's drives need, and ends if the
-vault is locked meanwhile. `EmbedTextAsync` itself doesn't refuse: at
+vault is locked meanwhile. The first index of a pick keeps its drive open, but only until it has to wait. `EmbedTextAsync` itself doesn't refuse: at
 most the two files under way go over. A file moved in a drive while it is paused loses its vectors and is paid for again, as
 Kumbu² keeps no text to recognise it by before reading it. Accepted.
 
@@ -124,8 +127,8 @@ warnings, and Admin › Server says that indexing is paused for those it lists. 
 
 ## 7. Tests, written first
 
-Rate: a burst of one minute, then a wait to the token; an overshoot is paid off; raising or removing the limit frees at
-once; two owners don't share, two vaults of one owner do. Budget: warn still embeds past both thresholds (exists); pause
+Rate: a burst of one minute, then a wait to the token; an overshoot is paid off; removing the limit frees within a
+minute, raising it pays the debt off faster; two owners don't share, two vaults of one owner do. Budget: warn still embeds past both thresholds (exists); pause
 stops at her figure, at the default, at everyone's; −1 goes on until everyone's is reached; month turn, raise and switch back
 resume without an unlock; an unreadable budget spends nothing. Free work while held: deletion, move, unchanged text.
 Isolation: another owner on the same connection and her own internal vaults go on; own keys and Ollama are never held.

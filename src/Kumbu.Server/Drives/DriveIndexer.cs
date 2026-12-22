@@ -124,13 +124,17 @@ public sealed class DriveIndexer : BackgroundService
     /// <summary>One change check of the drive: its picks listed anew, what changed indexed, what went taken out.</summary>
     public Task CheckAsync(UnlockedVault v, CancellationToken ct) => RunAsync(v, null, null, ct);
 
-    /// <summary>The first index of <paramref name="folder"/>, a pick of the drive's: the drive stays open until it is done.</summary>
+    /// <summary>The first index of <paramref name="folder"/>, a pick of the drive's: the drive stays open until it is done, or has to
+    /// wait for its owner's tokens (<see cref="EmbeddingLimits"/>), which may take hours: from then on it locks as any other,
+    /// and the check at its next unlock goes on.</summary>
     public Task IndexPickAsync(UnlockedVault v, string folder, CancellationToken ct) => IndexPicksAsync(v, [folder], ct);
 
     private async Task IndexPicksAsync(UnlockedVault v, IReadOnlyCollection<string> folders, CancellationToken ct)
     {
         using var hold = _catalog.KeepOpen(v);
-        await RunAsync(v, folders, null, ct);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = held.Task.ContinueWith(_ => hold.Dispose(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        await RunAsync(v, folders, held, ct);
     }
 
     /// <summary>The index run of the drive under way, if any: the files done and those it has to do (§5, "Indexing 312

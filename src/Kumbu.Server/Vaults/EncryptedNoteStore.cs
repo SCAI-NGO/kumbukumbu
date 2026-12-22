@@ -1304,6 +1304,7 @@ public sealed class EncryptedNoteStore(
                     if (e.Chunks.Any(c => c.Vector.Length != vector.Length))
                     {
                         pending++;
+                        if (hold is not null) stale.Add(access.ToCaller(path));
                         index.Requeue(vault, [path]);
                         continue;
                     }

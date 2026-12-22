@@ -67,6 +67,9 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
 
         private long _tokens;
 
+        /// <summary>What every request waits for, if set.</summary>
+        public TaskCompletionSource? Gate { get; set; }
+
         public long Tokens => Interlocked.Read(ref _tokens);
 
         public HttpClient CreateClient(string name) => new(new Handler(this, name));
@@ -76,6 +79,7 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
             {
                 var count = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["input"]!.AsArray().Count;
+                if (owner.Gate is { } gate) await gate.Task.WaitAsync(ct);
                 Interlocked.Add(ref owner._tokens, count * TokensPerText);
                 owner.Requests.Enqueue((name, request.Headers.Authorization?.Parameter));
                 var data = new JsonArray([.. Enumerable.Range(0, count).Select(i => (JsonNode)new JsonObject

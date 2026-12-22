@@ -339,6 +339,138 @@ public sealed partial class PageEmbeddingsIndexTests
     }
 
     [Fact]
+    public async Task A_vaults_notes_go_within_a_minute_of_its_lock_also_while_new_ones_keep_coming_in_a_long_debt()
+    {
+        var (s, http, time, _) = await LimitedAsync(c => c.TokensPerMinute = 1);
+        await CreateAsync(s, "u1", "Annex", "tensorx");
+        // A long note first: hundreds of minutes in debt.
+        await WriteAsync(s, "u1", "/Anna/long.md", string.Join("\n\n", Enumerable.Range(0, 60).Select(i => $"# Part {i}\n\n{string.Join(' ', Enumerable.Repeat(Text(i).Trim(), 40))}")));
+        Assert.True(http.Tokens > 60);
+        await WriteAsync(s, "u1", "/Anna/next.md", Text(29));
+        await WriteAsync(s, "u1", "/Annex/geese.md", "The geese crossed the road.\n");
+        var annex = await s.VaultAsync("u1", "Annex");
+        var anna = await s.VaultAsync("u1", "Anna");
+        // Only the annex locks, and from here on nothing opens her vaults; a note comes in every half minute.
+        using var open = s.Catalog.KeepOpen(anna);
+        async Task ComeInAsync(int times)
+        {
+            for (var i = 0; i < times; i++)
+            {
+                s.Index.Enqueue(anna, [P("/Anna/next.md")]);
+                await AfterAsync(s, time, TimeSpan.FromSeconds(30));
+            }
+        }
+
+        await ComeInAsync(32);
+        s.Catalog.Sweep();
+        Assert.True(s.Catalog.IsOpen(anna));
+        Assert.False(s.Catalog.IsOpen(annex));
+
+        await ComeInAsync(3);
+
+        Assert.Equal(0, s.Index.QueuedIn(annex));
+    }
+
+    [Fact]
+    public async Task A_note_queued_before_its_vault_was_locked_and_opened_again_still_waits()
+    {
+        var (s, http, time, _) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1));
+        await WriteAsync(s, "u1", At(0), Text(0));
+        await CreateAsync(s, "u2", "Bert", "tensorx");
+        // The route is busy with another account's note while hers is queued.
+        http.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await s.Notes("u2").TryCreateAsync(New("/Bert/ducks.md", "The ducks swam.\n"), Ct);
+        s.Index.Settle();
+        while (s.Index.QueuedIn(await s.VaultAsync("u2", "Bert")) > 0) await Task.Delay(10, Ct);
+        await s.Notes("u1").TryCreateAsync(New(At(1), Text(1)), Ct);
+        s.Index.Settle();
+        var before = await s.VaultAsync("u1", "Anna");
+        time.Advance(TimeSpan.FromMinutes(20));
+        s.Catalog.Sweep();
+        var again = await s.VaultAsync("u1", "Anna");
+        Assert.NotSame(before, again);
+        Assert.Equal(1, s.Index.QueuedIn(again));
+
+        http.Gate.SetResult();
+        await s.IdleAsync();
+
+        Assert.Equal(1, s.Index.QueuedIn(again));
+        Assert.Equal(EmbeddingHoldReason.Budget, s.Index.HeldIn(again)!.Why);
+        await LimitAsync(s, c => c.PauseOverBudget = false);
+        await AfterAsync(s, time, Minute);
+        Assert.Contains(P(At(1)), again.Embeddings.Keys);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_moved_note_keeps_its_vectors_and_costs_nothing(bool held)
+    {
+        var (s, http, _, _) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
+        await WriteAsync(s, "u1", "/Anna/old/hens.md");
+        if (held) await LimitAsync(s, c => c.PersonBudget = 1);
+        var spent = http.Tokens;
+
+        await MoveAsync(s, "/Anna/old/hens.md", "/Anna/new/hens.md");
+
+        Assert.True(await EmbeddedAsync(s, "u1", "/Anna/new/hens.md"));
+        Assert.DoesNotContain(P("/Anna/old/hens.md"), (await s.VaultAsync("u1", "Anna")).Embeddings.Keys);
+        Assert.Equal(0, s.Index.QueuedIn(await s.VaultAsync("u1", "Anna")));
+        Assert.Equal(spent, http.Tokens);
+    }
+
+    [Fact]
+    public async Task While_held_a_note_edited_and_moved_and_a_section_moved_to_another_note_keep_what_was_paid_for()
+    {
+        static string Section(string word) => $"# {word}\n\n{string.Join(' ', Enumerable.Repeat($"The {word} are in the garden again today.", 60))}\n\n";
+        var (s, http, time, world) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
+        await WriteAsync(s, "u1", "/Anna/old/farm.md", Section("hens") + Section("ducks"));
+        await WriteAsync(s, "u1", "/Anna/barn.md", Section("cows") + Section("goats"));
+        await WriteAsync(s, "u1", "/Anna/other/barn.md", Section("mice"));
+        await LimitAsync(s, c => c.PersonBudget = 1);
+
+        await EditAsync(s, "u1", "/Anna/old/farm.md", Section("geese") + Section("ducks"));
+        await MoveAsync(s, "/Anna/old/farm.md", "/Anna/new/farm.md");
+        // Cut first, pasted afterwards, beside a new section, so that the other waits.
+        await EditAsync(s, "u1", "/Anna/barn.md", Section("cows"));
+        await EditAsync(s, "u1", "/Anna/other/barn.md", Section("owls") + Section("goats"));
+        time.Advance(SearchIndex.DroppedFor + Minute);
+        await s.IdleAsync();
+
+        // As stored: another process reads the same.
+        var fresh = await StartAsync(world, http, time: time);
+        await fresh.VaultAsync("u1", "Anna");
+        await fresh.IdleAsync();
+        foreach (var server in new[] { s, fresh })
+        {
+            var found = await server.Notes("u1").SearchAsync(P("/"), "ducks", int.MaxValue, Ct);
+            Assert.Equal(["/Anna/new/farm.md", "/Anna/other/barn.md"], found.EditedNotes.Select(p => p.ToString()).Order(StringComparer.Ordinal));
+            Assert.Empty(found.StaleNotes);
+            Assert.Contains(found.Hits, h => h.Path == P("/Anna/new/farm.md"));
+            Assert.Contains(found.Hits, h => h.Path == P("/Anna/other/barn.md"));
+        }
+
+        // Lifted: only the two sections that are new are paid for.
+        var spent = http.Tokens;
+        await LimitAsync(s, c => c.PauseOverBudget = false);
+        await AfterAsync(s, time, Minute);
+        Assert.True(await EmbeddedAsync(s, "u1", "/Anna/new/farm.md"));
+        Assert.True(await EmbeddedAsync(s, "u1", "/Anna/other/barn.md"));
+        var anna = await s.VaultAsync("u1", "Anna");
+        var fresher = new[] { "/Anna/new/farm.md", "/Anna/other/barn.md" }
+            .SelectMany(p => Chunker.Split(new Note(P(p), anna.Notes[P(p)].Note.Content), s.Index.Bound))
+            .Count(c => !c.EmbeddingText.Contains("The ducks", StringComparison.Ordinal) && !c.EmbeddingText.Contains("The goats", StringComparison.Ordinal));
+        Assert.InRange(http.Tokens - spent, 1, fresher * Embeddings.TokensPerText);
+    }
+
+    private static async Task MoveAsync(Server s, string from, string to)
+    {
+        var notes = s.Notes("u1");
+        await new NoteMover(notes, TimeProvider.System, new FixedCaller("Test")).MoveAsync(P(from), P(to), rewriteLinks: true, Ct);
+        await s.IdleAsync();
+    }
+
+    [Fact]
     public async Task While_held_new_text_is_left_to_the_words_and_unchanged_sections_keep_their_meaning()
     {
         static string Section(string name, string word) => $"# {name}\n\n{string.Join(' ', Enumerable.Repeat($"The {word} are in the garden again today.", 60))}\n\n";

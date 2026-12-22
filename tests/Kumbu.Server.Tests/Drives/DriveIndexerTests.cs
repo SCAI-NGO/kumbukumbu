@@ -741,6 +741,24 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_first_index_that_waits_for_the_rate_no_longer_keeps_the_drive_open()
+    {
+        var w = await LimitedWorldAsync(c => c.TokensPerMinute = 1);
+
+        var first = w.Indexer.IndexPickAsync(w.Drive, "/Notes", Ct);
+        while (!first.IsCompleted)
+        {
+            w.Time.Advance(TimeSpan.FromMinutes(1));
+            w.Catalog.Sweep();
+            await Task.Delay(20, Ct);
+        }
+
+        await first;
+        Assert.False(w.Catalog.IsOpen(w.Drive));
+        Assert.InRange(w.Drive.Embeddings.Count, 1, 3);
+    }
+
+    [Fact]
     public async Task The_settings_show_the_index_run_under_way()
     {
         var w = await WorldAsync();
