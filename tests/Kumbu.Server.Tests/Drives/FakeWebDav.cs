@@ -114,6 +114,12 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>The answer to a PUT or DELETE never comes: made before (<c>true</c>) or not made (<c>false</c>).</summary>
     public bool? LosesAnswer { get; set; }
 
+    /// <summary>Runs before each request is looked at, whatever it asks.</summary>
+    public Action? BeforeRequest { get; set; }
+
+    /// <summary>What each PUT and DELETE that was made took the place of.</summary>
+    public List<(string Path, string Content)> Replaced { get; } = [];
+
     /// <summary>Runs when a PUT or DELETE has arrived, before it is judged: someone else was faster.</summary>
     public Action? BeforeWrite { get; set; }
 
@@ -158,6 +164,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
         lock (Requests) Requests.Add((request.Method.Method, path ?? request.RequestUri!.AbsolutePath, request.Headers.Authorization?.ToString(),
             depth?.Single(), request.Headers.AcceptEncoding.ToString()));
         if (Delay > TimeSpan.Zero) await Task.Delay(Delay, ct);
+        BeforeRequest?.Invoke();
 
         if (RedirectTo is not null) return new HttpResponseMessage(HttpStatusCode.MovedPermanently) { Headers = { Location = new Uri(RedirectTo, RedirectTo.StartsWith('/') ? UriKind.Relative : UriKind.Absolute) } };
         if (PlainWebPage) return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html><body>Welcome</body></html>", Encoding.UTF8, "text/html") };
@@ -230,11 +237,13 @@ internal sealed class FakeWebDav : HttpMessageHandler
             if (method == "PUT")
             {
                 if (!IsFolder(ParentOf(path)!)) return new HttpResponseMessage(HttpStatusCode.Conflict);
+                if (exists) Replaced.Add((path, Encoding.UTF8.GetString(file.Content)));
                 Put(path, body!);
             }
             else
             {
                 if (!exists) return new HttpResponseMessage(HttpStatusCode.NotFound);
+                Replaced.Add((path, Encoding.UTF8.GetString(file.Content)));
                 Remove(path);
             }
 
