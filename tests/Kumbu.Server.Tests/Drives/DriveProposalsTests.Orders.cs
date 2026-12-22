@@ -10,10 +10,10 @@ namespace Kumbu.Server.Tests.Drives;
 /// comes before each request in turn that the server is asked in the course of a write, so at every point where it could.</summary>
 public sealed partial class DriveProposalsTests
 {
-    private const string First = "# Plan\nFirst.\n", Ours = "# Plan\nOurs, by Kumbu.\n", Theirs = "# Plan\nTheir.\n";
+    private const string First = "# Plan\nFirst.\n", Ours = "# Plan\nOurs, by Kumbu.\n", Theirs = "# Plan\nTheirs, longer.\n", Kept = "# Plan\nKept.\n";
 
     /// <summary>A write from its start to its end, on a file made for it: whether it was made, and what the person was shown or
-    /// had read as the file's content before.</summary>
+    /// had read as the file's content before; of a removal they are shown the size alone.</summary>
     private static readonly Dictionary<string, Func<Agent, string, Task<(bool Made, bool Unknown, string? Seen)>>> Writes = new()
     {
         ["replace"] = (a, path) => DirectAsync(() => a.W.Writer.ReplaceAsync(a.W.Job, P("/Cloud" + path), DriveText.Read(System.Text.Encoding.UTF8.GetBytes(First), a.W.ETag(path)).Version, Ours, Ct), First),
@@ -29,7 +29,7 @@ public sealed partial class DriveProposalsTests
             var version = VersionLine().Match(text).Groups[1].Value;
             return await ProposedAsync(a, await a.WriteAsync("/Cloud" + path, Ours, version), v => v["before"]!.GetValue<string>());
         },
-        ["proposed removal"] = async (a, path) => await ProposedAsync(a, await a.ShAsync($"rm /Cloud{path}"), _ => null),
+        ["proposed removal"] = async (a, path) => await ProposedAsync(a, await a.ShAsync($"rm /Cloud{path}"), v => v["size"]?.GetValue<long>() == First.Length ? First : Theirs),
         ["proposed file"] = async (a, path) => await ProposedAsync(a, await a.WriteAsync("/Cloud" + path, Ours), _ => null),
     };
 
@@ -90,9 +90,10 @@ public sealed partial class DriveProposalsTests
             Assert.True(at < 60, "The write asks the server ever more.");
             var path = $"/Notes/order-{at}.md";
             var isNew = write is "create" or "restore as new" or "proposed file";
+            var made = write.StartsWith("restore", StringComparison.Ordinal) ? Kept : Ours;
             if (write.StartsWith("restore", StringComparison.Ordinal))
             {
-                server.Put(path, "# Plan\nKept.\n");
+                server.Put(path, Kept);
                 await ListAsync(a);
                 await a.W.Writer.DeleteAsync(a.W.Job, P("/Cloud" + path), a.W.ETag(path), Ct);
             }
@@ -106,7 +107,7 @@ public sealed partial class DriveProposalsTests
             server.BeforeRequest = () =>
             {
                 if (++asked != at) return;
-                (changed, late) = (true, server.Replaced.Count > 0 || server.Files.GetValueOrDefault(path) == Ours);
+                (changed, late) = (true, server.Replaced.Count > 0 || server.Files.GetValueOrDefault(path) == made);
                 if (other == "gone") server.Remove(path);
                 else server.Put(path, other == "changed" ? Theirs : server.Files.GetValueOrDefault(path) ?? First);
             };
@@ -131,9 +132,9 @@ public sealed partial class DriveProposalsTests
             // Told that it wasn't made: nothing of it is there. But for a 412 after which another change is found: that is what a write
             // refused for it looks like, and a request sent twice of which the first was made is not told from it. What it replaced
             // is kept, as above.
-            if (!outcome.Made && !outcome.Unknown && !(answer == 412 && late)) Assert.True(server.Replaced.Count == 0 && server.Files.GetValueOrDefault(path) != Ours, context);
+            if (!outcome.Made && !outcome.Unknown && !(answer == 412 && late)) Assert.True(server.Replaced.Count == 0 && server.Files.GetValueOrDefault(path) != made, context);
             // Told that it was: it was, once.
-            if (outcome.Made && !isNew) Assert.True(server.Replaced.Count == 1, context);
+            if (outcome.Made) Assert.True(isNew ? late || server.Files.GetValueOrDefault(path) == made : server.Replaced.Count == 1, context);
             if (!changed)
             {
                 // Beyond the last request: the write on its own, which works. Of a file gone after an error nobody says why.
