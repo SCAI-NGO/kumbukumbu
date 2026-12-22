@@ -10,6 +10,13 @@ public sealed record SourceLanguage(string Title, long Revision, DateTime At);
 /// the hash of its bytes and what its attribution line names.</summary>
 public sealed record SourceImage(string Stored, string Sha1, string Author, string Licence);
 
+/// <summary>One fact of an article's Wikidata item: the property it is written as and its values, more than one only for a
+/// list (<see cref="Wikipedia.WikidataFacts"/>).</summary>
+public sealed record SourceFact(string Name, IReadOnlyList<string> Values);
+
+/// <summary>An article's facts and the revision of its Wikidata item they were read at.</summary>
+public sealed record SourceFacts(long Revision, IReadOnlyList<SourceFact> Items);
+
 /// <summary>
 /// What a source keeps about a note it wrote (mount vaults design §3.4, ADR 0176), sealed in the payload beside the
 /// content, never in the frontmatter, where a write could take it away. Only the source writes a note that has one.
@@ -23,9 +30,11 @@ public sealed record SourceImage(string Stored, string Sha1, string Author, stri
 /// <param name="Images">The pictures stored with the note, by their Commons file name; a placeholder in a body whose file
 /// isn't here stays a link. Null for a note from before pictures were stored.</param>
 /// <param name="Zotero">What a Zotero item's note is composed from; null for any other source.</param>
+/// <param name="Facts">What the article's Wikidata item says of it, in no language; null while it has none, or from before
+/// facts were kept.</param>
 public sealed record NoteSource(
     string Type, string? Item, IReadOnlyDictionary<string, SourceLanguage> Languages, string Main, IReadOnlyDictionary<string, string> Bodies,
-    IReadOnlyDictionary<string, SourceImage>? Images = null, ZoteroSource? Zotero = null);
+    IReadOnlyDictionary<string, SourceImage>? Images = null, ZoteroSource? Zotero = null, SourceFacts? Facts = null);
 
 /// <summary>The sources a note can come from (external notes design §3), by their type, <see cref="NoteSource.Type"/>.</summary>
 public static class NoteSources

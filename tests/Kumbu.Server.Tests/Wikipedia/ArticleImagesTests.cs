@@ -420,20 +420,21 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         world.Add("de", "Weimar", "Q3955", Article("Weimar ist eine Stadt.", files.Select(f => Figure(f, f[..^4]))));
         world.Add("de", "Erfurt", "Q1729", Article("Erfurt ist eine Stadt."));
         for (var i = 0; i < files.Count; i++) world.AddImage(files[i], Jpeg(i));
+        world.Items["Q3955"] = (1, FakeWikipediaWorld.Naming("P17", "Q183"));
         var her = await NewAsync(world);
-        var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 35 } }), her.Time);
+        var limits = new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 37 } }), her.Time);
         var agent = await AgentAsync(her, limits);
 
         var added = Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
 
-        // A title's page and sitelinks, the article's revision and HTML, one Commons call for its 30 files, and their 30
-        // thumbnails: 35.
+        // A title's page and sitelinks, the article's revision and HTML, its item's statements and their names, one Commons
+        // call for its 30 files, and their 30 thumbnails: 37.
         Assert.Equal(("/Wikipedia/Weimar.md", 30), (added.Path, added.Images));
         Assert.Equal(30, Thumbnails(world).Length);
-        Assert.Equal(5, world.Requests.Count(r => r.Host != "upload.wikimedia.org"));
+        Assert.Equal(7, world.Requests.Count(r => r.Host != "upload.wikimedia.org"));
         var refused = Assert.Single(await agent.Articles.AddAsync(["Erfurt"], "/Wikipedia", Ct));
         Assert.Equal(FetchRefusals.RateLimited, refused.Code);
-        Assert.Equal("You've fetched 35 times in the last hour, the most this server allows; try again later.", refused.Refusal);
+        Assert.Equal("You've fetched 37 times in the last hour, the most this server allows; try again later.", refused.Refusal);
     }
 
     [Fact]
@@ -444,7 +445,7 @@ public sealed class ArticleImagesTests(KumbuAppFactory app) : IAsyncDisposable
         world.Add("de", "Weimar", "Q3955", Article("Weimar ist eine Stadt.", files.Select(f => Figure(f, f[..^4]))));
         for (var i = 0; i < files.Count; i++) world.AddImage(files[i], Jpeg(i));
         var her = await NewAsync(world);
-        var agent = await AgentAsync(her, new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 15 } }), her.Time));
+        var agent = await AgentAsync(her, new FetchLimits(Options.Create(new KumbuOptions { Curl = new CurlOptions { PerHour = 17 } }), her.Time));
 
         var added = Assert.Single(await agent.Articles.AddAsync(["Weimar"], "/Wikipedia", Ct));
 

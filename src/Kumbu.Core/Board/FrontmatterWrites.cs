@@ -96,6 +96,9 @@ internal static class FrontmatterWrites
         return quoted.Append('"').ToString();
     }
 
+    /// <summary>A list of texts as a key's value, an item a line.</summary>
+    public static string List(IReadOnlyList<string> values) => "\n" + string.Join("\n", values.Select(v => "  - " + Scalar(v)));
+
     private static ShellResult Error(string tool, string message, ShellErrorKind kind) =>
         ShellResult.Error($"{tool}: {message}") with { Kind = kind };
 }

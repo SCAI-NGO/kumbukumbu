@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Kumbu.Core.Notes;
 using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Net;
 using Microsoft.Extensions.Options;
@@ -15,6 +16,10 @@ public sealed record WikiHit(string Language, string Title, string? Description)
 /// <summary>What a title is once redirects and normalisation are resolved. <see cref="Item"/> is the Wikidata item id, if the
 /// page has one; a <see cref="Missing"/> page (or an invalid title) has no <see cref="Title"/> of its own, only the one asked.</summary>
 public sealed record WikiPage(string Language, string Requested, string Title, string? Item, bool Disambiguation, bool Missing);
+
+/// <summary>A Wikidata item as Wikipedia's languages see it: its titles by language, and its own revision (null for one Wikidata
+/// doesn't know under this id, or has merged into another).</summary>
+public sealed record WikiItem(IReadOnlyDictionary<string, string> Titles, long? Revision);
 
 /// <summary>An article's HTML as Wikipedia's REST API serves it, and the revision (with its time, UTC) it is.</summary>
 public sealed record WikiArticle(string Language, string Title, long Revision, DateTime At, string Html);
@@ -67,6 +72,10 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
     public const string WikidataHost = "www.wikidata.org", CommonsHost = "commons.wikimedia.org", UploadHost = "upload.wikimedia.org";
     public const int MaxInFlight = 2, BatchSize = 50;
     public const int MaxJsonBytes = 2 * 1024 * 1024, MaxHtmlBytes = 8 * 1024 * 1024, MaxThumbnailBytes = 2 * 1024 * 1024;
+
+    /// <summary>An item's statements come whole, with all their sources: a country's are a few MB.</summary>
+    public const int MaxClaimsBytes = 8 * 1024 * 1024;
+
     public const int ThumbnailWidth = 960, MaxImages = 30;
     public static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(10), DefaultRetryAfter = TimeSpan.FromSeconds(30);
 
@@ -131,9 +140,9 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         return titles.Select(t => found.TryGetValue(t, out var page) ? page : new WikiPage(language, t, t, null, false, true)).ToList();
     }
 
-    /// <summary>The titles the items have in the languages asked: item → language → title. An item without a page in a
+    /// <summary>The titles the items have in the languages asked, and each item's revision. An item without a page in a
     /// language, or one Wikidata doesn't know, just lacks that entry.</summary>
-    public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> SitelinksAsync(
+    public async Task<IReadOnlyDictionary<string, WikiItem>> SitelinksAsync(
         IReadOnlyList<string> items, IReadOnlyList<string> languages, CancellationToken ct)
     {
         foreach (var language in languages) WikipediaOrigin(language);
@@ -141,26 +150,66 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
             if (!ItemPattern().IsMatch(item)) throw new ArgumentException("Not a Wikidata item id.", nameof(items));
 
         var sites = languages.Distinct(StringComparer.Ordinal).ToDictionary(SiteId, l => l, StringComparer.Ordinal);
-        var result = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        var result = new Dictionary<string, WikiItem>(StringComparer.Ordinal);
         foreach (var batch in items.Distinct(StringComparer.Ordinal).Chunk(BatchSize))
         {
-            var uri = new Uri($"https://{WikidataHost}/w/api.php?action=wbgetentities&format=json&props=sitelinks&ids={EscapeTitles(batch)}&sitefilter={EscapeTitles(sites.Keys)}");
+            var uri = new Uri($"https://{WikidataHost}/w/api.php?action=wbgetentities&format=json&props=info%7Csitelinks&ids={EscapeTitles(batch)}&sitefilter={EscapeTitles(sites.Keys)}");
             using var json = await GetJsonAsync(uri, ct);
             Read(() =>
             {
                 foreach (var item in batch)
                 {
                     var links = new Dictionary<string, string>(StringComparer.Ordinal);
-                    if (json.RootElement.GetProperty("entities").TryGetProperty(item, out var entity) && entity.TryGetProperty("sitelinks", out var sitelinks))
+                    var known = json.RootElement.GetProperty("entities").TryGetProperty(item, out var entity);
+                    if (known && entity.TryGetProperty("sitelinks", out var sitelinks))
                         foreach (var link in sitelinks.EnumerateObject())
                             if (sites.TryGetValue(link.Name, out var language) && StringOrNull(link.Value, "title") is { } title) links[language] = title;
-                    result[item] = links;
+                    result[item] = new WikiItem(links, known ? Revision(entity) : null);
                 }
                 return 0;
             });
         }
         return result;
     }
+
+    /// <summary>What the item says of itself (<see cref="WikidataFacts"/>), at its revision: one request for its statements,
+    /// one for the English names of the items they name, or the language-neutral ones many people's names have instead. Null for an item Wikidata doesn't know
+    /// under this id.</summary>
+    public async Task<SourceFacts?> FactsAsync(string item, CancellationToken ct)
+    {
+        if (!ItemPattern().IsMatch(item)) throw new ArgumentException("Not a Wikidata item id.", nameof(item));
+        long revision;
+        IReadOnlyList<SourceFact> facts;
+        using (var json = await GetJsonAsync(new Uri($"https://{WikidataHost}/w/api.php?action=wbgetentities&format=json&props=info%7Cclaims&ids={item}"), ct, MaxClaimsBytes))
+        {
+            var read = Read<(long, IReadOnlyList<SourceFact>)?>(() =>
+                json.RootElement.GetProperty("entities").TryGetProperty(item, out var entity) && Revision(entity) is { } at && entity.TryGetProperty("claims", out var claims)
+                    ? (at, WikidataFacts.Read(claims)) : null);
+            if (read is null) return null;
+            (revision, facts) = read.Value;
+        }
+
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (WikidataFacts.Ids(facts) is { Count: > 0 } ids)
+        {
+            using var json = await GetJsonAsync(new Uri($"https://{WikidataHost}/w/api.php?action=wbgetentities&format=json&props=labels&languages=en%7Cmul&languagefallback=1&ids={EscapeTitles(ids)}"), ct);
+            Read(() =>
+            {
+                foreach (var entity in json.RootElement.GetProperty("entities").EnumerateObject())
+                    if (entity.Value.TryGetProperty("labels", out var labels) && labels.ValueKind == JsonValueKind.Object && (Label(labels, "en") ?? Label(labels, "mul")) is { } name)
+                        names[entity.Name] = name;
+                return 0;
+            });
+        }
+
+        return new SourceFacts(revision, WikidataFacts.Named(facts, names));
+    }
+
+    private static string? Label(JsonElement labels, string language) =>
+        labels.TryGetProperty(language, out var label) && label.ValueKind == JsonValueKind.Object ? StringOrNull(label, "value") : null;
+
+    private static long? Revision(JsonElement entity) =>
+        entity.TryGetProperty("lastrevid", out var revision) && revision.ValueKind == JsonValueKind.Number ? revision.GetInt64() : null;
 
     /// <summary>The article's HTML, with the revision it is. The title is taken as it is: resolve it with
     /// <see cref="PagesAsync"/> first, as a redirect answer (3xx) isn't followed and fails. The revision is asked before the HTML, so
@@ -327,9 +376,9 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
         }
     }
 
-    private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken ct)
+    private async Task<JsonDocument> GetJsonAsync(Uri uri, CancellationToken ct, int maxBytes = MaxJsonBytes)
     {
-        var body = (await GetAsync(uri, "application/json", MaxJsonBytes, ct))!;
+        var body = (await GetAsync(uri, "application/json", maxBytes, ct))!;
         try
         {
             var json = JsonDocument.Parse(body);

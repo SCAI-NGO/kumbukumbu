@@ -183,6 +183,8 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
     [Fact]
     public async Task Approve_writes_as_source()
     {
+        World.Items["Q22670"] = (5, Naming("P106", "Q49757"));
+        World.Labels["Q49757"] = ("en", "poet");
         var (alice, _, vaultId, _) = await SharedAsync();
         var key = await AgentKeyAsync(alice, vaultId);
         await alice.ShAsync("external add Q22670 --to /Team", key);
@@ -196,6 +198,8 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Equal(WriterRef.ForSource(NoteSources.Wikipedia), stored.Ref);
         Assert.Equal("Added by Claude", stored.Message);
         Assert.Equal(JsonSerializer.Serialize(proposed.Source), JsonSerializer.Serialize(stored.Source));
+        Assert.Contains("\noccupation:\n  - poet\n", proposed.Content, StringComparison.Ordinal);
+        Assert.Contains("\noccupation:\n  - poet\n", stored.Content, StringComparison.Ordinal);
         using var listed = await alice.GetAsync("/api/proposals");
         Assert.Empty((await OkAsync(listed))["proposals"]!.AsArray());
     }

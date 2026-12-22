@@ -39,7 +39,7 @@ public static partial class ArticleNote
     /// <summary>The source's own keys and every key Kumbu² or Obsidian gives a meaning to, which an infobox label may not
     /// take: a <c>handoff</c> would hand the article to an agent, a <c>due</c> put it on the calendar, a <c>type</c> make it
     /// a query. Compared regardless of case, as Obsidian and the calendar read them.</summary>
-    private static readonly HashSet<string> Reserved = new(
+    internal static readonly HashSet<string> Reserved = new(
         [
             "wikidata", "wikipedia", "revision", "language", "licence",
             .. HandoffKeys.Names, AgentTaskKeys.Key, AgentTaskKeys.Done, .. CalendarKeys.Names, NotRelated.Key, .. PropertyTexts.Defaults,
@@ -144,7 +144,7 @@ public static partial class ArticleNote
     });
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the
-    /// source's keys, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place or an earlier
+    /// source's keys, then its Wikidata item's facts, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place or an earlier
     /// one's, in any case, or isn't a property name is left out), then the body and the attribution.</summary>
     public static string Compose(NoteSource source, string language, string relinkedBody, IReadOnlyList<KeyValuePair<string, string>> properties)
     {
@@ -159,6 +159,11 @@ public static partial class ArticleNote
         keys.Add(("language", FrontmatterWrites.Scalar(language)));
         keys.Add(("licence", FrontmatterWrites.Scalar(ArticleConverter.Licence)));
         var taken = new HashSet<string>(Reserved, StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, yaml) in WikidataFacts.Properties(source.Facts?.Items ?? []))
+        {
+            if (taken.Add(key)) keys.Add((key, yaml));
+        }
+
         foreach (var (key, value) in properties)
         {
             if (ArticleConverter.PropertyName(key) == key && taken.Add(key)) keys.Add((key, FrontmatterWrites.Scalar(value)));

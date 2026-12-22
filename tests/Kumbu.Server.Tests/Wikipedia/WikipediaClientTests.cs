@@ -36,7 +36,7 @@ public sealed class WikipediaClientTests
 
     private const string SitelinksBody = """
         {"entities":{
-          "Q525":{"type":"item","id":"Q525","sitelinks":{"dewiki":{"site":"dewiki","title":"Sonne","badges":[]},"enwiki":{"site":"enwiki","title":"Sun","badges":[]}}},
+          "Q525":{"type":"item","id":"Q525","lastrevid":77,"sitelinks":{"dewiki":{"site":"dewiki","title":"Sonne","badges":[]},"enwiki":{"site":"enwiki","title":"Sun","badges":[]}}},
           "Q1":{"id":"Q1","missing":""}},"success":1}
         """;
 
@@ -155,11 +155,52 @@ public sealed class WikipediaClientTests
         var uri = Assert.Single(fake.Requests).Uri;
         Assert.Equal("www.wikidata.org", uri.Host);
         Assert.Equal("/w/api.php", uri.AbsolutePath);
-        Assert.Equal("?action=wbgetentities&format=json&props=sitelinks&ids=Q525%7CQ1&sitefilter=dewiki%7Cenwiki%7Cfrwiki", uri.Query);
-        Assert.Equal("Sonne", links["Q525"]["de"]);
-        Assert.Equal("Sun", links["Q525"]["en"]);
-        Assert.False(links["Q525"].ContainsKey("fr"));
-        Assert.Empty(links["Q1"]);
+        Assert.Equal("?action=wbgetentities&format=json&props=info%7Csitelinks&ids=Q525%7CQ1&sitefilter=dewiki%7Cenwiki%7Cfrwiki", uri.Query);
+        Assert.Equal("Sonne", links["Q525"].Titles["de"]);
+        Assert.Equal("Sun", links["Q525"].Titles["en"]);
+        Assert.False(links["Q525"].Titles.ContainsKey("fr"));
+        Assert.Equal(77, links["Q525"].Revision);
+        Assert.Empty(links["Q1"].Titles);
+        Assert.Null(links["Q1"].Revision);
+    }
+
+    [Fact]
+    public async Task Facts_asks_for_the_statements_then_the_names_of_the_items_they_name()
+    {
+        var (client, fake) = Make();
+        fake.Answer = uri => Json(uri.Query.Contains("props=labels", StringComparison.Ordinal)
+            ? """{"entities":{"Q1":{"id":"Q1","labels":{"en":{"language":"en","value":"poet"},"mul":{"language":"mul","value":"no"}}},"Q2":{"id":"Q2","labels":{"mul":{"language":"mul","value":"Marbach"}}}},"success":1}"""
+            : """
+              {"entities":{"Q22670":{"id":"Q22670","lastrevid":42,"claims":{
+                "P106":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q1"}}}}],
+                "P19":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"id":"Q2"}}}}]}}},"success":1}
+              """);
+
+        var facts = await client.FactsAsync("Q22670", Ct);
+
+        Assert.Equal(
+            ["?action=wbgetentities&format=json&props=info%7Cclaims&ids=Q22670", "?action=wbgetentities&format=json&props=labels&languages=en%7Cmul&languagefallback=1&ids=Q2%7CQ1"],
+            fake.Requests.Select(r => r.Uri.Query));
+        Assert.All(fake.Requests, r => Assert.Equal("www.wikidata.org", r.Uri.Host));
+        Assert.Equal(42, facts!.Revision);
+        Assert.Equal(["birthplace=Marbach", "occupation=poet"], facts.Items.Select(f => $"{f.Name}={string.Join('|', f.Values)}"));
+    }
+
+    [Theory, InlineData("q525"), InlineData("Q525|Q1"), InlineData("Q1&props=x")]
+    public async Task Facts_only_asks_for_an_item_id(string item)
+    {
+        var (client, fake) = Make();
+        await Assert.ThrowsAsync<ArgumentException>(() => client.FactsAsync(item, Ct));
+        Assert.Empty(fake.Requests);
+    }
+
+    [Fact]
+    public async Task Facts_of_an_item_Wikidata_does_not_know_are_none()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""{"entities":{"Q1":{"id":"Q1","missing":""}},"success":1}""");
+        Assert.Null(await client.FactsAsync("Q1", Ct));
+        Assert.Single(fake.Requests);
     }
 
     [Theory, InlineData("Q525"), InlineData("q525"), InlineData("Q525|Q1"), InlineData("../x"), InlineData("")]
