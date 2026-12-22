@@ -255,6 +255,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["PUT /api/drives/{vault}/picks"] = Drive,
         ["PUT /api/drives/{vault}/password"] = "a password her server took already (a probe): it widens no access in Kumbu²",
         // Nextcloud's sign-in (§3.4): she signs in on her instance's own page; the app password stays on the server.
+        ["PUT /api/drives/{vault}/writing"] = "her own server's files, changed only by this session: an agent asks, and no credential gets a right it lacked (ADR 0209)",
         ["POST /api/drives/nextcloud"] = Drive,
         ["POST /api/drives/nextcloud/{flow}/poll"] = Drive,
         ["DELETE /api/drives/nextcloud/{flow}"] = CleaningUp,
