@@ -31,4 +31,6 @@ weighed and left out: it gives up the one moment at which the person reads what 
 ## Consequences
 
 People who share a vault of their own, or ever did, are asked once per prompt in it, and after each change made outside the prompt
-sheet. Acceptances and their texts take room in the user document, so both are capped.
+sheet. Acceptances and their texts take room in the user document, so both are capped. What the
+person or an agent of hers copies or moves into a vault that was never shared runs there without asking, a whole
+`Prompts/` folder from a shared vault included: whoever acts for her there could write any prompt of hers anyway.

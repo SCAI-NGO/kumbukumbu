@@ -41,7 +41,9 @@ version the run read, only the person's own session reaches `/api/ai`, and note 
   member another member is "another user" (collab design §8.2), and this doesn't loosen it.
 - **The rule: a prompt others can change, or could once, needs accepting.** That is every prompt in a vault shared with
   her, and every prompt in a vault of her own that was ever shared: the vault document's `membershipsChanged` is above
-  zero. Every invitation and grant raises it and nothing resets it. *Why her own too:* a member with write access changes
+  zero. Every invitation and grant raises it and nothing resets it. Each
+  listing and run reads it from the database, never from the unlocked vault in memory, which may be older than the first
+  share; a missing vault document counts as shared. *Why her own too:* a member with write access changes
   a prompt there just as well, and until now it ran unseen. *Why "ever", not "now":* what a former member wrote stays
   after they leave. *Why not by who wrote which line:* her own next edit makes the note look like hers, and a line someone
   deleted ("never do …") leaves no trace. *Why not by the membership records:* they go with a member's account.
@@ -134,7 +136,7 @@ Shared prompts: unaccepted, changed and moved prompts don't run; accepting a tex
 person's acceptance is not another's; an API key can't accept; one's own shared vault asks too; a drive's file never runs;
 Not for AI; the ten-version flood still shows the difference; a line planted or deleted
 by a former member still asks after her own edit, after sharing ended and after that member's account is gone; a vault
-never shared doesn't ask; an edited prompt run unsaved keeps its source's rules.
+first shared while unlocked asks at once, one never shared doesn't; an edited prompt run unsaved keeps its source's rules.
 Linked notes: foreign vault, second-degree, Not for AI, changed, over the limit; refused with a selection and with a
 shared prompt; nothing sent unless asked for.
 Policy: every combination of adult, provider and maker, with own and server keys; pins; the prompt's vault; members can't
