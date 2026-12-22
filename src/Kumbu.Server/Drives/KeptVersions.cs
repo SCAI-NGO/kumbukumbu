@@ -256,6 +256,14 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
         ? Task.CompletedTask
         : _heads.UpdateOneAsync(h => h.Id == kept.Id, Builders<KeptVersionDocument>.Update.Unset(h => h.BusyUntil), cancellationToken: ct);
 
+    /// <summary>Deletes a version whose write was never sent: nothing was changed that it would bring back.</summary>
+    internal async Task ForgetAsync(KeptVersion kept)
+    {
+        var head = await _heads.FindOneAndDeleteAsync(h => h.Id == kept.Id);
+        await _chunks.DeleteManyAsync(c => c.Head == kept.Id);
+        if (head is not null) quota.Recount(head.User);
+    }
+
     /// <summary>The person's versions, the newest first: of one drive, or of all but the drives <paramref name="hidden"/>.</summary>
     public async Task<IReadOnlyList<KeptVersionInfo>> ListAsync(DriveOwner owner, string? drive, HiddenDrives hidden, CancellationToken ct)
     {

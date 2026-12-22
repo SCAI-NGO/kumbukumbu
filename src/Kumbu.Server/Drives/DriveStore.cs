@@ -37,11 +37,58 @@ public sealed class DriveStore(VaultCatalog catalog)
     /// indexer's first index of each (the WebDAV drives design §5). On the saving thread; a handler must not block.</summary>
     public event Action<UnlockedVault, IReadOnlyList<string>>? PicksAdded;
 
+    /// <inheritdoc cref="VaultCatalog.KeepOpen"/>
+    public IDisposable KeepOpen(UnlockedVault v) => catalog.KeepOpen(v);
+
     public async Task SaveSettingsAsync(UnlockedVault v, DriveSettings s, CancellationToken ct)
     {
         IReadOnlyList<string> added = [];
         await UnderGateAsync(v, async drive => added = await WriteSettingsAsync(v, drive, s, ct), ct);
         if (added.Count > 0) PicksAdded?.Invoke(v, added);
+    }
+
+    /// <summary>Changes the settings by <paramref name="change"/>, given them as stored under the vault's gate (null: nothing to change), and
+    /// returns them as they are then. Picks say where Kumbu² may write: settings read before a wait and saved whole after it would put
+    /// back a folder unpicked meanwhile.</summary>
+    public async Task<DriveSettings> ChangeSettingsAsync(UnlockedVault v, Func<DriveSettings, DriveSettings?> change, CancellationToken ct)
+    {
+        IReadOnlyList<string> added = [];
+        await UnderGateAsync(v, async drive =>
+        {
+            if (change(await SettingsAsync(v, ct)) is { } changed) added = await WriteSettingsAsync(v, drive, changed, ct);
+        }, ct);
+        if (added.Count > 0) PicksAdded?.Invoke(v, added);
+        return await SettingsAsync(v, ct);
+    }
+
+    /// <summary>Throws if the drive is removed, being removed or getting a new key.</summary>
+    public void CheckWritable(UnlockedVault v) => catalog.CheckWritable(v);
+
+    /// <summary>Changes whether the drive takes writes, given what is stored under the vault's gate; the rest of the settings stays.
+    /// Refused if <paramref name="foundWith"/>, the credentials the change rests on, aren't the drive's any more.</summary>
+    public Task ChangeWritingAsync(UnlockedVault v, Func<DriveWriting, DriveWriting> change, CancellationToken ct, DriveCredentials? foundWith = null) => UnderGateAsync(v, async drive =>
+    {
+        var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.DriveSettingsId())).FirstOrDefaultAsync(ct)
+            ?? throw new InvalidDataException($"Drive {v.Id} has no settings");
+        var payload = v.OpenDriveSettings(doc);
+        if (foundWith is not null && foundWith != new DriveCredentials(payload.Username, payload.Password))
+        {
+            throw new DriveException(DriveException.NotWritten, "The password of this drive was changed meanwhile. Try again.");
+        }
+
+        var writing = change(payload.Writing ?? DriveWriting.Off);
+        await ReplaceAsync(v, doc, payload with { Writing = writing }, ct);
+        v.Drive = drive with { TakesChanges = writing.Allowed };
+    }, ct);
+
+    private async Task ReplaceAsync(UnlockedVault v, SealedDocument doc, DriveSettingsPayload payload, CancellationToken ct)
+    {
+        var next = doc.Revision + 1;
+        var updated = await catalog.Drives.UpdateOneAsync(
+            F.Eq(d => d.Id, doc.Id) & F.Eq(d => d.Revision, doc.Revision),
+            Builders<SealedDocument>.Update.Set(d => d.Revision, next).Set(d => d.Blob, v.SealDriveSettings(doc.Id, next, payload)),
+            cancellationToken: ct);
+        if (updated.MatchedCount == 0) throw VaultBusyException.Being();
     }
 
     /// <summary>Writes the settings; returns the picks that are new, below none of the stored settings' picks.</summary>
@@ -51,7 +98,12 @@ public sealed class DriveStore(VaultCatalog catalog)
             s.Address.ToString(), s.Username, s.Password, [.. s.Picks], s.SyncToken, s.Status, s.SignedInWithNextcloud, s.Missing is { Count: > 0 } m ? [.. m] : null);
         var pid = v.DriveSettingsId();
         var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, pid)).FirstOrDefaultAsync(ct);
-        var before = doc is null ? [] : Open(() => v.OpenDriveSettings(doc))?.Picks ?? [];
+        var stored = doc is null ? null : Open(() => v.OpenDriveSettings(doc));
+        var before = stored?.Picks ?? [];
+        // What was found with other credentials says nothing of these: the next write checks again.
+        var writing = stored?.Writing ?? DriveWriting.Off;
+        if (stored is not null && (stored.Username != s.Username || stored.Password != s.Password)) writing = writing with { Check = null };
+        payload = payload with { Writing = writing };
         if (doc is null)
         {
             var id = ObjectId.GenerateNewId();
@@ -59,15 +111,10 @@ public sealed class DriveStore(VaultCatalog catalog)
         }
         else
         {
-            var next = doc.Revision + 1;
-            var updated = await catalog.Drives.UpdateOneAsync(
-                F.Eq(d => d.Id, doc.Id) & F.Eq(d => d.Revision, doc.Revision),
-                Builders<SealedDocument>.Update.Set(d => d.Revision, next).Set(d => d.Blob, v.SealDriveSettings(doc.Id, next, payload)),
-                cancellationToken: ct);
-            if (updated.MatchedCount == 0) throw VaultBusyException.Being();
+            await ReplaceAsync(v, doc, payload, ct);
         }
 
-        v.Drive = drive with { Status = s.Status, Host = s.Address.Authority, Picks = s.Picks };
+        v.Drive = drive with { Status = s.Status, Host = s.Address.Authority, Picks = s.Picks, TakesChanges = writing.Allowed };
         return [.. s.Picks.Where(p => !before.Any(o => DriveSync.IsBelow(p, o)))];
     }
 
@@ -77,7 +124,7 @@ public sealed class DriveStore(VaultCatalog catalog)
         var doc = await catalog.Drives.Find(F.Eq(d => d.Vault, v.Id) & F.Eq(d => d.PathId, v.DriveSettingsId())).FirstOrDefaultAsync(ct)
             ?? throw new InvalidDataException($"Drive {v.Id} has no settings");
         var p = v.OpenDriveSettings(doc);
-        return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status, p.SignedInWithNextcloud, p.Missing);
+        return new DriveSettings(new Uri(p.Address), p.Username, p.Password, p.Picks, p.SyncToken, p.Status, p.SignedInWithNextcloud, p.Missing) { Writing = p.Writing ?? DriveWriting.Off };
     }
 
     /// <summary>Replaces the listing with <paramref name="l"/>, whatever it is now.</summary>
@@ -171,7 +218,7 @@ public sealed class DriveStore(VaultCatalog catalog)
         }
 
         var host = opened is not null && Uri.TryCreate(opened.Address, UriKind.Absolute, out var address) ? address.Authority : null;
-        return new DriveState(listing, links.ToImmutable(), status, host, opened?.Picks);
+        return new DriveState(listing, links.ToImmutable(), status, host, opened?.Picks, opened?.Writing?.Allowed ?? false);
     }
 
     /// <summary>The listing in parts of at most <see cref="PartBytes"/> of JSON, its folders in part 0; never none, so

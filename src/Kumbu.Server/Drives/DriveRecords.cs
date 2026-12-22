@@ -29,6 +29,10 @@ public sealed record DriveSettings(
     Uri Address, string Username, string Password, IReadOnlyList<string> Picks, string? SyncToken, DriveStatus Status, bool SignedInWithNextcloud = false,
     IReadOnlyList<string>? Missing = null)
 {
+    /// <summary>Whether Kumbu² may write here. Read only: <see cref="DriveStore.SaveSettingsAsync"/> keeps what is stored, so no
+    /// save of older settings switches writing on again; <see cref="DriveStore.ChangeWritingAsync"/> changes it.</summary>
+    public DriveWriting Writing { get; init; } = DriveWriting.Off;
+
     /// <summary>Its text leaves the password out, should it ever reach a log.</summary>
     private bool PrintMembers(StringBuilder b)
     {
@@ -36,6 +40,21 @@ public sealed record DriveSettings(
         return true;
     }
 }
+
+/// <summary>
+/// Whether a drive takes changes (writing to drives design §6, ADR 0210): <see cref="Allowed"/>, the owner's switch, which
+/// goes on only with a passed <see cref="Check"/> and off with a failed one; and the test files a check made and may have
+/// left on the server (<see cref="Left"/>, the server's paths). <see cref="SwitchedOff"/> counts each switching off, so that a
+/// switching on asked for before one, whichever process runs it, doesn't undo it.
+/// </summary>
+public sealed record DriveWriting(bool Allowed, DriveCheck? Check, IReadOnlyList<string> Left, int SwitchedOff = 0)
+{
+    public static DriveWriting Off { get; } = new(false, null, []);
+}
+
+/// <summary>A check of the server's conditions: when, on which version of the server (<see cref="WebDavClient.VersionAsync"/>), and the step
+/// that failed (<see cref="ConditionCheck.Failed"/>; null: passed).</summary>
+public sealed record DriveCheck(DateTimeOffset At, string Server, string? Failed);
 
 /// <summary>A file of a picked folder as the server listed it; <see cref="Path"/> is the server's, relative to the
 /// address (<see cref="DavEntry.Path"/>).</summary>
@@ -62,9 +81,10 @@ public sealed record DriveLinks(IReadOnlyList<DriveLinkTarget> Targets, IReadOnl
 
 /// <summary>What an unlocked drive holds in its working set (<see cref="Vaults.UnlockedVault.Drive"/>); with its settings'
 /// server (<see cref="Host"/>, as <see cref="Uri.Authority"/>) and <see cref="Picks"/>, which the shell names (§6.2)
-/// without opening the settings each time.</summary>
+/// without opening the settings each time, and whether its owner allows changes.</summary>
 public sealed record DriveState(
-    DriveListing Listing, ImmutableDictionary<VaultPath, DriveLinks> Links, DriveStatus Status, string? Host = null, IReadOnlyList<string>? Picks = null)
+    DriveListing Listing, ImmutableDictionary<VaultPath, DriveLinks> Links, DriveStatus Status, string? Host = null, IReadOnlyList<string>? Picks = null,
+    bool TakesChanges = false)
 {
     public static DriveState Empty { get; } = new(DriveListing.Empty, ImmutableDictionary<VaultPath, DriveLinks>.Empty, DriveStatus.Ok);
 }
@@ -72,7 +92,7 @@ public sealed record DriveState(
 /// <summary>The sealed form of the settings.</summary>
 internal sealed record DriveSettingsPayload(
     string Address, string Username, string Password, List<string> Picks, string? SyncToken, DriveStatus Status, bool SignedInWithNextcloud = false,
-    List<string>? Missing = null)
+    List<string>? Missing = null, DriveWriting? Writing = null)
 {
     /// <summary>Its text leaves the password out, as <see cref="DriveSettings"/>'s.</summary>
     private bool PrintMembers(StringBuilder b)

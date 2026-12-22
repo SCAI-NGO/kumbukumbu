@@ -122,7 +122,7 @@ A create skips 3 and 4: there is nothing to keep, and `If-None-Match: *` refuses
 
 | Answer | What Kumbu² does |
 |---|---|
-| 200, 201, 204 | Step 6. |
+| 200, 201, 204 | Step 6. A **new** file answered 200 or 204 instead of 201 may have replaced one: *unknown*, she is told to look, and writing goes off for the drive. |
 | 412 | Someone was faster. Look (below); normally: stale, nothing written. |
 | 423 | "Someone has this file open." Reported, never worked around: no `UNLOCK`, no `If` with a foreign token. |
 | 403, 507 | The server's refusal in a sentence: no right to write here; the server is out of space. |
@@ -131,10 +131,13 @@ A create skips 3 and 4: there is nothing to keep, and `If-None-Match: *` refuses
 | Any other (400, 401, 404, 405, 409, 413, 429) | Look, then report what the server said: 413 as "too large for this server", 409 as "the folder is gone". |
 | 2xx, but step 6 fails or finds something else | Look. If our bytes aren't there: *unknown*, "changed again since". |
 
-**Looking** means reading the file once and comparing: our bytes are there (or, for a deletion, the file is gone) →
-done; the kept ETag is still there, or for a create no file → not written. Other content depends on the answer: after
+**Looking** means reading the file once and comparing: our bytes are there (or, for a deletion answered with 200, 201 or 204, the
+file is gone) → done; the kept ETag is still there, or for a create no file → not written, unless the create was answered
+with a 2xx: then someone moved it since, and it is **unknown**. Other content depends on the answer: after
 one that refuses (3xx, 4xx, 507) the change is *stale, not written*; after a lost one, 202, another 5xx or an
-unconfirmed 2xx it is **unknown**, as it is if looking fails, and the entry stays so. **Never a blind retry.** Every
+unconfirmed 2xx it is **unknown**, as it is if looking fails, and the entry stays so. **A file gone after a deletion without a 2xx isn't
+called deleted**: someone may have moved it, and it lives on elsewhere. After a refusal it is *not written*, after a lost
+answer or a 404, 410 or 412 (a request sent twice) *unknown*, and she is told that the file is gone but not by whom. **Never a blind retry.** Every
 answer that isn't a 2xx is looked at, 404 and 412 included, since something on the way may have sent the request twice
 (the client itself sends each write once), and the second then meets the first's result. "Not written" is said as "the server didn't
 change it so far", as a server may finish late. The kept version stays in every case.
@@ -209,6 +212,9 @@ towards the 120 requests a minute.
 
   Any other result: the drive stays read-only and says which step failed. The test file's name is stored, sealed, before
   it is created; if it can't be removed, or a crash left it, the drive's settings name it.
+  Right before it is created everything that stops a write is asked once more, as before a write. With none of the picked
+  folders on the server, which is asked first, there is nothing to try and no verdict. A failed verdict that can't be
+  stored holds in the server's memory until it can.
 - **Again**, before a write: when the last check is older than 24 hours, or the server's version changed (Nextcloud's
   `status.php`, asked without credentials, else the `Server` header). *(Claude's call: only when something is written,
   so an unused drive gets no test files.)* A failed one turns writing off; a server that can't be reached fails only
@@ -301,7 +307,7 @@ On `FakeWebDav`, which gains `PUT` and `DELETE` with conditions and a switch per
 | 10 | ETag unchanged, content changed | stale |
 | 11 | 423 | reported; one write request; proposal open again; approved again and crashed before sending: open again |
 | 12 | Timeout after a `PUT` that worked; that didn't; looking fails too | done; not written; unknown; never a second `PUT` |
-| 13 | The same for `DELETE`, and a 404 or 412 after a resent one | as 12 |
+| 13 | The same for `DELETE`, and a 404, 412 or refusal with the file gone | as 12, but gone without a 2xx: unknown, or after a refusal not written |
 | 14 | Storage full while keeping; too large to keep; kept copy cut short | no write; no remains stored |
 | 15 | Redirect to another host; to a private address; on `PUT`, `DELETE`, `GET` | refused; no credential, no body sent there |
 | 16 | Remote change between keeping and writing | 412; the outside change intact |
