@@ -185,6 +185,21 @@ public class LinksAfterMovesAcrossTests
         Assert.Equal("[b](/G/b.md)\n[c](/Private/c.md) [[Private/c]]\n", await store.ReadAsync(P("/P/a.md"), Ct));
     }
 
+    [Theory]
+    [InlineData("mv /W/F/secret.md /P/s.md", "mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md")]
+    [InlineData("mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md", "mv /W/F/secret.md /P/s.md")]
+    [InlineData("mv /P/b.md /W/b.md", "mv /W/F/secret.md /P/s.md", "mv /W/b.md /P/b.md")]
+    [InlineData("mv /W/F/secret.md /Q/s.md", "mv /P/b.md /W/b.md", "mv /Q/s.md /W/G/s.md", "mv /W/b.md /P/b.md")]
+    public async Task Nor_is_one_whose_note_goes_to_the_other_vault_and_back(params string[] moves)
+    {
+        // The link is a guess by someone who reads /P only; the owner of all of them moves the notes.
+        var (store, shell) = With(("/P/b.md", "[g](/F/secret.md)\n"), ("/W/F/secret.md", "S\n"));
+
+        foreach (var move in moves) await RunAsync(shell, move);
+
+        Assert.Equal("[g](/F/secret.md)\n", await store.ReadAsync(P("/P/b.md"), Ct));
+    }
+
     [Fact]
     public async Task Moved_by_mistake_and_back_to_another_folder()
     {

@@ -32,6 +32,11 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
     /// <summary>What a link is known by: its target as written, and its kind, as only a wikilink names an alias.</summary>
     public static string Key(NoteLink link) => (link is WikiLink ? "[[" : "(") + link.Target;
 
+    /// <summary>Whether a link in a note now in the vault with the id <paramref name="vaultId"/> is one of that vault's: written
+    /// there, or taken along out of it (<paramref name="took"/>). One that came from another vault never means a note of a vault
+    /// its note only passes through: back where it was written, it would tell of that vault's folders.</summary>
+    public static bool IsOf(string vaultId, Left? took) => took is null || took.From.Vault == vaultId;
+
     /// <summary>Since when the note has been where it is.</summary>
     public static DateTime Since(StoredNote note) => note.Travels?.Here ?? NoteCreation.Of(note).At;
 

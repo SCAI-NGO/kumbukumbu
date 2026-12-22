@@ -184,15 +184,15 @@ public sealed partial class TreeWriter
             {
                 if (link.Target.Trim().Length == 0) continue;
                 var was = before.Resolve(from.Path, link);
+                var took = from.Travels?.Links.GetValueOrDefault(Travels.Key(link));
                 VaultPath? meant;
                 if (!NoteMover.Found(was))
                 {
                     // It may name a note that went to the target vault before this one, or one there that this one left (ADR 0221).
                     if (home is null) continue;
-                    var took = from.Travels?.Links.GetValueOrDefault(Travels.Key(link));
                     if (was.Kind != LinkKind.NotFound && took?.To is null) continue;
                     meant = took is null ? null : arrived.Meant(took, link) ?? await StillThereAsync(took);
-                    if (took?.To is null) meant ??= NamedHere(from, link);
+                    if (took?.To is null && Travels.IsOf(home, took)) meant ??= NamedHere(from, link);
                     if (meant is null || hidden.Contains(meant))
                     {
                         Leave(link, took ?? new Travels.Left(null, from.Path.WithVault(home), leaving));
@@ -202,7 +202,11 @@ public sealed partial class TreeWriter
                 else if (!map.TryGetValue(was.Target!, out meant))
                 {
                     leftBehind++;
-                    if (home is not null && was.Kind == LinkKind.Note) Leave(link, new Travels.Left(was.Target!.WithVault(home), from.Path.WithVault(home), leaving));
+                    if (home is not null && was.Kind == LinkKind.Note)
+                    {
+                        Leave(link, Travels.IsOf(home, took) ? new Travels.Left(was.Target!.WithVault(home), from.Path.WithVault(home), leaving) : took!);
+                    }
+
                     continue;
                 }
 
@@ -274,7 +278,7 @@ public sealed partial class TreeWriter
                 // that vault's folders, and mending it would confirm it.
                 var took = links?.GetValueOrDefault(Travels.Key(link));
                 var meant = took is null ? null : arrived.Meant(took, link);
-                if (took?.To is null) meant ??= arrived.Named(path.WithVault(id), link);
+                if (took?.To is null && Travels.IsOf(id, took)) meant ??= arrived.Named(path.WithVault(id), link);
                 if (meant is not null && came.Contains(meant)) candidates.Add((path, link, meant, took?.To is not null));
             }
         }
