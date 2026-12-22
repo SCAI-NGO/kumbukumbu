@@ -164,6 +164,7 @@ foreach (var type in Kumbu.Server.Providers.ProviderTypes.All.Where(t => t.BaseU
 }
 builder.Services.AddSingleton(Kumbu.Server.Ai.ModelRegistry.Shipped);
 builder.Services.AddSingleton<Kumbu.Server.Ai.AiUpstreams>();
+builder.Services.AddSingleton<Kumbu.Server.Ai.AiCalls>();
 builder.Services.AddMemoryCache();
 Kumbu.Server.Voice.ElevenLabs.Register(builder.Services);
 builder.Services.AddSingleton<Kumbu.Server.Curl.FetchSites>();

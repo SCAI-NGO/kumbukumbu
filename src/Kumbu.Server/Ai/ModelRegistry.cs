@@ -11,7 +11,8 @@ public sealed record ModelQuirks(string? Preamble = null, bool StripThink = fals
 /// <summary>
 /// A model as the registry knows it (ADR 0184): <see cref="Id"/> canonical with its maker (<c>anthropic/claude-sonnet-5-5</c>),
 /// the same at every upstream; its name at each upstream in <see cref="Aliases"/>; a score per level, 0 to 10, 0 never
-/// picked automatically; the efforts it takes (none: it takes none) and its default per level.
+/// picked automatically; the efforts it takes (none: it takes none) and its default per level; <see cref="Vision"/>: it
+/// reads pictures.
 /// </summary>
 public sealed record RegistryModel(
     string Id,
@@ -24,7 +25,8 @@ public sealed record RegistryModel(
     Dictionary<string, string> DefaultEffort,
     ModelQuirks? Quirks = null,
     bool OpenWeights = false,
-    string? PriceGroup = null)
+    string? PriceGroup = null,
+    bool Vision = false)
 {
     public int Score(string level) => Scores.GetValueOrDefault(level);
 

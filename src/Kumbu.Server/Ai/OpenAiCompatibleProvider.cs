@@ -96,7 +96,7 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
             ["max_tokens"] = call.MaxTokens,
             ["messages"] = new JsonArray(
                 new JsonObject { ["role"] = "system", ["content"] = call.System },
-                new JsonObject { ["role"] = "user", ["content"] = call.User }),
+                new JsonObject { ["role"] = "user", ["content"] = call.Parts is { } parts ? new JsonArray([.. parts.Select(Part)]) : call.User }),
         };
         if (call.Effort is { } effort) payload["reasoning_effort"] = effort;
 
@@ -114,12 +114,13 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
             {
                 HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => LlmErrors.Key,
                 HttpStatusCode.TooManyRequests => LlmErrors.Rate,
+                HttpStatusCode.BadRequest when call.Pictures > 0 => LlmErrors.OfBadRequest(await RefusalAsync(response, quiet.Token), call, LlmErrors.TooLong),
                 HttpStatusCode.BadRequest or HttpStatusCode.RequestEntityTooLarge => LlmErrors.TooLong,
                 _ when !response.IsSuccessStatusCode => LlmErrors.Unavailable,
                 _ => null,
             };
         }
-        catch (HttpRequestException)
+        catch (Exception e) when (e is HttpRequestException or IOException)
         {
             failure = LlmErrors.Unavailable;
         }
@@ -196,6 +197,18 @@ public sealed class OpenAiCompatibleProvider(string id, string name, string keyU
 
             yield return LlmEvent.Done(stop, input, output);
         }
+    }
+
+    private static JsonObject Part(LlmPart part) => part.Picture is { } picture
+        ? new() { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = $"data:{part.MediaType};base64,{Convert.ToBase64String(picture)}" } }
+        : new() { ["type"] = "text", ["text"] = part.Text };
+
+    /// <summary>The start of a refusal's body, enough to tell what it is about.</summary>
+    private static async Task<string> RefusalAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        var start = new byte[8192];
+        await using var body = await response.Content.ReadAsStreamAsync(ct);
+        return Encoding.UTF8.GetString(start, 0, await body.ReadAtLeastAsync(start, start.Length, throwOnEndOfStream: false, ct));
     }
 
     private static JsonNode? Parse(string data)

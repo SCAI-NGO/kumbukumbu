@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -37,21 +36,22 @@ public sealed record AiModelView(string Id, string Name, string Creator, string 
 public sealed record AiResolvedView(string? Model, string? Name, string? Upstream, string? UpstreamName, string? Effort, bool Pinned, string? Reason);
 
 /// <summary>What the web app needs of AI actions (the API note of the AI actions plan): the upstreams this server offers,
-/// the person's connected ones in their order, the models they can use, their pins and what each level resolves to, the
-/// level last used per action, the Translate targets, the personal glossary, the prompts run last; <c>budget</c>: this
+/// the person's connected ones in their order, the models they can use, their pins and what each level resolves to
+/// (<c>resolvedVision</c>: for an action that sends pictures), the level last used per action, the Translate targets, the personal glossary, the prompts run last; <c>budget</c>: this
 /// month's tokens on the server's keys, null where none serves them; <c>maxGroup</c>: the price group those keys reach.</summary>
 public sealed record AiView(
     IReadOnlyList<AiUpstreamView> Upstreams, IReadOnlyList<AiConnectedView> Connected, IReadOnlyList<AiModelView> Models,
-    IReadOnlyDictionary<string, LevelPin> Pins, IReadOnlyDictionary<string, AiResolvedView> Resolved, bool AdultMode,
+    IReadOnlyDictionary<string, LevelPin> Pins, IReadOnlyDictionary<string, AiResolvedView> Resolved,
+    IReadOnlyDictionary<string, AiResolvedView> ResolvedVision, bool AdultMode,
     IReadOnlyDictionary<string, string> Remembered, IReadOnlyList<string> Targets, IReadOnlyList<AiGlossaryRow> Glossary,
     IReadOnlyList<string> RecentPrompts, UsageView? Budget, string? MaxGroup);
 
 /// <summary>A vault's AI setup for the caller: whether it is adult and whether they may change that and the policy (its owner),
-/// their personal overrides, and what each level resolves to there; <c>policy</c>: what its owner allows, null for no
+/// their personal overrides, and what each level resolves to there, as in <see cref="AiView"/>; <c>policy</c>: what its owner allows, null for no
 /// limit, with every provider and maker there is to choose from.</summary>
 public sealed record AiVaultView(
     bool Adult, bool CanMarkAdult, IReadOnlyDictionary<string, LevelOverride> Overrides, IReadOnlyDictionary<string, AiResolvedView> Resolved,
-    AiPolicy? Policy, IReadOnlyList<AiChoiceView> Providers, IReadOnlyList<AiChoiceView> Makers);
+    IReadOnlyDictionary<string, AiResolvedView> ResolvedVision, AiPolicy? Policy, IReadOnlyList<AiChoiceView> Providers, IReadOnlyList<AiChoiceView> Makers);
 
 public sealed record AiChoiceView(string Id, string Name);
 
@@ -227,9 +227,9 @@ public static class AiApi
         ? new AiResolvedView(o.Model.Id, o.Model.Name, o.Upstream, o.UpstreamName, r.Effort, r.Pinned, null)
         : new AiResolvedView(null, null, null, null, null, false, r.Reason);
 
-    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, VaultRules rules, string? vaultId, string? maxGroup) =>
+    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, VaultRules rules, string? vaultId, string? maxGroup, bool vision = false) =>
         LevelNames.ToDictionary(l => l, l => ViewOf(LevelResolver.Resolve(
-            offers, registry, rules, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup)));
+            offers, registry, rules, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup, vision)));
 
     private static async Task<Ok<AiView>> InfoAsync(
         RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache,
@@ -259,6 +259,7 @@ public static class AiApi
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
             ResolveAll(offers, registry, state, VaultRules.None, vaultId: null, maxGroup),
+            ResolveAll(offers, registry, state, VaultRules.None, vaultId: null, maxGroup, vision: true),
             options.Value.AiActions.AdultMode,
             state.Remembered.Where(r => !r.Key.StartsWith("prompt:", StringComparison.Ordinal) || Seen(r.Key["prompt:".Length..])).ToDictionary(),
             state.Targets,
@@ -278,10 +279,12 @@ public static class AiApi
         var access = await AccessAsync(vault, notes, ct);
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
         var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
+        var maxGroup = await upstreams.MaxGroupAsync(ct);
         return TypedResults.Ok(new AiVaultView(
             access.Vault.Adult, access.IsOwner && access.Membership is null,
             state.VaultLevels.GetValueOrDefault(access.Id) ?? [],
-            ResolveAll(offers, registry, state, VaultRules.Of(access), access.Id, await upstreams.MaxGroupAsync(ct)),
+            ResolveAll(offers, registry, state, VaultRules.Of(access), access.Id, maxGroup),
+            ResolveAll(offers, registry, state, VaultRules.Of(access), access.Id, maxGroup, vision: true),
             access.Vault.AiPolicy,
             [.. AiPolicy.AllProviders.Select(p => new AiChoiceView(p.Id, p.Name))],
             [.. registry.Makers.Select(m => new AiChoiceView(m.Id, m.Name))]));
@@ -437,7 +440,7 @@ public static class AiApi
     /// </summary>
     private static async Task RunAsync(
         AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, AiRuns runs,
-        AiUpstreams upstreams, ProviderUsage usage, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
+        AiCalls calls, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         var userId = caller.User!.Id;
         var state = await store.ReadAsync(userId, caller.UserKey!, ct);
@@ -477,47 +480,7 @@ public static class AiApi
             if (body0.Length + linked.Sum(l => l.Body.Length) > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, LinkedNotes.TooLongSentence);
         }
 
-        var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
-        var maxGroup = await upstreams.MaxGroupAsync(ct);
-        // Listing the models can take a while: a vault read again meanwhile may have other rules by now, unknown to the object
-        // this run holds; a change made through that object shows in it.
-        if (new[] { access, custom?.Vault }.OfType<VaultAccess>().Any(v => !ReferenceEquals(catalog.Current(v.Id), v.Vault)))
-        {
-            throw new ApiException(StatusCodes.Status409Conflict, VaultChangedSentence);
-        }
-
-        // A prompt's text goes to the provider too, so its vault's rules hold beside the note's.
-        var rules = VaultRules.Of(access, custom?.Vault);
-        if (rules.Adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
-
-        var resolved = LevelResolver.Resolve(offers, registry, rules, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level), maxGroup);
-        if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
-        var provider = (await upstreams.OfferedAsync(caller.User, ct)).FirstOrDefault(p => p.Id == offer.Upstream);
-        if (provider is null || await upstreams.KeyForAsync(caller.User, state, offer.Upstream, ct) is not { Key: var key, Server: var onServerKey })
-        {
-            throw new ApiException(StatusCodes.Status409Conflict, LevelResolver.NoUpstream);
-        }
-
-        // Only the server's keys are budgeted: the operator pays for them, never a person's own. The admin's own endpoints
-        // run on their hardware and are not (spec §7).
-        var budgeted = onServerKey && !AiUpstreams.IsEndpoint(offer.Upstream);
-        if (budgeted)
-        {
-            try
-            {
-                await usage.CheckAsync(caller.User, Capabilities.Llm, ct);
-            }
-            catch (ProviderBudgetSpentException e)
-            {
-                throw new ApiException(
-                    StatusCodes.Status429TooManyRequests,
-                    $"{(e.Everyone ? BudgetEveryoneSentence : BudgetPersonSentence)} until {e.Renews.ToString("d MMMM", CultureInfo.InvariantCulture)}. You can add your own key in Settings › Services.",
-                    code: BudgetCode);
-            }
-        }
-
-        var model = offer.Model;
-
+        var route = await calls.RouteAsync(caller.User, state, access, custom?.Vault, body.Level, vision: false, ct);
         var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
         var tag = ActionPrompts.NewTag();
@@ -526,7 +489,7 @@ public static class AiApi
                 custom is not null
                     ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag, passage, linked.Count > 0)
                     : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag, passage, linked.Count > 0),
-                model.Quirks, rules.Adult),
+                route.Offer.Model.Quirks, route.Adult),
             glossary, translations, out var dropped)
             ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
         if (dropped > 0) log.LogWarning("An AI action left out {Dropped} of the vault's glossary terms and fixed translations to fit its system text", dropped);
@@ -550,84 +513,45 @@ public static class AiApi
             if (s.Targets.Count > MaxTargets) s.Targets.RemoveRange(MaxTargets, s.Targets.Count - MaxTargets);
         }, ct);
 
+        await StartAsync(http, route, body.Level, action.Mode, custom?.Name, ct);
+        var call = new LlmCall(route.Offer.Alias, route.Effort, system, ActionPrompts.User(body0, tag, linked), action.MaxTokens);
+        await WriteFramesAsync(http, calls.StreamAsync(route, call, userId, custom is null ? action.Id : "prompt", ct), ct);
+    }
+
+    /// <summary>Begins the NDJSON answer of a run with its <c>start</c> frame: what it runs with, and what its result is for.</summary>
+    internal static async Task StartAsync(HttpContext http, AiRoute route, string level, AiMode mode, string? name, CancellationToken ct)
+    {
         http.Response.StatusCode = StatusCodes.Status200OK;
         http.Response.ContentType = "application/x-ndjson";
         http.Response.Headers.CacheControl = "no-store";
-        await WriteAsync(http, new { t = "start", level = body.Level, model = model.Name, upstream = offer.UpstreamName, effort = resolved.Effort, mode = action.Mode.ToString().ToLowerInvariant(), name = custom?.Name }, ct);
-
-        var watch = Stopwatch.StartNew();
-        LlmEvent? last = null;
-        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0, tag, linked), action.MaxTokens);
-        var strip = model.Quirks?.StripThink == true ? new ThinkStripper() : null;
-        // Reasoning comes in thousands of pieces: the browser hears of it at once, then at most once a second, so a long think
-        // shows that it goes on without flooding the line.
-        TimeSpan? thoughtAt = null;
-        // What the run used, for a charge without the provider's count: the input it reported early, else the characters
-        // sent; the characters streamed, reasoning included.
-        long reportedIn = 0, thought = 0, streamed = 0;
-        try
-        {
-            await foreach (var e in provider.StreamAsync(call, key, ct))
-            {
-                if (e.Type == "usage")
-                {
-                    reportedIn = e.In;
-                    continue;
-                }
-
-                if (e.Type == "thinking")
-                {
-                    thought = Math.Max(thought, e.In);
-                    if (thoughtAt is { } at && watch.Elapsed - at < TimeSpan.FromSeconds(1)) continue;
-                    thoughtAt = watch.Elapsed;
-                }
-
-                if (e.Type == "text") streamed += e.Text!.Length;
-
-                if (e.Type is "done" or "error") last = e;
-                if (strip is not null && e.Type is "done" or "error" && strip.Flush() is { Length: > 0 } rest) await WriteAsync(http, new { t = "text", d = rest }, ct);
-                var text = e.Type == "text" && strip is not null ? strip.Push(e.Text!) : e.Text;
-                if (e.Type == "text" && text is not { Length: > 0 }) continue;
-                object frame = e.Type switch
-                {
-                    "thinking" => new { t = "thinking", n = e.In },
-                    "text" => new { t = "text", d = text },
-                    "done" => new { t = "done", stop = e.Stop, @in = e.In, @out = e.Out },
-                    _ => new { t = "error", kind = e.Error },
-                };
-                await WriteAsync(http, frame, ct);
-            }
-        }
-        finally
-        {
-            // A run on the server's keys is charged what it used however it ends, as the provider bills it: what the provider
-            // reported, else an estimate of a token per four characters sent and streamed (a run stopped, failed, or on an
-            // upstream that reports no usage). A call is free only when the upstream answered with an error and nothing had
-            // arrived before it (no usage, reasoning or text); one stopped before anything arrived is charged the estimate of
-            // its input. A failing charge is logged and never replaces the exception already on its way.
-            var refused = last is { Type: "error" } && reportedIn == 0 && thought + streamed == 0;
-            if (budgeted && !refused)
-            {
-                var input = last is { Type: "done", In: > 0 } ? last.In : reportedIn > 0 ? reportedIn : Quarter(call.System.Length + call.User.Length);
-                var output = last is { Type: "done", Out: > 0 } ? last.Out : Quarter(thought + streamed);
-                try
-                {
-                    await usage.AddAsync(userId, Capabilities.Llm, input + output, CancellationToken.None);
-                }
-                catch (Exception e)
-                {
-                    log.LogError(e, "Charging AI action use to user {UserId} failed", userId);
-                }
-            }
-
-            log.LogInformation(
-                "AI action {Action} by user {UserId}: {Provider} {Model} {Effort}, {In} in, {Out} out, {Ms} ms, {Outcome}",
-                custom is null ? action.Id : "prompt", userId, provider.Id, model.Id, resolved.Effort, last?.In ?? 0, last?.Out ?? 0, watch.ElapsedMilliseconds,
-                last?.Error ?? last?.Stop ?? "cancelled");
-        }
+        await WriteAsync(http, new { t = "start", level, model = route.Offer.Model.Name, upstream = route.Offer.UpstreamName, effort = route.Effort, mode = mode.ToString().ToLowerInvariant(), name }, ct);
     }
 
-    private static long Quarter(long chars) => (chars + 3) / 4;
+    /// <summary>A run's events as NDJSON frames.</summary>
+    internal static async Task WriteFramesAsync(HttpContext http, IAsyncEnumerable<LlmEvent> events, CancellationToken ct)
+    {
+        // Reasoning comes in thousands of pieces: the browser hears of it at once, then at most once a second, so a long think
+        // shows that it goes on without flooding the line.
+        var watch = Stopwatch.StartNew();
+        TimeSpan? thoughtAt = null;
+        await foreach (var e in events.WithCancellation(ct))
+        {
+            if (e.Type == "thinking")
+            {
+                if (thoughtAt is { } at && watch.Elapsed - at < TimeSpan.FromSeconds(1)) continue;
+                thoughtAt = watch.Elapsed;
+            }
+
+            object frame = e.Type switch
+            {
+                "thinking" => new { t = "thinking", n = e.In },
+                "text" => new { t = "text", d = e.Text },
+                "done" => new { t = "done", stop = e.Stop, @in = e.In, @out = e.Out },
+                _ => new { t = "error", kind = e.Error },
+            };
+            await WriteAsync(http, frame, ct);
+        }
+    }
 
     private static async Task WriteAsync(HttpContext http, object frame, CancellationToken ct)
     {

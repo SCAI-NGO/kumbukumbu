@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Text;
+using System.Text.Json.Nodes;
 using Kumbu.Server.Ai;
 
 namespace Kumbu.Server.Tests.Ai;
@@ -174,6 +175,84 @@ public sealed class OpenAiCompatibleProviderTests
 
         Assert.False(e.Refused);
     }
+
+    // Pictures (understanding documents spec §1).
+
+    private static readonly LlmCall WithPicture = Call with { User = "", Parts = [new("<p>"), new(Picture: [1, 2, 3], MediaType: "image/png"), new("</p>")] };
+
+    /// <summary>One call to an upstream that answers with <paramref name="status"/> and <paramref name="answer"/>: what it was sent, and what came of it.</summary>
+    private static async Task<(JsonNode Sent, List<LlmEvent> Events)> AnsweredAsync(LlmCall call, int status, string answer)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var port = System.Net.Sockets.TcpListener.Create(0);
+        port.Start();
+        var number = ((IPEndPoint)port.LocalEndpoint).Port;
+        port.Stop();
+        using var listener = new HttpListener();
+        listener.Prefixes.Add($"http://127.0.0.1:{number}/");
+        listener.Start();
+        var serving = Task.Run(async () =>
+        {
+            var context = await listener.GetContextAsync();
+            var sent = await new StreamReader(context.Request.InputStream).ReadToEndAsync(ct);
+            context.Response.StatusCode = status;
+            await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(answer), ct);
+            context.Response.Close();
+            return JsonNode.Parse(sent)!;
+        }, ct);
+        var events = new List<LlmEvent>();
+        var provider = new OpenAiCompatibleProvider("fake", "Fake", "https://example.org", new Uri($"http://127.0.0.1:{number}/"), TimeSpan.FromSeconds(30));
+        await foreach (var e in provider.StreamAsync(call, "k", ct)) events.Add(e);
+        return (await serving, events);
+    }
+
+    [Fact]
+    public async Task Parts_go_as_the_user_message_in_their_order_a_picture_as_a_data_URL()
+    {
+        var (sent, _) = await AnsweredAsync(WithPicture, 200, "data: [DONE]\n\n");
+        var (plain, _) = await AnsweredAsync(Call, 200, "data: [DONE]\n\n");
+
+        Assert.Equal(
+            """[{"type":"text","text":"<p>"},{"type":"image_url","image_url":{"url":"data:image/png;base64,AQID"}},{"type":"text","text":"</p>"}]""",
+            sent["messages"]![1]!["content"]!.ToJsonString(Unescaped));
+        Assert.Equal(Call.User, plain["messages"]![1]!["content"]!.GetValue<string>());
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions Unescaped = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    [Theory]
+    [InlineData(true, 400, "This model does not support image input", LlmErrors.NoPictures)]
+    [InlineData(true, 400, "This model's maximum context length is 8192 tokens", LlmErrors.TooLong)]
+    [InlineData(true, 413, "Payload too large", LlmErrors.TooLong)]
+    [InlineData(true, 500, "image", LlmErrors.Unavailable)]
+    [InlineData(false, 400, "Anything", LlmErrors.TooLong)]
+    public async Task A_400_on_pictures_says_the_model_reads_none_unless_it_speaks_of_length(bool pictures, int status, string answer, string kind)
+    {
+        var (_, events) = await AnsweredAsync(pictures ? WithPicture : Call, status, $$$"""{"error":{"message":"{{{answer}}}"}}""");
+
+        Assert.Equal(kind, Assert.Single(events).Error);
+    }
+
+    [Fact]
+    public void Anthropic_gets_parts_as_blocks_a_picture_as_base64()
+    {
+        var parts = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(AnthropicProvider.Message(WithPicture)))!["content"]!.AsArray();
+        var plain = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(AnthropicProvider.Message(Call)))!["content"]!;
+
+        Assert.Equal(["text", "image", "text"], parts.Select(p => p!["type"]!.GetValue<string>()));
+        Assert.Equal(("<p>", "</p>"), (parts[0]!["text"]!.GetValue<string>(), parts[2]!["text"]!.GetValue<string>()));
+        var source = parts[1]!["source"]!;
+        Assert.Equal(("base64", "image/png", "AQID"), (source["type"]!.GetValue<string>(), source["media_type"]!.GetValue<string>(), source["data"]!.GetValue<string>()));
+        Assert.Equal(Call.User, plain.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(true, "prompt is too long: 210000 tokens > 200000 maximum", LlmErrors.TooLong)]
+    [InlineData(false, "prompt is too long: 210000 tokens > 200000 maximum", LlmErrors.TooLong)]
+    [InlineData(true, "Could not process image", LlmErrors.NoPictures)]
+    [InlineData(false, "Something else", LlmErrors.Unavailable)]
+    public void Anthropics_400_is_told_apart_the_same_way(bool pictures, string message, string kind) =>
+        Assert.Equal(kind, LlmErrors.OfBadRequest(message, pictures ? WithPicture : Call, LlmErrors.Unavailable));
 
     [Fact]
     public void Anthropic_is_called_at_its_own_host_whatever_the_environment_says()
