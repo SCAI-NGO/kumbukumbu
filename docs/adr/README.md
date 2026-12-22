@@ -211,12 +211,16 @@ Records are public. A security decision says what we do and why, never which con
 | [0198](0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) | Budgets are per capability, in its own unit, for the server's keys only | Proposed |
 | [0199](0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) | Models carry hand-assigned price groups, and server keys reach up to one | Proposed |
 | [0200](0200-a-wikipedia-articles-free-images-are-stored-with-it-as-the-sources-attachments.md) | A Wikipedia article's free images are stored with it, as the source's attachments | Proposed |
-| [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Proposed |
+| [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Proposed; superseded in part by [0208](0208-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md) |
 | [0202](0202-a-drive-connects-over-https-to-public-addresses-unless-the-admin-names-a-private-network.md) | A drive connects over HTTPS to public addresses, unless the admin names a private network | Proposed |
 | [0203](0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md) | A drive is its person's alone and never leaves her Kumbu² | Proposed |
 | [0204](0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md) | Nextcloud sign-in runs Login Flow v2 on the server | Proposed |
 | [0205](0205-a-vault-names-its-embeddings-provider-by-type-and-the-page-picks-the-connection.md) | A vault names its embeddings provider by type, and the page picks the connection | Proposed |
 | [0206](0206-an-agent-may-write-a-drives-text-into-a-vault.md) | An agent may write a drive's text into a vault | Proposed |
 | [0207](0207-only-curated-models-are-offered-except-on-the-admins-own-server.md) | Only curated models are offered, except on the admin's own server | Proposed |
+| [0208](0208-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md) | A drive is written through one path that keeps before it writes | Proposed |
+| [0209](0209-a-drive-takes-writes-only-while-its-server-honours-conditions.md) | A drive takes writes only while its server honours conditions | Proposed |
+| [0210](0210-kept-versions-and-the-record-are-the-persons-and-outlive-the-drive.md) | Kept versions and the record are the person's and outlive the drive | Proposed |
+| [0211](0211-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md) | Every agent write to a drive is a proposal of one file | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
