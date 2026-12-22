@@ -3,6 +3,9 @@ import { ChevronLeft, ChevronRight, Download, Ellipsis, File as FileIcon, FilePl
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useAi, type AiLevel } from "../ai/api";
+import DescribePanel from "../ai/DescribePanel";
+import FileBee from "../ai/FileBee";
 import { useCheckpointTree } from "../api/history";
 import { driveItems, useDriveWrites } from "../drives/files";
 import { fileKindOfEntry, findFolder, isDrive, useAttachmentUrl, useFileInfo, useFileMarks, useHistory, useMayChange, useTree, useVaults, type TreeFolder } from "../api/notes";
@@ -58,6 +61,7 @@ function folderOrder(root: TreeFolder | undefined, vault: string, path: string):
  * folder: swipe, the arrow keys or the side buttons. Top: close, the name, info, a menu; bottom: download, move,
  * copy a link to paste into a note, delete. Escape, or a swipe down on an image, closes it. It is a window: opened in
  * the app it lies over what it was opened from (a note, the graph), dimmed behind it, and closing goes back there.
+ * Where the server offers AI actions, the bee describes an image in a panel beside it (`FileBee`, `DescribePanel`).
  *
  * With `?version=` (from the history or the activity) it shows that earlier version, with `?checkpoint=` the file as
  * that checkpoint held it: read only, so only the download is left of the actions.
@@ -80,6 +84,7 @@ export default function Lightbox() {
   // Below `write` the file is looked at, linked to and its history read, never moved or deleted (collab design §12).
   const writes = useMayChange(path) && itemNote === null;
   const state = location.state as State | null;
+  const note = state?.note;
   const given = state?.paths?.includes(path) ? state.paths : null;
   // An earlier version is shown on its own; a checkpoint's file pages through its folder as the checkpoint held it.
   const tree = useTree(given || readOnly ? null : vault);
@@ -123,11 +128,17 @@ export default function Lightbox() {
   const opening = useOpenNotebook();
   const notebook = kind === "file" && isNotebookPath(path) && writes && !readOnly;
 
+  // The AI actions on the file (understanding documents design §1), where the server offers them; the run of one ends with
+  // its panel, or as another file is shown. `n` tells it from one asked for again.
+  const ai = useAi().data;
+  const [describing, setDescribing] = useState<{ path: string; level: AiLevel; n: number } | null>(null);
+
   // What is shown of one file starts afresh with the next.
   useEffect(() => {
     setZoom(1);
     setPdf(null);
     setCopy(null);
+    setDescribing(null);
   }, [path, source]);
 
   const at = paths.indexOf(path);
@@ -135,8 +146,8 @@ export default function Lightbox() {
   const next = at >= 0 && at < paths.length - 1 ? paths[at + 1] : undefined;
 
   const show = useCallback(
-    (to: string, order = paths) => navigate(viewUrl(to, source), { replace: true, state: { paths: order, back } satisfies State }),
-    [navigate, paths, back, source],
+    (to: string, order = paths) => navigate(viewUrl(to, source), { replace: true, state: { paths: order, back, ...(note ? { note } : {}) } satisfies State }),
+    [navigate, paths, back, source, note],
   );
   const close = useCallback(
     () => (back ? navigate(-1) : navigate(checkpoint ? checkpointUrl(vault, checkpoint) : "/", { replace: true })),
@@ -190,6 +201,7 @@ export default function Lightbox() {
   // what is shown.
   const live = readOnly ? undefined : info.data;
   const current = live?.version;
+  const described = current && describing?.path === path ? { ...describing, version: current } : null;
   // Offline, the copy shows the file; anything else asks the server (offline mode design §3).
   const actions: MenuItem[] = [
     { label: t("attachments.download"), icon: Download, onSelect: () => download(downloadUrl), needsConnection: true },
@@ -254,137 +266,147 @@ export default function Lightbox() {
       role="dialog"
       aria-modal="true"
       aria-label={name}
-      className={`fixed inset-0 z-50 overflow-hidden text-[#eceae4] ${over ? "bg-black/85 backdrop-blur-sm" : "bg-black"}`}
+      className={`fixed inset-0 z-50 flex flex-col overflow-hidden sm:landscape:flex-row lg:flex-row text-[#eceae4] ${over ? "bg-black/85 backdrop-blur-sm" : "bg-black"}`}
     >
-      {csvTooLarge ? (
-        fileCard(t("attachments.lightbox.tooLargeToPreview"))
-      ) : csv ? (
-        <CsvFile key={stageKey} vault={vault} path={inVault(path)} at={source} name={name} fallback={fileCard()} />
-      ) : textTooLarge ? (
-        fileCard(t("attachments.lightbox.tooLargeToPreview"))
-      ) : textPreview && !waiting ? (
-        <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} language={languageOf(path)} fallback={fileCard()} />
-      ) : notebook ? (
-        notebookCard
-      ) : (kind === "file" && !waiting) || (kind === "image" && undrawable) ? (
-        fileCard(kind === "image" ? t("attachments.lightbox.tooLargeToDraw", { width: sized!.width, height: sized!.height }) : undefined)
-      ) : waiting ? (
-        <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[#a09d96]">{t("attachments.loading")}</p>
-      ) : kind === "text" ? (
-        <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} language={languageOf(path)} />
-      ) : kind === "pdf" ? (
-        <PdfPages key={stageKey} vault={vault} path={inVault(path)} at={source} onStatus={setPdf} onSwipe={swipe} />
-      ) : (
-        <ImageStage key={stageKey} vault={vault} path={path} at={source} name={name} onSwipe={swipe} onZoom={setZoom} />
-      )}
+      {/* The viewer, its controls in it, gives way to a panel beside it; the same element with or without one, so the picture keeps its zoom. */}
+      <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
+        {csvTooLarge ? (
+          fileCard(t("attachments.lightbox.tooLargeToPreview"))
+        ) : csv ? (
+          <CsvFile key={stageKey} vault={vault} path={inVault(path)} at={source} name={name} fallback={fileCard()} />
+        ) : textTooLarge ? (
+          fileCard(t("attachments.lightbox.tooLargeToPreview"))
+        ) : textPreview && !waiting ? (
+          <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} language={languageOf(path)} fallback={fileCard()} />
+        ) : notebook ? (
+          notebookCard
+        ) : (kind === "file" && !waiting) || (kind === "image" && undrawable) ? (
+          fileCard(kind === "image" ? t("attachments.lightbox.tooLargeToDraw", { width: sized!.width, height: sized!.height }) : undefined)
+        ) : waiting ? (
+          <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-[#a09d96]">{t("attachments.loading")}</p>
+        ) : kind === "text" ? (
+          <TextFile key={stageKey} vault={vault} path={inVault(path)} at={source} language={languageOf(path)} />
+        ) : kind === "pdf" ? (
+          <PdfPages key={stageKey} vault={vault} path={inVault(path)} at={source} onStatus={setPdf} onSwipe={swipe} />
+        ) : (
+          <ImageStage key={stageKey} vault={vault} path={path} at={source} name={name} onSwipe={swipe} onZoom={setZoom} />
+        )}
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 bg-gradient-to-b from-black/80 to-transparent px-2 pt-[max(8px,env(safe-area-inset-top))] pb-6">
-        <div className="pointer-events-auto flex items-center gap-2">
-          <button type="button" data-autofocus aria-label={t("common.close")} onClick={close} className={controlClass}>
-            <X size={20} aria-hidden />
-          </button>
-          <h1 className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium" title={path}>
-            {name}
-          </h1>
-          <button type="button" aria-label={t("attachments.lightbox.info")} aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)} className={controlClass}>
-            <Info size={20} aria-hidden />
-          </button>
-          <Menu label={t("attachments.lightbox.actionsFor", { name })} items={actions} placement="below" className={controlClass}>
-            <Ellipsis size={20} aria-hidden />
-          </Menu>
-        </div>
-        <div className="flex items-start justify-between gap-2">
-          {readOnlyText ? (
-            <p className={`${badgeClass} min-w-0 [overflow-wrap:anywhere]`}>{readOnlyText}</p>
-          ) : itemNote ? (
-            <p className={`${pillClass} pointer-events-auto min-w-0 [overflow-wrap:anywhere]`}>
-              <Trans
-                i18nKey="external.zotero.item.pdfFrom"
-                values={{ note: titleOf(itemNote) }}
-                components={{ note: <Link to={noteUrl(itemNote)} className="underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-[#f0a848]" /> }}
-              />
-            </p>
-          ) : (
-            <span />
-          )}
-          {kind === "pdf" && pdf ? (
-            <span className={badgeClass}>
-              {t("attachments.lightbox.page", { page: pdf.page, pages: pdf.pages })}
-              {pdf.zoom > 1 && ` · ${t("attachments.lightbox.zoom", { value: Math.round(pdf.zoom * 100) })}`}
-            </span>
-          ) : (
-            zoom > 1.01 && <span className={badgeClass}>{t("attachments.lightbox.zoom", { value: Math.round(zoom * 100) })}</span>
-          )}
-        </div>
-        {showInfo && (
-          <div className="pointer-events-auto ml-auto w-full max-w-xs rounded-[12px] bg-[#1a1a1e] p-3 text-[0.8125rem]">
-            <dl aria-label={t("attachments.lightbox.info")} className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              <InfoRow label={t("attachments.folder")}>{folderOf(path).slice(1).split("/").join(" / ")}</InfoRow>
-              {extent && <InfoRow label={t(kind === "pdf" ? "attachments.lightbox.pages" : "attachments.lightbox.dimensions")}>{extent}</InfoRow>}
-              {facts && (
-                <>
-                  <InfoRow label={t("attachments.lightbox.size")}>{sizeText(Number(facts.size))}</InfoRow>
-                  {facts.date && <InfoRow label={t("attachments.lightbox.date")}>{timeText(facts.date)}</InfoRow>}
-                  {facts.writer && <InfoRow label={t("attachments.lightbox.writer")}>{facts.writer}</InfoRow>}
-                </>
-              )}
-              {!readOnly && info.isError && <dd className="col-span-2 text-[#a09d96]">{t("attachments.lightbox.restFailed")}</dd>}
-            </dl>
-            {(kind === "pdf" || kind === "image") && facts && Number(facts.size) > MAX_ATTACHMENT_BYTES && (
-              <p className="mt-2 text-[#a09d96]">{t("attachments.lightbox.large")}</p>
+        <div className="pointer-events-none absolute inset-x-0 top-0 flex flex-col gap-2 bg-gradient-to-b from-black/80 to-transparent px-2 pt-[max(8px,env(safe-area-inset-top))] pb-6">
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button type="button" data-autofocus aria-label={t("common.close")} onClick={close} className={controlClass}>
+              <X size={20} aria-hidden />
+            </button>
+            <h1 className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium" title={path}>
+              {name}
+            </h1>
+            {ai && kind === "image" && !readOnly && (
+              <FileBee path={path} info={ai} ready={!!current} className={controlClass} onDescribe={(level) => setDescribing((d) => ({ path, level, n: (d?.n ?? 0) + 1 }))} />
+            )}
+            <button type="button" aria-label={t("attachments.lightbox.info")} aria-expanded={showInfo} onClick={() => setShowInfo(!showInfo)} className={controlClass}>
+              <Info size={20} aria-hidden />
+            </button>
+            <Menu label={t("attachments.lightbox.actionsFor", { name })} items={actions} placement="below" className={controlClass}>
+              <Ellipsis size={20} aria-hidden />
+            </Menu>
+          </div>
+          <div className="flex items-start justify-between gap-2">
+            {readOnlyText ? (
+              <p className={`${badgeClass} min-w-0 [overflow-wrap:anywhere]`}>{readOnlyText}</p>
+            ) : itemNote ? (
+              <p className={`${pillClass} pointer-events-auto min-w-0 [overflow-wrap:anywhere]`}>
+                <Trans
+                  i18nKey="external.zotero.item.pdfFrom"
+                  values={{ note: titleOf(itemNote) }}
+                  components={{ note: <Link to={noteUrl(itemNote)} className="underline underline-offset-[3px] focus-visible:outline-2 focus-visible:outline-[#f0a848]" /> }}
+                />
+              </p>
+            ) : (
+              <span />
+            )}
+            {kind === "pdf" && pdf ? (
+              <span className={badgeClass}>
+                {t("attachments.lightbox.page", { page: pdf.page, pages: pdf.pages })}
+                {pdf.zoom > 1 && ` · ${t("attachments.lightbox.zoom", { value: Math.round(pdf.zoom * 100) })}`}
+              </span>
+            ) : (
+              zoom > 1.01 && <span className={badgeClass}>{t("attachments.lightbox.zoom", { value: Math.round(zoom * 100) })}</span>
             )}
           </div>
-        )}
-      </div>
-
-      {previous && (
-        <button type="button" aria-label={t("attachments.lightbox.previous")} onClick={() => show(previous)} className={`${controlClass} absolute top-1/2 left-2 hidden -translate-y-1/2 sm:flex`}>
-          <ChevronLeft size={22} aria-hidden />
-        </button>
-      )}
-      {next && (
-        <button type="button" aria-label={t("attachments.lightbox.next")} onClick={() => show(next)} className={`${controlClass} absolute top-1/2 right-2 hidden -translate-y-1/2 sm:flex`}>
-          <ChevronRight size={22} aria-hidden />
-        </button>
-      )}
-
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-1.5 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-[max(10px,env(safe-area-inset-bottom))]">
-        {copy && (
-          <p role="status" className={pillClass}>
-            {t(copy === "copied" ? "attachments.lightbox.copied" : "attachments.lightbox.copyFailed")}
-          </p>
-        )}
-        {/* Which file of the ones paged through; a PDF's page counter is the badge at the top. */}
-        {paths.length > 1 && at >= 0 && (
-          <p className={pillClass}>
-            {t("attachments.lightbox.fileOf", { at: at + 1, total: paths.length })}
-          </p>
-        )}
-        <div className="pointer-events-auto flex gap-2">
-          <button type="button" aria-label={t("attachments.download")} onClick={() => download(downloadUrl)} className={controlClass}>
-            <Download size={20} aria-hidden />
-          </button>
-          {!readOnly && (
-            <>
-              {writes && (
-                <button type="button" aria-label={t("attachments.lightbox.renameOrMove")} onClick={() => setDialog("move")} className={controlClass}>
-                  <FolderInput size={20} aria-hidden />
-                </button>
+          {showInfo && (
+            <div className="pointer-events-auto ml-auto w-full max-w-xs rounded-[12px] bg-[#1a1a1e] p-3 text-[0.8125rem]">
+              <dl aria-label={t("attachments.lightbox.info")} className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+                <InfoRow label={t("attachments.folder")}>{folderOf(path).slice(1).split("/").join(" / ")}</InfoRow>
+                {extent && <InfoRow label={t(kind === "pdf" ? "attachments.lightbox.pages" : "attachments.lightbox.dimensions")}>{extent}</InfoRow>}
+                {facts && (
+                  <>
+                    <InfoRow label={t("attachments.lightbox.size")}>{sizeText(Number(facts.size))}</InfoRow>
+                    {facts.date && <InfoRow label={t("attachments.lightbox.date")}>{timeText(facts.date)}</InfoRow>}
+                    {facts.writer && <InfoRow label={t("attachments.lightbox.writer")}>{facts.writer}</InfoRow>}
+                  </>
+                )}
+                {!readOnly && info.isError && <dd className="col-span-2 text-[#a09d96]">{t("attachments.lightbox.restFailed")}</dd>}
+              </dl>
+              {(kind === "pdf" || kind === "image") && facts && Number(facts.size) > MAX_ATTACHMENT_BYTES && (
+                <p className="mt-2 text-[#a09d96]">{t("attachments.lightbox.large")}</p>
               )}
-              {kind !== "text" && (
-                <button type="button" aria-label={t("attachments.lightbox.copyLink")} onClick={() => void copyLink()} className={controlClass}>
-                  <Link2 size={20} aria-hidden />
-                </button>
-              )}
-              {writes && (
-                <button type="button" aria-label={t("common.delete")} disabled={!current} onClick={() => setDialog("delete")} className={controlClass}>
-                  <Trash2 size={20} aria-hidden />
-                </button>
-              )}
-            </>
+            </div>
           )}
         </div>
+
+        {previous && (
+          <button type="button" aria-label={t("attachments.lightbox.previous")} onClick={() => show(previous)} className={`${controlClass} absolute top-1/2 left-2 hidden -translate-y-1/2 sm:flex`}>
+            <ChevronLeft size={22} aria-hidden />
+          </button>
+        )}
+        {next && (
+          <button type="button" aria-label={t("attachments.lightbox.next")} onClick={() => show(next)} className={`${controlClass} absolute top-1/2 right-2 hidden -translate-y-1/2 sm:flex`}>
+            <ChevronRight size={22} aria-hidden />
+          </button>
+        )}
+
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center gap-1.5 bg-gradient-to-t from-black/80 to-transparent px-2 pt-6 pb-[max(10px,env(safe-area-inset-bottom))]">
+          {copy && (
+            <p role="status" className={pillClass}>
+              {t(copy === "copied" ? "attachments.lightbox.copied" : "attachments.lightbox.copyFailed")}
+            </p>
+          )}
+          {/* Which file of the ones paged through; a PDF's page counter is the badge at the top. */}
+          {paths.length > 1 && at >= 0 && (
+            <p className={pillClass}>
+              {t("attachments.lightbox.fileOf", { at: at + 1, total: paths.length })}
+            </p>
+          )}
+          <div className="pointer-events-auto flex gap-2">
+            <button type="button" aria-label={t("attachments.download")} onClick={() => download(downloadUrl)} className={controlClass}>
+              <Download size={20} aria-hidden />
+            </button>
+            {!readOnly && (
+              <>
+                {writes && (
+                  <button type="button" aria-label={t("attachments.lightbox.renameOrMove")} onClick={() => setDialog("move")} className={controlClass}>
+                    <FolderInput size={20} aria-hidden />
+                  </button>
+                )}
+                {kind !== "text" && (
+                  <button type="button" aria-label={t("attachments.lightbox.copyLink")} onClick={() => void copyLink()} className={controlClass}>
+                    <Link2 size={20} aria-hidden />
+                  </button>
+                )}
+                {writes && (
+                  <button type="button" aria-label={t("common.delete")} disabled={!current} onClick={() => setDialog("delete")} className={controlClass}>
+                    <Trash2 size={20} aria-hidden />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
       </div>
+
+      {described && (
+        <DescribePanel key={described.n} path={path} version={described.version} note={note ?? null} level={described.level} onClose={() => setDescribing(null)} onInserted={close} />
+      )}
 
       {dialog === "move" && writes && (
         <MoveDialog
