@@ -118,6 +118,20 @@ export interface AiVault {
   canMarkAdult: boolean;
   overrides: Overrides;
   resolved: Record<AiLevel, Resolved>;
+  /** What its owner lets AI actions use there (ADR 0214), for everyone; null for no limit. */
+  policy: AiPolicy | null;
+  /** Everything a policy can name. */
+  providers: Choice[];
+  makers: Choice[];
+}
+export interface Choice {
+  id: string;
+  name: string;
+}
+/** The allowed providers and model makers, by id; a list left out or null is no limit, and none is empty. */
+export interface AiPolicy {
+  providers?: string[] | null;
+  makers?: string[] | null;
 }
 /** A saved prompt (spec §6.1): a note in `Prompts/` of one of the person's vaults, or of one shared with her. */
 export interface AiPrompt {
@@ -135,6 +149,8 @@ export interface AiPrompt {
   acceptance: PromptAcceptance | null;
   /** Who last changed it, for one that has to be accepted. */
   changedBy: string | null;
+  /** What each level resolves to for it on a note of the vault asked for, where its own vault's rules hold as well; else null. */
+  resolved: Record<AiLevel, Resolved> | null;
 }
 export type PromptAcceptance = "new" | "changed" | "accepted";
 /** What is accepted: the prompt's note as it is stored, and the text accepted before it, if another and still kept. */
@@ -188,6 +204,13 @@ export interface RunBody {
   /** Linked notes that go along as context; never with a selection. */
   links?: LinkRef[];
 }
+/** A vault's AI setup to save; what is left out stays. The policy is replaced whole: without either list it is lifted. */
+export interface VaultBody {
+  adult?: boolean;
+  overrides?: Overrides;
+  /** `was`: the policy it replaces, as read; refused with 409 if another is stored by now. */
+  policy?: AiPolicy & { was: AiPolicy | null };
+}
 export interface AiSettingsBody {
   /** Replaced whole; a level left out is Auto. */
   pins?: Pins;
@@ -231,7 +254,7 @@ interface AiPaths {
   "/api/ai/vaults/{vault}": {
     parameters: VaultParameter;
     get: Bodiless<VaultParameter, Answer<AiVault>>;
-    put: Operation<VaultParameter, { adult?: boolean; overrides?: Overrides }, NoContent>;
+    put: Operation<VaultParameter, VaultBody, NoContent>;
   };
   "/api/ai/prompts": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<AiPrompt[]>> };
   "/api/ai/prompts/acceptance": { parameters: PathQuery; get: Bodiless<PathQuery, Answer<AcceptanceView>> };
@@ -340,7 +363,10 @@ export function useSaveAiKey() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ provider, key }: { provider: string; key: string }) => call(aiApi.PUT("/api/ai/keys/{provider}", { params: { path: { provider } }, body: { key } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ai"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["aiPrompts"] });
+      return queryClient.invalidateQueries({ queryKey: ["ai"] });
+    },
   });
 }
 
@@ -348,7 +374,10 @@ export function useRemoveAiKey() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (provider: string) => call(aiApi.DELETE("/api/ai/keys/{provider}", { params: { path: { provider } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["ai"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["aiPrompts"] });
+      return queryClient.invalidateQueries({ queryKey: ["ai"] });
+    },
   });
 }
 
@@ -368,6 +397,7 @@ export function useSaveAiSettings() {
         const connected = upstreams ? upstreams.flatMap((u) => info.connected.filter((c) => c.id === u.id).map((c) => ({ ...c, on: u.on }))) : info.connected;
         return { ...info, pins: pins ?? info.pins, connected, glossary: glossary ?? info.glossary, remembered };
       });
+      void queryClient.invalidateQueries({ queryKey: ["aiPrompts"] });
       return queryClient.invalidateQueries({ queryKey: ["ai"] });
     },
   });
@@ -375,27 +405,32 @@ export function useSaveAiSettings() {
 
 /**
  * `vault`'s AI setup for the person (§5, §6): its adult mark, their overrides and what each level resolves to there;
- * asked only while the server offers AI actions (`enabled`). Kept for the session: changes to it, or to the base
- * configuration (which invalidates every `["ai", …]` query), ask again.
+ * asked only while the server offers AI actions (`enabled`). Kept a minute, as its owner may change it elsewhere: changes
+ * from here, or to the base configuration (which invalidates every `["ai", …]` query), ask again at once.
  */
 export const useAiVault = (vault: string, enabled = true) =>
   useQuery({
     queryKey: ["ai", "vault", vault],
     queryFn: () => call(aiApi.GET("/api/ai/vaults/{vault}", { params: { path: { vault } } })),
-    staleTime: Infinity,
+    staleTime: 60_000,
     retry: false,
     enabled,
   });
 
-/** Marks `vault` adult or not (its owner only), or saves the person's overrides there, replaced whole. */
+/** Marks `vault` adult or not or limits its AI actions (its owner only), or saves the person's overrides there, replaced whole. */
 export function useSaveAiVault(vault: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: { adult?: boolean; overrides?: Overrides }) => call(aiApi.PUT("/api/ai/vaults/{vault}", { params: { path: { vault } }, body })),
+    mutationFn: (body: VaultBody) => call(aiApi.PUT("/api/ai/vaults/{vault}", { params: { path: { vault } }, body })),
     onSuccess: (_, body) => {
-      queryClient.setQueryData<AiVault>(["ai", "vault", vault], (view) => view && { ...view, ...body });
+      const { policy, ...rest } = body;
+      queryClient.setQueryData<AiVault>(["ai", "vault", vault], (view) => view && { ...view, ...rest, ...(policy && { policy: { providers: policy.providers, makers: policy.makers } }) });
+      // The prompts carry what they resolve to under their own vault's rules.
+      void queryClient.invalidateQueries({ queryKey: ["aiPrompts"] });
       return queryClient.invalidateQueries({ queryKey: ["ai", "vault", vault] });
     },
+    // Refused as changed elsewhere, or its outcome unknown: shown as it is now.
+    onError: () => queryClient.invalidateQueries({ queryKey: ["ai", "vault", vault] }),
   });
 }
 

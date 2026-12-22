@@ -58,4 +58,4 @@ export const aiInfo: AiInfo = {
   glossary: [],
 };
 
-export const aiVault: AiVault = { adult: false, canMarkAdult: true, overrides: {}, resolved: autoResolved };
+export const aiVault: AiVault = { adult: false, canMarkAdult: true, overrides: {}, resolved: autoResolved, policy: null, providers: [{ id: "anthropic", name: "Anthropic" }, { id: "mistral", name: "Mistral" }, { id: "ollama", name: "Ollama" }], makers: [{ id: "anthropic", name: "Anthropic" }, { id: "z-ai", name: "Z.ai" }] };

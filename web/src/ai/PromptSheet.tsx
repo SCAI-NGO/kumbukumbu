@@ -115,8 +115,11 @@ function PromptEditor({ path, info, prompts, reread, load }: { path: string; inf
 
   const keyed = connectedOn(info);
   const { resolved } = useResolvedFor(path);
-  /** Why a run at `level` can't start here, if nothing resolves to it (more AI providers spec §4). */
-  const unresolved = (level: AiLevel) => (resolved && !resolved[level].name ? (resolved[level].reason ?? "") : null);
+  /** Why a run of `prompt` at `level` can't start here, if nothing resolves to it (more AI providers spec §4); a saved one, edited or not, brings its vault's rules. */
+  const unresolved = (level: AiLevel, prompt: AiPrompt | null) => {
+    const at = prompt?.resolved ?? resolved;
+    return at && !at[level].name ? (at[level].reason ?? "") : null;
+  };
   const saved = prompts.find((p) => p.path === draft.selected) ?? null;
   const vault = saved && !saved.shared ? vaultOf(saved.path) : homeVault(vaults, vaultOf(path), info.recentPrompts ?? []);
   const name = promptName(draft.name);
@@ -319,12 +322,12 @@ function PromptEditor({ path, info, prompts, reread, load }: { path: string; inf
                     </span>
                   )}
                 </button>
-                {!prompt.problem && <LevelChip level={promptLevelOf(info, prompt)} resolved={resolved?.[promptLevelOf(info, prompt)]} />}
+                {!prompt.problem && <LevelChip level={promptLevelOf(info, prompt)} resolved={(prompt.resolved ?? resolved)?.[promptLevelOf(info, prompt)]} />}
                 <button
                   type="button"
                   aria-label={t("ai.prompts.runNamed", { name: prompt.name })}
-                  disabled={!keyed || blocked !== null || prompt.problem !== null || unresolved(promptLevelOf(info, prompt)) !== null}
-                  title={blocked ?? prompt.problem ?? unresolved(promptLevelOf(info, prompt)) ?? undefined}
+                  disabled={!keyed || blocked !== null || prompt.problem !== null || unresolved(promptLevelOf(info, prompt), prompt) !== null}
+                  title={blocked ?? prompt.problem ?? unresolved(promptLevelOf(info, prompt), prompt) ?? undefined}
                   onClick={() => runSaved(prompt)}
                   className={rowButtonClass}
                 >
@@ -390,8 +393,8 @@ function PromptEditor({ path, info, prompts, reread, load }: { path: string; inf
         {problem && <FormError>{problem}</FormError>}
         <button
           type="submit"
-          disabled={!keyed || blocked !== null || unresolved(draft.level) !== null || !draft.text.trim() || (unchanged && saved?.problem != null)}
-          title={blocked ?? unresolved(draft.level) ?? undefined}
+          disabled={!keyed || blocked !== null || unresolved(draft.level, saved) !== null || !draft.text.trim() || (unchanged && saved?.problem != null)}
+          title={blocked ?? unresolved(draft.level, saved) ?? undefined}
           className={primaryButtonClass}
         >
           {t("ai.prompts.run")}

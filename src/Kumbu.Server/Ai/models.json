@@ -1,5 +1,6 @@
 {
   "restrictedInAdult": ["anthropic", "openai"],
+  "makers": { "anthropic": "Anthropic", "z-ai": "Z.ai", "mistralai": "Mistral", "amazon": "Amazon" },
   "models": [
     {
       "id": "anthropic/claude-haiku-5-5",

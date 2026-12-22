@@ -42,6 +42,11 @@ public sealed class WebDavSocketTests
         /// <summary>Each request's method, and how much of its body came.</summary>
         public List<(string Method, long Declared, long Body)> Requests { get; } = [];
 
+        private readonly TaskCompletionSource _received = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>The first request has ended, whole or not: the client may give up before its connection is even accepted.</summary>
+        public Task Received => _received.Task;
+
         public Server(bool keepsFirst)
         {
             _keepsFirst = keepsFirst;
@@ -92,6 +97,7 @@ public sealed class WebDavSocketTests
                 finally
                 {
                     lock (Requests) Requests.Add((lines[0].Split(' ')[0], declared, body));
+                    _received.TrySetResult();
                 }
 
                 if (!first) return;
@@ -134,6 +140,7 @@ public sealed class WebDavSocketTests
                 Assert.Null((await client.CreateFileAsync(new Uri("https://dav.example.org/"), Chris, "/a.bin", source, 200_000, Ct)).Status);
             }
 
+            await server.Received.WaitAsync(TimeSpan.FromSeconds(30), Ct);
             await server.DisposeAsync();
             var request = Assert.Single(server.Requests);
             Assert.Equal(200_000, request.Declared);

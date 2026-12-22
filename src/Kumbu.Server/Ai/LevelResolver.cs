@@ -20,7 +20,8 @@ public sealed record Resolved(Offer? Offer, string? Effort, bool Pinned, string?
 
 /// <summary>
 /// How a level finds its model (more AI providers spec §4, ADR 0185): every model of the connected upstreams, each from the
-/// first upstream in the person's order that offers it; in an adult vault no restricted maker's; a pin (the vault's
+/// first upstream in the person's order that offers it; in an adult vault no restricted maker's, and nothing a vault's
+/// policy doesn't allow (ADR 0214); a pin (the vault's
 /// override, else the base configuration) where it survived; otherwise the highest score above 0, ties by upstream order.
 /// </summary>
 public static class LevelResolver
@@ -33,10 +34,13 @@ public static class LevelResolver
     /// <param name="maxGroup">The highest price group the server's keys reach; null sets no cap (a model without a group
     /// still never runs on a server key). Own keys and endpoints reach every group.</param>
     public static Resolved Resolve(
-        IReadOnlyList<Offer> offers, ModelRegistry registry, bool adult, string level, LevelPin? basePin, LevelOverride? vaultOverride, string? maxGroup)
+        IReadOnlyList<Offer> offers, ModelRegistry registry, VaultRules rules, string level, LevelPin? basePin, LevelOverride? vaultOverride, string? maxGroup)
     {
         if (offers.Count == 0) return Resolved.None(NoUpstream);
-        var allowed = offers.Where(o => !adult || !registry.Restricted(o.Model)).ToList();
+        var allowed = offers.Where(o => !rules.Adult || !registry.Restricted(o.Model)).ToList();
+        var reached = allowed.Where(o => PriceGroups.Reaches(o, maxGroup)).ToList();
+        // Before a model is taken from the first upstream that offers it: the next one may be allowed.
+        allowed = [.. allowed.Where(o => rules.Policies.All(p => p.Policy.Allows(o)))];
         var candidates = allowed
             .Where(o => PriceGroups.Reaches(o, maxGroup))
             .GroupBy(o => o.Model.Id)
@@ -58,6 +62,13 @@ public static class LevelResolver
             .OrderByDescending(o => o.Model.Score(level))
             .ThenBy(o => order.IndexOf(o.Upstream))
             .FirstOrDefault();
-        return best is null ? Resolved.None(NoModel) : new Resolved(best, best.Model.EffortFor(level), false, null);
+        if (best is null)
+        {
+            // The policy is the reason where a model would run without it.
+            var usable = reached.Where(o => o.Model.Score(level) > 0 || o.Model.Id == pin?.Model).ToList();
+            return Resolved.None(rules.Policies.Count > 0 && usable.Count > 0 ? rules.Sentence(usable, pinnable: candidates.Count > 0) : NoModel);
+        }
+
+        return new Resolved(best, best.Model.EffortFor(level), false, null);
     }
 }

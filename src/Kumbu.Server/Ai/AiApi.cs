@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Kumbu.Core.Ai;
 using Kumbu.Core.Board;
 using Kumbu.Core.Notes;
@@ -45,20 +46,34 @@ public sealed record AiView(
     IReadOnlyDictionary<string, string> Remembered, IReadOnlyList<string> Targets, IReadOnlyList<AiGlossaryRow> Glossary,
     IReadOnlyList<string> RecentPrompts, UsageView? Budget, string? MaxGroup);
 
-/// <summary>A vault's AI setup for the caller: whether it is adult and whether they may change it (its owner), their personal
-/// overrides, and what each level resolves to there.</summary>
-public sealed record AiVaultView(bool Adult, bool CanMarkAdult, IReadOnlyDictionary<string, LevelOverride> Overrides, IReadOnlyDictionary<string, AiResolvedView> Resolved);
+/// <summary>A vault's AI setup for the caller: whether it is adult and whether they may change that and the policy (its owner),
+/// their personal overrides, and what each level resolves to there; <c>policy</c>: what its owner allows, null for no
+/// limit, with every provider and maker there is to choose from.</summary>
+public sealed record AiVaultView(
+    bool Adult, bool CanMarkAdult, IReadOnlyDictionary<string, LevelOverride> Overrides, IReadOnlyDictionary<string, AiResolvedView> Resolved,
+    AiPolicy? Policy, IReadOnlyList<AiChoiceView> Providers, IReadOnlyList<AiChoiceView> Makers);
+
+public sealed record AiChoiceView(string Id, string Name);
+
+/// <summary>The owner's policy, replaced whole: both lists null lift it. <c>was</c>: the one it replaces, null for none,
+/// refused (409) if another is stored by now, so that a page read earlier never lifts a limit set since. A field it
+/// doesn't know is refused, as a mistyped list would lift one.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SetAiPolicyRequest(IReadOnlyList<string>? Providers = null, IReadOnlyList<string>? Makers = null, AiPolicy? Was = null);
 
 /// <summary><c>adult</c>: the owner's mark; <c>overrides</c>: the caller's own, per level, replaced whole (a level left out
-/// inherits).</summary>
-public sealed record SetAiVaultRequest(bool? Adult = null, Dictionary<string, LevelOverride>? Overrides = null);
+/// inherits); <c>policy</c>: the owner's; what is left out stays as it is.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public sealed record SetAiVaultRequest(bool? Adult = null, Dictionary<string, LevelOverride>? Overrides = null, SetAiPolicyRequest? Policy = null);
 
 /// <summary>A custom prompt as the bee menu and the prompt sheet list it: where it is, its name, text, mode and level, and
 /// why it can't run, if it can't. <c>shared</c>: its vault is shared with the caller; <c>acceptance</c>: null where only
 /// she could ever change it, else <c>accepted</c>, <c>new</c> or <c>changed</c> (ADR 0213), and until it is accepted its
-/// text stays out; <c>changedBy</c>: who last changed it, for one that has to be accepted.</summary>
+/// text stays out; <c>changedBy</c>: who last changed it, for one that has to be accepted; <c>resolved</c>: what each level
+/// resolves to for it on a note of the vault asked for, where its own vault's rules (ADR 0214) hold as well, else null.</summary>
 public sealed record AiPromptView(
-    string Path, string Name, string Text, string Mode, string Level, string Version, string? Problem, bool Shared, string? Acceptance, string? ChangedBy);
+    string Path, string Name, string Text, string Mode, string Level, string Version, string? Problem, bool Shared, string? Acceptance, string? ChangedBy,
+    IReadOnlyDictionary<string, AiResolvedView>? Resolved);
 
 /// <summary>What the caller accepts (ADR 0213): the prompt's note as it is stored, properties included; <c>before</c>: the text
 /// she accepted last, if another is stored now and it was kept.</summary>
@@ -120,6 +135,8 @@ public static class AiApi
     public const string UnusablePromptSentence = "Its properties name a mode or level that doesn't exist, or it has no text.";
     public const string PromptChangedSentence = "The prompt changed meanwhile. Read it as it is now.";
     public const string NoPromptSentence = "A saved prompt is a note in Prompts/ of one of your vaults, or of one shared with you.";
+    public const string VaultChangedSentence = "The vault was read again meanwhile. Run it again.";
+    public const string PolicyChangedSentence = "The limits of this vault changed meanwhile. Look at them as they are now.";
     public const string AdultOffSentence = "This server has adult mode off, so adult vaults have no AI actions.";
 
     public const string TooLongSystemSentence = "Your prompt and your personal glossary are too long for an AI action together; shorten one of them.";
@@ -151,7 +168,7 @@ public static class AiApi
         ai.MapDelete("/keys/{provider}", RemoveKeyAsync).Errors(401, 403, 404);
         ai.MapPut("/settings", SetSettingsAsync).Errors(400, 401, 403, 404);
         ai.MapGet("/vaults/{vault}", VaultAsync).Errors(401, 403, 404);
-        ai.MapPut("/vaults/{vault}", SetVaultAsync).Errors(400, 401, 403, 404);
+        ai.MapPut("/vaults/{vault}", SetVaultAsync).Errors(400, 401, 403, 404, 409);
         ai.MapGet("/prompts", PromptsAsync).Errors(401, 403, 404);
         ai.MapGet("/prompts/acceptance", AcceptanceAsync).Errors(400, 401, 403, 404);
         ai.MapPost("/prompts/accept", AcceptAsync).Errors(400, 401, 403, 404, 409);
@@ -210,9 +227,9 @@ public static class AiApi
         ? new AiResolvedView(o.Model.Id, o.Model.Name, o.Upstream, o.UpstreamName, r.Effort, r.Pinned, null)
         : new AiResolvedView(null, null, null, null, null, false, r.Reason);
 
-    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, bool adult, string? vaultId, string? maxGroup) =>
+    private static Dictionary<string, AiResolvedView> ResolveAll(List<Offer> offers, ModelRegistry registry, AiState state, VaultRules rules, string? vaultId, string? maxGroup) =>
         LevelNames.ToDictionary(l => l, l => ViewOf(LevelResolver.Resolve(
-            offers, registry, adult, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup)));
+            offers, registry, rules, l, state.Levels.GetValueOrDefault(l), vaultId is null ? null : state.VaultLevels.GetValueOrDefault(vaultId)?.GetValueOrDefault(l), maxGroup)));
 
     private static async Task<Ok<AiView>> InfoAsync(
         RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache,
@@ -241,7 +258,7 @@ public static class AiApi
                 u.Id, u.On, ownAllowed.Contains(u.Id) ? state.Keys.GetValueOrDefault(u.Id)?[^4..] : null, problems.GetValueOrDefault(u.Id)))],
             [.. offers.GroupBy(o => o.Model.Id).Select(g => g.First()).Select(o => new AiModelView(o.Model.Id, o.Model.Name, o.Model.Creator, o.Upstream, o.Model.Efforts, o.Model.Scores))],
             state.Levels.ToDictionary(),
-            ResolveAll(offers, registry, state, adult: false, vaultId: null, maxGroup),
+            ResolveAll(offers, registry, state, VaultRules.None, vaultId: null, maxGroup),
             options.Value.AiActions.AdultMode,
             state.Remembered.Where(r => !r.Key.StartsWith("prompt:", StringComparison.Ordinal) || Seen(r.Key["prompt:".Length..])).ToDictionary(),
             state.Targets,
@@ -264,10 +281,24 @@ public static class AiApi
         return TypedResults.Ok(new AiVaultView(
             access.Vault.Adult, access.IsOwner && access.Membership is null,
             state.VaultLevels.GetValueOrDefault(access.Id) ?? [],
-            ResolveAll(offers, registry, state, access.Vault.Adult, access.Id, await upstreams.MaxGroupAsync(ct))));
+            ResolveAll(offers, registry, state, VaultRules.Of(access), access.Id, await upstreams.MaxGroupAsync(ct)),
+            access.Vault.AiPolicy,
+            [.. AiPolicy.AllProviders.Select(p => new AiChoiceView(p.Id, p.Name))],
+            [.. registry.Makers.Select(m => new AiChoiceView(m.Id, m.Name))]));
     }
 
-    /// <summary>The owner's adult mark (ADR 0186), for everyone; the caller's own overrides, for them alone.</summary>
+    private static void CheckAllowed(IReadOnlyList<string>? given, IEnumerable<string> known, IReadOnlyList<string>? stored)
+    {
+        if (given is null) return;
+        if (given.Count == 0) throw ApiErrors.BadRequest("Allow at least one. To keep AI away from a vault, mark it Not for AI.");
+        // One stored before may have left the registry since; it can stay.
+        if (given.Except(known.Concat(stored ?? []), StringComparer.Ordinal).Any() || given.Distinct(StringComparer.Ordinal).Count() != given.Count)
+        {
+            throw ApiErrors.BadRequest("A policy names providers and makers this server knows, each once.");
+        }
+    }
+
+    /// <summary>The owner's adult mark (ADR 0186) and policy (ADR 0214), for everyone; the caller's own overrides, for them alone.</summary>
     private static async Task<NoContent> SetVaultAsync(
         string vault, SetAiVaultRequest body, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, ModelRegistry registry,
         IOptions<KumbuOptions> options, CancellationToken ct)
@@ -287,8 +318,18 @@ public static class AiApi
         {
             if (!access.IsOwner || access.Membership is not null) throw new ApiException(StatusCodes.Status403Forbidden, "Only the vault's owner marks it adult.");
             if (adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
-            await catalog.SetAdultAsync(access.Vault, adult, ct);
         }
+
+        if (body.Policy is { } policy)
+        {
+            if (!IsHers(access)) throw new ApiException(StatusCodes.Status403Forbidden, "Only the vault's owner limits its AI providers and models.");
+            CheckAllowed(policy.Providers, AiPolicy.AllProviders.Select(p => p.Id), access.Vault.AiPolicy?.Providers);
+            CheckAllowed(policy.Makers, registry.Makers.Select(m => m.Id), access.Vault.AiPolicy?.Makers);
+            var next = policy is { Providers: null, Makers: null } ? null : new AiPolicy(policy.Providers, policy.Makers);
+            await catalog.SetAiPolicyAsync(access.Vault, now => AiPolicy.Same(now, policy.Was) ? next : throw new ApiException(StatusCodes.Status409Conflict, PolicyChangedSentence), ct);
+        }
+
+        if (body.Adult is { } mark) await catalog.SetAdultAsync(access.Vault, mark, ct);
 
         if (body.Overrides is { } given)
         {
@@ -436,11 +477,20 @@ public static class AiApi
             if (body0.Length + linked.Sum(l => l.Body.Length) > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, LinkedNotes.TooLongSentence);
         }
 
-        var adult = access.Vault.Adult;
-        if (adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
-
         var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
-        var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level), await upstreams.MaxGroupAsync(ct));
+        var maxGroup = await upstreams.MaxGroupAsync(ct);
+        // Listing the models can take a while: a vault read again meanwhile may have other rules by now, unknown to the object
+        // this run holds; a change made through that object shows in it.
+        if (new[] { access, custom?.Vault }.OfType<VaultAccess>().Any(v => !ReferenceEquals(catalog.Current(v.Id), v.Vault)))
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, VaultChangedSentence);
+        }
+
+        // A prompt's text goes to the provider too, so its vault's rules hold beside the note's.
+        var rules = VaultRules.Of(access, custom?.Vault);
+        if (rules.Adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
+
+        var resolved = LevelResolver.Resolve(offers, registry, rules, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level), maxGroup);
         if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
         var provider = (await upstreams.OfferedAsync(caller.User, ct)).FirstOrDefault(p => p.Id == offer.Upstream);
         if (provider is null || await upstreams.KeyForAsync(caller.User, state, offer.Upstream, ct) is not { Key: var key, Server: var onServerKey })
@@ -476,7 +526,7 @@ public static class AiApi
                 custom is not null
                     ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag, passage, linked.Count > 0)
                     : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag, passage, linked.Count > 0),
-                model.Quirks, adult),
+                model.Quirks, rules.Adult),
             glossary, translations, out var dropped)
             ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
         if (dropped > 0) log.LogWarning("An AI action left out {Dropped} of the vault's glossary terms and fixed translations to fit its system text", dropped);
@@ -589,17 +639,29 @@ public static class AiApi
     /// <summary>The saved prompts in <c>Prompts/</c> of the caller's own vaults (spec §6.2), the vault named first when it is
     /// one of hers, then by vault and name; after them those of the vaults shared with her (ADR 0213). A drive holds none.</summary>
     private static async Task<Ok<List<AiPromptView>>> PromptsAsync(
-        string? vault, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, WriterLabels labels, CancellationToken ct)
+        string? vault, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, WriterLabels labels,
+        AiUpstreams upstreams, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
         // Without a vault that is being re-encrypted: its owner may be someone else, and the other prompts don't wait for it.
-        var vaults = (await notes.UnlockedVaultsAsync(ct)).Where(v => v.Vault.Kind != VaultKinds.WebDav && !v.Vault.Pending).ToList();
+        var all = await notes.UnlockedVaultsAsync(ct);
+        var vaults = all.Where(v => v.Vault.Kind != VaultKinds.WebDav && !v.Vault.Pending).ToList();
         var never = await catalog.NeverSharedAsync(vaults.Where(IsHers).Select(v => v.Id), ct);
+        var on = all.FirstOrDefault(v => v.Name == vault);
+        List<Offer>? offers = null;
+        var maxGroup = await upstreams.MaxGroupAsync(ct);
         var list = new List<AiPromptView>();
         foreach (var v in vaults.OrderBy(v => !IsHers(v)).ThenBy(v => v.Name != vault).ThenBy(v => v.Name, StringComparer.Ordinal))
         {
             var others = !never.Contains(v.Id);
             var vaultNotForAi = await VaultNotForAiAsync(notes, v.Name, ct);
+            IReadOnlyDictionary<string, AiResolvedView>? resolved = null;
+            if (v.Id != on?.Id && (v.Vault.Adult || v.Vault.AiPolicy is not null))
+            {
+                offers ??= (await OffersAsync(caller.User, state, upstreams, registry, cache, ct)).Offers;
+                resolved = ResolveAll(offers, registry, state, VaultRules.Of(on, v), on?.Id, maxGroup);
+            }
+
             var paths = (await notes.ListNotesUnderAsync(VaultPath.Root.Child(v.Name).Child(PromptsFolder), ct)).OrderBy(p => p.Value, StringComparer.Ordinal);
             // The ones she accepted stay listed however many notes others put beside them.
             foreach (var path in others ? paths.OrderBy(p => state.AcceptanceOf(v.Id, InVault(p)) is null).Take(MaxListed) : paths)
@@ -609,12 +671,13 @@ public static class AiApi
                 var p = CustomPrompt.Parse(n.Content);
                 var acceptance = others ? AcceptanceOf(state, v, n) : null;
                 var problem = vaultNotForAi || n.NotForAi.Mine || n.NotForAi.Owner ? NotForAiPromptSentence
+                    : v.Vault.Adult && !options.Value.AiActions.AdultMode ? AdultOffSentence
                     : others && n.Content.Length > MaxAcceptable ? TooLongToAccept
                     // Its own words stay out as well until it is accepted.
                     : acceptance is null or Accepted || p.Problem is null ? p.Problem : UnusablePromptSentence;
                 list.Add(new AiPromptView(
                     path.Value, path.Segments[^1][..^3], acceptance is null or Accepted ? p.Text : "", p.Mode.ToString().ToLowerInvariant(), p.Level, n.Version, problem,
-                    !IsHers(v), acceptance, others ? await ChangedByAsync(labels, n, ct) : null));
+                    !IsHers(v), acceptance, others ? await ChangedByAsync(labels, n, ct) : null, resolved));
             }
         }
 
@@ -737,16 +800,18 @@ public static class AiApi
     /// <summary>
     /// The prompt a run names (spec §8): a saved one from <c>Prompts/</c> of a vault of hers or shared with her, accepted
     /// where others can change it, or an unsaved one as the editor holds it. Its key is the action id its level is remembered
-    /// under; an unsaved prompt has none. <c>Others</c>: others can change it, or the one it was edited from.
+    /// under; an unsaved prompt has none. <c>Others</c>: others can change it, or the one it was edited from; <c>Vault</c>: the
+    /// vault of either.
     /// </summary>
-    private static async Task<(string Key, CustomPrompt Prompt, string? Path, string Name, bool Others)?> PromptAsync(
+    private static async Task<(string Key, CustomPrompt Prompt, string? Path, string Name, bool Others, VaultAccess? Vault)?> PromptAsync(
         AiPromptRef? reference, EncryptedNoteStore notes, VaultCatalog catalog, AiState state, CancellationToken ct)
     {
         StoredNote? stored = null;
         var others = false;
+        VaultAccess? vault = null;
         if (reference is { Path: { } given })
         {
-            (var vault, stored, others) = await SavedPromptAsync(given, notes, catalog, ct);
+            (vault, stored, others) = await SavedPromptAsync(given, notes, catalog, ct);
             // On the very text that runs, not on a version or an earlier read.
             if (others && AcceptanceOf(state, vault, stored) != Accepted) throw new ApiException(StatusCodes.Status409Conflict, UnacceptedSentence, code: UnacceptedCode);
         }
@@ -755,14 +820,14 @@ public static class AiApi
         {
             var unsaved = CustomPrompt.Make(text.Trim(), reference.Mode ?? "new", "balanced");
             if (unsaved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
-            return ("", unsaved, null, "Custom prompt", others);
+            return ("", unsaved, null, "Custom prompt", others, vault);
         }
 
         if (stored is not null)
         {
             var saved = CustomPrompt.Parse(stored.Content);
             if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
-            return ("prompt:" + stored.Path.Value, saved, stored.Path.Value, stored.Path.Segments[^1][..^3], others);
+            return ("prompt:" + stored.Path.Value, saved, stored.Path.Value, stored.Path.Segments[^1][..^3], others, vault);
         }
 
         throw ApiErrors.BadRequest("prompt names a saved prompt's path, or gives a prompt's text and mode.");

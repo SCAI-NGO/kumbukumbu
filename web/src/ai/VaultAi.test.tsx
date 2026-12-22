@@ -22,7 +22,7 @@ const garden = { id: "v-garden", name: "Garden", notes: 5, embeddings: "internal
  * The server: Work (hers) and Garden (Alice's, shared with her); AI actions as `ai` says (null: not offered), each
  * vault's AI setup as `vaults` says. `puts` records what a vault's AI setup was sent.
  */
-function server({ ai = aiInfo as object | null, vaults = {} as Record<string, object> } = {}) {
+function server({ ai = aiInfo as object | null, vaults = {} as Record<string, object>, conflict = false } = {}) {
   const puts: { vault: string; body: unknown }[] = [];
   const views: Record<string, object> = { Work: aiVault, Garden: { ...aiVault, canMarkAdult: false }, ...vaults };
   fakeApi({
@@ -38,7 +38,9 @@ function server({ ai = aiInfo as object | null, vaults = {} as Record<string, ob
       const vault = decodeURIComponent(new URL(r.url).pathname.split("/").pop()!);
       const body = (await r.json()) as Record<string, unknown>;
       puts.push({ vault, body });
-      views[vault] = { ...views[vault], ...body };
+      const { was, ...policy } = (body.policy ?? {}) as { was?: object | null };
+      if (conflict) return json(409, { error: "The limits of this vault changed meanwhile. Look at them as they are now." });
+      views[vault] = { ...views[vault], ...body, ...(was !== undefined && { policy }) };
       return noContent();
     },
     "GET /api/keys": () => json(200, []),
@@ -102,5 +104,56 @@ describe("a vault's AI actions tab (more AI providers spec §5, §6)", () => {
     await waitFor(() => expect(puts[1]).toEqual({ vault: "Garden", body: { overrides: { quick: { pin: { model: "anthropic/claude-sonnet-5-5", effort: "low" } } } } }));
     // A member's overrides are hers: the owner's adult mark isn't offered to her.
     expect(screen.queryByRole("switch", { name: "Adult vault" })).not.toBeInTheDocument();
+  });
+
+  it("lets the owner limit the providers and makers: everything ticked at first, never none, and the other list kept", async () => {
+    const { puts } = server();
+    renderApp("/settings/vaults/Work/ai");
+    const box = within(await screen.findByRole("region", { name: "Providers and models allowed here" }));
+    expect(box.getByText(/for a prompt from this vault wherever it runs/)).toBeInTheDocument();
+    await userEvent.click(box.getByRole("switch", { name: "Limit the providers" }));
+    const providers = within(await box.findByRole("group", { name: "Allowed providers" }));
+    expect(puts.at(-1)?.body).toEqual({ policy: { providers: ["anthropic", "mistral", "ollama"], makers: null, was: null } });
+    await userEvent.click(providers.getByRole("checkbox", { name: "Anthropic" }));
+    await waitFor(() => expect(providers.getByRole("checkbox", { name: "Anthropic" })).not.toBeChecked());
+    await userEvent.click(providers.getByRole("checkbox", { name: "This server’s own models" }));
+    await waitFor(() => expect(puts.at(-1)?.body).toEqual({ policy: { providers: ["mistral"], makers: null, was: { providers: ["mistral", "ollama"], makers: null } } }));
+    await waitFor(() => expect(providers.getByRole("checkbox", { name: "Anthropic" })).toBeEnabled());
+    expect(providers.getByRole("checkbox", { name: "Mistral" })).toBeDisabled();
+    await userEvent.click(box.getByRole("switch", { name: "Limit the model makers" }));
+    await waitFor(() => expect(puts.at(-1)?.body).toEqual({ policy: { providers: ["mistral"], makers: ["anthropic", "z-ai"], was: { providers: ["mistral"], makers: null } } }));
+    await waitFor(() => expect(box.getByRole("switch", { name: "Limit the providers" })).toBeEnabled());
+    await userEvent.click(box.getByRole("switch", { name: "Limit the providers" }));
+    await waitFor(() => expect(puts.at(-1)?.body).toEqual({ policy: { providers: null, makers: ["anthropic", "z-ai"], was: { providers: ["mistral"], makers: ["anthropic", "z-ai"] } } }));
+  });
+
+  it("shows the limits as they are now where they were changed elsewhere meanwhile", async () => {
+    const { views } = server({ conflict: true });
+    renderApp("/settings/vaults/Work/ai");
+    const box = within(await screen.findByRole("region", { name: "Providers and models allowed here" }));
+    views.Work = { ...views.Work, policy: { providers: ["mistral"], makers: null } };
+    await userEvent.click(box.getByRole("switch", { name: "Limit the model makers" }));
+    expect(await box.findByText(/The limits of this vault changed meanwhile/)).toBeInTheDocument();
+    await waitFor(() => expect(box.getByRole("checkbox", { name: "Mistral" })).toBeChecked());
+    expect(box.getByRole("checkbox", { name: "Anthropic" })).not.toBeChecked();
+    expect(box.getByRole("switch", { name: "Limit the model makers" })).not.toBeChecked();
+  });
+
+  it("keeps a provider that is allowed but no longer offered, to be unticked", async () => {
+    server({ vaults: { Work: { ...aiVault, policy: { providers: ["mistral", "gone"], makers: null } } } });
+    renderApp("/settings/vaults/Work/ai");
+    const box = within(await screen.findByRole("region", { name: "Providers and models allowed here" }));
+    await userEvent.click(box.getByRole("checkbox", { name: "gone" }));
+    await waitFor(() => expect(box.queryByRole("checkbox", { name: "gone" })).not.toBeInTheDocument());
+    expect(box.getByRole("checkbox", { name: "Mistral" })).toBeDisabled();
+  });
+
+  it("shows a member what the owner allows, with nothing to change", async () => {
+    server({ vaults: { Garden: { ...aiVault, canMarkAdult: false, policy: { providers: ["mistral", "ollama"] } } } });
+    renderApp("/settings/vaults/Garden/ai");
+    const box = within(await screen.findByRole("region", { name: "Providers and models allowed here" }));
+    expect(box.getByText("Providers: Mistral, This server’s own models")).toBeInTheDocument();
+    expect(box.queryByText(/Model makers:/)).not.toBeInTheDocument();
+    expect(box.queryByRole("switch")).not.toBeInTheDocument();
   });
 });

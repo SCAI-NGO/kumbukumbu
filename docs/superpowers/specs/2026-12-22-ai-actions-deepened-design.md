@@ -132,15 +132,19 @@ run writes nothing, and what comes of it is saved by S1, checked against the ver
   vault's policy, the person's upstreams and pins. The policy is a filter beside the adult one in `LevelResolver`, before
   pins are looked at. Adult mode's rules are untouched: allowing Anthropic in an adult vault allows nothing.
 - The admin's own endpoints count as one provider, "This server's own models". A model whose maker the registry doesn't
-  know is out as soon as makers are limited, as in an adult vault.
+  know is out as soon as makers are limited, as in an adult vault. A name
+  that doesn't say it is the maker's (`someone/ergo`, or a bare one where names have a prefix) is an unknown maker's; what
+  an admin's own server calls a model is the admin's word, whatever the prefix.
 - **A prompt brings its vault's rules with it:** a run obeys the policy of the note's vault and, for a saved prompt, of the
   prompt's, and it is adult (makers, preamble, the server's switch) if either vault is. *Why:* the prompt's text is that
   vault's content and goes to the same provider. The list of prompts carries what each resolves to for the note's vault,
   so the menu offers no model the run would refuse.
 - Where a pinned model is ruled out, Auto picks among the rest, as in an adult vault. Where nothing is left, the actions
-  are greyed out and the server refuses, naming the policy and who can change it.
+  are greyed out and the server refuses, naming the policy and who can change it. Where only models without a score are
+  left (the server's own), it says to pin one: Auto never picks those.
 - `PUT /api/ai/vaults/{vault}` takes `policy: { providers, makers }`, replaced whole; left out it stays, both lists null
-  lift it. *Why:* a request that only sets levels must never lift a limit.
+  lift it. A field it doesn't know is refused, and so (409) is one that doesn't name in `was` the policy stored now.
+  *Why:* a request that only sets levels, a mistyped list, or a page read before a limit was set must never lift it.
 - Sealed in the vault's meta like the adult mark. Everyone with access sees the policy on the tab; only the owner changes it.
 - It covers AI actions only. The tab says so: agents bring their own model, and semantic search has its own setting.
 

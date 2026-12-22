@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { VaultView } from "../api/notes";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
-import { aiInfo as baseInfo, aiVault } from "../test/ai";
+import { aiInfo as baseInfo, aiVault, noModel } from "../test/ai";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { homeVault, promptNote } from "./prompts";
 import { closeRun, useAiRun } from "./run";
@@ -24,7 +24,7 @@ const aiInfo = {
   remembered: { "prompt:/Work/Prompts/Minutes.md": "thorough" },
   targets: ["Deutsch"],
   glossary: [{ term: "Kumbu²", note: "note-taking app" }],
-  recentPrompts: ["/Work/Prompts/Gone.md", "/Work/Prompts/Minutes.md", "/Work/Prompts/Broken.md", "/Work/Prompts/Tidy.md", "/Work/Prompts/Haiku.md"],
+  recentPrompts: ["/Work/Prompts/Gone.md", "/Team/Prompts/Limited.md", "/Work/Prompts/Minutes.md", "/Work/Prompts/Broken.md", "/Work/Prompts/Tidy.md", "/Work/Prompts/Haiku.md"],
 };
 
 const prompt = (name: string, extra: object = {}) => ({
@@ -46,6 +46,8 @@ const prompts = [
   prompt("Tidy", { mode: "replace" }),
   prompt("Haiku"),
 ];
+/** Of a vault whose owner allows nothing the person has (deepened AI actions spec §4). */
+const limited = prompt("Limited", { path: "/Team/Prompts/Limited.md", shared: true, resolved: { quick: noModel("The owner limits it."), balanced: noModel("The owner limits it."), thorough: noModel("The owner limits it.") } });
 
 const content = "---\ntags: [work]\n---\n# inbox\n\nwe met the team.\n";
 const minutesNote = "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\ntags: [ai]\n---\nTurn this into minutes.\n";
@@ -59,7 +61,7 @@ const note = (path: string, text: string, version: string) =>
  * `runs` records what a run was asked, `puts` what was written, `settings` what the settings were sent, `asked` the
  * deletes and restores.
  */
-function server({ run = (): Response => stream(), put = (): Response | null => null } = {}) {
+function server({ run = (): Response => stream(), put = (): Response | null => null, listed = prompts } = {}) {
   const runs: unknown[] = [];
   const puts: { path: string; body: { content: string; version?: string } }[] = [];
   const settings: unknown[] = [];
@@ -86,7 +88,7 @@ function server({ run = (): Response => stream(), put = (): Response | null => n
     "GET /api/member-notices": () => json(200, []),
     "GET /api/ai": () => json(200, aiInfo),
     "GET /api/ai/vaults/Work": () => json(200, aiVault),
-    "GET /api/ai/prompts": () => json(200, prompts),
+    "GET /api/ai/prompts": () => json(200, listed),
     "PUT /api/ai/settings": async (r) => {
       settings.push(await r.json());
       return new Response(null, { status: 204 });
@@ -188,6 +190,23 @@ describe("the Custom prompt sheet (spec §6.3)", () => {
     expect(sheet.getByRole("alert")).toHaveTextContent("Unknown mode 'sideways'");
     expect(sheet.getByRole("button", { name: "Run" })).toBeDisabled();
     expect(sheet.getByText("Preview")).toBeInTheDocument();
+  });
+
+  it("can't run where its own vault's rules leave no model, and says why", async () => {
+    server({ listed: [...prompts, limited] });
+    renderApp("/notes/Work/inbox.md");
+    const sheet = await openSheet();
+    expect(sheet.getByRole("button", { name: "Run Limited" })).toBeDisabled();
+    expect(sheet.getByRole("button", { name: "Run Limited" })).toHaveAttribute("title", "The owner limits it.");
+    expect(sheet.getByRole("button", { name: "Run Haiku" })).toBeEnabled();
+  });
+
+  it("greys it out in the bee too, with the same reason", async () => {
+    server({ listed: [limited, ...prompts] });
+    renderApp("/notes/Work/inbox.md");
+    const menu = await openBee();
+    expect(await menu.findByRole("menuitem", { name: /^Limited/ })).toBeDisabled();
+    expect(menu.getByRole("menuitem", { name: /^Limited/ })).toHaveAttribute("title", "The owner limits it.");
   });
 
   it("finds prompts by name or text behind the magnifier, open or not remembered on this device", async () => {

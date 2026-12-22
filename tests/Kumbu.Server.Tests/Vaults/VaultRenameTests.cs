@@ -527,13 +527,14 @@ public sealed class VaultRenameTests(KumbuAppFactory app)
 
         Assert.Equal(("Gartenarbeit", "Garten", "remote"), Fields(await RawMetaAsync(id, vaultKey)));
         Assert.Equal("Garten", old.DisplayName);
+        // The one in the working set was read before the change, and is read again.
+        Assert.Null(catalog.Current(id));
         // With the stored name a second time, a reload would give her two vaults of one name.
         using (var created = await alice.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Gartenarbeit" }))
         {
             Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         }
 
-        catalog.Forget(catalog.Current(id)!, new InvalidOperationException("test"));
         Assert.Equal(["Garten", "Gartenarbeit", "Skills"], await NamesAsync(alice));
     }
 
