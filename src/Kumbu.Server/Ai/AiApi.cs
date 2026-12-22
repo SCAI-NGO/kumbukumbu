@@ -446,6 +446,8 @@ public static class AiApi
     {
         var userId = caller.User!.Id;
         var state = await store.ReadAsync(userId, caller.UserKey!, ct);
+        // Before the first look at a vault: her access and the marks are to hold when the text goes out.
+        await calls.ListModelsAsync(caller.User, state, ct);
         var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, catalog, state, ct) : null;
         var action = custom is not null
             ? new AiAction(custom.Value.Key, custom.Value.Prompt.Text, custom.Value.Prompt.Mode, custom.Value.Prompt.Level, 64_000)

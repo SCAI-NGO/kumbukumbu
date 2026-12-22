@@ -25,6 +25,10 @@ public sealed class AiCalls(
     /// <summary>What a picture counts where the charge is an estimate: about what one of 1.2 megapixels costs.</summary>
     public const int PictureTokens = 1_600;
 
+    /// <summary>Lists the models a run may take, unless they are known, which can take a while: what is read after this is
+    /// as it is when the run begins.</summary>
+    public Task ListModelsAsync(User user, AiState state, CancellationToken ct) => AiApi.OffersAsync(user, state, upstreams, registry, cache, ct);
+
     /// <summary>
     /// The route of a call at <paramref name="level"/> on something in <paramref name="vault"/>, whose rules hold with those of
     /// <paramref name="promptVault"/>, a saved prompt's; <paramref name="vision"/>: it sends pictures. Throws the refusal

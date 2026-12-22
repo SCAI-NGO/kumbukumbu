@@ -6,9 +6,12 @@ using Kumbu.Core.Ai;
 using Kumbu.Server.Ai;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Providers;
+using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Attachments;
 using Kumbu.Server.Tests.Drives;
 using Kumbu.Server.Tests.OAuth;
+using Kumbu.Server.Tests.Sharing;
+using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -231,6 +234,53 @@ public sealed class DescribeApiTests(KumbuAppFactory app) : IAsyncDisposable
         };
 
         Assert.Equal((HttpStatusCode.Forbidden, DescribeApi.NotForAiSentence, null), await RefusedAsync(SendAsync(user, version)));
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_share_that_ends_while_the_picture_is_prepared_keeps_it_here()
+    {
+        var api = Api();
+        var user = await RestClient.NewAsync(api);
+        await SaveKeyAsync(user);
+        var alice = await RestClient.NewAsync(api, "Team");
+        var membership = await alice.ShareWithAsync(user, "Shared", MemberRole.Write);
+        var version = await alice.CreateFileAsync(Image, FakePdfSidecar.SolidPng(64, 48));
+        _provider.Listing = async () =>
+        {
+            using var revoked = await alice.SendAsync(HttpMethod.Post, $"/api/vaults/{alice.Vault}/memberships/{membership}/revoke", new { });
+            Assert.True(revoked.IsSuccessStatusCode);
+        };
+
+        Assert.Equal(HttpStatusCode.NotFound, (await RefusedAsync(SendAsync(user, version, vault: "Shared"))).Status);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task An_image_in_a_vault_read_again_meanwhile_is_asked_for_again()
+    {
+        var (user, version) = await WithImageAsync();
+        var catalog = user.Api.Services.GetRequiredService<VaultCatalog>();
+        var statuses = new List<HttpStatusCode>();
+        async Task LimitAsync(string provider)
+        {
+            var was = (await RestClient.JsonAsync(await user.GetAsync($"/api/ai/vaults/{user.Vault}")))["policy"];
+            using var limited = await user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { policy = new { providers = new[] { provider }, was } });
+            statuses.Add(limited.StatusCode);
+        }
+
+        _provider.Listing = async () =>
+        {
+            // The first loses its answer, so the second goes to the vault read again, which the run doesn't hold.
+            catalog.MetaFaultAt = point => point == "after-provider-write" ? throw new InvalidOperationException("The answer was lost.") : Task.CompletedTask;
+            await LimitAsync("tensorx");
+            catalog.MetaFaultAt = null;
+            await LimitAsync("mistral");
+        };
+
+        Assert.Equal(AiApi.VaultChangedSentence, (await RefusedAsync(SendAsync(user, version))).Error);
+        Assert.Equal([HttpStatusCode.InternalServerError, HttpStatusCode.NoContent], statuses);
+        Assert.StartsWith($"The owner of the vault {user.Vault} limits", (await RefusedAsync(SendAsync(user, version))).Error);
         Assert.Empty(_provider.Calls);
     }
 

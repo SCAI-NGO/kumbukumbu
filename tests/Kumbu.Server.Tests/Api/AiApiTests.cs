@@ -1316,17 +1316,49 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         var statuses = new List<HttpStatusCode>();
         _provider.Listing = async () =>
         {
-            // The first loses its answer, so the second goes to the vault read again, which the run doesn't hold.
+            // The first loses its answer, so the second goes to the vault read again.
             catalog.MetaFaultAt = point => point == "after-provider-write" ? throw new InvalidOperationException("The answer was lost.") : Task.CompletedTask;
             statuses.Add(await LimitAsync(user, new { providers = new[] { "tensorx" } }));
             catalog.MetaFaultAt = null;
             statuses.Add(await LimitAsync(user, new { providers = new[] { "mistral" } }));
         };
 
-        Assert.Equal(AiApi.VaultChangedSentence, (await RunNoteAsync(user)).Error);
+        // Nothing was read before the models were listed, so the run obeys at once.
+        Assert.Contains("The owner of the vault Work limits", (await RunNoteAsync(user)).Error);
 
         Assert.Equal([HttpStatusCode.InternalServerError, HttpStatusCode.NoContent], statuses);
         Assert.Contains("The owner of the vault Work limits", (await RunNoteAsync(user)).Error);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Theory]
+    [InlineData("note", HttpStatusCode.Forbidden)]
+    [InlineData("vault", HttpStatusCode.Forbidden)]
+    [InlineData("owners-vault", HttpStatusCode.Forbidden)]
+    [InlineData("revoked", HttpStatusCode.NotFound)]
+    public async Task What_changes_while_the_models_are_listed_keeps_the_text_here(string what, HttpStatusCode status)
+    {
+        var api = Api();
+        var user = await RestClient.NewAsync(api);
+        using (await SaveKeyAsync(user, Key)) { }
+        var alice = await RestClient.NewAsync(api, "Team");
+        var membership = await alice.ShareWithAsync(user, "Work", MemberRole.Write);
+        var version = await WriteAsync(alice, "Note.md", "Text.");
+        _provider.Listing = async () =>
+        {
+            using var changed = await (what switch
+            {
+                "note" => user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Work/Note.md", notForAi = true }),
+                "vault" => user.SendAsync(HttpMethod.Put, "/api/vaults/Work/not-for-ai", new { notForAi = true }),
+                "owners-vault" => alice.SendAsync(HttpMethod.Put, $"/api/vaults/{alice.Vault}/not-for-ai", new { notForAi = true }),
+                _ => alice.SendAsync(HttpMethod.Post, $"/api/vaults/{alice.Vault}/memberships/{membership}/revoke", new { }),
+            });
+            Assert.True(changed.IsSuccessStatusCode, $"{changed.StatusCode}");
+        };
+
+        using var run = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new { vault = "Work", path = "Note.md", version, action = "proofread", level = "quick" });
+
+        Assert.Equal(status, run.StatusCode);
         Assert.Empty(_provider.Calls);
     }
 
