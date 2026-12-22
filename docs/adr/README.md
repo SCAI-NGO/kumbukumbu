@@ -181,7 +181,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0168](0168-an-agent-task-key-is-eight-letters-in-the-notes-frontmatter.md) | An agent task key is eight letters in the note's frontmatter | Accepted |
 | [0169](0169-a-share-lands-in-the-note-she-picks.md) | A share lands in the note she picks | Accepted |
 | [0170](0170-an-app-without-a-pinned-key-gets-no-fetch-slot.md) | An app without a pinned key gets no fetch slot, whatever she switches | Accepted |
-| [0171](0171-agent-writes-into-shared-vaults-and-skills-wait-for-a-persons-approval.md) | Agent writes into shared vaults and skills wait for a person's approval | Accepted |
+| [0171](0171-agent-writes-into-shared-vaults-and-skills-wait-for-a-persons-approval.md) | Agent writes into shared vaults and skills wait for a person's approval | Superseded in part by [0208](0208-what-isnt-the-persons-own-vault-changes-by-propose-approve-check-keep-write.md) |
 | [0172](0172-table-formulas-call-pure-python-functions-from-the-vaults-own-library.md) | Table formulas call pure Python functions from the vault's own Library | Accepted |
 | [0173](0173-double-colon-is-kept-for-function-namespaces.md) | `::` is kept for function namespaces | Accepted |
 | [0174](0174-a-vaults-kind-shows-as-a-symbol-on-the-right-with-a-colour-beside-it.md) | A vault's kind shows as a symbol on the right, with a colour beside it | Accepted |
@@ -211,12 +211,13 @@ Records are public. A security decision says what we do and why, never which con
 | [0198](0198-budgets-are-per-capability-in-its-own-unit-for-the-servers-keys-only.md) | Budgets are per capability, in its own unit, for the server's keys only | Proposed |
 | [0199](0199-models-carry-hand-assigned-price-groups-and-server-keys-reach-up-to-one.md) | Models carry hand-assigned price groups, and server keys reach up to one | Proposed |
 | [0200](0200-a-wikipedia-articles-free-images-are-stored-with-it-as-the-sources-attachments.md) | A Wikipedia article's free images are stored with it, as the source's attachments | Proposed |
-| [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Proposed |
+| [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Superseded in part by [0208](0208-what-isnt-the-persons-own-vault-changes-by-propose-approve-check-keep-write.md) |
 | [0202](0202-a-drive-connects-over-https-to-public-addresses-unless-the-admin-names-a-private-network.md) | A drive connects over HTTPS to public addresses, unless the admin names a private network | Proposed |
 | [0203](0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md) | A drive is its person's alone and never leaves her Kumbu² | Proposed |
 | [0204](0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md) | Nextcloud sign-in runs Login Flow v2 on the server | Proposed |
 | [0205](0205-a-vault-names-its-embeddings-provider-by-type-and-the-page-picks-the-connection.md) | A vault names its embeddings provider by type, and the page picks the connection | Proposed |
 | [0206](0206-an-agent-may-write-a-drives-text-into-a-vault.md) | An agent may write a drive's text into a vault | Proposed |
 | [0207](0207-only-curated-models-are-offered-except-on-the-admins-own-server.md) | Only curated models are offered, except on the admin's own server | Proposed |
+| [0208](0208-what-isnt-the-persons-own-vault-changes-by-propose-approve-check-keep-write.md) | What isn't the person's own vault changes by propose, approve, check, keep, write | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
