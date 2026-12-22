@@ -283,18 +283,30 @@ export default function NoteView({
   const viewing = language ?? articleState?.view ?? null;
   // The main language is the note itself, never asked for.
   const other = viewing !== null && viewing !== articleState?.main ? viewing : null;
-  const alternateText = useArticleText(path, sourceType === "wikipedia" ? other : null, note.data && versionKey(note.data));
+  const alternateText = useArticleText(path, sourceType === "wikipedia" ? other : null, note.data?.version);
   const alternate = alternateText.data?.markdown;
   // Until its text is in, the main language is what is shown, and the bar says so.
   const shownLanguage = alternate === undefined ? null : other;
   // A text that didn't come says why, and the main one stays.
   const [textError, setTextError] = useState<string | null>(null);
   const mainLanguage = articleState?.main ?? null;
+  // Its version is of the main language's text: a later write of the note may have changed another language, or what the
+  // bar says, so both are read again. The text shown stays until the new one is in, and if that can't be read (offline).
+  const seen = useRef<{ path: string; lastWriteAt: string } | null>(null);
+  const queryClient = useQueryClient();
   useEffect(() => {
-    if (!alternateText.error) return;
+    if (!sourceType || !note.data) return;
+    const before = seen.current;
+    seen.current = { path: note.data.path, lastWriteAt: note.data.lastWriteAt };
+    if (before?.path !== note.data.path || before.lastWriteAt === note.data.lastWriteAt) return;
+    void queryClient.invalidateQueries({ queryKey: [`${sourceType}-state`, note.data.path] });
+    void queryClient.invalidateQueries({ queryKey: ["wikipedia-text", note.data.path] });
+  }, [sourceType, note.data, queryClient]);
+  useEffect(() => {
+    if (!alternateText.error || alternateText.data) return;
     setTextError(errorText(alternateText.error));
     setLanguage(mainLanguage);
-  }, [alternateText.error, mainLanguage]);
+  }, [alternateText.error, alternateText.data, mainLanguage]);
   const chooseLanguage = useCallback((chosen: string | null) => {
     setTextError(null);
     setLanguage(chosen);
@@ -349,7 +361,6 @@ export default function NoteView({
   const scroller = useRef<HTMLDivElement>(null);
   const keepScroll = useRef<number | null>(null);
   const refreshing = useRef(false);
-  const queryClient = useQueryClient();
 
   /** Takes the version written elsewhere: the reader stays where they were, and what changed is tinted. The notes it
    * embeds are read again too: their text is part of what the reader sees, and may have changed as well. */
