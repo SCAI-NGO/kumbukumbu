@@ -203,7 +203,8 @@ export function useRun() {
         // CRLF: the editor's offsets are not the server's.
         if (now.text !== null && now.text !== note.content) return showToast(i18n.t("ai.run.differs"));
         // Saving can move the text (formulas recalculated), and the caret may be elsewhere by now: never another text, nor the whole note.
-        range = [now.selected, pressed.selected].find((r) => r && note.content.slice(r.from, r.to) === wanted) ?? null;
+        const ranges = pressed.text === note.content ? [pressed.selected] : [now.selected, pressed.selected];
+        range = ranges.find((r) => r && note.content.slice(r.from, r.to) === wanted) ?? null;
         if (!range) return showToast(i18n.t("ai.run.changed"));
       }
       remember(queryClient, spec.action, spec.level, spec.target ?? null, spec.prompt?.ref ?? null);

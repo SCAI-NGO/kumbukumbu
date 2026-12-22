@@ -39,6 +39,21 @@ describe("Accept's text per mode (spec §8.3)", () => {
     expect(accepted("replace", "teh text", "---\n- all\n---")).toBe("\n---\n- all\n---\n");
   });
 
+  it.each([
+    ["* buy milk", "- buy milk", "---"],
+    ["**Status:** open", "Status: open", "---"],
+    ["Übersicht: alles", "Overview: everything", "---"],
+    ["- buy milk", "- buy milk", "***"],
+    ["- buy milk", "- buy milk", "_ _ _"],
+  ])("keeps the block though the model wrote it in another spelling: %s", (line, restyled, rule) => {
+    const body = `${rule}\n${line}\n${rule}\nTxt\n`;
+    const result = `---\n${restyled}\n---\nText`;
+    expect(accepted("replace", `---\na: 1\n---\n${body}`, result)).toBe(`---\na: 1\n---\n${result}\n`);
+    expect(newNoteText("English", `---\na: 1\n---\n${body}`, result)).toBe(`---\nlang: en\n---\n${result}\n`);
+    expect(accepted("replace", `\n${body}`, result)).toBe(`\n${result}\n`);
+    if (rule !== "---") expect(acceptedOn({ from: 0, to: body.length }, body, result)).toBe(`\n${result}\n`);
+  });
+
   it("keeps the line endings of a frontmatter written with CRLF", () => {
     expect(accepted("replace", "---\r\na: 1\r\n---\r\nold", "new")).toBe("---\r\na: 1\r\n---\r\nnew\n");
   });

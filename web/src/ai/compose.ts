@@ -30,14 +30,16 @@ const withoutHead = (text: string) => {
   return noteParts(text).body.trim();
 };
 
+/** A thematic break as the first line, in any spelling: a model may write it, and what follows it, in another. */
+const startsWithRule = (text: string) => /^([-*_])[ \t]*(\1[ \t]*){2,}\r?(\n|$)/.test(text.trim());
+
 /**
- * A result as a body: a frontmatter block a model put before its answer is dropped. Where the text it worked on starts with
- * such a block itself (`was`: a rule, a list, a rule), or nothing would be left, the block is the text and stays.
+ * A result as a body: a frontmatter block a model put before its answer is dropped. Where the text it worked on (`was`)
+ * starts with a rule itself (a rule, a list, a rule), or nothing would be left, the block is that text and stays.
  */
 const resultBody = (result: string, was: string) => {
   const text = result.trim();
-  const source = was.trim();
-  return withoutHead(source) === source ? withoutHead(text) || text : text;
+  return startsWithRule(was) ? text : withoutHead(text) || text;
 };
 
 /** The text of a note without properties, which no result gives it: a blank line before a rule at its start keeps it a rule. */
@@ -56,7 +58,7 @@ export function acceptedOn({ from, to }: { from: number; to: number }, content: 
   const start = from + (range.length - range.trimStart().length);
   const end = to - (range.length - range.trimEnd().length);
   // Only at the note's start could a block become properties; further down it is the person's text (a rule, a list, a rule).
-  const text = content.slice(0, start) + (start === 0 ? resultBody(result, "") : result.trim()) + content.slice(end);
+  const text = content.slice(0, start) + (start === 0 ? resultBody(result, range) : result.trim()) + content.slice(end);
   return noteParts(content).head ? text : headless(text);
 }
 

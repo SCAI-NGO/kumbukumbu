@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient } from "@tanstack/react-query";
 import { undo } from "@codemirror/commands";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -71,8 +72,8 @@ function server({ text = content, failing = false, saving }: { text?: string; fa
 const editor = () => EditorView.findFromDOM(screen.getByRole("textbox", { name: "Markdown source", hidden: true }))!;
 const written = () => editor().state.doc.toString();
 
-async function write() {
-  renderApp("/notes/Work/inbox.md");
+async function write(queryClient?: QueryClient) {
+  renderApp("/notes/Work/inbox.md", queryClient);
   await userEvent.click(await screen.findByRole("button", { name: "Write" }));
   await screen.findByRole("textbox", { name: "Markdown source" });
 }
@@ -230,6 +231,19 @@ describe("what a run is on is settled by the press", () => {
     expect(runs).toEqual([expect.objectContaining({ selection: range })]);
   });
 
+  it("stays the text pressed on, though the same words were selected elsewhere while it was saved", async () => {
+    const { saving, open } = gate();
+    const { runs } = server({ text: "TODO\n\nTODO\n", saving });
+    await write();
+    await type(written().length, "Yesterday");
+    const range = await select("TODO");
+    await userEvent.click((await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    await act(async () => editor().dispatch({ selection: EditorSelection.single(6, 10) }));
+    await open();
+    await result();
+    expect(runs).toEqual([expect.objectContaining({ selection: range })]);
+  });
+
   it("stays the whole note, though text was selected while it was saved, and a second press starts nothing", async () => {
     const { saving, open } = gate();
     const { runs } = server({ saving });
@@ -272,6 +286,16 @@ describe("what a run is on is settled by the press", () => {
 });
 
 describe("a run on the whole note in Edit mode", () => {
+  it("runs nothing while the editor hasn't taken a newer version: its result could not go in", async () => {
+    const { runs } = server();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    await write(queryClient);
+    await act(async () => void queryClient.setQueryData(["note", "/Work/inbox.md"], (note: object) => ({ ...note, content: "Somebody else's.\n", version: "v2" })));
+    await userEvent.click((await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    expect(await screen.findByText(/^A newer version of this note was saved elsewhere/)).toBeInTheDocument();
+    expect(runs).toEqual([]);
+  });
+
   it("is accepted through the open editor, one step of its undo", async () => {
     const { puts } = server();
     await write();
