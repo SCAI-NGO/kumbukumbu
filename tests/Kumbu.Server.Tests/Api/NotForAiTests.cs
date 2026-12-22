@@ -271,7 +271,7 @@ public sealed class NotForAiTests(KumbuAppFactory app)
 
         Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { note }, NotForAi = { path } }, note.LastWriter, note.Ref!, DateTime.UtcNow, Ct));
 
-        Assert.True(Assert.Single(await store.ListTrashAsync(path, Ct)).Note.NotForAi.Mine);
+        Assert.True(Assert.Single(await store.ListTrashAsync(path, Ct)).Note.Protection?.NotForAi);
     }
 
     [Fact]
