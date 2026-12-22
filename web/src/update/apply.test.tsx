@@ -23,6 +23,21 @@ vi.mock("./version", async (importOriginal) => {
   };
 });
 
+/** What the source waits for as it is first rendered, once. */
+const source = vi.hoisted(() => ({ waits: null as Promise<void> | null }));
+vi.mock("../note/CodeMirrorSource", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../note/CodeMirrorSource")>();
+  return {
+    ...actual,
+    default: (props: Parameters<typeof actual.default>[0]) => {
+      const waits = source.waits;
+      source.waits = null;
+      if (waits) throw waits;
+      return <actual.default {...props} />;
+    },
+  };
+});
+
 vi.mock("./serviceWorker", () => ({ refreshShell: vi.fn(async () => undefined) }));
 
 const NEWER = "0.2.0+a6362ec";
@@ -193,6 +208,18 @@ describe("applying an update", () => {
     expect(source.closest(".cm-scroller")!.scrollTop).toBe(240);
     expect(sessionStorage.getItem("kumbu.update.reloadedFor")).toBeNull();
     expect(sessionStorage.getItem("kumbu.update.restore")).toBeNull();
+  });
+
+  it("restores the editor's scroll position where React renders the editor again before it shows it", async () => {
+    v.app = NEWER;
+    sessionStorage.setItem("kumbu.update.reloadedFor", NEWER);
+    sessionStorage.setItem("kumbu.update.restore", JSON.stringify({ mode: "write", scrollTop: 240 }));
+    source.waits = Promise.resolve();
+    serverAt(NEWER);
+    renderApp("/notes/Work/plan.md");
+
+    expect((await screen.findByLabelText("Markdown source")).closest(".cm-scroller")!.scrollTop).toBe(240);
+    expect(source.waits).toBeNull();
   });
 
   it("restores the editor's scroll position once, not on the next time in Write mode", async () => {

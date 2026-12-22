@@ -131,10 +131,11 @@ export default function MarkdownEditor({
   const side = useContext(PaneSide) ?? "left";
   // The source, CodeMirror through the surface the toolbars, completions and block editors use.
   const textarea = useRef<SourceArea | null>(null);
-  const [initialScroll] = useState(() => takeScrollTop?.());
+  // Taken once the editor is there, not as it renders: React may throw a render away and begin again, with nothing left to take.
   useLayoutEffect(() => {
-    if (initialScroll && textarea.current) textarea.current.scrollTop = initialScroll;
-  }, [initialScroll]);
+    const top = takeScrollTop?.();
+    if (top && textarea.current) textarea.current.scrollTop = top;
+  }, [takeScrollTop]);
   const [diff, setDiff] = useState(false);
   // A version written elsewhere is shown, never put in place of the user's text; "Keep writing" hides it.
   const [dismissed, setDismissed] = useState<string | null>(null);
