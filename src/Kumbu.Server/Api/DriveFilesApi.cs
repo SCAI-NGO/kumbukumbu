@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
@@ -37,14 +40,18 @@ public sealed record DriveVersionsView(int Days, IReadOnlyList<DriveVersionView>
 
 public sealed record DriveDaysRequest(int? Days);
 
-/// <summary>How many versions were <c>deleted</c>, and how many stay, as the change they were kept for may still be under way.</summary>
+/// <summary>How many versions were <c>deleted</c>, and how many stay, as a change they were kept for or restored by may still be under way.</summary>
 public sealed record DriveVersionsDeletedView(int Deleted, int Left);
 
-/// <summary>One change of a drive: <c>action</c> is <c>create</c>, <c>replace</c> or <c>delete</c>, <c>outcome</c> <c>done</c>, <c>not-written</c> or
-/// <c>unknown</c>; <c>agent</c>: the agent that asked for it and <c>approvedBy</c> who approved it (null: her own); <c>version</c>: what was
-/// kept, which may be gone by now.</summary>
+/// <summary>One change of a drive: <c>action</c> is <c>create</c>, <c>replace</c>, <c>delete</c> or <c>restore</c>, <c>outcome</c> <c>done</c>, <c>not-written</c>,
+/// <c>unknown</c> or <c>unreadable</c> (the entry doesn't open; only its time and drive are known); <c>agent</c>: the agent that asked for it and <c>approvedBy</c> who approved it (null: her own); <c>version</c>: what was
+/// kept, <c>keptUntil</c> when (null: nothing was, or it is gone by now).</summary>
 public sealed record DriveWriteView(
-    string Id, DateTimeOffset At, string? Vault, string DriveName, string Path, string Action, string Outcome, string? Agent, string? ApprovedBy, string? Version, long? Size);
+    string Id, DateTimeOffset At, string? Vault, string DriveName, string Path, string Action, string Outcome, string? Agent, string? ApprovedBy, string? Version, long? Size,
+    DateTimeOffset? KeptUntil);
+
+/// <summary>The <c>etag</c> of the file that is there now, which the version replaces; null: none is.</summary>
+public sealed record DriveRestoreRequest(string? Etag);
 
 /// <summary>
 /// The person's changes to her drives and what Kumbu² kept of them (writing to drives design §4, §7 to §9): a file changed, uploaded or
@@ -52,7 +59,7 @@ public sealed record DriveWriteView(
 /// proposal, and what was kept may be a file somebody had to delete. A discreet drive the session hides is hidden here as
 /// well, removed or not.
 /// </summary>
-public static class DriveFilesApi
+public static partial class DriveFilesApi
 {
     public static void MapDriveFilesApi(this IEndpointRouteBuilder app)
     {
@@ -66,10 +73,14 @@ public static class DriveFilesApi
         api.MapGet("/account/drive-versions", VersionsAsync).Errors(401, 403);
         api.MapPut("/account/drive-versions/days", SetDaysAsync).Errors(400, 401, 403);
         api.MapGet("/account/drive-versions/{id}/content", DownloadAsync).ProducesFile().Errors(401, 403, 404);
+        api.MapPost("/account/drive-versions/{id}/restore", RestoreAsync).Errors(400, 401, 403, 404, 409, 413, 429, 502, 507);
+        api.MapGet("/account/drive-versions/export", ExportVersionsAsync)
+            .WithMetadata(PasswordWindowMetadata.Instance).Produces(StatusCodes.Status200OK, contentType: "application/zip").Errors(401, 403, 404);
         // What nothing brings back, as emptying the trash.
         api.MapDelete("/account/drive-versions/{id}", DeleteVersionAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(401, 403, 404, 409);
         api.MapDelete("/account/drive-versions", DeleteVersionsAsync).WithMetadata(PasswordWindowMetadata.Instance).Errors(401, 403);
         api.MapGet("/account/drive-writes", RecordAsync).Errors(401, 403);
+        api.MapGet("/account/drive-writes/export", ExportRecordAsync).Produces(StatusCodes.Status200OK, contentType: "text/csv").Errors(401, 403);
     }
 
     /// <summary>JSON may write a text's characters as escapes, six bytes each.</summary>
@@ -177,13 +188,49 @@ public static class DriveFilesApi
         return TypedResults.Stream(content, "application/octet-stream");
     }
 
+    /// <summary>Puts a version back where it was, by the way every change goes (§7): over the file that is there, as she saw it, or as a
+    /// new one.</summary>
+    private static async Task<Ok<DriveChangedView>> RestoreAsync(
+        string id, DriveRestoreRequest body, RequestCaller caller, KeptVersions versions, DriveWriter writer, AccountLimits limits, DriveCalls calls, CancellationToken ct)
+    {
+        var restore = Guid.NewGuid().ToString("N");
+        var (info, content) = await versions.OpenAsync(Owner(caller), id, caller.HiddenDrives, ct, restore) ?? throw NoVersion();
+        await using var _ = content;
+        var drive = (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.IsOwner && a.Id == info.Drive)
+            ?? throw new ApiException(StatusCodes.Status409Conflict, "This drive was removed from Kumbu², so the version can't be put back there. Download it instead.");
+        if (VaultPath.TryParse($"/{drive.Name}{info.Path}", out var path)) NoteApi.Refuse(caller, "restore", path);
+        using var turn = await DrivesApi.ReachAsync(caller, limits, calls, ct);
+        DriveWritten written;
+        try
+        {
+            written = await writer.RestoreAsync(new DriveJob(drive.Vault, Owner(caller)), info, content, body.Etag, token => versions.HoldAsync(id, restore, token), ct);
+        }
+        catch (Exception e)
+        {
+            // "Not written" is only so far: a server may finish late. The other refusals are final.
+            await versions.RestoredAsync(id, restore, mayStillLand: e is not DriveException { Code: not (DriveException.Unknown or DriveException.NotWritten) });
+            throw;
+        }
+
+        await versions.RestoredAsync(id, restore, mayStillLand: false);
+        return TypedResults.Ok(new DriveChangedView(written.Version));
+    }
+
+    /// <summary>The versions of one drive (<paramref name="vault"/>, its name now), or of all, as a ZIP.</summary>
+    private static async Task<IResult> ExportVersionsAsync(string? vault, string? tz, string? ticket, KeptVersions versions, [AsParameters] ExportApi.Export export)
+    {
+        string? drive = null;
+        if (vault is not null) drive = (await NamesAsync(export.Caller, export.Ct)).FirstOrDefault(n => n.Value == vault).Key ?? throw ApiErrors.NotFound("You have no such drive.");
+        return await ExportApi.KeptVersionsZipAsync(versions, drive, tz, ticket, export);
+    }
+
     private static ApiException NoVersion() => ApiErrors.NotFound("This version is no longer kept.");
 
     private static async Task<NoContent> DeleteVersionAsync(string id, RequestCaller caller, KeptVersions versions, CancellationToken ct)
     {
         if (await versions.DeleteOneAsync(Owner(caller), id, caller.HiddenDrives, ct)) return TypedResults.NoContent();
         throw (await versions.ListAsync(Owner(caller), null, caller.HiddenDrives, ct)).Any(v => v.Id == id)
-            ? new ApiException(StatusCodes.Status409Conflict, "The change this version was kept for may still be under way. Try again in a few minutes.")
+            ? new ApiException(StatusCodes.Status409Conflict, "A change this version was kept for, or restored by, may still be under way. Try again later.")
             : NoVersion();
     }
 
@@ -193,12 +240,58 @@ public static class DriveFilesApi
         return TypedResults.Ok(new DriveVersionsDeletedView(deleted, (await versions.ListAsync(Owner(caller), null, caller.HiddenDrives, ct)).Count));
     }
 
-    private static async Task<Ok<IReadOnlyList<DriveWriteView>>> RecordAsync(string? before, RequestCaller caller, DriveRecord record, CancellationToken ct)
-    {
-        var names = await NamesAsync(caller, ct);
-        var entries = await record.ListAsync(Owner(caller), null, caller.HiddenDrives, before, 100, ct);
-        return TypedResults.Ok<IReadOnlyList<DriveWriteView>>([.. entries.Select(e => new DriveWriteView(
+    private static async Task<Ok<IReadOnlyList<DriveWriteView>>> RecordAsync(string? before, RequestCaller caller, DriveRecord record, KeptVersions versions, CancellationToken ct) =>
+        TypedResults.Ok(await EntriesAsync(caller, record, before, 100, await NamesAsync(caller, ct), await KeptUntilAsync(caller, versions, ct), ct));
+
+    private static async Task<Dictionary<string, DateTime>> KeptUntilAsync(RequestCaller caller, KeptVersions versions, CancellationToken ct) =>
+        (await versions.ListAsync(Owner(caller), null, caller.HiddenDrives, ct)).ToDictionary(v => v.Id, v => v.ExpiresAt, StringComparer.Ordinal);
+
+    private static async Task<IReadOnlyList<DriveWriteView>> EntriesAsync(
+        RequestCaller caller, DriveRecord record, string? before, int limit, Dictionary<string, string> names, Dictionary<string, DateTime> kept, CancellationToken ct) =>
+        [.. (await record.ListAsync(Owner(caller), null, caller.HiddenDrives, before, limit, ct)).Select(e => new DriveWriteView(
             e.Id, e.At, names.GetValueOrDefault(e.Drive), e.Details.DriveName, e.Details.Path, e.Details.Action, e.Details.Outcome, e.Details.Agent, e.Details.ApprovedBy,
-            e.Details.Version, e.Details.Size))]);
+            e.Details.Version, e.Details.Size, e.Details.Version is { } version && kept.TryGetValue(version, out var until) ? until : null))];
+
+    /// <summary>The whole record as CSV, the newest first, read page by page. A cell a spreadsheet would run as a formula (an agent
+    /// chooses its own name) starts with an apostrophe, also behind a semicolon or tab, where some split a line.</summary>
+    private static async Task<IResult> ExportRecordAsync(HttpResponse response, RequestCaller caller, DriveRecord record, KeptVersions versions, TimeProvider time, CancellationToken ct)
+    {
+        var (names, kept) = (await NamesAsync(caller, ct), await KeptUntilAsync(caller, versions, ct));
+        var page = await EntriesAsync(caller, record, null, DriveRecord.MaxList, names, kept, ct);
+        response.Headers.ContentDisposition = FileApi.Disposition($"Kumbu drives record {time.GetUtcNow().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.csv", download: true);
+        return TypedResults.Stream(
+            async body =>
+            {
+                // With a byte order mark: without it spreadsheets take UTF-8 for something older.
+                await body.WriteAsync(Encoding.UTF8.GetPreamble(), ct);
+                await WriteAsync(["time", "by", "approved by", "drive", "file", "action", "outcome", "bytes", "copy kept until"]);
+                while (page.Count > 0)
+                {
+                    foreach (var w in page)
+                    {
+                        await WriteAsync([
+                            Time(w.At), w.Outcome == DriveOutcome.Unreadable ? null : w.Agent ?? caller.User!.Username, w.ApprovedBy, w.Vault ?? w.DriveName, w.Path, w.Action, w.Outcome, w.Size?.ToString(CultureInfo.InvariantCulture),
+                            w.KeptUntil is { } until ? Time(until) : w.Version is null ? null : "no longer kept",
+                        ]);
+                    }
+
+                    page = await EntriesAsync(caller, record, page[^1].Id, DriveRecord.MaxList, names, kept, ct);
+                }
+
+                async Task WriteAsync(string?[] cells) => await body.WriteAsync(Encoding.UTF8.GetBytes(string.Join(',', cells.Select(Cell)) + "\r\n"), ct);
+            },
+            "text/csv; charset=utf-8");
+
+        static string Time(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    }
+
+    [GeneratedRegex("(?<=^|[;\t\r\n])(?=[\"\\s]*[=+\\-@\uFF1D\uFF0B\uFF0D\uFF20])|^(?=[\t\r])")]
+    private static partial Regex Formula();
+
+    internal static string Cell(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        text = Formula().Replace(text, "'");
+        return text.AsSpan().IndexOfAny(",;\t\"\r\n") < 0 ? text : $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
     }
 }

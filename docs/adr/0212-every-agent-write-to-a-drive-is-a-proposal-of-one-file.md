@@ -1,7 +1,7 @@
 # 0212. Every agent write to a drive is a proposal of one file
 
 - **Date:** 2026-12-22
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris (always a proposal, no trust, deletions one by one), Claude (one file each)
 - **Spec:** [Writing to drives](../superpowers/specs/2026-12-22-writing-to-drives-design.md) §5
 

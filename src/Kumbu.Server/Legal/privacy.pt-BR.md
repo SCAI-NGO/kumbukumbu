@@ -15,6 +15,8 @@ Para dúvidas e solicitações sobre os seus dados, entre em contato com o opera
 
 **Suas notas e arquivos.** Eles são guardados criptografados, com chaves que só podem ser abertas pela sua senha, pelas suas sessões e pelas chaves e conexões que você cria. O conteúdo, os nomes e os caminhos não podem ser lidos no banco de dados, nem mesmo pelo operador. Quem compartilha um cofre com quem, e desde quando, fica guardado sem criptografia, para que o compartilhamento funcione.
 
+**Unidades.** Se você adicionar uma unidade, este servidor busca os arquivos dela no seu servidor WebDAV, como um Nextcloud, com o acesso que você salvou, e guarda apenas um índice criptografado deles. Se você também permitir alterações, ele guarda uma cópia criptografada do que altera ou exclui lá, por 30 dias ou, se você escolher, até 90; você pode excluir essas cópias imediatamente. Um registro dessas alterações (quando, qual arquivo, por quem) é mantido até você excluir sua conta. Só você pode ler as cópias e o registro, não o operador.
+
 **Suas sessões.** Ao entrar, é definido um único cookie, `__Host-kumbu_session`. Ele contém um segredo aleatório e é estritamente necessário para o login. Uma sessão termina após 30 minutos sem uso e, no máximo, após 12 horas; se você escolher continuar conectado, após 7 dias sem uso e, no máximo, após 30 dias. Para cada sessão, o servidor guarda quando ela foi usada pela última vez e o tipo de navegador e sistema ("Firefox on Linux"), deduzido do que o seu navegador envia, sem guardar mais do que isso, para que você possa ver e encerrar as suas sessões nas Configurações.
 
 <!-- if:publish -->

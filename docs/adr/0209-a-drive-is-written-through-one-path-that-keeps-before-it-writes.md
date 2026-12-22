@@ -1,7 +1,7 @@
 # 0209. A drive is written through one path that keeps before it writes
 
 - **Date:** 2026-12-22
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris (the rule, the scope, the order of steps), Claude (a writer apart from the note store)
 - **Spec:** [Writing to drives](../superpowers/specs/2026-12-22-writing-to-drives-design.md)
 

@@ -12,6 +12,7 @@ import { fakeApi, json, user } from "../test/app";
 import { replaceAll, source } from "../test/source";
 import { tryReload } from "../update/apply";
 import { useUpdate } from "../update/store";
+import { DriveVersionsRow } from "../routes/settings/Data";
 import DriveDialogs from "./DriveDialogs";
 import DriveUpload from "./DriveUpload";
 import { serverPage, showDriveDialog, useDriveDialog } from "./files";
@@ -350,10 +351,72 @@ describe("kept versions", () => {
     await waitFor(() => expect(calls("DELETE /api/account/drive-versions/a")).toHaveLength(1));
   });
 
+  it("restores over the file that is there now, as she saw it, and says what is kept and what stays lost", async () => {
+    let body: unknown;
+    setup({
+      "GET /api/account/drive-versions": () => json(200, { days: 30, versions: [kept("a", "Home", "/Notes/Plan.md")] }),
+      [`GET ${state}`]: () => json(200, { name: "Plan.md", size: 7, modified: null, etag: "e1", keptUntil: "2027-01-21T10:00:00Z" }),
+      "POST /api/account/drive-versions/a/restore": async (r) => {
+        body = await r.json();
+        return json(200, { kept: "b", version: null });
+      },
+    });
+    showDriveDialog({ kind: "versions", path: FILE });
+    await userEvent.click(await screen.findByRole("button", { name: /^Restore Plan\.md/ }));
+    expect(await screen.findByText(/^Plan\.md on Home is replaced by this version\. The file as it is now is kept first, until .*2027/)).toBeInTheDocument();
+    expect(screen.getByText(/Shares, comments and the server's own versions/)).toBeInTheDocument();
+    expect(body).toBeUndefined();
+    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("Plan.md is back on Home.")).toBeInTheDocument();
+    expect(body).toEqual({ etag: "e1" });
+  });
+
+  it("restores a deleted file as a new one, and offers no way over a file it can't change", async () => {
+    let body: unknown;
+    setup({
+      "GET /api/account/drive-versions": () => json(200, { days: 30, versions: [kept("a", "Home", "/Notes/Plan.md"), kept("b", "Home", "/Notes/beach.jpg")] }),
+      [`GET ${state}`]: () => json(404, { error: "This file is no longer on the server.", code: "gone" }),
+      [`GET ${state.replace("Plan.md", "beach.jpg")}`]: () => json(200, { name: "beach.jpg", size: 7, modified: null, etag: "e1", keptUntil: "2027-01-21T10:00:00Z" }),
+      "POST /api/account/drive-versions/a/restore": async (r) => {
+        body = await r.json();
+        return json(409, { error: "A file of this name is there already, and Kumbu² never uploads onto one.", code: "exists" });
+      },
+    });
+    showDriveDialog({ kind: "versions" });
+    await userEvent.click(await screen.findByRole("button", { name: /^Restore beach\.jpg/ }));
+    expect(await screen.findByText(/Kumbu² replaces only Markdown and Python files/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /^Restore Plan\.md/ }));
+    expect(await screen.findByText("Plan.md is no longer on Home, so it comes back as a new file.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Restore" }));
+    expect(await screen.findByText("A file of this name is there already, and Kumbu² never uploads onto one.")).toBeInTheDocument();
+    expect(body).toEqual({ etag: null });
+  });
+
+  it("gives a drive's versions as a ZIP only with the password", async () => {
+    const { calls } = setup({
+      "GET /api/account/drive-versions": () => json(200, { days: 30, versions: [kept("a", "Home", "/Notes/Plan.md")] }),
+      "POST /api/export/ticket": () => json(200, { ticket: "t1", expiresAt: "2026-12-22T10:00:00Z" }),
+    });
+    const hrefs: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      hrefs.push(this.getAttribute("href")!);
+    });
+    showDriveDialog({ kind: "versions", vault: "Home" });
+    await userEvent.click(await screen.findByRole("button", { name: "Download all as a ZIP…" }));
+    expect(calls("POST /api/export/ticket")).toHaveLength(0);
+    const dialog = await screen.findByRole("alertdialog", { name: "Download kept versions" });
+    await userEvent.type(within(dialog).getByLabelText(/password/i, { selector: "input" }), "correct horse battery");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(hrefs).toHaveLength(1));
+    expect(hrefs[0]).toMatch(/^\/api\/account\/drive-versions\/export\?tz=.*&vault=Home&ticket=t1$/);
+    click.mockRestore();
+  });
+
   it("shows every drive's, a removed one's too, with the days and the record", async () => {
     const { calls } = setup({
       "GET /api/account/drive-versions": () => json(200, { days: 30, versions: [kept("a", null, "/Notes/Plan.md", false)] }),
-      "GET /api/account/drive-writes": () => json(200, [{ id: "w1", at: "2026-12-20T10:00:00Z", vault: "Home", driveName: "Home", path: "/Notes/Plan.md", action: "delete", outcome: "unknown", agent: "Claude", approvedBy: "ada", kept: "a", size: 7 }]),
+      "GET /api/account/drive-writes": () => json(200, [{ id: "w1", at: "2026-12-20T10:00:00Z", vault: "Home", driveName: "Home", path: "/Notes/Plan.md", action: "delete", outcome: "unknown", agent: "Claude", approvedBy: "ada", version: "a", keptUntil: null, size: 7 }]),
       "PUT /api/account/drive-versions/days": () => json(200, { days: 60, versions: [] }),
     });
     showDriveDialog({ kind: "versions" });
@@ -370,7 +433,21 @@ describe("kept versions", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls("PUT /api/account/drive-versions/days")).toHaveLength(1));
     await userEvent.click(within(dialog).getByRole("button", { name: "Record" }));
-    expect(await within(dialog).findByText(/Claude, approved by ada · outcome unknown/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(/Claude, approved by ada · outcome unknown · copy no longer kept/)).toBeInTheDocument();
+  });
+});
+
+describe("the row of kept versions in the account's settings", () => {
+  const entry = { id: "w1", at: "2026-12-20T10:00:00Z", vault: null, driveName: "Old cloud", path: "/a.md", action: "create", outcome: "done", agent: null, approvedBy: null, version: null, keptUntil: null, size: 7 };
+
+  it.each([
+    ["shows once only the record has something", [entry], true],
+    ["is left out when there is nothing at all", [], false],
+  ])("%s", async (_, entries, shown) => {
+    const { calls } = setup({ "GET /api/vaults": () => json(200, []), "GET /api/account/drive-writes": () => json(200, entries) }, <DriveVersionsRow />);
+    await waitFor(() => expect(calls("GET /api/account/drive-writes")).toHaveLength(1));
+    if (shown) expect(await screen.findByText("Kept versions of drives")).toBeInTheDocument();
+    else expect(screen.queryByText("Kept versions of drives")).toBeNull();
   });
 });
 

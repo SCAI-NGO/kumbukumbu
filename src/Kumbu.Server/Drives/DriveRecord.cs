@@ -17,6 +17,9 @@ public static class DriveAction
 public static class DriveOutcome
 {
     public const string Done = "done", NotWritten = "not-written", Unknown = "unknown";
+
+    /// <summary>In a list only: the entry doesn't open.</summary>
+    public const string Unreadable = "unreadable";
 }
 
 /// <summary>One write as the record tells it. <see cref="Agent"/>: the name of the agent that asked for it, null for the person;
@@ -118,7 +121,8 @@ public sealed class DriveRecord(IMongoDatabase db, DriveKeys keys, TimeProvider 
     public Task<bool> BegunAsync(string attempt, CancellationToken ct) => _docs.Find(d => d.Attempt == attempt).AnyAsync(ct);
 
     /// <summary>The person's entries before <paramref name="before"/> (an entry's id; null: the newest), the newest first, those of the
-    /// drives <paramref name="hidden"/> left out. One that doesn't open is left out too.</summary>
+    /// drives <paramref name="hidden"/> left out. One that doesn't open is <see cref="DriveOutcome.Unreadable"/>: it isn't
+    /// left out without a word.</summary>
     public async Task<IReadOnlyList<DriveWriteEntry>> ListAsync(DriveOwner owner, string? drive, HiddenDrives hidden, string? before, int limit, CancellationToken ct)
     {
         await EnsureReadyAsync(ct);
@@ -128,7 +132,7 @@ public sealed class DriveRecord(IMongoDatabase db, DriveKeys keys, TimeProvider 
         if (drive is not null) filter &= f.Eq(d => d.Drive, drive);
         if (ObjectId.TryParse(before, out var id)) filter &= f.Lt(d => d.Id, id);
         var docs = await _docs.Find(filter).SortByDescending(d => d.Id).Limit(Math.Clamp(limit, 1, MaxList)).ToListAsync(ct);
-        return [.. docs.Select(d => Details(ring, d) is { } details ? new DriveWriteEntry(d.Id.ToString(), d.Drive, d.At, details) : null).OfType<DriveWriteEntry>()];
+        return [.. docs.Select(d => new DriveWriteEntry(d.Id.ToString(), d.Drive, d.At, Details(ring, d) ?? new("", "", "", DriveOutcome.Unreadable, null, null, null, null)))];
     }
 
     internal static Task DeleteOfUserInAsync(IMongoDatabase db, IClientSessionHandle s, string userId, CancellationToken ct) =>

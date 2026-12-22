@@ -8,12 +8,14 @@ import { driveErrorText, driveQueryKey, useDriveSettings, useDrivesAllowed, type
 import type { VaultView } from "../api/notes";
 import { storageText } from "../api/storage";
 import { dangerButtonClass, dangerGhostButtonClass, FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import ExportConfirm from "../data/ExportConfirm";
 import { useDialog } from "../hooks/useDialog";
 import { formatLocale } from "../i18n/i18n";
 import { useLeaveGoneVault } from "../shell/openInPane";
 import { useEditor } from "../state/editor";
 import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 import { Field } from "./AddDriveDialog";
+import { driveVersionsZipUrl, useDriveVersions } from "./files";
 import FolderPicker from "./FolderPicker";
 import KeptVersions from "./KeptVersions";
 import { SignInWaiting, useNextcloudSignIn } from "./signIn";
@@ -352,6 +354,11 @@ function RemoveDrive({
     e.preventDefault();
     if (stepUp.filled) remove.mutate();
   };
+  // Hers and not the drive's, they outlive it (writing to drives design §7); how to have them now is said before it goes.
+  const versions = useDriveVersions();
+  const kept = versions.data?.versions.filter((v) => v.vault === vault).length ?? 0;
+  const [zipping, setZipping] = useState(false);
+  if (zipping) return <ExportConfirm title={t("drives.files.versions.zipTitle")} href={driveVersionsZipUrl(vault)} onClose={() => setZipping(false)} />;
   return (
     <Frame label={t("drives.remove.title", { vault })} role="alertdialog" onClose={onCancel}>
       <form onSubmit={submit} className="flex max-w-md flex-col gap-4">
@@ -360,13 +367,22 @@ function RemoveDrive({
           {t("drives.remove.text")}
           {signedIn !== undefined && <> {t(signedIn ? "drives.remove.signedIn" : "drives.remove.typed")}</>}
         </p>
+        {kept > 0 && (
+          <div className="flex flex-col items-start gap-2 rounded-[10px] border border-line p-3">
+            <p className="text-text-body">{t("drives.remove.kept", { n: kept })}</p>
+            <button type="button" onClick={() => setZipping(true)} className={secondaryButtonClass}>
+              {t("drives.files.versions.zip")}
+            </button>
+          </div>
+        )}
+        {versions.isError && <FormError>{driveErrorText(versions.error)}</FormError>}
         <StepUpField stepUp={stepUp} passwordLabel={t("drives.remove.password")} />
         {remove.isError && <FormError>{driveErrorText(remove.error)}</FormError>}
         <div className="flex gap-3">
           <button type="button" data-autofocus onClick={onCancel} className={`${secondaryButtonClass} flex-1`}>
             {t("common.cancel")}
           </button>
-          <button type="submit" disabled={!ready || !stepUp.filled || remove.isPending} className={`${dangerButtonClass} flex-1 break-words`}>
+          <button type="submit" disabled={!ready || versions.isPending || !stepUp.filled || remove.isPending} className={`${dangerButtonClass} flex-1 break-words`}>
             {t("drives.remove.submit", { vault })}
           </button>
         </div>

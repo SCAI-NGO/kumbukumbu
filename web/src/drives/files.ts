@@ -9,6 +9,7 @@ import { formatLocale } from "../i18n/i18n";
 import type { components } from "../api/schema";
 import { entry } from "../commands/registry";
 import type { MenuItem } from "../components/Menu";
+import { browserZone } from "../data/exportUrl";
 import { sendWithProgress } from "../upload/putFile";
 import { goneVault, useDiscreet, vaultShown } from "../discreet/state";
 import { useOfflineMode } from "../offline/mode";
@@ -209,6 +210,13 @@ export const setDriveDays = (days: number) => call(api.PUT("/api/account/drive-v
 export const deleteDriveVersion = (id: string) => call(api.DELETE("/api/account/drive-versions/{id}", { params: { path: { id } } }));
 export const deleteDriveVersions = () => call(api.DELETE("/api/account/drive-versions"));
 export const driveVersionUrl = (id: string) => `/api/account/drive-versions/${encodeURIComponent(id)}/content`;
+
+/** Puts a version back where it was, over the file `etag` names or, without one there, as a new file. */
+export const restoreDriveVersion = (id: string, etag: string | null) => call(api.POST("/api/account/drive-versions/{id}/restore", { params: { path: { id } }, body: { etag } }));
+
+/** The kept versions of one drive or of all as a ZIP, which needs the password as every export; the record as CSV. */
+export const driveVersionsZipUrl = (vault?: string) => `/api/account/drive-versions/export?tz=${encodeURIComponent(browserZone())}${vault ? `&vault=${encodeURIComponent(vault)}` : ""}`;
+export const driveRecordUrl = "/api/account/drive-writes/export";
 
 /** The server's own page of a drive, for what Kumbu² leaves to it: Nextcloud's start page, or the address's. */
 export function serverPage(address: string | undefined): string | null {

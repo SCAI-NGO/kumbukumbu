@@ -15,6 +15,8 @@ Pour toute question ou demande concernant vos données, adressez-vous à l’exp
 
 **Vos notes et vos fichiers.** Ils sont enregistrés chiffrés, sous des clés que seuls votre mot de passe, vos sessions et les clés et connexions que vous créez peuvent ouvrir. Leur contenu, leurs noms et leurs chemins sont illisibles dans la base de données, même pour l’exploitant. Qui partage un coffre avec qui, et depuis quand, est enregistré en clair, pour que le partage fonctionne.
 
+**Lecteurs.** Si vous ajoutez un lecteur, ce serveur va chercher ses fichiers sur votre serveur WebDAV, par exemple un Nextcloud, avec l’accès que vous avez enregistré, et n’en conserve qu’un index chiffré. Si vous autorisez aussi les modifications, il conserve une copie chiffrée de ce qu’il y modifie ou supprime, pendant 30 jours ou, si vous le choisissez, jusqu’à 90 ; vous pouvez supprimer ces copies immédiatement. Un journal de ces modifications (quand, quel fichier, par qui) est conservé jusqu’à la suppression de votre compte. Vous seul pouvez lire les copies et le journal, pas l’exploitant.
+
 **Vos sessions.** La connexion dépose un cookie, `__Host-kumbu_session`. Il contient un secret aléatoire et est strictement nécessaire à la connexion. Une session prend fin après 30 minutes sans utilisation et au plus tard après 12 heures ; si vous choisissez de rester connecté, après 7 jours sans utilisation et au plus tard après 30 jours. Pour chaque session, le serveur garde sa dernière utilisation et le type de navigateur et de système (« Firefox on Linux »), déduit de ce qu’envoie votre navigateur, qui n’est pas conservé, afin que vous puissiez voir et terminer vos sessions dans les Réglages.
 
 <!-- if:publish -->

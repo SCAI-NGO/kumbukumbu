@@ -81,6 +81,36 @@ jobs:
       # The slowest tests in the summary, so the next shard that grows too long shows where its time goes.
       - run: dotnet test --project tests/Kumbu.Server.Tests --configuration Release --no-build --show-slowest-tests 15 -- ${{ matrix.filter }}
 
+  # Writing to drives against a real Nextcloud (writing to drives design §11): the refusals Kumbu² relies on so that it
+  # overwrites nobody's change. The other tests use a server of their own, which can only behave as we think one does.
+  nextcloud:
+    name: Drives on Nextcloud
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      KUMBU_TEST_NEXTCLOUD: http://ada:kumbu-test-pass@127.0.0.1:8088
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start Nextcloud
+        run: >-
+          docker run -d --name nextcloud -p 127.0.0.1:8088:80
+          -e SQLITE_DATABASE=nc -e NEXTCLOUD_ADMIN_USER=ada -e NEXTCLOUD_ADMIN_PASSWORD=kumbu-test-pass -e NEXTCLOUD_TRUSTED_DOMAINS=127.0.0.1
+          nextcloud:35.0.4-apache@sha256:5595ae2387a168ecb18f68deb26bd6d18da38e10da689a1b229cc74a231a40cc
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - run: dotnet restore --locked-mode
+      - run: dotnet build tests/Kumbu.Server.Tests --configuration Release --no-restore
+      - name: Wait for Nextcloud
+        run: |
+          for _ in $(seq 60); do
+            curl -fs http://127.0.0.1:8088/status.php | grep -q '"installed":true' && exit 0
+            sleep 2
+          done
+          docker logs nextcloud
+          exit 1
+      - run: dotnet test --project tests/Kumbu.Server.Tests --configuration Release --no-build -- --filter-class Kumbu.Server.Tests.Drives.NextcloudWriteTests
+
   pdf:
     name: PDF sidecar
     runs-on: ubuntu-latest

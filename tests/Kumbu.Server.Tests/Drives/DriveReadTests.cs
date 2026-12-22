@@ -239,7 +239,7 @@ public sealed class DriveReadTests(KumbuAppFactory app)
     public async Task An_unreachable_server_is_a_drive_exception_not_a_500()
     {
         var w = await WorldAsync(new Down());
-        const string Sentence = "Cloud can't be reached right now. Kumbu² keeps no copy of drive files, so this file opens again once the server answers. Search still finds it: the index stays here.";
+        const string Sentence = "Cloud can't be reached right now. Kumbu² reads its files live, so this one opens again once the server answers. Search still finds it: the index stays here.";
 
         var refused = await Assert.ThrowsAsync<DriveException>(() => w.Store.GetAsync(P("/Cloud/Notes/plan.md"), Ct));
         Assert.Equal((DriveException.Unreachable, Sentence), (refused.Code, refused.Message));

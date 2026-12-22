@@ -15,6 +15,8 @@ Für Fragen und Anliegen zu deinen Daten wende dich an den im Impressum genannte
 
 **Deine Notizen und Dateien.** Sie werden verschlüsselt gespeichert, unter Schlüsseln, die nur dein Passwort, deine Sitzungen und die Schlüssel und Verbindungen öffnen, die du anlegst. Ihr Inhalt, ihre Namen und Pfade sind in der Datenbank nicht lesbar, auch nicht für den Betrieb. Wer einen Vault mit wem teilt, und seit wann, ist im Klartext gespeichert, damit das Teilen funktioniert.
 
+**Laufwerke.** Wenn du ein Laufwerk hinzufügst, holt dieser Server dessen Dateien mit der von dir gespeicherten Anmeldung von deinem WebDAV-Server, etwa einer Nextcloud, und bewahrt davon nur einen verschlüsselten Index auf. Erlaubst du auch Änderungen, bewahrt er eine verschlüsselte Kopie dessen auf, was er dort ändert oder löscht, 30 Tage lang oder, wenn du es so einstellst, bis zu 90; du kannst diese Kopien jederzeit sofort löschen. Ein Protokoll dieser Änderungen (wann, welche Datei, durch wen) bleibt, bis du dein Konto löschst. Kopien und Protokoll kannst nur du lesen, nicht der Betreiber.
+
 **Deine Sitzungen.** Die Anmeldung setzt ein Cookie, `__Host-kumbu_session`. Es enthält ein zufälliges Geheimnis und ist für die Anmeldung unbedingt erforderlich. Eine Sitzung endet nach 30 Minuten ohne Nutzung und spätestens nach 12 Stunden; wenn du angemeldet bleiben willst, nach 7 Tagen ohne Nutzung und spätestens nach 30 Tagen. Zu jeder Sitzung speichert der Server, wann sie zuletzt genutzt wurde, und die Art von Browser und System („Firefox on Linux“), ermittelt aus dem, was dein Browser sendet, das selbst nicht gespeichert wird, damit du deine Sitzungen in den Einstellungen sehen und beenden kannst.
 
 <!-- if:publish -->

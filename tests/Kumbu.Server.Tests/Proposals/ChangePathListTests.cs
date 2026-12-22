@@ -187,6 +187,10 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
         [
             "DELETE /api/drives/{vault}/files/{**path}",
         ],
+        ["D4"] =
+        [
+            "POST /api/account/drive-versions/{id}/restore",
+        ],
         ["Section 5"] =
         [
             "DELETE /api/account/drive-versions",

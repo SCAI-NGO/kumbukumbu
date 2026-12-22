@@ -15,6 +15,8 @@ Kwa maswali na maombi kuhusu data yako, wasiliana na mwendeshaji aliyetajwa kati
 
 **Madokezo na faili zako.** Yanahifadhiwa yakiwa yamesimbwa, chini ya funguo ambazo ni nenosiri lako, vipindi vyako, na funguo na miunganisho unayounda pekee vinavyoweza kuzifungua. Maudhui, majina na njia zake haviwezi kusomwa katika hifadhidata, hata na mwendeshaji. Nani anashiriki ghala na nani, na lini, huhifadhiwa bila kusimbwa, ili ushirikiano ufanye kazi.
 
+**Diski.** Ukiongeza diski, seva hii huchukua faili zake kutoka kwenye seva yako ya WebDAV, kama vile Nextcloud, kwa taarifa za kuingia ulizohifadhi, na huhifadhi tu faharasa yake iliyosimbwa. Ukiruhusu pia mabadiliko, huhifadhi nakala iliyosimbwa ya kile inachobadilisha au kufuta huko, kwa siku 30 au, ukichagua hivyo, hadi 90; unaweza kufuta nakala hizi mara moja. Rekodi ya mabadiliko haya (lini, faili gani, na nani) huhifadhiwa hadi ufute akaunti yako. Ni wewe tu unayeweza kusoma nakala na rekodi hiyo, si mwendeshaji.
+
 **Vipindi vyako.** Kuingia kunaweka kidakuzi (cookie) kimoja, `__Host-kumbu_session`. Kinabeba siri ya nasibu na ni cha lazima kabisa kwa kuingia. Kipindi huisha baada ya dakika 30 bila kutumika na baada ya saa 12 kwa upeo; ukichagua kubaki umeingia, baada ya siku 7 bila kutumika na baada ya siku 30 kwa upeo. Kwa kila kipindi seva huhifadhi lini kilitumika mara ya mwisho na aina ya kivinjari na mfumo ("Firefox on Linux"), kinachotambuliwa kutokana na kile kivinjari chako kinachotuma na kisichohifadhiwa zaidi ya hapo, ili uweze kuona na kumaliza vipindi vyako katika Mipangilio.
 
 <!-- if:publish -->

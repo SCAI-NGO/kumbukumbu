@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Tests.Api;
+using Kumbu.Server.Api;
 using Microsoft.AspNetCore.Mvc.Testing;
+using MongoDB.Bson;
+using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Drives;
 
@@ -164,10 +168,11 @@ public sealed class DriveFilesApiTests(KumbuAppFactory app) : IAsyncDisposable
             (HttpMethod.Get, Text), (HttpMethod.Put, Text), (HttpMethod.Get, "/api/drives/Cloud/state/Notes/plan.md"), (HttpMethod.Put, "/api/drives/Cloud/files/Notes/a.md"),
             (HttpMethod.Delete, "/api/drives/Cloud/files/Notes/plan.md?etag=x"), (HttpMethod.Get, Versions), (HttpMethod.Put, Versions + "/days"), (HttpMethod.Get, $"{Versions}/{id}/content"),
             (HttpMethod.Delete, $"{Versions}/{id}"), (HttpMethod.Delete, Versions), (HttpMethod.Get, "/api/account/drive-writes"),
+            (HttpMethod.Post, $"{Versions}/{id}/restore"), (HttpMethod.Get, Versions + "/export"), (HttpMethod.Get, "/api/account/drive-writes/export"),
         ];
         foreach (var (method, path) in routes)
         {
-            using var byKey = await w.User.SendAsync(method, path, method == HttpMethod.Put ? new { } : null, key);
+            using var byKey = await w.User.SendAsync(method, path, method == HttpMethod.Put || method == HttpMethod.Post ? new { } : null, key);
             Assert.Contains(byKey.StatusCode, new[] { HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden });
         }
 
@@ -179,6 +184,7 @@ public sealed class DriveFilesApiTests(KumbuAppFactory app) : IAsyncDisposable
         }
 
         using (var delete = await other.SendAsync(HttpMethod.Delete, $"{Versions}/{id}")) Assert.Equal(HttpStatusCode.NotFound, delete.StatusCode);
+        using (var restore = await other.SendAsync(HttpMethod.Post, $"{Versions}/{id}/restore", new { etag = (string?)null })) Assert.Equal(HttpStatusCode.NotFound, restore.StatusCode);
         using (var list = await other.GetAsync("/api/account/drive-writes")) Assert.Empty((await RestClient.JsonAsync(list)).AsArray());
         Assert.Single(await KeptAsync(w));
         Assert.Single(w.Server.Writes);
@@ -222,5 +228,242 @@ public sealed class DriveFilesApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         await w.Get<Kumbu.Server.Vaults.VaultCatalog>().DeleteVaultsAsync([w.Drive.Id], (_, _) => Task.CompletedTask, Ct);
         Assert.Empty(await KeptAsync(w));
+    }
+
+    private static Task<JsonNode> RestoreAsync(DriveWorld w, string path, string? etag, HttpStatusCode expected = HttpStatusCode.OK) =>
+        RestoreAsync(w, id: null, path, etag, expected);
+
+    private static async Task<JsonNode> RestoreAsync(DriveWorld w, string? id, string path, string? etag, HttpStatusCode expected)
+    {
+        id ??= (await KeptAsync(w)).Last(v => v!["path"]!.GetValue<string>() == path)!["id"]!.GetValue<string>();
+        return await JsonAsync(w, HttpMethod.Post, $"{Versions}/{id}/restore", new { etag }, expected);
+    }
+
+    // §11, 20
+    [Fact]
+    public async Task A_version_goes_back_over_the_changed_file_which_is_kept_first()
+    {
+        var w = await WorldAsync();
+        w.Server.Put("/Notes/plan.md", "\uFEFF# Plan\r\nmixed\n");
+        var before = w.Server.Files["/Notes/plan.md"];
+        await w.Writer.DeleteAsync(w.Job, Kumbu.Core.Paths.VaultPath.TryParse("/Cloud/Notes/plan.md", out var p) ? p : throw new InvalidOperationException(), w.ETag("/Notes/plan.md"), Ct);
+        w.Server.Put("/Notes/plan.md", "Someone's new one\n");
+        await w.Get<DriveIndexer>().CheckAsync(w.Drive, Ct);
+        w.Server.Writes.Clear();
+
+        // Not the file she saw: refused, and nothing is sent.
+        var stale = await RestoreAsync(w, "/Notes/plan.md", "\"old\"", HttpStatusCode.Conflict);
+        Assert.Equal(DriveException.Changed, stale["code"]!.GetValue<string>());
+        // There is one: it isn't taken for a new file either.
+        var taken = await RestoreAsync(w, "/Notes/plan.md", null, HttpStatusCode.Conflict);
+        Assert.Equal(DriveException.Exists, taken["code"]!.GetValue<string>());
+        Assert.Empty(w.Server.Writes);
+
+        var id = Assert.Single(await KeptAsync(w))!["id"]!.GetValue<string>();
+        var done = await RestoreAsync(w, id, "", w.ETag("/Notes/plan.md"), HttpStatusCode.OK);
+
+        // Byte for byte, whatever its line ends are.
+        Assert.Equal(before, w.Server.Files["/Notes/plan.md"]);
+        Assert.Equal("Someone's new one\n", await w.ReadKeptAsync(done["kept"]!.GetValue<string>()));
+        Assert.Equal(2, (await KeptAsync(w)).Count);
+        var entry = (await JsonAsync(w, HttpMethod.Get, "/api/account/drive-writes")).AsArray()[0]!;
+        Assert.Equal(("restore", "done"), (entry["action"]!.GetValue<string>(), entry["outcome"]!.GetValue<string>()));
+        Assert.NotNull(entry["keptUntil"]);
+    }
+
+    [Fact]
+    public async Task A_deleted_file_of_any_type_goes_back_as_a_new_one_but_over_none_that_is_there()
+    {
+        var w = await WorldAsync();
+        await DeleteBeachAsync(w);
+        await RestoreAsync(w, "/Notes/beach.jpg", null);
+        Assert.Equal("not really a picture", w.Server.Files["/Notes/beach.jpg"]);
+        Assert.Equal("*", w.Server.Writes[^1].IfNoneMatch);
+
+        w.Server.Put("/Notes/beach.jpg", "another picture");
+        await RestoreAsync(w, "/Notes/beach.jpg", null, HttpStatusCode.Conflict);
+        // Only a text is written over: this one she downloads.
+        var refused = await RestoreAsync(w, "/Notes/beach.jpg", w.ETag("/Notes/beach.jpg"), HttpStatusCode.BadRequest);
+        Assert.Equal(DriveException.NotWritable, refused["code"]!.GetValue<string>());
+        Assert.Equal("another picture", w.Server.Files["/Notes/beach.jpg"]);
+    }
+
+    [Fact]
+    public async Task A_version_goes_back_only_where_her_changes_go()
+    {
+        var w = await WorldAsync();
+        await DeleteBeachAsync(w);
+        var id = Assert.Single(await KeptAsync(w))!["id"]!.GetValue<string>();
+        w.Server.Writes.Clear();
+
+        await JsonAsync(w, HttpMethod.Put, "/api/protection", new { path = "/Cloud", readOnly = true });
+        await RestoreAsync(w, id, "", null, HttpStatusCode.Forbidden);
+        await JsonAsync(w, HttpMethod.Put, "/api/protection", new { path = "/Cloud", readOnly = false });
+        await w.Writer.AllowAsync(w.Drive, w.Owner, false, Ct);
+        await RestoreAsync(w, id, "", null, HttpStatusCode.Forbidden);
+        await JsonAsync(w, HttpMethod.Post, "/api/vaults/Cloud/delete", new { confirm = "Cloud", password = RestClient.Password });
+        var removed = await RestoreAsync(w, id, "", null, HttpStatusCode.Conflict);
+
+        Assert.Contains("Download it", removed["error"]!.GetValue<string>());
+        Assert.Empty(w.Server.Writes);
+        Assert.Equal("not really a picture", await w.ReadKeptAsync(id));
+    }
+
+    [Fact]
+    public async Task What_is_kept_comes_as_a_zip_with_the_password()
+    {
+        var w = await WorldAsync();
+        await w.ReplaceAsync("one");
+        await w.ReplaceAsync("two");
+        await DeleteBeachAsync(w);
+        await JsonAsync(w, HttpMethod.Get, Versions + "/export", null, HttpStatusCode.Forbidden);
+
+        var files = await ZipAsync(w, "&vault=Cloud");
+        Assert.Equal(["# Plan\nThe plan.\n", "not really a picture", "one"], files.Values.Order(StringComparer.Ordinal));
+        Assert.All(files.Keys, name => Assert.Matches(@"^Cloud/Notes/(plan|beach) \(\d{4}-\d\d-\d\d \d{6}( 2)?\)\.(md|jpg)$", name));
+
+        // Of a removed drive too: they are hers, not the drive's.
+        await JsonAsync(w, HttpMethod.Post, "/api/vaults/Cloud/delete", new { confirm = "Cloud", password = RestClient.Password });
+        Assert.Equal(3, (await ZipAsync(w)).Count);
+    }
+
+    private static async Task<Dictionary<string, string>> ZipAsync(DriveWorld w, string query = "")
+    {
+        var ticket = (await JsonAsync(w, HttpMethod.Post, "/api/export/ticket", new { password = RestClient.Password }))["ticket"]!.GetValue<string>();
+        using var response = await w.User.GetAsync($"{Versions}/export?ticket={Uri.EscapeDataString(ticket)}{query}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var zip = new ZipArchive(new MemoryStream(await response.Content.ReadAsByteArrayAsync(Ct)));
+        return zip.Entries.ToDictionary(e => e.FullName, e => new StreamReader(e.Open()).ReadToEnd());
+    }
+
+    [Fact]
+    public async Task A_damaged_version_costs_the_zip_no_other_and_is_named_in_it()
+    {
+        var w = await WorldAsync();
+        await w.ReplaceAsync("one");
+        await w.ReplaceAsync("two");
+        await DeleteBeachAsync(w);
+        var kept = await w.KeptAsync();
+        var db = w.Get<IMongoDatabase>();
+        var (one, beach) = (Id("one"), Id("not really a picture"));
+        await db.GetCollection<BsonDocument>(KeptVersions.CollectionName).UpdateOneAsync(d => d["_id"] == one, Builders<BsonDocument>.Update.Set("blob", new byte[40]), cancellationToken: Ct);
+        await db.GetCollection<BsonDocument>(KeptVersions.ChunksName).UpdateOneAsync(d => d["head"] == beach, Builders<BsonDocument>.Update.Set("blob", new byte[40]), cancellationToken: Ct);
+
+        var files = await ZipAsync(w);
+
+        Assert.Contains("# Plan\nThe plan.\n", files.Values);
+        Assert.Contains("Cloud/Notes/beach (", files["MISSING.txt"], StringComparison.Ordinal);
+        Assert.Contains("1 version whose name doesn't open either", files["MISSING.txt"], StringComparison.Ordinal);
+
+        ObjectId Id(string content) => ObjectId.Parse(kept.Single(v => v.Size == content.Length).Id);
+    }
+
+    [Fact]
+    public async Task A_version_being_restored_cant_be_deleted()
+    {
+        var w = await WorldAsync();
+        await DeleteBeachAsync(w);
+        var id = Assert.Single(await w.KeptAsync()).Id;
+        var deleted = HttpStatusCode.OK;
+        w.Server.BeforeWrite = () =>
+        {
+            w.Server.BeforeWrite = null;
+            deleted = w.User.SendAsync(HttpMethod.Delete, $"{Versions}/{id}").GetAwaiter().GetResult().StatusCode;
+        };
+
+        await RestoreAsync(w, id, "", null, HttpStatusCode.OK);
+
+        Assert.Equal(HttpStatusCode.Conflict, deleted);
+        Assert.Equal("not really a picture", w.Server.Files["/Notes/beach.jpg"]);
+        // The write is over, so she may delete it.
+        await JsonAsync(w, HttpMethod.Delete, $"{Versions}/{id}", null, HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task A_restore_that_waited_long_holds_its_version_again_before_it_writes()
+    {
+        var w = await WorldAsync();
+        await w.ReplaceAsync("mine");
+        var id = Assert.Single(await w.KeptAsync()).Id;
+        // As if keeping what is there now had taken hours: the hold of the version's read is over.
+        w.Server.AfterGet = () => Heads(w).UpdateOne(new BsonDocument("_id", ObjectId.Parse(id)), new BsonDocument("$set", new BsonDocument("restores.$[].until", DateTime.UtcNow.AddHours(-1))));
+        var deleted = HttpStatusCode.OK;
+        w.Server.BeforeWrite = () => deleted = w.User.SendAsync(HttpMethod.Delete, $"{Versions}/{id}").GetAwaiter().GetResult().StatusCode;
+
+        await RestoreAsync(w, id, "", w.ETag("/Notes/plan.md"), HttpStatusCode.OK);
+
+        Assert.Equal(HttpStatusCode.Conflict, deleted);
+    }
+
+    [Fact]
+    public async Task A_version_deleted_before_its_restore_writes_changes_nothing()
+    {
+        var w = await WorldAsync();
+        await w.ReplaceAsync("mine");
+        var id = Assert.Single(await w.KeptAsync()).Id;
+        w.Server.AfterGet = () => Heads(w).DeleteOne(new BsonDocument("_id", ObjectId.Parse(id)));
+        var before = w.Server.Files;
+
+        await RestoreAsync(w, id, "", w.ETag("/Notes/plan.md"), HttpStatusCode.BadRequest);
+
+        Assert.Equal(before, w.Server.Files);
+        Assert.Empty(await w.KeptAsync());
+    }
+
+    [Theory]
+    [InlineData(true), InlineData(false)]
+    public async Task A_version_whose_restore_may_still_land_cant_be_deleted_yet(bool made)
+    {
+        var w = await WorldAsync();
+        await DeleteBeachAsync(w);
+        var id = Assert.Single(await w.KeptAsync()).Id;
+        w.Server.LosesAnswer = made;
+        // Made, but nobody can look; or not made so far.
+        if (made) w.Server.BlindAfterWrites = w.Server.Writes.Count + 1;
+
+        using var response = await w.User.SendAsync(HttpMethod.Post, $"{Versions}/{id}/restore", new { etag = (string?)null });
+
+        Assert.False(response.IsSuccessStatusCode);
+        await JsonAsync(w, HttpMethod.Delete, $"{Versions}/{id}", null, HttpStatusCode.Conflict);
+    }
+
+    private static IMongoCollection<BsonDocument> Heads(DriveWorld w) => w.Get<IMongoDatabase>().GetCollection<BsonDocument>(KeptVersions.CollectionName);
+
+    [Theory]
+    [InlineData("/Notes/plan.md", true), InlineData("/Notes/beach.jpg", false)]
+    public async Task A_damaged_version_is_said_to_be_damaged_and_changes_nothing(string path, bool there)
+    {
+        var w = await WorldAsync();
+        await (there ? w.ReplaceAsync("mine") : w.DeleteAsync(path));
+        var id = Assert.Single(await w.KeptAsync()).Id;
+        await w.Get<IMongoDatabase>().GetCollection<BsonDocument>(KeptVersions.ChunksName).UpdateOneAsync(new BsonDocument("head", ObjectId.Parse(id)), Builders<BsonDocument>.Update.Set("blob", new byte[40]), cancellationToken: Ct);
+        var before = w.Server.Files;
+
+        var refused = await RestoreAsync(w, id, "", there ? w.ETag(path) : null, HttpStatusCode.BadRequest);
+
+        Assert.Contains("is damaged", refused["error"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(before, w.Server.Files);
+        await JsonAsync(w, HttpMethod.Delete, $"{Versions}/{id}", null, HttpStatusCode.NoContent);
+    }
+
+    [Theory]
+    [InlineData("plain", "plain"), InlineData("=1", "'=1"), InlineData("\t=1", "\"'\t'=1\""), InlineData("a;=1", "\"a;'=1\""), InlineData("a\t@x", "\"a\t'@x\"")]
+    [InlineData("a;\"=1\"", "\"a;'\"\"=1\"\"\""), InlineData("a\n-1", "\"a\n'-1\""), InlineData("\uFF1D1", "'\uFF1D1"), InlineData("a-b=c", "a-b=c"), InlineData(null, "")]
+    public void No_cell_of_the_table_is_a_formula(string? text, string cell) => Assert.Equal(cell, DriveFilesApi.Cell(text));
+
+    [Fact]
+    public async Task The_record_comes_as_a_table_and_says_what_is_no_longer_kept()
+    {
+        var w = await WorldAsync();
+        await w.Writer.ReplaceAsync(w.Job with { Agent = "=cmd,\"x\"", ApprovedBy = "ada" }, Kumbu.Core.Paths.VaultPath.TryParse("/Cloud/Notes/plan.md", out var p) ? p : throw new InvalidOperationException(), w.Version("/Notes/plan.md"), "mine", Ct);
+        await JsonAsync(w, HttpMethod.Delete, Versions);
+
+        using var response = await w.User.GetAsync("/api/account/drive-writes/export");
+        var lines = (await response.Content.ReadAsStringAsync(Ct)).TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+
+        Assert.Equal("attachment", response.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("time,by,approved by,", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(",\"'=cmd,\"\"x\"\"\",ada,Cloud,/Notes/plan.md,replace,done,4,no longer kept", lines[1], StringComparison.Ordinal);
     }
 }

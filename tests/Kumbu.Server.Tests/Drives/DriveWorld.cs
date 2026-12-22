@@ -72,7 +72,20 @@ internal sealed record DriveWorld(WebApplicationFactory<Program> Host, RestClien
         fake.Put("/Notes/Sub/deep.md", "# Deep\n");
         fake.Put("/Notes/beach.jpg", "not really a picture");
         fake.Put("/Private/secret.md", "# Secret\n");
-        var wait = TimeSpan.FromMilliseconds(500);
+        var (host, user, drive) = await ConnectAsync(app, hosts, log, fake, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, picks ?? ["/Notes"], null, DriveStatus.Ok), server);
+        var world = new DriveWorld(host, user, fake, drive);
+        if (allowed && server) Assert.True((await world.Writer.AllowAsync(drive, world.Owner, true, Ct)).Allowed);
+        fake.Writes.Clear();
+        fake.Requests.Clear();
+        return world;
+    }
+
+    /// <summary>A server whose requests to drives go to <paramref name="webdav"/>, a person, and her drive Cloud there, listed once.</summary>
+    internal static async Task<(WebApplicationFactory<Program> Host, RestClient User, UnlockedVault Drive)> ConnectAsync(
+        KumbuAppFactory app, List<WebApplicationFactory<Program>> hosts, ILoggerProvider log, HttpMessageHandler webdav, DriveSettings settings, bool server = true)
+    {
+        // Nothing the fake server does takes time; a real one is given some.
+        var wait = webdav is FakeWebDav ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(30);
         var host = app.PublicApi.WithWebHostBuilder(b =>
         {
             b.UseSetting("Kumbu:Mounts:WebDav", "true");
@@ -80,7 +93,7 @@ internal sealed record DriveWorld(WebApplicationFactory<Program> Host, RestClien
             b.ConfigureTestServices(s =>
             {
                 s.AddSingleton<ILoggerProvider>(log);
-                s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => fake);
+                s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => webdav);
                 s.AddSingleton(sp => new WebDavClient(sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILogger<WebDavClient>>())
                 {
                     WriteStallTimeout = wait, WriteAnswerTimeout = wait, ETagSettles = TimeSpan.Zero,
@@ -92,13 +105,8 @@ internal sealed record DriveWorld(WebApplicationFactory<Program> Host, RestClien
         var catalog = host.Services.GetRequiredService<VaultCatalog>();
         host.Services.GetRequiredService<DriveIndexer>().RunsOnItsOwn = false;
         var drive = await catalog.CreateForUserAsync("Cloud", user.User.Id, user.UserKey, Ct, kind: VaultKinds.WebDav);
-        var drives = host.Services.GetRequiredService<DriveStore>();
-        await drives.SaveSettingsAsync(drive, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, picks ?? ["/Notes"], null, DriveStatus.Ok), Ct);
+        await host.Services.GetRequiredService<DriveStore>().SaveSettingsAsync(drive, settings, Ct);
         await host.Services.GetRequiredService<DriveIndexer>().CheckAsync(drive, Ct);
-        var world = new DriveWorld(host, user, fake, drive);
-        if (allowed && server) Assert.True((await world.Writer.AllowAsync(drive, world.Owner, true, Ct)).Allowed);
-        fake.Writes.Clear();
-        fake.Requests.Clear();
-        return world;
+        return (host, user, drive);
     }
 }

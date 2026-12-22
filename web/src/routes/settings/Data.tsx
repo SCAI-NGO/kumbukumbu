@@ -9,7 +9,7 @@ import { isDrive, useVaults } from "../../api/notes";
 import { repeats } from "../../components/ConfirmTyped";
 import SharedVaultsChoiceField, { defaultSharedVaultsChoice, type SharedVaultsChoice } from "../../components/SharedVaultsChoice";
 import { dangerButtonClass, FormError, inputClass, labelClass, secondaryButtonClass } from "../../components/form";
-import { showDriveDialog, useDriveVersions } from "../../drives/files";
+import { showDriveDialog, useDriveRecord, useDriveVersions } from "../../drives/files";
 import ExportDialog from "../../data/ExportDialog";
 import ImportDialog from "../../data/ImportDialog";
 import { useEditor } from "../../state/editor";
@@ -57,12 +57,14 @@ export function ImportRow() {
   );
 }
 
-/** What was kept of files changed or deleted on her drives, a removed drive's too (writing to drives design §7): shown once there is a drive or a version. */
+/** What was kept of files changed or deleted on her drives, a removed drive's too (writing to drives design §7): shown once there is a drive, a version or an entry in the record. */
 export function DriveVersionsRow() {
   const { t } = useTranslation();
   const kept = useDriveVersions();
   const drives = useVaults().data?.some(isDrive);
-  if (!drives && !kept.data?.versions.length) return null;
+  const shown = !!drives || !!kept.data?.versions.length;
+  const record = useDriveRecord(drives === false && !!kept.data && !shown);
+  if (!shown && !record.data?.pages[0]?.length) return null;
   return (
     <Row
       icon={History}

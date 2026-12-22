@@ -242,7 +242,7 @@ towards the 120 requests a minute.
   within a day on by a day. Raising the days touches heads only. A head gets its time from the setting in the
   transaction that writes it, which also writes to the setting's document, so that a change at the same moment conflicts
   and can't miss it. In the clear: whose it is, the drive's id, the size,
-  the times, the number of chunks, the key's id and until when its write may be under way; on her account the days chosen
+  the times, the number of chunks, the key's id, until when its write may be under way, and random ids of the restores under way, each with its end; on her account the days chosen
   and random bytes that make these writes conflict.
 - They count against her storage as a figure of the person's, beside those of her vaults, reserved before a file is
   fetched; if her usage isn't known yet, it is counted first. `df` and Settings show it as a line of its own.
@@ -255,6 +255,9 @@ towards the 120 requests a minute.
 - **Delete now:** one, or all. For what had to be erased for data protection reasons; the entry in the record stays, with
   "kept version deleted". One whose write isn't known to be made can't be deleted for 15 minutes: the write may still be under way, or a
   server finish it late. A write that rests on a kept version therefore begins within 5 minutes of it and takes at most 8.
+  A restore holds the version it brings back in the same way, until its outcome is known, and 15 minutes longer if its write may still
+  land; one that a crash cut off, for at most 6 hours. A refusal
+  counts as final here: should a copy of the request sent twice on the way land after it, the version's content is on the drive.
 - **Removing the drive** says how many there are and offers them as a ZIP. They stay until their time is up, listed with
   the removed drive's name: to download, no longer to restore.
 - A hidden discreet drive's versions and entries are hidden with it, also after its removal.
@@ -338,7 +341,7 @@ On `FakeWebDav`, which gains `PUT` and `DELETE` with conditions and a switch per
 | 36 | "Delete all" while a write runs | that version stays |
 
 **Against a real Nextcloud** (a pinned image, a CI job of its own; locally with `KUMBU_TEST_NEXTCLOUD`): the server check,
-1 to 4, 16, 17, 20 and 423 by a lock. The client's HTTPS rule stays as it is; the test's handler maps the address.
+1 to 4, 16, 17, 20 (but for the removed drive) and 423 by a lock. The client's HTTPS rule stays as it is; the test's handler maps the address.
 
 ## 12. Build order
 

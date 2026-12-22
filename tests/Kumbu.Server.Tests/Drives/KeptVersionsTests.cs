@@ -147,6 +147,43 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
     }
 
     [Fact]
+    public async Task What_a_restore_reads_stays_until_that_restore_is_over()
+    {
+        var (_, owner, _) = await PersonAsync();
+        var versions = Versions();
+        var id = (await KeepAsync(versions, owner, Bytes("mine"))).Id.ToString();
+        _time.Advance(KeptVersions.Busy);
+
+        async Task ReadForAsync(string restore)
+        {
+            var (_, content) = (await versions.OpenAsync(owner, id, None, Ct, restore))!.Value;
+            await using var _ = content;
+            await content.CopyToAsync(Stream.Null, Ct);
+        }
+
+        // Held only just before the deletion, which had already found it free.
+        versions.BeforeDelete = () => ReadForAsync("one");
+        Assert.False(await versions.DeleteOneAsync(owner, id, None, Ct));
+        versions.BeforeDelete = null;
+        Assert.Equal(Bytes("mine"), await ReadAsync(versions, owner, id));
+
+        // Another restore's end doesn't end this one's hold.
+        await ReadForAsync("two");
+        await ReadForAsync("two");
+        await versions.RestoredAsync(id, "two", mayStillLand: false);
+        Assert.False(Assert.Single(await versions.ListAsync(owner, null, None, Ct)).Deletable);
+        Assert.Equal(0, await versions.DeleteAllAsync(owner, None, Ct));
+
+        // One whose write may still land holds it a while longer, and no more.
+        await versions.RestoredAsync(id, "one", mayStillLand: true);
+        _time.Advance(KeptVersions.Busy - TimeSpan.FromSeconds(1));
+        Assert.False(await versions.DeleteOneAsync(owner, id, None, Ct));
+        _time.Advance(TimeSpan.FromSeconds(1));
+        Assert.True(await versions.DeleteOneAsync(owner, id, None, Ct));
+        Assert.Equal(0, await CountAsync(KeptVersions.ChunksName));
+    }
+
+    [Fact]
     public async Task Content_other_than_the_change_was_based_on_is_not_kept()
     {
         var (_, owner, _) = await PersonAsync();
@@ -443,7 +480,11 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
         }
 
         Assert.Equal("drive-2", Assert.Single(await versions.ListAsync(owner, null, None, Ct)).Drive);
-        Assert.Equal("drive-2", Assert.Single(await Record().ListAsync(owner, null, None, null, 50, Ct)).Drive);
+        // An entry says that it can't be read, and nothing else.
+        var entries = await Record().ListAsync(owner, null, None, null, 50, Ct);
+        Assert.Equal(new DriveWriteDetails("", "", "", DriveOutcome.Unreadable, null, null, null, null), entries[1].Details);
+        Assert.Equal(("drive-2", Plan), (entries[0].Drive, entries[0].Details.Path));
+        Assert.Equal(1, (await versions.HoldAsync(owner, null, None, Ct)).Unreadable);
     }
 
     [Fact]

@@ -15,6 +15,8 @@ Per domande e richieste sui tuoi dati, rivolgiti al gestore indicato nelle note 
 
 **Le tue note e i tuoi file.** Sono conservati cifrati, con chiavi che possono aprire solo la tua password, le tue sessioni e le chiavi e connessioni che crei. Il loro contenuto, i nomi e i percorsi non sono leggibili nel database, nemmeno dal gestore. Chi condivide un vault con chi, e da quando, è conservato in chiaro, perché la condivisione funzioni.
 
+**Unità.** Se aggiungi un’unità, questo server recupera i suoi file dal tuo server WebDAV, per esempio un Nextcloud, con l’accesso che hai salvato, e ne conserva solo un indice cifrato. Se consenti anche le modifiche, conserva una copia cifrata di ciò che vi modifica o elimina, per 30 giorni o, se lo scegli, fino a 90; puoi eliminare queste copie subito. Un registro di queste modifiche (quando, quale file, da parte di chi) viene conservato finché non elimini il tuo account. Solo tu puoi leggere le copie e il registro, non il gestore.
+
 **Le tue sessioni.** L’accesso imposta un cookie, `__Host-kumbu_session`. Contiene un segreto casuale ed è strettamente necessario per l’accesso. Una sessione termina dopo 30 minuti senza uso e al massimo dopo 12 ore; se scegli di restare connesso, dopo 7 giorni senza uso e al massimo dopo 30 giorni. Per ogni sessione il server conserva quando è stata usata l’ultima volta e il tipo di browser e di sistema («Firefox on Linux»), ricavato da ciò che invia il tuo browser, che non viene conservato, così puoi vedere e chiudere le tue sessioni nelle Impostazioni.
 
 <!-- if:publish -->

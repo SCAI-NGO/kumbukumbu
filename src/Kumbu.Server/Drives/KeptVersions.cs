@@ -39,12 +39,26 @@ public sealed class KeptVersionDocument
     [BsonElement("busyUntil"), BsonIgnoreIfNull]
     public DateTime? BusyUntil { get; set; }
 
+    /// <summary>The restores that read it, each until when: it can't be deleted then either. Apart from <see cref="BusyUntil"/>, so that none ends
+    /// another's hold or the write's.</summary>
+    [BsonElement("restores"), BsonIgnoreIfNull]
+    public List<KeptRestore>? Restores { get; set; }
+
     /// <summary>Which of the person's keys sealed <see cref="Blob"/>.</summary>
     [BsonElement("key")]
     public string Key { get; set; } = "";
 
     [BsonElement("blob")]
     public byte[] Blob { get; set; } = [];
+}
+
+public sealed class KeptRestore
+{
+    [BsonElement("id")]
+    public string Id { get; set; } = "";
+
+    [BsonElement("until")]
+    public DateTime Until { get; set; }
 }
 
 /// <summary>A part of a kept version's content (collection <c>drive_version_chunks</c>), sealed under the version's own key.
@@ -116,6 +130,10 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
     /// (<see cref="KeptVersion.Holds"/>) and take (<see cref="WebDavClient.KeptWrite"/>), and for a server that finishes late.</summary>
     public static readonly TimeSpan Busy = TimeSpan.FromMinutes(15);
 
+    /// <summary>How long a restore holds a version from a read, or from just before its write, on: longer than sending it and looking at what
+    /// became of it can take. Its end shortens that.</summary>
+    internal static readonly TimeSpan Restoring = TimeSpan.FromHours(6);
+
     private static readonly TimeSpan Grace = TimeSpan.FromDays(1);
 
     // A server that lost its last second must not have lost what it said it kept: the write goes out only after this.
@@ -126,6 +144,9 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
 
     /// <summary>For tests: runs before the head is written, when every chunk is.</summary>
     internal Func<Task>? BeforeHead { get; set; }
+
+    /// <summary>For tests: runs between looking for what to delete and deleting it.</summary>
+    internal Func<Task>? BeforeDelete { get; set; }
 
     private DateTime Now => Milliseconds(time);
 
@@ -273,9 +294,25 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
         return [.. docs.Select(d => OpenHead(ring, d) is { } head ? Info(d, head) : null).OfType<KeptVersionInfo>()];
     }
 
+    /// <summary>The versions of <see cref="ListAsync"/>, none of which expires before another day is over, so that they can be read one
+    /// after the other; and how many there are besides that don't open.</summary>
+    public async Task<(IReadOnlyList<KeptVersionInfo> Versions, int Unreadable)> HoldAsync(DriveOwner owner, string? drive, HiddenDrives hidden, CancellationToken ct)
+    {
+        var now = Now;
+        await _heads.UpdateManyAsync(
+            Of(owner.UserId, drive, hidden) & Builders<KeptVersionDocument>.Filter.Gt(h => h.ExpiresAt, now),
+            Builders<KeptVersionDocument>.Update.Max(h => h.ExpiresAt, now + Grace), cancellationToken: ct);
+        var ring = await keys.ReadAsync(owner.UserId, owner.UserKey, ct);
+        var docs = await _heads.Find(Of(owner.UserId, drive, hidden) & Builders<KeptVersionDocument>.Filter.Gt(h => h.ExpiresAt, now)).SortByDescending(h => h.At).ToListAsync(ct);
+        List<KeptVersionInfo> open = [.. docs.Select(d => OpenHead(ring, d) is { } head ? Info(d, head) : null).OfType<KeptVersionInfo>()];
+        return (open, docs.Count - open.Count);
+    }
+
     /// <summary>One version and its content, checked against its hash as it ends; null for one that is gone, another person's or a
-    /// hidden drive's. One about to expire is given another day, so it doesn't go while it is read.</summary>
-    public async Task<(KeptVersionInfo Info, Stream Content)?> OpenAsync(DriveOwner owner, string id, HiddenDrives hidden, CancellationToken ct)
+    /// hidden drive's. One about to expire is given another day, so it doesn't go while it is read; for a
+    /// <paramref name="restore"/> (an id of its own), each part read holds it undeletable (<see cref="HoldAsync(string, string, CancellationToken)"/>), until
+    /// <see cref="RestoredAsync"/>.</summary>
+    public async Task<(KeptVersionInfo Info, Stream Content)?> OpenAsync(DriveOwner owner, string id, HiddenDrives hidden, CancellationToken ct, string? restore = null)
     {
         if (!ObjectId.TryParse(id, out var oid)) return null;
         var f = Builders<KeptVersionDocument>.Filter;
@@ -287,7 +324,41 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
             new FindOneAndUpdateOptions<KeptVersionDocument> { ReturnDocument = ReturnDocument.After }, ct);
         if (doc is null) return null;
         var head = OpenHead(await keys.ReadAsync(owner.UserId, owner.UserKey, ct), doc) ?? throw new DriveKeysUnreadableException();
-        return (Info(doc, head), new KeptStream(_chunks, doc, head.Key, head.Sha256));
+        return (Info(doc, head), new KeptStream(_chunks, doc, head.Key, head.Sha256, restore is null ? null : token => HoldAsync(oid, restore, Restoring, token)));
+    }
+
+    /// <summary>Holds a version for another <see cref="Restoring"/> for one restore of it; false once it is gone.</summary>
+    public Task<bool> HoldAsync(string id, string restore, CancellationToken ct) => HoldAsync(ObjectId.Parse(id), restore, Restoring, ct);
+
+    private async Task<bool> HoldAsync(ObjectId id, string restore, TimeSpan span, CancellationToken ct)
+    {
+        var others = new BsonDocument("$filter", new BsonDocument
+        {
+            { "input", new BsonDocument("$ifNull", new BsonArray { "$restores", new BsonArray() }) },
+            { "cond", new BsonDocument("$and", new BsonArray { new BsonDocument("$ne", new BsonArray { "$$this.id", restore }), new BsonDocument("$gt", new BsonArray { "$$this.until", Now }) }) },
+        });
+        var mine = new BsonArray { new BsonDocument { { "id", restore }, { "until", Now + span } } };
+        var hold = Builders<KeptVersionDocument>.Update.Pipeline(new BsonDocument[] { new("$set", new BsonDocument("restores", new BsonDocument("$concatArrays", new BsonArray { others, mine }))) });
+        return (await _heads.UpdateOneAsync(h => h.Id == id, hold, cancellationToken: ct)).MatchedCount == 1;
+    }
+
+    /// <summary>The restore <paramref name="restore"/> of <see cref="OpenAsync"/> is over. It holds the version no longer, or for another
+    /// <see cref="Busy"/> where its write <paramref name="mayStillLand"/>. A hold the database doesn't let go of now runs out by itself.</summary>
+    public async Task RestoredAsync(string id, string restore, bool mayStillLand)
+    {
+        try
+        {
+            if (mayStillLand)
+            {
+                await HoldAsync(ObjectId.Parse(id), restore, Busy, CancellationToken.None);
+                return;
+            }
+
+            await _heads.UpdateOneAsync(h => h.Id == ObjectId.Parse(id), Builders<KeptVersionDocument>.Update.PullFilter(h => h.Restores, r => r.Id == restore));
+        }
+        catch (Exception e) when (e is MongoException or TimeoutException)
+        {
+        }
     }
 
     /// <summary>Deletes one version now; false for one that is gone, not hers, a hidden drive's, or whose write may still be under
@@ -302,12 +373,15 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
     private async Task<int> DeleteAsync(DriveOwner owner, FilterDefinition<KeptVersionDocument> which, HiddenDrives hidden, CancellationToken ct)
     {
         var f = Builders<KeptVersionDocument>.Filter;
-        var filter = Of(owner.UserId, null, hidden) & (f.Eq(h => h.BusyUntil, null) | f.Lte(h => h.BusyUntil, Now)) & which;
+        var now = Now;
+        var filter = Of(owner.UserId, null, hidden) & (f.Eq(h => h.BusyUntil, null) | f.Lte(h => h.BusyUntil, now)) & !f.ElemMatch(h => h.Restores, r => r.Until > now) & which;
         var ids = await _heads.Find(filter).Project(h => h.Id).ToListAsync(ct);
         if (ids.Count == 0) return 0;
+        if (BeforeDelete is { } hook) await hook();
         var gone = (int)(await _heads.DeleteManyAsync(filter & f.In(h => h.Id, ids), ct)).DeletedCount;
-        // Without its head a version is gone, whatever happens to the request now.
-        await _chunks.DeleteManyAsync(Builders<KeptChunkDocument>.Filter.In(c => c.Head, ids), CancellationToken.None);
+        // Without its head a version is gone, whatever happens to the request now; one held since it was looked for keeps its chunks.
+        var stay = await _heads.Find(f.In(h => h.Id, ids)).Project(h => h.Id).ToListAsync(CancellationToken.None);
+        await _chunks.DeleteManyAsync(Builders<KeptChunkDocument>.Filter.In(c => c.Head, ids.Except(stay)), CancellationToken.None);
         quota.Recount(owner.UserId);
         return gone;
     }
@@ -400,7 +474,7 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
         return drive is null ? filter : filter & f.Eq(h => h.Drive, drive);
     }
 
-    private KeptVersionInfo Info(KeptVersionDocument d, Head h) => new(d.Id.ToString(), d.Drive, h.DriveName, h.Path, d.At, d.ExpiresAt, d.Size, h.Modified, d.BusyUntil is null || d.BusyUntil <= Now);
+    private KeptVersionInfo Info(KeptVersionDocument d, Head h) => new(d.Id.ToString(), d.Drive, h.DriveName, h.Path, d.At, d.ExpiresAt, d.Size, h.Modified, (d.BusyUntil is null || d.BusyUntil <= Now) && d.Restores?.Any(r => r.Until > Now) != true);
 
     private static Head? OpenHead(DriveKeyring ring, KeptVersionDocument doc)
     {
@@ -421,7 +495,7 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
 
     /// <summary>A version's content, one chunk in memory at a time. It ends only if every chunk opened in its place and all of
     /// them have the version's hash; else it throws.</summary>
-    private sealed class KeptStream(IMongoCollection<KeptChunkDocument> chunks, KeptVersionDocument doc, byte[] key, byte[] sha256) : Stream
+    private sealed class KeptStream(IMongoCollection<KeptChunkDocument> chunks, KeptVersionDocument doc, byte[] key, byte[] sha256, Func<CancellationToken, Task<bool>>? hold) : Stream
     {
         private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         private byte[] _chunk = [];
@@ -452,6 +526,7 @@ public sealed class KeptVersions(IMongoDatabase db, DriveKeys keys, StorageQuota
         private async Task<byte[]> NextAsync(CancellationToken ct)
         {
             var (n, last) = (_next, _next == doc.Chunks - 1);
+            if (hold is not null && !await hold(ct)) throw Damaged();
             var chunk = await chunks.Find(c => c.Head == doc.Id && c.N == n).FirstOrDefaultAsync(ct) ?? throw Damaged();
             byte[] bytes;
             try

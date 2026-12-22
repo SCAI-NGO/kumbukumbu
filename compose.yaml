@@ -124,7 +124,7 @@ services:
       Kumbu__Mounts__WebDav: ${KUMBU_MOUNTS_WEBDAV:-false}
       # The private networks drives may reach, as CIDR ranges (192.168.1.0/24, fd00:1::/64); empty: public addresses only.
       Kumbu__Drives__PrivateNetworks: ${KUMBU_DRIVES_PRIVATE_NETWORKS:-}
-      # May people let Kumbu² change files on their drives, each drive with a switch of its own. Being built: leave it off.
+      # May people let Kumbu² change files on their drives, each drive with a switch of its own. Off, every drive is read-only.
       Kumbu__Drives__Writing: ${KUMBU_DRIVES_WRITING:-false}
       # WebDAV on /dav/ with a share's username and password, over https. Off, /dav/ answers 404; the shares stay.
       Kumbu__Dav__Enabled: ${KUMBU_DAV_ENABLED:-true}
