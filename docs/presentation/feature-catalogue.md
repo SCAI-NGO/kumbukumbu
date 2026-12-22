@@ -308,7 +308,7 @@ The chapters build on each other. Who each part speaks to most:
 - *(opt-in)* **`sh curl`**: only from sites you allowed (hosts, port, path prefixes, a key sent as Bearer, Basic or a custom header), named sources with parameters, a fetch log; your keys sealed under a fetch key of your own; "The error is the way in" (ADR 0060): a missing host links to the pre-filled form.
 - **Tables that update themselves from the web.**
 - *(opt-in)* **Import filters:** a `.py` file in a vault with a header (`type: filter`, description, params), standard library, numpy, pandas, scipy; runs on the server, sandboxed, on data alone; a filter prototyped in a note with scipy runs unchanged.
-- *(1.1)* **Wikipedia articles** as external notes: from all 348 Wikipedias, in the languages of the vault's people (up to 10), infobox as properties, CC BY-SA attribution, free images from Wikimedia Commons stored with it; read-only text, your notes beside it; `sh external` for agents; update by hand only.
+- *(1.1)* **Wikipedia articles** as external notes: from all 348 Wikipedias, in the languages of the vault's people (up to 10), infobox as properties, about twenty facts from Wikidata as typed properties in English for named queries (`born_year < 1800`), CC BY-SA attribution, free images from Wikimedia Commons stored with it; read-only text, your notes beside it; `sh external` for agents; update by hand only.
 
 ---
 

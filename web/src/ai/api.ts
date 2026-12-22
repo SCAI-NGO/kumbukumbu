@@ -14,7 +14,7 @@ export type AiAction = "proofread" | "fair-copy" | "summary" | "translate";
 export type AiRunAction = AiAction | "prompt";
 export type AiMode = "replace" | "insert" | "new" | "show";
 export type AiStop = "end_turn" | "max_tokens" | "refusal";
-export type AiErrorKind = "key" | "rate" | "too-long" | "unavailable" | "timeout";
+export type AiErrorKind = "key" | "rate" | "too-long" | "unavailable" | "timeout" | "no-pictures";
 
 export const levels: readonly AiLevel[] = ["quick", "balanced", "thorough"];
 export const actions: readonly AiAction[] = ["proofread", "fair-copy", "summary", "translate"];
@@ -92,6 +92,8 @@ export interface AiInfo {
   pins: Pins;
   /** Outside any vault: the base configuration, no vault's override or adult filter. */
   resolved: Record<AiLevel, Resolved>;
+  /** The same among the models that read pictures, for the actions on files; none from a server without them. */
+  resolvedVision?: Record<AiLevel, Resolved>;
   /** The server's adult mode (§6.1): off, adult vaults have no AI actions. */
   adultMode: boolean;
   /** By action, a saved prompt's under `prompt:<path>`. */
@@ -118,6 +120,8 @@ export interface AiVault {
   canMarkAdult: boolean;
   overrides: Overrides;
   resolved: Record<AiLevel, Resolved>;
+  /** The same among the models that read pictures. */
+  resolvedVision?: Record<AiLevel, Resolved>;
   /** What its owner lets AI actions use there (ADR 0214), for everyone; null for no limit. */
   policy: AiPolicy | null;
   /** Everything a policy can name. */
@@ -204,6 +208,14 @@ export interface RunBody {
   /** Linked notes that go along as context; never with a selection. */
   links?: LinkRef[];
 }
+/** A picture to describe, at the version shown, in the interface's language: a picture has none of its own. */
+export interface DescribeBody {
+  vault: string;
+  path: string;
+  version: string;
+  level: AiLevel;
+  language: string;
+}
 /** A vault's AI setup to save; what is left out stays. The policy is replaced whole: without either list it is lifted. */
 export interface VaultBody {
   adult?: boolean;
@@ -262,6 +274,7 @@ interface AiPaths {
   "/api/ai/links": { parameters: LinksQuery; get: Bodiless<LinksQuery, Answer<AiLinks>> };
   "/api/ai/glossary": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<GlossarySource[]>> };
   "/api/ai/run": { parameters: NoParameters; post: Operation<NoParameters, RunBody, Answer<unknown>> };
+  "/api/ai/describe": { parameters: NoParameters; post: Operation<NoParameters, DescribeBody, Answer<unknown>> };
 }
 
 // The app's client, its middleware with it (the session's end, the password window, the version watch).
@@ -289,6 +302,9 @@ export const useAi = () =>
 /** The level `action` runs with: the one last used, else its default. */
 export const levelOf = (info: AiInfo, action: AiAction): AiLevel => info.remembered[action] ?? defaultLevels[action];
 
+/** The level a picture is described with: the one last used, else balanced. */
+export const describeLevelOf = (info: AiInfo): AiLevel => info.remembered.describe ?? "balanced";
+
 /** Whether any connected upstream is switched on: without one, the actions lead to Settings › External › LLM. */
 export const connectedOn = (info: AiInfo) => info.connected.some((c) => c.on);
 
@@ -306,7 +322,7 @@ export const promptLevelOf = (info: AiInfo, prompt: AiPrompt): AiLevel => info.r
  * prompt's under its key, which also becomes the most recent prompt), a Translate target the most recent of at most 8.
  * An unsaved prompt changes nothing.
  */
-export function remember(queryClient: QueryClient, action: AiRunAction, level: AiLevel, target: string | null, prompt: PromptRef | null = null) {
+export function remember(queryClient: QueryClient, action: AiRunAction | "describe", level: AiLevel, target: string | null, prompt: PromptRef | null = null) {
   queryClient.setQueryData<AiInfo | null>(["ai"], (info) => {
     if (!info) return info;
     if (action === "prompt") {
@@ -437,7 +453,7 @@ export function useSaveAiVault(vault: string) {
 const levelSet = new Set<string>(levels);
 const modeSet = new Set<string>(modes);
 const stops = new Set(["end_turn", "max_tokens", "refusal"]);
-const kinds = new Set(["key", "rate", "too-long", "unavailable", "timeout"]);
+const kinds = new Set(["key", "rate", "too-long", "unavailable", "timeout", "no-pictures"]);
 
 /** A line of the answer as a frame, or null for one this app doesn't know (a later server's) or can't read. */
 function frameOf(line: string): Frame | null {
@@ -506,5 +522,11 @@ export async function* readFrames(stream: ReadableStream<Uint8Array>): AsyncGene
  */
 export async function* runAction(body: RunBody, signal: AbortSignal): AsyncGenerator<Frame> {
   const stream = await call(aiApi.POST("/api/ai/run", { body, parseAs: "stream", signal }));
+  if (stream instanceof ReadableStream) yield* readFrames(stream as ReadableStream<Uint8Array>);
+}
+
+/** Starts the description of a picture and yields its frames, as `runAction` does. */
+export async function* describePicture(body: DescribeBody, signal: AbortSignal): AsyncGenerator<Frame> {
+  const stream = await call(aiApi.POST("/api/ai/describe", { body, parseAs: "stream", signal }));
   if (stream instanceof ReadableStream) yield* readFrames(stream as ReadableStream<Uint8Array>);
 }

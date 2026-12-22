@@ -22,12 +22,13 @@ export function resolvedText(t: TFunction, r: Resolved): string {
 /**
  * What each level resolves to for a note at `path`: in its vault (its overrides, its adult filter) once the server has
  * said, the base configuration until then; and, for an adult vault while the server's adult mode is off, that no action
- * runs there at all (§6.1).
+ * runs there at all (§6.1). With `vision`, among the models that read pictures, for an action on a file.
  */
-export function useResolvedFor(path: string): { resolved: Record<AiLevel, Resolved> | undefined; adultOff: boolean } {
+export function useResolvedFor(path: string, vision = false): { resolved: Record<AiLevel, Resolved> | undefined; adultOff: boolean } {
   const info = useAi().data;
   const vault = useAiVault(vaultOf(path), !!info).data;
-  return { resolved: vault?.resolved ?? info?.resolved, adultOff: !!vault?.adult && info?.adultMode === false };
+  const from = vault ?? info;
+  return { resolved: (vision && from?.resolvedVision) || from?.resolved, adultOff: !!vault?.adult && info?.adultMode === false };
 }
 
 /** A level's setting: Inherit (vaults only), Auto, or a pin. */

@@ -16,17 +16,9 @@ import { modeOf, remember, runAction, type AiAction, type AiLevel, type AiMode, 
 
 export type RunPhase = "thinking" | "writing" | "done" | "stopped" | "failed";
 
-export interface AiRun {
-  /** Tells a run from the one started after it. */
-  id: number;
-  path: string;
-  action: AiRunAction;
+/** How far a run is and what it says of itself: a note's, or a picture's description. */
+export interface RunProgress {
   level: AiLevel;
-  target: string | null;
-  /** A custom prompt's, and its name: the result's title and a new note's suffix (spec §8.4). */
-  prompt: PromptRef | null;
-  name: string | null;
-  mode: AiMode;
   /** The model's name, its upstream's and the effort, once the server has said them. */
   model: string | null;
   upstream: string | null;
@@ -40,6 +32,18 @@ export interface AiRun {
   stop: AiStop | null;
   /** The sentence for what went wrong, if anything did. */
   error: string | null;
+}
+
+export interface AiRun extends RunProgress {
+  /** Tells a run from the one started after it. */
+  id: number;
+  path: string;
+  action: AiRunAction;
+  target: string | null;
+  /** A custom prompt's, and its name: the result's title and a new note's suffix (spec §8.4). */
+  prompt: PromptRef | null;
+  name: string | null;
+  mode: AiMode;
   /** The note as the run read it: Accept writes on top of this version, Changes compares with this text. */
   base: { version: string; content: string };
   /** The range of `base` it runs on, or null for the note's whole body. */

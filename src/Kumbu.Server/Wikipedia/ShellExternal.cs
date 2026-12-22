@@ -220,7 +220,7 @@ internal sealed class ShellExternal(
     private static ExternalRow Row(SearchRow row) =>
         new(row.Item, [.. row.Languages.Select(l => new ExternalLanguage(l.Language, l.Title, l.Description))], row.Disambiguation, row.Already);
 
-    private static ExternalOutcome Outcome(AddOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code, outcome.Proposal, outcome.Images, outcome.ImagesLeft, outcome.OutOfSpace);
+    private static ExternalOutcome Outcome(AddOutcome outcome) => new(outcome.Input, outcome.Path, outcome.Refusal, outcome.Unchanged, outcome.Code, outcome.Proposal, outcome.Images, outcome.ImagesLeft, outcome.OutOfSpace, FactsMissed: outcome.FactsMissed);
 
     private static ExternalRefusal Invalid(string sentence) => new(sentence, ShellErrorKind.Invalid);
 }

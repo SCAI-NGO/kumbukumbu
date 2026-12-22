@@ -329,7 +329,7 @@ function AttachmentChip({ path, embed = false, size = null }: { path: string; em
     <Link
       to={checkpointLink ? checkpointLink(path) : viewUrl(path)}
       replace={inWindow}
-      state={{ paths: attachments } satisfies LightboxState}
+      state={{ paths: attachments, ...(note && !checkpointLink ? { note } : {}) } satisfies LightboxState}
       aria-label={t(kind === "pdf" ? "note.view.openPdf" : kind === "image" ? "note.view.openImage" : "note.view.openFile", { name })}
       className={`${chip} text-accent-text focus-visible:outline-2 focus-visible:outline-accent`}
     >
@@ -384,7 +384,7 @@ function ImageEmbed({ note, path, chip, size }: { note: string; path: string; ch
         </button>
       </span>
       {shown && (
-        <Link to={viewUrl(path)} replace={inWindow} state={{ paths: attachments } satisfies LightboxState} className="my-2 block w-fit max-w-full focus-visible:outline-2 focus-visible:outline-accent">
+        <Link to={viewUrl(path)} replace={inWindow} state={{ paths: attachments, note } satisfies LightboxState} className="my-2 block w-fit max-w-full focus-visible:outline-2 focus-visible:outline-accent">
           {size ? (
             <span data-size="" style={{ width: `${size.width}px`, height: size.height === null ? undefined : `${size.height}px` }} className="block max-w-full">
               <InlineImage path={path} name={name} sized />

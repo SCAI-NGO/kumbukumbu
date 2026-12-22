@@ -373,6 +373,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/ai/glossary"] = Reading,
         ["GET /api/ai/links"] = Reading,
         ["POST /api/ai/run"] = "a note the session already reads, sent to an upstream on the caller's own key, the answer a proposal she accepts as her own edit: it grants nothing (AI actions spec §10.1)",
+        ["POST /api/ai/describe"] = "an image the session already sees, sent to an upstream on the caller's own key, the answer hers to insert as her own edit: it grants nothing (understanding documents spec §2)",
         ["GET /api/jobs/"] = Reading,
         ["GET /api/jobs/{kind}/{vault}/files"] = Reading,
         ["POST /api/jobs/semantic-search/{vault}/retry"] = "indexes again what failed, with the provider the owner already chose, where the caller may write: it changes no content and grants nothing (background jobs design §4)",

@@ -144,6 +144,7 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
         ],
         ["S28"] =
         [
+            "POST /api/ai/describe",
             "POST /api/ai/run",
         ],
         ["S29"] =

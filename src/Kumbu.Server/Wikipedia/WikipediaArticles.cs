@@ -46,6 +46,11 @@ public sealed record AddOutcome(string Input, string? Path, string? Refusal, boo
 
     [JsonIgnore]
     public bool OutOfSpace { get; init; }
+
+    /// <summary>Whether Wikidata couldn't be asked for the article's facts, or its caller's limit was reached: the next update
+    /// asks again. For the shell alone.</summary>
+    [JsonIgnore]
+    public bool FactsMissed { get; init; }
 }
 
 /// <summary>An article as Wikipedia has it now (mount vaults design §6, external notes design §4): its main language, the
@@ -118,6 +123,8 @@ public sealed partial class WikipediaArticles(
 
     /// <summary>How long a check (<see cref="CheckAsync"/>) of one article's state stands.</summary>
     public static readonly TimeSpan CheckFor = TimeSpan.FromHours(1);
+
+    private static readonly TimeSpan FactsFor = TimeSpan.FromDays(1);
 
     private const string Writer = "Wikipedia";
 
@@ -215,8 +222,9 @@ public sealed partial class WikipediaArticles(
         return outcomes;
     }
 
-    /// <summary>A proposal's outcome, counting the pictures it records.</summary>
-    private static AddOutcome Proposed(Pictures pictures, AddOutcome outcome) => outcome.Proposal is null ? outcome : pictures.Told(outcome);
+    /// <summary>A proposal's outcome, counting the pictures it records and saying whether its facts are missing.</summary>
+    private static AddOutcome Proposed(Pictures pictures, bool missed, AddOutcome outcome) =>
+        outcome.Proposal is null ? outcome : pictures.Told(outcome with { FactsMissed = missed });
 
     private static bool Written(AddOutcome outcome) => outcome.Refusal is null && outcome.Proposal is null;
 
@@ -474,8 +482,10 @@ public sealed partial class WikipediaArticles(
 
         var titles = VaultLanguages.Capped(Ordered(union, main), target.Titles.ContainsKey).ToDictionary(l => l, l => target.Titles[l]);
         var fetched = await FetchAsync(titles, ct);
+        var (facts, missed) = await FactsAsync(target.Item, null, null, ct);
         var text = new NoteSource(
-            NoteSources.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), main, fetched.ToDictionary(f => f.Key, f => f.Value.Body));
+            NoteSources.Wikipedia, target.Item, fetched.ToDictionary(f => f.Key, f => f.Value.Language), main, fetched.ToDictionary(f => f.Key, f => f.Value.Body),
+            Facts: facts);
         // An agent's proposal records its pictures; they are fetched once it is approved.
         var pictures = await PicturesAsync(text, NoImages, vault, fetch: !Proposing(vault), ct);
 
@@ -505,7 +515,7 @@ public sealed partial class WikipediaArticles(
                 if (Proposing(vault))
                 {
                     var stored = vault.ToVault(free).Value;
-                    return Proposed(pictures, await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, pictures.Message, source), notes =>
+                    return Proposed(pictures, missed, await ProposeAsync(input, vault, free, new SealedProposalNote(stored, null, null, content, pictures.Message, source), notes =>
                         AlreadyProposed(vault, notes, target) is { } waiting ? $"Already proposed as {waiting}."
                         : notes.Any(n => n.Path == stored) ? $"{free.Value} was taken meanwhile; nothing was added."
                         : null, ct));
@@ -528,7 +538,7 @@ public sealed partial class WikipediaArticles(
                 }
 
                 articles.Add((await notes.GetAsync(free, ct))!);
-                return pictures.Told(new AddOutcome(input, free.Value, null));
+                return pictures.Told(new AddOutcome(input, free.Value, null) { FactsMissed = missed });
             }
         }, ct);
     }
@@ -614,6 +624,29 @@ public sealed partial class WikipediaArticles(
         return each.ToDictionary(e => e.Language, e => (e.Stored, e.Body), StringComparer.Ordinal);
     }
 
+    /// <summary>The facts of <paramref name="item"/>: those <paramref name="kept"/> if they were read at its
+    /// <paramref name="revision"/>, else asked for. An article never fails for want of them: Wikidata away or busy, or the
+    /// caller's limit reached, leaves those kept, and the next update asks again (Wikidata properties design §4). Those read
+    /// at a revision are remembered for a day: an item edited without a change of its facts leaves the note, and the
+    /// revision it keeps, as they are.</summary>
+    private async Task<(SourceFacts? Facts, bool Missed)> FactsAsync(string? item, SourceFacts? kept, long? revision, CancellationToken ct)
+    {
+        if (item is null || (kept is not null && kept.Revision == revision)) return (kept, false);
+        var key = $"wikidata-facts:{caller.User?.Id}:{item}:{revision}";
+        if (revision is not null && cache.TryGetValue<SourceFacts>(key, out var known)) return (known, false);
+        try
+        {
+            if (await LimitedAsync(() => client.FactsAsync(item, ct), 2) is not { } facts) return (kept, false);
+            // An answer older than the item's revision comes from a server of theirs that lags behind.
+            if (facts.Revision >= revision) cache.Set(key, facts, FactsFor);
+            return (facts, false);
+        }
+        catch (Exception e) when (e is WikipediaBusyException or WikipediaUnavailableException or WikipediaRefusedException { Code: WikipediaRefusedException.RateLimited })
+        {
+            return (kept, true);
+        }
+    }
+
     /// <summary>The first free note path in <paramref name="folder"/> for <paramref name="title"/>: the plain title, then
     /// the title as on Wikipedia, then numbered.</summary>
     private async Task<VaultPath?> FreePathAsync(VaultPath folder, string title, IReadOnlySet<string> taken, CancellationToken ct)
@@ -671,8 +704,9 @@ public sealed partial class WikipediaArticles(
         var order = Ordered(union, source.Main);
         var stored = source.Languages.ToDictionary(l => l.Key, l => l.Value.Title);
         // Only the languages it may keep are asked for: a language no one reads any more costs no request.
-        var titles = item is not null ? await SitelinksAsync(item, order, ct) : stored;
-        // An item merged into another answers with no sitelinks under its old id: the stored titles still find the article.
+        var known = item is not null ? await ItemAsync(item, order, ct) : null;
+        var titles = known?.Titles ?? stored;
+        // An item deleted, or whose articles went to another, answers with no sitelinks: the stored titles still find the article.
         if (titles.Count == 0) titles = stored;
 
         var there = new Dictionary<string, (string Title, long Revision)>(StringComparer.Ordinal);
@@ -688,14 +722,16 @@ public sealed partial class WikipediaArticles(
             .ToDictionary(l => l, l => there[l].Title);
 
         var fetched = await FetchAsync(stale, ct);
+        var (facts, missed) = known?.Revision is { } revision ? await FactsAsync(item, source.Facts, revision, ct) : (source.Facts, false);
         var updated = new NoteSource(
             NoteSources.Wikipedia, item, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Language : source.Languages[l]),
-            source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]));
+            source.Main, codes.ToDictionary(l => l, l => fetched.TryGetValue(l, out var f) ? f.Body : source.Bodies[l]),
+            Facts: facts);
         var kept = await StoredAsync(path, source.Images, ct);
         var pictures = await PicturesAsync(updated, kept, vault, fetch: !Proposing(vault), ct);
-        if (fetched.Count == 0 && item == source.Item && codes.Count == source.Languages.Count && codes.All(source.Languages.ContainsKey) && Same(kept, pictures.Images))
+        if (fetched.Count == 0 && item == source.Item && codes.Count == source.Languages.Count && codes.All(source.Languages.ContainsKey) && WikidataFacts.Same(source.Facts, updated.Facts) && Same(kept, pictures.Images))
         {
-            return pictures.Told(new AddOutcome(path.Value, path.Value, null, Unchanged: true));
+            return pictures.Told(new AddOutcome(path.Value, path.Value, null, Unchanged: true) { FactsMissed = missed });
         }
 
         return await LockedAsync(vault, async () =>
@@ -723,7 +759,7 @@ public sealed partial class WikipediaArticles(
                 // In place of an update of it the proposal holds already: this one is built on the vault's version too.
                 if (Proposing(vault))
                 {
-                    return Proposed(pictures, await ProposeAsync(
+                    return Proposed(pictures, missed, await ProposeAsync(
                         path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, pictures.Message, written, ArticleNote.FullVersion(now)), _ => null, ct));
                 }
 
@@ -742,7 +778,7 @@ public sealed partial class WikipediaArticles(
                     continue;
                 }
 
-                return pictures.Told(new AddOutcome(path.Value, path.Value, null));
+                return pictures.Told(new AddOutcome(path.Value, path.Value, null) { FactsMissed = missed });
             }
         }, ct);
     }
@@ -821,7 +857,7 @@ public sealed partial class WikipediaArticles(
 
         var pages = found.OrderBy(p => p.Order).Select(p => (p.Page, p.Description)).ToList();
         var items = pages.Select(p => p.Page.Item).OfType<string>().Distinct().ToList();
-        var sitelinks = items.Count == 0 ? new Dictionary<string, IReadOnlyDictionary<string, string>>()
+        var sitelinks = items.Count == 0 ? new Dictionary<string, WikiItem>()
             : await LimitedAsync(() => client.SitelinksAsync(items, langs, ct), Batches(items));
         var articles = vault is null ? [] : await ArticlesAsync(vault, ct);
 
@@ -829,7 +865,7 @@ public sealed partial class WikipediaArticles(
         foreach (var row in pages.GroupBy(p => p.Page.Item ?? $"{p.Page.Language}:{p.Page.Title}"))
         {
             var first = row.First().Page;
-            var titles = first.Item is { } item && sitelinks.TryGetValue(item, out var links) ? new Dictionary<string, string>(links) : new Dictionary<string, string>();
+            var titles = first.Item is { } item && sitelinks.TryGetValue(item, out var links) ? new Dictionary<string, string>(links.Titles) : new Dictionary<string, string>();
             foreach (var (page, _) in row) titles.TryAdd(page.Language, page.Title);
             var described = row.Where(p => p.Description is not null).GroupBy(p => (p.Page.Language, p.Page.Title)).ToDictionary(g => g.Key, g => g.First().Description);
             var rowLanguages = InHerOrder(titles.Keys, langs).Select(l => new RowLanguage(l, titles[l], described.GetValueOrDefault((l, titles[l])))).ToList();
@@ -954,6 +990,9 @@ public sealed partial class WikipediaArticles(
         LimitedAsync(() => client.PagesAsync(language, titles, ct), Batches(titles.Where(t => t.Length > 0 && !t.Contains('|'))));
 
     private async Task<IReadOnlyDictionary<string, string>> SitelinksAsync(string item, IReadOnlyList<string> langs, CancellationToken ct) =>
+        (await ItemAsync(item, langs, ct)).Titles;
+
+    private async Task<WikiItem> ItemAsync(string item, IReadOnlyList<string> langs, CancellationToken ct) =>
         (await LimitedAsync(() => client.SitelinksAsync([item], langs, ct)))[item];
 
     private Task<IReadOnlyDictionary<string, (long Revision, DateTime At)>> RevisionsAsync(string language, string title, CancellationToken ct) =>

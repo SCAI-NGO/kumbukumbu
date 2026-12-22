@@ -45,7 +45,7 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         var world = new FakeWikipediaWorld();
         world.Add("de", "Friedrich Schiller", "Q22670", Html("Schiller war ein Dichter in [[Weimar]].", ("Geboren", "Marbach")), "deutscher Dichter");
-        world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet in [[Weimar]].", ("Born", "Marbach")), "German poet");
+        world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet in [[Weimar]].", ("Spouse", "Charlotte")), "German poet");
         world.Add("de", "Weimar", "Q3955", Html("Weimar ist eine Stadt."));
         world.Add("en", "Mercury", "Q1", "<html><body><p><b>Mercury</b> may refer to:</p><ul>"
             + "<li><a rel=\"mw:WikiLink\" href=\"./Mercury_(planet)\">Mercury (planet)</a>, the closest planet to the Sun</li></ul></body></html>", disambiguation: true);
@@ -168,7 +168,7 @@ public sealed class WikipediaApiTests(KumbuAppFactory app) : IAsyncDisposable
         var markdown = (await OkAsync(text))["markdown"]!.GetValue<string>();
         Assert.Contains("Schiller was a poet", markdown, StringComparison.Ordinal);
         Assert.Contains("language: en", markdown, StringComparison.Ordinal);
-        Assert.Contains("Born: Marbach", markdown, StringComparison.Ordinal);
+        Assert.Contains("Spouse: Charlotte", markdown, StringComparison.Ordinal);
 
         // Not stored: no text to give; not a language: refused.
         using var missing = await user.GetAsync("/api/wikipedia/text?path=%2FWikipedia%2FFriedrich%20Schiller.md&lang=fi");

@@ -272,6 +272,60 @@ public sealed class ModelChoiceTests
         Assert.Equal((null, LevelResolver.NotOnServerKeys), (resolved.Offer, resolved.Reason));
     }
 
+    // Pictures (understanding documents spec §1): Sees reads them, the others don't.
+    private static readonly RegistryModel Sees = Grouped("d/sees", "cheap", 5) with { Vision = true };
+    private static readonly RegistryModel SeesTop = Grouped("d/sees-top", "frontier", 3) with { Vision = true };
+
+    private static Resolved Seeing(IReadOnlyList<Offer> offers, VaultRules? rules = null, LevelPin? pin = null, string? maxGroup = null) =>
+        LevelResolver.Resolve(offers, Registry, rules ?? VaultRules.None, "quick", pin, null, maxGroup, vision: true);
+
+    [Fact]
+    public void Every_shipped_model_but_Ergo_reads_pictures_and_an_unknown_one_doesnt()
+    {
+        Assert.Equal(["amazon/ergo-1-0"], ModelRegistry.Shipped.Models.Where(m => !m.Vision).Select(m => m.Id));
+        Assert.False(ModelRegistry.Shipped.Match("elsewhere", "mystery-7b").Vision);
+    }
+
+    [Fact]
+    public void For_pictures_a_level_takes_a_model_that_reads_them_and_a_blind_pin_gives_way_to_Auto()
+    {
+        var offers = Offers(("a", Top), ("a", Sees), ("a", SeesTop));
+
+        Assert.Equal((Sees, false), (Seeing(offers).Offer!.Model, Seeing(offers).Pinned));
+        Assert.Equal((Sees, false), (Seeing(offers, pin: new LevelPin("d/top", null)).Offer!.Model, Seeing(offers, pin: new LevelPin("d/top", null)).Pinned));
+        Assert.Equal((SeesTop, true), (Seeing(offers, pin: new LevelPin("d/sees-top", null)).Offer!.Model, Seeing(offers, pin: new LevelPin("d/sees-top", null)).Pinned));
+        Assert.Equal(Top, LevelResolver.Resolve(offers, Registry, VaultRules.None, "quick", null, null, null).Offer!.Model);
+    }
+
+    [Fact]
+    public void Where_only_blind_models_are_left_the_reason_says_so()
+    {
+        Assert.Equal((null, LevelResolver.NoVision), (Seeing(Offers(("a", Top))).Offer, Seeing(Offers(("a", Top))).Reason));
+        Assert.Equal(LevelResolver.NoVision, Seeing(Offers(("a", Top)), pin: new LevelPin("d/top", null)).Reason);
+        Assert.Equal(LevelResolver.NoVision, Seeing([On("s", Cheap, server: true), On("s", SeesTop, server: true)], maxGroup: "cheap").Reason);
+        Assert.Equal(LevelResolver.NoUpstream, Seeing([]).Reason);
+        // A seeing model she pinned that the server's keys don't reach stays the reason it is for text.
+        Assert.Equal(LevelResolver.NotOnServerKeys, Seeing([On("s", Cheap, server: true), On("s", SeesTop, server: true)], pin: new LevelPin("d/sees-top", null), maxGroup: "cheap").Reason);
+    }
+
+    [Fact]
+    public void An_endpoints_model_is_shown_pictures_only_when_pinned()
+    {
+        var own = On("ollama:1", Registry.Match("ollama:1", "mystery"), server: true, endpoint: true);
+
+        Assert.Equal((own, true), (Seeing([own], pin: new LevelPin(own.Model.Id, null)).Offer, Seeing([own], pin: new LevelPin(own.Model.Id, null)).Pinned));
+        Assert.Null(Seeing([own]).Offer);
+    }
+
+    [Fact]
+    public void A_policy_that_rules_out_every_seeing_model_is_the_reason_not_the_blind_ones_left()
+    {
+        var offers = Offers(("anthropic", Sees), ("mistral", Top));
+
+        Assert.StartsWith("The owner of the vault Work limits", Seeing(offers, Limited(["mistral"])).Reason);
+        Assert.Equal(LevelResolver.NoVision, Seeing(Offers(("mistral", Top)), Limited(["mistral"])).Reason);
+    }
+
     [Fact]
     public void Price_groups_rank_cheapest_first()
     {
