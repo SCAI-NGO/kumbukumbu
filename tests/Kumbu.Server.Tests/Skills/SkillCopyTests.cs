@@ -320,6 +320,27 @@ public sealed class SkillCopyTests(KumbuAppFactory app)
         Assert.Equal(["SKILL.md", "ref/guide.md", "scripts/run.py"], await FilesAsync(alice, "/Skills/x"));
     }
 
+    [Theory]
+    [InlineData("move", true)]
+    [InlineData("copy", false)]
+    public async Task What_is_not_for_AI_stays_so_where_the_skill_moves(string how, bool stays)
+    {
+        var alice = await UserWithSkillAsync();
+        foreach (var path in new[] { "/Skills/x/SKILL.md", "/Skills/x/scripts/run.py" })
+        {
+            using var marked = await alice.SendAsync(HttpMethod.Put, "/api/protection", new { path, notForAi = true });
+            Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        }
+
+        using var response = await alice.SendAsync(HttpMethod.Post, $"/api/skills/{how}", new { from = "/Skills/x", to = "Work" });
+
+        Assert.Equal("/Work/_skills/x", await PathOfAsync(response));
+        var store = Store(alice);
+        Assert.Equal(stays, (await store.GetAsync(P("/Work/_skills/x/SKILL.md"), Ct))!.NotForAi.Mine);
+        Assert.Equal(stays, (await StoreAttachments.GetAsync(store, P("/Work/_skills/x/scripts/run.py"), Ct))!.NotForAi.Mine);
+        Assert.False((await store.GetAsync(P("/Work/_skills/x/ref/guide.md"), Ct))!.NotForAi.Mine);
+    }
+
     [Fact]
     public async Task Move_needs_write_on_the_source()
     {
