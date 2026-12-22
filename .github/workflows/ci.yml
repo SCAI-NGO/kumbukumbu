@@ -31,8 +31,9 @@ jobs:
     # Ubuntu 26.04 for OpenSSL 3.5, which ML-KEM needs (ADR 0149), here and in the other jobs that run the server.
     runs-on: ubuntu-26.04
     # The server tests, split by namespace across runners; within each, the app's test classes run in four parallel parts
-    # (AppCollections). The api and rest shards take about 10 minutes each: 20 leaves room without hiding a hang.
-    timeout-minutes: 20
+    # (AppCollections). The api and rest shards take about 13 minutes each, and 20 on a slow runner: 25
+    # leaves room without hiding a hang.
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
