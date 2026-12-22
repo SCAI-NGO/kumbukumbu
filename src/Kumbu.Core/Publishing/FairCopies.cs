@@ -809,9 +809,14 @@ public static partial class FairCopies
     private static bool Mentions(string text, Own? own) =>
         text.Length > 0 && Readable(text) is var readable && (own?.Mention.IsMatch(readable) == true || AddressRegex().IsMatch(readable));
 
+    /// <summary>Whether another site's link carries the server's host in its query or title, or a note's address anywhere: an
+    /// archive's or a proxy's has it in its path, where a mere host name may be anything.</summary>
+    private static bool Carries(string destination, string title, Own? own) =>
+        Mentions(QueryOf(destination) + "\n" + title, own) || AddressRegex().IsMatch(Readable(destination));
+
     /// <summary>A note's address, <c>https://…/n/&lt;vault's id&gt;/&lt;path&gt;</c>, at whatever host: the server had another name when it was
     /// copied, or has several. A move of the note follows it there too (<see cref="Links.VaultLink"/>), so it always holds the path of now.</summary>
-    private const string Address = $@"(?:https?:)?//[^\s/?#<>]+?{Slash}n{Slash}[0-9a-f]{{32}}(?![0-9a-z])[^\s<>]*";
+    private const string Address = $@"(?:https?:)?//[^\s/<>]+?{Slash}n{Slash}[0-9a-f]{{32}}(?![0-9a-z_-]|\.[0-9a-z])[^\s<>]*";
 
     private const string Slash = "(?:/|&#0*47;|&#x0*2f;|&sol;|%2f)";
 
@@ -1149,7 +1154,7 @@ public static partial class FairCopies
                     if (angle.Url is null) htmlEnd = angle.End;
                     // An autolink's text is its URL: a web one stays whole, any other goes whole.
                     else if (Classify(angle.Url, _copier.Own) == Kind.Web && !angle.Url.Any(c => char.IsWhiteSpace(c) || c == '|')
-                        && !Mentions(QueryOf(angle.Url), _copier.Own))
+                        && !Carries(angle.Url, "", _copier.Own))
                     {
                         if (plain) o.Append(angle.Url);
                         else o.Append(s[p..angle.End], kept: true);
@@ -1165,8 +1170,8 @@ public static partial class FairCopies
                 else if ((c == '[' || (c == '!' && p + 1 < limit && s[p + 1] == '[')) && Link(p, limit) is { } link)
                 {
                     var kind = Classify(link.Destination, _copier.Own);
-                    // Another site's link that carries the server's host in its query or title is its text too.
-                    if (kind == Kind.Web && Mentions(QueryOf(link.Destination) + "\n" + link.Title, _copier.Own)) kind = Kind.Own;
+                    // Another site's link that carries one of ours is its text too.
+                    if (kind == Kind.Web && Carries(link.Destination, link.Title, _copier.Own)) kind = Kind.Own;
                     // In a table row GFM would split a kept destination or title at its '|', and read what follows anew.
                     if (kind == Kind.Web && (link.Destination.Contains('|') || link.Title.Contains('|'))) kind = Kind.Other;
                     if (!plain && kind == Kind.Vault && _copier.MarkdownNoteHref(link.Destination) is { } href)
