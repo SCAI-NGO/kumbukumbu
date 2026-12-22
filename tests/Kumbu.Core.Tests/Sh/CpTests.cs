@@ -300,4 +300,16 @@ public class CpTests
         Assert.Null(await Content("/W/Thinkers/Ayn Rand.md"));
         Assert.NotNull((await _store.GetAsync(P("/P/Thinkers/Ayn Rand.md"), Ct))!.Source);
     }
+
+    [Fact]
+    public async Task A_folder_moves_though_an_article_it_leaves_has_a_picture_not_for_AI()
+    {
+        Article("/W/Thinkers/Friedrich Schiller.md", "Q22670", "Friedrich Schiller");
+        Article("/P/Friedrich Schiller.md", "Q22670", "Friedrich Schiller");
+        _store.Put(_store.AddAttachment("/W/Thinkers/.wikipedia/Friedrich Schiller/a.png") with { SourceOf = P("/W/Thinkers/Friedrich Schiller.md"), NotForAi = new(Mine: true, Owner: false) });
+
+        var result = await Run("mv /W/Thinkers/ /P/");
+
+        Assert.False(result.IsError, result.Output);
+    }
 }

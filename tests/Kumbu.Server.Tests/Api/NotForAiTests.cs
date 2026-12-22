@@ -261,6 +261,20 @@ public sealed class NotForAiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task What_a_move_taken_back_leaves_in_the_trash_is_hidden()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateAsync("a.md", "A\n");
+        var store = new EncryptedNoteStore(app.PublicApi.Services.GetRequiredService<VaultCatalog>(), new UserCredential(alice.User.Id, alice.UserKey));
+        var path = VaultPath.Root.Child("Work").Child("a.md");
+        var note = (await store.GetAsync(path, Ct))!;
+
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { note }, NotForAi = { path } }, note.LastWriter, note.Ref!, DateTime.UtcNow, Ct));
+
+        Assert.True(Assert.Single(await store.ListTrashAsync(path, Ct)).Note.NotForAi.Mine);
+    }
+
+    [Fact]
     public async Task A_move_still_rewrites_links_inside_a_hidden_note()
     {
         var alice = await RestClient.NewAsync(app.PublicApi, "Work");

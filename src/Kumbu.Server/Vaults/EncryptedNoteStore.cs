@@ -476,7 +476,7 @@ public sealed class EncryptedNoteStore(
 
                 foreach (var current in batch.Trashes)
                 {
-                    if (await TrashInAsync(session, vault, current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
+                    if (await TrashInAsync(session, vault, KeptFromAi(current.Path) is { } hidden ? current with { Protection = hidden } : current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
                     apply.Add(trashed);
                 }
 
@@ -486,7 +486,7 @@ public sealed class EncryptedNoteStore(
                     var deleted = await catalog.Attachments.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
                     if (deleted.DeletedCount == 0) return Refuse(current.Path);
 
-                    var trashed = new TrashedAttachment(current, by, at, batch.Changeset, byRef);
+                    var trashed = new TrashedAttachment(KeptFromAi(current.Path) is { } hidden ? current with { Protection = hidden } : current, by, at, batch.Changeset, byRef);
                     WriterRef.RequireStorable(trashed.Ref);
                     var trashId = ObjectId.GenerateNewId();
                     await catalog.AttachmentTrash.InsertOneAsync(

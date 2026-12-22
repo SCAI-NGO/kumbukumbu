@@ -199,7 +199,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         }
 
         batch.Creates.AddRange(notes.Select(n => new StoredNote(n.To, contents[n.To], 1, writer, now, [], Changeset: batch.Changeset, Ref: reference, Source: n.From.Source,
-            Travels: command == Mv ? plan?.Travels.GetValueOrDefault(n.To) : (across ? plan?.Travels.GetValueOrDefault(n.To) : n.From.Travels)?.OfCopy())));
+            Travels: command == Mv ? plan?.Travels.GetValueOrDefault(n.To) : (across ? plan?.Travels.GetValueOrDefault(n.To) : n.From.Travels)?.OfCopy(now))));
         // An article stays the source's in the other vault: the store checks the copy against the note it names.
         foreach (var (from, to) in notes.Where(n => n.From.Source is not null)) batch.SourceCopies[to] = from.Path;
         foreach (var (from, to) in plan is null ? files : [.. files, .. plan.Brought])

@@ -12,7 +12,8 @@ namespace Kumbu.Core.Notes;
 /// <param name="Places">Where the note lay before, oldest first, moves within a vault included.</param>
 /// <param name="Here">Since when it has been where it is.</param>
 /// <param name="Links">The note's links that didn't come along with their notes, by <see cref="Key"/>.</param>
-public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here, IReadOnlyDictionary<string, Travels.Left> Links)
+/// <param name="Partial">Whether links were left out of <paramref name="Links"/>, once there were too many (<see cref="MaxLinks"/>).</param>
+public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here, IReadOnlyDictionary<string, Travels.Left> Links, bool Partial = false)
 {
     /// <summary>A place holds one note at a time, so a place and a time name a note, whatever took its place since.</summary>
     public sealed record Place(VaultPath Path, DateTime Since, DateTime Until);
@@ -34,25 +35,29 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
     public static string Key(NoteLink link) => (link is WikiLink ? "[[" : "(") + link.Target;
 
     /// <summary>The id of the vault in which <paramref name="link"/> was written, in a note with the record <paramref name="travels"/>
-    /// now in the vault with the id <paramref name="vaultId"/>; null if it isn't known: a full record leaves links out.</summary>
+    /// now in the vault with the id <paramref name="vaultId"/>; null if it isn't known: the record is <see cref="Partial"/>.</summary>
     public static string? WrittenIn(string vaultId, Travels? travels, NoteLink link) => travels?.Links.GetValueOrDefault(Key(link)) is { } took
         ? took.From.Vault
-        : travels is null || travels.Links.Count < MaxLinks ? vaultId : null;
+        : travels is { Partial: true } ? null : vaultId;
 
-    /// <summary>The record of a copy whose note has this one: its links, as where each was written holds for the copy too, but
+    /// <summary>The record of a copy made at <paramref name="now"/> of the note that has this one: its links, as where each was written holds for the copy too, but
     /// not its places, as the copy isn't the note (ADR 0221, 0224). Null if there is none to keep.</summary>
-    public Travels? OfCopy() => Links.Count == 0 ? null : new Travels([], Here, Links);
+    public Travels? OfCopy(DateTime now) => Links.Count == 0 ? null : new Travels([], now, Links, Partial);
 
-    /// <summary>The record once <paramref name="links"/> were rewritten: what is known of a link is known of its new text.</summary>
-    public Travels Rewritten(IEnumerable<(NoteLink Link, string Replacement)> links)
+    /// <summary>The record once <paramref name="links"/> were rewritten, which made the text <paramref name="content"/>: what is known
+    /// of a link is known of its new form. The old one stays known for a revert, while there is room.</summary>
+    public Travels Rewritten(IReadOnlyList<(NoteLink Link, string Replacement)> links, string content)
     {
         var known = new Dictionary<string, Left>(Links, StringComparer.Ordinal);
         foreach (var (link, replacement) in links)
         {
-            if (known.Count < MaxLinks && Links.GetValueOrDefault(Key(link)) is { } took && NoteLink.Parse(replacement) is [var now, ..]) known.TryAdd(Key(now), took);
+            if (Links.GetValueOrDefault(Key(link)) is { } took && NoteLink.Parse(replacement) is [var now, ..]) known.TryAdd(Key(now), took);
         }
 
-        return this with { Links = known };
+        if (known.Count <= MaxLinks) return this with { Links = known };
+        var there = NoteLink.Parse(content).Select(Key).ToHashSet(StringComparer.Ordinal);
+        known = known.Where(l => there.Contains(l.Key)).ToDictionary(StringComparer.Ordinal);
+        return this with { Links = known.Take(MaxLinks).ToDictionary(StringComparer.Ordinal), Partial = Partial || known.Count > MaxLinks };
     }
 
     /// <summary>Since when the note has been where it is.</summary>
@@ -69,7 +74,7 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
 
     private static Travels Next(StoredNote note, string vaultId, DateTime until, DateTime here, IReadOnlyDictionary<string, Left>? links) => new(
         [.. (note.Travels?.Places ?? []).Append(new Place(note.Path.WithVault(vaultId), Since(note), until)).TakeLast(MaxPlaces)], here,
-        links ?? note.Travels?.Links ?? NoLinks);
+        links ?? note.Travels?.Links ?? NoLinks, note.Travels is { Partial: true });
 }
 
 /// <summary>The notes of a vault by where they lay before (<see cref="Travels.Places"/>).</summary>
@@ -91,10 +96,10 @@ internal sealed class Arrivals
         _aliases = aliases;
     }
 
-    /// <summary>Where the note is now that a link a note took along meant; <paramref name="left"/> tells which. Null for one that
-    /// is back in the vault it was written in and led to a note only elsewhere, which isn't told there (ADR 0224).</summary>
-    public VaultPath? Meant(Travels.Left left, NoteLink link) => left.To is not { } to ? Named(left.From, link)
-        : left.From.Vault == _vaultId && to.Vault != _vaultId ? null
+    /// <summary>Where the note is now that a link a note took along meant; <paramref name="left"/> tells which. One that is
+    /// back in the vault it was written in means what it names there, not the note it led to elsewhere (ADR 0224).</summary>
+    public VaultPath? Meant(Travels.Left left, NoteLink link) => left.To is not { } to || (left.From.Vault == _vaultId && to.Vault != _vaultId)
+        ? Named(left.From, link)
         : At(to, left.At);
 
     /// <summary>Where the note is now that lay at <paramref name="place"/> at <paramref name="when"/>; null if none did.</summary>

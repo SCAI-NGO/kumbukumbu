@@ -16,7 +16,7 @@ in the vault it was passing through, whoever wrote them and wherever.
 - **Files come along only for links of the vault the note leaves**: written there, or taken along out of it earlier. The file of any other link stays, and the link is counted among those left behind.
 - **Back in the vault it was written in, a link means what it meant there**: it is mended if that note moved, and stays as written otherwise, whatever it led to in between. In a third vault it is mended by where it led on the way, as any other.
 - **What is known of a link stays with it**: when its text is rewritten, when it moves on together with what it leads to, and in a copy (`cp`), within a vault and into another. So a copy's links are mended, too, once their notes follow; ADR 0221 had a copy take nothing along.
-- A record is bounded (a thousand links). Of a link that a full one leaves out, it isn't known where it was written, so it brings nothing and isn't mended.
+- A record is bounded (a thousand links) and says when it had to leave some out. Of a link it has nothing about then, it isn't known where it was written, so it brings nothing and isn't mended.
 
 ## Why
 
@@ -28,5 +28,5 @@ in the vault it was passing through, whoever wrote them and wherever.
 
 - A note made in the wrong vault with a link to a file of the right one shows the file once it is there, and leaves it behind when it moves on. The answer says so; the file can be moved by hand.
 - While a note is in a vault, its links are kept up there as all others: a rename of what they lead to rewrites them, and the text goes with the note.
-- Text pasted by hand has no record: it is of the vault it was pasted in. So is a note that a checkpoint brings back after it was deleted.
+- Text pasted by hand, or a link that a client rewrites itself after a rename (Obsidian does), has no record: it is of the vault it was pasted in. So is a note that a checkpoint brings back after it was deleted.
 - A file that is in both vaults with the same bytes counts as each vault's own.

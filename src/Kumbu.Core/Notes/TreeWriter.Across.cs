@@ -38,12 +38,14 @@ public sealed partial class TreeWriter
 
         var leave = new NoteBatch { Changeset = await ChangesetAsync(source, ct) };
         ShellResult? stayed = null;
+        var hide = false;
         if (!await TrashAsync(leave, source, ct)) stayed = Moved(source);
-        else if (leave.Trashes.Where(n => n.NotForAi.Any).Select(n => n.Path).Concat(leave.AttachmentTrashes.Where(a => a.NotForAi.Any).Select(a => a.Path))
+        else if (leave.Trashes.Where(n => n.NotForAi.Any).Select(n => n.Path).Concat(leave.AttachmentTrashes.Where(a => a.NotForAi.Any && !(a.SourceOf is { } of && copied.Skipped.Contains(of))).Select(a => a.Path))
             .FirstOrDefault(p => !copied.NotForAi.Contains(p) && !copied.Skipped.Contains(p)) is { } marked)
         {
             // Marked since the copy was made, which would go without the mark.
             stayed = Moved(marked);
+            hide = true;
         }
         else
         {
@@ -72,6 +74,7 @@ public sealed partial class TreeWriter
         // Never cancelled: a client gone away must not leave the copy behind.
         var undo = new NoteBatch { Changeset = await ChangesetAsync(target, CancellationToken.None) };
         foreach (var path in copied.Created) await TrashAsync(undo, path, CancellationToken.None);
+        if (hide) undo.NotForAi.UnionWith(copied.Created);
         await CommitAsync(undo, target, CancellationToken.None);
         return TreeChange.Failed(stayed);
     }
@@ -185,7 +188,9 @@ public sealed partial class TreeWriter
             if (home is not null) travels[to] = Travels.After(from, home, leaving, left);
             void Leave(NoteLink link, Travels.Left? what)
             {
-                if (what is not null && left.Count < Travels.MaxLinks) left.TryAdd(Travels.Key(link), what);
+                if (what is null) return;
+                if (left.Count < Travels.MaxLinks) left.TryAdd(Travels.Key(link), what);
+                else if (!left.ContainsKey(Travels.Key(link))) travels[to] = travels[to] with { Partial = true };
             }
 
             // An article's text is its source's, to be copied as it is; the source's relink points its links in the other vault.
@@ -244,7 +249,7 @@ public sealed partial class TreeWriter
             if (list.Count == 0) continue;
             if (NoteMover.Apply(from.Content, list) is not { } content) return new Across(contents, [], 0, 0) { Changed = from.Path };
             contents[to] = content;
-            if (travels.TryGetValue(to, out var along)) travels[to] = along.Rewritten(list);
+            if (travels.TryGetValue(to, out var along)) travels[to] = along.Rewritten(list, content);
             rewritten += list.Count;
         }
 
@@ -337,7 +342,7 @@ public sealed partial class TreeWriter
             if (upkeep) batch.LinkRewrites.Add(path);
             batch.Replaces.Add((current, NoteWriter.Next(
                 current, content, Writers.Marked(writer, Mv), reference, now, upkeep ? null : changeset, keepCurrent: true, message: upkeep ? NoteMover.LinkRewrite : null)
-                with { Travels = current.Travels?.Rewritten(list) }));
+                with { Travels = current.Travels?.Rewritten(list, content) }));
             count += list.Count;
             // Never named to an agent it is hidden from.
             if (current.Hidden) hidden++;
