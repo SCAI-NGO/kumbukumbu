@@ -354,6 +354,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/ai/prompts/acceptance"] = Reading,
         ["POST /api/ai/prompts/accept"] = "the caller's own note that she read a prompt others can change: it changes no content and grants nothing (ADR 0213)",
         ["GET /api/ai/glossary"] = Reading,
+        ["GET /api/ai/links"] = Reading,
         ["POST /api/ai/run"] = "a note the session already reads, sent to an upstream on the caller's own key, the answer a proposal she accepts as her own edit: it grants nothing (AI actions spec §10.1)",
         ["GET /api/proposals"] = Reading,
         ["GET /api/proposals/count"] = Reading,

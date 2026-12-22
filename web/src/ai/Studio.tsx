@@ -3,6 +3,7 @@ import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { errorText } from "../api/error-text";
+import { isDrive, useVaults } from "../api/notes";
 import { inVault, vaultOf } from "../api/paths";
 import { FormError, labelClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { Sheet } from "../components/Sheet";
@@ -11,8 +12,9 @@ import { vaultPageUrl } from "../vaults/open";
 import { actions, connectedOn, levelOf, levels, promptLevelOf, savedPrompt, unaccepted, useAi, useGlossarySources, usePrompts, type AiAction, type AiInfo, type AiLevel, type AiPrompt } from "./api";
 import { PreviewBadge, useBlocked } from "./BeeMenu";
 import { LevelsSection, resolvedText, useResolvedFor } from "./Levels";
+import { LinkedNotes, useLinkedNotes } from "./LinkedNotes";
 import { OnSelection } from "./OnSelection";
-import { closeStudio, openAcceptance, openPrompts, useAiRun, useRun } from "./run";
+import { closeStudio, openAcceptance, openPrompts, useAiRun, useRun, useSelected } from "./run";
 import { TargetField } from "./TranslateSheet";
 
 type Tab = "actions" | "levels" | "glossary";
@@ -76,11 +78,17 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
   const translate = choice.kind === "action" && choice.action === "translate";
   const keyed = connectedOn(info);
   const { resolved } = useResolvedFor(path);
-  const ready = keyed && blocked === null && !!resolved?.[level].name && (translate ? to.trim() !== "" : choice.kind === "action" || (!!prompt && prompt.problem === null));
+  // Neither on a selection, nor on a drive, nor with a prompt others can change (deepened AI actions spec §3).
+  const vault = useVaults().data?.find((v) => v.name === vaultOf(path));
+  const selected = useSelected(path);
+  const linkable = blocked === null && !selected && !!vault && !isDrive(vault) && (choice.kind === "action" || prompt?.acceptance === null);
+  const linked = useLinkedNotes(path, linkable);
+  const ready = keyed && blocked === null && linked.links !== null && !!resolved?.[level].name && (translate ? to.trim() !== "" : choice.kind === "action" || (!!prompt && prompt.problem === null));
 
   const submit = () => {
-    if (choice.kind === "action") void run(path, { action: choice.action, level, target: translate ? to.trim().slice(0, 100) : null });
-    else if (prompt) void run(path, { action: "prompt", level, prompt: savedPrompt(prompt) });
+    const links = linked.links ?? [];
+    if (choice.kind === "action") void run(path, { action: choice.action, level, target: translate ? to.trim().slice(0, 100) : null, links });
+    else if (prompt) void run(path, { action: "prompt", level, prompt: savedPrompt(prompt), links });
   };
 
   const shared = prompts.filter((p) => p.shared);
@@ -171,6 +179,7 @@ function ActionsTab({ path, info }: { path: string; info: AiInfo }) {
           )}
         </div>
       )}
+      {linkable && <LinkedNotes chosen={linked} />}
       {!keyed && <p className="text-sm text-text-body">{t("ai.menu.noKey")}</p>}
       <button type="button" disabled={!ready} title={blocked ?? undefined} onClick={submit} className={primaryButtonClass}>
         {t("ai.studio.run")}

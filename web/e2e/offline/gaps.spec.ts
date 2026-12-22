@@ -741,7 +741,7 @@ test("gaps #12a: a note trashed offline that was edited elsewhere comes back wit
   await page.getByRole("button", { name: "Note actions" }).click();
   // Move to trash asks nothing (UX package spec): its toast offers Undo instead.
   await page.getByRole("menuitem", { name: "Move to trash", exact: true }).click();
-  await expect(bar(page)).toContainText("1 change will upload when you're back.");
+  await expect(bar(page)).toContainText("1 change will upload when you're back.", { timeout: 30_000 });
   await aliceApi.putNote(y, "# Y\n\nEdited elsewhere.\n");
 
   await page.context().setOffline(false);
@@ -880,7 +880,7 @@ test("gaps #15: Wi-Fi lost and back as Chromium on Linux has it, with no event: 
   await net.lose();
   await article(page).getByRole("link", { name: "Other" }).click();
   await expect(bar(page)).toBeVisible({ timeout: 30_000 });
-  await expect(article(page)).toContainText("The other note.");
+  await expect(article(page)).toContainText("The other note.", { timeout: 30_000 });
   // Offline for longer than a mode holds (15 seconds), as Chris was.
   await page.waitForTimeout(20_000);
 

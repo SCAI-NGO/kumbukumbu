@@ -511,6 +511,15 @@ public sealed class MembershipApiTests(KumbuAppFactory app)
         var (alice, bob, vaultId, membershipId) = await SharedAsync(api);
         var (key, _) = await KeyAsync(api, bob, "Laptop", vaultId);
         using var socket = await SocketAsync(api, bob, key);
+        // Connected before the server lists it: a hint sent before that would be missed.
+        var hub = api.Services.GetRequiredService<SyncHub>();
+        var waiting = System.Diagnostics.Stopwatch.StartNew();
+        while (!hub.Held.Any(h => h.VaultId == vaultId))
+        {
+            Assert.True(waiting.Elapsed < TimeSpan.FromSeconds(10), "The hub doesn't hold the connection.");
+            await Task.Delay(20, Ct);
+        }
+
         // A hint says the socket is up, its vaults worked out again at the upgrade: an end before that would be seen there.
         await alice.CreateAsync("up.md", "x\n");
         Assert.NotNull(await ReceiveAsync(socket, TimeSpan.FromSeconds(3)));

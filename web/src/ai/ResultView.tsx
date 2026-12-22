@@ -83,7 +83,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const moved = useNote(run.path, { cached: true }).data?.version !== run.base.version;
   const stale = on && moved ? t("ai.run.changed") : null;
   const again = (level: (typeof levels)[number]) =>
-    void start(run.path, { action: run.action, level, target: run.target, prompt: run.prompt && { ref: run.prompt, name: run.name ?? "", mode: run.mode } }, on);
+    void start(run.path, { action: run.action, level, target: run.target, prompt: run.prompt && { ref: run.prompt, name: run.name ?? "", mode: run.mode }, links: run.links }, on);
   // A new note's suffix: the translation's target, or the prompt's name.
   const suffix = run.target ?? run.name;
   const save = useSaveNote(run.path);
@@ -113,6 +113,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
       : t(run.phase === "done" ? "ai.result.done" : "ai.result.stopped", { seconds: tenths }),
     run.phase === "thinking" && run.thought > 0 && t("ai.result.thought", { chars: run.thought.toLocaleString(formatLocale()) }),
     run.selection && t("ai.result.onSelection"),
+    run.links.length > 0 && t("ai.result.linked", { count: run.links.length }),
     t(`ai.levels.${run.level}`),
     run.model && run.upstream ? t("ai.via", { model: run.model, upstream: run.upstream }) : run.model,
     effort,

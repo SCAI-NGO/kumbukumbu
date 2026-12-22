@@ -90,7 +90,8 @@ public sealed record AiUpstreamSetting(string Id, bool On);
 public sealed record SetAiSettingsRequest(
     Dictionary<string, LevelPin>? Pins = null, List<AiUpstreamSetting>? Upstreams = null, List<AiGlossaryRow>? Glossary = null, List<string>? Forget = null);
 
-public sealed record AiRunRequest(string Vault, string Path, string Version, string Action, string Level, string? Target = null, AiPromptRef? Prompt = null, AiSelection? Selection = null);
+public sealed record AiRunRequest(string Vault, string Path, string Version, string Action, string Level, string? Target = null, AiPromptRef? Prompt = null, AiSelection? Selection = null,
+    IReadOnlyList<AiLinkRef>? Links = null);
 
 /// <summary>The part of the note a run works on: UTF-16 offsets into its text at the version the run names, never the text
 /// itself, so what goes out is always the stored note's (deepened AI actions spec §1).</summary>
@@ -155,6 +156,7 @@ public static class AiApi
         ai.MapGet("/prompts/acceptance", AcceptanceAsync).Errors(400, 401, 403, 404);
         ai.MapPost("/prompts/accept", AcceptAsync).Errors(400, 401, 403, 404, 409);
         ai.MapGet("/glossary", GlossarySourcesAsync).Errors(400, 401, 403, 404);
+        ai.MapGet("/links", LinksAsync).Errors(400, 401, 403, 404, 409);
         ai.MapPost("/run", RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 413, 429);
     }
 
@@ -424,6 +426,16 @@ public static class AiApi
         if (body0.Length > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, "This note is too long for an AI action.");
 
         var access = await AccessAsync(path.Segments[0], notes, ct);
+        IReadOnlyList<LinkedNote> linked = [];
+        if (body.Links is { Count: > 0 } links)
+        {
+            if (passage) throw ApiErrors.BadRequest(LinkedNotes.WithSelectionSentence);
+            if (custom?.Others == true) throw ApiErrors.BadRequest(LinkedNotes.WithSharedPromptSentence);
+            if (access.Vault.Kind == VaultKinds.WebDav) throw ApiErrors.BadRequest(LinkedNotes.OnDriveSentence);
+            linked = await LinkedNotes.ReadAsync(notes, note, links, ct);
+            if (body0.Length + linked.Sum(l => l.Body.Length) > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, LinkedNotes.TooLongSentence);
+        }
+
         var adult = access.Vault.Adult;
         if (adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
 
@@ -462,8 +474,8 @@ public static class AiApi
         var system = FitSystem(
             (terms, table) => Preambles.Wrap(
                 custom is not null
-                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag, passage)
-                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag, passage),
+                    ? ActionPrompts.Custom(action.Prompt, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), tag, passage, linked.Count > 0)
+                    : ActionPrompts.System(action, target, Glossary.Merge(terms, state.Glossary, Glossary.MaxTerms), table, tag, passage, linked.Count > 0),
                 model.Quirks, adult),
             glossary, translations, out var dropped)
             ?? throw new ApiException(StatusCodes.Status413PayloadTooLarge, TooLongSystemSentence);
@@ -495,7 +507,7 @@ public static class AiApi
 
         var watch = Stopwatch.StartNew();
         LlmEvent? last = null;
-        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0, tag), action.MaxTokens);
+        var call = new LlmCall(offer.Alias, resolved.Effort, system, ActionPrompts.User(body0, tag, linked), action.MaxTokens);
         var strip = model.Quirks?.StripThink == true ? new ThinkStripper() : null;
         // Reasoning comes in thousands of pieces: the browser hears of it at once, then at most once a second, so a long think
         // shows that it goes on without flooding the line.
@@ -712,18 +724,29 @@ public static class AiApi
         return TypedResults.Ok(sources.OrderBy(x => x.Path, StringComparer.Ordinal).ToList());
     }
 
+    /// <summary>The notes the note at that version links to, to choose from before a run sends any (deepened AI actions spec §3).</summary>
+    private static async Task<Ok<AiLinksView>> LinksAsync(string vault, string path, string version, EncryptedNoteStore notes, CancellationToken ct)
+    {
+        var at = ApiPaths.Parse(vault, path, note: true);
+        var note = await notes.GetAsync(at, ct) ?? throw ApiErrors.NotFound($"There is no note {at.Value}.");
+        if (note.Version != version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
+        if ((await AccessAsync(vault, notes, ct)).Vault.Kind == VaultKinds.WebDav) throw ApiErrors.BadRequest(LinkedNotes.OnDriveSentence);
+        return TypedResults.Ok(await LinkedNotes.ListAsync(notes, note, ct));
+    }
+
     /// <summary>
-    /// The prompt a run names (spec §8): a saved one only from <c>Prompts/</c> of the caller's own vaults (no trust check for
-    /// others' prompts in 1.1.0), or an unsaved one as the editor holds it. Its key is the action id its level is remembered
-    /// under; an unsaved prompt has none.
+    /// The prompt a run names (spec §8): a saved one from <c>Prompts/</c> of a vault of hers or shared with her, accepted
+    /// where others can change it, or an unsaved one as the editor holds it. Its key is the action id its level is remembered
+    /// under; an unsaved prompt has none. <c>Others</c>: others can change it, or the one it was edited from.
     /// </summary>
-    private static async Task<(string Key, CustomPrompt Prompt, string? Path, string Name)?> PromptAsync(
+    private static async Task<(string Key, CustomPrompt Prompt, string? Path, string Name, bool Others)?> PromptAsync(
         AiPromptRef? reference, EncryptedNoteStore notes, VaultCatalog catalog, AiState state, CancellationToken ct)
     {
         StoredNote? stored = null;
+        var others = false;
         if (reference is { Path: { } given })
         {
-            (var vault, stored, var others) = await SavedPromptAsync(given, notes, catalog, ct);
+            (var vault, stored, others) = await SavedPromptAsync(given, notes, catalog, ct);
             // On the very text that runs, not on a version or an earlier read.
             if (others && AcceptanceOf(state, vault, stored) != Accepted) throw new ApiException(StatusCodes.Status409Conflict, UnacceptedSentence, code: UnacceptedCode);
         }
@@ -732,14 +755,14 @@ public static class AiApi
         {
             var unsaved = CustomPrompt.Make(text.Trim(), reference.Mode ?? "new", "balanced");
             if (unsaved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
-            return ("", unsaved, null, "Custom prompt");
+            return ("", unsaved, null, "Custom prompt", others);
         }
 
         if (stored is not null)
         {
             var saved = CustomPrompt.Parse(stored.Content);
             if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
-            return ("prompt:" + stored.Path.Value, saved, stored.Path.Value, stored.Path.Segments[^1][..^3]);
+            return ("prompt:" + stored.Path.Value, saved, stored.Path.Value, stored.Path.Segments[^1][..^3], others);
         }
 
         throw ApiErrors.BadRequest("prompt names a saved prompt's path, or gives a prompt's text and mode.");
