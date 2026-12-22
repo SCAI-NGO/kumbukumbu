@@ -283,7 +283,12 @@ test("smoke #10: hidden Home leaves no trace in the tree, search or Recent chang
   await expect(chips.getByRole("button", { name: "Home" })).toHaveCount(0);
 
   // With the PIN Home is back: its switcher entry, its note in the search, in Recent changes and as a chip.
-  await page.goto("/");
+  // The start opens the last note by itself, which would close a menu opened before it.
+  const start = async () => {
+    await page.goto("/");
+    await expect(page).toHaveURL(/Certificate/);
+  };
+  await start();
   try {
     await revealDiscreet(page);
     await page.getByRole("button", { name: /^Switch vault/ }).click();
@@ -295,7 +300,7 @@ test("smoke #10: hidden Home leaves no trace in the tree, search or Recent chang
     await recent();
     await expect(page.getByRole("region", { name: "Changes" }).getByRole("listitem", { name: /Zahnarzt/ })).toBeVisible();
     await expect(chips.getByRole("button", { name: "Home" })).toBeVisible();
-    await page.goto("/");
+    await start();
     await hideDiscreet(page);
   } finally {
     await endHidden(page);
