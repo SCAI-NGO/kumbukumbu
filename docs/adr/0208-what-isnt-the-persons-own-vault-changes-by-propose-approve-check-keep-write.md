@@ -3,12 +3,13 @@
 - **Date:** 2026-12-22
 - **Status:** Accepted
 - **Decided by:** Chris (2026-12-22, the principle); the details marked in the spec were decided in the run, for his review
+- **Supersedes in part:** [0171](0171-agent-writes-into-shared-vaults-and-skills-wait-for-a-persons-approval.md), point 6 (a drive its owner declares theirs alone gets no trust either), and [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md), where a drive's file leaves no version (the versions a write replaces are kept, sealed; nothing else of its text is)
 - **Spec:** [Changes outside the person's own vaults](../superpowers/specs/2026-12-22-changes-outside-own-vaults-design.md)
 
 ## Context
 
 Kumbu² changes content that isn't the person's alone: vaults shared with others now, files on a drive next (ADR 0201,
-writing comes with 1.1.0). Shared vaults have grown their safeguards one at a time (ADR 0171's proposals, version tokens,
+writing comes with 1.1.0, not 1.2.0 as ADR 0203 and 0204 still say). Shared vaults have grown their safeguards one at a time (ADR 0171's proposals, version tokens,
 the history, the trash). Drives have none of them and no way back of their own that we can count on: a WebDAV server may
 or may not keep versions. Built apart, the two would differ in ways nobody chose, and each new way to write would raise
 the same questions again.
@@ -27,7 +28,8 @@ Agents take all five steps; what can't be proposed is refused. People take the l
 **Nothing is destroyed that Kumbu² can't bring back.** Trust given to a vault's people (ADR 0171) spares an agent the
 first two steps, never the kept version. Drives know no such trust.
 
-The rule is held in one place per kind of target (the store for vaults, one writer for drives), and
+The rule is held in one place per kind of target (the store for vaults, one writer for drives, and
+the caller's right for skills), and
 the table in the spec lists every way content can change against the five steps. A way that isn't in the table doesn't
 ship: a test holds the server's routes, commands and tools against it.
 
@@ -50,6 +52,6 @@ every vault, as ADR 0171 has it: they are instructions, not only text.
 - Drives are writable only once all five steps exist for them.
 - "Kept" has bounds, and they are part of the promise: ten versions of a note or file, thirty days in the trash, as long as the
   person's setting for a drive. A few deliberate acts of a person destroy for good (emptying the trash, deleting a vault);
-  the spec names each, and no agent can do any of them outside its person's own vault.
+  the spec names each, and none is an agent's to do outside its person's own vault (once the spec's G2 is closed).
 - A new endpoint, shell command or tool must be entered in the table, with its test, before it can be merged.
 - A WebDAV share counts as a person, whatever program holds it (ADR 0171): it takes the last three steps only.
