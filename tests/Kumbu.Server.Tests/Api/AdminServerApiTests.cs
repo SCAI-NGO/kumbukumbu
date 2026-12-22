@@ -115,8 +115,12 @@ public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
         }
 
         var server = await ServerAsync(admin);
+        await api.Services.GetRequiredService<ProviderStore>().SetCapabilityAsync(Capabilities.Embeddings, c => c.PauseOverBudget = true, Ct);
+        var paused = await ServerAsync(admin);
 
         Assert.Empty(server["embeddingsWarnings"]!.AsArray());
+        Assert.False(server["embeddingsPaused"]!.GetValue<bool>());
+        Assert.True(paused["embeddingsPaused"]!.GetValue<bool>());
     }
 
     [Fact]
@@ -128,12 +132,13 @@ public sealed class AdminServerApiTests(KumbuAppFactory app) : IAsyncDisposable
         var store = api.Services.GetRequiredService<ProviderStore>();
         await store.ReadAsync(Ct);
         // Stored before .env locked the capability: dormant while it does.
-        await store.SetCapabilityAsync(Capabilities.Embeddings, c => (c.PersonBudget, c.PoolBudget) = (1, 1), Ct);
+        await store.SetCapabilityAsync(Capabilities.Embeddings, c => (c.PersonBudget, c.PoolBudget, c.PauseOverBudget) = (1, 1, true), Ct);
         await api.Services.GetRequiredService<ProviderUsage>().AddAsync(person.User.Id, Capabilities.Embeddings, 50, Ct);
 
         var server = await ServerAsync(admin);
 
         Assert.True(server.AsObject().ContainsKey("embeddingsWarnings"));
         Assert.Null(server["embeddingsWarnings"]);
+        Assert.False(server["embeddingsPaused"]!.GetValue<bool>());
     }
 }

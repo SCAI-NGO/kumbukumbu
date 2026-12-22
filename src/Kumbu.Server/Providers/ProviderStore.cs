@@ -111,6 +111,14 @@ public sealed class CapabilityDocument
     [BsonElement("maxGroup"), BsonIgnoreIfNull]
     public string? MaxGroup { get; set; }
 
+    /// <summary>The tokens an account's notes may cost per minute (<c>cap:embeddings</c> only); null is no limit.</summary>
+    [BsonElement("tokensPerMinute"), BsonIgnoreIfNull]
+    public long? TokensPerMinute { get; set; }
+
+    /// <summary>A budget that is used up pauses indexing instead of only warning (<c>cap:embeddings</c> only).</summary>
+    [BsonElement("pauseOverBudget"), BsonIgnoreIfDefault]
+    public bool PauseOverBudget { get; set; }
+
     /// <summary>The ElevenLabs region (<c>cap:read</c> and <c>cap:dictate</c>).</summary>
     [BsonElement("region"), BsonIgnoreIfNull]
     public string? Region { get; set; }

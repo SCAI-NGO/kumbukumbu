@@ -329,7 +329,7 @@ export const useVaults = ({ passive = false }: { passive?: boolean } = {}) => {
     select: revealed ? undefined : withoutDiscreet,
     enabled: !passive,
     // Read again while a vault is re-encrypted, or embedded anew after a switch of its model, to show how far it is.
-    refetchInterval: (query) => (passive ? false : query.state.data?.some((v) => v.pending) ? 5000 : query.state.data?.some((v) => Number(v.queued ?? 0) > 0) ? 10000 : false),
+    refetchInterval: (query) => (passive ? false : query.state.data?.some((v) => v.pending) ? 5000 : query.state.data?.some((v) => Number(v.queued ?? 0) > 0 && v.indexingHeld !== "budget") ? 10000 : query.state.data?.some((v) => v.indexingHeld === "budget") ? 60000 : false),
   });
 };
 

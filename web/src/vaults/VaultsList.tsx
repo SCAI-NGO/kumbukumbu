@@ -28,6 +28,10 @@ export const peopleText = (n: number) => i18n.t("vaults.list.people", { count: n
 /** How many of a vault's notes wait to be embedded by its model, while any do: after a switch, it is embedded anew. */
 export const queuedOf = (v: Pick<VaultView, "queued">) => Number(v.queued ?? 0);
 
+/** The day the next budget starts ("1 January"), where this month's holds a vault's notes back. */
+export const renewsText = (v: Pick<VaultView, "indexingRenews">) =>
+  v.indexingRenews ? new Date(`${v.indexingRenews}T00:00`).toLocaleDateString(formatLocale(), { day: "numeric", month: "long" }) : "";
+
 /** What a vault takes, as the storage figure counts it; only her own vaults have one. */
 export const useVaultBytes = () => {
   const storage = useAccountStorage();
@@ -158,7 +162,9 @@ export default function VaultsList({ level = 2 }: { level?: 1 | 2 }) {
             <span className="whitespace-nowrap text-text-body">{modelLabel(r.vault.embeddings, providers.data)}</span>
             {queued > 0 && (
               <span data-embedding className="whitespace-nowrap text-[0.8125rem] text-muted">
-                {t("vaults.list.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
+                {r.vault.indexingHeld === "budget"
+                  ? t("vaults.list.heldBudget", { n: queued.toLocaleString(formatLocale()), date: renewsText(r.vault) })
+                  : t("vaults.list.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
               </span>
             )}
           </span>

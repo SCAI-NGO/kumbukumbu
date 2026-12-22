@@ -166,6 +166,11 @@ public sealed class ShellAiProvidersTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Equal("tokens", line.Unit);
         Assert.Empty(line.OwnKeyTypes);
         Assert.Contains("embeddings  server: TensorX, no limit", shown.Output);
+
+        // A budget that pauses indexing is the person's limit.
+        await store.SetCapabilityAsync(Capabilities.Embeddings, c => (c.PersonBudget, c.PauseOverBudget) = (20_000, true), Ct);
+        line = (await LinesAsync(api)).Single(l => l.Capability == Capabilities.Embeddings);
+        Assert.Equal((12_345, 20_000), (line.Used, line.Allowed));
     }
 
     [Fact]

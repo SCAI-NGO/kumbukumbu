@@ -20,6 +20,8 @@ namespace Kumbu.Server.Drives;
 /// check lists the picks (<see cref="DriveSync"/>), reads what changed once, embeds it and drops its text; files gone,
 /// and whatever the index holds of a path the listing doesn't, leave the index. A locked drive isn't checked: its
 /// credentials don't open without its key. Indexing stops at its owner's storage limit (<see cref="DriveStatus.OutOfSpace"/>);
+/// a used-up budget that pauses indexing ends the run until a later check (<see cref="DriveStatus.Paused"/>), and a limit per
+/// minute slows it down, in both cases before a file is read for nothing;
 /// a refused password stops checking until it is replaced (<see cref="DriveStatus.Unauthorised"/>); a server that can't be
 /// reached leaves everything as it was. The log names the vault's id, never a path, the address or a credential.
 /// </summary>
@@ -111,7 +113,7 @@ public sealed class DriveIndexer : BackgroundService
             _queued.TryRemove((v.Id, path), out _);
             await UnderCheckAsync(v, async (settings, ct2) =>
             {
-                var status = await IndexAsync(v, settings, [path], null, ct2);
+                var status = await IndexAsync(v, settings, [path], null, null, ct2);
                 await RemoveUnlistedAsync(v, ct2);
                 // Found here, a refused password or a full storage shows as a check's would; nothing else of the settings changes.
                 if (status != DriveStatus.Ok) await SaveAsync(v, settings, s => s with { Status = status }, ct2);
@@ -120,15 +122,19 @@ public sealed class DriveIndexer : BackgroundService
     }
 
     /// <summary>One change check of the drive: its picks listed anew, what changed indexed, what went taken out.</summary>
-    public Task CheckAsync(UnlockedVault v, CancellationToken ct) => RunAsync(v, null, ct);
+    public Task CheckAsync(UnlockedVault v, CancellationToken ct) => RunAsync(v, null, null, ct);
 
-    /// <summary>The first index of <paramref name="folder"/>, a pick of the drive's: the drive stays open until it is done.</summary>
+    /// <summary>The first index of <paramref name="folder"/>, a pick of the drive's: the drive stays open until it is done, or has to
+    /// wait for its owner's tokens (<see cref="EmbeddingLimits"/>), which may take hours: from then on it locks as any other,
+    /// and the check at its next unlock goes on.</summary>
     public Task IndexPickAsync(UnlockedVault v, string folder, CancellationToken ct) => IndexPicksAsync(v, [folder], ct);
 
     private async Task IndexPicksAsync(UnlockedVault v, IReadOnlyCollection<string> folders, CancellationToken ct)
     {
         using var hold = _catalog.KeepOpen(v);
-        await RunAsync(v, folders, ct);
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _ = held.Task.ContinueWith(_ => hold.Dispose(), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+        await RunAsync(v, folders, held, ct);
     }
 
     /// <summary>The index run of the drive under way, if any: the files done and those it has to do (§5, "Indexing 312
@@ -137,22 +143,32 @@ public sealed class DriveIndexer : BackgroundService
         _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Total) : null;
 
     /// <summary>A turn of the timer: a check of each drive open now, <see cref="ChecksAtOnce"/> at a time, but for one
-    /// whose check is still under way; none is opened for it.</summary>
+    /// whose check is still under way; none is opened for it. A check that waits for its owner's tokens (<see
+    /// cref="EmbeddingLimits"/>) gives its place in the turn away and goes on beside it: it may wait for most of an hour,
+    /// and nobody else's drive waits with it.</summary>
     internal Task TurnAsync(CancellationToken ct)
     {
         var due = _catalog.OpenVaults.Where(v => v.Kind == VaultKinds.WebDav && ReferenceEquals(_catalog.Current(v.Id), v)
             && !(_checking.TryGetValue(v.Id, out var gate) && gate.CurrentCount == 0)).ToList();
-        return Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = ChecksAtOnce, CancellationToken = ct }, async (v, ct2) =>
+        return Parallel.ForEachAsync(due, new ParallelOptions { MaxDegreeOfParallelism = ChecksAtOnce, CancellationToken = ct }, async (v, _) =>
+        {
+            var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var check = LoggedAsync(v, held);
+            await await Task.WhenAny(check, held.Task);
+        });
+
+        // With the turn's token, not a check's own of the loop above, which ends with it.
+        async Task LoggedAsync(UnlockedVault v, TaskCompletionSource held)
         {
             try
             {
-                await CheckAsync(v, ct2);
+                await RunAsync(v, null, held, ct);
             }
-            catch (Exception e) when (e is not OperationCanceledException || !ct2.IsCancellationRequested)
+            catch (Exception e) when (e is not OperationCanceledException || !ct.IsCancellationRequested)
             {
                 _log.LogError("Drive {Vault}: the check failed: {Exception}", v.Id, e.GetType().Name);
             }
-        });
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -185,7 +201,8 @@ public sealed class DriveIndexer : BackgroundService
         }, CancellationToken.None);
     }
 
-    private Task RunAsync(UnlockedVault v, IReadOnlyCollection<string>? only, CancellationToken ct) => UnderCheckAsync(v, async (settings, ct2) =>
+    /// <param name="held">Completed when the run first waits for its owner's tokens.</param>
+    private Task RunAsync(UnlockedVault v, IReadOnlyCollection<string>? only, TaskCompletionSource? held, CancellationToken ct) => UnderCheckAsync(v, async (settings, ct2) =>
     {
         // No deadline in all: a large drive walked a folder at a time would never finish, as nothing of a listing cut off
         // is kept. Each request has its own, and a drive still listing holds up no other's check (TurnAsync).
@@ -201,7 +218,7 @@ public sealed class DriveIndexer : BackgroundService
         }
 
         if (found.Changed) await _store.SaveListingAsync(v, now => DriveSync.Rebase(found.Listing, found.From, now), ct2);
-        var status = await IndexAsync(v, settings, null, only is null ? _time.GetUtcNow() + IndexingTime : null, ct2);
+        var status = await IndexAsync(v, settings, null, only is null ? _time.GetUtcNow() + IndexingTime : null, held, ct2);
         await RemoveUnlistedAsync(v, ct2);
         var missing = found.Missing.Count == 0 ? null : found.Missing;
         if (missing is not null) _log.LogInformation("Drive {Vault}: {Count} picked folders aren't on the server", v.Id, missing.Count);
@@ -272,10 +289,10 @@ public sealed class DriveIndexer : BackgroundService
     /// Indexes the listed files among <paramref name="paths"/> (all where null) whose embeddings aren't of their version,
     /// <see cref="PerDrive"/> at a time, while the owner's storage has room, starting none after <paramref name="until"/>.
     /// Files the server no longer has leave the listing. The drive's status afterwards: out of space where it stopped at
-    /// the limit.
+    /// the limit, paused where a budget held it.
     /// </summary>
     private async Task<DriveStatus> IndexAsync(
-        UnlockedVault v, DriveSettings settings, IReadOnlyCollection<VaultPath>? paths, DateTimeOffset? until, CancellationToken ct)
+        UnlockedVault v, DriveSettings settings, IReadOnlyCollection<VaultPath>? paths, DateTimeOffset? until, TaskCompletionSource? held, CancellationToken ct)
     {
         // Nothing can be embedded: no file is read for it, at any check.
         if (_index.Providers.Resolve(v) is null)
@@ -297,7 +314,7 @@ public sealed class DriveIndexer : BackgroundService
         var shared = v.Owner is { } owner ? Join(owner) : null;
         try
         {
-            return await IndexAsync(v, settings, todo, progress, shared, until, ct);
+            return await IndexAsync(v, settings, todo, progress, shared, until, held, ct);
         }
         finally
         {
@@ -335,13 +352,13 @@ public sealed class DriveIndexer : BackgroundService
 
     private async Task<DriveStatus> IndexAsync(
         UnlockedVault v, DriveSettings settings, List<KeyValuePair<VaultPath, DriveFile>> todo, RunProgress progress, OwnerRoom? shared, DateTimeOffset? until,
-        CancellationToken ct)
+        TaskCompletionSource? held, CancellationToken ct)
     {
         var ownerSlots = _byOwner.GetOrAdd(v.Owner ?? v.Id, _ => new SemaphoreSlim(PerOwner));
         long? room = shared is null ? null : await shared.Room.WaitAsync(ct);
         var credentials = new DriveCredentials(settings.Username, settings.Password);
         var gone = new ConcurrentBag<VaultPath>();
-        var (full, refused) = (false, (DriveException?)null);
+        var (full, paused, locked, refused) = (false, false, false, (DriveException?)null);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         await Parallel.ForEachAsync(todo, new ParallelOptions { MaxDegreeOfParallelism = PerDrive, CancellationToken = ct }, async (entry, _) =>
@@ -359,22 +376,44 @@ public sealed class DriveIndexer : BackgroundService
 
         async Task IndexFileAsync(VaultPath path, DriveFile file)
         {
-            if (stop.IsCancellationRequested || _time.GetUtcNow() > until) return;
+            if (stop.IsCancellationRequested || locked || _time.GetUtcNow() > until) return;
             if (room is { } r && Interlocked.Read(ref shared!.Spent) >= r)
             {
                 full = true;
                 return;
             }
 
-            await ownerSlots.WaitAsync(ct);
-            try
+            // Before the file is read, and with no slot in hand while it waits; asked again with the slots, as the owner's
+            // other files may have spent her tokens while this one waited for them.
+            while (true)
             {
-                await _serverWide.WaitAsync(ct);
-            }
-            catch
-            {
-                ownerSlots.Release();
-                throw;
+                if (!await MayEmbedAsync()) return;
+                await ownerSlots.WaitAsync(ct);
+                try
+                {
+                    await _serverWide.WaitAsync(ct);
+                }
+                catch
+                {
+                    ownerSlots.Release();
+                    throw;
+                }
+
+                var free = false;
+                try
+                {
+                    free = await HeldAsync() is null;
+                }
+                finally
+                {
+                    if (!free)
+                    {
+                        _serverWide.Release();
+                        ownerSlots.Release();
+                    }
+                }
+
+                if (free) break;
             }
 
             try
@@ -426,6 +465,41 @@ public sealed class DriveIndexer : BackgroundService
             }
         }
 
+        // Waits until the owner's tokens allow another file; false where the run is over, or a budget ends it.
+        async Task<bool> MayEmbedAsync()
+        {
+            while (true)
+            {
+                if (stop.IsCancellationRequested || _time.GetUtcNow() > until || !_catalog.MayIndex(v)) return false;
+                if (await HeldAsync() is not { } hold) return true;
+                if (hold.Why == EmbeddingHoldReason.Budget)
+                {
+                    paused = true;
+                    return false;
+                }
+
+                // Locked meanwhile, as nobody used it: the whole run ends, as its key doesn't stay in memory for the wait. The
+                // next unlock goes on.
+                if (locked = locked || !_catalog.IsOpen(v)) return false;
+                held?.TrySetResult();
+                if (hold.Until - _time.GetUtcNow() is { Ticks: > 0 } wait)
+                {
+                    try
+                    {
+                        await Task.Delay(wait, _time, stop.Token);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        return false;
+                    }
+
+                    if (locked = locked || !_catalog.IsOpen(v)) return false;
+                }
+            }
+        }
+
+        Task<EmbeddingHold?> HeldAsync() => _index.HoldAsync(v, ct);
+
         if (!gone.IsEmpty) await _store.SaveListingAsync(v, l => l with { Files = l.Files.RemoveRange(gone) }, ct);
         if (refused is { } e2)
         {
@@ -434,7 +508,7 @@ public sealed class DriveIndexer : BackgroundService
         }
 
         if (full) _log.LogInformation("Drive {Vault}: indexing stopped at the owner's storage limit", v.Id);
-        return full ? DriveStatus.OutOfSpace : DriveStatus.Ok;
+        return full ? DriveStatus.OutOfSpace : paused ? DriveStatus.Paused : DriveStatus.Ok;
     }
 
     /// <summary>

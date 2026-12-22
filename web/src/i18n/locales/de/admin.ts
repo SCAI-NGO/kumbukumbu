@@ -122,6 +122,7 @@ export default {
     embeddingsBudgetsOk: "Diesen Monat ist niemand über einer Schwelle.",
     embeddingsBudgetReached:
       "{{who}}: {{used}} von {{threshold}} Tokens diesen Monat verbraucht.",
+    embeddingsBudgetPaused: "{{who}}: {{used}} von {{threshold}} Tokens diesen Monat verbraucht; die Indexierung ist pausiert.",
     everyone: "Alle zusammen",
   },
   providers: {
@@ -144,6 +145,12 @@ export default {
     poolWarn: "Warnen ab, alle zusammen pro Monat (Tokens)",
     neverStopped:
       "Die semantische Suche wird nie gestoppt: Ab einer Schwelle zeigt Admin › Server eine Warnung.",
+    pausedAbove: "Über einem Budget werden neue und geänderte Notizen bis zum nächsten Monat nicht eingebettet; sie werden über ihre Wörter gefunden. Die Suche selbst wird nie gestoppt, und Admin › Server zeigt, wen es betrifft.",
+    perMinute: "Tokens pro Person und Minute, höchstens",
+    perMinuteRange: "Gib eine ganze Zahl ab 1 ein, oder nichts für kein Limit.",
+    overBudget: "Über dem Budget",
+    warnOnly: "Nur warnen",
+    pauseIndexing: "Indexierung pausieren",
     carriedDefault:
       "Vaults, deren Eigentümer nie gewählt haben, laufen auf {{type}}, dem Standard aus .env, bis du eine Standardverbindung wählst.",
     ownTensorxOnly:
@@ -295,6 +302,7 @@ export default {
     pickedEmbeddings:
       "Die Schlüssel des Servers bedienen diese Person bei der semantischen Suche, wo eine Verbindung Leute bedient, die ich auswähle",
     budgetEmbeddings: "Semantische Suche: warnen ab, pro Monat",
+    budgetEmbeddingsPause: "Semantische Suche pro Monat",
     warnAbove: "Warnen ab (Tokens pro Monat)",
     noWarning: "Keine Warnung",
     ownThreshold: "Eine eigene Schwelle",

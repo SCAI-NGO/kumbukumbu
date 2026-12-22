@@ -6,11 +6,13 @@ using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Attachments;
 using Kumbu.Server.Drives;
+using Kumbu.Server.Providers;
 using Kumbu.Server.Search;
 using Kumbu.Server.Tests.Api;
 using Kumbu.Server.Tests.Attachments;
 using Kumbu.Server.Tests.Search;
 using Kumbu.Server.Vaults;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -109,7 +111,9 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     private Task<World> WorldAsync(params string[] picks) => NewWorldAsync(app, picks);
 
     /// <inheritdoc cref="WorldAsync"/>
-    internal static async Task<World> NewWorldAsync(KumbuAppFactory app, params string[] picks)
+    internal static Task<World> NewWorldAsync(KumbuAppFactory app, params string[] picks) => NewWorldAsync(app, null, picks);
+
+    private static async Task<World> NewWorldAsync(KumbuAppFactory app, Action<IWebHostBuilder>? configure, params string[] picks)
     {
         var marker = "marker" + Guid.NewGuid().ToString("N");
         var server = new FakeWebDav();
@@ -122,14 +126,18 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         var wire = new Wire(server);
         var time = new FakeTimeProvider(new DateTimeOffset(2037, 3, 2, 9, 0, 0, TimeSpan.Zero));
         var sidecar = new FakePdfSidecar { Analysis = _ => FakePdfSidecar.Canned(2, n => $"The {marker} report, page {n}.") };
-        var host = app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        var host = app.PublicApi.WithWebHostBuilder(b =>
         {
-            s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => wire);
-            s.RemoveAll<TimeProvider>();
-            s.AddSingleton<TimeProvider>(time);
-            s.RemoveAll<IPdfSidecar>();
-            s.AddSingleton<IPdfSidecar>(sidecar);
-        }));
+            configure?.Invoke(b);
+            b.ConfigureServices(s =>
+            {
+                s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => wire);
+                s.RemoveAll<TimeProvider>();
+                s.AddSingleton<TimeProvider>(time);
+                s.RemoveAll<IPdfSidecar>();
+                s.AddSingleton<IPdfSidecar>(sidecar);
+            });
+        });
         var user = await RestClient.NewAsync(host, "Arbeit");
         var drive = await DriveAsync(host, user, "Cloud", picks.Length == 0 ? ["/Notes"] : picks);
         server.Requests.Clear();
@@ -646,6 +654,118 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
         Assert.Equal(5, w.Drive.Drive!.Listing.Files.Count);
         Assert.Empty(w.Drive.Embeddings);
         Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET");
+    }
+
+    private const string TensorX = "c_seed_tensorx";
+
+    /// <summary>A world of its own database whose drive is embedded with the page's TensorX key, under <paramref name="limits"/>.</summary>
+    private async Task<World> LimitedWorldAsync(Action<CapabilityDocument> limits)
+    {
+        var database = app.NewDatabase().DatabaseNamespace.DatabaseName;
+        var w = await NewWorldAsync(app, b =>
+        {
+            b.UseSetting("Kumbu:Mongo:Database", database);
+            b.UseSetting("Kumbu:Providers:SealingKey", Convert.ToBase64String(Enumerable.Repeat((byte)13, 32).ToArray()));
+            b.ConfigureServices(s => s.AddHttpClient(EmbeddingDrivers.HttpClientName(TensorX)).ConfigurePrimaryHttpMessageHandler(() => new ByokDriversTests.TensorX()));
+        }, "/Notes");
+        var store = w.Host.Services.GetRequiredService<ProviderStore>();
+        await store.ReadAsync(Ct);
+        await store.SetKeyAsync(TensorX, null, "sk-page-server-key-0001", Ct);
+        await store.ChangeAsync(TensorX, c => c.Rows[Capabilities.Embeddings].Serves = "all", Ct);
+        await LimitAsync(w, limits);
+        await w.Catalog.SetEmbeddingProviderAsync(w.Drive, "tensorx", Ct);
+        w.Server.Requests.Clear();
+        return w;
+    }
+
+    private static async Task LimitAsync(World w, Action<CapabilityDocument> limits)
+    {
+        await w.Host.Services.GetRequiredService<ProviderStore>().SetCapabilityAsync(Capabilities.Embeddings, limits, Ct);
+        await w.Host.Services.GetRequiredService<EmbeddingsAccess>().PageAsync(Ct);
+    }
+
+    [Fact]
+    public async Task Over_a_budget_that_pauses_no_file_is_read_and_the_drive_says_so_until_a_later_check()
+    {
+        var w = await LimitedWorldAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 0));
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET");
+        Assert.Equal(5, w.Drive.Drive!.Listing.Files.Count);
+        Assert.Empty(w.Drive.Embeddings);
+        Assert.Equal(DriveStatus.Paused, w.Drive.Drive.Status);
+        using (var settings = await w.User.GetAsync("/api/drives/Cloud/settings"))
+        {
+            Assert.Equal("paused", (await RestClient.JsonAsync(settings))["status"]!.GetValue<string>());
+        }
+
+        await LimitAsync(w, c => c.PersonBudget = 1_000_000);
+        w.Time.Advance(DriveIndexer.Interval);
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+
+        Assert.Equal(4, w.Drive.Embeddings.Count);
+        Assert.Equal(DriveStatus.Ok, w.Drive.Drive.Status);
+    }
+
+    [Fact]
+    public async Task Over_the_rate_a_check_waits_beside_the_turn_with_no_file_read_and_goes_on_by_itself()
+    {
+        var w = await LimitedWorldAsync(c => c.TokensPerMinute = 1);
+
+        // More drives of hers than a turn checks at once, all of them waiting before long; the turn ends all the same.
+        var others = new List<UnlockedVault>();
+        for (var i = 0; i < DriveIndexer.ChecksAtOnce; i++)
+        {
+            var drive = await DriveAsync(w.Host, w.User, $"Cloud {i}", ["/Notes"]);
+            await w.Catalog.SetEmbeddingProviderAsync(drive, "tensorx", Ct);
+            others.Add(drive);
+        }
+
+        await w.Indexer.TurnAsync(Ct);
+
+        List<UnlockedVault> all = [w.Drive, .. others];
+        // The run that waits goes on beside the turn; no more files were read than its slots hold.
+        Assert.InRange(all.Sum(d => d.Embeddings.Count), 1, DriveIndexer.PerOwner);
+        Assert.InRange(w.Server.Requests.Count(r => r.Method == "GET"), 1, DriveIndexer.PerOwner);
+        Assert.All(all, d => Assert.NotNull(w.Indexer.Progress(d.Id)));
+
+        await LimitAsync(w, c => c.TokensPerMinute = null);
+        while (all.Any(d => w.Indexer.Progress(d.Id) is not null))
+        {
+            w.Time.Advance(TimeSpan.FromSeconds(10));
+            await Task.Delay(20, Ct);
+        }
+
+        Assert.All(all, d => Assert.Equal(4, d.Embeddings.Count));
+    }
+
+    [Fact]
+    public async Task A_first_index_that_waits_for_the_rate_no_longer_keeps_the_drive_open_and_ends_with_its_lock()
+    {
+        var w = await LimitedWorldAsync(c => c.TokensPerMinute = 1);
+        for (var i = 0; i < 40; i++) w.Server.Put($"/Notes/more/n{i}.txt", $"Text number {i}.\n");
+
+        var first = w.Indexer.IndexPickAsync(w.Drive, "/Notes", Ct);
+        while (w.Catalog.IsOpen(w.Drive))
+        {
+            w.Time.Advance(TimeSpan.FromSeconds(30));
+            w.Catalog.Sweep();
+            await Task.Delay(20, Ct);
+        }
+
+        // The wait under way ends, and no other file's begins.
+        var embedded = w.Drive.Embeddings.Count;
+        // Three advances, as a wait may be about to begin at the first; a minute per file left would take twenty.
+        for (var i = 0; i < 3 && !first.IsCompleted; i++)
+        {
+            w.Time.Advance(TimeSpan.FromMinutes(1));
+            await Task.WhenAny(first, Task.Delay(TimeSpan.FromSeconds(2), Ct));
+        }
+
+        await first.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.InRange(w.Drive.Embeddings.Count, embedded, embedded + DriveIndexer.PerDrive);
+        Assert.True(embedded < 40);
     }
 
     [Fact]

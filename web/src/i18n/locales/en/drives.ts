@@ -57,6 +57,7 @@ export default {
     checked: "Checked every 15 minutes while the drive is unlocked, and whenever a file is opened.",
     unauthorised: "The server refused the password.",
     outOfSpace: "Indexing stopped at your storage limit.",
+    paused: "Indexing is paused: this month's budget for semantic search is used up. It goes on by itself next month.",
     changeFolders: "Change folders",
     replacePassword: "Replace password",
     newPassword: "New app password",

@@ -125,6 +125,7 @@ export default {
     embeddingsBudgetsOk: "Hakuna aliyepita kizingiti mwezi huu.",
     embeddingsBudgetReached:
       "{{who}}: tokeni {{used}} kati ya {{threshold}} zimetumika mwezi huu.",
+    embeddingsBudgetPaused: "{{who}}: tokeni {{used}} kati ya {{threshold}} zimetumika mwezi huu; uorodheshaji umesitishwa.",
     everyone: "Wote kwa pamoja",
   },
   providers: {
@@ -147,6 +148,12 @@ export default {
     poolWarn: "Onya zaidi ya, wote kwa pamoja kwa mwezi (tokeni)",
     neverStopped:
       "Utafutaji wa kimaana hausimamishwi kamwe: ukipita kizingiti, Usimamizi › Seva huonyesha onyo.",
+    pausedAbove: "Bajeti ikipitwa, madokezo mapya na yaliyobadilishwa hayabadilishwi kuwa namba hadi mwezi ujao; yanapatikana kwa maneno yake. Utafutaji wenyewe hausimamishwi kamwe, na Usimamizi › Seva huonyesha nani ameathirika.",
+    perMinute: "Tokeni kwa kila mtu kwa dakika, zisizozidi",
+    perMinuteRange: "Weka nambari nzima, 1 au zaidi, au acha wazi kwa bila kikomo.",
+    overBudget: "Bajeti ikipitwa",
+    warnOnly: "Onya tu",
+    pauseIndexing: "Sitisha uorodheshaji",
     carriedDefault:
       "Maghala ambayo wamiliki wake hawajawahi kuchagua yanatumia {{type}}, chaguo-msingi kutoka .env, hadi utakapochagua muunganisho chaguo-msingi.",
     ownTensorxOnly:
@@ -299,6 +306,7 @@ export default {
     pickedEmbeddings:
       "Funguo za seva zinamhudumia mtu huyu kwa utafutaji wa kimaana, pale muunganisho unapohudumia watu ninaowachagua",
     budgetEmbeddings: "Utafutaji wa kimaana: onya zaidi ya, kwa mwezi",
+    budgetEmbeddingsPause: "Utafutaji wa kimaana kwa mwezi",
     warnAbove: "Onya zaidi ya (tokeni kwa mwezi)",
     noWarning: "Hakuna onyo",
     ownThreshold: "Kizingiti chake mwenyewe",

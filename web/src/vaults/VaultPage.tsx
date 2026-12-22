@@ -40,7 +40,7 @@ import { canChangeModel, modelLabel, NotForAiSign, VaultModelDialog } from "../s
 import { LeaveVaultDialog } from "../shell/MemberPanel";
 import { useOpenVault, vaultPageUrl, type VaultTab } from "./open";
 import RekeyVaultDialog from "./RekeyVaultDialog";
-import { peopleText, queuedOf, useOnDevice, useVaultBytes } from "./VaultsList";
+import { peopleText, queuedOf, renewsText, useOnDevice, useVaultBytes } from "./VaultsList";
 
 const notesText = (n: number) => i18n.t("vaults.page.notes", { count: n, n: n.toLocaleString(formatLocale()) });
 /** The page's accent action at its own width. */
@@ -305,7 +305,11 @@ function SearchTab({ vault }: { vault: VaultView }) {
           </p>
           {queued > 0 && (
             <p role="status" className="text-[0.875rem] text-muted">
-              {t("vaults.page.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
+              {vault.indexingHeld === "budget"
+                ? t("vaults.page.heldBudget", { n: queued.toLocaleString(formatLocale()), date: renewsText(vault) })
+                : vault.indexingHeld === "rate"
+                  ? t("vaults.page.heldRate", { n: queued.toLocaleString(formatLocale()) })
+                  : t("vaults.page.embedding", { count: queued, n: queued.toLocaleString(formatLocale()) })}
             </p>
           )}
         </div>

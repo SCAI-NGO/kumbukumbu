@@ -57,6 +57,7 @@ export default {
     checked: "Se comprueban cada 15 minutos mientras la unidad está desbloqueada, y cada vez que se abre un archivo.",
     unauthorised: "El servidor rechazó la contraseña.",
     outOfSpace: "La indexación se detuvo en tu límite de almacenamiento.",
+    paused: "La indexación está en pausa: el presupuesto de este mes para la búsqueda semántica se ha agotado. Continúa sola el mes que viene.",
     changeFolders: "Cambiar carpetas",
     replacePassword: "Sustituir contraseña",
     newPassword: "Nueva contraseña de aplicación",

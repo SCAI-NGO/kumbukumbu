@@ -165,6 +165,24 @@ public class SearchTests
         Assert.Equal(["/Demo/gate.md"], meaning.Hits.Select(h => h.Chunk.Path.Value));
     }
 
+    [Fact]
+    public async Task A_held_notes_new_sections_are_ranked_by_words_and_the_others_by_meaning()
+    {
+        // farm.md was edited while indexing is paused: the index vouches for its section at line 0, no other.
+        var text = $"# Hens\n{string.Join(' ', Enumerable.Repeat("The hens scratch in the yard.", 80))}\n\n# Geese\n{string.Join(' ', Enumerable.Repeat("The geese guard the gate.", 80))}\n";
+        var note = new Note(P("/Demo/farm.md"), text);
+        var hens = Chunker.Split(note, ChunkBound.Fallback).First(c => c.Text.Contains("hens", StringComparison.Ordinal));
+        var index = new FakeIndex(new SemanticResult(SemanticState.Ready, [new(note.Path, hens.StartLine, 0.5) { Part = hens.Part }], 1) { EditedNotes = [note.Path] });
+
+        var hybrid = await SectionSearch.RankAsync([note], VaultPath.Root, "geese", SearchMode.Hybrid, 50, index, CancellationToken.None);
+        var meaning = await SectionSearch.RankAsync([note], VaultPath.Root, "geese", SearchMode.Meaning, 50, index, CancellationToken.None);
+
+        Assert.Equal(hens.Key, Assert.Single(hybrid.Hits, h => h.Score is not null).Chunk.Key);
+        Assert.Contains(hybrid.Hits, h => h.Score is null);
+        Assert.All(hybrid.Hits.Where(h => h.Score is null), h => Assert.Contains("geese", h.Chunk.Text, StringComparison.Ordinal));
+        Assert.Equal(hens.Key, Assert.Single(meaning.Hits).Chunk.Key);
+    }
+
     private sealed class BoundIndex(SemanticResult result, ChunkBound bound) : ISearchIndex
     {
         public Task<SemanticResult> SearchAsync(VaultPath scope, string query, int limit, CancellationToken ct) => Task.FromResult(result);
@@ -378,6 +396,25 @@ public class SearchTests
         var index = new FakeIndex(new SemanticResult(SemanticState.Ready, [new(P("/Demo/farm.md"), 0, 0.5)], 1));
 
         Assert.EndsWith("1 note isn't indexed yet and isn't ranked by meaning; semsearch --words finds it; cat \"path#Section\" reads one)", (await Run("semsearch rules /Demo", index)).Output);
+    }
+
+    [Fact]
+    public async Task Notes_the_server_holds_back_are_named_with_why_apart_from_those_indexed_in_a_moment()
+    {
+        const string why = "this month's budget for semantic search is used up, until 1 January";
+        var held = new SemanticResult(SemanticState.Ready, [new(P("/Demo/farm.md"), 0, 0.5)], 3) { Held = [new HeldNotes("Demo", 3, why)] };
+
+        Assert.EndsWith(
+            $"(ranked by words and meaning; 3 notes of Demo wait to be indexed by meaning: {why}; meanwhile words find their new text; cat \"path#Section\" reads one)",
+            (await Run("semsearch rules /Demo", new FakeIndex(held))).Output);
+        Assert.EndsWith(
+            $"(ranked by meaning; 3 notes of Demo wait to be indexed by meaning: {why}; semsearch --words finds their new text; cat \"path#Section\" reads one)",
+            (await Run("semsearch --meaning rules /Demo", new FakeIndex(held))).Output);
+        Assert.Contains("; 1 note isn't indexed yet and isn't ranked by meaning; semsearch --words finds it; 3 notes of Demo wait",
+            (await Run("semsearch rules /Demo", new FakeIndex(held with { Pending = 4 }))).Output, StringComparison.Ordinal);
+        Assert.EndsWith(
+            $"(ranked by words only: nothing is indexed by meaning yet; 1 note of Demo waits to be indexed by meaning: {why}; meanwhile words find its new text; cat \"path#Section\" reads one)",
+            (await Run("semsearch rules /Demo", new FakeIndex(new SemanticResult(SemanticState.Ready, [], 1) { Held = [new HeldNotes("Demo", 1, why)] }))).Output);
     }
 
     [Fact]

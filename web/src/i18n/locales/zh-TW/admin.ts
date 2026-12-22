@@ -112,6 +112,7 @@ export default {
     embeddingsBudgetsOk: "本月沒有人超過門檻。",
     embeddingsBudgetReached:
       "{{who}} 本月已使用 {{threshold}} 個 token 中的 {{used}} 個。",
+    embeddingsBudgetPaused: "{{who}} 本月已使用 {{threshold}} 個 token 中的 {{used}} 個；已暫停建立索引。",
     everyone: "所有人合計",
   },
   providers: {
@@ -132,6 +133,12 @@ export default {
     personWarn: "超過即警告，每人每月（token）",
     poolWarn: "超過即警告，所有人合計每月（token）",
     neverStopped: "語意搜尋永遠不會停止：超過門檻時，管理 › 伺服器會顯示警告。",
+    pausedAbove: "超過預算後，新增與變更的筆記要到下個月才會嵌入；在那之前可依字詞找到。搜尋本身永遠不會停止，管理 › 伺服器會顯示受影響的人。",
+    perMinute: "每人每分鐘 token 上限",
+    perMinuteRange: "請輸入 1 以上的整數；留空表示沒有上限。",
+    overBudget: "超過預算時",
+    warnOnly: "僅警告",
+    pauseIndexing: "暫停建立索引",
     carriedDefault:
       "擁有者從未選擇的保管庫會使用 .env 的預設 {{type}}，直到您選擇預設連線為止。",
     ownTensorxOnly: "語意搜尋只能對 TensorX 使用自己的金鑰。",
@@ -266,6 +273,7 @@ export default {
     pickedEmbeddings:
       "在服務「我挑選的人」的連線上，伺服器的金鑰為此人提供語意搜尋",
     budgetEmbeddings: "語意搜尋：每月超過即警告",
+    budgetEmbeddingsPause: "每月語意搜尋",
     warnAbove: "超過即警告（每月 token）",
     noWarning: "不警告",
     ownThreshold: "自訂門檻",

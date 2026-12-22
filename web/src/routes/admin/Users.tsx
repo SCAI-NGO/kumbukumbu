@@ -485,7 +485,8 @@ function VoiceAllowanceDialog({ user, quota, defaults, onClose }: { user: AdminU
 const allowance = { unlimited: "admin.voice.unlimited", custom: "admin.voice.custom", none: "admin.voice.noLimit" } as const;
 
 /** Per capability, the pick's sentence, the budget's legend, its unit, and the words for no limit and one of its own.
- * Semantic search's budget only warns the admin (providers admin design §6), so it is worded as a threshold. */
+ * Semantic search's budget only warns the admin (providers admin design §6), so it is worded as a threshold, unless the
+ * admin has budgets pause indexing. */
 const personTexts = {
   embeddings: {
     picked: "admin.userProviders.pickedEmbeddings",
@@ -500,6 +501,8 @@ const personTexts = {
   read: { picked: "admin.userProviders.pickedRead", budget: "admin.userProviders.budgetRead", amount: "admin.voice.characters", amountOf: "admin.voice.amountCharacters", ...allowance },
   dictate: { picked: "admin.userProviders.pickedDictate", budget: "admin.userProviders.budgetDictate", amount: "admin.voice.minutes", amountOf: "admin.voice.amountMinutes", ...allowance },
 } as const;
+
+const pausingTexts = { ...personTexts.llm, picked: personTexts.embeddings.picked, budget: "admin.userProviders.budgetEmbeddingsPause" } as const;
 
 /**
  * A person's external providers (providers admin design §10): per capability whether the server's keys serve them where
@@ -547,7 +550,7 @@ function ProvidersDialog({
         {stored.isError && <FormError>{errorText(stored.error)}</FormError>}
         {stored.data &&
           caps.map((cap) => {
-            const texts = personTexts[cap];
+            const texts = cap === "embeddings" && settings.embeddings.pauseOverBudget ? pausingTexts : personTexts[cap];
             const budget = stored.data.budgets[cap];
             const defaultBudget = settings[cap].personBudget;
             return (

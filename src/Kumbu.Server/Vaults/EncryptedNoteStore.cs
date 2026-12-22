@@ -1214,6 +1214,8 @@ public sealed class EncryptedNoteStore(
     /// Notes whose current version isn't indexed yet count as pending, and so do notes embedded with another model:
     /// their vectors don't compare with the query's, so they are skipped until re-embedded. Notes chunked under another
     /// scheme are pending too, and queued: their chunks no longer match the note's (<see cref="Kumbu.Core.Search.SemanticResult.StaleNotes"/>).
+    /// Where a limit holds indexing back (<see cref="Search.SearchIndex.HeldIn"/>), pending notes may wait for weeks: they
+    /// are left to the words too, an edited one section by section (<see cref="Kumbu.Core.Search.SemanticResult.EditedNotes"/>).
     /// <para>
     /// The cosines of two providers' models end up in one list as they are, though they aren't on one scale. Measured
     /// (docs/notes-search-external.md), that costs about a query of 37 against the better model alone, and
@@ -1261,6 +1263,8 @@ public sealed class EncryptedNoteStore(
 
         var hits = new List<Kumbu.Core.Search.SemanticHit>();
         var stale = new List<VaultPath>();
+        var edited = new List<VaultPath>();
+        var held = new List<Kumbu.Core.Search.HeldNotes>();
         var pending = 0;
         var scheme = index.Bound.Scheme;
         var searched = false;
@@ -1283,16 +1287,24 @@ public sealed class EncryptedNoteStore(
                 var within = access.ToVault(scope);
                 var embeddings = vault.Embeddings;
                 var rechunk = new List<VaultPath>();
+                var hold = index.HeldIn(vault);
+                var before = pending;
                 foreach (var (path, (_, note)) in vault.Notes)
                 {
                     if (!InScope(within, path) || Hides(access, note)) continue;
-                    if (!embeddings.TryGetValue(path, out var e) || e.Model != model) { pending++; continue; }
+                    if (!embeddings.TryGetValue(path, out var e) || e.Model != model)
+                    {
+                        pending++;
+                        if (hold is not null) stale.Add(access.ToCaller(path));
+                        continue;
+                    }
 
                     // Same key, other length: the provider's model changed its output (no Dimensions configured).
                     // They don't compare; the note is embedded again.
                     if (e.Chunks.Any(c => c.Vector.Length != vector.Length))
                     {
                         pending++;
+                        if (hold is not null) stale.Add(access.ToCaller(path));
                         index.Requeue(vault, [path]);
                         continue;
                     }
@@ -1307,9 +1319,21 @@ public sealed class EncryptedNoteStore(
                         continue;
                     }
 
-                    if (e.Version != note.Version) pending++;
-                    foreach (var chunk in e.Chunks) hits.Add(new(access.ToCaller(path), chunk.StartLine, Search.Vectors.Dot(vector, chunk.Vector), chunk.Lang) { Part = chunk.Part });
+                    IEnumerable<(EmbeddedChunk Chunk, int StartLine, int Part)> embedded = e.Chunks.Select(c => (c, c.StartLine, c.Part));
+                    if (e.Version != note.Version)
+                    {
+                        pending++;
+                        if (hold is not null)
+                        {
+                            edited.Add(access.ToCaller(path));
+                            embedded = StillAsEmbedded(note, e, index.Bound);
+                        }
+                    }
+
+                    foreach (var (chunk, line, part) in embedded) hits.Add(new(access.ToCaller(path), line, Search.Vectors.Dot(vector, chunk.Vector), chunk.Lang) { Part = part });
                 }
+
+                if (hold is not null && pending > before) held.Add(new(access.Name, pending - before, Why(hold)));
 
                 // The pages of PDFs, as embedded for their current version; any other version's pages are left out
                 // (their text is no longer the PDF's). PDFs don't count as pending: semsearch --words doesn't find them.
@@ -1366,10 +1390,32 @@ public sealed class EncryptedNoteStore(
         {
             WordsOnlyVaults = [.. unavailable.SelectMany(u => u.Vaults).Select(v => v.Name)],
             StaleNotes = stale,
+            EditedNotes = edited,
+            Held = [.. held.OrderBy(h => h.Vault, StringComparer.Ordinal)],
         };
+
+        static string Why(Search.EmbeddingHold hold) => hold.Renews is { } renews
+            ? $"this month's budget for semantic search is used up, until {renews.ToString("d MMMM", System.Globalization.CultureInfo.InvariantCulture)}"
+            : "this server limits the tokens it embeds per minute";
 
         static string Named((Kumbu.Core.Search.SemanticState, string Reason, IReadOnlyList<VaultAccess> Vaults) u) =>
             $"{string.Join(", ", u.Vaults.Select(v => v.Name).Order(StringComparer.Ordinal))}: {u.Reason}";
+    }
+
+    /// <summary>The sections of the note as it is now, an article's other languages included, whose text was embedded, at the
+    /// line and part they are at now.</summary>
+    private static IEnumerable<(EmbeddedChunk Chunk, int StartLine, int Part)> StillAsEmbedded(StoredNote note, NoteEmbeddings e, Kumbu.Core.Search.ChunkBound bound)
+    {
+        var byText = e.Chunks.GroupBy(c => (c.Lang, c.Hash)).ToDictionary(g => g.Key, g => g.First());
+        IEnumerable<(string? Lang, string Text)> texts = [(null, note.Content)];
+        if (note.Source is { } source) texts = texts.Concat(Kumbu.Core.Wikipedia.ArticleNote.Alternates(source).Select(a => ((string?)a.Language, a.Text)));
+        foreach (var (lang, text) in texts)
+        {
+            foreach (var chunk in Kumbu.Core.Search.Chunker.Split(new Note(note.Path, text), bound))
+            {
+                if (byText.TryGetValue((lang, Search.SearchIndex.Hash(chunk.EmbeddingText)), out var known)) yield return (known, chunk.StartLine, chunk.Part);
+            }
+        }
     }
 
     /// <summary>
@@ -1411,11 +1457,22 @@ public sealed class EncryptedNoteStore(
             var model = provider.Driver.ModelKey;
             var within = access.ToVault(scope);
             var embeddings = vault.Embeddings;
-            foreach (var path in vault.Notes.Keys)
+            var held = index.HeldIn(vault) is not null;
+            foreach (var (path, (_, note)) in vault.Notes)
             {
                 if (!InScope(within, path) || HiddenIn(access, path)) continue;
                 if (!embeddings.TryGetValue(path, out var e) || e.Model != model || e.Scheme != scheme) { pending++; continue; }
                 var caller = access.ToCaller(path);
+                if (held && e.Version != note.Version)
+                {
+                    // Not for seconds but for as long as the hold lasts: only the text the note still has, where it is now.
+                    // A note with none of it left isn't compared, and counts as pending.
+                    var still = StillAsEmbedded(note, e, index.Bound).Where(c => c.Chunk.Lang is null).ToList();
+                    if (still.Count == 0) pending++;
+                    foreach (var (chunk, line, part) in still) chunks.Add(new(caller, line, part, model, chunk.Vector));
+                    continue;
+                }
+
                 // An article's other languages aren't compared: similar and the graph go by the text a note shows.
                 foreach (var chunk in e.Chunks.Where(c => c.Lang is null)) chunks.Add(new(caller, chunk.StartLine, chunk.Part, model, chunk.Vector));
             }

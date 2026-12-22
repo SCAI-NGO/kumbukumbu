@@ -89,4 +89,9 @@ describe("a drive's tree (WebDAV drives design §5, §6.1)", () => {
     expect(await within(drawer).findByText("Index stopped: out of space")).toBeInTheDocument();
     expect(within(drawer).queryByText(/^Indexing/)).toBeNull();
   });
+
+  it("says when this month's budget paused indexing", async () => {
+    const drawer = await openDrawer({ status: "paused" });
+    expect(await within(drawer).findByText("Index paused: this month's budget is used up")).toBeInTheDocument();
+  });
 });

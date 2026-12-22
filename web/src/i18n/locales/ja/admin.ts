@@ -120,6 +120,7 @@ export default {
     embeddingsBudgetsOk: "今月、基準を超えた人はいません。",
     embeddingsBudgetReached:
       "{{who}}: 今月 {{threshold}} トークン中 {{used}} トークンを使用しました。",
+    embeddingsBudgetPaused: "{{who}}: 今月 {{threshold}} トークン中 {{used}} トークンを使用しました。索引化は一時停止中です。",
     everyone: "全員合計",
   },
   providers: {
@@ -142,6 +143,12 @@ export default {
     poolWarn: "警告の基準、全員合計で月間（トークン）",
     neverStopped:
       "セマンティック検索が止まることはありません。基準を超えると、管理 › サーバーに警告が表示されます。",
+    pausedAbove: "予算を超えると、新しいノートや変更されたノートは翌月まで埋め込まれず、単語で検索されます。検索そのものが止まることはありません。対象者は管理 › サーバーに表示されます。",
+    perMinute: "1 人あたり毎分のトークン数の上限",
+    perMinuteRange: "1以上の整数を入力してください。空欄なら上限なしです。",
+    overBudget: "予算を超えたとき",
+    warnOnly: "警告のみ",
+    pauseIndexing: "索引化を一時停止",
     carriedDefault:
       "所有者が一度も選んでいない保管庫は、.env の既定である {{type}} で動きます。既定の接続を選ぶまでそのままです。",
     ownTensorxOnly:
@@ -289,6 +296,7 @@ export default {
     pickedEmbeddings:
       "「選んだ人」に提供する接続で、サーバーのキーがこの人のセマンティック検索に使われます",
     budgetEmbeddings: "セマンティック検索: 月間の警告の基準",
+    budgetEmbeddingsPause: "セマンティック検索の月間上限",
     warnAbove: "警告の基準（月間トークン）",
     noWarning: "警告しない",
     ownThreshold: "個別の基準",

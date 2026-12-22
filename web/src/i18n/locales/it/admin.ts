@@ -130,6 +130,7 @@ export default {
     embeddingsBudgetsOk: "Questo mese nessuno ha superato una soglia.",
     embeddingsBudgetReached:
       "{{who}}: {{used}} di {{threshold}} token usati questo mese.",
+    embeddingsBudgetPaused: "{{who}}: {{used}} di {{threshold}} token usati questo mese; l’indicizzazione è sospesa.",
     everyone: "Tutti insieme",
   },
   providers: {
@@ -152,6 +153,12 @@ export default {
     poolWarn: "Avvisa oltre, tutti insieme al mese (token)",
     neverStopped:
       "La ricerca semantica non viene mai fermata: oltre una soglia, Amministrazione › Server mostra un avviso.",
+    pausedAbove: "Oltre un budget, le note nuove e modificate non vengono incorporate fino al mese successivo; si trovano con le loro parole. La ricerca in sé non viene mai fermata, e Amministrazione › Server mostra chi è interessato.",
+    perMinute: "Token per persona al minuto, al massimo",
+    perMinuteRange: "Inserisci un numero intero, 1 o più, o niente per nessun limite.",
+    overBudget: "Oltre il budget",
+    warnOnly: "Avvisa soltanto",
+    pauseIndexing: "Sospendi l’indicizzazione",
     carriedDefault:
       "I vault i cui proprietari non hanno mai scelto usano {{type}}, il predefinito di .env, finché non scegli una connessione predefinita.",
     ownTensorxOnly:
@@ -308,6 +315,7 @@ export default {
     pickedEmbeddings:
       "Le chiavi del server servono questa persona per la ricerca semantica, dove una connessione serve le persone che scelgo",
     budgetEmbeddings: "Ricerca semantica: avvisa oltre, al mese",
+    budgetEmbeddingsPause: "Ricerca semantica al mese",
     warnAbove: "Avvisa oltre (token al mese)",
     noWarning: "Nessun avviso",
     ownThreshold: "Una soglia propria",

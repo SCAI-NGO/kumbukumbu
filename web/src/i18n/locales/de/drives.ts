@@ -57,6 +57,7 @@ export default {
     checked: "Alle 15 Minuten geprüft, solange das Laufwerk entsperrt ist, und immer, wenn eine Datei geöffnet wird.",
     unauthorised: "Der Server hat das Passwort abgelehnt.",
     outOfSpace: "Die Indexierung hat an deiner Speichergrenze angehalten.",
+    paused: "Die Indexierung ist pausiert: Das Budget dieses Monats für die semantische Suche ist aufgebraucht. Nächsten Monat geht es von selbst weiter.",
     changeFolders: "Ordner ändern",
     replacePassword: "Passwort ersetzen",
     newPassword: "Neues App-Passwort",

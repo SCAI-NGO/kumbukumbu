@@ -26,7 +26,7 @@ namespace Kumbu.Server.Tests.Search;
 /// process over the test's own database, with a sealing key; the embedding providers are faked per client name.
 /// </summary>
 [Collection("mongo")]
-public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
+public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
 {
     // The key files of the .env providers, removed after each test.
     private readonly List<string> _keyFiles = [];
@@ -67,6 +67,9 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
 
         private long _tokens;
 
+        /// <summary>What every request waits for, if set.</summary>
+        public TaskCompletionSource? Gate { get; set; }
+
         public long Tokens => Interlocked.Read(ref _tokens);
 
         public HttpClient CreateClient(string name) => new(new Handler(this, name));
@@ -76,6 +79,7 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
             {
                 var count = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["input"]!.AsArray().Count;
+                if (owner.Gate is { } gate) await gate.Task.WaitAsync(ct);
                 Interlocked.Add(ref owner._tokens, count * TokensPerText);
                 owner.Requests.Enqueue((name, request.Headers.Authorization?.Parameter));
                 var data = new JsonArray([.. Enumerable.Range(0, count).Select(i => (JsonNode)new JsonObject
@@ -110,7 +114,7 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
 
     /// <summary>One server process over <paramref name="world"/>'s database: locked by <c>.env</c> where
     /// <paramref name="options"/> sets an embeddings variable (then it records its names, as a locked start does).</summary>
-    private static async Task<Server> StartAsync(VaultWorld world, Embeddings http, KumbuOptions? options = null, TimeProvider? usageTime = null)
+    private static async Task<Server> StartAsync(VaultWorld world, Embeddings http, KumbuOptions? options = null, TimeProvider? usageTime = null, TimeProvider? time = null)
     {
         options ??= Unlocked();
         var o = Options.Create(options);
@@ -118,14 +122,14 @@ public sealed class PageEmbeddingsIndexTests(MongoFixture fixture) : IDisposable
         var store = new ProviderStore(world.Db, sealing);
         var carry = new EmbeddingsCarryOver(world.Db, store, o, NullLogger<EmbeddingsCarryOver>.Instance);
         var access = new EmbeddingsAccess(store, sealing, world.Db, o, TimeProvider.System, NullLogger<EmbeddingsAccess>.Instance, carry);
-        var catalog = new VaultCatalog(world.Db, o, TimeProvider.System, NullLogger<VaultCatalog>.Instance, access);
+        var catalog = new VaultCatalog(world.Db, o, time ?? TimeProvider.System, NullLogger<VaultCatalog>.Instance, access);
         var byok = new ByokDrivers(http, NullLoggerFactory.Instance, TimeProvider.System, (_, _) => Task.CompletedTask);
         var providers = access.Locked
             ? EmbeddingProviders.FromOptions(new FakeEmbedder(), options, http, NullLoggerFactory.Instance, byok)
             : EmbeddingProviders.FromPage(new FakeEmbedder(), access, new PageEmbeddingDrivers(http, NullLoggerFactory.Instance, TimeProvider.System, access), byok);
         if (access.Locked) await carry.RecordAsync(Ct);
-        var usage = new ProviderUsage(world.Db, store, usageTime ?? TimeProvider.System);
-        var index = new SearchIndex(catalog, providers, NullLogger<SearchIndex>.Instance, page: access, usage: usage);
+        var usage = new ProviderUsage(world.Db, store, usageTime ?? time ?? TimeProvider.System);
+        var index = new SearchIndex(catalog, providers, NullLogger<SearchIndex>.Instance, time: time, page: access, usage: usage);
         await index.StartAsync(Ct);
         return new Server(catalog, index, access, store, usage);
     }

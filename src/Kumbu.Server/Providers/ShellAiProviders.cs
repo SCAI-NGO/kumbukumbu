@@ -12,8 +12,8 @@ namespace Kumbu.Server.Providers;
 /// <c>sh ai providers</c> for the request's caller (providers admin design §9): per capability what the environment set
 /// up, or which connections serve them on a server key with their month's use, and for which types they may add a key
 /// of their own. Embeddings are on <c>.env</c> while any of its embeddings variables is set, reading and dictation under
-/// <c>KUMBU_VOICE=true</c>; else each comes from the page, as AI actions do. Semantic search has no limit for the person:
-/// its budgets only warn the admin.
+/// <c>KUMBU_VOICE=true</c>; else each comes from the page, as AI actions do. Semantic search has a limit for the
+/// person only where the admin has its budgets pause indexing; else they only warn the admin.
 /// An agent can't read a person's own keys, which are sealed under their user key, so it is only told they may add one.
 /// </summary>
 public sealed class ShellAiProviders(
@@ -44,8 +44,8 @@ public sealed class ShellAiProviders(
         List<string> names = [.. page.ServingFor(caller.User?.Id).Select(c => c.Type.Name)];
         List<string> own = page.OwnKeys ? [ProviderTypes.Find("tensorx")!.Name] : [];
         if (names.Count == 0 && own.Count == 0) return null;
-        long? used = names.Count > 0 && caller.User is { } user ? (await usage.ViewAsync(user, Capabilities.Embeddings, ct)).Used : null;
-        return new(Capabilities.Embeddings, null, names, used, null, "tokens", null, own);
+        var view = names.Count > 0 && caller.User is { } user ? await usage.ViewAsync(user, Capabilities.Embeddings, ct) : null;
+        return new(Capabilities.Embeddings, null, names, view?.Used, page.PauseOverBudget ? view?.Allowed : null, "tokens", null, own);
     }
 
     private async Task<CapabilityLine> VoiceAsync(string capability, string unit, CancellationToken ct)

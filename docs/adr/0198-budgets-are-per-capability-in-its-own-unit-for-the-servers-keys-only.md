@@ -1,7 +1,7 @@
 # 0198. Budgets are per capability, in its own unit, for the server's keys only
 
 - **Date:** 2026-12-13
-- **Status:** Proposed
+- **Status:** Superseded in part by [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md)
 - **Decided by:** Chris, with Claude
 - **Spec:** [External providers in the admin page](../superpowers/specs/2026-12-13-external-providers-admin-design.md)
 

@@ -177,6 +177,7 @@ function Settings({
         <span>{t("drives.settings.indexed", { files: number(drive.indexed), size: storageText(Number(drive.indexBytes)) })}</span>
         {drive.indexing && <span className="text-muted">{t("drives.settings.indexing", { done: number(drive.indexing.done), total: number(drive.indexing.total) })}</span>}
         {drive.status === "out-of-space" && <span className="text-warning">{t("drives.settings.outOfSpace")}</span>}
+        {drive.status === "paused" && <span className="text-warning">{t("drives.settings.paused")}</span>}
       </span>,
     ],
     [t("drives.settings.changes"), t("drives.settings.checked")],

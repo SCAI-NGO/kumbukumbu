@@ -25,7 +25,7 @@ public sealed class ProviderUsageDocument
 public sealed record UsageView(long Used, long? Allowed, long PoolUsed, long? PoolAllowed);
 
 /// <summary>A threshold reached this month: the person's (<paramref name="UserId"/>), or everyone's (null); in stored units.
-/// Shown to the admin only, never used to refuse a call.</summary>
+/// Shown to the admin only; <see cref="ProviderUsage.SpentUntilAsync"/> is what pauses indexing.</summary>
 public sealed record BudgetWarning(string? UserId, long Used, long Threshold);
 
 /// <summary>The month's budget is spent: the person's, or everyone's (<paramref name="everyone"/>), until <paramref name="renews"/>.</summary>
@@ -128,12 +128,35 @@ public sealed class ProviderUsage(IMongoDatabase db, ProviderStore store, TimePr
         throw new ProviderBudgetSpentException(false, Renews);
     }
 
+    /// <summary>
+    /// The day the next budget starts, where this month's of the person or of everyone together is spent; else null. Her own
+    /// figure beats <paramref name="personBudget"/>, −1 is none; without a person, only everyone's counts. For work in the
+    /// background, which has no signed-in <see cref="User"/> to hand.
+    /// </summary>
+    public async Task<DateOnly?> SpentUntilAsync(string? userId, string capability, long? personBudget, long? poolBudget, CancellationToken ct)
+    {
+        if (userId is not null)
+        {
+            var budgets = await db.GetCollection<UserDocument>("users").Find(u => u.Id == userId).Project(u => u.Budgets).FirstOrDefaultAsync(ct);
+            if (budgets?.TryGetValue(capability, out var own) == true) personBudget = own;
+        }
+
+        var unit = PerUnit(capability);
+        if (userId is not null && personBudget is >= 0 && await UsedAsync(userId, capability, ct) >= personBudget * unit) return Renews;
+        return poolBudget is >= 0 && await PoolUsedAsync(capability, ct) >= poolBudget * unit ? Renews : null;
+    }
+
     /// <summary>This month's use of everyone together.</summary>
-    public async Task<long> PoolUsedAsync(string capability, CancellationToken ct) =>
-        (await Usage.Find(u => u.Id == Id(Pool, capability)).FirstOrDefaultAsync(ct))?.Amount ?? 0;
+    public Task<long> PoolUsedAsync(string capability, CancellationToken ct) => UsedAsync(Pool, capability, ct);
+
+    private async Task<long> UsedAsync(string who, string capability, CancellationToken ct)
+    {
+        var id = Id(who, capability);
+        return (await Usage.Find(u => u.Id == id).FirstOrDefaultAsync(ct))?.Amount ?? 0;
+    }
 
     /// <summary>
-    /// The thresholds reached this month, for capabilities whose budgets only warn (semantic search, design §6): everyone's
+    /// The thresholds reached this month, for the admin (semantic search, design §6): everyone's
     /// use against <see cref="CapabilityDocument.PoolBudget"/> first, then each person's, by id, against her own figure
     /// (−1: none) or else <see cref="CapabilityDocument.PersonBudget"/>. Only use that reached its threshold, and none
     /// where nothing was used.

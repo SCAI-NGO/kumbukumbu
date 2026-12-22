@@ -137,6 +137,43 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
     }
 
     [Fact]
+    public async Task A_vault_whose_notes_wait_for_the_next_budget_says_so_in_the_list_and_the_search()
+    {
+        var api = Api();
+        await ServeAsync(api, TensorX);
+        var user = await RestClient.NewAsync(api);
+        using var chosen = await ChooseAsync(user, "tensorx");
+        Assert.True(chosen.IsSuccessStatusCode);
+        await (await StoreAsync(api)).SetCapabilityAsync(Capabilities.Embeddings, c => (c.PersonBudget, c.PauseOverBudget) = (0, true), Ct);
+        await api.Services.GetRequiredService<EmbeddingsAccess>().PageAsync(Ct);
+        var index = api.Services.GetRequiredService<SearchIndex>();
+
+        await user.CreateAsync("hens.md", "The hens laid eggs today.\n");
+        await index.IdleAsync(TimeSpan.FromSeconds(10), Ct);
+
+        using var list = await user.GetAsync("/api/vaults");
+        var vault = (await RestClient.JsonAsync(list)).AsArray().Single(v => v!["name"]!.GetValue<string>() == user.Vault)!;
+        var renews = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1 - DateTime.UtcNow.Day)).AddMonths(1);
+        Assert.True(vault["queued"]!.GetValue<int>() >= 1);
+        Assert.Equal("budget", vault["indexingHeld"]!.GetValue<string>());
+        Assert.Equal(renews.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), vault["indexingRenews"]!.GetValue<string>());
+
+        using var search = await user.GetAsync("/api/search?q=hens");
+        var found = await RestClient.JsonAsync(search);
+        Assert.Contains(found["results"]!.AsArray(), r => r!["path"]!.GetValue<string>() == $"/{user.Vault}/hens.md");
+        Assert.Contains("this month's budget for semantic search is used up", found["notice"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        await (await StoreAsync(api)).SetCapabilityAsync(Capabilities.Embeddings, c => c.PauseOverBudget = false, Ct);
+        await api.Services.GetRequiredService<EmbeddingsAccess>().PageAsync(Ct);
+        index.CatchUp((await api.Services.GetRequiredService<Kumbu.Server.Vaults.VaultCatalog>().OpenForUserAsync(user.User.Id, user.UserKey, Ct)).Single(v => v.Name == user.Vault).Vault);
+        await index.IdleAsync(TimeSpan.FromSeconds(10), Ct);
+        using var after = await user.GetAsync("/api/vaults");
+        vault = (await RestClient.JsonAsync(after)).AsArray().Single(v => v!["name"]!.GetValue<string>() == user.Vault)!;
+        Assert.Null(vault["indexingHeld"]);
+        Assert.Null(vault["indexingRenews"]);
+    }
+
+    [Fact]
     public async Task The_starting_state_offers_internal_only_and_no_own_key()
     {
         foreach (var api in new[] { Api(sealing: false), Api() })

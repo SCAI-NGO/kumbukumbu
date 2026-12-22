@@ -81,6 +81,7 @@ export default {
     drive: {
       indexing: "Indexiert {{done}} von {{total}}",
       outOfSpace: "Index angehalten: kein Speicher frei",
+      paused: "Index pausiert: Budget des Monats aufgebraucht",
       unauthorised: "Der Server hat das Passwort abgelehnt. Ersetze es in den Einstellungen des Laufwerks.",
     },
     sections: {

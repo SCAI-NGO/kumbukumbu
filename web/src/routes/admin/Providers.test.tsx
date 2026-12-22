@@ -1081,6 +1081,8 @@ describe("Admin › External providers", () => {
       personBudget: 500000,
       poolBudget: 5000000,
       maxGroup: null,
+      tokensPerMinute: null,
+      pauseOverBudget: false,
     });
   });
 
@@ -1129,7 +1131,78 @@ describe("Admin › External providers", () => {
       personBudget: 500000,
       poolBudget: null,
       maxGroup: null,
+      tokensPerMinute: null,
+      pauseOverBudget: false,
     });
+  });
+
+  it("words the budgets as budgets once they pause indexing, and saves the limit per minute", async () => {
+    const state = { current: view() };
+    state.current.capabilities.embeddings = { ...none, personBudget: 500000 };
+    const fetch = api(state, {
+      "PUT /api/admin/providers/capabilities/embeddings": () => noContent(),
+    });
+    renderApp("/settings/admin/providers");
+    await showTab("Semantic search");
+    const block = within(
+      await screen.findByRole("group", { name: "Semantic search" }),
+    );
+    const past = block.getByLabelText("Past the budget");
+    expect(past).toHaveValue("warn");
+    await userEvent.selectOptions(past, "Pause indexing");
+    expect(block.getByLabelText("Per person, a month (tokens)")).toHaveValue(
+      500000,
+    );
+    expect(
+      block.getByLabelText("Everyone together, a month (tokens)"),
+    ).toBeInTheDocument();
+    expect(block.queryByLabelText(/^Warn above/)).not.toBeInTheDocument();
+    expect(
+      block.getByText(/^Past a budget, new and changed notes aren't embedded/),
+    ).toBeInTheDocument();
+
+    const rate = block.getByLabelText("Tokens per person and minute, at most");
+    expect(rate).toHaveValue(null);
+    await userEvent.type(rate, "0");
+    expect(block.getByRole("alert")).toHaveTextContent(
+      "Enter a whole number, 1 or more, or nothing for no limit.",
+    );
+    expect(block.getByRole("button", { name: "Save" })).toBeDisabled();
+    await userEvent.clear(rate);
+    await userEvent.type(rate, "20000");
+    await userEvent.click(block.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(
+        sent(fetch, "PUT", "/api/admin/providers/capabilities/embeddings"),
+      ).toHaveLength(1),
+    );
+    expect(
+      await sent(
+        fetch,
+        "PUT",
+        "/api/admin/providers/capabilities/embeddings",
+      )[0].json(),
+    ).toEqual({
+      defaultConnection: null,
+      personBudget: 500000,
+      poolBudget: null,
+      maxGroup: null,
+      tokensPerMinute: 20000,
+      pauseOverBudget: true,
+    });
+  });
+
+  it("offers neither a limit per minute nor a pause for AI actions", async () => {
+    api({ current: view() });
+    renderApp("/settings/admin/providers");
+    await showTab("AI actions");
+    const block = within(
+      await screen.findByRole("group", { name: "AI actions" }),
+    );
+    expect(block.queryByLabelText("Past the budget")).not.toBeInTheDocument();
+    expect(
+      block.queryByLabelText("Tokens per person and minute, at most"),
+    ).not.toBeInTheDocument();
   });
 
   it("offers own keys for semantic search on tensorx only", async () => {

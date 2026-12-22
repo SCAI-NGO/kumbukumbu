@@ -699,6 +699,7 @@ public static class DrivesApi
             {
                 DriveStatus.Unauthorised => "unauthorised",
                 DriveStatus.OutOfSpace => "out-of-space",
+                DriveStatus.Paused => "paused",
                 _ => "ok",
             }, s.SignedInWithNextcloud, [.. (s.Missing ?? []).Where(s.Picks.Contains)], indexer.Progress(v.Id));
     }

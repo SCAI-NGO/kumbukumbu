@@ -81,6 +81,7 @@ export default {
     drive: {
       indexing: "Inaorodhesha {{done}} kati ya {{total}}",
       outOfSpace: "Uorodheshaji umesimama: nafasi imejaa",
+      paused: "Uorodheshaji umesitishwa: bajeti ya mwezi imeisha",
       unauthorised: "Seva imekataa nenosiri. Libadilishe katika mipangilio ya diski.",
     },
     sections: {

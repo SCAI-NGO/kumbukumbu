@@ -292,6 +292,43 @@ public sealed class UnlockedVault
     /// <summary>The embeddings of the notes, for semantic search; filled and kept current by the search index.</summary>
     public ImmutableDictionary<VaultPath, NoteEmbeddings> Embeddings { get; set; } = ImmutableDictionary<VaultPath, NoteEmbeddings>.Empty;
 
+    /// <summary>How long the vectors <see cref="Embeddings"/> lost are kept, so that text moved to another note isn't paid
+    /// for again: a move queues the old path before the new one, and the new one's writes may settle for
+    /// <see cref="Search.SearchIndex.WriteCeiling"/> first. In memory only.</summary>
+    internal static readonly TimeSpan DroppedFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>How many of them at most, about 64 MB of the usual length: a note rewritten in a loop drops all of its own each time.</summary>
+    internal const int MaxDropped = 16_384;
+
+    private readonly Queue<(DateTimeOffset At, string Model, string Hash, float[] Vector)> _dropped = new();
+    private long _droppedBytes;
+
+    /// <summary>The vectors dropped lately, by the model and their text's hash; under <see cref="IndexGate"/>, as the two below.</summary>
+    internal IEnumerable<(string Model, string Hash, float[] Vector)> DroppedVectors(DateTimeOffset now)
+    {
+        ForgetDropped(now);
+        return _dropped.Select(d => (d.Model, d.Hash, d.Vector));
+    }
+
+    internal void Drop(string model, string hash, float[] vector, DateTimeOffset now)
+    {
+        _dropped.Enqueue((now, model, hash, vector));
+        Interlocked.Add(ref _droppedBytes, 4L * vector.Length);
+        ForgetDropped(now);
+    }
+
+    /// <summary>Lets go of those older than <see cref="DroppedFor"/>, or too many.</summary>
+    internal void ForgetDropped(DateTimeOffset now)
+    {
+        while (_dropped.TryPeek(out var first) && (_dropped.Count > MaxDropped || now - first.At > DroppedFor))
+        {
+            _dropped.Dequeue();
+            Interlocked.Add(ref _droppedBytes, -4L * first.Vector.Length);
+        }
+    }
+
+    internal bool HasDropped => Interlocked.Read(ref _droppedBytes) > 0;
+
     /// <summary>
     /// The embedding provider of this vault: the one its owner chose, or the instance's default
     /// (<see cref="EmbeddingsOptions.Default"/>) if they never chose. The choice is sealed in the vault's meta: someone
@@ -356,6 +393,7 @@ public sealed class UnlockedVault
     /// their bytes.</summary>
     public long ApproxBytes =>
         Notes.Values.Sum(n => Size(n.Note)) + Trash.Sum(t => Size(t.Trashed.Note)) + Embeddings.Values.Sum(e => 4L * e.Chunks.Sum(c => c.Vector.Length))
+        + Interlocked.Read(ref _droppedBytes)
         + Attachments.Values.Sum(a => Size(a.Attachment)) + AttachmentTrash.Sum(t => Size(t.Trashed.Attachment))
         + Extracts.Values.Sum(e => Size(e.Extract)) + (_graph?.Graph is { } graph ? Size(graph) : 0) + RebasedBytes
         + (Drive is { } drive ? drive.Listing.Files.Sum(f => 2L * (f.Key.Value.Length + f.Value.Path.Length) + 64) + drive.Links.Values.Sum(l => 2L * l.Targets.Sum(t => t.Target.Length + 4)) : 0);

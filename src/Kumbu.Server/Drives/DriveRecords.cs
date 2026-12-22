@@ -7,12 +7,14 @@ using Kumbu.Core.Paths;
 namespace Kumbu.Server.Drives;
 
 /// <summary>Whether the drive can be read and indexed: the server refused the password, or the index reached its owner's
-/// storage limit (the WebDAV drives design §4.4).</summary>
+/// storage limit (the WebDAV drives design §4.4), or this month's budget for semantic search is used up and pauses indexing
+/// (the embedding limits design §5).</summary>
 public enum DriveStatus
 {
     Ok,
     Unauthorised,
     OutOfSpace,
+    Paused,
 }
 
 /// <summary>

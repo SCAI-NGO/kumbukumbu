@@ -47,11 +47,14 @@ namespace Kumbu.Server.Api;
 /// <c>adult</c>: its owner marked it adult (ADR 0186), for everyone who reaches it.
 /// <c>discreet</c>: the vault is one of her discreet vaults, so only ever true while her session shows them.
 /// <c>queued</c>: how many of its notes and PDFs wait to be embedded by its model, as while it is embedded anew after a
-/// switch; 0 once they all are, and while the vault has no semantic search.</summary>
+/// switch; 0 once they all are, and while the vault has no semantic search. <c>indexingHeld</c>: why those wait, while the
+/// admin's limits hold them: <c>budget</c> (this month's budget is used up, hers or everyone's, until the day
+/// <c>indexingRenews</c>) or <c>rate</c> (so many tokens a minute); null while nothing holds them.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
-    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAi = false, bool NotForAiMine = false, bool Adult = false);
+    string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAi = false, bool NotForAiMine = false, bool Adult = false,
+    string? IndexingHeld = null, DateOnly? IndexingRenews = null);
 
 /// <summary>Not for AI (ADR 0144): the owner's mark on her own vault, or a member's mark for herself on a vault shared
 /// with her.</summary>
@@ -511,6 +514,7 @@ public static class NoteApi
         var (name, vault) = (access.Name, access.Vault);
         var info = await store.VaultInfoAsync(name, ct);
         var level = info?.Level ?? caller.Level(name) ?? AccessLevel.Read;
+        var hold = vault.Pending ? null : index.HeldIn(vault);
         var members = access.Membership is null && access.IsOwner && info?.Shared == true ? await catalog.ActiveMemberCountAsync(access.Id, ct) : access.Membership is null ? 0 : (int?)null;
         return new VaultView(
             access.Id, name, notes, vault.EmbeddingProvider, vault.Pending, level >= AccessLevel.Write && access.ReadOnlyCode is null, level.ToString().ToLowerInvariant(), info?.Owner, info?.Shared ?? false,
@@ -520,7 +524,8 @@ public static class NoteApi
             access.Membership is null && access.IsOwner ? vault.Kind : null,
             caller.Session?.IsDiscreet(access.Id) ?? false,
             vault.Pending ? 0 : index.QueuedIn(vault),
-            access.ReadOnlySeen.Mine, access.ReadOnlySeen.Owner, vault.NotForAi, Adult: vault.Adult);
+            access.ReadOnlySeen.Mine, access.ReadOnlySeen.Owner, vault.NotForAi, Adult: vault.Adult,
+            IndexingHeld: hold is null ? null : hold.Why == EmbeddingHoldReason.Budget ? "budget" : "rate", IndexingRenews: hold?.Renews);
     }
 
     /// <summary>The vaults the caller marked Not for AI for herself; none for a key, which has no user key to open them with.</summary>
@@ -1374,6 +1379,10 @@ public static class NoteApi
                 $"Semantic search isn't available for some vaults, so their notes are ranked by words ({partial}).",
             _ => null,
         };
+        var held = ranked.Semantic is { State: SemanticState.Ready } semantic
+            ? semantic.Held.Select(h => Sentence(h.Clause(searchMode == SearchMode.Meaning ? "hybrid search finds, by words," : "meanwhile words find")))
+            : [];
+        var notices = new[] { notice }.Concat(held).Append(drivesLeftOut).OfType<string>().ToList();
         // The pieces of one long line share their start line, by which the web app tells results apart: the best one stays.
         var hits = ranked.Hits.DistinctBy(h => (h.Chunk.Path, h.Chunk.StartLine)).ToList();
         var external = await ExternalsAsync(store, hits.Select(h => h.Chunk.Path), ct);
@@ -1382,7 +1391,7 @@ public static class NoteApi
                 ? Result(h.Chunk, "", h.Score, InTitle(query, h.Chunk) ? "title" : "meaning", external) with { Drive = true, ExcerptUnavailable = true }
                 : Result(h.Chunk, SectionSearch.Snippet(h.Chunk, query), h.Score, Reason(query, h.Chunk), external) with { Drive = h.Drive })],
             ranked.Semantic?.Pending ?? 0,
-            notice is null ? drivesLeftOut : drivesLeftOut is null ? notice : $"{notice} {drivesLeftOut}"));
+            notices.Count == 0 ? null : string.Join(' ', notices)));
 
         static SearchResultView Result(Chunk c, string snippet, double? score, string reason, Dictionary<VaultPath, string> external) =>
             new(c.Path.Value, c.Address, c.StartLine + 1, c.EndLine, snippet, score, reason, external.GetValueOrDefault(c.Path));

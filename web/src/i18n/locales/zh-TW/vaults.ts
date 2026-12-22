@@ -38,6 +38,7 @@ export default {
     search: "搜尋",
     embedding_one: "正在嵌入：還剩 {{n}} 則筆記",
     embedding_other: "正在嵌入：還剩 {{n}} 則筆記",
+    heldBudget: "索引暫停至 {{date}}：還剩 {{n}}",
     storageWhy:
       "你的筆記庫連同歷程記錄、垃圾桶和檔案一起計算。你分享出去的筆記庫，不論是誰寫入，都算在你的空間裡。別人與你分享的筆記庫，則算在擁有者的空間裡。",
     usedNoLimit: "已使用 {{used}} · 無上限",
@@ -97,6 +98,8 @@ export default {
     model: "模型",
     embedding_one: "正在重新嵌入：還剩 {{n}} 則筆記。完成之前，只能依字詞找到它。",
     embedding_other: "正在重新嵌入：還剩 {{n}} 則筆記。完成之前，只能依字詞找到它們。",
+    heldBudget: "已暫停建立索引：本月的語意搜尋預算已用完。待嵌入：{{n}}。在 {{date}} 之前，尚未嵌入的筆記可依字詞找到。",
+    heldRate: "此伺服器限制每分鐘的 token 數，因此嵌入得較慢。待嵌入：{{n}}。完成之前，這些筆記可依字詞找到。",
     change: "變更…",
     builtInOnly: "這台伺服器只提供內建的模型。",
     copyOff: "這裡已關閉「把我的筆記保存在這台裝置上」。請在<page>這台裝置</page>中開啟，然後再把 {{vault}} 保存在這裡。",

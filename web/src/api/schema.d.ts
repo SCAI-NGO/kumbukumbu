@@ -22204,6 +22204,9 @@ export interface components {
             notForAiMine: boolean;
             /** @default false */
             adult: boolean;
+            indexingHeld?: null | string;
+            /** Format: date */
+            indexingRenews?: null | string;
         };
         VersionEntry: {
             path: string;
