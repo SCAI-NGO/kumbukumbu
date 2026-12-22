@@ -26,7 +26,7 @@ difference: "Not for AI (vault): a warning to everyone who reaches it" / "Not fo
 ## 3. Where it is kept
 
 Beside the read-only marks, in the file's sealed payload: `nfai` (the owner's) and `nfaiBy` (the membership ids of the
-members who marked it). They travel with moves, stay in the trash, and a copy starts unmarked. Into another vault too, for a note, a file or a skill, with the files that come along: there the mark is the mover's own, as the marks of others name members of the old vault. A replace keeps them.
+members who marked it). They travel with moves, stay in the trash, and a copy starts unmarked. Into another vault too, for a note, a file or a skill, with the files that come along: there the mark is the mover's own, as the marks of others name members of the old vault. A mark set while a move is under way goes along, too. A replace keeps them.
 Setting one makes a new revision, not a new version.
 
 ## 4. Enforcement: in the store

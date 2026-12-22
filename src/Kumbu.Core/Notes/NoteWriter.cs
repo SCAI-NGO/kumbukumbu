@@ -161,8 +161,9 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     public Task<Changeset> ChangesetAsync(VaultPath path, CancellationToken ct) =>
         Changeset.ForAsync(store, path.Segments[0], caller.ReferenceIn(path.Segments[0]), caller.WriterIn(path.Segments[0]), caller.ChangesetIdle, Now, ct);
 
-    /// <summary>Creates a note (no version) or overwrites it (the version the writer last read).</summary>
-    public async Task<ShellResult> WriteAsync(string pathText, string content, string? version, CancellationToken ct, string? message = null)
+    /// <summary>Creates a note (no version) or overwrites it (the version the writer last read). With <paramref name="notForAi"/>,
+    /// one created is Not for AI from the start (<see cref="NoteBatch.NotForAi"/>).</summary>
+    public async Task<ShellResult> WriteAsync(string pathText, string content, string? version, CancellationToken ct, string? message = null, bool notForAi = false)
     {
         const string tool = "write";
         if (!TryMessage(message, tool, out message, out var messageError)) return messageError!;
@@ -185,7 +186,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
                 return ShellResult.Error($"{tool}: {path.Name} contains a NUL byte; write keeps text only") with { Kind = ShellErrorKind.Invalid };
             }
 
-            var (written, stored) = await files.WriteAsync(path.Value, Encoding.UTF8.GetBytes(content), null, version, ct);
+            var (written, stored) = await files.WriteAsync(path.Value, Encoding.UTF8.GetBytes(content), null, version, ct, notForAi);
             if (written.IsError)
             {
                 // The attachment writer speaks as "upload"; this call was a write.
@@ -218,7 +219,10 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
             if (await store.IsDamagedAsync(path, ct)) return ShellResult.Error(Damage.Message(tool, path));
 
             var note = new StoredNote(path, content, 1, caller.WriterIn(path.Segments[0]), Now, [], Changeset: await ChangesetAsync(path, ct), Ref: caller.ReferenceIn(path.Segments[0]), Message: message);
-            if (!await store.TryCreateAsync(note, ct))
+            var created = notForAi
+                ? (await store.TryCommitAsync(new NoteBatch { Creates = { note }, NotForAi = { path }, Changeset = note.Changeset }, note.LastWriter, caller.ReferenceIn(path.Segments[0]), Now, ct)).Count == 0
+                : await store.TryCreateAsync(note, ct);
+            if (!created)
             {
                 return ShellResult.Error($"write: {path.Value} was created by someone else just now; cat it and try again") with { Kind = ShellErrorKind.Conflict };
             }

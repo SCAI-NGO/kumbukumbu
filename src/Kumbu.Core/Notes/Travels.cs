@@ -17,8 +17,9 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
     /// <summary>A place holds one note at a time, so a place and a time name a note, whatever took its place since.</summary>
     public sealed record Place(VaultPath Path, DateTime Since, DateTime Until);
 
-    /// <summary>A link left behind at <paramref name="At"/>: it led to the note at <paramref name="To"/>, or led nowhere already
-    /// (null), read in a note at <paramref name="From"/>.</summary>
+    /// <summary>A link left behind at <paramref name="At"/>: it led to the note at <paramref name="To"/>, or to no note
+    /// (null), read in a note at <paramref name="From"/>. The two are in different vaults where a link that led nowhere in the
+    /// vault it was written in led to a note of the next one.</summary>
     public sealed record Left(VaultPath? To, VaultPath From, DateTime At);
 
     /// <summary>More moves than a note usually makes: the oldest places go first.</summary>
@@ -32,10 +33,26 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
     /// <summary>What a link is known by: its target as written, and its kind, as only a wikilink names an alias.</summary>
     public static string Key(NoteLink link) => (link is WikiLink ? "[[" : "(") + link.Target;
 
-    /// <summary>Whether a link in a note now in the vault with the id <paramref name="vaultId"/> is one of that vault's: written
-    /// there, or taken along out of it (<paramref name="took"/>). One that came from another vault never means a note of a vault
-    /// its note only passes through: back where it was written, it would tell of that vault's folders.</summary>
-    public static bool IsOf(string vaultId, Left? took) => took is null || took.From.Vault == vaultId;
+    /// <summary>Whether <paramref name="link"/>, in a note with the record <paramref name="travels"/> now in the vault with the id
+    /// <paramref name="vaultId"/>, is one of that vault's: written there, or taken along out of it. It isn't known of a link
+    /// that a full record leaves out, so then it isn't.</summary>
+    public static bool IsOf(string vaultId, Travels? travels, NoteLink link) => travels?.Links.GetValueOrDefault(Key(link)) is { } took
+        ? took.From.Vault == vaultId
+        : travels is null || travels.Links.Count < MaxLinks;
+
+    /// <summary>Whether <paramref name="link"/> was written in the vault with the id <paramref name="vaultId"/> and led nowhere
+    /// there, or may have. Whatever it led to in a vault its note passed through isn't told back there (ADR 0224).</summary>
+    public static bool IsGuessIn(string vaultId, Travels? travels, NoteLink link) => travels?.Links.GetValueOrDefault(Key(link)) is { } took
+        ? took.From.Vault == vaultId && took.To?.Vault != vaultId
+        : !IsOf(vaultId, travels, link);
+
+    /// <summary>The record of a copy into another vault, where its note would take this one along: which of its links led to no
+    /// note in the vault they were written in, and nothing else, as the copy isn't the note (ADR 0221). Null if it has none.</summary>
+    public Travels? OfCopy()
+    {
+        var links = Links.Where(l => l.Value.To?.Vault != l.Value.From.Vault).ToDictionary(l => l.Key, l => l.Value with { To = null }, StringComparer.Ordinal);
+        return links.Count == 0 ? null : new Travels([], Here, links);
+    }
 
     /// <summary>Since when the note has been where it is.</summary>
     public static DateTime Since(StoredNote note) => note.Travels?.Here ?? NoteCreation.Of(note).At;
@@ -60,19 +77,24 @@ internal sealed class Arrivals
     private readonly ILookup<VaultPath, (VaultPath Now, Travels.Place Place, bool Left)> _at;
     private readonly IReadOnlyDictionary<VaultPath, IReadOnlyList<string>> _aliases;
     private readonly Dictionary<string, LinkResolver> _named = new(StringComparer.Ordinal);
+    private readonly string _vaultId;
 
     /// <param name="vaultId">The vault's id.</param>
     /// <param name="notes">Its notes by where they are now.</param>
     /// <param name="aliases">The aliases of the vault's notes.</param>
     public Arrivals(string vaultId, IEnumerable<KeyValuePair<VaultPath, Travels>> notes, IReadOnlyDictionary<VaultPath, IReadOnlyList<string>> aliases)
     {
+        _vaultId = vaultId;
         _at = notes.SelectMany(n => n.Value.Places.Select((p, i) => (
             Now: n.Key, Place: p, Left: p.Path.Vault != (i + 1 < n.Value.Places.Count ? n.Value.Places[i + 1].Path.Vault : vaultId)))).ToLookup(p => p.Place.Path);
         _aliases = aliases;
     }
 
-    /// <summary>Where the note is now that a link a note took along meant; <paramref name="left"/> tells which.</summary>
-    public VaultPath? Meant(Travels.Left left, NoteLink link) => left.To is { } to ? At(to, left.At) : Named(left.From, link);
+    /// <summary>Where the note is now that a link a note took along meant; <paramref name="left"/> tells which. Null for one that
+    /// came back to the vault it was written in and led to a note only elsewhere (<see cref="Travels.IsGuessIn"/>).</summary>
+    public VaultPath? Meant(Travels.Left left, NoteLink link) => left.To is not { } to ? Named(left.From, link)
+        : left.From.Vault == _vaultId && to.Vault != _vaultId ? null
+        : At(to, left.At);
 
     /// <summary>Where the note is now that lay at <paramref name="place"/> at <paramref name="when"/>; null if none did.</summary>
     private VaultPath? At(VaultPath place, DateTime when) => One(_at[place].Where(p => p.Place.Since <= when && when <= p.Place.Until));

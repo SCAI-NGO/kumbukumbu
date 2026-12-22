@@ -75,7 +75,7 @@ public sealed partial class TreeWriter
 
     /// <summary>What a copy into another vault writes beyond the plain copy: each note's text with its links rewritten,
     /// the files brought along, and what it says about them; <see cref="Changed"/> names a path that changed while read, and
-    /// <see cref="Travels"/> is what each note takes along if the original goes (ADR 0221).</summary>
+    /// <see cref="Travels"/> is what each note takes along if the original goes (ADR 0221), a copy only its <see cref="Travels.OfCopy"/>.</summary>
     private sealed record Across(Dictionary<VaultPath, string> Contents, List<(StoredAttachment From, VaultPath To)> Brought, int Rewritten, int LeftBehind)
     {
         public VaultPath? Changed { get; init; }
@@ -126,6 +126,8 @@ public sealed partial class TreeWriter
         var before = new LinkResolver(sourceVault, here.Extracts.Keys, here.Attachments, here.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases));
         var map = notes.Select(n => (n.From.Path, n.To)).Concat(files.Select(f => (f.From.Path, f.To))).ToDictionary(p => p.Item1, p => p.Item2);
 
+        var ids = await store.VaultIdsAsync(ct);
+        var (home, targetId) = (ids.GetValueOrDefault(sourceVault), ids.GetValueOrDefault(targetVault));
         var brought = new List<(StoredAttachment From, VaultPath To)>();
         var afterFiles = new HashSet<VaultPath>([.. there.Attachments, .. files.Select(f => f.To)]);
         var taken = new HashSet<VaultPath>([.. afterFiles, .. there.Extracts.Keys, .. notes.Select(n => n.To)]);
@@ -136,6 +138,8 @@ public sealed partial class TreeWriter
             {
                 var was = before.Resolve(from.Path, link);
                 if (was is not { Kind: LinkKind.Attachment, Target: { } file } || map.ContainsKey(file) || FolderMarker.Is(file)) continue;
+                // A link that came from another vault takes no file of this one along (ADR 0224).
+                if (home is not null && !Travels.IsOf(home, from.Travels, link)) continue;
                 // A source's file goes only with its note.
                 if (await StoreAttachments.GetAsync(store, file, ct) is not { SourceOf: null } stored) continue;
                 var at = file.WithVault(targetVault);
@@ -162,8 +166,6 @@ public sealed partial class TreeWriter
         var after = new LinkResolver(targetVault, [.. there.Extracts.Keys, .. notes.Select(n => n.To)], afterFiles, aliases);
         // What is hidden from the caller is no target of a mended link, which would name it to them.
         var hidden = await store.HiddenAsync(VaultPath.Root.Child(targetVault), ct);
-        var ids = await store.VaultIdsAsync(ct);
-        var (home, targetId) = (ids.GetValueOrDefault(sourceVault), ids.GetValueOrDefault(targetVault));
         var arrived = new Arrivals(targetId ?? "", await store.TravelsAsync(targetVault, ct), aliases);
         var travels = new Dictionary<VaultPath, Travels>();
         var leaving = Now;
@@ -172,9 +174,14 @@ public sealed partial class TreeWriter
         {
             var left = new Dictionary<string, Travels.Left>(StringComparer.Ordinal);
             if (home is not null) travels[to] = Travels.After(from, home, leaving, left);
-            void Leave(NoteLink link, Travels.Left what)
+            // What the link led to here, unless it came from a vault where it led to a note of its own, or goes back to where it led nowhere.
+            void Leave(NoteLink link, VaultPath? to)
             {
-                if (left.Count < Travels.MaxLinks) left.TryAdd(Travels.Key(link), what);
+                if (home is null || left.Count >= Travels.MaxLinks) return;
+                var took = from.Travels?.Links.GetValueOrDefault(Travels.Key(link));
+                if (Travels.IsOf(home, from.Travels, link)) took = to is null && took is not null ? took : new Travels.Left(to?.WithVault(home), from.Path.WithVault(home), leaving);
+                else if (took is { To: null } && to is not null && took.From.Vault != targetId) took = took with { To = to.WithVault(home), At = leaving };
+                if (took is not null) left.TryAdd(Travels.Key(link), took);
             }
 
             // An article's text is its source's, to be copied as it is; the source's relink points its links in the other vault.
@@ -185,28 +192,32 @@ public sealed partial class TreeWriter
                 if (link.Target.Trim().Length == 0) continue;
                 var was = before.Resolve(from.Path, link);
                 var took = from.Travels?.Links.GetValueOrDefault(Travels.Key(link));
+                var guess = targetId is not null && Travels.IsGuessIn(targetId, from.Travels, link);
                 VaultPath? meant;
                 if (!NoteMover.Found(was))
                 {
                     // It may name a note that went to the target vault before this one, or one there that this one left (ADR 0221).
                     if (home is null) continue;
-                    if (was.Kind != LinkKind.NotFound && took?.To is null) continue;
-                    meant = took is null ? null : arrived.Meant(took, link) ?? await StillThereAsync(took);
-                    if (took?.To is null && Travels.IsOf(home, took)) meant ??= NamedHere(from, link);
+                    // An ambiguous one only if it is known which note it meant.
+                    var nowhere = was.Kind == LinkKind.NotFound;
+                    meant = took is not null && (nowhere || took.To is not null) ? arrived.Meant(took, link) ?? await StillThereAsync(took) : null;
+                    if (nowhere && took?.To is null && !guess) meant ??= NamedHere(from, link);
                     if (meant is null || hidden.Contains(meant))
                     {
-                        Leave(link, took ?? new Travels.Left(null, from.Path.WithVault(home), leaving));
+                        Leave(link, null);
                         continue;
                     }
+                }
+                else if (guess && map.ContainsKey(was.Target!))
+                {
+                    // Back in the vault it was written in, together with what it named: it stays as it was there.
+                    Leave(link, null);
+                    continue;
                 }
                 else if (!map.TryGetValue(was.Target!, out meant))
                 {
                     leftBehind++;
-                    if (home is not null && was.Kind == LinkKind.Note)
-                    {
-                        Leave(link, Travels.IsOf(home, took) ? new Travels.Left(was.Target!.WithVault(home), from.Path.WithVault(home), leaving) : took!);
-                    }
-
+                    Leave(link, was.Kind == LinkKind.Note ? was.Target : null);
                     continue;
                 }
 
@@ -278,7 +289,7 @@ public sealed partial class TreeWriter
                 // that vault's folders, and mending it would confirm it.
                 var took = links?.GetValueOrDefault(Travels.Key(link));
                 var meant = took is null ? null : arrived.Meant(took, link);
-                if (took?.To is null && Travels.IsOf(id, took)) meant ??= arrived.Named(path.WithVault(id), link);
+                if (took?.To is null && Travels.IsOf(id, travels.GetValueOrDefault(path), link)) meant ??= arrived.Named(path.WithVault(id), link);
                 if (meant is not null && came.Contains(meant)) candidates.Add((path, link, meant, took?.To is not null));
             }
         }

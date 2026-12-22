@@ -336,9 +336,33 @@ public sealed class SkillCopyTests(KumbuAppFactory app)
 
         Assert.Equal("/Work/_skills/x", await PathOfAsync(response));
         var store = Store(alice);
-        Assert.Equal(stays, (await store.GetAsync(P("/Work/_skills/x/SKILL.md"), Ct))!.NotForAi.Mine);
-        Assert.Equal(stays, (await StoreAttachments.GetAsync(store, P("/Work/_skills/x/scripts/run.py"), Ct))!.NotForAi.Mine);
+        var manifest = (await store.GetAsync(P("/Work/_skills/x/SKILL.md"), Ct))!;
+        var script = (await StoreAttachments.GetAsync(store, P("/Work/_skills/x/scripts/run.py"), Ct))!;
+        Assert.Equal((stays, stays), (manifest.NotForAi.Mine, script.NotForAi.Mine));
+        // Written with the mark, not marked afterwards: no agent could read it in between.
+        Assert.Equal((1, 1), (manifest.Revision, script.Revision));
         Assert.False((await store.GetAsync(P("/Work/_skills/x/ref/guide.md"), Ct))!.NotForAi.Mine);
+    }
+
+    [Fact]
+    public async Task A_mark_Not_for_AI_set_while_the_skill_is_copied_goes_with_the_move()
+    {
+        var alice = await UserWithSkillAsync();
+        var store = Store(alice);
+        var source = await SkillCopier.SourceAsync(store, "/Skills/x", [await AccessAsync(alice, "Skills")], "Skills", Ct);
+        using var copied = await CopyAsync(alice, new { from = "/Skills/x", to = "Work" });
+        foreach (var path in new[] { "/Skills/x/SKILL.md", "/Skills/x/scripts/run.py" })
+        {
+            using var marked = await alice.SendAsync(HttpMethod.Put, "/api/protection", new { path, notForAi = true });
+            Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        }
+
+        await SkillCopier.KeepMarksAsync(store, source, P("/Work/_skills/x"), Ct);
+
+        var after = Store(alice);
+        Assert.True((await after.GetAsync(P("/Work/_skills/x/SKILL.md"), Ct))!.NotForAi.Mine);
+        Assert.True((await StoreAttachments.GetAsync(after, P("/Work/_skills/x/scripts/run.py"), Ct))!.NotForAi.Mine);
+        Assert.False((await after.GetAsync(P("/Work/_skills/x/ref/guide.md"), Ct))!.NotForAi.Mine);
     }
 
     [Fact]

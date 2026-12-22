@@ -196,9 +196,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         }
 
         batch.Creates.AddRange(notes.Select(n => new StoredNote(n.To, contents[n.To], 1, writer, now, [], Changeset: batch.Changeset, Ref: reference, Source: n.From.Source,
-            Travels: command == Mv ? plan?.Travels.GetValueOrDefault(n.To) : null)));
-        // A copy starts unmarked; what moves, and the files that come along with it, stays Not for AI (ADR 0148).
-        if (command == Mv) batch.NotForAi.UnionWith(notes.Where(n => n.From.NotForAi.Any).Select(n => n.To));
+            Travels: plan?.Travels.GetValueOrDefault(n.To) is { } along ? command == Mv ? along : along.OfCopy() : null)));
         // An article stays the source's in the other vault: the store checks the copy against the note it names.
         foreach (var (from, to) in notes.Where(n => n.From.Source is not null)) batch.SourceCopies[to] = from.Path;
         foreach (var (from, to) in plan is null ? files : [.. files, .. plan.Brought])
@@ -213,7 +211,21 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             }
 
             batch.AttachmentCreates.Add(new StoredAttachment(to, state, 1, writer, now, [], batch.Changeset, reference, SourceOf: carried.GetValueOrDefault(from.Path)));
-            if (command == Mv && from.NotForAi.Any) batch.NotForAi.Add(to);
+        }
+
+        // A copy starts unmarked; what moves, and the files that come along with it, stays Not for AI (ADR 0148), as it is
+        // marked now: the files' bytes may have taken a while.
+        if (command == Mv)
+        {
+            foreach (var (from, to) in notes)
+            {
+                if (from.NotForAi.Any || await store.GetAsync(from.Path, ct) is { NotForAi.Any: true }) batch.NotForAi.Add(to);
+            }
+
+            foreach (var (from, to) in plan is null ? files : [.. files, .. plan.Brought])
+            {
+                if (from.NotForAi.Any || await StoreAttachments.GetAsync(store, from.Path, ct) is { NotForAi.Any: true }) batch.NotForAi.Add(to);
+            }
         }
 
         if (folder && !deep)

@@ -20,10 +20,10 @@ This report is public. Its findings are named here by id and severity only; the 
 |---|---|
 | Critical | 0 |
 | High | 0 |
-| Medium | 1 |
-| Low | 6 |
+| Medium | 2 |
+| Low | 7 |
 
-S11-10 (Medium) and L11-15 to L11-20 (Low), all fixed.
+S11-10 and S11-11 (Medium) and L11-15 to L11-21 (Low), all fixed.
 
 ## What was not reached
 

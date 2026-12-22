@@ -101,6 +101,7 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
         {
             if (source is { Access: { } access, Folder: { } at }) await CarryStateAsync(access, at, target, folder, ct);
         }, ct);
+        if (move) await KeepMarksAsync(store, source, folder, ct);
         if (move) await LeaveAsync(attachments, source, folder, ct);
         return folder;
     }
@@ -200,14 +201,10 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
             {
                 var path = Inside(folder, file.Path);
                 var result = file.Bytes is { } bytes
-                    ? (await attachments.WriteAsync(path.Value, bytes, file.Dimensions, null, ct)).Result
-                    : await writer.WriteAsync(path.Value, file.Text!, null, ct);
+                    ? (await attachments.WriteAsync(path.Value, bytes, file.Dimensions, null, ct, file.NotForAi)).Result
+                    : await writer.WriteAsync(path.Value, file.Text!, null, ct, notForAi: file.NotForAi);
                 if (result.IsError) throw Failed(result);
                 written.Add(path);
-                if (file.NotForAi && await store.SetNotForAiAsync(path, true, ct) is not true)
-                {
-                    throw new ApiException(StatusCodes.Status409Conflict, $"{path.Value} changed meanwhile; try again.");
-                }
             }
 
             await state();
@@ -329,6 +326,21 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
             SkillCodes = [.. r.SkillCodes.Where(c => !Under(c.Path, into)), .. codes],
             Origins = [.. r.Origins.Where(o => !Under(o.Path, into)), .. origins],
         }, ct);
+    }
+
+    /// <summary>A file marked Not for AI while the skill was being copied is so where it moves too; should it not take the mark,
+    /// the source stays, whole and marked.</summary>
+    internal static async Task KeepMarksAsync(EncryptedNoteStore store, Source source, VaultPath copied, CancellationToken ct)
+    {
+        foreach (var file in source.Files.Where(f => !f.NotForAi))
+        {
+            var from = Inside(source.Folder!, file.Path);
+            var marked = from.IsNote ? (await store.GetAsync(from, ct))?.NotForAi.Any : (await StoreAttachments.GetAsync(store, from, ct))?.NotForAi.Any;
+            if (marked is true && await store.SetNotForAiAsync(Inside(copied, file.Path), true, ct) is not true)
+            {
+                throw new ApiException(StatusCodes.Status409Conflict, $"Copied to {copied.Value}, but {source.Folder!.Value} stayed where it was; remove it by hand if you meant to move it.");
+            }
+        }
     }
 
     /// <summary>
