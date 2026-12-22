@@ -86,6 +86,7 @@ state or answering that it changed; **S** the store alone compares (nothing is l
 | S26 | WebDAV `DELETE`, `MOVE`, `COPY`, `MKCOL` | a person | S | B, for a target replaced as well; H for links rewritten; `MKCOL` N |
 | S27 | A proposal approved | the person | V, for the proposal and each note | as the change it applies |
 | S28 | AI actions: `POST /api/ai/run`, `POST /api/ai/describe` | – | – | nothing written; what comes of it is saved by S1 |
+| S32 | Save the draft of notes from a PDF: `POST /api/ai/documents/{id}/accept` | – | S | only makes notes and pictures; a taken name gets a number |
 
 The server writes on its own as well, and those writes are in no route's list:
 

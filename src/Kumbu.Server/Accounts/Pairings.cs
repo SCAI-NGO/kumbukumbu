@@ -40,6 +40,10 @@ public sealed class Pairings : IDisposable
         _sweeper = time.CreateTimer(_ => Sweep(), null, SweepInterval, SweepInterval);
     }
 
+    /// <summary>The person signed out somewhere, or was signed out: what else holds a copy of her key drops it as well
+    /// (<see cref="Ai.Documents.DocumentJobRunner"/>). By the person, not by the session, so no way out is forgotten.</summary>
+    public event Action<string>? SignedOut;
+
     private static readonly TimeSpan SweepInterval = TimeSpan.FromMinutes(1);
 
     /// <summary>The longest a key name may be (<see cref="WriterNames"/>), with room for a number " 20".</summary>
@@ -105,8 +109,10 @@ public sealed class Pairings : IDisposable
     /// wasn't meant to be), but its copy of the user key would stay in memory until it expired. Also when the user
     /// renamed a vault of hers: a code holds the vault's name, and would hand a device one that no longer finds it.
     /// </summary>
-    public void DropAll(string userId)
+    /// <param name="signedOut">False where nobody signed out: a sign-in over an old session of the same person, a vault renamed or re-encrypted.</param>
+    public void DropAll(string userId, bool signedOut = true)
     {
+        if (signedOut) SignedOut?.Invoke(userId);
         foreach (var (code, open) in _records)
         {
             if (open.User.Id == userId && _records.TryRemove(code, out var dropped)) dropped.Drop();

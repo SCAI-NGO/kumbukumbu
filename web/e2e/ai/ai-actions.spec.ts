@@ -11,6 +11,7 @@
 // - with text selected in Edit mode only that is sent, and Accept replaces it alone, in the open editor → "ai #4"
 // - a prompt others can change runs only once its whole text was accepted, and asks again when it changed → "ai #5"
 // - an image opened from a note is described in the viewer, and Insert puts the text below the picture → "ai #6"
+// - notes are made from a PDF on the server, looked at and then saved, nothing before → "ai #7"
 // Left out: levels, pins and the Studio (Vitest, AiApi tests); real providers (by hand, with keys); the phone (the
 // result view's layout is the zen and note tests' concern).
 import type { Page } from "@playwright/test";
@@ -169,4 +170,24 @@ test("ai #6: Describe image, from the viewer into the note below the picture", a
   await expect(viewer.getByText(/Done in .* via E2E model/)).toBeVisible();
   await viewer.getByRole("button", { name: "Insert in note" }).click();
   await expect.poll(async () => (await aliceApi.getNote(path)).content).toMatch(/!\[\[pump\.png\]\]\n\n> \[!described\] Description\n> A pump, drawn in 1 image\/\w+\.\n\nThe end\.\n$/);
+});
+
+test("ai #7: Notes from a PDF, read on the server, saved once they were looked at", async ({ page, aliceApi, seedAs, folder }) => {
+  const path = `/Work/${folder}/manual.pdf`;
+  await seedAs("tags/recent/Pump/manual.pdf", path);
+  await page.goto(`/view/${encodePath(path)}`);
+  const viewer = page.getByRole("dialog", { name: "manual.pdf" });
+  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Notes from this PDF…/ }).click();
+  await page.getByRole("dialog", { name: "Notes from this PDF" }).getByRole("button", { name: "Start" }).click();
+  const job = page.getByRole("dialog", { name: "Notes from a PDF" });
+  await expect(job.getByRole("heading", { name: "Ready to review" })).toBeVisible({ timeout: 60_000 });
+  await expect(job.getByText(/A pump, drawn in \d+ image/).first()).toBeVisible();
+  const note = `/Work/${folder}/manual.md`;
+  const status = async () => (await aliceApi.send("GET", `/api/notes/${encodePath(note)}`)).status();
+  expect(await status(), "nothing is written before it is saved").toBe(404);
+  await job.getByRole("button", { name: "Save notes" }).click();
+  await job.getByRole("link", { name: "Open the notes" }).click();
+  await expect(page.locator("article").getByText(/A pump, drawn in/).first()).toBeVisible();
+  expect((await aliceApi.getNote(note)).content).toContain("Source: [manual.pdf]");
 });

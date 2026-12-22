@@ -499,13 +499,13 @@ public static class NoteApi
         // forgot the vault, so they keep the name they hold, but her tabs read the vault list again and take a new ticket.
         catch (Exception e) when (e is not (VaultNameTakenException or VaultBusyException or VaultDeletedException) && e.GetType() != typeof(ArgumentException))
         {
-            pairings.DropAll(user.Id);
+            pairings.DropAll(user.Id, signedOut: false);
             hub.VaultRenamed(user.Id, access.Id);
             throw;
         }
 
         // An open code would hand a device the old name, which no longer finds the vault.
-        pairings.DropAll(user.Id);
+        pairings.DropAll(user.Id, signedOut: false);
         hub.VaultRenamed(user.Id, access.Id, access.Name);
     }
 
@@ -713,7 +713,7 @@ public static class NoteApi
         {
             // An open code would make a key after the run, which revoked the vault's keys; also when the client went
             // away and the run goes on without the request, or the run failed part-way.
-            if (passwordRight) pairings.DropAll(caller.User!.Id);
+            if (passwordRight) pairings.DropAll(caller.User!.Id, signedOut: false);
         }
 
         await AccountApi.PasswordGivenAsync(http, sessions, ct);

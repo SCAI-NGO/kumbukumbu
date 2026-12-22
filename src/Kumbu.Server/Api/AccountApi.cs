@@ -329,7 +329,8 @@ public static class AccountApi
         // Its codes go with it, whoever's session it was.
         if (http.Request.Cookies.TryGetValue(CallerMiddleware.SessionCookie, out var old) && await sessions.EndAsync(old, ct) is { } replaced)
         {
-            pairings.DropAll(replaced);
+            // For someone else, whose session it was, it is a sign-out.
+            pairings.DropAll(replaced, signedOut: replaced != user.Id);
         }
 
         SetSessionCookie(http, await sessions.StartAsync(user, userKey, readAt, ct, body.Remember, DeviceOf(http)), body.Remember);

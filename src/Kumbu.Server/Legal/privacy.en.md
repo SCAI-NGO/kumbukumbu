@@ -55,6 +55,9 @@ Only when you or the operator decide so:
 <!-- if:embeddings -->
 - **Semantic search with an external provider.** By default search runs on this server. If a vault's owner, or the operator, chose an external provider for a vault, the text of its notes and its search queries go to that provider.
 <!-- end -->
+<!-- if:aiactions -->
+- **AI actions.** When you run an AI action, what it works on goes from this server to the provider of the model that runs it: a note's text or the part you selected, the linked notes you added, the vault's glossary and yours, a picture, or the pages of a PDF. Nothing goes before you start one. What the provider does with it, its own privacy policy says. The draft of notes made from a PDF is stored encrypted, so that only you can open it, until you save or delete it, and for at most 30 days after the reading last went on.
+<!-- end -->
 <!-- if:voice -->
 - **Dictation and reading aloud.** While you dictate, the sound of your microphone goes from your browser straight to ElevenLabs (ElevenLabs Inc.), which turns it into text; while you have a note read aloud, its text goes there and comes back as speech. Your browser's IP address goes with it. Nothing goes while you do neither, and nothing of it passes through this server.
 <!-- end -->

@@ -5,6 +5,7 @@ using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Core.Search;
 using Kumbu.Core.Sh;
+using Kumbu.Server.Ai.Documents;
 using Kumbu.Server.Attachments;
 using Kumbu.Server.Auth;
 using Kumbu.Server.Drives;
@@ -25,7 +26,7 @@ public sealed record JobFiles(IReadOnlyList<string> Now, IReadOnlyList<string> N
 /// </summary>
 public sealed class BackgroundJobs(
     RequestCaller caller, EncryptedNoteStore store, SearchIndex index, PdfAnalyses analyses, PdfAnalysisRunner pdfs, DriveIndexer drives, RekeyRunner rekeys, VaultCatalog catalog,
-    IOptions<KumbuOptions> options) : IBackgroundJobs
+    DocumentJobs documents, DocumentJobRunner reading, TimeProvider time, IOptions<KumbuOptions> options) : IBackgroundJobs
 {
     /// <summary>The files of a job named at most.</summary>
     public const int MaxFiles = 50;
@@ -72,6 +73,7 @@ public sealed class BackgroundJobs(
             }
         }
 
+        jobs.AddRange(await DocumentsAsync(vaults, ct));
         return [.. jobs.OrderBy(Rank).ThenBy(j => j.Vault, TextOrder.Default)];
     }
 
@@ -109,6 +111,25 @@ public sealed class BackgroundJobs(
         if (!MayRetry(access)) return false;
         if (!access.Vault.Pending) index.RetryFailed(access.Vault);
         return true;
+    }
+
+    /// <summary>The PDFs she had turned into notes: hers alone, sealed under her key, so only a session has any. A saved one is over.</summary>
+    private async Task<IEnumerable<Job>> DocumentsAsync(IReadOnlyList<VaultAccess> vaults, CancellationToken ct)
+    {
+        if (!options.Value.AiActions.Enabled || caller.UserKey is not { } key) return [];
+        var open = vaults.ToDictionary(v => v.Id);
+        return (await documents.ListAsync(caller.User!.Id, key, reading.Holds, null, ct))
+            .Where(j => j.State != DocumentStates.Saved && open.ContainsKey(j.Document.Vault))
+            .Select(j =>
+            {
+                var (doc, total) = (j.Document, j.Document.Last - j.Document.First + 1);
+                var ended = j.State is DocumentStates.Done or DocumentStates.Failed;
+                // A spent budget is nothing she can act on before the next one starts.
+                var needsYou = ended || (j.State == DocumentStates.Paused && !(j.Reason == DocumentReasons.Budget && doc.Until > time.GetUtcNow().UtcDateTime));
+                return new Job(
+                    JobKinds.PdfNotes, open[doc.Vault].Name, j.State, total - doc.Read, total, j.Reason, doc.Until is { } until ? DateOnly.FromDateTime(until) : null, needsYou, j.Id, j.Details.Path,
+                    Result: new(j.State == DocumentStates.Done ? "draft" : "job", $"/documents/{j.Id}"));
+            });
     }
 
     private Job? Search(VaultAccess access)

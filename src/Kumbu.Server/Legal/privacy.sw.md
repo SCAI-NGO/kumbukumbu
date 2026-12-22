@@ -55,6 +55,9 @@ Pale tu wewe au mwendeshaji mnapoamua hivyo:
 <!-- if:embeddings -->
 - **Utafutaji wa kimaana kupitia mtoa huduma wa nje.** Kwa chaguo-msingi utafutaji huendeshwa kwenye seva hii. Ikiwa mmiliki wa ghala, au mwendeshaji, amechagua mtoa huduma wa nje kwa ghala fulani, maandishi ya madokezo yake na maswali yake ya utafutaji huenda kwa mtoa huduma huyo.
 <!-- end -->
+<!-- if:aiactions -->
+- **Vitendo vya AI.** Unapoendesha kitendo cha AI, kile kinachofanyiwa kazi hutoka kwenye seva hii kwenda kwa mtoa huduma wa modeli inayokiendesha: maandishi ya dokezo au sehemu uliyochagua, madokezo yaliyounganishwa uliyoongeza, faharasa ya ghala na yako, picha, au kurasa za PDF. Hakuna kinachotoka kabla hujaanzisha kitendo. Mtoa huduma anachofanya nacho kimeelezwa katika sera yake mwenyewe ya faragha. Rasimu ya madokezo yaliyotokana na PDF huhifadhiwa kwa njia fiche, ili wewe pekee uweze kuifungua, hadi utakapoihifadhi au kuifuta, na kwa siku zisizozidi 30 baada ya hatua ya mwisho ya usomaji.
+<!-- end -->
 <!-- if:voice -->
 - **Kuandika kwa sauti na kusomewa kwa sauti.** Wakati unapoandika kwa sauti, sauti ya maikrofoni yako huenda moja kwa moja kutoka kwenye kivinjari chako hadi ElevenLabs (ElevenLabs Inc.), ambayo huigeuza kuwa maandishi; wakati unaposomewa dokezo kwa sauti, maandishi yake huenda huko na kurudi kama sauti. Anwani ya IP ya kivinjari chako huenda pamoja nayo. Hakuna kinachoenda wakati hufanyi lolote kati ya hayo, na hakuna chochote kati ya hayo kinachopita kwenye seva hii.
 <!-- end -->

@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { CircleAlert, FileCheck, Hourglass, LoaderCircle, Pause } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { documentReason } from "../ai/documents/reasons";
 import { errorText } from "../api/error-text";
 import { FormError, secondaryButtonClass } from "../components/form";
 import { showDriveDialog, useDriveDialog } from "../drives/files";
@@ -44,11 +45,13 @@ function useKind() {
 function useReason() {
   const { t } = useTranslation();
   return (job: Job): string | null => {
+    // What pauses or stops an AI action has its own words.
+    const document = job.kind === "pdf-notes" ? documentReason(job.state, job.reason, job.until) : null;
+    if (document) return document;
     if (job.kind === "semantic-search" && job.state === "failed") return t("jobs.reason.failed", { n: number(job.left ?? 0) });
     switch (job.reason) {
       case "budget":
-        // An AI action's budget is another one, which its own feature words.
-        return job.until && job.kind !== "pdf-notes"
+        return job.until
           ? t("jobs.reason.budget", { date: new Date(`${job.until}T00:00`).toLocaleDateString(formatLocale(), { day: "numeric", month: "long" }) })
           : null;
       case "rate":
@@ -140,7 +143,7 @@ function JobCard({ job }: { job: Job }) {
   if (job.result)
     actions.push(
       <Link key="result" to={job.result.url} className={`${secondaryButtonClass} inline-flex items-center`}>
-        {t(job.result.kind === "draft" ? "jobs.page.review" : "jobs.page.openNote")}
+        {t(job.result.kind === "draft" ? "jobs.page.review" : job.result.kind === "job" ? "common.open" : "jobs.page.openNote")}
       </Link>,
     );
   return (

@@ -55,6 +55,9 @@ Solo quando lo decidi tu o il gestore:
 <!-- if:embeddings -->
 - **Ricerca semantica presso un fornitore esterno.** Di norma la ricerca gira su questo server. Se il proprietario di un vault, o il gestore, ha scelto un fornitore esterno per un vault, il testo delle sue note e le sue ricerche vanno a quel fornitore.
 <!-- end -->
+<!-- if:aiactions -->
+- **Azioni IA.** Quando avvii un’azione IA, ciò su cui lavora va da questo server al fornitore del modello che la esegue: il testo di una nota o la parte selezionata, le note collegate che hai aggiunto, il glossario del vault e il tuo, un’immagine o le pagine di un PDF. Nulla esce prima che tu ne avvii una. Che cosa ne fa il fornitore lo dice la sua informativa sulla privacy. La bozza delle note ricavate da un PDF viene conservata cifrata, così che solo tu possa aprirla, finché non la salvi o la elimini, e al massimo per 30 giorni dall’ultimo passo della lettura.
+<!-- end -->
 <!-- if:voice -->
 - **Dettatura e lettura ad alta voce.** Mentre detti, il suono del tuo microfono va dal browser direttamente a ElevenLabs (ElevenLabs Inc.), che lo trasforma in testo; mentre ti fai leggere una nota, il suo testo va lì e torna come voce. Con esso va l’indirizzo IP del tuo browser. Finché non fai né l’una né l’altra cosa non parte nulla, e nulla passa per questo server.
 <!-- end -->

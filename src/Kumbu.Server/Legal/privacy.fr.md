@@ -55,6 +55,9 @@ Seulement si vous ou l’exploitant le décidez :
 <!-- if:embeddings -->
 - **Recherche sémantique chez un fournisseur externe.** Par défaut, la recherche se fait sur ce serveur. Si le propriétaire d’un coffre, ou l’exploitant, a choisi un fournisseur externe pour un coffre, le texte de ses notes et ses requêtes de recherche vont à ce fournisseur.
 <!-- end -->
+<!-- if:aiactions -->
+- **Actions IA.** Quand vous lancez une action IA, ce sur quoi elle travaille va de ce serveur au fournisseur du modèle qui l’exécute : le texte d’une note ou la partie sélectionnée, les notes liées que vous avez ajoutées, le glossaire du coffre et le vôtre, une image ou les pages d’un PDF. Rien ne part avant que vous n’en lanciez une. Ce que le fournisseur en fait relève de sa propre politique de confidentialité. Le brouillon des notes tirées d’un PDF est stocké chiffré, si bien que vous seul pouvez l’ouvrir, jusqu’à ce que vous l’enregistriez ou le supprimiez, et au plus 30 jours après la dernière étape de la lecture.
+<!-- end -->
 <!-- if:voice -->
 - **Dictée et lecture à voix haute.** Pendant que vous dictez, le son de votre micro va directement de votre navigateur à ElevenLabs (ElevenLabs Inc.), qui le transforme en texte ; pendant que vous faites lire une note, son texte y va et revient sous forme de parole. L’adresse IP de votre navigateur l’accompagne. Rien ne part tant que vous ne faites ni l’un ni l’autre, et rien ne passe par ce serveur.
 <!-- end -->

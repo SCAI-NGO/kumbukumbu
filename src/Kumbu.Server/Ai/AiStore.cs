@@ -34,6 +34,9 @@ public sealed record AiState(
     /// <summary>The prompts others can change that she accepted, latest first (ADR 0213).</summary>
     public List<AcceptedPrompt> Accepted { get; init; } = [];
 
+    /// <summary>The key of each of her document jobs, by the job's id, in Base64 (ADR 0219).</summary>
+    public Dictionary<string, string> DocumentKeys { get; init; } = [];
+
     /// <summary>Her acceptance of the prompt at <paramref name="path"/> of the vault, whatever its text is now.</summary>
     public AcceptedPrompt? AcceptanceOf(string vaultId, string path) => Accepted.FirstOrDefault(a => a.Vault == vaultId && a.Path == path);
 

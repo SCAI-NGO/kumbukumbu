@@ -176,6 +176,7 @@ public static class AiApi
         ai.MapGet("/links", LinksAsync).Errors(400, 401, 403, 404, 409);
         ai.MapPost("/run", RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 413, 429);
         ai.MapPost("/describe", DescribeApi.RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 429, 502, 503);
+        Documents.DocumentsApi.Map(ai);
     }
 
     private static async ValueTask<object?> Offered(EndpointFilterInvocationContext context, EndpointFilterDelegate next)

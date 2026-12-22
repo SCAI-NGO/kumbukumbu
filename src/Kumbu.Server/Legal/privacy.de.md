@@ -55,6 +55,9 @@ Nur wenn du oder der Betrieb es so entscheiden:
 <!-- if:embeddings -->
 - **Semantische Suche bei einem externen Anbieter.** Standardmäßig läuft die Suche auf diesem Server. Hat die Eigentümerin oder der Eigentümer eines Vaults, oder der Betrieb, für einen Vault einen externen Anbieter gewählt, gehen der Text seiner Notizen und seine Suchanfragen an diesen Anbieter.
 <!-- end -->
+<!-- if:aiactions -->
+- **KI-Aktionen.** Startest du eine KI-Aktion, geht das, womit sie arbeitet, von diesem Server an den Anbieter des Modells, das sie ausführt: der Text einer Notiz oder der markierte Teil, die verlinkten Notizen, die du dazugibst, das Glossar des Vaults und deines, ein Bild oder die Seiten eines PDFs. Bevor du eine startest, geht nichts hinaus. Was der Anbieter damit tut, steht in seiner eigenen Datenschutzerklärung. Der Entwurf der Notizen aus einem PDF wird verschlüsselt gespeichert, sodass nur du ihn öffnen kannst, bis du ihn speicherst oder löschst, höchstens aber 30 Tage nach dem letzten Leseschritt.
+<!-- end -->
 <!-- if:voice -->
 - **Diktieren und Vorlesen.** Während du diktierst, geht der Ton deines Mikrofons von deinem Browser direkt an ElevenLabs (ElevenLabs Inc.), das ihn in Text umwandelt; während du dir eine Notiz vorlesen lässt, geht ihr Text dorthin und kommt als Sprache zurück. Die IP-Adresse deines Browsers geht mit. Solange du keins von beiden tust, geht nichts, und nichts davon läuft über diesen Server.
 <!-- end -->

@@ -22,7 +22,8 @@ public static class JobReasons
         KeyRefused = "key-refused", Settling = "settling", NextCheck = "next-check", Retry = "retry", Unauthorised = "unauthorised", OutOfSpace = "out-of-space";
 }
 
-/// <summary>What a finished job left: <c>kind</c> is <c>draft</c> or <c>note</c>, <c>url</c> its route in the web app.</summary>
+/// <summary>Where a job leads: <c>kind</c> is <c>draft</c> or <c>note</c> for what a finished one left, <c>job</c> for the page of one
+/// that isn't, <c>url</c> its route in the web app.</summary>
 public sealed record JobResult(string Kind, string Url);
 
 /// <summary>

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { describe, expect, it } from "vitest";
-import { describedNoteName, describedNoteText, withDescription } from "./describe";
+import { describedNoteName, describedNoteText, withDescription, withoutComments } from "./describe";
 
 const image = "/Work/shots/board.png";
 const callout = "> [!described] Description\n> A board.\n>\n> - one";
@@ -118,4 +118,10 @@ describe("a new note for a description", () => {
   it("embeds a name a wiki link can't hold as a Markdown image", () => {
     expect(describedNoteText("/Work/plan #1 (a).png", "x")).toBe("![](plan%20%231%20%28a%29.png)\n\n> [!described] Description\n> x\n");
   });
+});
+
+it("keeps what would open a comment as text, outside fenced code", () => {
+  expect(withoutComments("50 %% of <!-- it\n```\n%% init\n```")).toBe("50 \\%\\% of <\\!-- it\n```\n%% init\n```");
+  // What the viewer doesn't take for code in a line.
+  for (const line of ["a `` %% ` b", "a \\`%%\\` b", "| `a | %% ` |", "~~~\r~~~\r%% x"]) expect(withoutComments(line)).not.toContain("%%");
 });

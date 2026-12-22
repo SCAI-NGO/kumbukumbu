@@ -189,6 +189,8 @@ export const routes: RouteObject[] = [
               { path: "/manuscript/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./manuscript/ManuscriptPage")) },
               // The lightbox lies over the shell, as a window does: what it was opened from (a note, the graph) stays behind it.
               { path: "/view/:vault/*", handle: { window: true }, lazy: lazyPage(() => import("./attachments/Lightbox")) },
+              // The job by its id alone: no vault in the address, so none of a discreet one reaches it.
+              { path: "/documents/:id", handle: { window: true }, lazy: lazyPage(() => import("./ai/documents/DocumentPage")) },
               { path: "/fetches", handle: { window: true }, lazy: lazyPage(() => import("./fetches/FetchLogPage")) },
               { path: "/fetches/:vault", handle: { window: true }, lazy: async () => ({ Component: (await import("./history/HistoryWindow")).ToFetchLog }) },
               // A vault's History hub (UX package spec §4); its address names the vault, as the fetch log's did.

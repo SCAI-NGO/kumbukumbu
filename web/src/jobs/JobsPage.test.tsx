@@ -129,6 +129,19 @@ describe("Me › Background jobs", () => {
     expect(running.getByText("Page 68 of 86")).toBeInTheDocument();
     expect(within(await section("Needs you")).getByRole("link", { name: "Review the draft" })).toHaveAttribute("href", "/drafts/b");
   });
+
+  it("says why a PDF isn't read on, and leads to where that is changed", async () => {
+    const result = { kind: "job" as const, url: "/documents/a" };
+    api(() => [
+      job({ kind: "pdf-notes", id: "a", path: "Pump.pdf", state: "paused", reason: "signed-out", left: 18, total: 86, needsYou: true, result }),
+      job({ kind: "pdf-notes", id: "b", path: "Lease.pdf", state: "paused", reason: "budget", until: "2027-01-01", left: 2, total: 6, result }),
+    ]);
+    renderApp("/me/jobs");
+    const needs = within(await section("Needs you"));
+    expect(needs.getByText(/You signed out/)).toBeInTheDocument();
+    expect(needs.getByRole("link", { name: "Open" })).toHaveAttribute("href", "/documents/a");
+    expect(within(await section("Paused")).getByText(/used up until January 1|used up until 1 January/)).toBeInTheDocument();
+  });
 });
 
 describe("Me › Background jobs, beside other things", () => {

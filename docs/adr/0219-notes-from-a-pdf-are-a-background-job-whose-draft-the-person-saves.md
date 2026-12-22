@@ -13,9 +13,10 @@ the server held a person's key only during a request of theirs.
 ## Decision
 
 The run is a job on the server. It works with the access of the session that started it, kept in memory only, checked anew
-before every call to a provider, and dropped when the job ends, the person signs out or the server stops. The job writes
+before every call to a provider, and dropped when the job ends, after a day, when the server stops, and as soon as the person
+signs out or is signed out in any session, not only the one it came from. The job writes
 nothing into a vault: its result is a draft, sealed for that person alone, which they read and save in a request of their
-own, or which goes after 30 days.
+own, or which goes 30 days after the last step.
 
 ## Why
 
@@ -25,6 +26,6 @@ of all AI actions, that a person looks before anything is stored.
 
 ## Consequences
 
-A session's key can stay in memory after the idle timeout, as long as a job of its runs. Text of a shared vault can lie in a
-member's draft for up to 30 days, but opens only while they can still open the vault. Later background work for a person
+A person's key can stay in memory after the idle timeout, as long as a job of theirs runs or waits, for a day at most. Text of a shared vault can lie in a
+member's draft until 30 days after its last step, but opens only while they can still open the vault. Later background work for a person
 can use the same way.

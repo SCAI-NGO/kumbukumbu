@@ -147,6 +147,10 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "POST /api/ai/describe",
             "POST /api/ai/run",
         ],
+        ["S32"] =
+        [
+            "POST /api/ai/documents/{id}/accept",
+        ],
         ["S29"] =
         [
             "POST /api/vaults/{vault}/tasks/tick",
@@ -222,6 +226,7 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "DELETE /api/admin/providers/connections/{id}",
             "DELETE /api/admin/providers/connections/{id}/key",
             "DELETE /api/admin/providers/connections/{id}/rows/{cap}/key",
+            "DELETE /api/ai/documents/{id}",
             "DELETE /api/ai/keys/{provider}",
             "DELETE /api/connections/{id}",
             "DELETE /api/dav-shares/{id}",
@@ -255,6 +260,8 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "POST /api/admin/invitations",
             "POST /api/admin/providers/connections",
             "POST /api/admin/users/{id}/two-factor/delete",
+            "POST /api/ai/documents",
+            "POST /api/ai/documents/{id}/resume",
             "POST /api/ai/prompts/accept",
             "POST /api/connections/",
             "POST /api/memberships/{id}/leave",

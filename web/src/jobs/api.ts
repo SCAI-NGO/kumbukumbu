@@ -19,7 +19,7 @@ export type Job = {
   needsYou: boolean;
   id?: string;
   path?: string;
-  result?: { kind: "draft" | "note"; url: string };
+  result?: { kind: "draft" | "note" | "job"; url: string };
 };
 export type JobFiles = { now: string[]; next: string[]; more: number };
 
