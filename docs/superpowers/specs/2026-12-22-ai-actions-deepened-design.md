@@ -59,6 +59,8 @@ run writes nothing, and what comes of it is saved by S1, checked against the ver
 - What she or an agent of hers writes or copies into a vault only she reaches is hers, as before. *Why:* whoever acts for
   her there can already write any note of hers; the copy says nothing about where its text came from.
 - A file on a drive is never a prompt, by its path neither. *Why:* people Kumbu² doesn't know write there.
+- Nor is an external note (a Wikipedia or Zotero article) in a `Prompts/` folder. *Why:* its text is its source's, data and
+  no one's instruction.
 
 ### 2.2 Accepting
 

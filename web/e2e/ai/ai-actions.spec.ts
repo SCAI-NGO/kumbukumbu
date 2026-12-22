@@ -9,11 +9,13 @@
 // - Discard leaves the note as it was → "ai #2"
 // - Translate's Accept makes a new note beside this one, the note itself unchanged → "ai #3"
 // - with text selected in Edit mode only that is sent, and Accept replaces it alone, in the open editor → "ai #4"
+// - a prompt others can change runs only once its whole text was accepted, and asks again when it changed → "ai #5"
 // Left out: levels, pins and the Studio (Vitest, AiApi tests); real providers (by hand, with keys); the phone (the
 // result view's layout is the zen and note tests' concern).
 import type { Page } from "@playwright/test";
 import type { Api } from "../support/api";
 import { encodePath } from "../support/api";
+import { shareWithBob, unshare } from "../support/share";
 import { expect, test } from "../support/test";
 
 const model = "E2E model";
@@ -118,4 +120,37 @@ test("ai #4: on a selection, the result replaces that text alone and the editor 
   await page.keyboard.press("End");
   await page.keyboard.type(" Typed on.");
   await expect.poll(async () => (await aliceApi.getNote(path)).content, "no conflict with one's own result").toBe(fixed.replace("first line.", "first line. Typed on."));
+});
+
+test("ai #5: a prompt in a shared vault runs once its text is accepted, and a change asks again", async ({ page, aliceApi, bobApi, folder }) => {
+  const path = `/Work/${folder}/Pump.md`;
+  await aliceApi.putNote(path, text);
+  // Two waits on the password ledger, to share the vault and to delete it.
+  test.setTimeout(240_000);
+  const share = await shareWithBob("Prompting", "write");
+  try {
+    const prompt = `/${share.vault}/Prompts/Tidy.md`;
+    const note = (words: string) => `---\nkumbu-prompt: 1\nmode: replace\nlevel: quick\n---\n${words}\n`;
+    await bobApi.putNote(prompt, note("Tidy this up."));
+    await openNote(page, path);
+    const run = async () => {
+      await (await action(page, /^Custom prompt/)).click();
+      await page.getByRole("dialog", { name: "Custom prompt" }).getByRole("button", { name: "Run Tidy" }).click();
+    };
+    await run();
+    const dialog = page.getByRole("dialog", { name: "Accept this prompt?" });
+    await expect(dialog.getByLabel("The prompt’s text")).toContainText("Tidy this up.");
+    await dialog.getByRole("button", { name: "Accept" }).click();
+    await expect(page.getByText(/Done in/)).toBeVisible();
+    await page.getByRole("button", { name: "Discard" }).click();
+
+    await bobApi.putNote(prompt, note("Tidy that up."));
+    await run();
+    await expect(dialog.locator("del")).toContainText("this");
+    await expect(dialog.locator("ins")).toContainText("that");
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByText(/Done in/)).toHaveCount(0);
+  } finally {
+    await unshare(share);
+  }
 });

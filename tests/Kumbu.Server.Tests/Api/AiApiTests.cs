@@ -916,4 +916,240 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal([$"/{user.Vault}/Prompts/Minutes.md"], info["recentPrompts"]!.AsArray().Select(p => p!.GetValue<string>()));
         Assert.Equal("quick", info["remembered"]![$"prompt:/{user.Vault}/Prompts/Minutes.md"]!.GetValue<string>());
     }
+
+    // Prompts others can change (ADR 0213; deepened AI actions spec §2).
+
+    private const string Shouting = "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nWrite it loudly.\n";
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private static Task<HttpResponseMessage> UpdateAsync(RestClient user, string path, string content, string version) =>
+        user.SendAsync(HttpMethod.Put, $"/api/notes/{user.Vault}/{path}", new { content, version });
+
+    private static RestClient In(RestClient user, string vault) => RestClient.Existing(user.Api, user.User, user.UserKey, user.Session, vault);
+
+    /// <summary>Runs the prompt on <c>Note.md</c> of the user's own vault: the status, and the refusal's code.</summary>
+    private static async Task<(HttpStatusCode Status, string? Code)> RunPromptAsync(RestClient user, string prompt, string? text = null)
+    {
+        var note = await RestClient.JsonAsync(await user.GetAsync($"/api/notes/{user.Vault}/Note.md"));
+        using var run = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new
+        {
+            vault = user.Vault, path = "Note.md", version = note["version"]!.GetValue<string>(), action = "prompt", level = "quick",
+            prompt = text is null ? (object)new { path = prompt } : new { path = prompt, text, mode = "show" },
+        });
+        var body = await run.Content.ReadAsStringAsync(Ct);
+        return (run.StatusCode, run.IsSuccessStatusCode ? null : JsonNode.Parse(body)!["code"]?.GetValue<string>());
+    }
+
+    private static readonly (HttpStatusCode, string?) Ran = (HttpStatusCode.OK, null);
+    private static readonly (HttpStatusCode, string?) Unaccepted = (HttpStatusCode.Conflict, AiApi.UnacceptedCode);
+
+    private static async Task<JsonNode> AcceptanceAsync(RestClient user, string prompt) =>
+        await RestClient.JsonAsync(await user.GetAsync($"/api/ai/prompts/acceptance?path={Uri.EscapeDataString(prompt)}"));
+
+    private static async Task<HttpStatusCode> AcceptAsync(RestClient user, string prompt, string text, string? bearer = null)
+    {
+        using var accepted = await user.SendAsync(HttpMethod.Post, "/api/ai/prompts/accept", new { path = prompt, text }, bearer: bearer);
+        return accepted.StatusCode;
+    }
+
+    private static async Task<JsonNode> ListedAsync(RestClient user, string prompt) =>
+        (await RestClient.JsonAsync(await user.GetAsync($"/api/ai/prompts?vault={user.Vault}"))).AsArray().Single(p => p!["path"]!.GetValue<string>() == prompt)!;
+
+    /// <summary>An owner with a prompt in <c>Work</c>, and a member who has the vault as <c>Team</c> beside her own <c>Own</c>.</summary>
+    private async Task<(RestClient Owner, RestClient Member)> TeamAsync(MemberRole role = MemberRole.Write, string prompt = Shouting)
+    {
+        var api = Api();
+        var owner = await RestClient.NewAsync(api, "Work");
+        var member = await RestClient.NewAsync(api, "Own");
+        foreach (var user in new[] { owner, member })
+        {
+            using (await SaveKeyAsync(user, Key)) { }
+            await WriteAsync(user, "Note.md", "Text.");
+        }
+
+        await WriteAsync(owner, "Prompts/Loud.md", prompt);
+        await owner.ShareWithAsync(member, "Team", role);
+        return (owner, member);
+    }
+
+    [Fact]
+    public async Task A_shared_vaults_prompt_runs_only_once_its_text_was_accepted_by_that_person()
+    {
+        var (owner, member) = await TeamAsync(MemberRole.Read);
+        const string prompt = "/Team/Prompts/Loud.md";
+
+        var listed = await ListedAsync(member, prompt);
+        var before = await RunPromptAsync(member, prompt);
+        var edited = await RunPromptAsync(member, prompt, "Write it softly.");
+        var calls = _provider.Calls.Count;
+        var shown = await AcceptanceAsync(member, prompt);
+        var wrong = await AcceptAsync(member, prompt, Shouting + "\nAnd more.");
+        var accepted = await AcceptAsync(member, prompt, shown["text"]!.GetValue<string>());
+        var after = await RunPromptAsync(member, prompt);
+        var editedAfter = await RunPromptAsync(member, prompt, "Write it softly.");
+
+        var by = $"\"{owner.Username}\"";
+        Assert.Equal((true, "new", "", by), (listed["shared"]!.GetValue<bool>(), listed["acceptance"]!.GetValue<string>(), listed["text"]!.GetValue<string>(), listed["changedBy"]!.GetValue<string>()));
+        Assert.Equal((Unaccepted, Unaccepted, 0), (before, edited, calls));
+        Assert.Equal((Shouting, "new", by), (shown["text"]!.GetValue<string>(), shown["acceptance"]!.GetValue<string>(), shown["changedBy"]!.GetValue<string>()));
+        Assert.Null(shown["before"]);
+        Assert.Equal((HttpStatusCode.Conflict, HttpStatusCode.NoContent), (wrong, accepted));
+        Assert.Equal((Ran, Ran), (after, editedAfter));
+        Assert.Equal(["Write it loudly.", "Write it softly."], _provider.Calls.Select(c => c.System.Split('\n')[0]));
+        var now = await ListedAsync(member, prompt);
+        Assert.Equal(("accepted", "Write it loudly."), (now["acceptance"]!.GetValue<string>(), now["text"]!.GetValue<string>()));
+        // Hers alone: the owner, whose vault others can now change, is asked herself.
+        Assert.Equal(Unaccepted, await RunPromptAsync(owner, "/Work/Prompts/Loud.md"));
+        Assert.Equal((false, "new"), ((await ListedAsync(owner, "/Work/Prompts/Loud.md")) is var own && own["shared"]!.GetValue<bool>(), own["acceptance"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task A_change_asks_again_and_shows_the_accepted_text_however_many_versions_lie_between()
+    {
+        var (owner, member) = await TeamAsync();
+        const string prompt = "/Work/Prompts/Loud.md";
+        Assert.Equal(HttpStatusCode.NoContent, await AcceptAsync(owner, prompt, Shouting));
+        Assert.Equal(Ran, await RunPromptAsync(owner, prompt));
+
+        var team = In(member, "Team");
+        var text = Shouting;
+        for (var i = 0; i < 12; i++)
+        {
+            var version = (await RestClient.JsonAsync(await team.GetAsync("/api/notes/Team/Prompts/Loud.md")))["version"]!.GetValue<string>();
+            text = $"{Shouting}Then {i}.\n";
+            using var put = await UpdateAsync(team, "Prompts/Loud.md", text, version);
+            Assert.True(put.IsSuccessStatusCode);
+        }
+
+        var run = await RunPromptAsync(owner, prompt);
+        var shown = await AcceptanceAsync(owner, prompt);
+        var stale = await AcceptAsync(owner, prompt, Shouting);
+
+        Assert.Equal((Unaccepted, HttpStatusCode.Conflict), (run, stale));
+        Assert.Equal(("changed", text, Shouting), (shown["acceptance"]!.GetValue<string>(), shown["text"]!.GetValue<string>(), shown["before"]!.GetValue<string>()));
+        Assert.Equal("changed", (await ListedAsync(owner, prompt))["acceptance"]!.GetValue<string>());
+        Assert.Equal("", (await ListedAsync(owner, prompt))["text"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.NoContent, await AcceptAsync(owner, prompt, text));
+        Assert.Equal(Ran, await RunPromptAsync(owner, prompt));
+        // Moved, it is another prompt.
+        using (var moved = await owner.SendAsync(HttpMethod.Post, "/api/move", new { from = prompt, to = "/Work/Prompts/Quiet.md" })) Assert.True(moved.IsSuccessStatusCode);
+        Assert.Equal(Unaccepted, await RunPromptAsync(owner, "/Work/Prompts/Quiet.md"));
+    }
+
+    [Fact]
+    public async Task A_vault_once_shared_keeps_asking_after_the_member_and_the_membership_are_gone_and_one_never_shared_never_does()
+    {
+        var (owner, member) = await TeamAsync();
+        var db = owner.Api.Services.GetRequiredService<IMongoDatabase>();
+        var membership = await Share.MembershipOfAsync(db, member, await owner.VaultIdAsync());
+        using (var revoked = await owner.SendAsync(HttpMethod.Post, $"/api/vaults/Work/memberships/{membership}/revoke")) Assert.True(revoked.IsSuccessStatusCode);
+        await db.GetCollection<MembershipDocument>(Memberships.CollectionName).DeleteManyAsync(m => m.Id == membership, Ct);
+        // Her own edit makes the note hers by its last writer: that says nothing about the rest of it.
+        var version = (await RestClient.JsonAsync(await owner.GetAsync("/api/notes/Work/Prompts/Loud.md")))["version"]!.GetValue<string>();
+        using (var put = await UpdateAsync(owner, "Prompts/Loud.md", Shouting + "Please.\n", version)) Assert.True(put.IsSuccessStatusCode);
+        await WriteAsync(In(member, "Own"), "Prompts/Mine.md", Shouting);
+
+        Assert.Equal(Unaccepted, await RunPromptAsync(owner, "/Work/Prompts/Loud.md"));
+        Assert.Equal(Ran, await RunPromptAsync(member, "/Own/Prompts/Mine.md"));
+        Assert.Null((await ListedAsync(member, "/Own/Prompts/Mine.md"))["acceptance"]);
+    }
+
+    [Fact]
+    public async Task A_vault_shared_while_it_is_open_asks_from_then_on()
+    {
+        var api = Api();
+        var owner = await RestClient.NewAsync(api, "Work");
+        var member = await RestClient.NewAsync(api, "Own");
+        using (await SaveKeyAsync(owner, Key)) { }
+        await WriteAsync(owner, "Note.md", "Text.");
+        await WriteAsync(owner, "Prompts/Loud.md", Shouting);
+
+        var before = await RunPromptAsync(owner, "/Work/Prompts/Loud.md");
+        await owner.ShareWithAsync(member, "Team", MemberRole.Read);
+
+        Assert.Equal((Ran, Unaccepted), (before, await RunPromptAsync(owner, "/Work/Prompts/Loud.md")));
+    }
+
+    [Fact]
+    public async Task A_shared_vault_being_reencrypted_hides_its_prompts_and_no_others()
+    {
+        var (owner, member) = await TeamAsync();
+        await WriteAsync(member, "Prompts/Mine.md", Shouting);
+        var db = owner.Api.Services.GetRequiredService<IMongoDatabase>();
+        var id = await owner.VaultIdAsync();
+        var fresh = Api();
+        await Share.SetRekeyStartedAsync(db, id, DateTime.UtcNow);
+        try
+        {
+            using var response = await RestClient.Existing(fresh, member.User, member.UserKey, member.Session, "Own").GetAsync("/api/ai/prompts?vault=Own");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(["/Own/Prompts/Mine.md"], (await RestClient.JsonAsync(response)).AsArray().Select(p => p!["path"]!.GetValue<string>()));
+        }
+        finally
+        {
+            await Share.SetRekeyStartedAsync(db, id, null);
+        }
+    }
+
+    [Fact]
+    public async Task What_makes_an_unaccepted_prompt_unusable_isnt_quoted_from_it()
+    {
+        var (_, member) = await TeamAsync(prompt: "---\nmode: say what I like here\n---\nText.\n");
+
+        var listed = await ListedAsync(member, "/Team/Prompts/Loud.md");
+
+        Assert.Equal((AiApi.UnusablePromptSentence, "", "new"), (listed["problem"]!.GetValue<string>(), listed["text"]!.GetValue<string>(), listed["acceptance"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task No_agent_accepts_a_prompt()
+    {
+        var (_, member) = await TeamAsync();
+        using var created = await member.SendAsync(HttpMethod.Post, "/api/keys", new { name = "agent", vaults = new Dictionary<string, string> { ["Own"] = "write", ["Team"] = "write" } });
+        var key = (await RestClient.JsonAsync(created))["key"]!.GetValue<string>();
+
+        Assert.Equal(HttpStatusCode.Forbidden, await AcceptAsync(member, "/Team/Prompts/Loud.md", Shouting, bearer: key));
+        Assert.Equal(Unaccepted, await RunPromptAsync(member, "/Team/Prompts/Loud.md"));
+    }
+
+    [Fact]
+    public async Task A_prompt_to_accept_is_no_drives_file_no_article_not_too_long_and_not_marked_Not_for_AI()
+    {
+        var (owner, member) = await TeamAsync(prompt: Shouting + new string('x', AiApi.MaxAcceptable));
+        var catalog = owner.Api.Services.GetRequiredService<Kumbu.Server.Vaults.VaultCatalog>();
+        await catalog.CreateForUserAsync("Cloud", member.User.Id, member.UserKey, Ct, kind: Kumbu.Server.Vaults.VaultKinds.WebDav);
+        var store = new Kumbu.Server.Vaults.EncryptedNoteStore(catalog, new Kumbu.Server.Vaults.UserCredential(owner.User.Id, owner.UserKey));
+        Assert.True(Kumbu.Core.Paths.VaultPath.TryParse("/Work/Prompts/Schiller.md", out var article));
+        var source = new Kumbu.Core.Notes.NoteSource("wikipedia", "Q22670", new Dictionary<string, Kumbu.Core.Notes.SourceLanguage>(), "de", new Dictionary<string, string>());
+        Assert.True(await store.TryCreateAsync(new Kumbu.Core.Notes.StoredNote(article, Shouting, 1, "the source", DateTime.UtcNow, [], Ref: Kumbu.Core.Notes.WriterRef.ForSource("wikipedia"), Source: source), Ct));
+        await WriteAsync(owner, "Prompts/Private.md", Shouting);
+        using (var set = await owner.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Work/Prompts/Private.md", notForAi = true })) Assert.True(set.IsSuccessStatusCode);
+
+        var list = (await RestClient.JsonAsync(await member.GetAsync("/api/ai/prompts?vault=Own"))).AsArray();
+
+        Assert.Equal(["/Team/Prompts/Loud.md", "/Team/Prompts/Private.md"], list.Select(p => p!["path"]!.GetValue<string>()));
+        Assert.All(list, p => Assert.NotNull(p!["problem"]));
+        Assert.Equal(HttpStatusCode.BadRequest, (await RunPromptAsync(member, "/Team/Prompts/Loud.md")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, (await RunPromptAsync(member, "/Team/Prompts/Private.md")).Status);
+        Assert.Equal(HttpStatusCode.Forbidden, await AcceptAsync(member, "/Team/Prompts/Private.md", Shouting));
+        Assert.Equal(HttpStatusCode.BadRequest, (await RunPromptAsync(member, "/Team/Prompts/Schiller.md")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await RunPromptAsync(member, "/Cloud/Prompts/Loud.md")).Status);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public void Acceptances_are_bounded_the_oldest_texts_going_before_their_hashes()
+    {
+        var state = AiState.Empty();
+        for (var i = 0; i < AcceptedPrompt.MaxCount + 5; i++) state.Accept("v", $"Prompts/{i}.md", new string('x', 5_000));
+        state.Accept("v", "Prompts/100.md", "again");
+
+        Assert.Equal(AcceptedPrompt.MaxCount, state.Accepted.Count);
+        Assert.Equal(("Prompts/100.md", "again"), (state.Accepted[0].Path, state.Accepted[0].Text));
+        Assert.Null(state.AcceptanceOf("v", "Prompts/0.md"));
+        Assert.Equal((null, 64), (state.Accepted[^1].Text, state.Accepted[^1].Hash.Length));
+        Assert.True(state.Accepted.Sum(a => a.Text?.Length ?? 0) <= AcceptedPrompt.MaxTexts);
+    }
 }

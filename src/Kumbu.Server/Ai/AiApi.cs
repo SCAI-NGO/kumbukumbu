@@ -54,11 +54,21 @@ public sealed record AiVaultView(bool Adult, bool CanMarkAdult, IReadOnlyDiction
 public sealed record SetAiVaultRequest(bool? Adult = null, Dictionary<string, LevelOverride>? Overrides = null);
 
 /// <summary>A custom prompt as the bee menu and the prompt sheet list it: where it is, its name, text, mode and level, and
-/// why it can't run, if it can't.</summary>
-public sealed record AiPromptView(string Path, string Name, string Text, string Mode, string Level, string Version, string? Problem);
+/// why it can't run, if it can't. <c>shared</c>: its vault is shared with the caller; <c>acceptance</c>: null where only
+/// she could ever change it, else <c>accepted</c>, <c>new</c> or <c>changed</c> (ADR 0213), and until it is accepted its
+/// text stays out; <c>changedBy</c>: who last changed it, for one that has to be accepted.</summary>
+public sealed record AiPromptView(
+    string Path, string Name, string Text, string Mode, string Level, string Version, string? Problem, bool Shared, string? Acceptance, string? ChangedBy);
+
+/// <summary>What the caller accepts (ADR 0213): the prompt's note as it is stored, properties included; <c>before</c>: the text
+/// she accepted last, if another is stored now and it was kept.</summary>
+public sealed record AiPromptAcceptanceView(string Path, string Text, string? Before, string Acceptance, string ChangedBy);
+
+/// <summary><c>text</c>: the note's text as she was shown it; accepted only while it is the one stored.</summary>
+public sealed record AcceptPromptRequest(string Path, string Text);
 
 /// <summary>A custom prompt to run: a saved one by its <c>path</c>, or an unsaved one by its <c>text</c> and <c>mode</c>,
-/// run once as it stands.</summary>
+/// run once as it stands; with a <c>path</c> beside it, the saved prompt it was edited from, whose rules hold for it.</summary>
 public sealed record AiPromptRef(string? Path = null, string? Text = null, string? Mode = null);
 
 public sealed record AiGlossaryRow(string Term, string Note);
@@ -104,6 +114,11 @@ public static class AiApi
     public const string NotForAiSentence = "This note is Not for AI.";
     public const string NotForAiSourceSentence = "This note is Not for AI, so it isn't used.";
     public const string NotForAiPromptSentence = "This prompt is Not for AI.";
+    public const string UnacceptedCode = "ai-prompt-unaccepted";
+    public const string UnacceptedSentence = "Others can change this prompt. Read it and accept it before it runs.";
+    public const string UnusablePromptSentence = "Its properties name a mode or level that doesn't exist, or it has no text.";
+    public const string PromptChangedSentence = "The prompt changed meanwhile. Read it as it is now.";
+    public const string NoPromptSentence = "A saved prompt is a note in Prompts/ of one of your vaults, or of one shared with you.";
     public const string AdultOffSentence = "This server has adult mode off, so adult vaults have no AI actions.";
 
     public const string TooLongSystemSentence = "Your prompt and your personal glossary are too long for an AI action together; shorten one of them.";
@@ -112,6 +127,11 @@ public static class AiApi
 
     /// <summary>The longest system text: the prompt, the rules, the glossary and the fixed translations together.</summary>
     public const int MaxSystem = 50_000;
+
+    /// <summary>The longest note of a prompt that has to be accepted (the prompt and its properties), and how many of them one
+    /// vault lists: other people fill that folder.</summary>
+    public const int MaxAcceptable = 22_000;
+    public const int MaxListed = 200;
 
     public const int MaxTargets = 8;
     public const int MaxGlossary = 300;
@@ -132,6 +152,8 @@ public static class AiApi
         ai.MapGet("/vaults/{vault}", VaultAsync).Errors(401, 403, 404);
         ai.MapPut("/vaults/{vault}", SetVaultAsync).Errors(400, 401, 403, 404);
         ai.MapGet("/prompts", PromptsAsync).Errors(401, 403, 404);
+        ai.MapGet("/prompts/acceptance", AcceptanceAsync).Errors(400, 401, 403, 404);
+        ai.MapPost("/prompts/accept", AcceptAsync).Errors(400, 401, 403, 404, 409);
         ai.MapGet("/glossary", GlossarySourcesAsync).Errors(400, 401, 403, 404);
         ai.MapPost("/run", RunAsync).Produces(StatusCodes.Status200OK, contentType: "application/x-ndjson").Errors(400, 401, 403, 404, 409, 413, 429);
     }
@@ -371,10 +393,12 @@ public static class AiApi
     /// or the browser going away, which cancels the call.
     /// </summary>
     private static async Task RunAsync(
-        AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, AiStore store, AiRuns runs,
+        AiRunRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, AiRuns runs,
         AiUpstreams upstreams, ProviderUsage usage, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
-        var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, ct) : null;
+        var userId = caller.User!.Id;
+        var state = await store.ReadAsync(userId, caller.UserKey!, ct);
+        var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, catalog, state, ct) : null;
         var action = custom is not null
             ? new AiAction(custom.Value.Key, custom.Value.Prompt.Text, custom.Value.Prompt.Mode, custom.Value.Prompt.Level, 64_000)
             : ActionPrompts.Find(body.Action ?? "") ?? throw ApiErrors.BadRequest("action is proofread, fair-copy, summary, translate or prompt.");
@@ -403,8 +427,6 @@ public static class AiApi
         var adult = access.Vault.Adult;
         if (adult && !options.Value.AiActions.AdultMode) throw new ApiException(StatusCodes.Status403Forbidden, AdultOffSentence);
 
-        var userId = caller.User!.Id;
-        var state = await store.ReadAsync(userId, caller.UserKey!, ct);
         var (offers, _) = await OffersAsync(caller.User, state, upstreams, registry, cache, ct);
         var resolved = LevelResolver.Resolve(offers, registry, adult, body.Level, state.Levels.GetValueOrDefault(body.Level), state.VaultLevels.GetValueOrDefault(access.Id)?.GetValueOrDefault(body.Level), await upstreams.MaxGroupAsync(ct));
         if (resolved.Offer is not { } offer) throw new ApiException(StatusCodes.Status409Conflict, resolved.Reason!);
@@ -553,24 +575,99 @@ public static class AiApi
     }
 
     /// <summary>The saved prompts in <c>Prompts/</c> of the caller's own vaults (spec §6.2), the vault named first when it is
-    /// one of hers, then by vault and name.</summary>
-    private static async Task<Ok<List<AiPromptView>>> PromptsAsync(string? vault, EncryptedNoteStore notes, CancellationToken ct)
+    /// one of hers, then by vault and name; after them those of the vaults shared with her (ADR 0213). A drive holds none.</summary>
+    private static async Task<Ok<List<AiPromptView>>> PromptsAsync(
+        string? vault, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, WriterLabels labels, CancellationToken ct)
     {
+        var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
+        // Without a vault that is being re-encrypted: its owner may be someone else, and the other prompts don't wait for it.
+        var vaults = (await notes.UnlockedVaultsAsync(ct)).Where(v => v.Vault.Kind != VaultKinds.WebDav && !v.Vault.Pending).ToList();
+        var never = await catalog.NeverSharedAsync(vaults.Where(IsHers).Select(v => v.Id), ct);
         var list = new List<AiPromptView>();
-        foreach (var own in (await notes.UnlockedVaultsAsync(ct)).Where(v => v.IsOwner && v.Membership is null).OrderBy(v => v.Name != vault).ThenBy(v => v.Name, StringComparer.Ordinal))
+        foreach (var v in vaults.OrderBy(v => !IsHers(v)).ThenBy(v => v.Name != vault).ThenBy(v => v.Name, StringComparer.Ordinal))
         {
-            var folder = VaultPath.Root.Child(own.Name).Child(PromptsFolder);
-            var notForAi = await NotForAiAsync(notes, folder, ct);
-            var vaultNotForAi = await VaultNotForAiAsync(notes, own.Name, ct);
-            foreach (var n in (await notes.ReadNotesUnderAsync(folder, ct)).OrderBy(n => n.Path.Value, StringComparer.Ordinal))
+            var others = !never.Contains(v.Id);
+            var vaultNotForAi = await VaultNotForAiAsync(notes, v.Name, ct);
+            var paths = (await notes.ListNotesUnderAsync(VaultPath.Root.Child(v.Name).Child(PromptsFolder), ct)).OrderBy(p => p.Value, StringComparer.Ordinal);
+            // The ones she accepted stay listed however many notes others put beside them.
+            foreach (var path in others ? paths.OrderBy(p => state.AcceptanceOf(v.Id, InVault(p)) is null).Take(MaxListed) : paths)
             {
+                // Gone in between, or an article: its text is its source's, not a person's instruction.
+                if (await notes.GetAsync(path, ct) is not { Source: null } n) continue;
                 var p = CustomPrompt.Parse(n.Content);
-                var problem = vaultNotForAi || notForAi.Contains(n.Path) ? NotForAiPromptSentence : p.Problem;
-                list.Add(new AiPromptView(n.Path.Value, n.Path.Segments[^1][..^3], p.Text, p.Mode.ToString().ToLowerInvariant(), p.Level, VersionToken.Of(n.Content), problem));
+                var acceptance = others ? AcceptanceOf(state, v, n) : null;
+                var problem = vaultNotForAi || n.NotForAi.Mine || n.NotForAi.Owner ? NotForAiPromptSentence
+                    : others && n.Content.Length > MaxAcceptable ? TooLongToAccept
+                    // Its own words stay out as well until it is accepted.
+                    : acceptance is null or Accepted || p.Problem is null ? p.Problem : UnusablePromptSentence;
+                list.Add(new AiPromptView(
+                    path.Value, path.Segments[^1][..^3], acceptance is null or Accepted ? p.Text : "", p.Mode.ToString().ToLowerInvariant(), p.Level, n.Version, problem,
+                    !IsHers(v), acceptance, others ? await ChangedByAsync(labels, n, ct) : null));
             }
         }
 
         return TypedResults.Ok(list);
+    }
+
+    private const string Accepted = "accepted";
+
+    private static readonly string TooLongToAccept = $"A prompt others can change is at most {MaxAcceptable} characters long, its properties included.";
+
+    private static bool IsHers(VaultAccess vault) => vault.IsOwner && vault.Membership is null;
+
+    /// <summary>Whether the note's text is the one she accepted there: by its full hash, as a version token is short enough to
+    /// find a second text for (ADR 0213).</summary>
+    private static string AcceptanceOf(AiState state, VaultAccess vault, StoredNote note) => state.AcceptanceOf(vault.Id, InVault(note.Path)) switch
+    {
+        null => "new",
+        { Hash: var hash } => hash == VersionToken.Hash(note.Content) ? Accepted : "changed",
+    };
+
+    private static string InVault(VaultPath path) => string.Join('/', path.Segments.Skip(1));
+
+    private static async Task<string> ChangedByAsync(WriterLabels labels, StoredNote note, CancellationToken ct) =>
+        (await labels.RenderAsync(note.Path.Segments[0], Writers.Identity(note.LastWriter), note.Ref, ct)).Display;
+
+    /// <summary>The prompt's note at <paramref name="given"/> (<c>/Work/Prompts/Minutes.md</c>), and whether anyone but the
+    /// caller can change it, or ever could.</summary>
+    private static async Task<(VaultAccess Vault, StoredNote Note, bool Others)> SavedPromptAsync(string given, EncryptedNoteStore notes, VaultCatalog catalog, CancellationToken ct)
+    {
+        var parts = given.TrimStart('/').Split('/', 2);
+        var path = ApiPaths.Parse(parts[0], parts.Length > 1 ? parts[1] : null, note: true);
+        var vault = (await notes.UnlockedVaultsAsync(ct)).FirstOrDefault(v => v.Name == path.Segments[0] && v.Vault.Kind != VaultKinds.WebDav);
+        if (vault is null || path.Segments.Count < 3 || path.Segments[1] != PromptsFolder) throw ApiErrors.BadRequest(NoPromptSentence);
+        // Asked before the text is read: a share that begins in between is then the next run's.
+        var others = !IsHers(vault) || !(await catalog.NeverSharedAsync([vault.Id], ct)).Contains(vault.Id);
+        var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
+        if (note.Source is not null) throw ApiErrors.BadRequest(NoPromptSentence);
+        if (note.NotForAi.Mine || note.NotForAi.Owner || await VaultNotForAiAsync(notes, path.Segments[0], ct))
+        {
+            throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
+        }
+
+        if (others && note.Content.Length > MaxAcceptable) throw ApiErrors.BadRequest(TooLongToAccept);
+        return (vault, note, others);
+    }
+
+    private static async Task<Ok<AiPromptAcceptanceView>> AcceptanceAsync(
+        string path, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, WriterLabels labels, CancellationToken ct)
+    {
+        var (vault, note, others) = await SavedPromptAsync(path, notes, catalog, ct);
+        var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
+        var acceptance = others ? AcceptanceOf(state, vault, note) : Accepted;
+        return TypedResults.Ok(new AiPromptAcceptanceView(
+            note.Path.Value, note.Content, acceptance == "changed" ? state.AcceptanceOf(vault.Id, InVault(note.Path))!.Text : null, acceptance, await ChangedByAsync(labels, note, ct)));
+    }
+
+    /// <summary>The caller accepts a prompt others can change, as she was shown it (ADR 0213): for herself, from her own session
+    /// alone, and only that text.</summary>
+    private static async Task<NoContent> AcceptAsync(
+        AcceptPromptRequest body, RequestCaller caller, EncryptedNoteStore notes, VaultCatalog catalog, AiStore store, CancellationToken ct)
+    {
+        var (vault, note, others) = await SavedPromptAsync(body.Path ?? "", notes, catalog, ct);
+        if (!string.Equals(note.Content, body.Text, StringComparison.Ordinal)) throw new ApiException(StatusCodes.Status409Conflict, PromptChangedSentence);
+        if (others) await store.ChangeAsync(caller.User!.Id, caller.UserKey!, s => s.Accept(vault.Id, InVault(note.Path), note.Content), ct);
+        return TypedResults.NoContent();
     }
 
     public const string PromptsFolder = "Prompts";
@@ -620,23 +717,15 @@ public static class AiApi
     /// others' prompts in 1.1.0), or an unsaved one as the editor holds it. Its key is the action id its level is remembered
     /// under; an unsaved prompt has none.
     /// </summary>
-    private static async Task<(string Key, CustomPrompt Prompt, string? Path, string Name)?> PromptAsync(AiPromptRef? reference, EncryptedNoteStore notes, CancellationToken ct)
+    private static async Task<(string Key, CustomPrompt Prompt, string? Path, string Name)?> PromptAsync(
+        AiPromptRef? reference, EncryptedNoteStore notes, VaultCatalog catalog, AiState state, CancellationToken ct)
     {
+        StoredNote? stored = null;
         if (reference is { Path: { } given })
         {
-            var parts = given.TrimStart('/').Split('/', 2);
-            var path = ApiPaths.Parse(parts[0], parts.Length > 1 ? parts[1] : null, note: true);
-            var owned = (await notes.UnlockedVaultsAsync(ct)).Any(v => v.Name == path.Segments[0] && v.IsOwner && v.Membership is null);
-            if (!owned || path.Segments.Count < 3 || path.Segments[1] != PromptsFolder) throw ApiErrors.BadRequest("A saved prompt is a note in Prompts/ of one of your own vaults.");
-            var stored = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
-            if (stored.NotForAi.Mine || stored.NotForAi.Owner || await VaultNotForAiAsync(notes, path.Segments[0], ct))
-            {
-                throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
-            }
-
-            var saved = CustomPrompt.Parse(stored.Content);
-            if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
-            return ("prompt:" + path.Value, saved, path.Value, path.Segments[^1][..^3]);
+            (var vault, stored, var others) = await SavedPromptAsync(given, notes, catalog, ct);
+            // On the very text that runs, not on a version or an earlier read.
+            if (others && AcceptanceOf(state, vault, stored) != Accepted) throw new ApiException(StatusCodes.Status409Conflict, UnacceptedSentence, code: UnacceptedCode);
         }
 
         if (reference is { Text: { } text })
@@ -644,6 +733,13 @@ public static class AiApi
             var unsaved = CustomPrompt.Make(text.Trim(), reference.Mode ?? "new", "balanced");
             if (unsaved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
             return ("", unsaved, null, "Custom prompt");
+        }
+
+        if (stored is not null)
+        {
+            var saved = CustomPrompt.Parse(stored.Content);
+            if (saved.Problem is { } problem) throw ApiErrors.BadRequest(problem);
+            return ("prompt:" + stored.Path.Value, saved, stored.Path.Value, stored.Path.Segments[^1][..^3]);
         }
 
         throw ApiErrors.BadRequest("prompt names a saved prompt's path, or gives a prompt's text and mode.");

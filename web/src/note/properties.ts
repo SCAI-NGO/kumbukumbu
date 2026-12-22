@@ -96,14 +96,25 @@ export function parseProperties(yaml: string): Property[] | null {
   return props;
 }
 
+const opening = /^---[\s\u0085]*$/;
+const closing = /^(---|\.\.\.)[\s\u0085]*$/;
+
+/**
+ * The frontmatter's closing line, or -1 where there is none. A next-line character (U+0085) after the dashes counts as
+ * space, as on the server, though JavaScript's trimEnd keeps it: both must end the properties at the same line.
+ */
+export function frontmatterEnd(lines: string[]): number {
+  if (lines.length === 0 || !opening.test(lines[0])) return -1;
+  return lines.findIndex((l, i) => i > 0 && closing.test(l));
+}
+
 /**
  * A leading YAML block (`---` … `---` or `...`), and the body with those lines left empty: the body keeps the
  * source's line numbers, which ticking a task and the links' lines go by.
  */
 export function splitFrontmatter(source: string): { frontmatter: string | null; body: string } {
   const lines = source.split("\n");
-  if (lines[0]?.trimEnd() !== "---") return { frontmatter: null, body: source };
-  const end = lines.findIndex((l, i) => i > 0 && (l.trimEnd() === "---" || l.trimEnd() === "..."));
+  const end = frontmatterEnd(lines);
   if (end < 0) return { frontmatter: null, body: source };
   return {
     frontmatter: lines.slice(1, end).join("\n"),

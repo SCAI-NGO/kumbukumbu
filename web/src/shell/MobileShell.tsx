@@ -71,6 +71,7 @@ import Pane, { useNoteAccess } from "./Pane";
 import { usePaneUrl } from "./usePaneUrl";
 import DateDialog from "../calendar/DateDialog";
 import HandoffDialogHost from "../handoff/HandoffDialog";
+import AcceptHost from "../ai/AcceptPrompt";
 import PromptHost from "../ai/PromptSheet";
 import StudioHost from "../ai/Studio";
 import TranslateHost from "../ai/TranslateSheet";
@@ -820,6 +821,7 @@ export default function MobileShell() {
       <TranslateHost />
       <PromptHost />
       <StudioHost />
+      <AcceptHost />
       {flagging.element}
       {folderDialog && <NewFolderDialog parent={folderDialog} onClose={() => setFolderDialog(null)} />}
       {templateFolder && (
