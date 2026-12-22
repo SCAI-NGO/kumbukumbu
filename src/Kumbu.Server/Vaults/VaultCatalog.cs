@@ -136,6 +136,9 @@ public sealed partial class VaultCatalog(
     /// <summary>The vaults unlocked now, for the search index to catch up with once its bound has settled.</summary>
     internal IReadOnlyList<UnlockedVault> OpenVaults => [.. _open.Values];
 
+    /// <summary>Whether this very object of the vault is unlocked now, also while a run holds the vault up.</summary>
+    internal bool IsOpen(UnlockedVault vault) => _open.TryGetValue(vault.Id, out var open) && ReferenceEquals(open, vault);
+
     /// <summary>
     /// Raised with a vault's id after every committed change to its notes or trash, and when it is deleted: what the
     /// sync hints are made of. Handlers run on the writer's thread, under the vault's gate: they must only enqueue.

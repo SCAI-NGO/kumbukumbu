@@ -53,6 +53,9 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
           Pages without a text layer (scans), images and other files are not searched.
           A drive's files are found by meaning and by their file name, not with --words or --tag, as
           Kumbu² keeps none of their text: a hit says (drive, read live), its text read from the server.
+          Where the server pauses or slows indexing (its admin can limit it), text not indexed yet ranks by
+          words, and the last line says so; a PDF's pages and a drive's files aren't found until they are
+          indexed (rg searches the text of PDFs).
           A Wikipedia article is found by meaning in each of its stored languages: a hit in another than the
           one it is shown in names that language, path (English) with its lines, which cat path --lang en
           reads; its text keeps Wikipedia's own links, where cat --lang points them at the vault's articles.
@@ -378,6 +381,11 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
         if (wordsOnly) return $"(ranked by words{read})";
         var by = meaningOnly ? "meaning" : "words and meaning";
         if (semantic is null || semantic.State != SemanticState.Ready) return $"(ranked by words only: {semantic?.Reason ?? "no index"}{read})";
+        // Held back by the server, for days perhaps: said beside whatever else the footer says, and not counted among the
+        // notes that will be indexed in a moment.
+        var held = string.Join("; ", semantic.Held.Select(h => h.Clause(meaningOnly ? "semsearch --words finds" : "meanwhile words find")));
+        if (held.Length > 0) read = $"; {held}{read}";
+        var pending = semantic.Pending - semantic.Held.Sum(h => h.Notes);
         // Some vaults' embedding provider is unavailable: their notes are ranked by words, or not at all by meaning only.
         if (semantic.WordsOnlyVaults.Count > 0 && semantic.Reason is { } partial && !notIndexed)
         {
@@ -388,14 +396,15 @@ public sealed class Semsearch(INoteReader notes, ISearchIndex index, IAttachment
 
         // The index counts the pending notes below the scope without knowing which ones the search left out, so the
         // count may take in archived notes; telling them apart would mean asking the index for their paths.
-        if (semantic.Pending > 0)
+        if (notIndexed && pending <= 0) return $"(ranked by words only: nothing is indexed by meaning yet{read})";
+        if (pending > 0)
         {
-            var one = semantic.Pending == 1;
+            var one = pending == 1;
             var subject = one ? "note isn't" : "notes aren't";
-            if (notIndexed) return $"(ranked by words only: {semantic.Pending} {subject} indexed yet{read})";
+            if (notIndexed) return $"(ranked by words only: {pending} {subject} indexed yet{read})";
             var verb = one ? "isn't" : "aren't";
             var rest = meaningOnly ? $"{verb} ranked" : $"{verb} ranked by meaning; semsearch --words finds {(one ? "it" : "them")}";
-            return $"(ranked by {by}; {semantic.Pending} {subject} indexed yet and {rest}{read})";
+            return $"(ranked by {by}; {pending} {subject} indexed yet and {rest}{read})";
         }
 
         return $"(ranked by {by}{read})";

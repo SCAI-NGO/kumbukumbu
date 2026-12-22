@@ -37,6 +37,8 @@ public sealed class SearchIndex : BackgroundService
     private readonly PdfAnalyses? _analyses;
     private readonly ChunkTokenizer? _tokenizer;
     private readonly ProviderUsage? _usage;
+    private readonly EmbeddingLimits? _limits;
+    private readonly TimeProvider _time;
     // A queue per route (EmbeddingProviders.RouteOf): per provider, and per key for BYOK. The configured providers' are
     // made with the index, a key's when its first vault is queued; each runs from ExecuteAsync on, serving owners in turn.
     private readonly ConcurrentDictionary<string, OwnerQueue> _queues = new(StringComparer.Ordinal);
@@ -69,13 +71,15 @@ public sealed class SearchIndex : BackgroundService
     /// connection that starts serving indexes its vaults without an unlock (and one that stops leaves them as they are), and
     /// a vault whose settings weren't read at its unlock is resolved.</param>
     /// <param name="usage">Where the tokens the page's server keys spend are counted (<see cref="ChargeAsync"/>); without it,
-    /// nothing is.</param>
+    /// nothing is, and nothing is limited (<see cref="EmbeddingLimits"/>).</param>
     public SearchIndex(
         VaultCatalog catalog, EmbeddingProviders providers, ILogger<SearchIndex> log, PdfAnalyses? analyses = null, ChunkTokenizer? tokenizer = null,
         TimeProvider? time = null, EmbeddingsAccess? page = null, ProviderUsage? usage = null)
     {
         (_catalog, _providers, _log, _analyses, _tokenizer, _usage) = (catalog, providers, log, analyses, tokenizer, usage);
-        _written = new(WriteQuiet, WriteCeiling, time ?? TimeProvider.System, (key, vault) =>
+        _time = time ?? TimeProvider.System;
+        if (page is not null && usage is not null) _limits = new EmbeddingLimits(page, usage, _time);
+        _written = new(WriteQuiet, WriteCeiling, _time, (key, vault) =>
         {
             try
             {
@@ -108,9 +112,9 @@ public sealed class SearchIndex : BackgroundService
 
     /// <summary>
     /// Counts the <paramref name="tokens"/> a server key of the page spent (<see cref="EmbeddingProvider.Charged"/>) for
-    /// <paramref name="owner"/>, the vault's owner, and for everyone; for everyone only without an owner. The budgets of
-    /// semantic search only warn the admin (design §6), so nothing here refuses, and a count that fails is logged and
-    /// dropped: counting never stops embedding.
+    /// <paramref name="owner"/>, the vault's owner, and for everyone; for everyone only without an owner. Nothing here
+    /// refuses (<see cref="HoldAsync"/> does, before a note), and a count that fails is logged and dropped: counting never
+    /// stops embedding.
     /// </summary>
     internal async Task ChargeAsync(EmbeddingProvider provider, string? owner, long tokens, CancellationToken ct)
     {
@@ -140,6 +144,21 @@ public sealed class SearchIndex : BackgroundService
     public int QueuedIn(UnlockedVault vault) =>
         _queuedPerVault.TryGetValue((_providers.RouteOf(vault), vault.Id), out var n) ? n : 0;
 
+    /// <summary>Whose turn, rate and hold a vault's notes share: its owner's, over all her vaults; a vault without an owner,
+    /// the dev token's, has its own.</summary>
+    internal static string Account(UnlockedVault vault) => vault.Owner is { } id ? "user:" + id : "vault:" + vault.Id;
+
+    /// <summary>Why the vault's owner may not send texts to its provider now, and until when; null when she may, and always
+    /// for a provider that isn't a server key of the page. A drive's run asks before it reads a file.</summary>
+    internal async Task<EmbeddingHold?> HoldAsync(UnlockedVault vault, CancellationToken ct) =>
+        _limits is not null && _providers.Resolve(vault) is { Charged: true } ? await _limits.AskAsync(Account(vault), vault.Owner, ct) : null;
+
+    /// <summary>Why the notes of the vault that are left (<see cref="QueuedIn"/>) wait, while its owner's budget or rate holds
+    /// them; null while none is left, or nothing holds them.</summary>
+    public EmbeddingHold? HeldIn(UnlockedVault vault) =>
+        QueuedIn(vault) > 0 && _queues.TryGetValue(_providers.RouteOf(vault), out var queue) && queue.HoldOf(Account(vault)) is { Why: not EmbeddingHoldReason.Unread } hold
+            ? hold : null;
+
     /// <summary>Notes and PDFs just written: each is queued once no write of it came for <see cref="WriteQuiet"/>, or
     /// <see cref="WriteCeiling"/> after the first. A lock or restart meanwhile loses nothing: the next unlock catches up.</summary>
     public void Written(UnlockedVault vault, IEnumerable<VaultPath> paths)
@@ -151,16 +170,38 @@ public sealed class SearchIndex : BackgroundService
     internal void Settle() => _written.Flush();
 
     /// <summary>Queues notes to be indexed by the vault's provider. While it is off, its queue just waits; it holds
-    /// each note once, however often it is written. A vault whose provider isn't configured isn't indexed.</summary>
+    /// each note once, however often it is written; one that waits for its owner's hold is looked at anew at once, as it may
+    /// cost nothing now (deleted, or back as it was). A vault whose provider isn't configured isn't indexed.</summary>
     public void Enqueue(UnlockedVault vault, IEnumerable<VaultPath> paths)
     {
         if (_providers.Resolve(vault) is not { } provider) return;
         var queue = Queue(provider);
         foreach (var path in paths)
         {
-            if (!_queued.TryAdd((provider.Name, vault.Id, path), 0)) continue;
-            _queuedPerVault.AddOrUpdate((provider.Name, vault.Id), 1, (_, n) => n + 1);
-            queue.Add(vault, path);
+            // Under the queue's lock, as Park is: a note that is parked at this moment is seen either here or there.
+            lock (queue)
+            {
+                if (_queued.TryAdd((provider.Name, vault.Id, path), 0)) _queuedPerVault.AddOrUpdate((provider.Name, vault.Id), 1, (_, n) => n + 1);
+                else if (!queue.Unpark(vault, path)) continue;
+                queue.Add(vault, path);
+            }
+        }
+    }
+
+    /// <summary>A note whose owner is held waits beside the queue (<see cref="OwnerQueue"/>), unless it was queued again
+    /// meanwhile. As the hold is renewed, her waiting notes of vaults locked meanwhile, or not indexed any more, go, and with them the
+    /// unlocked vault each refers to: a hold may last a month, and a locked vault's key must not stay in memory for it.
+    /// The next unlock queues them again.</summary>
+    private void Park(string route, OwnerQueue queue, UnlockedVault vault, VaultPath path, EmbeddingHold hold)
+    {
+        lock (queue)
+        {
+            var waits = _queued.TryAdd((route, vault.Id, path), 0);
+            if (waits) _queuedPerVault.AddOrUpdate((route, vault.Id), 1, (_, n) => n + 1);
+            foreach (var gone in queue.Hold(vault, waits ? path : null, hold, _time.GetUtcNow(), v => _catalog.IsOpen(v) && !_catalog.OwnerInactive(v.Id)))
+            {
+                if (_queued.TryRemove((route, gone.Vault.Id, gone.Path), out _)) _queuedPerVault.AddOrUpdate((route, gone.Vault.Id), 0, (_, n) => n - 1);
+            }
         }
     }
 
@@ -171,7 +212,7 @@ public sealed class SearchIndex : BackgroundService
         lock (_runs)
         {
             if (_queues.TryGetValue(provider.Name, out queue)) return queue;
-            queue = new OwnerQueue();
+            queue = new OwnerQueue(_time);
             _queues[provider.Name] = queue;
             if (_running is { } token) _runs.Add(RunAsync(provider, queue, token));
             _routes[provider.Name] = provider;
@@ -355,6 +396,10 @@ public sealed class SearchIndex : BackgroundService
                 Enqueue(vault, [path]);
                 await provider.Driver.WhenReadyAsync(stoppingToken);
             }
+            catch (EmbeddingHeldException e)
+            {
+                Park(provider.Name, queue, vault, path, e.Hold);
+            }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 // The next write or unlock tries again; one bad note must not stop the index.
@@ -445,6 +490,7 @@ public sealed class SearchIndex : BackgroundService
     /// Embeds a drive file's chunks (start line or page, part, the text to embed) as the path's embeddings at
     /// <paramref name="version"/>, as a note's are (vectors reused by the hash of their text), without properties; under
     /// the vault's index gate, and not while the vault may not be indexed. The text isn't kept (the WebDAV drives design §4).
+    /// It never refuses for a limit: the drive's run asked before it read the file (<see cref="HoldAsync"/>).
     /// </summary>
     internal async Task EmbedTextAsync(UnlockedVault vault, VaultPath path, string version, IReadOnlyList<(int StartLine, int Part, string Text)> chunks, CancellationToken ct)
     {
@@ -454,7 +500,7 @@ public sealed class SearchIndex : BackgroundService
         {
             if (!_catalog.MayIndex(vault) || _providers.Resolve(vault) is not { } configured) return;
             var filter = Builders<SealedDocument>.Filter.Eq(d => d.Vault, vault.Id) & Builders<SealedDocument>.Filter.Eq(d => d.PathId, vault.PathId(path));
-            await EmbedAsync(vault, path, filter, configured, version, [.. chunks.Select(c => (c.StartLine, c.Part, c.Text, (string?)null))], [], ct);
+            await EmbedAsync(vault, path, filter, configured, version, [.. chunks.Select(c => (c.StartLine, c.Part, c.Text, (string?)null))], [], ct, mayHold: false);
         }
         finally
         {
@@ -494,11 +540,12 @@ public sealed class SearchIndex : BackgroundService
 
     /// <summary>Embeds the chunks (start line or page, part, the text to embed, and an article's other language or null)
     /// and the properties (name and the text to embed) and stores them as the path's embeddings at <paramref name="version"/>
-    /// under the current scheme; under the vault's index gate.</summary>
+    /// under the current scheme; under the vault's index gate. Throws <see cref="EmbeddingHeldException"/>, nothing sent and
+    /// nothing changed, where texts would have to be sent while the owner is held (unless not <paramref name="mayHold"/>).</summary>
     private async Task EmbedAsync(
         UnlockedVault vault, VaultPath path, FilterDefinition<SealedDocument> filter, EmbeddingProvider configured, string version,
         IReadOnlyList<(int StartLine, int Part, string Text, string? Lang)> chunks, IReadOnlyList<(string Name, string Text)> properties, CancellationToken ct,
-        IReadOnlyList<string>? semantic = null)
+        IReadOnlyList<string>? semantic = null, bool mayHold = true)
     {
         var provider = configured.Name;
         var driver = configured.Driver;
@@ -519,10 +566,13 @@ public sealed class SearchIndex : BackgroundService
 
         // Vectors are reused by the hash of their text, but only the current model's: the same text gives
         // another vector under another model. Under another scheme it gives the same, so chunking anew keeps them.
+        var wanted = hashes.ToHashSet(StringComparer.Ordinal);
         var known = vault.Embeddings.Values.Where(e => e.Model == model)
             .SelectMany(e => e.Chunks.Select(c => (c.Hash, c.Vector)).Concat((e.Properties ?? []).Select(p => (p.Hash, p.Vector))))
-            .Where(v => FitsLength(v.Vector, driver)).GroupBy(v => v.Hash).ToDictionary(g => g.Key, g => g.First().Vector);
+            .Where(v => wanted.Contains(v.Hash) && FitsLength(v.Vector, driver)).GroupBy(v => v.Hash).ToDictionary(g => g.Key, g => g.First().Vector);
         var missing = Enumerable.Range(0, texts.Count).Where(i => !known.ContainsKey(hashes[i])).DistinctBy(i => hashes[i]).ToList();
+        // Once per note, and only where something would be sent: what costs nothing never waits, and a note under way is finished.
+        if (mayHold && missing.Count > 0 && await HoldAsync(vault, ct) is { } hold) throw new EmbeddingHeldException(hold);
         // The chunker keeps every text within the bound; a last check, counted afresh, so that a slip shows in the log.
         var over = Oversized(Bound, missing.Select(i => texts[i]));
         if (over > 0)
@@ -560,6 +610,7 @@ public sealed class SearchIndex : BackgroundService
 
             // Spent once answered, whether or not the vectors are kept: counted even if the call is cancelled now.
             await ChargeAsync(configured, vault.Owner, embedded.Tokens, CancellationToken.None);
+            if (configured.Charged) _limits?.Spent(Account(vault), embedded.Tokens);
             var vectors = embedded.Vectors;
             for (var k = 0; k < batch.Length; k++) known[hashes[batch[k]]] = vectors[k];
             KumbuMetrics.EmbeddingBatchDone(kind, Stopwatch.GetElapsedTime(started));
@@ -596,13 +647,12 @@ public sealed class SearchIndex : BackgroundService
         return false;
     }
 
-    /// <summary>Queues what waits for its writes to settle, and waits until nothing is queued (tests, and a search that
-    /// wants a fresh index).</summary>
+    /// <summary>Queues what waits for its writes to settle, and waits until nothing is queued but what a hold holds (tests).</summary>
     public async Task IdleAsync(TimeSpan timeout, CancellationToken ct)
     {
         Settle();
         var until = DateTime.UtcNow + timeout;
-        while (Queued > 0 && DateTime.UtcNow < until) await Task.Delay(50, ct);
+        while (Queued > _queues.Values.Sum(q => q.Held(_time.GetUtcNow())) && DateTime.UtcNow < until) await Task.Delay(50, ct);
     }
 
     /// <summary>How many of <paramref name="texts"/> don't fit <paramref name="bound"/> (<see cref="ChunkBound.Fits"/>).</summary>
@@ -614,43 +664,149 @@ public sealed class SearchIndex : BackgroundService
     /// A route's queue: the notes of each owner in the order queued, the owners with notes waiting served in turn, one
     /// note each, so one owner's backlog holds up her own notes only. The owner is the account, not the vault: all her
     /// vaults share her turn. Served by the note, not by its chunks: a long note still holds the route for its length.
+    /// While an owner is held (<see cref="EmbeddingLimits"/>), her notes that would cost something are parked: they are
+    /// passed over until her hold is over, then come first, one each turn; the first refused renews the hold. Notes queued
+    /// meanwhile are served all the same, as only looking at them tells whether they cost anything. Taken by one reader.
     /// </summary>
-    private sealed class OwnerQueue
+    private sealed class OwnerQueue(TimeProvider time)
     {
-        private readonly Dictionary<string, Queue<(UnlockedVault Vault, VaultPath Path)>> _byOwner = new(StringComparer.Ordinal);
+        private sealed class Line
+        {
+            public readonly Queue<(UnlockedVault Vault, VaultPath Path)> Fresh = new();
+            public readonly LinkedList<(UnlockedVault Vault, VaultPath Path)> Parked = new();
+            public readonly Dictionary<(string Vault, VaultPath Path), LinkedListNode<(UnlockedVault Vault, VaultPath Path)>> Places = [];
+            public EmbeddingHold? Hold;
+
+            public void Unpark(LinkedListNode<(UnlockedVault Vault, VaultPath Path)> place)
+            {
+                Places.Remove((place.Value.Vault.Id, place.Value.Path));
+                Parked.Remove(place);
+            }
+        }
+
+        private readonly Dictionary<string, Line> _byOwner = new(StringComparer.Ordinal);
         private readonly Queue<string> _turns = new();
-        private readonly SemaphoreSlim _waiting = new(0);
+        // Completed by whatever may give the reader something to take, or an earlier end of a hold to wait for.
+        private TaskCompletionSource _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public void Add(UnlockedVault vault, VaultPath path)
         {
-            // A vault without an owner, the dev token's, takes turns on its own.
-            var owner = vault.Owner is { } id ? "user:" + id : "vault:" + vault.Id;
-            lock (_byOwner)
+            lock (this)
             {
-                if (!_byOwner.TryGetValue(owner, out var notes))
-                {
-                    _byOwner[owner] = notes = new();
-                    _turns.Enqueue(owner);
-                }
-
-                notes.Enqueue((vault, path));
+                LineOf(vault).Fresh.Enqueue((vault, path));
+                _changed.TrySetResult();
             }
+        }
 
-            _waiting.Release();
+        /// <summary>Takes the note out of the parked ones; false if it isn't among them. The caller queues it anew.</summary>
+        public bool Unpark(UnlockedVault vault, VaultPath path)
+        {
+            lock (this)
+            {
+                if (!_byOwner.TryGetValue(Account(vault), out var line) || !line.Places.TryGetValue((vault.Id, path), out var place)) return false;
+                line.Unpark(place);
+                return true;
+            }
+        }
+
+        /// <summary>Holds the vault's owner, with the note parked unless null. When this starts or renews her hold, returns
+        /// the parked notes whose vault <paramref name="indexed"/> refuses, taken out.</summary>
+        public IReadOnlyList<(UnlockedVault Vault, VaultPath Path)> Hold(
+            UnlockedVault vault, VaultPath? path, EmbeddingHold hold, DateTimeOffset now, Func<UnlockedVault, bool> indexed)
+        {
+            lock (this)
+            {
+                // Without a note to park and none waiting, there is nothing to hold.
+                if (path is null && !_byOwner.ContainsKey(Account(vault))) return [];
+                var line = LineOf(vault);
+                var renewed = line.Hold is not { } old || old.Until <= now;
+                line.Hold = hold;
+                if (path is { } p) line.Places[(vault.Id, p)] = line.Parked.AddLast((vault, p));
+                if (!renewed) return [];
+                var may = line.Parked.Select(n => n.Vault).Distinct().ToDictionary(v => v, indexed);
+                var gone = line.Parked.Where(n => !may[n.Vault]).ToList();
+                foreach (var note in gone) line.Unpark(line.Places[(note.Vault.Id, note.Path)]);
+                return gone;
+            }
+        }
+
+        /// <summary>What holds the owner's parked notes; null while none is parked.</summary>
+        public EmbeddingHold? HoldOf(string owner)
+        {
+            lock (this) return _byOwner.TryGetValue(owner, out var line) && line.Parked.Count > 0 ? line.Hold : null;
+        }
+
+        /// <summary>How many notes are parked by a hold that isn't over at <paramref name="now"/>.</summary>
+        public int Held(DateTimeOffset now)
+        {
+            lock (this) return _byOwner.Values.Where(l => l.Hold is { } hold && hold.Until > now).Sum(l => l.Parked.Count);
         }
 
         public async Task<(UnlockedVault Vault, VaultPath Path)> TakeAsync(CancellationToken ct)
         {
-            await _waiting.WaitAsync(ct);
-            lock (_byOwner)
+            while (true)
+            {
+                Task changed;
+                DateTimeOffset? due;
+                lock (this)
+                {
+                    if (Next(time.GetUtcNow(), out due) is { } next) return next;
+                    if (_changed.Task.IsCompleted) _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                    changed = _changed.Task;
+                }
+
+                if (due is not { } end)
+                {
+                    await changed.WaitAsync(ct);
+                    continue;
+                }
+
+                using var over = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                var wait = end - time.GetUtcNow();
+                if (wait <= TimeSpan.Zero) continue;
+                var delay = Task.Delay(wait, time, over.Token);
+                // Looked at again once the timer runs: a clock moved on in between would make it late.
+                if (time.GetUtcNow() < end) await Task.WhenAny(changed, delay);
+                await over.CancelAsync();
+                ct.ThrowIfCancellationRequested();
+            }
+        }
+
+        /// <summary>The next note of the first owner in turn who has one to serve; else null, with the earliest end of a hold.</summary>
+        private (UnlockedVault Vault, VaultPath Path)? Next(DateTimeOffset now, out DateTimeOffset? due)
+        {
+            due = null;
+            for (var turns = _turns.Count; turns > 0; turns--)
             {
                 var owner = _turns.Dequeue();
-                var notes = _byOwner[owner];
-                var next = notes.Dequeue();
-                if (notes.Count == 0) _byOwner.Remove(owner);
+                var line = _byOwner[owner];
+                (UnlockedVault Vault, VaultPath Path)? next = null;
+                if (line.Parked.First is { } parked && (line.Hold is not { } hold || hold.Until <= now))
+                {
+                    next = parked.Value;
+                    line.Unpark(parked);
+                }
+                else if (line.Fresh.TryDequeue(out var fresh)) next = fresh;
+                else if (line.Parked.Count > 0 && (due is null || line.Hold!.Until < due)) due = line.Hold!.Until;
+
+                if (line.Fresh.Count == 0 && line.Parked.Count == 0) _byOwner.Remove(owner);
                 else _turns.Enqueue(owner);
-                return next;
+                if (next is not null) return next;
             }
+
+            return null;
+        }
+
+        private Line LineOf(UnlockedVault vault)
+        {
+            var owner = Account(vault);
+            if (!_byOwner.TryGetValue(owner, out var line))
+            {
+                _byOwner[owner] = line = new();
+                _turns.Enqueue(owner);
+            }
+
+            return line;
         }
     }
 

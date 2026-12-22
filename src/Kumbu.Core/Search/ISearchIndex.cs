@@ -36,8 +36,29 @@ public sealed record SemanticResult(SemanticState State, IReadOnlyList<SemanticH
     public IReadOnlyList<string> WordsOnlyVaults { get; init; } = [];
 
     /// <summary>When Ready: notes (caller paths) whose embeddings were chunked under another scheme and are being chunked
-    /// anew. They have no hits and count as pending; the search ranks them by words meanwhile.</summary>
+    /// anew, and those never embedded whose vault's indexing is held back (<see cref="Held"/>). They have no hits and count
+    /// as pending; the search ranks them by words meanwhile.</summary>
     public IReadOnlyList<VaultPath> StaleNotes { get; init; } = [];
+
+    /// <summary>When Ready: notes (caller paths) edited since they were embedded, in a vault whose indexing is held back.
+    /// Their hits are those of the sections whose text is as embedded, at the lines they are at now; the search ranks their
+    /// other sections by words. They count as pending.</summary>
+    public IReadOnlyList<VaultPath> EditedNotes { get; init; } = [];
+
+    /// <summary>When Ready: the vaults whose indexing the server holds back, for days perhaps, with why.</summary>
+    public IReadOnlyList<HeldNotes> Held { get; init; } = [];
+}
+
+/// <summary>Notes of a vault below the scope that wait for the server to go on indexing (they are among the pending ones):
+/// how many, and why, as a clause for the output.</summary>
+public sealed record HeldNotes(string Vault, int Notes, string Reason)
+{
+    /// <summary>"3 notes of Work wait to be indexed by meaning: …; meanwhile words find their new text".</summary>
+    public string Clause(string byWords)
+    {
+        var one = Notes == 1;
+        return $"{Notes} {(one ? "note" : "notes")} of {Vault} {(one ? "waits" : "wait")} to be indexed by meaning: {Reason}; {byWords} {(one ? "its" : "their")} new text";
+    }
 }
 
 /// <summary>A stored chunk's vector, as the index holds it: the note, the chunk's first line and part, and the

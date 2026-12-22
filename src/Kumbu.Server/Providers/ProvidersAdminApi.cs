@@ -40,10 +40,12 @@ public sealed record VoiceSettingsView(string Region, bool ZeroRetention, string
 /// use of everyone together, in the capability's unit (dictation in minutes). <c>groups</c>: for llm only, the curated
 /// models of each price group by name. <c>voice</c>: for read and dictate only, with or without a sealing key.
 /// <c>legacyDefault</c>: for embeddings only, the provider type of the default <c>.env</c> had, which vaults that never
-/// chose run on until the admin names a default connection.</summary>
+/// chose run on until the admin names a default connection. <c>tokensPerMinute</c> and <c>pauseOverBudget</c>: for
+/// embeddings only, how many tokens a person's notes may cost per minute (null: no limit), and whether a budget that is used
+/// up pauses indexing rather than only warning.</summary>
 public sealed record CapabilityView(
     string? DefaultConnection, long? PersonBudget, long? PoolBudget, string? MaxGroup, long PoolUsed, Dictionary<string, List<string>>? Groups,
-    VoiceSettingsView? Voice = null, string? LegacyDefault = null);
+    VoiceSettingsView? Voice = null, string? LegacyDefault = null, long? TokensPerMinute = null, bool PauseOverBudget = false);
 
 /// <summary>Admin › External providers. <c>locked</c>: per capability, what the environment already set it up with (spec
 /// §4), or null where the page decides.</summary>
@@ -63,8 +65,11 @@ public sealed record ChangeConnectionRequest(
 
 public sealed record SetProviderKeyRequest(string? Key);
 
-/// <summary>Replaces the capability's settings: a field left out is cleared (no default, no limit, no cap).</summary>
-public sealed record SetCapabilityRequest(string? DefaultConnection = null, long? PersonBudget = null, long? PoolBudget = null, string? MaxGroup = null);
+/// <summary>Replaces the capability's settings: a field left out is cleared (no default, no limit, no cap, budgets that only
+/// warn). <c>tokensPerMinute</c> and <c>pauseOverBudget</c> are for embeddings only.</summary>
+public sealed record SetCapabilityRequest(
+    string? DefaultConnection = null, long? PersonBudget = null, long? PoolBudget = null, string? MaxGroup = null, long? TokensPerMinute = null,
+    bool PauseOverBudget = false);
 
 /// <summary>Replaces the voice settings of read or dictate, a field left out back to the code's default. <c>region</c> and
 /// <c>zeroRetention</c> go to both capabilities; <c>defaultVoice</c> is for read only.</summary>
@@ -187,7 +192,7 @@ public static class ProvidersAdminApi
             var legacy = doc?.LegacyDefault is { } stored ? (await Search.EmbeddingsCarryOver.ReadNamesAsync(deps.Db, ct)).Aliases.GetValueOrDefault(stored, stored) : null;
             capabilities[cap] = new CapabilityView(
                 doc?.DefaultConnection, doc?.PersonBudget, doc?.PoolBudget, doc?.MaxGroup, await usage.PoolUsedAsync(cap, ct) / ProviderUsage.PerUnit(cap), groups, voice,
-                legacy);
+                legacy, doc?.TokensPerMinute, doc?.PauseOverBudget ?? false);
         }
 
         return TypedResults.Ok(new ProvidersAdminView(
@@ -433,6 +438,13 @@ public static class ProvidersAdminApi
         if (!view.Sealing) throw new ApiException(StatusCodes.Status409Conflict, NoSealingKeySentence);
         CheckBudget(body.PersonBudget, "personBudget");
         CheckBudget(body.PoolBudget, "poolBudget");
+        if ((body.TokensPerMinute is not null || body.PauseOverBudget) && cap != Capabilities.Embeddings)
+        {
+            throw ApiErrors.BadRequest("Only semantic search has a limit per minute, and budgets that may pause it.");
+        }
+
+        // Unlike a budget, 0 isn't offered: it would hold everything for ever, which turning the connection off says better.
+        if (body.TokensPerMinute is < 1 or > MaxBudget) throw ApiErrors.BadRequest($"tokensPerMinute is 1 to {MaxBudget}, or null for no limit.");
         if (body.MaxGroup is not null && cap != Capabilities.Llm) throw ApiErrors.BadRequest("Only AI actions have a price group.");
         if (body.MaxGroup is { } group && !PriceGroups.All.Contains(group)) throw ApiErrors.BadRequest($"maxGroup is one of {string.Join(", ", PriceGroups.All)}.");
         if (body.DefaultConnection is { } chosen
@@ -444,6 +456,7 @@ public static class ProvidersAdminApi
         await deps.Store.SetCapabilityAsync(cap, d =>
         {
             (d.DefaultConnection, d.PersonBudget, d.PoolBudget, d.MaxGroup) = (body.DefaultConnection, body.PersonBudget, body.PoolBudget, body.MaxGroup);
+            (d.TokensPerMinute, d.PauseOverBudget) = (body.TokensPerMinute, body.PauseOverBudget);
             // Only a named default connection lets the one .env had go: a save of the budgets alone would otherwise move
             // every vault that never chose to the internal model, and embed it anew, for a choice the admin never made.
             if (cap == Capabilities.Embeddings && body.DefaultConnection is not null) d.LegacyDefault = null;

@@ -34,6 +34,17 @@ public sealed record EmbeddingsPage(
     IReadOnlyList<EmbeddingConnection> Serving, string? DefaultConnection, string? LegacyDefault, bool OwnKeys,
     IReadOnlySet<string> Picked, IReadOnlyDictionary<string, string> Aliases, string? CarriedDefault = null)
 {
+    /// <summary>The tokens an account's notes may cost per minute; null is no limit. This and the three below only slow or
+    /// pause indexing (<see cref="EmbeddingLimits"/>): they change no vault's provider, so the fingerprint leaves them out.</summary>
+    public long? TokensPerMinute { get; init; }
+
+    /// <summary>A budget used up pauses indexing; false: it only warns the admin.</summary>
+    public bool PauseOverBudget { get; init; }
+
+    public long? PersonBudget { get; init; }
+
+    public long? PoolBudget { get; init; }
+
     /// <summary>Locked, or not read yet: nothing serves, no own keys, every vault without a choice on the internal model.</summary>
     public static EmbeddingsPage Empty { get; } = new([], null, null, false, FrozenSet<string>.Empty, FrozenDictionary<string, string>.Empty);
 
@@ -209,10 +220,15 @@ public sealed class EmbeddingsAccess(
 
         var cap = view.Capabilities.GetValueOrDefault(Capabilities.Embeddings);
         return new EmbeddingsPage(serving, cap?.DefaultConnection, cap?.LegacyDefault, ownKeys,
-            picked.ToFrozenSet(StringComparer.Ordinal), aliases, carried);
+            picked.ToFrozenSet(StringComparer.Ordinal), aliases, carried)
+        {
+            TokensPerMinute = cap?.TokensPerMinute, PauseOverBudget = cap?.PauseOverBudget ?? false,
+            PersonBudget = cap?.PersonBudget, PoolBudget = cap?.PoolBudget,
+        };
     }
 
-    /// <summary>What a page resolves to, never a key: two reads with the same fingerprint embed every vault alike.</summary>
+    /// <summary>What a page resolves to, never a key: two reads with the same fingerprint embed every vault alike. Its limits
+    /// are left out: a changed budget must not make every open vault catch up.</summary>
     private static string Fingerprint(EmbeddingsPage page)
     {
         var b = new StringBuilder();

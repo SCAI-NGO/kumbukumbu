@@ -94,11 +94,14 @@ public static class SectionSearch
             semantic = await index.SearchAsync(scope, query, int.MaxValue, ct);
             if (semantic.State == SemanticState.Ready)
             {
-                // Vaults whose provider is unavailable, and notes being chunked anew, are ranked by words.
+                // Vaults whose provider is unavailable, and notes being chunked anew, are ranked by words; so are the
+                // sections written since, of a note whose indexing is held back.
                 var wordsOnly = semantic.WordsOnlyVaults.ToHashSet(StringComparer.Ordinal);
                 var stale = semantic.StaleNotes.ToHashSet();
-                bool ByWords(Chunk c) => wordsOnly.Contains(c.Path.Vault!) || stale.Contains(c.Path);
-                var (byMeaning, byWords) = wordsOnly.Count == 0 && stale.Count == 0
+                var edited = semantic.EditedNotes.ToHashSet();
+                var embedded = edited.Count == 0 ? [] : semantic.Hits.Where(h => h.Lang is null && edited.Contains(h.Path)).Select(h => (h.Path, h.StartLine, h.Part)).ToHashSet();
+                bool ByWords(Chunk c) => wordsOnly.Contains(c.Path.Vault!) || stale.Contains(c.Path) || (edited.Contains(c.Path) && !embedded.Contains(c.Key));
+                var (byMeaning, byWords) = wordsOnly.Count == 0 && stale.Count == 0 && edited.Count == 0
                     ? (chunks, [])
                     : (chunks.Where(c => !ByWords(c)).ToList(), chunks.Where(ByWords).ToList());
                 var alternates = alternate is null ? [] : await AlternatesAsync(byMeaning, semantic, bound, alternate, ct);
