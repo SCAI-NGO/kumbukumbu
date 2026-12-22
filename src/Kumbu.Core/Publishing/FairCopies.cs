@@ -606,7 +606,7 @@ public static partial class FairCopies
         {
             if (code[i] || Definition(lines, code, i) is not { } d) continue;
             var web = Classify(d.Destination, own) == Kind.Web;
-            var keep = web && d.Clean && !Mentions(string.Join('\n', lines.GetRange(i, d.Last - i + 1)), own);
+            var keep = web && d.Clean && !Mentions(string.Join('\n', lines.GetRange(i, d.Last - i + 1)), own) && !Carries(d.Destination, "", own);
             // A web link that names the server is its text: an empty destination makes it one to the note itself.
             references.TryAdd(Label(d.Label), web && !keep ? "" : d.Destination);
             for (var j = i; j <= d.Last; j++) taken[j] = keep;
@@ -816,7 +816,7 @@ public static partial class FairCopies
 
     /// <summary>A note's address, <c>https://…/n/&lt;vault's id&gt;/&lt;path&gt;</c>, at whatever host: the server had another name when it was
     /// copied, or has several. A move of the note follows it there too (<see cref="Links.VaultLink"/>), so it always holds the path of now.</summary>
-    private const string Address = $@"(?:https?:)?//[^\s/<>]+?{Slash}n{Slash}[0-9a-f]{{32}}(?![0-9a-z_-]|\.[0-9a-z])[^\s<>]*";
+    private const string Address = $@"(?:https?:)?//[^\s/<>]+?{Slash}n{Slash}[0-9a-f]{{32}}(?![0-9a-z-]|_+[0-9a-z]|\.[0-9a-z])[^\s<>]*";
 
     private const string Slash = "(?:/|&#0*47;|&#x0*2f;|&sol;|%2f)";
 
@@ -1170,8 +1170,8 @@ public static partial class FairCopies
                 else if ((c == '[' || (c == '!' && p + 1 < limit && s[p + 1] == '[')) && Link(p, limit) is { } link)
                 {
                     var kind = Classify(link.Destination, _copier.Own);
-                    // Another site's link that carries one of ours is its text too.
-                    if (kind == Kind.Web && Carries(link.Destination, link.Title, _copier.Own)) kind = Kind.Own;
+                    // Another site's link that carries one of ours is its text too; a reference's definition was looked through once.
+                    if (kind == Kind.Web && !link.Reference && Carries(link.Destination, link.Title, _copier.Own)) kind = Kind.Own;
                     // In a table row GFM would split a kept destination or title at its '|', and read what follows anew.
                     if (kind == Kind.Web && (link.Destination.Contains('|') || link.Title.Contains('|'))) kind = Kind.Other;
                     if (!plain && kind == Kind.Vault && _copier.MarkdownNoteHref(link.Destination) is { } href)
@@ -1259,7 +1259,7 @@ public static partial class FairCopies
             }
         }
 
-        private sealed record LinkAt(bool Embed, int Open, int Close, int End, string Destination, string Title = "");
+        private sealed record LinkAt(bool Embed, int Open, int Close, int End, string Destination, string Title = "", bool Reference = false);
 
         /// <summary>The inline or reference link or image starting at <paramref name="p"/>, within the limit.</summary>
         private LinkAt? Link(int p, int limit)
@@ -1285,7 +1285,7 @@ public static partial class FairCopies
                 end = after;
             }
 
-            return _copier.References.TryGetValue(Label(label), out var destination) ? new LinkAt(embed, open, close, end, destination) : null;
+            return _copier.References.TryGetValue(Label(label), out var destination) ? new LinkAt(embed, open, close, end, destination, Reference: true) : null;
         }
 
         /// <summary>"(destination title)" from the '(' at <paramref name="paren"/>; line breaks may stand in it. All

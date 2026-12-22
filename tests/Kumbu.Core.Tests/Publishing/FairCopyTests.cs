@@ -256,6 +256,20 @@ public class FairCopyTests
         if (before == "[") Assert.Equal("a", copy.Markdown);
     }
 
+    /// <summary>A definition is looked through once, not at each of its uses.</summary>
+    [Theory]
+    [InlineData("https://example.org/", "")]
+    [InlineData("https://example.org/?q=", "")]
+    [InlineData("https://example.org/", " \"t\"")]
+    public void A_long_reference_used_many_times_finishes_quickly(string start, string title)
+    {
+        var definition = $"\n\n[r]: {start}{string.Concat(Enumerable.Repeat("%2f", 2_600))}{title}";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var copy = FairCopies.Make(Note, string.Concat(Enumerable.Repeat("[r] ", 100_000)) + definition, _ => null, _ => true, "https://kumbu.example.org");
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), $"took {clock.Elapsed}");
+        Assert.EndsWith(definition, copy.Markdown, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Links_in_link_text_are_plain_text()
     {
@@ -478,6 +492,8 @@ public class FairCopyTests
     [InlineData("a [plan](https://old.example.net#/n/ID/Private/Plan.md) b", "a plan b")]
     [InlineData("a https://old.example.net?x=1&y=/n/ID/Private/Plan.md b", "a  b")]
     [InlineData("a https://old.example.net/n/ID. b", "a . b")]
+    [InlineData("a _https://old.example.net/n/ID_ b", "a __ b")]
+    [InlineData("a https://example.org/n/ID_title b", "a https://example.org/n/ID_title b")]
     [InlineData("a https://example.org/n/ID.html b", "a https://example.org/n/ID.html b")]
     [InlineData("a https://example.org/n/ID-a-title b", "a https://example.org/n/ID-a-title b")]
     [InlineData("[x](https://example.org/n/0123/Plan)", "[x](https://example.org/n/0123/Plan)")]
