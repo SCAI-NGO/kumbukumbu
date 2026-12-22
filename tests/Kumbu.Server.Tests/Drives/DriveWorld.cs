@@ -86,6 +86,8 @@ internal sealed record DriveWorld(WebApplicationFactory<Program> Host, RestClien
     {
         // Nothing the fake server does takes time; a real one is given some.
         var wait = webdav is FakeWebDav ? TimeSpan.FromMilliseconds(500) : TimeSpan.FromSeconds(30);
+        // A real server's clock goes on: a file just changed needs the wait it has in use, or it counts as changed again.
+        var settles = webdav is FakeWebDav ? TimeSpan.Zero : TimeSpan.FromSeconds(3);
         var host = app.PublicApi.WithWebHostBuilder(b =>
         {
             b.UseSetting("Kumbu:Mounts:WebDav", "true");
@@ -96,7 +98,7 @@ internal sealed record DriveWorld(WebApplicationFactory<Program> Host, RestClien
                 s.AddHttpClient(WebDavServices.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => webdav);
                 s.AddSingleton(sp => new WebDavClient(sp.GetRequiredService<IHttpClientFactory>(), sp.GetRequiredService<ILogger<WebDavClient>>())
                 {
-                    WriteStallTimeout = wait, WriteAnswerTimeout = wait, ETagSettles = TimeSpan.Zero,
+                    WriteStallTimeout = wait, WriteAnswerTimeout = wait, ETagSettles = settles,
                 });
             });
         });
