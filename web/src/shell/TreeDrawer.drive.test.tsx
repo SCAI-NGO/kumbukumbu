@@ -31,6 +31,7 @@ const drive = (over: Record<string, unknown>) => ({
   signedInWithNextcloud: false,
   missing: [],
   indexing: null,
+  writing: { available: true, allowed: false, checkedAt: null, failed: null, left: [] },
   ...over,
 });
 

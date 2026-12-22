@@ -42,6 +42,9 @@ public sealed class DavFile(HttpResponseMessage response, Stream content) : IAsy
 {
     public Stream Content { get; } = content;
     public string? ETag { get; init; }
+
+    /// <summary>As <see cref="DavEntry.StrongETag"/>.</summary>
+    public string? StrongETag { get; init; }
     public long? Length { get; init; }
     public string? ContentType { get; init; }
 
@@ -203,7 +206,7 @@ public sealed partial class WebDavClient(IHttpClientFactory http, ILogger<WebDav
     }
 
     /// <summary>What changed below the folder since <paramref name="token"/> (none: everything there), by REPORT
-    /// <c>sync-collection</c>. Null where the server can't say: it doesn't support the report (403, 405, 501, a
+    /// <c>sync-collection</c>. Null where the server can't say: it doesn't support the report (403, 405, 501, Nextcloud's 415, a
     /// <c>DAV:valid-sync-token</c> error, which comes as a 403) or answers without a token; the caller then walks.</summary>
     public async Task<SyncResult?> SyncAsync(Uri address, DriveCredentials c, string folder, string? token, CancellationToken ct)
     {
@@ -213,7 +216,7 @@ public sealed partial class WebDavClient(IHttpClientFactory http, ILogger<WebDav
         using var request = new HttpRequestMessage(Report, url) { Content = new StringContent(body, Encoding.UTF8, "application/xml") };
         request.Headers.Add("Depth", "0");
         using var response = await SendAsync(request, c, ct);
-        if ((int)response.StatusCode is 403 or 405 or 501) return null;
+        if ((int)response.StatusCode is 403 or 405 or 415 or 501) return null;
         var (answers, next) = await MultistatusAsync(response, ct);
 
         if (string.IsNullOrWhiteSpace(next)) return null;
@@ -243,6 +246,7 @@ public sealed partial class WebDavClient(IHttpClientFactory http, ILogger<WebDav
             return new DavFile(response, content)
             {
                 ETag = Normalised(response.Headers.ETag?.Tag),
+                StrongETag = Strong(SentETag(response)),
                 Length = length,
                 ContentType = response.Content.Headers.ContentType?.MediaType,
             };

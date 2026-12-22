@@ -4,7 +4,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useCheckpointTree } from "../api/history";
-import { fileKindOfEntry, findFolder, isDrive, useAttachmentUrl, useFileInfo, useHistory, useMayChange, useTree, useVaults, type TreeFolder } from "../api/notes";
+import { driveItems, useDriveWrites } from "../drives/files";
+import { fileKindOfEntry, findFolder, isDrive, useAttachmentUrl, useFileInfo, useFileMarks, useHistory, useMayChange, useTree, useVaults, type TreeFolder } from "../api/notes";
 import { checkpointUrl, fileAtUrl, fileKindOf, folderOf, inVault, noteUrl, titleOf, viewUrl, type FileAt, type LightboxState } from "../api/paths";
 import { noPreviewText } from "../components/fileKindIcon";
 import { Menu, type MenuItem } from "../components/Menu";
@@ -103,7 +104,10 @@ export default function Lightbox() {
   // take: so not before its size is known.
   // A drive's file shows as an image or a PDF, streamed through the server; any other is a download, never rendered
   // (WebDAV drives design §6.1: against stored XSS, no other file type of a drive is drawn in the page).
-  const drive = isDrive(useVaults().data?.find((v) => v.name === vault));
+  const driveVault = useVaults().data?.find((v) => v.name === vault);
+  const drive = isDrive(driveVault);
+  const driveMarked = !!useFileMarks(drive ? path : null).sentence;
+  const driveWrites = useDriveWrites(driveVault) && !driveMarked;
   const textPreview = kind === "file" && isTextPreviewPath(path) && !drive;
   const waiting = (kind === "image" || textPreview) && !served && (readOnly ? (version ? history.isPending : checkpointTree.isPending) : info.isPending);
   const name = titleOf(path);
@@ -195,7 +199,7 @@ export default function Lightbox() {
           ...(notebook ? [{ label: t("jupyter.openAsNote"), icon: FilePlus, onSelect: () => opening.mutate(path), disabled: opening.isPending, needsConnection: true }] : []),
           ...(writes ? [{ label: t("attachments.lightbox.renameOrMove"), icon: FolderInput, onSelect: () => setDialog("move"), needsConnection: true }] : []),
           ...(kind === "text" ? [] : [{ label: t("attachments.lightbox.copyLink"), icon: Link2, onSelect: () => void copyLink() }]),
-          { label: t("attachments.lightbox.history"), icon: History, onSelect: () => setDialog("history"), needsConnection: true },
+          ...(drive ? driveItems(path, driveWrites) : [{ label: t("attachments.lightbox.history"), icon: History, onSelect: () => setDialog("history"), needsConnection: true }]),
           ...(writes ? [{ label: t("common.delete"), icon: Trash2, onSelect: () => setDialog("delete"), disabled: !current, needsConnection: true }] : []),
         ]),
   ];

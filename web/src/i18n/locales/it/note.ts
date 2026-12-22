@@ -8,9 +8,11 @@ export default {
   },
   drive: {
     readLive: "Letto dal vivo da {{host}} {{when}}",
-    pill: "Anteprima · sola lettura",
-    notWritten: "Sola lettura in questa anteprima: Kumbu² 1.1.0 legge le unità ma non vi scrive.",
-    readOnly: "Sola lettura in questa anteprima: Kumbu² 1.1.0 legge le unità ma non vi scrive. Per scrivere su questo file, usa una nota in uno dei tuoi vault.",
+    pill: "Sola lettura",
+    notWritten: "Un file di un'unità ha un editor tutto suo: dove le modifiche sono consentite, Modifica è sopra il file e nel suo menu.",
+    adminOff: "Sola lettura: l'amministrazione di questo server non ha consentito modifiche sulle unità.",
+    off: "Sola lettura: le modifiche sono disattivate per questa unità.",
+    onlyMarkdown: "Dei testi di un'unità, Kumbu² modifica qui solo Markdown, e Python tramite i tuoi agenti.",
   },
   addProperty: {
     title: "Aggiungi proprietà",

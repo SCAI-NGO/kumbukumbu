@@ -129,7 +129,7 @@ public static class DrivesApi
     /// <summary>What a person can change about a refusal (the password, the address, the admin's networks, the server's
     /// certificate) is hers to fix: 400 with its code. A server that can't be reached stays 502 (<see cref="ApiErrors.Filter"/>).
     /// Never 401, which the web app takes for her session's end.</summary>
-    private static async ValueTask<object?> DriveRefusals(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    internal static async ValueTask<object?> DriveRefusals(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         try
         {
@@ -145,7 +145,7 @@ public static class DrivesApi
     /// <summary>A request that reaches a drive's server: at most <see cref="AccountLimits.DriveRequestsPerUser"/> a minute
     /// and <see cref="DriveCalls.PerPerson"/> at once per person, folder counts <see cref="DriveCalls.CountsPerPerson"/> at
     /// once besides (429 past either). The turn is disposed of when the request is done.</summary>
-    private static async Task<IDisposable> ReachAsync(RequestCaller caller, AccountLimits limits, DriveCalls calls, CancellationToken ct, bool count = false)
+    internal static async Task<IDisposable> ReachAsync(RequestCaller caller, AccountLimits limits, DriveCalls calls, CancellationToken ct, bool count = false)
     {
         var person = caller.User!.Id;
         if (limits.DriveRequest(person) is { } retryAfter)
@@ -206,7 +206,7 @@ public static class DrivesApi
         pending.Get(Session(http), id) ?? throw ApiErrors.NotFound("This connection has ended. Connect to the server again.");
 
     /// <summary>Her own drive by her name for it; 404 for any other vault.</summary>
-    private static async Task<UnlockedVault> DriveAsync(string? name, RequestCaller caller, CancellationToken ct) =>
+    internal static async Task<UnlockedVault> DriveAsync(string? name, RequestCaller caller, CancellationToken ct) =>
         (await caller.OpenVaultsAsync(ct)).FirstOrDefault(a => a.Name == name && a.IsOwner && a.Vault.Kind == VaultKinds.WebDav)?.Vault
             ?? throw ApiErrors.NotFound($"You have no drive named '{name}'.");
 

@@ -146,6 +146,7 @@ public sealed partial class WebDavClient
             var file = new DavFile(response, new DriveStream(await response.Content.ReadAsStreamAsync(ct), size, Timeout, Changed, KeepDeadline, exact: size))
             {
                 ETag = etag,
+                StrongETag = etag,
                 Length = size,
                 ContentType = response.Content.Headers.ContentType?.MediaType,
             };
@@ -361,7 +362,7 @@ public sealed partial class WebDavClient
     private static readonly System.Buffers.SearchValues<char> Visible =
         System.Buffers.SearchValues.Create([.. Enumerable.Range('!', '~' - '!' + 1).Select(c => (char)c).Where(c => c != '"')]);
 
-    private static DriveException NotWritable() =>
+    internal static DriveException NotWritable() =>
         new(DriveException.NotWritable, "The server doesn't say reliably which version of this file it holds, so Kumbu² leaves it read-only.");
 
     internal static DriveException Changed() =>

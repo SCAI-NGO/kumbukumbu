@@ -53,6 +53,11 @@ export default {
     rename: "Rename or move…",
     trash: "Move to trash",
   },
+  drive: {
+    edit: "Edit…",
+    versions: "Earlier versions…",
+    delete: "Delete from the server…",
+  },
   mark: {
     "prevent-publishing": "Prevent publishing",
     "allow-publishing": "Allow publishing",

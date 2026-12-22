@@ -56,6 +56,11 @@ export default {
     rename: "Badilisha jina au hamisha…",
     trash: "Hamishia kwenye tupio",
   },
+  drive: {
+    edit: "Hariri…",
+    versions: "Matoleo ya awali…",
+    delete: "Futa kwenye seva…",
+  },
   mark: {
     "prevent-publishing": "Zuia kuchapisha",
     "allow-publishing": "Ruhusu kuchapisha",

@@ -8,9 +8,11 @@ export default {
   },
   drive: {
     readLive: "Imesomwa moja kwa moja kutoka {{host}} {{when}}",
-    pill: "Onyesho la awali · kusoma tu",
-    notWritten: "Kusoma tu katika onyesho hili la awali: Kumbu² 1.1.0 husoma diski lakini haiandiki ndani yake.",
-    readOnly: "Kusoma tu katika onyesho hili la awali: Kumbu² 1.1.0 husoma diski lakini haiandiki ndani yake. Ili kuandika kuhusu faili hii, tumia dokezo katika mojawapo ya maghala yako.",
+    pill: "Kusoma tu",
+    notWritten: "Faili ya diski ina kihariri chake: pale mabadiliko yanaporuhusiwa, Hariri iko juu ya faili na kwenye menyu yake.",
+    adminOff: "Kusoma tu: msimamizi wa seva hii hajaruhusu mabadiliko kwenye diski.",
+    off: "Kusoma tu: mabadiliko yamezimwa kwa diski hii.",
+    onlyMarkdown: "Kati ya maandishi ya diski, hapa Kumbu² hubadilisha Markdown tu, na Python kupitia mawakala wako.",
   },
   addProperty: {
     title: "Ongeza sifa",

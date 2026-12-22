@@ -56,6 +56,11 @@ export default {
     rename: "名前の変更または移動…",
     trash: "ゴミ箱に移動",
   },
+  drive: {
+    edit: "編集…",
+    versions: "以前のバージョン…",
+    delete: "サーバーから削除…",
+  },
   mark: {
     "prevent-publishing": "公開を禁止",
     "allow-publishing": "公開を許可",

@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { useDriveDialog } from "../drives/files";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, renderApp, user } from "../test/app";
 import { entryView, noteEntry } from "../test/calendar";
+import { replaceAll, source } from "../test/source";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   useSession.getState().reset();
   useEditor.getState().reset();
+  useDriveDialog.getState().close();
 });
 
 const FILE = "/Home Nextcloud/Writing/Plan.md";
@@ -31,6 +34,7 @@ const drive = {
   signedInWithNextcloud: false,
   missing: [],
   indexing: null,
+  writing: { available: true, allowed: false, checkedAt: null, failed: null, left: [] },
 };
 
 const tree = {
@@ -44,12 +48,12 @@ const tree = {
 };
 
 /** Her drive, whose file reads as `read` answers. */
-function server(read: () => Response) {
+function server(read: () => Response, writing: object = {}, more: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null, publishEnabled: true }),
     "GET /api/vaults": () => json(200, [{ name: "Home Nextcloud", notes: 1, canWrite: true, level: "owner", kind: "webdav" }]),
     "GET /api/embeddings": () => json(200, []),
-    "GET /api/drives/Home%20Nextcloud/settings": () => json(200, drive),
+    "GET /api/drives/Home%20Nextcloud/settings": () => json(200, { ...drive, writing: { ...drive.writing, ...writing } }),
     "GET /api/vaults/Home%20Nextcloud/tree": () => json(200, tree),
     [`GET /api/notes${encodeURI(FILE)}`]: read,
     [`GET /api/links${encodeURI(FILE)}`]: () => json(200, []),
@@ -60,6 +64,7 @@ function server(read: () => Response) {
     "GET /api/vaults/Home%20Nextcloud/calendar/entry": () =>
       json(200, noteEntry(entryView("Plan", { path: FILE, vault: "Home Nextcloud", when: "2026-12-24", firstDay: "2026-12-24", lastDay: "2026-12-24" }))),
     "GET /api/vaults/Home%20Nextcloud/publications": () => json(200, { publications: [], unpublishable: [] }),
+    ...more,
   });
 }
 
@@ -70,15 +75,14 @@ describe("a drive's file in the reader (WebDAV drives design §6.1)", () => {
 
     expect(await screen.findByText("The pump needs a new controller.")).toBeInTheDocument();
     expect(await screen.findByText("Read live from cloud.example.org just now")).toBeInTheDocument();
-    expect(screen.getByText("Preview · read-only")).toBeInTheDocument();
-    expect(
-      screen.getByText("Read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. To write about this file, use a note in one of your vaults."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
+    expect(screen.getByText(/^Read-only: changes are switched off for this drive\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit…" })).toBeNull();
 
     // No Write mode: the button says why, and a double click on the text starts nothing.
     const write = screen.getByRole("button", { name: "Write" });
     expect(write).toBeDisabled();
-    expect(write).toHaveAttribute("title", "Read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them.");
+    expect(write).toHaveAttribute("title", "A drive's file has an editor of its own: where changes are allowed, Edit is above the file and in its menu.");
     await userEvent.dblClick(screen.getByText("The pump needs a new controller."));
     expect(useEditor.getState().mode).toBe("read");
 
@@ -91,6 +95,30 @@ describe("a drive's file in the reader (WebDAV drives design §6.1)", () => {
     const items = screen.getAllByRole("menuitem").map((i) => i.textContent);
     expect(items.length).toBeGreaterThan(0);
     expect(items.filter((i) => /publish/i.test(i ?? ""))).toEqual([]);
+  });
+
+  it("edits a drive's file apart from the note, and saves it only when she says so", async () => {
+    const version = { eTag: "etag-1", sha256: "aGFzaA==", bom: false, crLf: false };
+    const fetch = server(
+      () => json(200, { path: FILE, content, version: "etag-1", lastWriter: "", lastWriteAt: "2026-12-13T10:00:00Z", current: true }),
+      { allowed: true },
+      {
+        [`GET /api/drives/Home%20Nextcloud/text/Writing/Plan.md`]: () => json(200, { text: "# Plan\n", version }),
+        [`PUT /api/drives/Home%20Nextcloud/text/Writing/Plan.md`]: () => json(200, { version: { ...version, eTag: "etag-2" }, kept: "k1" }),
+      },
+    );
+    renderApp(url);
+    await userEvent.click(await screen.findByRole("button", { name: "Edit…" }));
+    const editor = await screen.findByRole("dialog", { name: "Plan.md on Home Nextcloud" });
+    const save = await within(editor).findByRole("button", { name: "Save to Home Nextcloud" });
+    expect(save).toBeDisabled();
+    replaceAll(source(await within(editor).findByRole("textbox")), "# Plan B\n");
+    expect(await within(editor).findByText("Not saved yet")).toBeInTheDocument();
+    const puts = () => fetch.mock.calls.map(([r]) => r as Request).filter((r) => r.method === "PUT" && r.url.includes("/api/drives/"));
+    expect(puts()).toHaveLength(0);
+    await userEvent.click(save);
+    expect(await within(editor).findByText("Saved. The version before is kept.")).toBeInTheDocument();
+    expect(await puts()[0].json()).toEqual({ text: "# Plan B\n", version });
   });
 
   it("says a drive's file gone from the server is gone, with nothing to try again", async () => {

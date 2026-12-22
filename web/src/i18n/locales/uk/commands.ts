@@ -56,6 +56,11 @@ export default {
     rename: "Перейменувати або перемістити…",
     trash: "Перемістити в кошик",
   },
+  drive: {
+    edit: "Редагувати…",
+    versions: "Попередні версії…",
+    delete: "Видалити із сервера…",
+  },
   mark: {
     "prevent-publishing": "Заборонити публікацію",
     "allow-publishing": "Дозволити публікацію",

@@ -17,7 +17,7 @@ const PUT_FILE = "/api/files/{vault}/{path}";
  * share sent; bytes go through openapi-fetch.
  */
 export async function putFile(vault: string, path: string, body: Uint8Array | Blob, version?: string, onProgress?: (sent: number) => void): Promise<PutResult> {
-  if (body instanceof Blob) return outcome(await putWithProgress(vault, path, body, version, onProgress));
+  if (body instanceof Blob) return outcome(await putWithProgress(PUT_FILE, vault, path, body, version, onProgress));
   const { data, error, response } = await api.PUT(PUT_FILE, {
     params: { path: { vault, path }, query: version === undefined ? undefined : { version } },
     // The bytes as they are: openapi-fetch would send JSON otherwise.
@@ -35,6 +35,15 @@ function refusal(status: number, error: unknown): PutResult {
   throw new HttpError(status, message);
 }
 
+/** A new file to another `route` that takes its bytes as they are; a refusal throws the server's sentence. */
+export async function sendWithProgress(route: string, { vault, path }: { vault: string; path: string }, file: Blob, onProgress: (sent: number) => void): Promise<void> {
+  const response = await putWithProgress(route, vault, path, file, undefined, onProgress);
+  await heard(`PUT ${route}`, response);
+  if (response.ok) return;
+  const body = (await response.json().catch(() => null)) as { error?: string } | null;
+  throw new HttpError(response.status, body?.error ?? "");
+}
+
 async function outcome(response: Response): Promise<PutResult> {
   await heard(`PUT ${PUT_FILE}`, response);
   const body: unknown = await response.json().catch(() => null);
@@ -47,8 +56,8 @@ async function outcome(response: Response): Promise<PutResult> {
  * progress). Same origin, so the session's cookie goes along as with fetch. A network failure rejects with a
  * TypeError, as fetch's does, so it reads as the server out of reach.
  */
-function putWithProgress(vault: string, path: string, file: Blob, version: string | undefined, onProgress?: (sent: number) => void) {
-  const url = new URL(pathSerializer(PUT_FILE, { vault, path }), window.location.origin);
+function putWithProgress(route: string, vault: string, path: string, file: Blob, version: string | undefined, onProgress?: (sent: number) => void) {
+  const url = new URL(pathSerializer(route, { vault, path }), window.location.origin);
   if (version !== undefined) url.searchParams.set("version", version);
   return new Promise<Response>((resolve, reject) => {
     const request = new XMLHttpRequest();

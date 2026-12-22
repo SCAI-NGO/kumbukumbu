@@ -15,6 +15,7 @@ import { useEditor } from "../state/editor";
 import { StepUpField, useStepUp } from "../twoFactor/stepUp";
 import { Field } from "./AddDriveDialog";
 import FolderPicker from "./FolderPicker";
+import KeptVersions from "./KeptVersions";
 import { SignInWaiting, useNextcloudSignIn } from "./signIn";
 
 const number = (n: number | string) => Number(n).toLocaleString(formatLocale());
@@ -48,7 +49,7 @@ function Frame({ label, role = "dialog", onClose, children }: { label: string; r
 export default function DriveSettings({ vault, onClose, removing = false }: { vault: string; onClose(): void; removing?: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
-  const [view, setView] = useState<"settings" | "folders" | "remove">(removing ? "remove" : "settings");
+  const [view, setView] = useState<"settings" | "folders" | "remove" | "versions">(removing ? "remove" : "settings");
   const [notice, setNotice] = useState<string | null>(null);
   const [removed, setRemoved] = useState<string | null>(null);
   const drive = useDriveSettings(vault, removed === null);
@@ -65,6 +66,8 @@ export default function DriveSettings({ vault, onClose, removing = false }: { va
         </button>
       </Frame>
     );
+
+  if (view === "versions") return <KeptVersions vault={vault} onClose={() => setView("settings")} />;
 
   if (view === "remove")
     return (
@@ -97,7 +100,7 @@ export default function DriveSettings({ vault, onClose, removing = false }: { va
           <h2 className="text-[1.375rem] font-bold break-words text-text">{vault}</h2>
           {drive.isError && <FormError>{driveErrorText(drive.error)}</FormError>}
           {drive.data && (
-            <Settings vault={vault} drive={drive.data} notice={notice} onNotice={setNotice} onSaved={saved} onChangeFolders={() => setView("folders")} onRemove={() => setView("remove")} />
+            <Settings vault={vault} drive={drive.data} notice={notice} onNotice={setNotice} onSaved={saved} onChangeFolders={() => setView("folders")} onRemove={() => setView("remove")} onVersions={() => setView("versions")} />
           )}
           <button type="button" onClick={onClose} className={`${secondaryButtonClass} self-end`}>
             {t("common.close")}
@@ -116,6 +119,7 @@ function Settings({
   onSaved,
   onChangeFolders,
   onRemove,
+  onVersions,
 }: {
   vault: string;
   drive: DriveView;
@@ -124,6 +128,7 @@ function Settings({
   onSaved(drive: DriveView): void;
   onChangeFolders(): void;
   onRemove(): void;
+  onVersions(): void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -141,6 +146,11 @@ function Settings({
       onNotice(t("drives.settings.replaced"));
     },
   });
+  const allow = useMutation({
+    mutationFn: (on: boolean) => call(api.PUT("/api/drives/{vault}/writing", { params: { path: { vault } }, body: { allow: on } })),
+    onSuccess: onSaved,
+  });
+  const writing = drive.writing;
   const signIn = useNextcloudSignIn(() => {
     onNotice(t("drives.settings.signedInAgain"));
     void queryClient.invalidateQueries({ queryKey: driveQueryKey(vault) });
@@ -194,6 +204,54 @@ function Settings({
           </div>
         ))}
       </dl>
+      <section aria-labelledby={`${id}-writing`} className="flex flex-col gap-2 rounded-[10px] border border-line px-4 py-3">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3">
+          <span id={`${id}-writing`} className="min-w-0 flex-1 font-medium text-text">
+            {t("drives.writing.allow")}
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-labelledby={`${id}-writing`}
+            aria-describedby={`${id}-writing-text`}
+            // While the server is checked, what was asked for.
+            checked={allow.isPending ? allow.variables : writing.allowed}
+            // Off can always be said; on only where the admin allows it.
+            disabled={allow.isPending || (!writing.available && !writing.allowed)}
+            onChange={(e) => allow.mutate(e.target.checked)}
+            className="size-5 flex-none accent-accent"
+          />
+        </label>
+        <p id={`${id}-writing-text`} className="text-[0.875rem] text-text-body">
+          {t(writing.available ? "drives.writing.text" : "drives.writing.adminOff")}
+        </p>
+        {allow.isPending && allow.variables && (
+          <p role="status" className="text-[0.875rem] text-muted">
+            {t("drives.writing.checking")}
+          </p>
+        )}
+        {allow.isError && <FormError>{driveErrorText(allow.error)}</FormError>}
+        {writing.failed && !allow.isPending && (
+          <p role="status" className="text-[0.875rem] text-warning">
+            {writing.failed}
+          </p>
+        )}
+        {writing.left.length > 0 && (
+          <div className="text-[0.875rem] text-warning">
+            <p>{t("drives.writing.left")}</p>
+            <ul>
+              {writing.left.map((file) => (
+                <li key={file} className="font-mono text-[0.8125rem] [overflow-wrap:anywhere]">
+                  {file}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <button type="button" onClick={onVersions} className={`${secondaryButtonClass} self-start`}>
+          {t("drives.writing.versions")}
+        </button>
+      </section>
       {notice && (
         <p role="status" className="text-success">
           {notice}

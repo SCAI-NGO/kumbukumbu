@@ -56,6 +56,11 @@ export default {
     rename: "Rinomina o sposta…",
     trash: "Sposta nel cestino",
   },
+  drive: {
+    edit: "Modifica…",
+    versions: "Versioni precedenti…",
+    delete: "Elimina dal server…",
+  },
   mark: {
     "prevent-publishing": "Impedisci la pubblicazione",
     "allow-publishing": "Consenti la pubblicazione",

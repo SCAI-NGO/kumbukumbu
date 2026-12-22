@@ -5,9 +5,11 @@ export default {
   },
   drive: {
     readLive: "Read live from {{host}} {{when}}",
-    pill: "Preview · read-only",
-    notWritten: "Read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them.",
-    readOnly: "Read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. To write about this file, use a note in one of your vaults.",
+    pill: "Read-only",
+    notWritten: "A drive's file has an editor of its own: where changes are allowed, Edit is above the file and in its menu.",
+    adminOff: "Read-only: this server's admin hasn't allowed changes on drives.",
+    off: "Read-only: changes are switched off for this drive.",
+    onlyMarkdown: "Of the texts on a drive, Kumbu² changes only Markdown here, and Python through your agents.",
   },
   addProperty: {
     title: "Add property",

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArchiveRestore, UserX } from "lucide-react";
+import { Archive, ArchiveRestore, History, UserX } from "lucide-react";
 import { useId, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { api, call } from "../../api/client";
 import { errorText } from "../../api/error-text";
-import { useVaults } from "../../api/notes";
+import { isDrive, useVaults } from "../../api/notes";
 import { repeats } from "../../components/ConfirmTyped";
 import SharedVaultsChoiceField, { defaultSharedVaultsChoice, type SharedVaultsChoice } from "../../components/SharedVaultsChoice";
 import { dangerButtonClass, FormError, inputClass, labelClass, secondaryButtonClass } from "../../components/form";
+import { showDriveDialog, useDriveVersions } from "../../drives/files";
 import ExportDialog from "../../data/ExportDialog";
 import ImportDialog from "../../data/ImportDialog";
 import { useEditor } from "../../state/editor";
@@ -53,6 +54,26 @@ export function ImportRow() {
     >
       {importing && <ImportDialog onClose={() => setImporting(false)} />}
     </Row>
+  );
+}
+
+/** What was kept of files changed or deleted on her drives, a removed drive's too (writing to drives design §7): shown once there is a drive or a version. */
+export function DriveVersionsRow() {
+  const { t } = useTranslation();
+  const kept = useDriveVersions();
+  const drives = useVaults().data?.some(isDrive);
+  if (!drives && !kept.data?.versions.length) return null;
+  return (
+    <Row
+      icon={History}
+      title={t("drives.files.versions.title")}
+      status={t("drives.files.versions.status", { days: kept.data?.days ?? 30 })}
+      action={
+        <button type="button" onClick={() => showDriveDialog({ kind: "versions" })} className={rowButtonClass}>
+          {t("drives.files.versions.show")}
+        </button>
+      }
+    />
   );
 }
 

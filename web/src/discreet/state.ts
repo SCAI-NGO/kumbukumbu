@@ -34,6 +34,8 @@ interface DiscreetState {
    * shown or ordinary, is no longer gone.
    */
   gone: ReadonlySet<string>;
+  /** Every vault the list names in this session; none until it is read. */
+  vaults: ReadonlySet<string>;
   setFromSession(view: DiscreetView | undefined): void;
   setFromVaults(vaults: readonly { name: string; discreet?: boolean }[]): void;
   reset(): void;
@@ -46,6 +48,7 @@ export const useDiscreet = create<DiscreetState>()((set, get) => ({
   hiding: false,
   unsent: false,
   gone: new Set<string>(),
+  vaults: new Set<string>(),
   // An older server's session has no `discreet`: nothing is shown.
   setFromSession: (view) => set({ revealed: !!view?.revealed, until: view?.revealed ? view.until : null }),
   setFromVaults: (vaults) => {
@@ -57,10 +60,12 @@ export const useDiscreet = create<DiscreetState>()((set, get) => ({
     // A vault listed as ordinary is no longer one to hide.
     const kept = new Set([...listed, ...names].filter((n) => !vaults.some((v) => v.name === n && !v.discreet)));
     if (kept.size !== listed.size || [...kept].some((n) => !listed.has(n))) set({ listed: kept });
-    if (names.length === now.size && names.every((n) => now.has(n))) return;
-    set({ names: new Set(names) });
+    if (names.length !== now.size || !names.every((n) => now.has(n))) set({ names: new Set(names) });
+    // Last, so that whoever hears of a vault here knows whether it is discreet.
+    const known = get().vaults;
+    if (vaults.length !== known.size || !vaults.every((v) => known.has(v.name))) set({ vaults: new Set(vaults.map((v) => v.name)) });
   },
-  // `hiding`, `unsent` and `gone` outlast it: hiding again resets on its way.
+  // `hiding`, `unsent`, `gone` and `vaults` outlast it: hiding again resets on its way.
   reset: () => set({ ...initial, names: new Set(), listed: new Set() }),
 }));
 
@@ -100,8 +105,7 @@ export function followVaults(queryClient: QueryClient): () => void {
 useSession.subscribe((session, previous) => {
   if (session.user?.id !== previous.user?.id && previous.user !== null) {
     useEditor.getState().forgetShown(useDiscreet.getState().names);
-    useDiscreet.getState().reset();
-    useDiscreet.setState({ unsent: false, gone: new Set() });
+    useDiscreet.setState({ ...initial, names: new Set(), listed: new Set(), unsent: false, gone: new Set(), vaults: new Set() });
   }
 });
 
@@ -110,3 +114,7 @@ export const useGoneWithVaults = (path: string | null): boolean => useDiscreet((
 
 /** Whether `vault` is one this tab hid again and that isn't shown now: nothing of it may be on screen. */
 export const goneVault = (s: Pick<DiscreetState, "gone" | "names">, vault: string | null | undefined): boolean => !!vault && s.gone.has(vault) && !s.names.has(vault);
+
+/** Whether `vault` may be on screen: this session's list names it, and if it is discreet, she shows it. */
+export const vaultShown = (s: Pick<DiscreetState, "gone" | "names" | "vaults" | "revealed">, vault: string): boolean =>
+  s.vaults.has(vault) && !goneVault(s, vault) && (s.revealed || !s.names.has(vault));

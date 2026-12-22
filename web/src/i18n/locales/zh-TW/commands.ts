@@ -56,6 +56,11 @@ export default {
     rename: "重新命名或移動…",
     trash: "移到垃圾桶",
   },
+  drive: {
+    edit: "編輯…",
+    versions: "先前的版本…",
+    delete: "從伺服器刪除…",
+  },
   mark: {
     "prevent-publishing": "禁止發布",
     "allow-publishing": "允許發布",

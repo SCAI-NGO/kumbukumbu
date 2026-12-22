@@ -515,6 +515,7 @@ app.MapAccountApi();
 app.MapWikipediaApi();
 app.MapZoteroApi();
 app.MapDrivesApi();
+app.MapDriveFilesApi();
 app.MapTwoFactorApi();
 app.MapAccessRequestApi();
 app.MapLegalApi();
