@@ -226,5 +226,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0213](0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) | A prompt others can change runs once its exact text is accepted | Proposed |
 | [0214](0214-a-vaults-owner-may-narrow-the-models-of-ai-actions.md) | A vault's owner may narrow the models of AI actions | Proposed |
 | [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md) | Semantic search on a server key has a rate, and its budgets may pause indexing | Accepted |
+| [0216](0216-background-jobs-are-read-from-where-they-run-and-never-recorded.md) | Background jobs are read from where they run and never recorded | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
