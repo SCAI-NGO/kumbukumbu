@@ -1831,7 +1831,7 @@ public sealed partial class VaultCatalog(
                 gateHeld = false;
                 await UnderLoadingAsync(vault, () =>
                 {
-                    if (Current(vault.Id) is { } unknown) Forget(unknown, new InvalidOperationException("The outcome of a rename isn't known."));
+                    if (_open.TryGetValue(vault.Id, out var unknown)) Forget(unknown, new InvalidOperationException("The outcome of a rename isn't known."));
                 });
                 throw;
             }
@@ -1839,11 +1839,12 @@ public sealed partial class VaultCatalog(
             vault.DisplayName = display;
             vault.ForgetRebased();
             // A load that read the meta before the commit has published by the time _loading is ours. A request may hold an
-            // older object: the current one must not lose the name either.
+            // older object: the current one must not lose the name either. By _open, as after a provider change: a re-encryption
+            // that waits may yet give up and leave the object as it is.
             gateHeld = false;
             await UnderLoadingAsync(vault, () =>
             {
-                if (Current(vault.Id) is { } current)
+                if (_open.TryGetValue(vault.Id, out var current))
                 {
                     current.DisplayName = display;
                     current.ForgetRebased();

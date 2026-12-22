@@ -377,6 +377,64 @@ public sealed class VaultRenameTests(KumbuAppFactory app)
         Assert.Same(before, catalog.Current(id));
     }
 
+    /// <summary>A re-encryption asked for at <paramref name="point"/> of a rename, which waits and then gives up: the vault stays as it is.</summary>
+    private static async Task WithReencryptionGivingUpAsync(VaultCatalog catalog, string id, string point, Func<Task> before, Func<Task> rename)
+    {
+        using var givesUp = new CancellationTokenSource();
+        var locks = catalog.LocksFor(id);
+        await locks.IndexGate.WaitAsync(Ct);
+        Task? reencryption = null;
+        catalog.MetaFaultAt = async at =>
+        {
+            if (at != point) return;
+            catalog.MetaFaultAt = null;
+            reencryption = catalog.RekeyAsync(id, "x", new byte[32], givesUp.Token);
+            Assert.Null(catalog.Current(id));
+            await before();
+        };
+        try
+        {
+            await rename();
+        }
+        finally
+        {
+            catalog.MetaFaultAt = null;
+            await givesUp.CancelAsync();
+            locks.IndexGate.Release();
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reencryption!);
+    }
+
+    [Fact]
+    public async Task A_rename_through_an_older_object_tells_the_current_one_though_a_reencryption_gave_up_meanwhile()
+    {
+        var (alice, id, _, _) = await AliceAsync();
+        Assert.Equal(["Gartenarbeit", "Skills"], await NamesAsync(alice));
+        var old = Catalog.Current(id)!;
+        Catalog.Forget(old, new InvalidOperationException("test"));
+        Assert.Equal(["Gartenarbeit", "Skills"], await NamesAsync(alice));
+        Assert.NotSame(old, Catalog.Current(id));
+
+        await WithReencryptionGivingUpAsync(Catalog, id, "after-rename-commit", () => Task.CompletedTask, () => Catalog.RenameVaultAsync(alice.User.Id, alice.UserKey, old, "Garten", Ct));
+
+        Assert.Equal(["Garten", "Skills"], await NamesAsync(alice));
+    }
+
+    [Fact]
+    public async Task A_rename_whose_outcome_is_unknown_is_read_again_though_a_reencryption_gave_up_meanwhile()
+    {
+        var (alice, id, _, _) = await AliceAsync();
+        Assert.Equal(["Gartenarbeit", "Skills"], await NamesAsync(alice));
+
+        await WithReencryptionGivingUpAsync(
+            Catalog, id, "after-rename-commit", () => throw new InvalidOperationException("The answer was lost."),
+            () => Assert.ThrowsAsync<InvalidOperationException>(() => Catalog.RenameVaultAsync(alice.User.Id, alice.UserKey, Catalog.Current(id)!, "Garten", Ct)));
+
+        // It landed, though she was told it failed.
+        Assert.Equal(["Garten", "Skills"], await NamesAsync(alice));
+    }
+
     [Fact]
     public async Task A_rename_through_an_older_object_tells_the_current_one()
     {
