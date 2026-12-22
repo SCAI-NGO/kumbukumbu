@@ -50,7 +50,7 @@ public static partial class ZoteroNote
 
         List<(string Key, string? Yaml)> keys = [("title", FrontmatterWrites.Scalar(Flat(title)))];
         var authors = Authors(item);
-        if (authors.Count > 0) keys.Add(("authors", List(authors)));
+        if (authors.Count > 0) keys.Add(("authors", FrontmatterWrites.List(authors)));
         if (ZoteroWork.Text(item.Data, "date") is { } date) keys.Add(("date", FrontmatterWrites.Scalar(Flat(date))));
         if (ZoteroWork.Text(item.Data, "itemType") is { } type) keys.Add(("item-type", FrontmatterWrites.Scalar(TypeName(type))));
         if (PublicationFields.Select(f => ZoteroWork.Text(item.Data, f)).FirstOrDefault(t => t is not null) is { } publication) keys.Add(("publication", FrontmatterWrites.Scalar(Flat(publication))));
@@ -59,7 +59,7 @@ public static partial class ZoteroNote
         if (Link(ZoteroWork.Text(item.Data, "url")) is { } url) keys.Add(("url", FrontmatterWrites.Scalar(url)));
         keys.Add(("zotero", FrontmatterWrites.Scalar(address)));
         var tags = Tags(item, source.Collections ?? []);
-        if (tags.Count > 0) keys.Add(("tags", List(tags)));
+        if (tags.Count > 0) keys.Add(("tags", FrontmatterWrites.List(tags)));
 
         var parts = new List<string> { "# " + ArticleConverter.Escape(Flat(title)) };
         if (ZoteroWork.Text(item.Data, "abstractNote") is { } abstractNote) parts.Add(Text(abstractNote));
@@ -241,8 +241,6 @@ public static partial class ZoteroNote
     /// <summary>Plain text from Zotero as Markdown that reads as that text, its line breaks kept as they were.</summary>
     private static string Text(string text) =>
         string.Join("\n", text.Replace("\r\n", "\n").Replace('\r', '\n').Trim().Split('\n').Select(l => ZoteroHtml.Guard(ArticleConverter.Escape(l).TrimEnd())));
-
-    private static string List(IReadOnlyList<string> values) => "\n" + string.Join("\n", values.Select(v => "  - " + FrontmatterWrites.Scalar(v)));
 
     [GeneratedRegex(@"-{2,}")]
     private static partial Regex Hyphens();

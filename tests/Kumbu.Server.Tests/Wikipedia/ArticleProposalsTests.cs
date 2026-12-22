@@ -162,6 +162,17 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
     }
 
     [Fact]
+    public async Task A_proposal_says_when_its_facts_are_missing()
+    {
+        var (alice, _, vaultId, _) = await SharedAsync();
+        World.Down = uri => uri.Query.Contains("claims", StringComparison.Ordinal);
+
+        var (_, text) = await alice.ShAsync("external add Q22670 --to /Team", await AgentKeyAsync(alice, vaultId));
+
+        Assert.Equal($"Q22670: {Proposed}; Wikidata couldn't be asked for its facts now, update it later to get them", text);
+    }
+
+    [Fact]
     public async Task A_waiting_article_keeps_its_source_and_the_agent_cant_write_its_text()
     {
         var (alice, _, vaultId, _) = await SharedAsync();
@@ -183,6 +194,8 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
     [Fact]
     public async Task Approve_writes_as_source()
     {
+        World.Items["Q22670"] = (5, Naming("P106", "Q49757"));
+        World.Labels["Q49757"] = ("en", "poet");
         var (alice, _, vaultId, _) = await SharedAsync();
         var key = await AgentKeyAsync(alice, vaultId);
         await alice.ShAsync("external add Q22670 --to /Team", key);
@@ -196,6 +209,8 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Equal(WriterRef.ForSource(NoteSources.Wikipedia), stored.Ref);
         Assert.Equal("Added by Claude", stored.Message);
         Assert.Equal(JsonSerializer.Serialize(proposed.Source), JsonSerializer.Serialize(stored.Source));
+        Assert.Contains("\noccupation:\n  - poet\n", proposed.Content, StringComparison.Ordinal);
+        Assert.Contains("\noccupation:\n  - poet\n", stored.Content, StringComparison.Ordinal);
         using var listed = await alice.GetAsync("/api/proposals");
         Assert.Empty((await OkAsync(listed))["proposals"]!.AsArray());
     }

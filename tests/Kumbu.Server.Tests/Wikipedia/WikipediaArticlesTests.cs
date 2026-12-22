@@ -81,7 +81,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
     {
         var world = new FakeWikipediaWorld();
         world.Add("de", "Friedrich Schiller", "Q22670", Html("Schiller war ein Dichter in [[Weimar]].", ("Geboren", "Marbach")), "deutscher Dichter");
-        world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet in [[Weimar]].", ("Born", "Marbach")), "German poet");
+        world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet in [[Weimar]].", ("Spouse", "Charlotte")), "German poet");
         world.Add("de", "Weimar", "Q3955", Html("Weimar ist eine Stadt."));
         world.Add("de", "Schiller (Band)", "Q154512", Html("Schiller ist eine Band."), "deutsche Elektro-Band");
         world.Redirect("de", "Schiller", "Friedrich Schiller");
@@ -314,6 +314,156 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Equal(2000, weimar.Source!.Languages["de"].Revision);
     }
 
+    private static FakeWikipediaWorld Poet()
+    {
+        var world = Schiller();
+        world.Items["Q22670"] = (5, Naming("P106", "Q49757"));
+        world.Labels["Q49757"] = ("en", "poet");
+        world.Labels["Q214917"] = ("mul", "playwright");
+        return world;
+    }
+
+    private static List<Uri> FactRequests(FakeWikipediaWorld world) =>
+        [.. world.Requests.Where(r => r.Query.Contains("claims", StringComparison.Ordinal) || r.Query.Contains("props=labels", StringComparison.Ordinal))];
+
+    [Fact]
+    public async Task An_article_carries_its_items_facts_in_every_language()
+    {
+        var env = await NewAsync(["de", "en"], Poet());
+
+        Assert.Null(Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)).Refusal);
+
+        var note = await NoteAsync(env, "/Wikipedia/Friedrich Schiller.md");
+        Assert.Contains("\noccupation:\n  - poet\nGeboren: Marbach\n", note.Content, StringComparison.Ordinal);
+        Assert.Contains("\noccupation:\n  - poet\nSpouse: Charlotte\n", await env.Articles.TextAsync("/Wikipedia/Friedrich Schiller.md", "en", Ct), StringComparison.Ordinal);
+        Assert.Equal(5, note.Source!.Facts!.Revision);
+    }
+
+    [Fact]
+    public async Task An_update_asks_for_facts_only_when_the_item_changed_and_writes_only_new_ones()
+    {
+        const string path = "/Wikipedia/Friedrich Schiller.md";
+        var env = await NewAsync(["de"], Poet());
+        await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct);
+        var before = await NoteAsync(env, path);
+        env.World.Requests.Clear();
+
+        Assert.True(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+        Assert.Empty(FactRequests(env.World));
+
+        // An edit of the item that touches none of the facts is no new version.
+        env.World.Items["Q22670"] = (6, Naming("P106", "Q49757"));
+        Assert.True(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+        Assert.Equal(before.Version, (await NoteAsync(env, path)).Version);
+        // Nor is it asked about again, though the note still keeps the earlier revision.
+        env.World.Requests.Clear();
+        Assert.True(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+        Assert.Empty(FactRequests(env.World));
+
+        env.World.Items["Q22670"] = (7, Naming("P106", "Q214917"));
+        Assert.Equal(new AddOutcome(path, path, null), Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)));
+        var after = await NoteAsync(env, path);
+        Assert.Contains("\noccupation:\n  - playwright\n", after.Content, StringComparison.Ordinal);
+        Assert.Equal(7, after.Source!.Facts!.Revision);
+    }
+
+    [Fact]
+    public async Task An_article_never_fails_for_want_of_facts()
+    {
+        const string path = "/Wikipedia/Friedrich Schiller.md";
+        var env = await NewAsync(["de"], Poet());
+        env.World.Down = uri => uri.Query.Contains("claims", StringComparison.Ordinal);
+
+        Assert.Equal(new AddOutcome("Friedrich Schiller", path, null) { FactsMissed = true }, Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct)));
+        Assert.Null((await NoteAsync(env, path)).Source!.Facts);
+
+        // The next update brings them, though the article itself is the same.
+        env.World.Down = _ => false;
+        Assert.False(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+        Assert.Contains("  - poet\n", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+
+        // Those kept stay when Wikidata fails on newer ones, half way included, and the article's own update goes on.
+        env.World.Down = uri => uri.Query.Contains("props=labels", StringComparison.Ordinal);
+        env.World.Items["Q22670"] = (6, Naming("P106", "Q214917"));
+        env.World["de", "Friedrich Schiller"].Revision = 2000;
+        env.World["de", "Friedrich Schiller"].Html = Html("Schiller schrieb.");
+        Assert.Null(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Refusal);
+        var note = await NoteAsync(env, path);
+        Assert.Contains("Schiller schrieb.", note.Content, StringComparison.Ordinal);
+        Assert.Contains("  - poet\n", note.Content, StringComparison.Ordinal);
+        Assert.Equal(5, note.Source!.Facts!.Revision);
+    }
+
+    /// <summary>As with an article added before there were facts.</summary>
+    [Fact]
+    public async Task An_item_without_facts_takes_the_infoboxs_label_too()
+    {
+        const string path = "/Wikipedia/Friedrich Schiller.md";
+        var world = new FakeWikipediaWorld();
+        world.Add("en", "Friedrich Schiller", "Q22670", Html("Schiller was a poet.", ("Born", "Marbach")), "German poet");
+        world.Down = uri => uri.Query.Contains("claims", StringComparison.Ordinal);
+        var env = await NewAsync(["en"], world);
+        await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct);
+        Assert.Contains("Born: Marbach", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+
+        env.World.Down = _ => false;
+        await env.Articles.UpdateAsync(path, null, Ct);
+
+        Assert.DoesNotContain("Born:", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+        Assert.True(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+    }
+
+    [Fact]
+    public async Task Facts_older_than_the_items_revision_are_asked_for_again()
+    {
+        const string path = "/Wikipedia/Friedrich Schiller.md";
+        var env = await NewAsync(["de"], Poet());
+        await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct);
+        var (old, edited) = (env.World.Items["Q22670"], (6L, Naming("P106", "Q214917")));
+        env.World.Items["Q22670"] = edited;
+        env.World.Down = uri =>
+        {
+            if (uri.Query.Contains("claims", StringComparison.Ordinal)) env.World.Items["Q22670"] = old;
+            return false;
+        };
+        Assert.True(Assert.Single(await env.Articles.UpdateAsync(path, null, Ct)).Unchanged);
+
+        env.World.Down = _ => false;
+        env.World.Items["Q22670"] = edited;
+        await env.Articles.UpdateAsync(path, null, Ct);
+
+        Assert.Contains("  - playwright\n", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Wikimedia_busy_at_the_facts_keeps_the_article()
+    {
+        var env = await NewAsync(["de"], Poet());
+        env.World.Busy = uri => uri.Query.Contains("claims", StringComparison.Ordinal) ? 60 : null;
+
+        var outcome = Assert.Single(await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct));
+
+        Assert.Equal((null, true), (outcome.Refusal, outcome.FactsMissed));
+        Assert.Contains("Schiller war ein Dichter", (await NoteAsync(env, outcome.Path!)).Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Facts_stay_with_a_new_main_language_and_come_with_an_item_joined_later()
+    {
+        const string path = "/Wikipedia/Friedrich Schiller.md";
+        var env = await NewAsync(["de", "en"], Poet());
+        env.World["de", "Friedrich Schiller"].Item = null;
+        await env.Articles.AddAsync(["Friedrich Schiller"], "/Wikipedia", Ct);
+        Assert.Null((await NoteAsync(env, path)).Source!.Facts);
+
+        env.World["de", "Friedrich Schiller"].Item = "Q22670";
+        await env.Articles.UpdateAsync(path, null, Ct);
+        Assert.Contains("  - poet\n", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+
+        await env.Articles.SetMainAsync(path, "en", Ct);
+        Assert.Contains("\noccupation:\n  - poet\nSpouse: Charlotte\n", (await NoteAsync(env, path)).Content, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_large_article_keeps_only_the_history_that_fits_in_one_stored_note()
     {
@@ -373,7 +523,7 @@ public sealed class WikipediaArticlesTests(KumbuAppFactory app)
         Assert.Equal(WriterRef.ForSource("wikipedia"), note.Ref);
         Assert.Equal($"Main language set to English by {env.Caller.Writer}", note.Message);
         Assert.Contains("Schiller was a poet", note.Content, StringComparison.Ordinal);
-        Assert.Contains("Born: Marbach", note.Content, StringComparison.Ordinal);
+        Assert.Contains("Spouse: Charlotte", note.Content, StringComparison.Ordinal);
         Assert.Contains("language: en", note.Content, StringComparison.Ordinal);
         Assert.DoesNotContain("Geboren", note.Content, StringComparison.Ordinal);
 
