@@ -232,6 +232,7 @@ export default {
     headings: "Titoli da collegare",
     blocks: "Blocchi da collegare",
     dates: "Date da collegare",
+    told: "Le altre persone in {{vault}} vedranno questo nome e questa cartella.",
   },
   dateShortcuts: {
     today: "Oggi, {{date}}",

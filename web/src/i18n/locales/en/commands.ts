@@ -49,6 +49,7 @@ export default {
     "not-for-ai": "Not for AI",
     "read-only": "Read-only",
     copy: "Copy",
+    "copy-web-address": "Copy web address",
     "copy-path": "Copy file path",
     rename: "Rename or move…",
     trash: "Move to trash",

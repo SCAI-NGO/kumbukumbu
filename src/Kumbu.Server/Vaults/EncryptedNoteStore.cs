@@ -138,6 +138,9 @@ public sealed class EncryptedNoteStore(
         return LinkGraph.Build(a.Name, notes, attachments, ct);
     }
 
+    public async Task<IReadOnlyDictionary<string, string>> VaultIdsAsync(CancellationToken ct) =>
+        (await VaultsAsync(ct)).Values.Where(a => !a.Vault.Pending).ToDictionary(a => a.Name, a => a.Id, StringComparer.Ordinal);
+
     public async Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct)
     {
         if (await VaultAsync(from, ct) is not { } a) return null;

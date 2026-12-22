@@ -230,6 +230,7 @@ export default {
     headings: "Überschriften zum Verlinken",
     blocks: "Blöcke zum Verlinken",
     dates: "Daten zum Verlinken",
+    told: "Andere in {{vault}} sehen dann diesen Namen und Ordner.",
   },
   dateShortcuts: {
     today: "Heute, {{date}}",

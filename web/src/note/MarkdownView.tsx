@@ -4,8 +4,7 @@ import { BookOpen, Check, ChevronRight, Copy, CornerDownRight, Download, Externa
 import { createContext, memo, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentPropsWithoutRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
-import { Link, type LinkProps } from "react-router-dom";
-import { useHoverPreview } from "./HoverPreview";
+import { Link } from "react-router-dom";
 import remarkGfm from "remark-gfm";
 import { useAttachmentBlob, useAttachmentUrl, useCitationNotes, useLinks, useNote } from "../api/notes";
 import SvgDrawing from "../reader/SvgDrawing";
@@ -14,7 +13,6 @@ import { BlockFailed, RenderBoundary } from "../components/AppError";
 import { fileKindIcon } from "../components/fileKindIcon";
 import { download } from "../data/exportUrl";
 import { useErrorTextFor } from "../discreet/errorText";
-import SourceMark from "../external/SourceMark";
 import { i18n } from "../i18n/i18n";
 import ChartEmbed, { CsvChartEmbed } from "./blocks/ChartEmbed";
 import { isCsvPath } from "../attachments/csvPreview";
@@ -60,10 +58,13 @@ import { remarkFoldSections, useFolds } from "./sectionFolds";
 /** The press that folds or opens a section of the note shown. */
 type Folds = { toggle(key: string): void };
 import { OtherToolBlock, otherToolOf, remarkTemplater } from "./otherTools";
+import NoteLink from "./NoteLink";
+import VaultAddressLink from "./VaultAddressLink";
+import { vaultAddress } from "./vaultLinks";
 import ViewTable from "./ViewTable";
 import { prepareMath, remarkRestoreDollars } from "./prepareMath";
 import { splitFrontmatter } from "./properties";
-import { embedHeading, isExternalUrl, remarkWikiLinks, subpathBlock, subpathHeading, type LinkView } from "./wikiLinks";
+import { embedHeading, isExternalUrl, noteAt, remarkWikiLinks, subpathBlock, type LinkView } from "./wikiLinks";
 
 /** The blocks an agent changed: their 1-based source lines (or all of them), and the key that wrote them. */
 export interface Highlight {
@@ -424,39 +425,6 @@ function InlinePicture({ path, name, sized }: { path: string; name: string; size
   return <img src={url} alt={name} decoding="async" onError={() => setBroken(true)} className={sized ? sizedImageClass : inlineImageClass} />;
 }
 
-/** Where a link to another note opens it: at the block or the heading its subpath names, else as usual. */
-function noteAt(raw: string): NoteAt | undefined {
-  const block = subpathBlock(raw);
-  if (block) return { block };
-  const heading = subpathHeading(raw);
-  return heading ? { heading } : undefined;
-}
-
-/**
- * A link to another note, with its preview on hover or a long press (W4); one to an external note (`external`, its
- * source type) carries the source's mark after its text.
- */
-function NoteLink({ path, preview, external, children, ...props }: LinkProps & { path: string; preview: boolean; external?: string | null }) {
-  const { linkProps, card } = useHoverPreview(path);
-  return (
-    <>
-      <Link
-        {...props}
-        {...(preview ? linkProps : {})}
-        className={`text-accent-text underline decoration-accent/45 underline-offset-[3px]${external ? " link-external-note" : ""}`}
-      >
-        {children}
-        {external && (
-          <span className="ml-1 inline-flex align-[-0.15em]">
-            <SourceMark type={external} size={12} />
-          </span>
-        )}
-      </Link>
-      {preview && card}
-    </>
-  );
-}
-
 function WikiLink({ index, embed, chart, children }: { index: number; embed: unknown; chart?: unknown; children: ReactNode }) {
   const { t } = useTranslation();
   const { links, onCreateMissing, path, checkpointLink } = useContext(NoteContext);
@@ -663,6 +631,7 @@ const footnoteLabel = "footnote-label";
  */
 function Anchor({ href, footnote, children, ...props }: ComponentPropsWithoutRef<"a"> & { footnote: boolean }) {
   const { prefix, root } = useContext(FootnoteContext);
+  const { path, checkpointLink } = useContext(NoteContext);
   const jump = (event: MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     // remark-rehype writes a footnote's href and its target's id from the same encoded label.
@@ -680,7 +649,7 @@ function Anchor({ href, footnote, children, ...props }: ComponentPropsWithoutRef
   const describedBy = props["aria-describedby"] === footnoteLabel ? prefix + footnoteLabel : props["aria-describedby"];
   // A link urlTransform refused (an unknown scheme, zotero: but select) leads nowhere: its text, not a link that does nothing.
   if (!href) return <span>{children}</span>;
-  return (
+  const link = (
     <a
       href={href}
       {...props}
@@ -692,6 +661,14 @@ function Anchor({ href, footnote, children, ...props }: ComponentPropsWithoutRef
     >
       {children}
     </a>
+  );
+  // A checkpoint shows the note as it was, and another vault has no part in it.
+  const address = checkpointLink ? null : vaultAddress(href);
+  if (!address) return link;
+  return (
+    <VaultAddressLink address={address} from={path} plain={link}>
+      {children}
+    </VaultAddressLink>
   );
 }
 

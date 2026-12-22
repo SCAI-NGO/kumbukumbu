@@ -36,6 +36,9 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
           like a wikilink (relative to the note's folder, then from the vault root, then the end of
           a path). External URLs, images too, are ignored and never fetched. New links are best
           written as [text](/Folder/Note.md).
+          A note in another vault is linked by its web address, https://…/n/<vault id>/<path>, the
+          link 'cat' prints below a note: [Plan](https://…/n/…/plan.md). It is listed when you can
+          open that vault, and leads to the note for 30 days after a move, '(moved from …)'.
         links <directory>
           Check every note below a directory (or a whole vault) and list only the links that lead
           nowhere or are ambiguous, as path:line: link → problem.
@@ -95,18 +98,23 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
         var targetIds = new Dictionary<VaultPath, HashSet<string>?>();
         async Task<IReadOnlyList<string>?> ReadLines(VaultPath target) =>
             await notes.ReadAsync(target, ct) is { } text ? Lines.Split(text) : null;
-        var described = new List<string>();
+        var described = new List<(int Line, int Start, string Text)>();
         foreach (var l in (await NoteLinks.OfAsync(notes, path, content!, ct)).Where(l => l.Link.Line >= range.From && l.Link.Line < range.To))
         {
             ct.ThrowIfCancellationRequested();
             var (text, _) = await DescribeAsync(l.Link, l.Resolution, ownIds, targetIds, ReadLines);
-            described.Add($"{l.Link.Line + 1}: {l.Link.Raw} → {text}");
+            described.Add((l.Link.Line, l.Link.Start, $"{l.Link.Line + 1}: {l.Link.Raw} → {text}"));
+        }
+
+        foreach (var l in (await new VaultLinks(notes).OfAsync(content!, ct)).Where(l => l.Link.Line >= range.From && l.Link.Line < range.To))
+        {
+            described.Add((l.Link.Line, l.Link.Start, $"{l.Link.Line + 1}: {l.Link.Raw} → {Describe(l)}"));
         }
 
         var tooLong = NoteAliases.TooLong(current);
         return note with
         {
-            Output = Lines.Join(described) is { Length: > 0 } joined ? joined : "(no links)",
+            Output = Lines.Join([.. described.OrderBy(d => d.Line).ThenBy(d => d.Start).Select(d => d.Text)]) is { Length: > 0 } joined ? joined : "(no links)",
             Notice = tooLong switch
             {
                 0 => note.Notice,
@@ -129,6 +137,7 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
         var resolver = new LinkResolver(
             vault.Segments[0], all.Select(n => n.Path), await StoreAttachments.PathsUnderAsync(notes, vault, ct), NoteAliases.Of(all, ct));
         var prefix = dir.Value + "/";
+        var addresses = new VaultLinks(notes);
         var output = new List<string>();
         var targets = all.ToDictionary(n => n.Path, n => (IReadOnlyList<string>?)Lines.Split(n.Content));
         var targetIds = new Dictionary<VaultPath, HashSet<string>?>();
@@ -146,6 +155,11 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
                 {
                     output.Add($"{source.Path.Value}:{link.Line + 1}: {link.Raw} → {text}");
                 }
+            }
+
+            foreach (var l in (await addresses.OfAsync(source.Content, ct)).Where(l => l.Resolution.Kind == LinkKind.NotFound))
+            {
+                output.Add($"{source.Path.Value}:{l.Link.Line + 1}: {l.Link.Raw} → {Describe(l)}");
             }
         }
 
@@ -191,6 +205,14 @@ public sealed class LinksCommand(INoteReader notes) : ICommand
         new(Blocks.Parse(lines).Select(b => b.Id), StringComparer.OrdinalIgnoreCase);
 
     private static string AliasMark(LinkResolution r) => r is { ViaAlias: true, Kind: LinkKind.Note, Target: not null } ? " (alias)" : "";
+
+    /// <summary>Where a web address leads, and the path it names if the note has moved from there or is gone.</summary>
+    private static string Describe(ResolvedVaultLink l) => l.Resolution switch
+    {
+        { Kind: LinkKind.NotFound } => $"not found: {l.Named.Value}",
+        { Target: { } target } when target != l.Named => $"{target.Value} (moved from {l.Named.Value})",
+        var r => Describe(r),
+    };
 
     internal static string Describe(LinkResolution r) => r.Kind switch
     {

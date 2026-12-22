@@ -36,6 +36,8 @@ public sealed class Mv(NoteMover mover, INoteStore? notes = null, TreeWriter? tr
           <target> if that folder exists, otherwise renamed to <target>. The '/' after the folder
           is required.
           Everything, the moves and the link rewrites, happens at once or not at all.
+          Links by web address (see 'help links') are rewritten after it, also in your other vaults that
+          nobody else reads; elsewhere the old address keeps leading to the note for 30 days.
         mv [--keep-links] <path>… <folder>/
           Move several notes, attachments or folders into one folder, which must end in '/'. Each source
           moves on its own, in the order given, under its own name, and gets a line; one that fails

@@ -113,6 +113,11 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
 
     public Task<IReadOnlyList<string>> ListVaultsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>([.. _vaults]);
 
+    /// <summary>The ids of the caller's vaults (<see cref="INoteReader.VaultIdsAsync"/>); a vault not here has none.</summary>
+    public Dictionary<string, string> Ids { get; } = new(StringComparer.Ordinal);
+
+    public Task<IReadOnlyDictionary<string, string>> VaultIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<string, string>>(Ids);
+
     public Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct) =>
         Task.FromResult(_moves.Where(m => m.From == from).OrderByDescending(m => m.MovedAt).FirstOrDefault());
 

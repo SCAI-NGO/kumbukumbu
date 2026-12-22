@@ -52,6 +52,7 @@ export default {
     "not-for-ai": "Si kwa AI",
     "read-only": "Kusoma tu",
     copy: "Nakili",
+    "copy-web-address": "Nakili anwani ya wavuti",
     "copy-path": "Nakili njia ya faili",
     rename: "Badilisha jina au hamisha…",
     trash: "Hamishia kwenye tupio",

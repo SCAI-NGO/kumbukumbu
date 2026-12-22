@@ -15,8 +15,8 @@ public sealed record ResolvedLink(NoteLink Link, LinkResolution Resolution);
 /// drive's file its server couldn't give right now (the line is the index's).</summary>
 public sealed record Backlink(VaultPath Source, int Line, string? Text, bool Ambiguous);
 
-/// <summary>The links of a note and the notes that link to a note or attachment, resolved within the vault: what
-/// <c>links</c>, <c>backlinks</c> and the REST API answer from.</summary>
+/// <summary>The links of a note and the notes that link to a note or attachment, resolved within the vault, and by web
+/// address across vaults: what <c>links</c>, <c>backlinks</c> and the REST API answer from.</summary>
 public static class NoteLinks
 {
     /// <summary>The links in <paramref name="content"/> (the note at <paramref name="path"/>, or a version of it),
@@ -54,9 +54,21 @@ public static class NoteLinks
         })];
     }
 
-    /// <summary>The lines in the vault that link to <paramref name="path"/>, by source path and line; then the lines
-    /// whose link is ambiguous and may mean it.</summary>
+    /// <summary>The lines that link to <paramref name="path"/>: those of its vault, by source path and line, then the lines
+    /// whose link is ambiguous and may mean it, then those that hold its web address, in any vault the caller can open
+    /// (<see cref="VaultLinks"/>).</summary>
     public static async Task<IReadOnlyList<Backlink>> ToAsync(INoteReader notes, VaultPath path, CancellationToken ct)
+    {
+        var within = await WithinAsync(notes, path, ct);
+        var addressed = await new VaultLinks(notes).ToAsync(path, ct);
+        // A line is listed once; one that may mean the note and also holds its address does mean it.
+        var certain = addressed.Select(b => (b.Source, b.Line)).ToHashSet();
+        var shown = within.Where(b => !b.Ambiguous || !certain.Contains((b.Source, b.Line))).ToList();
+        var known = shown.Select(b => (b.Source, b.Line)).ToHashSet();
+        return [.. shown, .. addressed.Where(b => !known.Contains((b.Source, b.Line)))];
+    }
+
+    private static async Task<IReadOnlyList<Backlink>> WithinAsync(INoteReader notes, VaultPath path, CancellationToken ct)
     {
         var vault = VaultPath.Root.Child(path.Segments[0]);
         var graph = await notes.GraphAsync(vault, ct);
@@ -80,7 +92,7 @@ public static class NoteLinks
         return To(graph, contents.GetValueOrDefault, path, unreachable);
     }
 
-    /// <summary><see cref="ToAsync"/> from <paramref name="graph"/>, each line's text from <paramref name="content"/>:
+    /// <summary><see cref="WithinAsync"/> from <paramref name="graph"/>, each line's text from <paramref name="content"/>:
     /// per in-edge, the lines of its source where a link leads to <paramref name="target"/>, then those where one is
     /// ambiguous with it among the candidates. The content is read after the graph, so a write in between may have
     /// removed a source (null) or shortened it: what it no longer has is left out. A source in <paramref name="unreachable"/>
