@@ -178,6 +178,8 @@ towards the 120 requests a minute.
   the same file goes into the credential's open proposal for it, however old; if that one is stale and the new write is
   based on the file as it is now, it takes its place. (Joining today goes by vault and idle time; paths are sealed, so the
   credential's open proposals, at most 20, are opened to find it.) The review page leads on to the next one waiting.
+  Accepted by Chris on 2026-12-22, with one addition: several proposals can be ticked in the list and decided together,
+  each shown first and checked on its own; a deletion is still approved alone (ADR 0222).
 - **An agent's upload holds at most 8 MB** *(Claude's call)*: it waits sealed in the proposal's document. For a larger
   file the answer asks the person to upload it.
 - It carries the ETag and the text it was based on. **A stale one can't be approved**, only rejected; the agent reads
@@ -275,8 +277,11 @@ status, never a file, a path or content.
 Walked through as someone who edits a note on her Nextcloud, someone who tidies up a folder, and someone whose agent does:
 
 - **Saving is a button, not automatic.** *(Claude's call.)* Notes save themselves while she types; on a drive each save
-  goes to other people's devices and leaves a kept version. "Save to *Home Nextcloud*", and a warning on leaving unsaved
-  text.
+  goes to other people's devices and leaves a kept version. "Save to *Home Nextcloud*". Accepted by Chris on 2026-12-22 on
+  the condition that unsaved text can't be overlooked or lost: "Unsaved changes" stands beside the title while there are
+  any, and leaving (Close, Esc, Back, another note) asks *Save*, *Discard* or *Cancel*. Save leaves only once the server
+  has the text; if it fails, she stays with her text and reads why. Where no save is possible (someone else changed the
+  file, or nobody knows whether a save was made) only the other two are offered. Closing the tab asks the browser's question.
 - The pill "Preview · read-only" goes where writing is on; where it isn't, the line below the file says why (admin, drive,
   this file) and links to the switch where she can turn it on.
 - Someone else saved meanwhile: her text stays in the editor, with "Compare" and "Copy my text". No overwriting.
