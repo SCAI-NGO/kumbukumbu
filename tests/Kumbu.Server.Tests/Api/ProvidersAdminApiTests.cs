@@ -605,6 +605,54 @@ public sealed class ProvidersAdminApiTests(KumbuAppFactory app) : IAsyncDisposab
     }
 
     [Fact]
+    public async Task Embeddings_take_a_rate_and_a_pause_which_no_other_capability_has()
+    {
+        const string path = "/api/admin/providers/capabilities/";
+        var api = Api();
+        var admin = await AdminAsync(api);
+        var user = await RestClient.NewAsync(api);
+        var access = api.Services.GetRequiredService<Kumbu.Server.Search.EmbeddingsAccess>();
+        var changes = 0;
+        await access.PageAsync(TestContext.Current.CancellationToken);
+        access.Changed += () => changes++;
+
+        var start = (await ViewAsync(admin))["capabilities"]!["embeddings"]!;
+        Assert.Null(start["tokensPerMinute"]);
+        Assert.False(start["pauseOverBudget"]!.GetValue<bool>());
+
+        using var saved = await admin.SendAsync(HttpMethod.Put, path + "embeddings", new { personBudget = 50_000, tokensPerMinute = 20_000, pauseOverBudget = true });
+        Assert.Equal(HttpStatusCode.NoContent, saved.StatusCode);
+        var set = (await ViewAsync(admin))["capabilities"]!["embeddings"]!;
+        Assert.Equal((20_000, true), (set["tokensPerMinute"]!.GetValue<long>(), set["pauseOverBudget"]!.GetValue<bool>()));
+        var page = await access.PageAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((20_000, true, 50_000, null), (page.TokensPerMinute, page.PauseOverBudget, page.PersonBudget, page.PoolBudget));
+        // No vault is embedded otherwise for it, so none catches up.
+        Assert.Equal(0, changes);
+
+        foreach (var wrong in new[] { 0, -1, ProvidersAdminApi.MaxBudget + 1 })
+        {
+            using var refused = await admin.SendAsync(HttpMethod.Put, path + "embeddings", new { tokensPerMinute = wrong });
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        foreach (var cap in new[] { "llm", "read", "dictate" })
+        {
+            using var rate = await admin.SendAsync(HttpMethod.Put, path + cap, new { tokensPerMinute = 10 });
+            using var pause = await admin.SendAsync(HttpMethod.Put, path + cap, new { pauseOverBudget = true });
+            Assert.Equal((HttpStatusCode.BadRequest, HttpStatusCode.BadRequest), (rate.StatusCode, pause.StatusCode));
+        }
+
+        using var person = await user.SendAsync(HttpMethod.Put, path + "embeddings", new { });
+        Assert.Equal(HttpStatusCode.Forbidden, person.StatusCode);
+        Assert.Equal(20_000, (await ViewAsync(admin))["capabilities"]!["embeddings"]!["tokensPerMinute"]!.GetValue<long>());
+
+        using var cleared = await admin.SendAsync(HttpMethod.Put, path + "embeddings", new { });
+        Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+        page = await access.PageAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((null, false, null), (page.TokensPerMinute, page.PauseOverBudget, page.PersonBudget));
+    }
+
+    [Fact]
     public async Task Own_keys_for_search_by_meaning_are_refused_on_mistral()
     {
         var admin = await AdminAsync(Api());

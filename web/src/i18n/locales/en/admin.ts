@@ -115,6 +115,7 @@ export default {
     embeddingsBudgetsOk: "No one is past a threshold this month.",
     embeddingsBudgetReached:
       "{{who}} used {{used}} of {{threshold}} tokens this month.",
+    embeddingsBudgetPaused: "{{who}} used {{used}} of {{threshold}} tokens this month; indexing is paused.",
     everyone: "Everyone together",
   },
   providers: {
@@ -137,6 +138,12 @@ export default {
     poolWarn: "Warn above, everyone together a month (tokens)",
     neverStopped:
       "Semantic search is never stopped: past a threshold, Admin › Server shows a warning.",
+    pausedAbove: "Past a budget, new and changed notes aren't embedded until the next month; they are found by their words. Search itself is never stopped, and Admin › Server shows who is affected.",
+    perMinute: "Tokens per person and minute, at most",
+    perMinuteRange: "Enter a whole number, 1 or more, or nothing for no limit.",
+    overBudget: "Past the budget",
+    warnOnly: "Warn only",
+    pauseIndexing: "Pause indexing",
     carriedDefault:
       "Vaults whose owners never chose run on {{type}}, the default from .env, until you choose a default connection.",
     ownTensorxOnly:
@@ -285,6 +292,7 @@ export default {
     pickedEmbeddings:
       "The server's keys serve them for semantic search, where a connection serves people I pick",
     budgetEmbeddings: "Semantic search: warn above, a month",
+    budgetEmbeddingsPause: "Semantic search a month",
     warnAbove: "Warn above (tokens a month)",
     noWarning: "No warning",
     ownThreshold: "A threshold of its own",

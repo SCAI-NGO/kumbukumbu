@@ -57,6 +57,7 @@ export default {
     checked: "Controllate ogni 15 minuti finché l'unità è sbloccata, e ogni volta che si apre un file.",
     unauthorised: "Il server ha rifiutato la password.",
     outOfSpace: "L'indicizzazione si è fermata al tuo limite di spazio.",
+    paused: "L’indicizzazione è sospesa: il budget di questo mese per la ricerca semantica è esaurito. Riprende da sola il mese prossimo.",
     changeFolders: "Cambia cartelle",
     replacePassword: "Sostituisci password",
     newPassword: "Nuova password per app",

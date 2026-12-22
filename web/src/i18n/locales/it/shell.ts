@@ -81,6 +81,7 @@ export default {
     drive: {
       indexing: "Indicizzazione {{done}} di {{total}}",
       outOfSpace: "Indice fermo: spazio esaurito",
+      paused: "Indice sospeso: budget del mese esaurito",
       unauthorised: "Il server ha rifiutato la password. Sostituiscila nelle impostazioni dell'unità.",
     },
     sections: {

@@ -129,6 +129,7 @@ export default {
     embeddingsBudgetsOk: "Ninguém passou de um limite este mês.",
     embeddingsBudgetReached:
       "{{who}}: {{used}} de {{threshold}} tokens usados este mês.",
+    embeddingsBudgetPaused: "{{who}}: {{used}} de {{threshold}} tokens usados este mês; a indexação está pausada.",
     everyone: "Todos juntos",
   },
   providers: {
@@ -151,6 +152,12 @@ export default {
     poolWarn: "Avisar acima de, todos juntos, por mês (tokens)",
     neverStopped:
       "A busca semântica nunca é interrompida: passado um limite, Administração › Servidor mostra um aviso.",
+    pausedAbove: "Acima de um orçamento, notas novas e alteradas não são incorporadas até o mês seguinte; são encontradas pelas palavras. A busca em si nunca é interrompida, e Administração › Servidor mostra quem é afetado.",
+    perMinute: "Tokens por pessoa e minuto, no máximo",
+    perMinuteRange: "Digite um número inteiro, 1 ou mais, ou nada para não limitar.",
+    overBudget: "Acima do orçamento",
+    warnOnly: "Só avisar",
+    pauseIndexing: "Pausar a indexação",
     carriedDefault:
       "Os cofres cujos donos nunca escolheram rodam em {{type}}, o padrão do .env, até você escolher uma conexão padrão.",
     ownTensorxOnly:
@@ -304,6 +311,7 @@ export default {
     pickedEmbeddings:
       "As chaves do servidor atendem esta pessoa na busca semântica, onde uma conexão atende pessoas que eu escolho",
     budgetEmbeddings: "Busca semântica: avisar acima de, por mês",
+    budgetEmbeddingsPause: "Busca semântica por mês",
     warnAbove: "Avisar acima de (tokens por mês)",
     noWarning: "Sem aviso",
     ownThreshold: "Um limite próprio",

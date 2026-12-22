@@ -78,6 +78,7 @@ export default {
     drive: {
       indexing: "Indexing {{done}} of {{total}}",
       outOfSpace: "Index stopped: out of space",
+      paused: "Index paused: this month's budget is used up",
       unauthorised: "The server refused the password. Replace it in the drive's settings.",
     },
     sections: {

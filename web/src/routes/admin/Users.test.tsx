@@ -772,6 +772,22 @@ describe("Admin users: external providers", () => {
     // Semantic search and AI actions.
     expect(dialog.getAllByRole("checkbox")).toHaveLength(2);
   });
+  it("words a person's semantic search budget as an allowance once budgets pause indexing", async () => {
+    const paused = providers(true);
+    api(admin, {
+      "GET /api/admin/providers": () => json(200, { ...paused, capabilities: { ...paused.capabilities, embeddings: { ...paused.capabilities.embeddings, pauseOverBudget: true } } }),
+      "GET /api/admin/providers/users/u2": () => json(200, { picks: [], budgets: {} }),
+    });
+    renderApp("/settings/admin/users");
+    await screen.findByRole("row", { name: "Bob" });
+    await choose("Bob", "External providers…");
+    const dialog = within(await screen.findByRole("dialog", { name: "External providers of Bob" }));
+    const budget = within(await dialog.findByRole("group", { name: "Semantic search a month" }));
+    expect(budget.getByRole("radio", { name: "The server's default (500,000 tokens)" })).toBeChecked();
+    expect(budget.getByRole("radio", { name: "Unlimited" })).toBeInTheDocument();
+    expect(budget.queryByRole("radio", { name: "No warning" })).not.toBeInTheDocument();
+  });
+
   it("sets a person's semantic search threshold without dropping her other picks", async () => {
     const puts: unknown[] = [];
     api(admin, {

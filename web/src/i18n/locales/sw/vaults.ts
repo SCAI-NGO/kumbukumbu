@@ -38,6 +38,7 @@ export default {
     search: "Utafutaji",
     embedding_one: "Kubadilisha kuwa namba: limebaki dokezo {{n}}",
     embedding_other: "Kubadilisha kuwa namba: yamebaki madokezo {{n}}",
+    heldBudget: "Uorodheshaji umesitishwa hadi {{date}}: zimebaki {{n}}",
     storageWhy:
       "Maghala yako yanahesabiwa pamoja na historia, tupio na faili zake. Maghala unayoshiriki yanahesabiwa kwako, yeyote anayeandika ndani yake. Maghala yaliyoshirikiwa nawe yanahesabiwa kwa mmiliki wake.",
     usedNoLimit: "{{used}} zimetumika · hakuna kikomo",
@@ -97,6 +98,8 @@ export default {
     model: "Modeli",
     embedding_one: "Linabadilishwa upya kuwa namba: limebaki dokezo {{n}}. Hadi likamilike, linapatikana kwa maneno yake.",
     embedding_other: "Yanabadilishwa upya kuwa namba: yamebaki madokezo {{n}}. Hadi yakamilike, yanapatikana kwa maneno yake.",
+    heldBudget: "Uorodheshaji umesitishwa: bajeti ya mwezi huu ya utafutaji wa kimaana imeisha. Yaliyobaki kubadilishwa: {{n}}. Hadi {{date}}, madokezo ambayo hayajabadilishwa yanapatikana kwa maneno yake.",
+    heldRate: "Yanabadilishwa polepole kuwa namba, kwa kuwa seva hii inaweka kikomo cha tokeni kwa dakika. Yaliyobaki: {{n}}. Hadi hapo, madokezo hayo yanapatikana kwa maneno yake.",
     change: "Badilisha…",
     builtInOnly: "Seva hii inatoa modeli yake ya ndani tu.",
     copyOff: "“Hifadhi madokezo yangu kwenye kifaa hiki” imezimwa hapa. Iwashe katika <page>Kifaa hiki</page>, kisha uhifadhi {{vault}} hapa.",

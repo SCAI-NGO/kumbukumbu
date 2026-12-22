@@ -131,6 +131,7 @@ export default {
     embeddingsBudgetsOk: "Este mes nadie ha pasado un umbral.",
     embeddingsBudgetReached:
       "{{who}}: {{used}} de {{threshold}} tokens usados este mes.",
+    embeddingsBudgetPaused: "{{who}}: {{used}} de {{threshold}} tokens usados este mes; la indexación está en pausa.",
     everyone: "Todos juntos",
   },
   providers: {
@@ -153,6 +154,12 @@ export default {
     poolWarn: "Avisar por encima de, todos juntos, por mes (tokens)",
     neverStopped:
       "La búsqueda semántica nunca se detiene: al pasar un umbral, Administración › Servidor muestra un aviso.",
+    pausedAbove: "Al pasar un presupuesto, las notas nuevas y cambiadas no se incrustan hasta el mes siguiente; se encuentran por sus palabras. La búsqueda en sí nunca se detiene, y Administración › Servidor muestra a quién afecta.",
+    perMinute: "Tokens por persona y minuto, como máximo",
+    perMinuteRange: "Introduce un número entero, 1 o más, o nada para no poner límite.",
+    overBudget: "Al pasar el presupuesto",
+    warnOnly: "Solo avisar",
+    pauseIndexing: "Pausar la indexación",
     carriedDefault:
       "Las bóvedas cuyos dueños nunca eligieron funcionan con {{type}}, el predeterminado de .env, hasta que elijas una conexión predeterminada.",
     ownTensorxOnly:
@@ -308,6 +315,7 @@ export default {
     pickedEmbeddings:
       "Las claves del servidor sirven a esta persona para la búsqueda semántica, donde una conexión sirve a las personas que elijo",
     budgetEmbeddings: "Búsqueda semántica: avisar por encima de, al mes",
+    budgetEmbeddingsPause: "Búsqueda semántica al mes",
     warnAbove: "Avisar por encima de (tokens al mes)",
     noWarning: "Sin aviso",
     ownThreshold: "Un umbral propio",

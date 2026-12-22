@@ -75,6 +75,10 @@ export interface CapabilitySettings {
   /** For embeddings only: the provider type of the default `.env` had, which vaults that never chose run on until the
    * admin names a default connection. */
   legacyDefault?: string | null;
+  /** For embeddings only: how many tokens a person's notes may cost per minute, null for no limit; and whether a budget
+   * that is used up pauses indexing, rather than only warning. */
+  tokensPerMinute?: number | null;
+  pauseOverBudget?: boolean;
 }
 
 export interface ProvidersAdmin {
@@ -95,7 +99,7 @@ export interface UserProviders {
 
 /** The voice settings as saved: a model left null follows the code's default; a default voice only for read. */
 export type VoiceBody = Omit<VoiceSettings, "defaultModel">;
-export type CapabilityBody = Pick<CapabilitySettings, "defaultConnection" | "personBudget" | "poolBudget" | "maxGroup">;
+export type CapabilityBody = Pick<CapabilitySettings, "defaultConnection" | "personBudget" | "poolBudget" | "maxGroup" | "tokensPerMinute" | "pauseOverBudget">;
 export type ConnectionChange = {
   label?: string;
   order?: number;

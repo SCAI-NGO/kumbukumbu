@@ -81,6 +81,7 @@ export default {
     drive: {
       indexing: "Indexando {{done}} de {{total}}",
       outOfSpace: "Índice parado: sem espaço",
+      paused: "Índice pausado: orçamento do mês esgotado",
       unauthorised: "O servidor recusou a senha. Substitua-a nas configurações da unidade.",
     },
     sections: {

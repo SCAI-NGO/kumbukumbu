@@ -57,6 +57,7 @@ export default {
     checked: "Vérifiées toutes les 15 minutes tant que le lecteur est déverrouillé, et chaque fois qu'un fichier est ouvert.",
     unauthorised: "Le serveur a refusé le mot de passe.",
     outOfSpace: "L'indexation s'est arrêtée à votre limite de stockage.",
+    paused: "L’indexation est suspendue : le budget de ce mois pour la recherche sémantique est épuisé. Elle reprend d’elle-même le mois prochain.",
     changeFolders: "Changer les dossiers",
     replacePassword: "Remplacer le mot de passe",
     newPassword: "Nouveau mot de passe d'application",

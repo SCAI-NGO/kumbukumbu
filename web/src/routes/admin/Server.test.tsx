@@ -77,6 +77,13 @@ describe("Admin › Server", () => {
     expect(check.getByRole("link", { name: "Learn more" })).toHaveAttribute("href", "https://github.com/SCAI-NGO/kumbukumbu#external-providers");
   });
 
+  it("says that indexing is paused where the budgets pause it", async () => {
+    api({ ...healthy, embeddingsPaused: true, embeddingsWarnings: [{ username: "bob", display: "Bob", used: 612000, threshold: 500000 }] });
+    renderApp("/settings/admin/server");
+    const check = within(await row("Semantic search budgets"));
+    expect(check.getByText("Bob used 612,000 of 500,000 tokens this month; indexing is paused.")).toBeInTheDocument();
+  });
+
   it("ticks the semantic search budgets while no one is past a threshold", async () => {
     api({ ...healthy, embeddingsWarnings: [] });
     renderApp("/settings/admin/server");

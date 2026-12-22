@@ -88,6 +88,14 @@ describe("Settings › Vaults: the Vaults list (UX package spec §11.4)", () => 
     expect(cells(await row("Garden")).slice(0, 6)).toEqual(["GardenShared with youfrom Alice (alice)", "5", "", "Built-in", "Online only", ""]);
   });
 
+  it("says until when indexing is paused, and how much is left", async () => {
+    const held = { embeddings: "tensorx", queued: 1234, indexingHeld: "budget", indexingRenews: "2027-01-01" };
+    api({ "GET /api/vaults": () => json(200, [own("Work", "v-work", 3, held), own("Slow", "v-slow", 1, { embeddings: "tensorx", queued: 2, indexingHeld: "rate" })]) });
+    renderApp("/settings/vaults");
+    await waitFor(async () => expect(cells(await row("Work"))[3]).toBe("tensorxIndexing paused until 1 January: 1,234 left"));
+    expect(cells(await row("Slow"))[3]).toBe("tensorxEmbedding: 2 notes left");
+  });
+
   it("says how many notes are left while a vault is embedded anew, and reads the list again until none are", async () => {
     let queued = 1234;
     api({ "GET /api/vaults": () => json(200, [own("Work", "v-work", 3, { embeddings: "tensorx-byok", queued }), own("Diary", "v-diary", 1)]) });
@@ -397,6 +405,15 @@ describe("the vault page (UX package spec §11.4)", () => {
       const panel = await screen.findByRole("tabpanel");
       expect(await within(panel).findByRole("status")).toHaveTextContent("Being embedded anew: 1 note left. Until it is, it is found by its words.");
       expect(panel).toHaveTextContent("TensorX");
+    });
+
+    it.each([
+      [{ indexingHeld: "budget", indexingRenews: "2027-01-01" }, "Indexing is paused: this month's budget for semantic search is used up. Still to embed: 3. Until 1 January, notes not embedded yet are found by their words."],
+      [{ indexingHeld: "rate", indexingRenews: null }, "Embedding slowly, as this server limits the tokens per minute. Still to embed: 3. Until then, those notes are found by their words."],
+    ])("says why the vault's notes wait", async (held, text) => {
+      api({ "GET /api/embeddings": () => json(200, [internal, tensorx]), "GET /api/vaults": () => json(200, [own("Work", "v-work", 3, { embeddings: "tensorx", queued: 3, ...held })]) });
+      renderApp("/settings/vaults/Work/search");
+      expect(await within(await screen.findByRole("tabpanel")).findByRole("status")).toHaveTextContent(text);
     });
 
     it("has nothing to change where the server offers only its own model", async () => {

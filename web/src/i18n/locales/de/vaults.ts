@@ -38,6 +38,7 @@ export default {
     search: "Suche",
     embedding_one: "Wird eingebettet: noch {{n}} Notiz",
     embedding_other: "Wird eingebettet: noch {{n}} Notizen",
+    heldBudget: "Indexierung pausiert bis {{date}}: noch {{n}}",
     storageWhy:
       "Deine Vaults zählen samt Verlauf, Papierkorb und Dateien. Vaults, die du teilst, zählen bei dir, egal wer darin schreibt. Mit dir geteilte Vaults zählen bei ihrem Besitzer.",
     usedNoLimit: "{{used}} belegt · kein Limit",
@@ -97,6 +98,8 @@ export default {
     model: "Modell",
     embedding_one: "Wird neu eingebettet: noch {{n}} Notiz. Bis dahin wird sie über ihre Wörter gefunden.",
     embedding_other: "Wird neu eingebettet: noch {{n}} Notizen. Bis dahin werden sie über ihre Wörter gefunden.",
+    heldBudget: "Die Indexierung ist pausiert: Das Budget dieses Monats für die semantische Suche ist aufgebraucht. Noch einzubetten: {{n}}. Bis {{date}} werden noch nicht eingebettete Notizen über ihre Wörter gefunden.",
+    heldRate: "Wird langsam eingebettet, weil dieser Server die Tokens pro Minute begrenzt. Noch einzubetten: {{n}}. Bis dahin werden diese Notizen über ihre Wörter gefunden.",
     change: "Ändern…",
     builtInOnly: "Dieser Server bietet nur sein eingebautes Modell.",
     copyOff: "„Meine Notizen auf diesem Gerät behalten“ ist hier aus. Schalte es unter <page>Dieses Gerät</page> ein und behalte dann {{vault}} hier.",

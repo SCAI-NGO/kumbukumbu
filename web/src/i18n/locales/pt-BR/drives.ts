@@ -57,6 +57,7 @@ export default {
     checked: "Verificadas a cada 15 minutos enquanto a unidade está desbloqueada, e sempre que um arquivo é aberto.",
     unauthorised: "O servidor recusou a senha.",
     outOfSpace: "A indexação parou no seu limite de armazenamento.",
+    paused: "A indexação está pausada: o orçamento deste mês para a busca semântica acabou. Ela continua sozinha no mês que vem.",
     changeFolders: "Mudar pastas",
     replacePassword: "Substituir senha",
     newPassword: "Nova senha de aplicativo",

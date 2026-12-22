@@ -596,7 +596,7 @@ const isVoice = (cap: Capability): cap is "read" | "dictate" =>
   cap === "read" || cap === "dictate";
 
 /** The labels of a capability's use and budgets, in its unit (spec §2.1); dictation counts in minutes. Semantic search's
- * budgets only warn the admin (§6): it is never stopped. */
+ * budgets only warn the admin (§6) unless they pause indexing: then they are budgets as AI actions' are. */
 const unitLabels = {
   embeddings: {
     used: "admin.providers.poolUsed",
@@ -682,9 +682,11 @@ const budgetText = (n: number | null) => (n == null ? "" : String(n));
 const budgetOf = (text: string) => (text.trim() === "" ? null : Number(text));
 const validBudget = (text: string) =>
   text.trim() === "" || (Number.isInteger(Number(text)) && Number(text) >= 0);
+const validRate = (text: string) => validBudget(text) && budgetOf(text) !== 0;
 
 /** The settings of the server's keys for a capability, saved together: the server replaces them whole. Budgets in the
- * capability's unit; empty is no limit. Only AI actions have a highest price group. */
+ * capability's unit; empty is no limit. Only AI actions have a highest price group; only semantic search has a limit per
+ * minute, and the choice what happens past a budget. */
 function ServerKeySettings({
   cap,
   settings,
@@ -703,7 +705,9 @@ function ServerKeySettings({
   const { t } = useTranslation();
   const id = useId();
   const save = useSaveCapability();
-  const labels = unitLabels[cap];
+  const [rate, setRate] = useState(budgetText(settings.tokensPerMinute ?? null));
+  const [pause, setPause] = useState(settings.pauseOverBudget ?? false);
+  const labels = unitLabels[cap === "embeddings" && pause ? "llm" : cap];
   const serving = view.connections.filter(
     (c) => (c.rows[cap]?.serves ?? "off") !== "off",
   );
@@ -718,7 +722,7 @@ function ServerKeySettings({
   const [person, setPerson] = useState(budgetText(settings.personBudget));
   const [pool, setPool] = useState(budgetText(settings.poolBudget));
   const n = (value: number) => value.toLocaleString(formatLocale());
-  const valid = validBudget(person) && validBudget(pool);
+  const valid = validBudget(person) && validBudget(pool) && validRate(rate);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
@@ -730,6 +734,10 @@ function ServerKeySettings({
           personBudget: budgetOf(person),
           poolBudget: budgetOf(pool),
           maxGroup: (cap === "llm" && maxGroup) || null,
+          ...(cap === "embeddings" && {
+            tokensPerMinute: budgetOf(rate),
+            pauseOverBudget: pause,
+          }),
         },
       },
       { onSuccess: () => setSaved(true) },
@@ -761,18 +769,19 @@ function ServerKeySettings({
     suffix: string,
     value: string,
     set: (value: string) => void,
+    ok: (value: string) => boolean = validBudget,
   ) => (
     <input
       id={`${id}-${suffix}`}
       type="number"
-      min={0}
+      min={ok("0") ? 0 : 1}
       step={1}
       inputMode="numeric"
       value={value}
       placeholder={t("admin.providers.noLimit")}
-      aria-invalid={!validBudget(value)}
+      aria-invalid={!ok(value)}
       aria-describedby={
-        validBudget(value) ? undefined : `${id}-${suffix}-error`
+        ok(value) ? undefined : `${id}-${suffix}-error`
       }
       onChange={(e) => change(set)(e.target.value)}
       className={inputClass}
@@ -809,7 +818,11 @@ function ServerKeySettings({
       </p>
       {cap === "embeddings" && (
         <p className="text-[0.875rem] text-text-body">
-          {t("admin.providers.neverStopped")}
+          {t(
+            pause
+              ? "admin.providers.pausedAbove"
+              : "admin.providers.neverStopped",
+          )}
         </p>
       )}
       {/* What the vaults that never chose run on: a save without a default connection keeps it. */}
@@ -875,6 +888,33 @@ function ServerKeySettings({
         t(labels.pool),
         budgetInput("pool", pool, setPool),
         budgetError(pool),
+      )}
+      {cap === "embeddings" && (
+        <>
+          {field(
+            "over",
+            t("admin.providers.overBudget"),
+            <select
+              id={`${id}-over`}
+              value={pause ? "pause" : "warn"}
+              onChange={(e) => change(setPause)(e.target.value === "pause")}
+              className={inputClass}
+            >
+              <option value="warn">{t("admin.providers.warnOnly")}</option>
+              <option value="pause">
+                {t("admin.providers.pauseIndexing")}
+              </option>
+            </select>,
+          )}
+          {field(
+            "rate",
+            t("admin.providers.perMinute"),
+            budgetInput("rate", rate, setRate, validRate),
+            validRate(rate)
+              ? undefined
+              : t("admin.providers.perMinuteRange"),
+          )}
+        </>
       )}
       {save.isError && <FormError>{errorText(save.error)}</FormError>}
       <div className="flex items-center gap-3">

@@ -43,6 +43,7 @@ export default {
     embedding_one: "Embedding in corso: manca {{n}} nota",
     embedding_many: "Embedding in corso: mancano {{n}} note",
     embedding_other: "Embedding in corso: mancano {{n}} note",
+    heldBudget: "Indicizzazione sospesa fino al {{date}}: ne restano {{n}}",
     storageWhy:
       "I tuoi vault contano insieme alla loro cronologia, al cestino e ai file. I vault che condividi contano per te, chiunque ci scriva. I vault condivisi con te contano per il loro proprietario.",
     usedNoLimit: "{{used}} usati · nessun limite",
@@ -104,6 +105,8 @@ export default {
     embedding_one: "Nuovo embedding in corso: manca {{n}} nota. Fino ad allora si trova tramite le sue parole.",
     embedding_many: "Nuovo embedding in corso: mancano {{n}} note. Fino ad allora si trovano tramite le loro parole.",
     embedding_other: "Nuovo embedding in corso: mancano {{n}} note. Fino ad allora si trovano tramite le loro parole.",
+    heldBudget: "L’indicizzazione è sospesa: il budget di questo mese per la ricerca semantica è esaurito. Ancora da incorporare: {{n}}. Fino al {{date}}, le note non ancora incorporate si trovano con le loro parole.",
+    heldRate: "Incorporazione lenta, perché questo server limita i token al minuto. Ancora da incorporare: {{n}}. Fino ad allora, quelle note si trovano con le loro parole.",
     change: "Cambia…",
     builtInOnly: "Questo server offre solo il suo modello integrato.",
     copyOff: "Conserva le mie note su questo dispositivo è disattivato qui. Attivalo in <page>Questo dispositivo</page>, poi conserva qui {{vault}}.",

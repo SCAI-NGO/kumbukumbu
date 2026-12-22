@@ -131,6 +131,7 @@ export default {
     embeddingsBudgetsOk: "Personne n’a dépassé de seuil ce mois-ci.",
     embeddingsBudgetReached:
       "{{who}} a utilisé {{used}} jetons sur {{threshold}} ce mois-ci.",
+    embeddingsBudgetPaused: "{{who}} a utilisé {{used}} jetons sur {{threshold}} ce mois-ci ; l’indexation est suspendue.",
     everyone: "Tout le monde ensemble",
   },
   providers: {
@@ -153,6 +154,12 @@ export default {
     poolWarn: "Avertir au-delà de, tout le monde ensemble, par mois (jetons)",
     neverStopped:
       "La recherche sémantique n’est jamais arrêtée : au-delà d’un seuil, Admin › Serveur affiche un avertissement.",
+    pausedAbove: "Au-delà d’un budget, les notes nouvelles ou modifiées ne sont plus vectorisées jusqu’au mois suivant ; on les trouve par leurs mots. La recherche elle-même n’est jamais arrêtée, et Admin › Serveur montre qui est concerné.",
+    perMinute: "Jetons par personne et par minute, au plus",
+    perMinuteRange: "Saisissez un nombre entier, 1 ou plus, ou rien pour aucune limite.",
+    overBudget: "Au-delà du budget",
+    warnOnly: "Avertir seulement",
+    pauseIndexing: "Suspendre l’indexation",
     carriedDefault:
       "Les coffres dont le propriétaire n’a jamais choisi fonctionnent avec {{type}}, le choix par défaut de .env, jusqu’à ce que vous choisissiez une connexion par défaut.",
     ownTensorxOnly:
@@ -308,6 +315,7 @@ export default {
     pickedEmbeddings:
       "Les clés du serveur servent cette personne pour la recherche sémantique, là où une connexion sert les personnes que je choisis",
     budgetEmbeddings: "Recherche sémantique : avertir au-delà de, par mois",
+    budgetEmbeddingsPause: "Recherche sémantique par mois",
     warnAbove: "Avertir au-delà de (jetons par mois)",
     noWarning: "Aucun avertissement",
     ownThreshold: "Un seuil propre",

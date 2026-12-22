@@ -43,6 +43,7 @@ export default {
     embedding_one: "Vectorisation : encore {{n}} note",
     embedding_many: "Vectorisation : encore {{n}} notes",
     embedding_other: "Vectorisation : encore {{n}} notes",
+    heldBudget: "Indexation suspendue jusqu’au {{date}} : reste {{n}}",
     storageWhy:
       "Vos coffres comptent avec leur historique, leur corbeille et leurs fichiers. Les coffres que vous partagez sont décomptés de votre espace, quelle que soit la personne qui y écrit. Les coffres partagés avec vous sont décomptés de l’espace de leur propriétaire.",
     usedNoLimit: "{{used}} utilisés · sans limite",
@@ -104,6 +105,8 @@ export default {
     embedding_one: "Nouvelle vectorisation : encore {{n}} note. D’ici là, elle est trouvée par ses mots.",
     embedding_many: "Nouvelle vectorisation : encore {{n}} notes. D’ici là, elles sont trouvées par leurs mots.",
     embedding_other: "Nouvelle vectorisation : encore {{n}} notes. D’ici là, elles sont trouvées par leurs mots.",
+    heldBudget: "L’indexation est suspendue : le budget de ce mois pour la recherche sémantique est épuisé. Restent à vectoriser : {{n}}. Jusqu’au {{date}}, les notes pas encore vectorisées se trouvent par leurs mots.",
+    heldRate: "Vectorisation lente, car ce serveur limite les jetons par minute. Restent à vectoriser : {{n}}. D’ici là, ces notes se trouvent par leurs mots.",
     change: "Changer…",
     builtInOnly: "Ce serveur ne propose que son modèle intégré.",
     copyOff: "Garder mes notes sur cet appareil est désactivé ici. Activez-le dans <page>Cet appareil</page>, puis gardez {{vault}} ici.",

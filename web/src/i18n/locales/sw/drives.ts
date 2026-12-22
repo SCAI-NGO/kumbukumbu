@@ -57,6 +57,7 @@ export default {
     checked: "Hukaguliwa kila dakika 15 wakati hifadhi imefunguliwa, na kila faili inapofunguliwa.",
     unauthorised: "Seva imekataa nenosiri.",
     outOfSpace: "Uorodheshaji umesimama kwenye kikomo cha hifadhi yako.",
+    paused: "Uorodheshaji umesitishwa: bajeti ya mwezi huu ya utafutaji wa kimaana imeisha. Utaendelea wenyewe mwezi ujao.",
     changeFolders: "Badilisha folda",
     replacePassword: "Badilisha nenosiri",
     newPassword: "Nenosiri jipya la programu",

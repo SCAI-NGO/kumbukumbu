@@ -81,6 +81,7 @@ export default {
     drive: {
       indexing: "索引化中 {{total}} 件中 {{done}} 件",
       outOfSpace: "索引化停止: 容量不足",
+      paused: "索引化は一時停止中: 今月の予算を使い切りました",
       unauthorised: "サーバーがパスワードを拒否しました。ドライブの設定で置き換えてください。",
     },
     sections: {

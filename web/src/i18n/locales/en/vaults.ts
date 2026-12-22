@@ -35,6 +35,7 @@ export default {
     search: "Search",
     embedding_one: "Embedding: {{n}} note left",
     embedding_other: "Embedding: {{n}} notes left",
+    heldBudget: "Indexing paused until {{date}}: {{n}} left",
     storageWhy:
       "Your vaults count with their history, trash and files. Vaults you share count against you, whoever writes in them. Vaults shared with you count against their owner.",
     usedNoLimit: "{{used}} used · no limit",
@@ -94,6 +95,8 @@ export default {
     model: "Model",
     embedding_one: "Being embedded anew: {{n}} note left. Until it is, it is found by its words.",
     embedding_other: "Being embedded anew: {{n}} notes left. Until they are, they are found by their words.",
+    heldBudget: "Indexing is paused: this month's budget for semantic search is used up. Still to embed: {{n}}. Until {{date}}, notes not embedded yet are found by their words.",
+    heldRate: "Embedding slowly, as this server limits the tokens per minute. Still to embed: {{n}}. Until then, those notes are found by their words.",
     change: "Change…",
     builtInOnly: "This server offers only its built-in model.",
     copyOff: "Keep my notes on this device is off here. Turn it on in <page>This device</page>, then keep {{vault}} here.",

@@ -81,6 +81,7 @@ export default {
     drive: {
       indexing: "正在建立索引 {{done}} / {{total}}",
       outOfSpace: "索引已停止：空間不足",
+      paused: "索引已暫停：本月預算已用完",
       unauthorised: "伺服器拒絕了密碼。請在雲端硬碟設定中更換。",
     },
     sections: {

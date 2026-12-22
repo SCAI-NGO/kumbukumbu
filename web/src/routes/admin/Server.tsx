@@ -30,7 +30,7 @@ interface BudgetWarning {
   threshold: number;
 }
 
-type ServerView = components["schemas"]["AdminServerView"] & { embeddingsWarnings?: BudgetWarning[] | null };
+type ServerView = components["schemas"]["AdminServerView"] & { embeddingsWarnings?: BudgetWarning[] | null; embeddingsPaused?: boolean };
 
 /**
  * Admin › Server (UX package spec §11.10): one row per health check, and what `.env` configures for the other tabs,
@@ -62,13 +62,13 @@ export default function Server() {
           {p256 === 0 ? t("admin.server.postQuantumOk") : t("admin.server.postQuantumPending", { pending: p256, total })}
         </Check>
         {warnings && (
-          // A threshold only warns: semantic search goes on past it.
+          // Past a threshold semantic search goes on, unless the admin has it pause indexing.
           <Check title={t("admin.server.embeddingsBudgets")} ok={warnings.length === 0} fix={providersHelp} fixLabel={t("admin.server.learnMore")}>
             {warnings.length === 0
               ? t("admin.server.embeddingsBudgetsOk")
               : warnings.map((w) => (
                   <span key={w.username ?? ""} className="block">
-                    {t("admin.server.embeddingsBudgetReached", {
+                    {t(server.data.embeddingsPaused ? "admin.server.embeddingsBudgetPaused" : "admin.server.embeddingsBudgetReached", {
                       who: w.username == null ? t("admin.server.everyone") : (w.display ?? w.username),
                       used: n(w.used),
                       threshold: n(w.threshold),

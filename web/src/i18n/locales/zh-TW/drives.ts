@@ -57,6 +57,7 @@ export default {
     checked: "磁碟機解鎖期間每 15 分鐘檢查一次，並在每次開啟檔案時檢查。",
     unauthorised: "伺服器拒絕了密碼。",
     outOfSpace: "建立索引已在你的儲存空間上限處停止。",
+    paused: "已暫停建立索引：本月的語意搜尋預算已用完。下個月會自動繼續。",
     changeFolders: "變更資料夾",
     replacePassword: "更換密碼",
     newPassword: "新的應用程式密碼",

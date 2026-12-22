@@ -43,6 +43,7 @@ export default {
     embedding_one: "Gerando embeddings: falta {{n}} nota",
     embedding_many: "Gerando embeddings: faltam {{n}} notas",
     embedding_other: "Gerando embeddings: faltam {{n}} notas",
+    heldBudget: "Indexação pausada até {{date}}: faltam {{n}}",
     storageWhy:
       "Seus cofres contam com histórico, lixeira e arquivos. Cofres que você compartilha contam para você, não importa quem escreve neles. Cofres compartilhados com você contam para o dono deles.",
     usedNoLimit: "{{used}} usados · sem limite",
@@ -104,6 +105,8 @@ export default {
     embedding_one: "Gerando os embeddings de novo: falta {{n}} nota. Até lá, ela é encontrada pelas palavras.",
     embedding_many: "Gerando os embeddings de novo: faltam {{n}} notas. Até lá, elas são encontradas pelas palavras.",
     embedding_other: "Gerando os embeddings de novo: faltam {{n}} notas. Até lá, elas são encontradas pelas palavras.",
+    heldBudget: "A indexação está pausada: o orçamento deste mês para a busca semântica acabou. A incorporar: {{n}}. Até {{date}}, as notas ainda não incorporadas são encontradas pelas palavras.",
+    heldRate: "Incorporando devagar, porque este servidor limita os tokens por minuto. A incorporar: {{n}}. Até lá, essas notas são encontradas pelas palavras.",
     change: "Alterar…",
     builtInOnly: "Este servidor oferece só o modelo embutido.",
     copyOff: "“Guardar minhas notas neste dispositivo” está desativado aqui. Ative em <page>Este dispositivo</page> e depois guarde {{vault}} aqui.",

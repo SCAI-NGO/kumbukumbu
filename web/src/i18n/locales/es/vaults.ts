@@ -43,6 +43,7 @@ export default {
     embedding_one: "Generando embeddings: queda {{n}} nota",
     embedding_many: "Generando embeddings: quedan {{n}} notas",
     embedding_other: "Generando embeddings: quedan {{n}} notas",
+    heldBudget: "Indexación en pausa hasta el {{date}}: quedan {{n}}",
     storageWhy:
       "Tus bóvedas cuentan con su historial, su papelera y sus archivos. Las bóvedas que compartes cuentan para ti, escriba quien escriba en ellas. Las bóvedas compartidas contigo cuentan para su propietario.",
     usedNoLimit: "{{used}} usados · sin límite",
@@ -104,6 +105,8 @@ export default {
     embedding_one: "Generando embeddings de nuevo: queda {{n}} nota. Hasta entonces, se encuentra por sus palabras.",
     embedding_many: "Generando embeddings de nuevo: quedan {{n}} notas. Hasta entonces, se encuentran por sus palabras.",
     embedding_other: "Generando embeddings de nuevo: quedan {{n}} notas. Hasta entonces, se encuentran por sus palabras.",
+    heldBudget: "La indexación está en pausa: el presupuesto de este mes para la búsqueda semántica se ha agotado. Por incrustar: {{n}}. Hasta el {{date}}, las notas aún no incrustadas se encuentran por sus palabras.",
+    heldRate: "Se incrusta despacio, porque este servidor limita los tokens por minuto. Por incrustar: {{n}}. Hasta entonces, esas notas se encuentran por sus palabras.",
     change: "Cambiar…",
     builtInOnly: "Este servidor solo ofrece su modelo integrado.",
     copyOff: "«Guardar mis notas en este dispositivo» está desactivado aquí. Actívalo en <page>Este dispositivo</page> y luego guarda {{vault}} aquí.",

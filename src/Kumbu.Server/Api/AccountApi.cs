@@ -191,11 +191,12 @@ public sealed record DeletionsView(bool Configured, IReadOnlyList<RestoredUserVi
 /// <c>keySlotsHybrid</c>: the member slots and apps' fetch slots wrapped with P-256 alone, and with P-256 and ML-KEM-768
 /// (ADR 0149); the first falls to zero as their holders come by. <c>embeddingsWarnings</c>: the thresholds of search by
 /// meaning reached this month, everyone's first (the providers admin design §6); null while <c>.env</c> sets search by
-/// meaning up, or no threshold is set, neither the capability's nor any person's own. Nothing secret: no key, token or
+/// meaning up, or no threshold is set, neither the capability's nor any person's own; <c>embeddingsPaused</c>: indexing is
+/// paused for those it lists, rather than them only being listed. Nothing secret: no key, token or
 /// password is among them.</summary>
 public sealed record AdminServerView(
     bool DeletionsListed, long? DefaultQuota, string? PrivacyContact, long KeySlotsP256, long KeySlotsHybrid,
-    IReadOnlyList<BudgetWarningView>? EmbeddingsWarnings = null);
+    IReadOnlyList<BudgetWarningView>? EmbeddingsWarnings = null, bool EmbeddingsPaused = false);
 
 /// <summary>A threshold reached: <c>username</c> and <c>display</c> null for everyone together; tokens this month.</summary>
 public sealed record BudgetWarningView(string? Username, string? Display, long Used, long Threshold);
@@ -830,7 +831,8 @@ public static class AccountApi
             restored.Configured, quota.Default, string.IsNullOrWhiteSpace(contact) ? null : contact.Trim(),
             slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.P256).Sum(s => s.Value),
             slots.Where(s => s.Key.Alg == Kumbu.Core.Crypto.MemberSlotCrypto.Hybrid).Sum(s => s.Value),
-            embeddings.Locked ? null : await EmbeddingsWarningsAsync(providers, usage, db, ct)));
+            embeddings.Locked ? null : await EmbeddingsWarningsAsync(providers, usage, db, ct),
+            !embeddings.Locked && (await embeddings.PageAsync(ct)).PauseOverBudget));
     }
 
     /// <summary>Null where no threshold is set; a person's own −1 is none. A person since deleted is left out: her use still

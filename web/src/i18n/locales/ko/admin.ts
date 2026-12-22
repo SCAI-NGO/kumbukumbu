@@ -118,6 +118,7 @@ export default {
     embeddingsBudgetsOk: "이번 달에 기준을 넘은 사람이 없습니다.",
     embeddingsBudgetReached:
       "{{who}}: 이번 달 {{threshold}} 토큰 중 {{used}} 토큰을 사용했습니다.",
+    embeddingsBudgetPaused: "{{who}}: 이번 달 {{threshold}} 토큰 중 {{used}} 토큰을 사용했습니다. 색인이 일시 중지되었습니다.",
     everyone: "전체 합계",
   },
   providers: {
@@ -140,6 +141,12 @@ export default {
     poolWarn: "경고 기준, 전체 합계 월(토큰)",
     neverStopped:
       "의미 검색은 멈추지 않습니다. 기준을 넘으면 관리자 › 서버에 경고가 표시됩니다.",
+    pausedAbove: "예산을 넘으면 새 노트와 바뀐 노트는 다음 달까지 임베딩되지 않고 단어로 검색됩니다. 검색 자체는 멈추지 않으며, 누가 해당하는지는 관리자 › 서버에 표시됩니다.",
+    perMinute: "1인당 분당 최대 토큰",
+    perMinuteRange: "1 이상의 정수를 입력하세요. 비워 두면 한도가 없습니다.",
+    overBudget: "예산을 넘으면",
+    warnOnly: "경고만",
+    pauseIndexing: "색인 일시 중지",
     carriedDefault:
       "소유자가 한 번도 고르지 않은 보관함은 .env의 기본값인 {{type}}(으)로 동작해요. 기본 연결을 고를 때까지 그대로예요.",
     ownTensorxOnly: "의미 검색에 각자의 키를 쓸 수 있는 곳은 TensorX뿐입니다.",
@@ -283,6 +290,7 @@ export default {
     pickedEmbeddings:
       "'내가 고른 사람에게' 제공하는 연결에서 서버 키가 이 사람의 의미 검색에 쓰입니다",
     budgetEmbeddings: "의미 검색: 월 경고 기준",
+    budgetEmbeddingsPause: "의미 검색 월 한도",
     warnAbove: "경고 기준(월 토큰)",
     noWarning: "경고 안 함",
     ownThreshold: "개별 기준",

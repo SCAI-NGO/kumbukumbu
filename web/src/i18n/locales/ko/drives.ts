@@ -57,6 +57,7 @@ export default {
     checked: "드라이브 잠금이 해제되어 있는 동안 15분마다, 그리고 파일을 열 때마다 확인합니다.",
     unauthorised: "서버가 비밀번호를 거부했습니다.",
     outOfSpace: "저장 공간 한도에서 색인이 멈췄습니다.",
+    paused: "색인이 일시 중지되었습니다. 이번 달 의미 검색 예산을 다 썼습니다. 다음 달에 저절로 이어집니다.",
     changeFolders: "폴더 변경",
     replacePassword: "비밀번호 교체",
     newPassword: "새 앱 비밀번호",
