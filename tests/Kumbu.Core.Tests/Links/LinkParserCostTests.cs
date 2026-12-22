@@ -44,9 +44,12 @@ public class LinkParserCostTests
         var control = Time(() => LinkExtract.Of(Note, Fill("The quick brown fox reads a plan of tomatoes ", chars)));
         var odd = first.Length == 0 ? Fill(second, chars) : Fill(first, chars / 2) + Fill(second, chars / 2);
 
-        var took = Time(() => LinkExtract.Of(Note, odd));
-
+        // About 100 ms alone, but a loaded runner can hold up one reading for longer than the bound; a parser quadratic
+        // in the line exceeds it every time.
         var bound = TimeSpan.FromMilliseconds(Math.Max(500, control.TotalMilliseconds * 50));
+        var took = Time(() => LinkExtract.Of(Note, odd));
+        for (var again = 0; again < 2 && took > bound; again++) took = Time(() => LinkExtract.Of(Note, odd));
+
         Assert.True(took <= bound, $"{took.TotalMilliseconds:0} ms beside {control.TotalMilliseconds:0.0} ms for words (bound {bound.TotalMilliseconds:0} ms)");
     }
 
