@@ -218,5 +218,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0205](0205-a-vault-names-its-embeddings-provider-by-type-and-the-page-picks-the-connection.md) | A vault names its embeddings provider by type, and the page picks the connection | Proposed |
 | [0206](0206-an-agent-may-write-a-drives-text-into-a-vault.md) | An agent may write a drive's text into a vault | Proposed |
 | [0207](0207-only-curated-models-are-offered-except-on-the-admins-own-server.md) | Only curated models are offered, except on the admin's own server | Proposed |
+| [0208](0208-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) | A prompt others can change runs once its exact text is accepted | Proposed |
+| [0209](0209-a-vaults-owner-may-narrow-the-models-of-ai-actions.md) | A vault's owner may narrow the models of AI actions | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
