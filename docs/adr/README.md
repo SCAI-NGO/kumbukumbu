@@ -191,7 +191,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0178](0178-ai-actions-call-the-provider-from-the-server-with-the-persons-own-key.md) | AI actions call the provider from the server, with the person's own key | Proposed |
 | [0179](0179-ai-action-levels-are-a-model-and-an-effort-remembered-per-action.md) | AI action levels are a model and an effort, remembered per action | Proposed; superseded in part by [0185](0185-a-level-is-auto-by-score-or-pinned.md) |
 | [0180](0180-glossaries-and-fixed-translations-are-tables-in-the-vault.md) | Glossaries and fixed translations are tables in the vault | Proposed |
-| [0181](0181-custom-prompts-are-notes-in-prompts-without-parameters.md) | Custom prompts are notes in `Prompts/`, without parameters | Proposed |
+| [0181](0181-custom-prompts-are-notes-in-prompts-without-parameters.md) | Custom prompts are notes in `Prompts/`, without parameters | Proposed; superseded in part by [0213](0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) |
 | [0182](0182-one-ai-entry-point-the-bee-menu.md) | One AI entry point: the bee menu | Proposed |
 | [0183](0183-upstreams-are-an-ordered-list-that-resolves-models-offered-more-than-once.md) | Upstreams are an ordered list that resolves models offered more than once | Proposed |
 | [0184](0184-a-shipped-model-registry-with-maker-qualified-ids-scores-and-quirks-as-data.md) | A shipped model registry with maker-qualified ids, scores and quirks as data | Superseded in part by [0207](0207-only-curated-models-are-offered-except-on-the-admins-own-server.md) |
@@ -223,5 +223,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0210](0210-a-drive-takes-writes-only-while-its-server-honours-conditions.md) | A drive takes writes only while its server honours conditions | Proposed |
 | [0211](0211-kept-versions-and-the-record-are-the-persons-and-outlive-the-drive.md) | Kept versions and the record are the person's and outlive the drive | Proposed |
 | [0212](0212-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md) | Every agent write to a drive is a proposal of one file | Proposed |
+| [0213](0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) | A prompt others can change runs once its exact text is accepted | Proposed |
+| [0214](0214-a-vaults-owner-may-narrow-the-models-of-ai-actions.md) | A vault's owner may narrow the models of AI actions | Proposed |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.
