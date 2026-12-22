@@ -76,9 +76,10 @@ the rule:
   the kept version**. Only the keeping step makes a `KeptVersion`, after its content is stored; there is no other way to
   name an ETag. A test asserts that nothing but `DriveWriter` calls the three.
 
-The server check (§6) has to send wrong ETags, so it is a fourth method, `CheckConditionsAsync(folder)`, whole inside the
-client: it makes the random name itself, takes no path and no ETag, and touches only the file its own create was answered
-201 for. The request that takes an ETag as text is private.
+The server check (§6) has to send wrong ETags, so it is a fourth method, `CheckConditionsAsync(folder)`, whole inside
+the client: it makes the random name itself, takes no path and no ETag, and touches only the file its own create was
+answered 201 for. It hands the name to a callback, which stores it, before the create. The request that takes an ETag as
+text is private.
 
 Approaches weighed:
 
@@ -128,19 +129,21 @@ A create skips 3 and 4: there is nothing to keep, and `If-None-Match: *` refuses
 | 2xx, but step 6 fails or finds something else | Look. If our bytes aren't there: *unknown*, "changed again since". |
 
 **Looking** means reading the file once and comparing: our bytes are there (or, for a deletion, the file is gone) →
-done; the kept ETag is still there → not written; anything else, or no answer → **unknown**, and the entry stays so.
-**Never a blind retry.** Every answer that isn't a 2xx is looked at, 404 and 412 included, since the runtime may resend
-a request on a fresh connection when an idle one breaks, and the second then meets the first's result. "Not written" is
-said as "the server didn't change it so far", as a server may finish late. The kept version stays in every case.
+done; the kept ETag is still there, or for a create no file → not written. Other content depends on the answer: after
+one that refuses (3xx, 4xx, 507) the change is *stale, not written*; after a lost one, 202, another 5xx or an
+unconfirmed 2xx it is **unknown**, as it is if looking fails, and the entry stays so. **Never a blind retry.** Every
+answer that isn't a 2xx is looked at, 404 and 412 included, since the runtime may resend a request on a fresh connection
+when an idle one breaks, and the second then meets the first's result. "Not written" is said as "the server didn't
+change it so far", as a server may finish late. The kept version stays in every case.
 
 ### A proposal while it is applied
 
 Today approving deletes a proposal's content first and applies afterwards. For drives it is *applying*, content kept,
 until the outcome is known: **done**, **open again** (nothing was written) or **unknown** (closed, and it says so; never
-offered again). One found *applying* after a restart, or 15 minutes later, is open again if the record has no entry for
-it, since nothing was sent, and unknown if it has. The entry is written in one transaction that asks for the proposal to
-be *applying* still, so one opened again can't be written by the attempt it was taken from. The person and the agent
-both see the outcome.
+offered again). Each approval sets a new attempt id on the proposal, and the entry carries it in the clear. One found
+*applying* after a restart, or 15 minutes later, is open again if there is no entry with that id, since nothing was
+sent, and unknown if there is. The entry is written in one transaction that asks for the proposal to be *applying* under
+that same id, so an attempt it was taken from can't write any more. The person and the agent both see the outcome.
 
 ### Text
 
@@ -211,17 +214,20 @@ towards the 120 requests a minute.
   Raising it extends those already kept; lowering it applies to new ones only, so that no setting takes back a promise.
 - **They are the person's, not the drive's** (ADR 0210). A drive's key goes with the drive, and kept versions must
   outlive it. They are sealed under random keys of their own, kept as a list on her account under her user key. When
-  that changes (new password after a leak, recovery), the list is re-sealed **and gets a new key for all that comes**,
-  so that an old one opens nothing new; older keys stay for what they sealed. Only her web session writes, so the list
-  is always at hand; no agent's credential opens it. **A list that doesn't open is never replaced**: writing is refused
-  and says so, as a fresh one would make every kept version unreadable.
+  that changes ("Re-encrypt my vaults", recovery; a new password alone doesn't), the list is re-sealed **and gets a new
+  key for all that comes**, so that an old one opens nothing new; older keys stay for what they sealed. Only her web
+  session writes, so the list is always at hand; no agent's credential opens it. **A list that doesn't open is never
+  replaced**: writing is refused and says so, as a fresh one would make every kept version unreadable.
 - Stored in chunks of 4 MB, so a large file needs no memory. The head is written last, and a version without a head
-  doesn't exist. **Only the head expires** (TTL); a sweep removes chunks without a head once they are a day old, longer
-  than any keep or restore takes. Raising the days thus touches heads only, and is repeated until none is left with the
-  shorter time. In the clear: whose it is, the drive's id, the size, the times.
+  doesn't exist. **Only the head expires** (TTL); a sweep removes chunks without a head once they are a day old. **A
+  keep takes 2 hours at most**, else nothing is written, and a restore or download first moves a head that expires
+  within a day on by a day. Raising the days touches heads only. A head gets its time from the setting in the
+  transaction that writes it, which also writes to the setting's document, so that a change at the same moment conflicts
+  and can't miss it. In the clear: whose it is, the drive's id, the size, the times.
 - They count against her storage as a figure of the person's, beside those of her vaults, reserved before a file is
   fetched; if her usage isn't known yet, it is counted first. `df` and Settings show it as a line of its own.
-- Deleting the account deletes versions, chunks, keys and the record in its transaction.
+- Deleting the account deletes heads, keys and the record in its transaction and the chunks right after it, as they
+  would weigh too much on one; the sweep takes what is left. A head is written only while the account exists.
 - **Restore** takes the same path. An existing file: check, keep, replace. A deleted one: create, refused if the name is
   taken or the folder gone, with the download beside it. The confirmation says that shares, comments and the server's own
   versions don't come back. Only `.md` and `.py` are restored over an existing file, as only they can be changed.
@@ -236,8 +242,9 @@ towards the 120 requests a minute.
 
 Each write leaves an entry: time, person or agent (by name), the drive, the file, the action, who approved, the outcome
 (done, not written, unknown) and the kept version. Sealed under the same keys: **the admin can't read it**. It outlives
-the kept versions and goes with the account. She reads it in the web app and exports it as CSV. The server's log names
-the drive's id, the method and the status, never a file, a path or content.
+the kept versions and goes with the account. She reads it in the web app and exports it as CSV. In the clear are only
+the person, the drive's id, the time and the attempt id. The server's log names the drive's id, the method and the
+status, never a file, a path or content.
 
 ## 9. The web app
 
@@ -278,7 +285,7 @@ On `FakeWebDav`, which gains `PUT` and `DELETE` with conditions and a switch per
 | 8 | Server ignores `If-None-Match` | check fails |
 | 9 | No ETag; weak ETag (listing, `GET`, or only one of them) | file read-only |
 | 10 | ETag unchanged, content changed | stale |
-| 11 | 423 | reported; one request; proposal open again |
+| 11 | 423 | reported; one write request; proposal open again, and approved again after a crash still open |
 | 12 | Timeout after a `PUT` that worked; that didn't; looking fails too | done; not written; unknown; never a second `PUT` |
 | 13 | The same for `DELETE`, and a 404 or 412 after a resent one | as 12 |
 | 14 | Storage full while keeping; too large to keep; kept copy cut short | no write; no remains stored |
@@ -295,12 +302,12 @@ On `FakeWebDav`, which gains `PUT` and `DELETE` with conditions and a switch per
 | 25 | User key changed; recovery; key list that doesn't open | old versions and record still open, new ones under a new key; writing refused, list untouched |
 | 26 | Marker string from a file, its name and its path | in no collection in the clear, in no log line |
 | 27 | Drive marked Not for AI: before proposing; between proposing and approving | refused both times |
-| 28 | Crash while keeping; days raised while keeping; TTL during a restore | no version without all its chunks |
+| 28 | Crash while keeping; days raised while keeping; TTL during a restore | no version without all its chunks; none with the shorter time |
 | 29 | Restart while *applying*, before and after the entry | open again; unknown |
 | 30 | A second write to a stale proposal's file | takes its place, can be approved |
 | 31 | Folder spelled NFD; new name that differs only in normalisation; folder unpicked meanwhile | right folder; refused; refused |
 | 32 | 206 or 203 to the keeping `GET`; no size; ETag `*`, unquoted | read-only, no write |
-| 33 | 400, 401, 409, 413, 429 after a write; 2xx and then other content | §4's table; one request |
+| 33 | 400, 401, 409, 413, 429 after a write; 2xx and then other content | §4's table; one write request |
 | 34 | `PUT` body without a length; one that ends early | refused; broken off, file intact |
 | 35 | Usage with a removed drive's versions; account deletion | counted; nothing left |
 | 36 | "Delete all" while a write runs | that version stays |

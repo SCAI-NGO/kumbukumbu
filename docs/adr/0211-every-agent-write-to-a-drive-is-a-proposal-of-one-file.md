@@ -22,7 +22,6 @@ of ADR 0144.
 - An upload destroys nothing, but can carry a private note to people Kumbu² can't name.
 - Several files in one proposal lost: deletions need their own approval anyway, many changes too, and a proposal applied
   half is hard to explain when each file can fail on a foreign server.
-
 - The mark refuses writes because no one else's need for an agent stands against it on a drive, which is one person's
   alone.
 
