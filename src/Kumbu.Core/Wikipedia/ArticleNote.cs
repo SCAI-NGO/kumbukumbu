@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using Kumbu.Core.AgentTasks;
@@ -39,7 +40,7 @@ public static partial class ArticleNote
     /// <summary>The source's own keys and every key Kumbu² or Obsidian gives a meaning to, which an infobox label may not
     /// take: a <c>handoff</c> would hand the article to an agent, a <c>due</c> put it on the calendar, a <c>type</c> make it
     /// a query. Compared regardless of case, as Obsidian and the calendar read them.</summary>
-    private static readonly HashSet<string> Reserved = new(
+    internal static readonly HashSet<string> Reserved = new(
         [
             "wikidata", "wikipedia", "revision", "language", "licence",
             .. HandoffKeys.Names, AgentTaskKeys.Key, AgentTaskKeys.Done, .. CalendarKeys.Names, NotRelated.Key, .. PropertyTexts.Defaults,
@@ -144,7 +145,7 @@ public static partial class ArticleNote
     });
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the
-    /// source's keys, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place or an earlier
+    /// source's keys, then its Wikidata item's facts, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place, a fact's or an earlier
     /// one's, in any case, or isn't a property name is left out), then the body and the attribution.</summary>
     public static string Compose(NoteSource source, string language, string relinkedBody, IReadOnlyList<KeyValuePair<string, string>> properties)
     {
@@ -159,6 +160,13 @@ public static partial class ArticleNote
         keys.Add(("language", FrontmatterWrites.Scalar(language)));
         keys.Add(("licence", FrontmatterWrites.Scalar(ArticleConverter.Licence)));
         var taken = new HashSet<string>(Reserved, StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, yaml) in WikidataFacts.Properties(source.Facts?.Items ?? []))
+        {
+            keys.Add((key, yaml));
+        }
+
+        // Also one the item doesn't have: a name is a date or a list in every article, never a label's text in some.
+        if (source.Facts is not null) taken.UnionWith(WikidataFacts.Names);
         foreach (var (key, value) in properties)
         {
             if (ArticleConverter.PropertyName(key) == key && taken.Add(key)) keys.Add((key, FrontmatterWrites.Scalar(value)));
@@ -199,4 +207,21 @@ public static partial class ArticleNote
     /// <summary>Each stored language other than the main one, with its <see cref="Searchable"/> text, in code order.</summary>
     public static IEnumerable<(string Language, string Text)> Alternates(NoteSource source) =>
         source.Bodies.Keys.Order(StringComparer.Ordinal).Select(l => (Language: l, Text: Searchable(source, l))).Where(a => a.Text is not null).Select(a => (a.Language, a.Text!));
+
+    /// <summary>
+    /// The version of all <paramref name="note"/> holds, which search embeds it at: the note's own, and with other stored
+    /// languages also which text of them it is. A note's version is a hash of its shown text, which an update of another
+    /// language alone doesn't change. From what <see cref="Alternates"/> composes each text from, not from the texts, as a
+    /// search compares it for every note: Wikipedia's text of a revision stays as it is. Whatever else those texts come to
+    /// hold belongs here too.
+    /// </summary>
+    public static string FullVersion(StoredNote note)
+    {
+        if (note.Source is not { Type: Type } source || source.Languages.Count < 2) return note.Version;
+        var others = source.Languages.Where(l => l.Key != source.Main).OrderBy(l => l.Key, StringComparer.Ordinal)
+            .Select(l => $"{l.Key}\n{l.Value.Title}\n{l.Value.Revision.ToString(CultureInfo.InvariantCulture)}");
+        // The facts themselves are in the shown text; that there are any can take a label from another language's alone.
+        string[] facts = source.Facts is null ? [] : ["facts"];
+        return $"{note.Version}+{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', [source.Item ?? "", .. others, .. facts]))))[..12]}";
+    }
 }

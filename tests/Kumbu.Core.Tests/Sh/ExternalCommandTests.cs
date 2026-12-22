@@ -375,6 +375,26 @@ public class ExternalCommandTests
     }
 
     [Fact]
+    public async Task Facts_that_could_not_be_asked_for_are_said_so()
+    {
+        var sources = new FakeSources { Outcomes = [new("Q22670", "/Work/Friedrich Schiller.md", null, FactsMissed: true)] };
+
+        var result = await Run(sources, "external add Q22670 --to /Work");
+
+        Assert.Equal("Q22670: added as /Work/Friedrich Schiller.md; Wikidata couldn't be asked for its facts now, update it later to get them", result.Output);
+    }
+
+    [Fact]
+    public async Task A_proposed_add_says_that_facts_are_missing()
+    {
+        var sources = new FakeSources { Outcomes = [new("Q22670", "/Team/Friedrich Schiller.md", null, Proposal: "6750a1b2c3d4e5f601234567", FactsMissed: true)] };
+
+        var result = await Run(sources, "external add Q22670 --to /Team");
+
+        Assert.Equal("Q22670: proposed: waits for the person's approval (untrusted ls); Wikidata couldn't be asked for its facts now, update it later to get them", result.Output);
+    }
+
+    [Fact]
     public async Task Nothing_added_is_an_error()
     {
         var sources = new FakeSources { Outcomes = [new("Q22670", "/Work/Friedrich Schiller.md", "Already in /Work/Friedrich Schiller.md.")] };

@@ -104,8 +104,11 @@ public sealed class AgentProposals(
     }
 
     /// <summary>A note of the overlay as sealed, an external note waiting there with its source as it was.</summary>
-    private static SealedProposalNote Sealed(string path, ProposedNote note, ProposalContent? before) =>
-        new(path, note.BaseVersion, note.BaseContent, note.Content, note.Message, before?.Notes.FirstOrDefault(n => n.Path == path)?.Source);
+    private static SealedProposalNote Sealed(string path, ProposedNote note, ProposalContent? before)
+    {
+        var waiting = before?.Notes.FirstOrDefault(n => n.Path == path);
+        return new(path, note.BaseVersion, note.BaseContent, note.Content, note.Message, waiting?.Source, waiting?.BaseFull);
+    }
 
     /// <summary>The notes of the agent's open proposal for the vault that a change of it joins now; none if one would start.</summary>
     internal static async Task<IReadOnlyList<SealedProposalNote>> PendingAsync(Proposals proposals, RequestCaller caller, VaultAccess access, CancellationToken ct) =>

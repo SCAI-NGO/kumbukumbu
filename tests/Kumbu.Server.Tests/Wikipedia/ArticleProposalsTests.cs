@@ -162,6 +162,17 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
     }
 
     [Fact]
+    public async Task A_proposal_says_when_its_facts_are_missing()
+    {
+        var (alice, _, vaultId, _) = await SharedAsync();
+        World.Down = uri => uri.Query.Contains("claims", StringComparison.Ordinal);
+
+        var (_, text) = await alice.ShAsync("external add Q22670 --to /Team", await AgentKeyAsync(alice, vaultId));
+
+        Assert.Equal($"Q22670: {Proposed}; Wikidata couldn't be asked for its facts now, update it later to get them", text);
+    }
+
+    [Fact]
     public async Task A_waiting_article_keeps_its_source_and_the_agent_cant_write_its_text()
     {
         var (alice, _, vaultId, _) = await SharedAsync();
@@ -183,6 +194,8 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
     [Fact]
     public async Task Approve_writes_as_source()
     {
+        World.Items["Q22670"] = (5, Naming("P106", "Q49757"));
+        World.Labels["Q49757"] = ("en", "poet");
         var (alice, _, vaultId, _) = await SharedAsync();
         var key = await AgentKeyAsync(alice, vaultId);
         await alice.ShAsync("external add Q22670 --to /Team", key);
@@ -196,6 +209,8 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Equal(WriterRef.ForSource(NoteSources.Wikipedia), stored.Ref);
         Assert.Equal("Added by Claude", stored.Message);
         Assert.Equal(JsonSerializer.Serialize(proposed.Source), JsonSerializer.Serialize(stored.Source));
+        Assert.Contains("\noccupation:\n  - poet\n", proposed.Content, StringComparison.Ordinal);
+        Assert.Contains("\noccupation:\n  - poet\n", stored.Content, StringComparison.Ordinal);
         using var listed = await alice.GetAsync("/api/proposals");
         Assert.Empty((await OkAsync(listed))["proposals"]!.AsArray());
     }
@@ -275,6 +290,58 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
         Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
         Assert.Equal(now.Version, (await StoredAsync(alice, "/Team/Friedrich Schiller.md"))!.Version);
         Assert.Equal("updated", Assert.Single((await OnlyProposalAsync(alice))["notes"]!.AsArray())!["blocked"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("updated")]
+    [InlineData("added")]
+    [InlineData("renamed")]
+    public async Task An_agents_update_never_takes_back_what_another_language_got_since(string since)
+    {
+        var (alice, bob, vaultId, _) = await SharedAsync();
+        var key = await AgentKeyAsync(alice, vaultId);
+        using (var added = await alice.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Q22670" }, folder = "/Team" }))
+        {
+            Assert.Null((await OkAsync(added)).AsArray().Single()!["refusal"]);
+        }
+
+        World["en", "Friedrich Schiller"].Revision = 2000;
+        World["en", "Friedrich Schiller"].Html = Html("Schiller was a poet and playwright.");
+        await alice.ShAsync("external update \"/Team/Friedrich Schiller.md\"", key);
+        Assert.Null(Assert.Single((await OnlyProposalAsync(alice))["notes"]!.AsArray())!["blocked"]);
+
+        // She updates it herself meanwhile; the German text, and so the note's version, stays as the agent had it.
+        switch (since)
+        {
+            case "updated":
+                World["en", "Friedrich Schiller"].Revision = 3000;
+                World["en", "Friedrich Schiller"].Html = Html("Schiller was a poet, playwright and historian.");
+                break;
+            case "added":
+                World.Add("fr", "Friedrich Schiller", "Q22670", Html("Schiller était un poète."), "poète allemand");
+                using (var saved = await bob.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = new[] { "fr", "de" } })) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+                break;
+            case "renamed":
+                World.Remove("en", "Friedrich Schiller");
+                World.Add("en", "Schiller (poet)", "Q22670", Html("Schiller was a poet, playwright and historian."), "German poet");
+                break;
+        }
+
+        using (var updated = await alice.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Team/Friedrich Schiller.md" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        }
+
+        var now = (await StoredAsync(alice, "/Team/Friedrich Schiller.md"))!;
+        Assert.Equal(Assert.Single(await SealedAsync(alice)).BaseVersion, now.Version);
+        Assert.Equal(since == "added", now.Source!.Languages.ContainsKey("fr"));
+        Assert.Equal(since == "renamed" ? "Schiller (poet)" : "Friedrich Schiller", now.Source.Languages["en"].Title);
+        var proposal = await OnlyProposalAsync(alice);
+        Assert.Equal("updated", Assert.Single(proposal["notes"]!.AsArray())!["blocked"]!.GetValue<string>());
+        using var approved = await ApproveAsync(alice, proposal);
+
+        Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
+        Assert.Equal(JsonSerializer.Serialize(now.Source), JsonSerializer.Serialize((await StoredAsync(alice, "/Team/Friedrich Schiller.md"))!.Source));
     }
 
     [Fact]

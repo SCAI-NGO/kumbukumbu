@@ -7,6 +7,7 @@ import { crumbOf, titleOf } from "../api/paths";
 import { useOpenNote } from "../shell/openInPane";
 import { secondaryButtonClass } from "../components/form";
 import { Sheet, timeText } from "../components/Sheet";
+import NoteMark from "../external/NoteMark";
 import { useDialog } from "../hooks/useDialog";
 import { useVaults } from "../api/notes";
 import { useOfflineCopy } from "../offline/copy";
@@ -140,7 +141,10 @@ export default function SearchSheet() {
                         onClick={() => open(p)}
                         className="flex min-h-11 w-full flex-col rounded-[12px] border border-line bg-surface px-4 py-2.5 text-left focus-visible:outline-2 focus-visible:outline-accent"
                       >
-                        <span className="truncate font-medium text-text">{titleOf(p)}</span>
+                        <span className="flex items-center gap-1.5">
+                          <span className="truncate font-medium text-text">{titleOf(p)}</span>
+                          <NoteMark path={p} />
+                        </span>
                         <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(p)}</span>
                       </button>
                     </li>
@@ -190,7 +194,10 @@ export default function SearchSheet() {
                           onClick={() => setComparing(r)}
                           className="flex min-h-11 w-full flex-col gap-1 rounded-[12px] border border-line bg-surface px-4 py-3 text-left focus-visible:outline-2 focus-visible:outline-accent"
                         >
-                          <span className="truncate font-medium text-text">{titleOf(r.path)}</span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate font-medium text-text">{titleOf(r.path)}</span>
+                            <NoteMark path={r.path} />
+                          </span>
                           <span className="truncate font-mono text-[0.75rem] text-dim">{crumbOf(r.path)}</span>
                           {r.snippet && <span className="line-clamp-2 text-[0.875rem] text-text-body">{r.snippet}</span>}
                           <span className="text-[0.75rem] text-muted">

@@ -25,6 +25,16 @@ public class PropertyOverviewTests
     }
 
     [Fact]
+    public void A_name_in_two_cases_is_two_properties()
+    {
+        var all = Of(PropertyTypes.None, ("a.md", "born: 1759-11-10"), ("b.md", "Born: about 1450"));
+
+        Assert.Equal(["born", "Born"], all.Select(p => p.Name).Order(StringComparer.OrdinalIgnoreCase).ThenBy(n => n == "Born"));
+        Assert.Equal(0, all.Single(p => p.Name == "born").Misfits[PropertyType.Date].Count);
+        Assert.Equal(1, all.Single(p => p.Name == "Born").Misfits[PropertyType.Date].Count);
+    }
+
+    [Fact]
     public void Misfits_are_the_values_a_type_leaves_as_they_are_by_the_engines_own_conversion()
     {
         var all = Of(PropertyTypes.None, ("a.md", "price: 4.50"), ("b.md", "price: \"7\""), ("c.md", "price: about ten"), ("d.md", "price:"));

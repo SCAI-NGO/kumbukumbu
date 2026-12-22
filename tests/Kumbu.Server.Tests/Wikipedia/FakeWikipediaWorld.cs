@@ -73,6 +73,19 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
 
     public void Redirect(string language, string from, string to) => _redirects[(language, from)] = to;
 
+    /// <summary>A Wikidata item's statements, as JSON, and its revision; an item without one has no statements at revision 1.</summary>
+    public ConcurrentDictionary<string, (long Revision, string Claims)> Items { get; } = new();
+
+    /// <summary>The names of the items statements name, in English or under Wikidata's language-neutral <c>mul</c>.</summary>
+    public ConcurrentDictionary<string, (string Language, string Name)> Labels { get; } = new();
+
+    /// <summary>A statement that names an item, as <see cref="Items"/> takes it.</summary>
+    public static string Naming(string property, string id) =>
+        JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            [property] = new[] { new { rank = "normal", mainsnak = new { snaktype = "value", datavalue = new { value = new { id } } } } },
+        });
+
     /// <summary>A paragraph of article HTML with Parsoid's wiki links: <c>[[Weimar]]</c> becomes a link to <c>./Weimar</c>.</summary>
     public static string Html(string text, params (string Label, string Value)[] infobox)
     {
@@ -117,7 +130,7 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
             return Task.FromResult(_thumbnails.TryGetValue(uri.AbsolutePath, out var bytes)
                 ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) }
                 : new HttpResponseMessage(HttpStatusCode.NotFound));
-        if (uri.Host == "www.wikidata.org") return Task.FromResult(Json(Sitelinks(query)));
+        if (uri.Host == "www.wikidata.org") return Task.FromResult(Json(query["props"] == "labels" ? Names(query) : query["props"] == "info|claims" ? Claims(query) : Sitelinks(query)));
 
         var language = uri.Host[..^".wikipedia.org".Length];
         var path = uri.AbsolutePath;
@@ -196,6 +209,23 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
         return new { batchcomplete = true, query = new { normalized, pages } };
     }
 
+    private object Claims(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> query)
+    {
+        var id = query["ids"].ToString();
+        var (revision, claims) = Items.GetValueOrDefault(id, (1, "[]"));
+        return new { entities = new Dictionary<string, object> { [id] = new { type = "item", id, lastrevid = revision, claims = JsonSerializer.Deserialize<JsonElement>(claims) } }, success = 1 };
+    }
+
+    private object Names(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> query) => new
+    {
+        entities = query["ids"].ToString().Split('|').ToDictionary(id => id, id => new
+        {
+            type = "item", id,
+            labels = Labels.TryGetValue(id, out var label) ? new Dictionary<string, object> { [label.Language] = new { language = label.Language, value = label.Name } } : [],
+        }),
+        success = 1,
+    };
+
     private object Sitelinks(Dictionary<string, Microsoft.Extensions.Primitives.StringValues> query)
     {
         var sites = query["sitefilter"].ToString().Split('|');
@@ -204,7 +234,7 @@ internal sealed class FakeWikipediaWorld : HttpMessageHandler
         {
             entities[id] = new
             {
-                type = "item", id,
+                type = "item", id, lastrevid = Items.GetValueOrDefault(id, (1, "[]")).Item1,
                 sitelinks = _pages.Where(p => p.Value.Item == id && sites.Contains(p.Key.Language + "wiki"))
                     .ToDictionary(p => p.Key.Language + "wiki", p => new { site = p.Key.Language + "wiki", title = p.Key.Title, badges = Array.Empty<string>() }),
             };
