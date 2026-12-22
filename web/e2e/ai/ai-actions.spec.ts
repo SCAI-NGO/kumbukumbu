@@ -140,7 +140,7 @@ test("ai #5: a prompt in a shared vault runs once its text is accepted, and a ch
     await run();
     const dialog = page.getByRole("dialog", { name: "Accept this prompt?" });
     await expect(dialog.getByLabel("The prompt’s text")).toContainText("Tidy this up.");
-    await dialog.getByRole("button", { name: "Accept" }).click();
+    await dialog.getByRole("button", { name: "Accept", exact: true }).click();
     await expect(page.getByText(/Done in/)).toBeVisible();
     await page.getByRole("button", { name: "Discard" }).click();
 
