@@ -294,6 +294,16 @@ public sealed class WebDavWriteTests
         Assert.Equal(ConditionCheck.ETagStays, (await CheckAsync(client, server)).Check.Failed);
     }
 
+    [Theory]
+    [InlineData(-10), InlineData(10), InlineData(null)]
+    public async Task A_server_whose_times_are_not_of_one_clock_fails(int? ahead)
+    {
+        var (client, server) = Drive();
+        server.LastModified = date => ahead is { } seconds ? date.AddSeconds(seconds) : null;
+
+        Assert.Equal(new ConditionCheck(ConditionCheck.ClocksDiffer, LeftBehind: false), (await CheckAsync(client, server)).Check);
+    }
+
     [Fact]
     public async Task A_test_file_made_without_a_201_is_not_called_gone()
     {

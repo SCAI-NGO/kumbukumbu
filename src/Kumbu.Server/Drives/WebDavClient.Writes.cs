@@ -21,6 +21,11 @@ public sealed record ConditionCheck(string? Failed, bool LeftBehind)
     public const string NotCreated = "not-created";
 
     public const string NoStrongETag = "no-strong-etag";
+
+    /// <summary>The time a file was changed isn't by the clock the server tells: a fresh change can't be told from an old one
+    /// (<see cref="WebDavClient.FreshlyChanged"/>).</summary>
+    public const string ClocksDiffer = "clocks-differ";
+
     public const string CreateOverwrites = "create-overwrites";
     public const string ReplaceRefused = "replace-refused";
     public const string ETagStays = "etag-stays";
@@ -58,6 +63,8 @@ public sealed partial class WebDavClient
     /// the size and the time in whole seconds: it is no proof yet of what a later write meets (RFC 9110 §8.8.2.2).</summary>
     public static readonly TimeSpan FreshlyChanged = TimeSpan.FromSeconds(2);
 
+    private static readonly TimeSpan Second = TimeSpan.FromSeconds(1);
+
     /// <summary>How long is waited, once, for the ETag of a freshly changed file to hold (<see cref="FreshlyChanged"/>), and
     /// by the check for a weak one to become strong, as Apache's does within a second.</summary>
     internal TimeSpan ETagSettles { get; init; } = TimeSpan.FromSeconds(3);
@@ -87,7 +94,7 @@ public sealed partial class WebDavClient
         for (var again = false; ; again = true)
         {
             var (file, date, modified) = await ReadWholeAsync(address, c, state, maxBytes, ct);
-            // A time ahead of the server's, which some clients set, is as far from now as one behind.
+            // One clock tells both (the check saw to that), so a time ahead of it was set by a client and is no fresh change.
             if (date is { } d && modified is { } m && (d - m).Duration() >= FreshlyChanged) return file;
             await file.DisposeAsync();
             if (date is null || modified is null) throw NotWritable();
@@ -155,10 +162,12 @@ public sealed partial class WebDavClient
             third = [.. second, .. "This must never be stored.\n"u8];
 
         await named(path);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         if (Answered(await PutAsync(address, c, path, Condition.New, first, ct)).Status != 201)
             return new ConditionCheck(ConditionCheck.NotCreated, LeftBehind: await StateAsync(address, c, path, ct) is not null);
 
         string? failed;
+        var timely = false;
         try
         {
             failed = await StepsAsync();
@@ -174,6 +183,7 @@ public sealed partial class WebDavClient
         async Task<string?> StepsAsync()
         {
             if (await SettledAsync() is not { } old) return ConditionCheck.NoStrongETag;
+            if (!timely) return ConditionCheck.ClocksDiffer;
             if (!Refused(await PutAsync(address, c, path, Condition.New, third, ct))) return ConditionCheck.CreateOverwrites;
             if (!Answered(await PutAsync(address, c, path, Condition.Still(old), second, ct)).Succeeded) return ConditionCheck.ReplaceRefused;
             if (await SettledAsync() is not { } current) return ConditionCheck.NoStrongETag;
@@ -201,7 +211,10 @@ public sealed partial class WebDavClient
                 {
                     try
                     {
-                        await using var file = (await ReadWholeAsync(address, c, state, MaxListingBytes, ct)).File;
+                        var (file, date, modified) = await ReadWholeAsync(address, c, state, MaxListingBytes, ct);
+                        await file.DisposeAsync();
+                        // Changed since the check began, give or take the whole second both times are cut to.
+                        timely = date - modified is { } age && age >= -Second && age <= System.Diagnostics.Stopwatch.GetElapsedTime(started) + Second;
                         return etag;
                     }
                     catch (DriveException e) when (e.Code is DriveException.Changed or DriveException.NotWritable)

@@ -74,7 +74,8 @@ internal sealed class FakeWebDav : HttpMessageHandler
     /// <summary>Set: how GET sends a file's ETag, from the one stored; null: without one.</summary>
     public Func<string, string?>? SentETag { get; set; }
 
-    /// <summary>Set: the Last-Modified GET sends for a file, given the Date it sends; null: neither. Unset, a file is old.</summary>
+    /// <summary>Set: the Last-Modified GET sends for a file, given the Date it sends; null: neither. Unset, a file is old, but for the
+    /// one a check of the conditions just made.</summary>
     public Func<DateTimeOffset, DateTimeOffset?>? LastModified { get; set; }
 
     /// <summary>Listings tell no file's size.</summary>
@@ -156,7 +157,7 @@ internal sealed class FakeWebDav : HttpMessageHandler
         {
             "PROPFIND" => Propfind(path, depth?.Single() ?? "1"),
             "REPORT" => Report(path, await request.Content!.ReadAsStringAsync(ct)),
-            "GET" when _files.TryGetValue(path, out var file) => File(file.Content, file.ETag),
+            "GET" when _files.TryGetValue(path, out var file) => Dated(path, File(file.Content, file.ETag)),
             "GET" => new HttpResponseMessage(HttpStatusCode.NotFound),
             "PUT" or "DELETE" => await WriteAsync(request, path, ct),
             _ => new HttpResponseMessage(HttpStatusCode.MethodNotAllowed),
@@ -169,16 +170,16 @@ internal sealed class FakeWebDav : HttpMessageHandler
         {
             var part = new HttpResponseMessage(GetStatus) { Content = new UnsizedContent(content[..cut]) };
             part.Headers.TryAddWithoutValidation("ETag", etag);
-            return Dated(part);
+            return part;
         }
 
-        return Dated(Bytes(GetStatus, content, "text/markdown", SentETag is null ? etag : SentETag(etag)));
+        return Bytes(GetStatus, content, "text/markdown", SentETag is null ? etag : SentETag(etag));
     }
 
-    private HttpResponseMessage Dated(HttpResponseMessage response)
+    private HttpResponseMessage Dated(string path, HttpResponseMessage response)
     {
         var date = DateTimeOffset.UtcNow;
-        if ((LastModified is null ? date.AddDays(-1) : LastModified(date)) is not { } modified) return response;
+        if ((LastModified is not null ? LastModified(date) : path.Contains("/kumbu-check-", StringComparison.Ordinal) ? date : date.AddDays(-1)) is not { } modified) return response;
         response.Headers.Date = date;
         response.Content.Headers.LastModified = modified;
         return response;

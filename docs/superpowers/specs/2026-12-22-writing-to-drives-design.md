@@ -194,7 +194,8 @@ towards the 120 requests a minute.
 - **Drive:** its owner turns on "Allow changes" in the drive's settings, default **off**, existing drives included.
 - **The server check**, run on turning it on, after a sentence that a small test file will appear for a moment. In the
   first picked folder that takes it, with a random name (`kumbu-check-<random>.txt`):
-  1. create with `If-None-Match: *`; its ETag must be strong;
+  1. create with `If-None-Match: *`; its ETag must be strong, and its `Last-Modified` and the answer's `Date` must be of
+     one clock, as keeping goes by the two (§4, step 4);
   2. create again → must be 412;
   3. replace with the right ETag, with content of the same length → must work and change the ETag;
   4. replace with the **old, once valid** ETag → must be 412;
