@@ -1152,4 +1152,96 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal((null, 64), (state.Accepted[^1].Text, state.Accepted[^1].Hash.Length));
         Assert.True(state.Accepted.Sum(a => a.Text?.Length ?? 0) <= AcceptedPrompt.MaxTexts);
     }
+
+    // Linked notes as context (deepened AI actions spec §3).
+
+    private static Task<HttpResponseMessage> RunWithAsync(RestClient user, string version, object links, object? selection = null, object? prompt = null) =>
+        user.SendAsync(HttpMethod.Post, "/api/ai/run", new { vault = user.Vault, path = "Note.md", version, action = prompt is null ? "summary" : "prompt", level = "quick", links, selection, prompt });
+
+    private static async Task<(HttpStatusCode Status, string? Error)> RefusalAsync(Task<HttpResponseMessage> run)
+    {
+        using var response = await run;
+        return (response.StatusCode, response.IsSuccessStatusCode ? null : (await RestClient.JsonAsync(response))["error"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Linked_notes_are_listed_and_go_out_only_when_a_run_names_them()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        var pump = await WriteAsync(user, "Pump.md", "---\nserial: secret-7\n---\nThe pump is blue. See [[Second degree]].\n");
+        await WriteAsync(user, "Second degree.md", "Far away.");
+        await WriteAsync(user, "Private.md", "Not for a model.");
+        await WriteAsync(user, "In properties.md", "Only named in the properties.");
+        await WriteAsync(user, "A/Twin.md", "One.");
+        await WriteAsync(user, "B/Twin.md", "Two.");
+        using (var set = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/Private.md", notForAi = true })) Assert.True(set.IsSuccessStatusCode);
+        var version = await WriteAsync(user, "Note.md", "---\nup: \"[[In properties]]\"\n---\nAbout [[Pump|it]], [[Private]], [[Twin]], [[Missing]], [[Note]] and again ![[Pump]].\n");
+
+        var view = await RestClient.JsonAsync(await user.GetAsync($"/api/ai/links?vault={user.Vault}&path=Note.md&version={version}"));
+        using (var without = await RunWithAsync(user, version, Array.Empty<object>())) await FramesAsync(without);
+        using (var with = await RunWithAsync(user, version, new[] { new { path = $"/{user.Vault}/Pump.md", version = pump } })) await FramesAsync(with);
+
+        Assert.Equal(
+            [($"/{user.Vault}/Pump.md", null), ($"/{user.Vault}/Private.md", "not-for-ai"), ("Twin", "ambiguous")],
+            view["notes"]!.AsArray().Select(n => (n!["path"]!.GetValue<string>(), n["leftOut"]?.GetValue<string>())));
+        Assert.Equal((pump, "The pump is blue. See [[Second degree]].\n".Length), (view["notes"]![0]!["version"]!.GetValue<string>(), view["notes"]![0]!["size"]!.GetValue<int>()));
+        Assert.Equal((10, 100_000), (view["maxNotes"]!.GetValue<int>(), view["maxCharacters"]!.GetValue<int>()));
+        Assert.DoesNotContain("linked", _provider.Calls[0].System + _provider.Calls[0].User);
+        var call = _provider.Calls[1];
+        Assert.Matches(@"(?s)^<(note-[0-9a-f]{16})>\nAbout .*\n</\1>\n\n<\1-linked-1>\nLinked as: Pump\n\nThe pump is blue\. See \[\[Second degree\]\]\.\n\n</\1-linked-1>$", call.User);
+        Assert.Contains("-linked-1>", call.System);
+        Assert.DoesNotContain("secret-7", call.User);
+        Assert.DoesNotContain("Far away", call.User);
+    }
+
+    [Fact]
+    public async Task A_run_refuses_a_linked_note_that_isnt_as_it_was_listed_and_sends_nothing()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        using (var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Privat" })) Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var foreign = await WriteAsync(In(user, "Privat"), "Pump.md", "Elsewhere.");
+        var pump = await WriteAsync(user, "Pump.md", "See [[Far]].");
+        var far = await WriteAsync(user, "Far.md", "Far away.");
+        var secret = await WriteAsync(user, "Private.md", "Not for a model.");
+        var big = await WriteAsync(user, "Big.md", new string('x', 60_000));
+        var bigger = await WriteAsync(user, "Bigger.md", new string('x', 60_000));
+        using (var set = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/Private.md", notForAi = true })) Assert.True(set.IsSuccessStatusCode);
+        var version = await WriteAsync(user, "Note.md", "About [[Pump]], [[Private]], [[Big]], [[Bigger]].\n" + string.Join(' ', Enumerable.Range(0, 11).Select(i => $"[[n{i}]]")));
+        var many = new List<object>();
+        for (var i = 0; i < 11; i++) many.Add(new { path = $"/{user.Vault}/n{i}.md", version = await WriteAsync(user, $"n{i}.md", $"{i}") });
+        object Link(string name, string v) => new { path = $"/{user.Vault}/{name}.md", version = v };
+
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.NotLinkedSentence), await RefusalAsync(RunWithAsync(user, version, new[] { Link("Far", far) })));
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.NotLinkedSentence), await RefusalAsync(RunWithAsync(user, version, new[] { new { path = "/Privat/Pump.md", version = foreign } })));
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.NotLinkedSentence), await RefusalAsync(RunWithAsync(user, version, new[] { Link("Pump", pump), Link("Pump", pump) })));
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.NotLinkedSentence), await RefusalAsync(RunWithAsync(user, version, new object?[] { null })));
+        Assert.Equal((HttpStatusCode.Forbidden, LinkedNotes.NotForAiSentence), await RefusalAsync(RunWithAsync(user, version, new[] { Link("Private", secret) })));
+        Assert.Equal((HttpStatusCode.Conflict, LinkedNotes.ChangedSentence), await RefusalAsync(RunWithAsync(user, version, new[] { Link("Pump", far) })));
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.TooMuchSentence), await RefusalAsync(RunWithAsync(user, version, new[] { Link("Big", big), Link("Bigger", bigger) })));
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.TooMuchSentence), await RefusalAsync(RunWithAsync(user, version, many)));
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.WithSelectionSentence), await RefusalAsync(RunWithAsync(user, version, new[] { Link("Pump", pump) }, selection: new { from = 0, to = 5 })));
+        Assert.Equal((HttpStatusCode.Conflict, AiApi.ChangedSentence), await RefusalAsync(user.GetAsync($"/api/ai/links?vault={user.Vault}&path=Note.md&version=old")));
+        Assert.Empty(_provider.Calls);
+        Assert.Equal((HttpStatusCode.OK, null), await RefusalAsync(RunWithAsync(user, version, new[] { Link("Pump", pump), Link("Big", big) })));
+    }
+
+    [Fact]
+    public async Task A_prompt_others_can_change_never_gets_linked_notes_accepted_or_not()
+    {
+        var (_, member) = await TeamAsync();
+        var pump = await WriteAsync(member, "Pump.md", "The pump is blue.");
+        var note = (await RestClient.JsonAsync(await member.GetAsync("/api/notes/Own/Note.md")))["version"]!.GetValue<string>();
+        using (var put = await UpdateAsync(member, "Note.md", "About [[Pump]].", note)) Assert.True(put.IsSuccessStatusCode);
+        var version = (await RestClient.JsonAsync(await member.GetAsync("/api/notes/Own/Note.md")))["version"]!.GetValue<string>();
+        Assert.Equal(HttpStatusCode.NoContent, await AcceptAsync(member, "/Team/Prompts/Loud.md", Shouting));
+        var links = new[] { new { path = "/Own/Pump.md", version = pump } };
+
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.WithSharedPromptSentence), await RefusalAsync(RunWithAsync(member, version, links, prompt: new { path = "/Team/Prompts/Loud.md" })));
+        Assert.Equal((HttpStatusCode.BadRequest, LinkedNotes.WithSharedPromptSentence), await RefusalAsync(RunWithAsync(member, version, links, prompt: new { path = "/Team/Prompts/Loud.md", text = "Softly.", mode = "show" })));
+        Assert.Empty(_provider.Calls);
+        Assert.Equal((HttpStatusCode.OK, null), await RefusalAsync(RunWithAsync(member, version, links, prompt: new { text = "Softly.", mode = "show" })));
+        Assert.Contains("unless the instruction above asks for it", _provider.Calls.Single().System);
+    }
 }

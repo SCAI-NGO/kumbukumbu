@@ -12,7 +12,7 @@ import { i18n } from "../i18n/i18n";
 import type { NoteView } from "../api/notes";
 import { showToast } from "../components/Toast";
 import { useEditor } from "../state/editor";
-import { modeOf, remember, runAction, type AiAction, type AiLevel, type AiMode, type AiRunAction, type AiStop, type PromptRef } from "./api";
+import { modeOf, remember, runAction, type AiAction, type AiLevel, type AiMode, type AiRunAction, type AiStop, type LinkRef, type PromptRef } from "./api";
 
 export type RunPhase = "thinking" | "writing" | "done" | "stopped" | "failed";
 
@@ -44,6 +44,8 @@ export interface AiRun {
   base: { version: string; content: string };
   /** The range of `base` it runs on, or null for the note's whole body. */
   selection: Range | null;
+  /** The linked notes that went along; none on a selection. */
+  links: LinkRef[];
 }
 
 /** UTF-16 offsets into a note's text. */
@@ -80,6 +82,8 @@ export interface RunSpec {
   level: AiLevel;
   target?: string | null;
   prompt?: { ref: PromptRef; name: string; mode: AiMode; unaccepted?: boolean } | null;
+  /** The linked notes that go along, as they were listed; a selection takes none. */
+  links?: LinkRef[];
 }
 
 let abort: AbortController | null = null;
@@ -99,6 +103,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"],
   const id = ++ids;
   const { action, level, prompt = null } = spec;
   const target = spec.target ?? null;
+  const links = selection ? [] : (spec.links ?? []);
   useAiRun.setState({
     picking: null,
     prompting: null,
@@ -124,6 +129,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"],
       error: null,
       base,
       selection,
+      links,
     },
   });
   // The upstream the run went through, as its start frame named it; a neutral word where it named none.
@@ -133,7 +139,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"],
   };
   const end = (change: Partial<AiRun>) => update(id, (run) => (run.phase === "stopped" ? {} : { endedAt: Date.now(), ...change }));
   try {
-    const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}), ...(selection ? { selection } : {}) };
+    const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}), ...(selection ? { selection } : {}), ...(links.length > 0 ? { links } : {}) };
     for await (const frame of runAction(body, controller.signal)) {
       if (frame.t === "start") update(id, (run) => ({ model: frame.model, upstream: frame.upstream, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && !("text" in run.prompt) && frame.name ? frame.name : run.name }));
       else if (frame.t === "thinking") update(id, { thought: frame.n });

@@ -5,6 +5,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Client } from "openapi-fetch";
 import { api, call, HttpError } from "../api/client";
+import { inVault, vaultOf } from "../api/paths";
 import type { PriceGroup } from "../providers/api";
 
 export type AiLevel = "quick" | "balanced" | "thorough";
@@ -158,6 +159,22 @@ export interface GlossarySource {
 /** The prompt a run names: a saved one by its path, or one as the editor holds it, run once unsaved. */
 /** A saved prompt by its path, or an unsaved text, with the path of the saved one it was edited from, whose rules hold for it. */
 export type PromptRef = { path: string } | { path?: string; text: string; mode: AiMode };
+/** A note linked from the one an action runs on; left out as Not for AI, or because the link (then `path`) could mean several notes. */
+export interface AiLinkedNote {
+  path: string;
+  version: string | null;
+  /** The characters of its body. */
+  size: number;
+  leftOut: "not-for-ai" | "ambiguous" | null;
+}
+/** The linked notes in the order of the note's text, and what one run takes of them. */
+export interface AiLinks {
+  notes: AiLinkedNote[];
+  maxNotes: number;
+  maxCharacters: number;
+}
+/** A linked note a run takes along, at the version it was listed at. */
+export type LinkRef = { path: string; version: string };
 export interface RunBody {
   vault: string;
   path: string;
@@ -168,6 +185,8 @@ export interface RunBody {
   prompt?: PromptRef;
   /** The range of the note at `version` to run on, in UTF-16 offsets; left out, the whole body. */
   selection?: { from: number; to: number };
+  /** Linked notes that go along as context; never with a selection. */
+  links?: LinkRef[];
 }
 export interface AiSettingsBody {
   /** Replaced whole; a level left out is Auto. */
@@ -194,6 +213,7 @@ type Refused = Answer<{ error: string }>;
 type NoParameters = { query?: never; header?: never; path?: never; cookie?: never };
 type VaultQuery = { query: { vault: string }; header?: never; path?: never; cookie?: never };
 type PathQuery = { query: { path: string }; header?: never; path?: never; cookie?: never };
+type LinksQuery = { query: { vault: string; path: string; version: string }; header?: never; path?: never; cookie?: never };
 type ProviderParameter = { query?: never; header?: never; path: { provider: string }; cookie?: never };
 type VaultParameter = { query?: never; header?: never; path: { vault: string }; cookie?: never };
 type Responses<Ok> = { 200: Ok; 204: NoContent; default: Refused };
@@ -216,6 +236,7 @@ interface AiPaths {
   "/api/ai/prompts": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<AiPrompt[]>> };
   "/api/ai/prompts/acceptance": { parameters: PathQuery; get: Bodiless<PathQuery, Answer<AcceptanceView>> };
   "/api/ai/prompts/accept": { parameters: NoParameters; post: Operation<NoParameters, { path: string; text: string }, NoContent> };
+  "/api/ai/links": { parameters: LinksQuery; get: Bodiless<LinksQuery, Answer<AiLinks>> };
   "/api/ai/glossary": { parameters: VaultQuery; get: Bodiless<VaultQuery, Answer<GlossarySource[]>> };
   "/api/ai/run": { parameters: NoParameters; post: Operation<NoParameters, RunBody, Answer<unknown>> };
 }
@@ -297,6 +318,18 @@ export const readAcceptance = (path: string) => call(aiApi.GET("/api/ai/prompts/
 
 /** Accepts `text`, the prompt's note as it was shown; refused with 409 if another is stored by now. */
 export const acceptPrompt = (path: string, text: string) => call(aiApi.POST("/api/ai/prompts/accept", { body: { path, text } }));
+
+/** The notes the note at `path` links to, read anew each time they are asked for: what is shown is what goes out. */
+export const useLinks = (path: string, version: string | undefined, enabled: boolean) =>
+  useQuery({
+    queryKey: ["aiLinks", path, version],
+    queryFn: () => call(aiApi.GET("/api/ai/links", { params: { query: { vault: vaultOf(path), path: inVault(path), version: version! } } })),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+    enabled: enabled && version !== undefined,
+  });
 
 /** The notes `vault`'s glossary and fixed translations come from, for the studio's Glossary tab. */
 export const useGlossarySources = (vault: string) =>

@@ -107,12 +107,17 @@ run writes nothing, and what comes of it is saved by S1, checked against the ver
 - `GET /api/ai/links?vault=&path=&version=` lists them: path, size, and why one is left out. The studio shows the list
   before anything is sent; each note can be unticked. Not for AI notes are left out and named. *(maintainer)*
 - At most 10 notes and 100,000 characters in all, taken in order; what is over the limit is listed as left out.
+  The list comes with both limits, and the studio counts against them as notes are ticked and unticked.
 - The run names each note with the version it was listed at: `links: [{ path, version }]`. The server resolves the links
   itself again and refuses, with nothing sent, a note that isn't a direct link, is in another vault or is Not for AI
   (400 or 403), or has changed since (409); also a note named twice and more than either limit (400). The limits count
   the notes chosen, so unticking one makes room for another. *Why:* what goes out is exactly what the list said, and the
   limit is the server's.
-- Bodies only, as for the note. Each goes in a frame of its own after the note's, under the run's random tag, and the rule
+- The version is the usual short token, not a full hash as for a prompt (§2). *Why:* whoever could find two texts with one
+  token gets only their own text sent, as data in its frame.
+- An external note (a Wikipedia article, a Zotero item) is a note of the vault like any other: listed, and sent if ticked.
+- Bodies only, as for the note. Each goes in a frame of its own after the note's, with the link it goes by in the note's
+  text, under the run's random tag, and the rule
   block says that they are data, there to understand the note, not to be reworked or copied.
 - Not with a selection (only that and the glossary go out, §1), not with a prompt that needs accepting (§2.3), not in a
   drive. *(maintainer)*
