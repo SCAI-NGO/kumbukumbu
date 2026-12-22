@@ -119,5 +119,6 @@ describe("reads comments in linear time", () => {
     const large = time(before, middle, after, 2 ** 17, 1);
     expect(large).toBeLessThan(5000);
     expect(large / Math.max(small, 1)).toBeLessThan(3);
-  });
+    // 21 timings of up to the limits above take longer than Vitest's five seconds: the limits decide, not the clock.
+  }, 60_000);
 });
