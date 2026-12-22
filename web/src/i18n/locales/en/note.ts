@@ -224,6 +224,7 @@ export default {
     headings: "Headings to link",
     blocks: "Blocks to link",
     dates: "Dates to link",
+    told: "Others in {{vault}} will see this name and folder.",
   },
   dateShortcuts: {
     today: "Today, {{date}}",

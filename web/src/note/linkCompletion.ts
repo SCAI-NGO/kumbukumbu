@@ -233,3 +233,15 @@ export function completeMarkdown(value: string, caret: number, at: LinkQuery, de
   const text = `${destination})`;
   return { start: at.start, end, text, selStart: at.start + text.length, selEnd: at.start + text.length };
 }
+
+/** How many notes of other vaults the list offers, below the vault's own (links across vaults design §5). */
+export const MAX_ELSEWHERE = 3;
+
+/** What picking a note of another vault types: a link by its web address, in place of the `[[que` (or `![[que`: another
+ * vault's note is never embedded), or as the destination of a Markdown link. */
+export function completeAddress(value: string, caret: number, at: LinkQuery, title: string, address: string) {
+  if (at.kind === "markdown") return completeMarkdown(value, caret, at, address);
+  const start = value[at.start - 1] === "!" ? at.start - 1 : at.start;
+  const text = `[${title.replace(/[\\[\]()]/g, "\\$&")}](${address})`;
+  return { start, end: wikiEnd(value, caret), text, selStart: start + text.length, selEnd: start + text.length };
+}

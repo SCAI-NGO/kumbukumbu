@@ -3,6 +3,7 @@ import { fileKindOfEntry, type TreeFolder } from "../api/notes";
 import { inVault, titleOf } from "../api/paths";
 import { entry } from "../commands/registry";
 import type { MenuItem } from "../components/Menu";
+import { webAddress } from "../note/vaultLinks";
 
 /** The path with the vault, as `sh` and the agents use it. */
 export const filePathText = (path: string) => path;
@@ -47,12 +48,14 @@ const encodeSegment = (segment: string) =>
 export const markdownLinkText = (path: string) =>
   `[${titleOf(path).replace(/[\\[\]()]/g, "\\$&")}](/${inVault(path).split("/").map(encodeSegment).join("/")})`;
 
-/** The copy entries of a file's menu, at any level (UX package spec §1): a note's link forms first, then the path. */
-export function copyItems(path: string, names: NoteNames | undefined, note: boolean, copy: (text: string) => void): MenuItem[] {
+/** The copy entries of a file's menu, at any level (UX package spec §1): a note's link forms first, then
+ * its web address, which links to it from another vault (by the id of its vault), then the path. */
+export function copyItems(path: string, names: NoteNames | undefined, note: boolean, vaultId: string | undefined, copy: (text: string) => void): MenuItem[] {
   const link = note ? wikiLinkText(path, names) : null;
   return [
     ...(link ? [entry("note.copy-wiki-link", () => copy(link))] : []),
     ...(note ? [entry("note.copy-markdown-link", () => copy(markdownLinkText(path)))] : []),
+    ...(vaultId ? [entry("file.copy-web-address", () => copy(webAddress(vaultId, path)))] : []),
     entry("file.copy-path", () => copy(filePathText(path))),
   ];
 }

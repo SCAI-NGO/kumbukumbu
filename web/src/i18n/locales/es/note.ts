@@ -232,6 +232,7 @@ export default {
     headings: "Encabezados que enlazar",
     blocks: "Bloques que enlazar",
     dates: "Fechas que enlazar",
+    told: "Las demás personas de {{vault}} verán este nombre y esta carpeta.",
   },
   dateShortcuts: {
     today: "Hoy, {{date}}",

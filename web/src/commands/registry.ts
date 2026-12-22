@@ -124,6 +124,7 @@ export const commands = {
   "note.export-word": { icon: FileDown, group: "open" },
   "note.copy-wiki-link": { icon: Brackets, group: "copy" },
   "note.copy-markdown-link": { icon: Link, group: "copy" },
+  "file.copy-web-address": { icon: Link2, group: "copy" },
   "file.copy": { icon: Copy, group: "copy" },
   "file.copy-path": { icon: File, group: "copy" },
   "note.copy-published-link": { icon: Globe, group: "copy" },

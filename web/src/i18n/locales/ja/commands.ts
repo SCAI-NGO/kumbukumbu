@@ -52,6 +52,7 @@ export default {
     "not-for-ai": "AI 不可",
     "read-only": "読み取り専用",
     copy: "コピー",
+    "copy-web-address": "ウェブアドレスをコピー",
     "copy-path": "ファイルパスをコピー",
     rename: "名前の変更または移動…",
     trash: "ゴミ箱に移動",

@@ -977,6 +977,47 @@ describe("[[ completion", () => {
   });
 });
 
+describe("[[ completion with notes of other vaults", () => {
+  const team = "0123456789abcdef0123456789abcdef";
+  const note = (path: string) => ({ name: path.split("/").at(-1), path, size: 1, kind: "note" });
+  const vaultTree = (name: string, ...paths: string[]) => () => json(200, { root: { name, path: `/${name}`, folders: [], notes: paths.map(note) } });
+  const rows = () => screen.queryAllByRole("option").map((o) => o.textContent);
+
+  function vaults(own: object = {}) {
+    return editorApi([ok], undefined, {
+      "GET /api/vaults": () =>
+        json(200, [
+          { id: "w", name: "Work", notes: 2, ...own },
+          { id: team, name: "Team", notes: 5 },
+          { id: "s", name: "Secret", notes: 1, discreet: true },
+        ]),
+      "GET /api/vaults/Team/tree": vaultTree("Team", "/Team/road 1.md", "/Team/road 2.md", "/Team/road 3.md", "/Team/road 4.md", "/Team/road.png"),
+      "GET /api/vaults/Secret/tree": vaultTree("Secret", "/Secret/road to nowhere.md"),
+    });
+  }
+
+  it("come after the vault's own, three at most, and are linked by their web address", async () => {
+    const { fetch } = vaults();
+    const { u } = await openInWrite();
+    await typeInto(u, " [[[[r");
+    expect(rows()).toEqual(["roadmapWork / projects"]);
+    await typeInto(u, "oa");
+    await waitFor(() => expect(rows()).toEqual(["roadmapWork / projects", "road 1Team", "road 2Team", "road 3Team"]));
+    expect(screen.queryByText(/will see this name/)).toBeNull();
+    // A discreet vault is neither offered nor even read for it.
+    expect(fetch.mock.calls.map(([r]) => new URL((r as Request).url).pathname)).not.toContain("/api/vaults/Secret/tree");
+    await u.click(screen.getByRole("option", { name: /road 1/ }));
+    expect(editorBox().value).toBe(`${source} [road 1](${window.location.origin}/n/${team}/road%201.md)`);
+  });
+
+  it("say, in a vault others read, that they will see it", async () => {
+    vaults({ shared: true });
+    const { u } = await openInWrite();
+    await typeInto(u, " [[[[roa");
+    expect(await screen.findByText("Others in Work will see this name and folder.")).toBeInTheDocument();
+  });
+});
+
 describe("@ completion of dates", () => {
   const listbox = () => screen.queryByRole("listbox", { name: "Dates to link" });
 

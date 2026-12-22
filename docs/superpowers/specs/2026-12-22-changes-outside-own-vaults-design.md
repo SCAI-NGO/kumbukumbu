@@ -62,7 +62,7 @@ state or answering that it changed; **S** the store alone compares (nothing is l
 | S5 | Find and replace: `replace`, `POST /api/replace` | R by the tool, – over REST | T | H |
 | S6 | Rename a tag: `POST …/tags/rename` | – | T | H |
 | S7 | Remove a note, file or folder: `rm`, `DELETE /api/notes`, `/api/files`; `POST /api/folders/trash` | R; – for the folder route | S (V where a version is given) | B |
-| S8 | Move or rename, within a vault or to another: `mv`, `POST /api/move`, `archive`; `POST /api/skills/move` | R; – for the skills route | S | B for a source leaving the vault, H for links rewritten |
+| S8 | Move or rename, within a vault or to another: `mv`, `POST /api/move`, `archive`; `POST /api/skills/move` | R; – for the skills route | S | B for a source leaving the vault, H for links rewritten, web addresses in the caller's own unshared vaults among them (ADR 0216) |
 | S9 | Copy: `cp`, `POST /api/copy`, `skills copy`; a skill copied, added or installed in the web app | R; – for the web app's skill routes | S | N |
 | S10 | Make a folder: `mkdir` | R | S | N |
 | S11 | Take a skill's update: `POST /api/skills/updates/take` | – | T for the source (its hash), S for the person's own files | H, B for files gone |

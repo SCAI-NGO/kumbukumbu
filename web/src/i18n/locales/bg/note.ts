@@ -227,6 +227,7 @@ export default {
     headings: "Заглавия за свързване",
     blocks: "Блокове за свързване",
     dates: "Дати за свързване",
+    told: "Другите в {{vault}} ще виждат това име и папка.",
   },
   dateShortcuts: {
     today: "Днес, {{date}}",

@@ -64,20 +64,20 @@ describe("the copy items", () => {
 
   it("offers an attachment its file path only", () => {
     const copy = vi.fn();
-    const items = copyItems("/W/shot.png", noteNames(root), false, copy);
+    const items = copyItems("/W/shot.png", noteNames(root), false, undefined, copy);
     expect(items.map((i) => i.label)).toEqual(["Copy file path"]);
     items[0].onSelect();
     expect(copy).toHaveBeenCalledWith("/W/shot.png");
   });
 
-  it("offers a note all three, in order, each copying its own text", () => {
+  it("offers a note all four, in order, each copying its own text", () => {
     const copy = vi.fn();
-    const items = copyItems("/W/garden.md", noteNames(root), true, copy);
-    expect(items.map((i) => i.label)).toEqual(["Copy wiki link", "Copy markdown link", "Copy file path"]);
+    const items = copyItems("/W/garden.md", noteNames(root), true, "v1", copy);
+    expect(items.map((i) => i.label)).toEqual(["Copy wiki link", "Copy markdown link", "Copy web address", "Copy file path"]);
     for (const item of items) item.onSelect();
-    expect(copy.mock.calls).toEqual([["[[garden]]"], ["[garden](/garden.md)"], ["/W/garden.md"]]);
+    expect(copy.mock.calls).toEqual([["[[garden]]"], ["[garden](/garden.md)"], [`${window.location.origin}/n/v1/garden.md`], ["/W/garden.md"]]);
   });
 
   it("leaves Copy wiki link out where there is none", () =>
-    expect(copyItems("/W/a#b.md", noteNames(tree(["/W/a#b.md"])), true, vi.fn()).map((i) => i.label)).toEqual(["Copy markdown link", "Copy file path"]));
+    expect(copyItems("/W/a#b.md", noteNames(tree(["/W/a#b.md"])), true, undefined, vi.fn()).map((i) => i.label)).toEqual(["Copy markdown link", "Copy file path"]));
 });
