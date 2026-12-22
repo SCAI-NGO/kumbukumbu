@@ -4,7 +4,7 @@ namespace Kumbu.Server.Drives;
 /// <summary>A drive's server gave no usable answer. <see cref="Code"/> says why, for the app and the agents; the message is
 /// the sentence a person reads (the WebDAV drives design §3.2), and holds no credential and nothing of a file.</summary>
 public sealed class DriveException(string code, string message)
-    : Kumbu.Core.Notes.LiveReadException(message, wholeDrive: code is not (Gone or TooLarge or Changed or NotWritable), why: WhyOf(code))
+    : Kumbu.Core.Notes.LiveReadException(message, wholeDrive: code is not (Gone or TooLarge or Changed or NotWritable or NotKept), why: WhyOf(code))
 {
     public const string Unreachable = "unreachable";
     public const string Timeout = "timeout";
@@ -23,6 +23,9 @@ public sealed class DriveException(string code, string message)
 
     /// <summary>The server doesn't tell enough of this file to change it safely: no strong ETag, or no size.</summary>
     public const string NotWritable = "not-writable";
+
+    /// <summary>A copy of the file couldn't be kept, so it was left alone.</summary>
+    public const string NotKept = "not-kept";
 
     public string Code { get; } = code;
 

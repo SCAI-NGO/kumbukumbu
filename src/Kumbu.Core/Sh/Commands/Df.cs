@@ -30,7 +30,7 @@ public sealed class Df(INoteReader notes, IStorageFigures figures) : ICommand
           once Used reaches the limit; rm, mv and emptying the trash (in the web app) always work.
           A vault shared with you is not listed: what anyone writes there counts against its owner.
           With a key that opens only some of your vaults, the rows and the total are those vaults';
-          your other vaults count against the limit too, so no percentage is shown.
+          what else is yours counts against the limit too, so no percentage is shown.
           Sizes are B, KB, MB and GB (1 KB = 1024 B).
           -h, --human-readable   accepted, changes nothing
           -b, --bytes            exact bytes
@@ -75,7 +75,7 @@ public sealed class Df(INoteReader notes, IStorageFigures figures) : ICommand
             null => $"{total} (no limit)",
             { } max when own.AllOwned => $"{total}  of {AttachmentText.Size(max, bytes)} ({Percent(used, max)} %)",
             // The rows leave out vaults the limit counts too: a percentage of it would promise room the quota doesn't give.
-            { } max => $"{total}  (vaults this key opens; your other vaults count against the {AttachmentText.Size(max, bytes)} limit too)",
+            { } max => $"{total}  (vaults this key opens; what else is yours counts against the {AttachmentText.Size(max, bytes)} limit too)",
         });
         return ShellResult.Ok(string.Join('\n', lines));
     }

@@ -37,8 +37,8 @@ public static partial class QuotaSize
 }
 
 /// <summary>What one owner's vaults take in the database, counted now (<c>df</c>, the web app): bytes in all and by vault
-/// id, and the limit that applies (null: none).</summary>
-public sealed record StorageFigure(long Used, long? Limit, IReadOnlyDictionary<string, long> ByVault);
+/// id, and the limit that applies (null: none). <paramref name="Kept"/>: what their drives' kept versions take of it.</summary>
+public sealed record StorageFigure(long Used, long? Limit, IReadOnlyDictionary<string, long> ByVault, long Kept = 0);
 
 /// <summary>A write's pass through <see cref="StorageQuota.Require"/>: the owner it counts against and the bytes it adds,
 /// held in her figure until <see cref="StorageQuota.Commit"/> counts them or <see cref="StorageQuota.Release"/> gives them
@@ -61,7 +61,7 @@ internal sealed class QuotaReservation
 }
 
 /// <summary>
-/// The storage quota (WebDAV design §3.10): what a user's own vaults take in the database, exactly the figure of the
+/// The storage quota (WebDAV design §3.10): what a user's own vaults and their drives' kept versions take in the database, exactly the figure of the
 /// admin's user list (<see cref="Admin.BytesByVaultAsync"/>, from what MongoDB holds in the clear), against her limit: her
 /// override (<see cref="UserDocument.Quota"/>), else <c>KUMBU_QUOTA_DEFAULT</c>. Data in a shared vault counts against its
 /// owner, whoever writes it.
@@ -329,7 +329,7 @@ public sealed class StorageQuota
     public async Task<StorageFigure> FigureAsync(string ownerId, CancellationToken ct)
     {
         var (limit, used, byVault) = await CountAsync(ownerId, always: true, ct);
-        return new StorageFigure(used!.Value, limit, byVault);
+        return new StorageFigure(used!.Value, limit, byVault, used.Value - byVault.Values.Sum());
     }
 
     /// <summary>
@@ -387,14 +387,24 @@ public sealed class StorageQuota
         lock (_lock)
         {
             if (!MayLimit()) return null;
-            if ((access.Membership?.Owner ?? OwnerOf(access.Id)) is not { } owner) return null;
-            var account = AccountOf(owner);
-            Freshen(owner, account);
-            if (!account.Known || account.Limit is not { } limit || account.Used is not { } used) return new QuotaReservation(owner, incoming, 0);
-            if (limit == 0 || used + account.Reserved + incoming > limit) throw new QuotaExceededException(access.IsOwner);
-            account.Reserved += incoming;
-            return new QuotaReservation(owner, incoming, incoming);
+            return (access.Membership?.Owner ?? OwnerOf(access.Id)) is { } owner ? RequireUnderLock(owner, access.IsOwner, incoming) : null;
         }
+    }
+
+    /// <summary><see cref="Require(VaultAccess, long)"/> for what is the person's own and no vault's: their drives' kept versions.</summary>
+    internal QuotaReservation? RequireOf(string userId, long incoming)
+    {
+        lock (_lock) return MayLimit() ? RequireUnderLock(userId, callerOwns: true, incoming) : null;
+    }
+
+    private QuotaReservation RequireUnderLock(string owner, bool callerOwns, long incoming)
+    {
+        var account = AccountOf(owner);
+        Freshen(owner, account);
+        if (!account.Known || account.Limit is not { } limit || account.Used is not { } used) return new QuotaReservation(owner, incoming, 0);
+        if (limit == 0 || used + account.Reserved + incoming > limit) throw new QuotaExceededException(callerOwns);
+        account.Reserved += incoming;
+        return new QuotaReservation(owner, incoming, incoming);
     }
 
     /// <summary>The owner's usage and limit for RFC 4331's properties, if a limit applies: the cached figure, counted
@@ -551,7 +561,7 @@ public sealed class StorageQuota
                 var vaults = await _catalog.OwnedVaultIdsAsync(ownerId, ct);
                 var bytes = await _admin.BytesByVaultAsync(vaults, ct);
                 byVault = vaults.Distinct(StringComparer.Ordinal).ToDictionary(v => v, v => bytes.GetValueOrDefault(v), StringComparer.Ordinal);
-                used = byVault.Values.Sum();
+                used = byVault.Values.Sum() + (await _admin.KeptBytesAsync([ownerId], ct)).GetValueOrDefault(ownerId);
             }
 
             lock (_lock)

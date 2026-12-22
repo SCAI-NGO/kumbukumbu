@@ -835,4 +835,38 @@ public sealed class DeletionTests(MongoFixture fixture)
             Assert.DoesNotContain(secret, log, StringComparison.Ordinal);
         }
     }
+
+    /// <summary>What Kumbu² kept of their drives goes with the account, and only theirs (writing to drives design §7).</summary>
+    [Fact]
+    public async Task Deleting_an_account_removes_its_kept_versions_and_record_of_drives()
+    {
+        var (lea, key, _) = await SignedInAsync("lea");
+        var (bob, _, _) = await SignedInAsync("bob");
+        string[] collections = ["drive_versions", "drive_version_chunks", "drive_writes"];
+        foreach (var user in new[] { lea, bob })
+        {
+            foreach (var name in collections) await Raw(name).InsertOneAsync(new BsonDocument { ["user"] = user.Id, ["head"] = ObjectId.GenerateNewId() }, cancellationToken: Ct);
+        }
+
+        Assert.True(await Deletion().DeleteOwnAccountAsync(lea, key, Password, "lea", Ct));
+
+        foreach (var name in collections) Assert.Equal((0, 1), (await CountAsync(name, "user", lea.Id), await CountAsync(name, "user", bob.Id)));
+    }
+
+    /// <summary>Not on the list, the account would come back with a restore and nobody be told.</summary>
+    [Fact]
+    public async Task An_account_deleted_as_the_request_ends_is_on_the_deletion_list()
+    {
+        TempListPath();
+        var (lea, key, _) = await SignedInAsync("lea");
+        await Raw("drive_version_chunks").InsertOneAsync(new BsonDocument { ["user"] = lea.Id, ["head"] = ObjectId.GenerateNewId() }, cancellationToken: Ct);
+        using var leaves = new CancellationTokenSource();
+        var deletion = Deletion();
+        deletion.FaultAt = _ => leaves.CancelAsync();
+
+        Assert.True(await deletion.DeleteOwnAccountAsync(lea, key, Password, "lea", leaves.Token));
+
+        Assert.Contains(lea.Id, await List().ReadAsync(Ct));
+        Assert.Equal(0, await CountAsync("drive_version_chunks", "user", lea.Id));
+    }
 }

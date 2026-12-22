@@ -271,6 +271,23 @@ public sealed class UserDocument
     [BsonElement("zotero"), BsonIgnoreIfNull]
     public byte[]? Zotero { get; set; }
 
+    /// <summary>The keys of their drives' kept versions and record of writes, a list sealed under a key derived from the user key
+    /// (<see cref="Drives.DriveKeys"/>), and sealed again, with a new key added, when the user key changes
+    /// (<see cref="UserKeyRotation"/>); null before the first write to a drive.</summary>
+    [BsonElement("driveKeys"), BsonIgnoreIfNull]
+    public byte[]? DriveKeys { get; set; }
+
+    /// <summary>How many days what a write to a drive replaced or deleted is kept
+    /// (<see cref="Drives.KeptVersions.SetDaysAsync"/>); null for the least.</summary>
+    [BsonElement("keptDays"), BsonIgnoreIfNull]
+    public int? KeptDays { get; set; }
+
+    /// <summary>Random bytes, set anew in the transaction that writes a kept version, a record's entry or <see cref="KeptDays"/>: a real
+    /// write to this document, so that these conflict with each other, with a change of the user key and with the account's
+    /// deletion. They say nothing.</summary>
+    [BsonElement("driveTurn"), BsonIgnoreIfNull]
+    public byte[]? DriveTurn { get; set; }
+
     /// <summary>Her fetch sites, hosts and headers, sealed under her fetch key (<see cref="Curl.FetchSites"/>); null until
     /// she adds one, or while her sites are still the preview's (<see cref="PreviewFetchSites"/>).</summary>
     [BsonElement("fetchSitesSealed"), BsonIgnoreIfNull]

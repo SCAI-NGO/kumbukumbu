@@ -234,17 +234,20 @@ towards the 120 requests a minute.
   keep takes 2 hours at most**, else nothing is written, and a restore or download first moves a head that expires
   within a day on by a day. Raising the days touches heads only. A head gets its time from the setting in the
   transaction that writes it, which also writes to the setting's document, so that a change at the same moment conflicts
-  and can't miss it. In the clear: whose it is, the drive's id, the size, the times.
+  and can't miss it. In the clear: whose it is, the drive's id, the size,
+  the times, the number of chunks, the key's id and until when its write may be under way; on her account the days chosen
+  and random bytes that make these writes conflict.
 - They count against her storage as a figure of the person's, beside those of her vaults, reserved before a file is
   fetched; if her usage isn't known yet, it is counted first. `df` and Settings show it as a line of its own.
 - Deleting the account deletes heads, keys and the record in its transaction and the chunks right after it, as they
-  would weigh too much on one; the sweep takes what is left. A head is written only while the account exists.
+  would weigh too much on one; the sweep takes what is left. That holds for a version whose write is still
+  under way as well: an erasure doesn't wait, and nobody could open it afterwards. A head is written only while the account exists.
 - **Restore** takes the same path. An existing file: check, keep, replace. A deleted one: create, refused if the name is
   taken or the folder gone, with the download beside it. The confirmation says that shares, comments and the server's own
   versions don't come back. Only `.md` and `.py` are restored over an existing file, as only they can be changed.
 - **Delete now:** one, or all. For what had to be erased for data protection reasons; the entry in the record stays, with
-  "kept version deleted". One whose write is still running, or whose outcome is unknown for less than 15 minutes, can't be
-  deleted yet.
+  "kept version deleted". One whose write isn't known to be made can't be deleted for 15 minutes: the write may still be under way, or a
+  server finish it late. A write that rests on a kept version therefore begins within 5 minutes of it and takes at most 8.
 - **Removing the drive** says how many there are and offers them as a ZIP. They stay until their time is up, listed with
   the removed drive's name: to download, no longer to restore.
 - A hidden discreet drive's versions and entries are hidden with it, also after its removal.
@@ -254,7 +257,7 @@ towards the 120 requests a minute.
 Each write leaves an entry: time, person or agent (by name), the drive, the file, the action, who approved, the outcome
 (done, not written, unknown) and the kept version. Sealed under the same keys: **the admin can't read it**. It outlives
 the kept versions and goes with the account. She reads it in the web app and exports it as CSV. In the clear are only
-the person, the drive's id, the time and the attempt id. The server's log names the drive's id, the method and the
+the person, the drive's id, the time, the attempt id and the key's id. The server's log names the drive's id, the method and the
 status, never a file, a path or content.
 
 ## 9. The web app

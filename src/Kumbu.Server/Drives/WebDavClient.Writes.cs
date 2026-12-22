@@ -13,6 +13,23 @@ public readonly record struct DavWrite(int? Status)
     public bool Succeeded => Status is 200 or 201 or 204;
 }
 
+/// <summary>A file as <see cref="WebDavClient.GetForKeepingAsync"/> alone gives it: the content of <see cref="State"/>, whole or refused as it
+/// is read, with a strong ETag that a write can rest on. Only this can be kept.</summary>
+public sealed class WholeFile : IAsyncDisposable
+{
+    private readonly DavFile _file;
+
+    internal WholeFile(Uri address, DavEntry state, DavFile file) => (Address, State, _file) = (address, state, file);
+
+    public Uri Address { get; }
+
+    public DavEntry State { get; }
+
+    public Stream Content => _file.Content;
+
+    public ValueTask DisposeAsync() => _file.DisposeAsync();
+}
+
 /// <summary>What the check of a server's conditions found (writing to drives design §6). <see cref="Failed"/>: the step
 /// that went wrong, null when all held. <see cref="LeftBehind"/>: the test file could not be removed again.</summary>
 public sealed record ConditionCheck(string? Failed, bool LeftBehind)
@@ -53,11 +70,18 @@ public sealed partial class WebDavClient
     /// a day.</summary>
     public static readonly TimeSpan KeepDeadline = TimeSpan.FromHours(2);
 
+    /// <summary>A write that rests on a kept version ends within this in all, broken off if need be before its last part went:
+    /// after <see cref="KeptVersions.Busy"/> the version could be deleted.</summary>
+    public static readonly TimeSpan KeptWrite = TimeSpan.FromMinutes(8);
+
     /// <summary>The tests' way to shorter waits.</summary>
     internal TimeSpan WriteStallTimeout { get; init; } = WriteStall;
 
     /// <inheritdoc cref="WriteStallTimeout"/>
     internal TimeSpan WriteAnswerTimeout { get; init; } = WriteAnswer;
+
+    /// <inheritdoc cref="WriteStallTimeout"/>
+    internal TimeSpan KeptWriteTimeout { get; init; } = KeptWrite;
 
     /// <summary>A file changed less than this before it is read may change again without a new ETag, as an ETag may be made of
     /// the size and the time in whole seconds: it is no proof yet of what a later write meets (RFC 9110 §8.8.2.2).</summary>
@@ -89,13 +113,13 @@ public sealed partial class WebDavClient
     /// refusal: only a 200 with that very ETag will do, and a body of another length than the state's is refused, at the
     /// latest when it ends. A file changed a moment ago is read again after <see cref="ETagSettles"/>, so that any change
     /// after this one has another ETag; without the server's own times that can't be told, and the file stays read-only.</summary>
-    public async Task<DavFile> GetForKeepingAsync(Uri address, DriveCredentials c, DavEntry state, long maxBytes, CancellationToken ct)
+    public async Task<WholeFile> GetForKeepingAsync(Uri address, DriveCredentials c, DavEntry state, long maxBytes, CancellationToken ct)
     {
         for (var again = false; ; again = true)
         {
             var (file, date, modified) = await ReadWholeAsync(address, c, state, maxBytes, ct);
             // One clock tells both (the check saw to that), so a time ahead of it was set by a client and is no fresh change.
-            if (date is { } d && modified is { } m && (d - m).Duration() >= FreshlyChanged) return file;
+            if (date is { } d && modified is { } m && (d - m).Duration() >= FreshlyChanged) return new WholeFile(address, state, file);
             await file.DisposeAsync();
             if (date is null || modified is null) throw NotWritable();
             if (again) throw Changed();
@@ -139,12 +163,12 @@ public sealed partial class WebDavClient
         WriteAsync(HttpMethod.Put, address, c, path, Condition.New, content, length, ct);
 
     /// <summary>Replaces the file <paramref name="kept"/> holds, if it is still that one.</summary>
-    public Task<DavWrite> ReplaceFileAsync(Uri address, DriveCredentials c, KeptVersion kept, ReadOnlyMemory<byte> content, CancellationToken ct) =>
-        PutAsync(address, c, kept.Path, Condition.Still(kept.ETag), content, ct);
+    public Task<DavWrite> ReplaceFileAsync(DriveCredentials c, KeptVersion kept, ReadOnlyMemory<byte> content, CancellationToken ct) =>
+        PutAsync(kept.Address, c, kept.Path, Condition.Still(kept.Take()), content, ct, KeptWriteTimeout);
 
     /// <summary>Deletes the file <paramref name="kept"/> holds, if it is still that one.</summary>
-    public Task<DavWrite> DeleteFileAsync(Uri address, DriveCredentials c, KeptVersion kept, CancellationToken ct) =>
-        DeleteAsync(address, c, kept.Path, Condition.Still(kept.ETag), ct);
+    public Task<DavWrite> DeleteFileAsync(DriveCredentials c, KeptVersion kept, CancellationToken ct) =>
+        DeleteAsync(kept.Address, c, kept.Path, Condition.Still(kept.Take()), ct, KeptWriteTimeout);
 
     /// <summary>
     /// Tries, on a file of its own in <paramref name="folder"/>, whether the server honours the conditions the writes rest on
@@ -262,12 +286,12 @@ public sealed partial class WebDavClient
         }
     }
 
-    private Task<DavWrite> PutAsync(Uri address, DriveCredentials c, string path, Condition condition, ReadOnlyMemory<byte> content, CancellationToken ct) =>
-        WriteAsync(HttpMethod.Put, address, c, path, condition, new MemoryStream(content.ToArray(), writable: false), content.Length, ct);
+    private Task<DavWrite> PutAsync(Uri address, DriveCredentials c, string path, Condition condition, ReadOnlyMemory<byte> content, CancellationToken ct, TimeSpan? deadline = null) =>
+        WriteAsync(HttpMethod.Put, address, c, path, condition, new MemoryStream(content.ToArray(), writable: false), content.Length, ct, deadline);
 
     // With an empty body, which is what keeps the runtime from sending it again.
-    private Task<DavWrite> DeleteAsync(Uri address, DriveCredentials c, string path, Condition condition, CancellationToken ct) =>
-        WriteAsync(HttpMethod.Delete, address, c, path, condition, Stream.Null, 0, ct);
+    private Task<DavWrite> DeleteAsync(Uri address, DriveCredentials c, string path, Condition condition, CancellationToken ct, TimeSpan? deadline = null) =>
+        WriteAsync(HttpMethod.Delete, address, c, path, condition, Stream.Null, 0, ct, deadline);
 
     /// <summary>The condition a write goes with. There is no write without one.</summary>
     private readonly record struct Condition
@@ -291,12 +315,15 @@ public sealed partial class WebDavClient
     /// <summary>Sends one write with its condition, once. Whatever goes wrong from there on, the content's own failure and the
     /// caller's cancelling included, is "no answer": the server may have made the write, and only looking tells. Every
     /// status is the caller's to judge, a redirect's too, which is not followed.</summary>
-    private async Task<DavWrite> WriteAsync(HttpMethod method, Uri address, DriveCredentials c, string path, Condition condition, Stream content, long length, CancellationToken ct)
+    private async Task<DavWrite> WriteAsync(
+        HttpMethod method, Uri address, DriveCredentials c, string path, Condition condition, Stream content, long length, CancellationToken ct, TimeSpan? deadline = null)
     {
         var (url, own) = Target(address, path, folder: false);
         if (own == "/") throw new ArgumentException("The drive itself is no file.", nameof(path));
         ct.ThrowIfCancellationRequested();
-        using var wait = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        if (deadline is { } most) limit.CancelAfter(most);
+        using var wait = CancellationTokenSource.CreateLinkedTokenSource(limit.Token);
         using var request = new HttpRequestMessage(method, url);
         Prepare(request, c);
         request.Headers.Add(condition.Header, condition.Value);
@@ -336,7 +363,7 @@ public sealed partial class WebDavClient
     private static DriveException NotWritable() =>
         new(DriveException.NotWritable, "The server doesn't say reliably which version of this file it holds, so Kumbu² leaves it read-only.");
 
-    private static DriveException Changed() =>
+    internal static DriveException Changed() =>
         new(DriveException.Changed, "This file changed on the server meanwhile.");
 
     /// <summary>A body of exactly the length it declares, sent once: the runtime can't send it again on a second connection.

@@ -15,7 +15,7 @@ public sealed class WebDavSocketTests
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed class Kept(string path, string etag) : KeptVersion(path, etag);
+    private sealed class Kept(string path, string etag) : KeptVersion(new Uri("https://dav.example.org/"), path, etag, default, System.Diagnostics.Stopwatch.GetTimestamp());
 
     private sealed class Factory(HttpMessageHandler handler) : IHttpClientFactory
     {
@@ -153,8 +153,8 @@ public sealed class WebDavSocketTests
         Assert.Equal(201, (await client.CreateFileAsync(address, Chris, "/first.md", new MemoryStream([1]), 1, Ct)).Status);
 
         var kept = new Kept("/a.md", "\"a\"");
-        var answer = write == "DELETE" ? await client.DeleteFileAsync(address, Chris, kept, Ct)
-            : await client.ReplaceFileAsync(address, Chris, kept, new byte[write == "PUT" ? 5 : 0], Ct);
+        var answer = write == "DELETE" ? await client.DeleteFileAsync(Chris, kept, Ct)
+            : await client.ReplaceFileAsync(Chris, kept, new byte[write == "PUT" ? 5 : 0], Ct);
 
         Assert.Null(answer.Status);
         Assert.Equal(2, server.Requests.Count);

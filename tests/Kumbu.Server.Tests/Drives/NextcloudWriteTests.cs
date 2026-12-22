@@ -12,7 +12,7 @@ public sealed class NextcloudWriteTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private sealed class Kept(string path, string etag) : KeptVersion(path, etag);
+    private sealed class Kept(Uri address, string path, string etag) : KeptVersion(address, path, etag, default, System.Diagnostics.Stopwatch.GetTimestamp());
 
     private sealed class ToHttp(Uri server) : DelegatingHandler(Unchecked())
     {
@@ -75,13 +75,13 @@ public sealed class NextcloudWriteTests
             Assert.Equal(text, stored.ToArray());
         }
 
-        var kept = new Kept(path, state!.StrongETag!);
-        Assert.Equal(204, (await client.ReplaceFileAsync(address, chris, kept, "new"u8.ToArray(), Ct)).Status);
-        Assert.Equal(412, (await client.ReplaceFileAsync(address, chris, kept, "newer"u8.ToArray(), Ct)).Status);
-        Assert.Equal(412, (await client.DeleteFileAsync(address, chris, kept, Ct)).Status);
+        var old = state!.StrongETag!;
+        Assert.Equal(204, (await client.ReplaceFileAsync(chris, new Kept(address, path, old), "new"u8.ToArray(), Ct)).Status);
+        Assert.Equal(412, (await client.ReplaceFileAsync(chris, new Kept(address, path, old), "newer"u8.ToArray(), Ct)).Status);
+        Assert.Equal(412, (await client.DeleteFileAsync(chris, new Kept(address, path, old), Ct)).Status);
         var now = await client.StateAsync(address, chris, path, Ct);
         Assert.Equal(3, now!.Size);
-        Assert.Equal(204, (await client.DeleteFileAsync(address, chris, new Kept(path, now.StrongETag!), Ct)).Status);
+        Assert.Equal(204, (await client.DeleteFileAsync(chris, new Kept(address, path, now.StrongETag!), Ct)).Status);
         Assert.Null(await client.StateAsync(address, chris, path, Ct));
     }
 

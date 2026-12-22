@@ -46,6 +46,7 @@ public sealed class Admin(
         var vaultsByOwner = owned.Where(s => existing.Contains(s.Vault)).GroupBy(s => s.Owner!).ToDictionary(g => g.Key, g => g.Select(s => s.Vault).Distinct().ToList());
 
         var bytesByVault = await BytesByVaultAsync([.. existing], ct);
+        var keptByUser = await KeptBytesAsync([.. users.Select(u => u.Id)], ct);
         var memberships = db.GetCollection<Sharing.MembershipDocument>(Sharing.Memberships.CollectionName);
         var mf = Builders<Sharing.MembershipDocument>.Filter;
         var withMembers = (await memberships.Distinct(m => m.Vault, mf.In(m => m.Vault, existing) & mf.Eq(m => m.Status, Sharing.MembershipStatus.Active), cancellationToken: ct).ToListAsync(ct)).ToHashSet();
@@ -53,7 +54,7 @@ public sealed class Admin(
         {
             var vaults = vaultsByOwner.GetValueOrDefault(u.Id) ?? [];
             return new UserSummary(
-                u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, vaults.Count, vaults.Sum(v => bytesByVault.GetValueOrDefault(v)),
+                u.Id, u.Username, u.Display, u.Role, u.Active, u.CreatedAt, u.LastSignInAt, vaults.Count, vaults.Sum(v => bytesByVault.GetValueOrDefault(v)) + keptByUser.GetValueOrDefault(u.Id),
                 vaults.Count(withMembers.Contains), u.Quota, u.TwoFactor, u.Mounts);
         })];
     }
@@ -235,6 +236,9 @@ public sealed class Admin(
             "{Admin} set {Kind} vaults of {Username} to {Allowed}", acting.Username, kind, target.Username, allowed switch { null => "the server's setting", true => "allowed", false => "denied" });
         return true;
     }
+
+    /// <summary>What the kept versions of these people's drives take: part of the same two figures.</summary>
+    internal Task<Dictionary<string, long>> KeptBytesAsync(IReadOnlyList<string> userIds, CancellationToken ct) => Drives.KeptVersions.BytesByUserAsync(db, userIds, ct);
 
     /// <summary>The BSON size of every document of these vaults, summed per vault: what they take in the database. The
     /// user list's figure, and the storage quota's (<see cref="StorageQuota"/>) for one owner's vaults.</summary>
