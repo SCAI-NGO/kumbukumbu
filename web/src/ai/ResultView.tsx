@@ -132,7 +132,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
           const path = newNoteName(run.path, suffix ?? "", n);
           try {
             // Without a version the write only creates: a 409 is a note of that name.
-            await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content: newNoteText(run.target, run.base.content, run.text) } }));
+            await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content: newNoteText(run.target, run.text) } }));
           } catch (e) {
             if (e instanceof HttpError && e.status === 409 && n < 99) continue;
             throw e;

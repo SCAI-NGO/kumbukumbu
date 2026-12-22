@@ -17,41 +17,13 @@ describe("Accept's text per mode (spec §8.3)", () => {
     expect(accepted("insert", note, "## Summary\n\nA meeting.")).toBe("---\ntags: [work]\nwhen: 2026-12-12\n---\n## Summary\n\nA meeting.\n\n---\n\n# Lindenhof\n\nwe met teh team.\n");
   });
 
-  it("drops a frontmatter block the result starts with", () => {
-    expect(accepted("replace", "teh text", "---\nglossary: true\n---\nThe text.")).toBe("The text.\n");
-    expect(accepted("replace", note, "---\nglossary: true\n---\n# Lindenhof")).toBe("---\ntags: [work]\nwhen: 2026-12-12\n---\n# Lindenhof\n");
-    expect(newNoteText("Klingon", note, "---\ntranslations: true\n---\nText")).toBe("Text\n");
-    expect(newNoteText("Deutsch", note, "---\nlang: en\n---\nText")).toBe("---\nlang: de\n---\nText\n");
-  });
-
-  it("keeps a result that starts with a thematic break, a blank line before it so that it opens no properties", () => {
-    expect(accepted("replace", "teh text", "---\nThe text.\n\n---\n\nMore.")).toBe("\n---\nThe text.\n\n---\n\nMore.\n");
-    expect(accepted("replace", "teh text", "---\ntitle: x\n  - nested\n- item\n\n...\nThe text.")).toBe("The text.\n");
-  });
-
-  it("keeps a block that is the note's own text: a rule, a list, a rule", () => {
-    const list = "\n---\n\n- teh one\n\n---\n\nend\n";
-    const fixed = "---\n\n- the one\n\n---\n\nend";
-    expect(accepted("replace", `---\na: 1\n---${list}`, fixed)).toBe(`---\na: 1\n---\n${fixed}\n`);
-    // Without properties it still gains none.
-    expect(accepted("replace", list, fixed)).toBe(`\n${fixed}\n`);
-    expect(newNoteText("Klingon", list, fixed)).toBe(`\n${fixed}\n`);
-    expect(accepted("replace", "teh text", "---\n- all\n---")).toBe("\n---\n- all\n---\n");
-  });
-
-  it.each([
-    ["* buy milk", "- buy milk", "---"],
-    ["**Status:** open", "Status: open", "---"],
-    ["Übersicht: alles", "Overview: everything", "---"],
-    ["- buy milk", "- buy milk", "***"],
-    ["- buy milk", "- buy milk", "_ _ _"],
-  ])("keeps the block though the model wrote it in another spelling: %s", (line, restyled, rule) => {
-    const body = `${rule}\n${line}\n${rule}\nTxt\n`;
-    const result = `---\n${restyled}\n---\nText`;
-    expect(accepted("replace", `---\na: 1\n---\n${body}`, result)).toBe(`---\na: 1\n---\n${result}\n`);
-    expect(newNoteText("English", `---\na: 1\n---\n${body}`, result)).toBe(`---\nlang: en\n---\n${result}\n`);
-    expect(accepted("replace", `\n${body}`, result)).toBe(`\n${result}\n`);
-    if (rule !== "---") expect(acceptedOn({ from: 0, to: body.length }, body, result)).toBe(`\n${result}\n`);
+  it("sets no properties, and keeps a block the result starts with as text: it may be the person's own lines", () => {
+    const list = "---\nWhen: Monday\n- milk\n---\n\nText";
+    expect(accepted("replace", "When: Monday\n- milk\n\nteh text", list)).toBe(`\n${list}\n`);
+    expect(accepted("replace", note, list)).toBe(`---\ntags: [work]\nwhen: 2026-12-12\n---\n${list}\n`);
+    expect(accepted("insert", "Text", list)).toBe(`\n${list}\n\n---\n\nText`);
+    expect(newNoteText("Klingon", list)).toBe(`\n${list}\n`);
+    expect(newNoteText("Deutsch", list)).toBe(`---\nlang: de\n---\n${list}\n`);
   });
 
   it("keeps the line endings of a frontmatter written with CRLF", () => {
@@ -77,8 +49,8 @@ describe("a translation's new note (spec §8.4)", () => {
     expect(languageOf("english")).toBe("en");
     expect(languageOf("pt-br")).toBe("pt-BR");
     expect(languageOf("Wiener Dialekt")).toBeNull();
-    expect(newNoteText("Français", note, "# Bonjour")).toBe("---\nlang: fr\n---\n# Bonjour\n");
-    expect(newNoteText("Wiener Dialekt", note, "# Servus\n\n")).toBe("# Servus\n");
+    expect(newNoteText("Français", "# Bonjour")).toBe("---\nlang: fr\n---\n# Bonjour\n");
+    expect(newNoteText("Wiener Dialekt", "# Servus\n\n")).toBe("# Servus\n");
   });
 });
 
@@ -98,7 +70,7 @@ describe("a result on a selection (deepened AI actions spec §1)", () => {
   });
 
   it("never gives the note properties", () => {
-    expect(acceptedOn({ from: 0, to: 3 }, "teh rest", "---\nglossary: true\n---\nThe")).toBe("The rest");
+    expect(acceptedOn({ from: 0, to: 3 }, "teh rest", "---\nglossary: true\n---\nThe")).toBe("\n---\nglossary: true\n---\nThe rest");
     // An opening line whose closing one stands further down in the note.
     expect(acceptedOn({ from: 0, to: 3 }, "teh\n---\nrest", "---\nglossary: true")).toBe("\n---\nglossary: true\n---\nrest");
   });

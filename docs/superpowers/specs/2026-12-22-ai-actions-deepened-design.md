@@ -29,10 +29,10 @@ run writes nothing, and what comes of it is saved by S1, checked against the ver
 - **Every result replaces the range**, whatever the action's or prompt's mode, except `show`, which stays Copy only.
   *(maintainer: "the result replaces only that range")* *Why for `insert` and `new` too:* "on top" and "a new note" are
   about whole notes; one rule is easier to foresee than one per mode, and Copy remains.
-- The white space around the selected text stays, so a selected line keeps its line break. A frontmatter block the answer
-  starts with is dropped only at the note's start, where it would give the note properties; nor can a rule at its start
-  do that by finding its closing line further down (a blank line goes before it). Anywhere else a rule, a list and a rule
-  are the person's own text and stay; for a whole note that begins with such a block they do too.
+- The white space around the selected text stays, so a selected line keeps its line break. No result sets a
+  note's properties: where a rule at its start would open them, a blank line goes before it. Nothing of a result is
+  dropped, for a whole note neither. *Why:* until now a block that read like properties was, but `When: Monday` or a list
+  between two rules may be the person's own lines; Accept writes what the view shows.
 - What a run is on is settled by the press, not by what is selected once the text is saved: never the whole note in place
   of a selection. Run again and "Other language…" keep the earlier run's scope, the whole note included.
 - With the note open in Edit mode, Accept puts the result into the editor, one step of its undo, and saves it there. *Why:*
