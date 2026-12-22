@@ -12,7 +12,7 @@ namespace Kumbu.Core.Notes;
 /// <c>mv</c>: moves one note or attachment, or a folder of them, within a vault and rewrites every link whose target
 /// the move would change. Everything (moves, link rewrites, move records) is one batch: all or nothing.
 /// </summary>
-public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller caller)
+public sealed partial class NoteMover(INoteStore store, TimeProvider time, ICaller caller)
 {
     /// <summary>The clock moves are made by, for the commands that build on them.</summary>
     internal TimeProvider Time => time;
@@ -350,6 +350,16 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
                 $"{command}: nothing was moved: {string.Join(", ", conflicts.Select(c => c.Value))} changed or appeared meanwhile; try again");
         }
 
+        var elsewhere = rewriteLinks ? await RewriteAddressesAsync(moves, vault.Segments[0], command, now) : null;
+        links += elsewhere?.Links ?? 0;
+        hidden += elsewhere?.Hidden ?? 0;
+        changed.AddRange(elsewhere?.Changed.Except(changed) ?? []);
+        // The moved note named itself by its address: its version is the one after that rewrite.
+        if (version is not null && map.Count == 1 && elsewhere?.Changed.Contains(map.Values.First()) == true && await store.GetAsync(map.Values.First(), ct) is { } again)
+        {
+            version = version with { Token = again.Version };
+        }
+
         if (!rewriteLinks) message += "; links left as they are (--keep-links)";
         else if (changed.Count + hidden == 0) message += "; no links needed rewriting";
         else
@@ -358,6 +368,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
             if (hidden > 0) named.Add(hidden == 1 ? "a note hidden from you" : $"{hidden} notes hidden from you");
             message += $"; rewrote {links} {(links == 1 ? "link" : "links")} in {string.Join(", ", named)}";
         }
+
+        message += elsewhere?.Note;
 
         return ShellResult.Ok(message) with { Version = map.Count == 1 ? version : null };
     }

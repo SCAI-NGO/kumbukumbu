@@ -242,6 +242,9 @@ public sealed record LinkView(int Line, string Raw, string Target, string Kind, 
 /// drive's file its server couldn't give, so <c>text</c> is empty (the WebDAV drives design §6.2).</summary>
 public sealed record BacklinkView(string Path, int Line, string Text, bool Ambiguous, string? External = null, bool TextUnavailable = false);
 
+/// <summary>Where a note or file is now; <c>path</c> null when it is nowhere the caller can see.</summary>
+public sealed record NowAtView(string? Path);
+
 /// <summary>A line of another note naming the note without linking to it, 1-based; <c>marks</c>: where in <c>text</c>
 /// the title stands (UTF-16 offsets).</summary>
 public sealed record MentionView(string Path, int Line, string Text, MentionMarkView[] Marks);
@@ -341,6 +344,7 @@ public static class NoteApi
 
         api.MapGet("/links/{vault}/{**path}", LinksAsync).Errors(400, 401, 404, 503);
         api.MapGet("/backlinks/{vault}/{**path}", BacklinksAsync).Errors(400, 401, 404, 503);
+        api.MapGet("/moved/{vault}/{**path}", MovedAsync).Errors(400, 401, 503);
         api.MapGet("/mentions/{vault}/{**path}", MentionsAsync).Errors(400, 401, 404, 503);
         api.MapGet("/citations/{vault}", CitationsAsync).Errors(400, 401, 404, 503);
         api.MapGet("/history/{vault}/{**path}", HistoryAsync).Errors(400, 401, 404, 503);
@@ -1168,6 +1172,14 @@ public static class NoteApi
         return TypedResults.Ok(backlinks
             .Select(b => new BacklinkView(b.Source.Value, b.Line + 1, b.Text ?? "", b.Ambiguous, external.GetValueOrDefault(b.Source), TextUnavailable: b.Text is null))
             .ToArray());
+    }
+
+    /// <summary>Where the note or file once at the path is now, for an address that names its old place (links across vaults
+    /// design §4). Null for whatever reason there is none: no such vault for the caller, or no such note.</summary>
+    private static async Task<Ok<NowAtView>> MovedAsync(string vault, string? path, INoteStore store, CancellationToken ct)
+    {
+        var target = await VaultLinks.FollowAsync(store, ApiPaths.Parse(vault, path, PathKind.NoteOrAttachment), ct);
+        return TypedResults.Ok(new NowAtView(target is not null && !(await store.HiddenAsync(VaultPath.Root.Child(target.Segments[0]), ct)).Contains(target) ? target.Value : null));
     }
 
     /// <summary>The unlinked mentions of a note: its title as a whole word in other notes of its vault; archived ones
