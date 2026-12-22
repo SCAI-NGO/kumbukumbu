@@ -227,6 +227,7 @@ export default {
     headings: "リンクする見出し",
     blocks: "リンクするブロック",
     dates: "リンクする日付",
+    told: "{{vault}} のほかのメンバーにも、この名前とフォルダーが見えます。",
   },
   dateShortcuts: {
     today: "今日、{{date}}",

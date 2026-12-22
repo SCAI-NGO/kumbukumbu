@@ -227,6 +227,7 @@ export default {
     headings: "可連結的標題",
     blocks: "可連結的區塊",
     dates: "可連結的日期",
+    told: "{{vault}} 的其他人會看到這個名稱與資料夾。",
   },
   dateShortcuts: {
     today: "今天，{{date}}",

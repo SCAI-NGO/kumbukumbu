@@ -438,7 +438,7 @@ function FileMenu({
     ...(note && onOpenBeside ? [entry("note.open-beside", () => onOpenBeside(path))] : []),
     ...(note && onGraph ? [entry("note.graph", () => onGraph(path))] : []),
     entry("file.copy", () => onCopyItem({ kind: note ? "note" : "attachment", path })),
-    ...copyItems(path, names, note, copy),
+    ...copyItems(path, names, note, vault?.id, copy),
     ...(changes && !renaming ? guarded([entry("file.rename", () => onMove({ kind: note ? "note" : "attachment", path }), { in: "tree", needsConnection: moves })]) : []),
     ...(writes && note && onFlag && flaggable(path) ? [flagItem(row.flag, (flag) => onFlag(path, flag), () => onFlag(path))] : []),
     ...(writes && note && onDate ? calendarItems(path, dated, onDate, onRemoveDate, onTask) : []),

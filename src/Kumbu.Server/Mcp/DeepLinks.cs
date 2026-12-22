@@ -25,5 +25,5 @@ public sealed class DeepLinks(RequestCaller caller, IHttpContextAccessor http, I
 
     /// <summary>Each segment is escaped on its own, so a <c>#</c> or <c>?</c> in a name stays in the path.</summary>
     public static string Url(string origin, string vaultId, IEnumerable<string> segmentsInsideVault) =>
-        $"{origin}/n/{vaultId}/{string.Join('/', segmentsInsideVault.Select(Uri.EscapeDataString))}";
+        $"{origin}/n/{vaultId}/{Kumbu.Core.Links.VaultLink.Encode(segmentsInsideVault)}";
 }

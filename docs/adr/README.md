@@ -227,5 +227,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0214](0214-a-vaults-owner-may-narrow-the-models-of-ai-actions.md) | A vault's owner may narrow the models of AI actions | Proposed |
 | [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md) | Semantic search on a server key has a rate, and its budgets may pause indexing | Accepted |
 | [0217](0217-an-article-carries-a-short-list-of-facts-from-its-wikidata-item.md) | An article carries a short list of facts from its Wikidata item | Proposed |
+| [0216](0216-a-link-into-another-vault-is-its-web-address.md) | A link into another vault is its web address, and tells nobody about a vault they can't open | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

@@ -232,6 +232,7 @@ export default {
     headings: "Titres à lier",
     blocks: "Blocs à lier",
     dates: "Dates à lier",
+    told: "Les autres personnes de {{vault}} verront ce nom et ce dossier.",
   },
   dateShortcuts: {
     today: "Aujourd'hui, {{date}}",

@@ -232,6 +232,7 @@ export default {
     headings: "Títulos para linkar",
     blocks: "Blocos para linkar",
     dates: "Datas para linkar",
+    told: "As outras pessoas em {{vault}} verão este nome e esta pasta.",
   },
   dateShortcuts: {
     today: "Hoje, {{date}}",

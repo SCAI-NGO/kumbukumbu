@@ -130,6 +130,12 @@ describe("unlinked mentions", () => {
     expect(linked.compareDocumentPosition(unlinked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  it("lists a note of another vault under that vault's name", async () => {
+    fakeApi({ [`GET /api/backlinks${PLAN}`]: () => json(200, [{ path: "/Diary/2026/today.md", line: 1, text: "", ambiguous: false }]) });
+    show(<BacklinksList path={PLAN} />);
+    expect(await screen.findByRole("button", { name: /today/ })).toHaveTextContent("todayDiary / 2026");
+  });
+
   it("a mention's text is never markup", async () => {
     fakeApi({ [mentionsUrl]: () => json(200, [{ ...dated, text: "<b>plan</b> here", marks: [{ start: 3, length: 4 }] }]) });
     show(<UnlinkedMentions path={PLAN} />);

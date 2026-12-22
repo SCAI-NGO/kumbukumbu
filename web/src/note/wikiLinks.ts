@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import type { NoteAt } from "../api/paths";
 import type { components } from "../api/schema";
 import { sizeOf, withoutSize } from "./embedSize";
 
@@ -257,4 +258,12 @@ export function subpathBlock(raw: string): string | null {
 export function subpathHeading(raw: string): string | null {
   const fragment = subpath(raw)?.trim();
   return fragment && !fragment.startsWith("^") ? fragment : null;
+}
+
+/** Where a link to another note opens it: at the block or the heading its subpath names, else as usual. */
+export function noteAt(raw: string): NoteAt | undefined {
+  const block = subpathBlock(raw);
+  if (block) return { block };
+  const heading = subpathHeading(raw);
+  return heading ? { heading } : undefined;
 }
