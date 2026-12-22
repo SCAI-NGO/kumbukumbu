@@ -26,7 +26,8 @@ For everything that isn't the person's own vault, every change of content goes t
 
 Agents take all five steps; what can't be proposed is refused. People take the last three: their own act is the approval.
 **Nothing is destroyed that Kumbu² can't bring back.** Trust given to a vault's people (ADR 0171) spares an agent the
-first two steps, never the kept version. Drives know no such trust.
+first two steps, never the kept version. Drives know no such trust: an agent's change there is always a
+proposal, not only by default as ADR 0203 has it.
 
 The rule is held in one place per kind of target (the store for vaults, one writer for drives, and
 the caller's right for skills), and
@@ -50,8 +51,8 @@ every vault, as ADR 0171 has it: they are instructions, not only text.
 ## Consequences
 
 - Drives are writable only once all five steps exist for them.
-- "Kept" has bounds, and they are part of the promise: ten versions of a note or file, thirty days in the trash, as long as the
-  person's setting for a drive. A few deliberate acts of a person destroy for good (emptying the trash, deleting a vault);
+- "Kept" has bounds, and they are part of the promise: ten versions of a note or file, thirty days in the trash, and for
+  a drive's kept versions thirty days, or up to ninety if the person chooses. A few deliberate acts of a person destroy for good (emptying the trash, deleting a vault);
   the spec names each, and none is an agent's to do outside its person's own vault (once the spec's G2 is closed).
 - A new endpoint, shell command or tool must be entered in the table, with its test, before it can be merged.
 - A WebDAV share counts as a person, whatever program holds it (ADR 0171): it takes the last three steps only.

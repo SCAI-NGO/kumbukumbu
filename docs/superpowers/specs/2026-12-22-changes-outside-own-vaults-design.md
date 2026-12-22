@@ -41,8 +41,8 @@ writer here is a credential: a session, or one key, connection or share.
   access is the one the request opened, see G6); the revision is compared and the state kept in one transaction.
 - Skills in a vault that isn't guarded itself (a person's own, a trusted one): `RequestCaller.Refuse`, which every way that
   writes asks for each path it changes. The store doesn't know this rule (G7).
-- Drives: refused in the same store today (`RequireNoDrive`). When writing comes, a single writer
-  replaces that refusal and holds steps 3 to 5 for every caller, so no route can leave one out.
+- Drives: refused in the same store today (`RequireNoDrive`). When writing comes, the store goes
+  on refusing, and a single writer beside it holds steps 3 to 5 for every caller, so no route can leave one out.
 
 ## 2. Shared vaults
 
@@ -50,7 +50,7 @@ How to read the columns. *Agent*: **P** becomes a proposal, **R** is refused wit
 way is a person's session's alone. With the person's trust, P and R both become a direct write, which still takes the last
 three steps. *Check*: **V** the caller names the version it saw; **T** a plan token over everything the preview showed;
 **L** the server reads, changes only the part asked for and writes against the revision read, trying again on the new
-state; **S** the store alone compares (nothing is lost, but the caller isn't told of a change they hadn't seen; a target that is taken is refused). *Keep*:
+state or answering that it changed; **S** the store alone compares (nothing is lost, but the caller isn't told of a change they hadn't seen; a target that is taken is refused). *Keep*:
 **H** the history, **B** the trash (the bin), **N** nothing is replaced.
 
 | # | Way | Agent | Check | Keep |
@@ -65,7 +65,7 @@ state; **S** the store alone compares (nothing is lost, but the caller isn't tol
 | S8 | Move or rename, within a vault or to another: `mv`, `POST /api/move`, `archive`; `POST /api/skills/move` | R; – for the skills route | S | B for a source leaving the vault, H for links rewritten |
 | S9 | Copy: `cp`, `POST /api/copy`, `skills copy`; a skill copied, added or installed in the web app | R; – for the web app's skill routes | S | N |
 | S10 | Make a folder: `mkdir` | R | S | N |
-| S11 | Take a skill's update: `POST /api/skills/updates/take` | – | T (the source's hash) and V | H, B for files gone |
+| S11 | Take a skill's update: `POST /api/skills/updates/take` | – | T for the source (its hash), S for the person's own files | H, B for files gone |
 | S12 | Restore a version or from the trash: `restore`, `POST /api/restore` | R | S | H |
 | S13 | Make a checkpoint: `mkcp`, `POST …/checkpoints` | R | S | N |
 | S14 | Restore a checkpoint: `restore --checkpoint`, `POST …/checkpoints/{name}/restore` | R | T for a folder (S for notes outside it whose links follow), S for one note | H, B |
@@ -77,10 +77,11 @@ state; **S** the store alone compares (nothing is lost, but the caller isn't tol
 | S29 | Tick a task: `POST …/tasks/tick` | R | V, on the line as it was listed | H |
 | S30 | Declare a property's type, by `query` or `PUT …/properties/{name}/type` (writes `.obsidian/types.json`) | R | L | H |
 | S20 | Fetch or compute into a file: `curl -o`, `filter run -o`; `pdfimages` | R | S | H; `pdfimages` N |
-| S21 | External notes: `external add`, `external update`, `external unjoin`; the web app's routes for them, and for taking blocks out of a Zotero note | P by `external`, – over REST | V | H (§4) |
-| S22 | An article's main language (web app); links between articles, set right by the server after a move | – | V | H |
+| S21 | External notes: `external add`, `external update`, `external unjoin`; the web app's routes for them, and for taking blocks out of a Zotero note | P by `external`, – over REST | S, against the version the server read before it asked the source: changed meanwhile, it is refused; a proposal V | H (§4) |
+| S22 | An article's main language: `external main`, `POST /api/wikipedia/main` | R; – over REST | S | H |
+| S31 | Links between articles, set right by the server after a move | – | S | H |
 | S23 | The console `POST /api/console`: the shell in a person's session | – | as the command | as the command |
-| S24 | Obsidian: the sync's writes, by S1, S3, S7 and S8's routes with a device's key | a person | V | H, B |
+| S24 | Obsidian: the sync's writes, by S1, S3, S7 and S8's routes with a device's key | a person | as S1, S3, S7 and S8 | H, B |
 | S25 | WebDAV `PUT` (an editor's temporary names are parked in memory for ten minutes and are never content) | a person | V with `If-Match`, else S | H |
 | S26 | WebDAV `DELETE`, `MOVE`, `COPY`, `MKCOL` | a person | S | B, for a target replaced as well; H for links rewritten; `MKCOL` N |
 | S27 | A proposal approved | the person | V, for the proposal and each note | as the change it applies |
@@ -145,9 +146,9 @@ Deliberate, and named here so that nothing else is:
 | Act | Who |
 |---|---|
 | Empty the trash, whole or an entry | the vault's owner, signed in, with the password |
-| Delete a vault or an account (which closes the vaults it owns, after the closing period) | the owner, with the password |
+| Delete a vault or an account (which closes the vaults it owns, after the closing period) | the owner, with the password; an admin, with their own, another person's account (and again after a backup was restored) |
 | Remove a checkpoint | someone who may maintain the vault |
-| Share a vault that holds Zotero items, by an invitation, a WebDAV share or a key of a member's: their private parts go, with the whole history of each note that held them, their states in the trash and in checkpoints, and open proposals of such items | the owner, or the member making the key; nothing private may reach the others |
+| Share a vault that holds Zotero items, by an invitation, a WebDAV share, or a key or connection of a member's: their private parts go, with the whole history of each note that held them, their states in the trash and in checkpoints, and open proposals of such items | the owner, or the member who makes the key or allows the connection; nothing private may reach the others |
 | Delete a drive's kept version | the person, once drives keep any |
 | Reject a proposal, or re-key a vault with proposals waiting | the person; a proposal is a wish, not content |
 
@@ -160,10 +161,10 @@ None of these is open to an agent outside the person's own vaults, once G2 is cl
 
 | # | Gap | Closed by |
 |---|---|---|
-| G1 | **Ten versions is a count, not whose they are.** Restores and changesets of a single writer can fill the list until another writer's last version drops out of it. | When the history is full, the version that goes is the oldest that isn't its writer's latest. One writer then never displaces the last state another left; the length stays ten. A writer is a credential, as in §1, so a person's text is safe from their own agent too. With more than ten writers the oldest goes, a bound that stays. |
+| G1 | **Ten versions is a count, not whose they are.** The bound should also promise that the last state each writer left stays. | When the history is full, the version that goes is the oldest that isn't its writer's latest; the length stays ten. A writer is a credential, as in §1, so a person's text is safe from their own agent too. With more than ten writers the oldest goes, a bound that stays. A version dropped from the middle leaves a mark on the next newer one, so that the activity, the search in earlier versions and the undo of a changeset treat its predecessor as lost, not as the version now below it. |
 | G2 | **An agent trusted in a shared vault may remove a checkpoint**, which may hold the only copy of a state; likewise one that holds skills, in the person's own vault. | An agent doesn't remove a checkpoint in a shared vault, trusted or not, nor one that holds a skill's files in any vault. People may. |
 | G3 | **A paired device's key counts as a person at `/mcp` too**, where only agents call. | `/mcp` refuses a device's key, with a sentence that says to make an agent's (run). The plugin only needs the REST API. |
-| G4 | **Nothing holds new ways to this table.** | A test lists the server's writing routes, shell commands and MCP tools and fails on one that has no row here. WebDAV's methods and the server's own writes (W) are in no such registry and are listed by hand. |
+| G4 | **Nothing holds new ways to this table.** | A test lists the server's writing routes, shell commands and MCP tools and fails on one that has no row here. WebDAV's methods and the server's own writes (W) are in no such registry and are listed by hand, as are the subcommands of a command and the actions of a tool: a new one below a name already listed isn't caught, and its reviewer looks for its row. |
 | G5 | **Drives have no steps yet.** | §3, by the drives' own work. |
 | G6 | **Whether a vault is shared, and trusted, is read once per request.** A long agent request begun before an invitation, or before trust was taken back, is judged by what held at its start. | For an agent's write the store reads both again under the vault's gate, right before the write. |
 | G7 | **A card archived by the board** has its links rewritten in the notes that link to it without asking the skills rule. | A card's move asks the skills rule like any other; only the rule for a vault's structural files is waived for it. |
