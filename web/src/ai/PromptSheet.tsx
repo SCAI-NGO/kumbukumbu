@@ -14,6 +14,7 @@ import { showToast } from "../components/Toast";
 import { connectedOn, levels, modes, promptKey, promptLevelOf, useAi, usePrompts, useSaveAiSettings, type AiInfo, type AiLevel, type AiMode, type AiPrompt } from "./api";
 import { LevelChip, PreviewBadge, useBlocked } from "./BeeMenu";
 import { useResolvedFor } from "./Levels";
+import { OnSelection } from "./OnSelection";
 import { freeName, homeVault, nameTaken, PROMPTS, promptName, promptNote, promptPath } from "./prompts";
 import { closePrompts, useAiRun, useRun } from "./run";
 
@@ -62,6 +63,7 @@ function PromptSheet({ path, load }: { path: string; load: string | null }) {
       <p className="-mt-2">
         <PreviewBadge />
       </p>
+      <OnSelection path={path} />
       {info && prompts.data ? (
         <PromptEditor path={path} info={info} prompts={prompts.data} load={load} />
       ) : prompts.isError ? (

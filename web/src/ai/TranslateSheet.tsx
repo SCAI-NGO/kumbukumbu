@@ -5,7 +5,8 @@ import { inputClass, labelClass, primaryButtonClass } from "../components/form";
 import { Sheet } from "../components/Sheet";
 import { languages } from "../i18n/i18n";
 import { levelOf, useAi } from "./api";
-import { closePicker, useAiRun, useStartRun } from "./run";
+import { OnSelection } from "./OnSelection";
+import { closePicker, useAiRun, useStartRun, type RangeAt } from "./run";
 
 const chipClass =
   "min-h-9 rounded-full border border-line bg-surface-2 px-3 text-sm text-text hover:bg-raised focus-visible:outline-2 focus-visible:outline-accent";
@@ -13,7 +14,7 @@ const chipClass =
 /** The Translate picker of the note it was opened for, rendered once by the shell. */
 export default function TranslateHost() {
   const picking = useAiRun((s) => s.picking);
-  return picking ? <TranslateSheet key={picking} path={picking} /> : null;
+  return picking ? <TranslateSheet key={picking.path} path={picking.path} on={picking.on} /> : null;
 }
 
 /**
@@ -21,7 +22,7 @@ export default function TranslateHost() {
  * most recent first, and the interface's languages in their own names, each a chip that fills the field. Anything can
  * be typed: a dialect, a register, "plain English for a 12-year-old".
  */
-function TranslateSheet({ path }: { path: string }) {
+function TranslateSheet({ path, on }: { path: string; on?: RangeAt | null }) {
   const { t } = useTranslation();
   const info = useAi().data;
   const start = useStartRun();
@@ -32,12 +33,13 @@ function TranslateSheet({ path }: { path: string }) {
   const target = to.trim();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (target) start(path, "translate", level ?? levelOf(info, "translate"), target.slice(0, 100));
+    if (target) start(path, "translate", level ?? levelOf(info, "translate"), target.slice(0, 100), on);
   };
 
   return (
     <Sheet title={t("ai.translate.title")} onClose={closePicker}>
       <form onSubmit={submit} className="flex flex-col gap-4">
+        <OnSelection path={path} on={on} />
         <TargetField to={to} onChange={setTo} targets={info.targets} />
         <button type="submit" disabled={!target} className={primaryButtonClass}>
           {t("ai.translate.run")}

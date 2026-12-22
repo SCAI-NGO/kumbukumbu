@@ -21,7 +21,7 @@ run writes nothing, and what comes of it is saved by S1, checked against the ver
   and .NET count alike). The server cuts it out of the stored note, after the same checks as for a whole note.
   *(maintainer)* *Why:* text sent by the browser could come from anywhere and would pass the Not for AI check unseen.
 - Unsaved text is saved first, so the range means the same on both sides. If the save fails, or the saved text isn't what
-  the editor shows (a note with CRLF line ends, whose offsets differ), nothing runs and the menu says why.
+  the editor shows (a note with CRLF line ends, whose offsets differ), nothing runs and a message says why.
 - Refused with 400: a range outside the note, one that holds only white space, one that splits a surrogate pair, one that
   reaches into the frontmatter. In the properties the menu offers no selection. *(maintainer)*
 - Only the selection and the glossary go out (for Translate the fixed translations too). *(maintainer)* The rule block
@@ -29,8 +29,15 @@ run writes nothing, and what comes of it is saved by S1, checked against the ver
 - **Every result replaces the range**, whatever the action's or prompt's mode, except `show`, which stays Copy only.
   *(maintainer: "the result replaces only that range")* *Why for `insert` and `new` too:* "on top" and "a new note" are
   about whole notes; one rule is easier to foresee than one per mode, and Copy remains.
-- The white space around the selected text stays, so a selected line keeps its line break. A frontmatter block the answer
-  starts with is dropped, as for a whole note, so a selection at the note's start can't gain it properties.
+- The white space around the selected text stays, so a selected line keeps its line break. No result sets a
+  note's properties: where a rule at its start would open them, a blank line goes before it. Nothing of a result is
+  dropped, for a whole note neither. *Why:* until now a block that read like properties was, but `When: Monday` or a list
+  between two rules may be the person's own lines; Accept writes what the view shows.
+- What a run is on is settled by the press, not by what is selected once the text is saved: never the whole note in place
+  of a selection. Run again and "Other language…" keep the earlier run's scope, the whole note included.
+- With the note open in Edit mode, Accept puts the result into the editor, one step of its undo, and saves it there. *Why:*
+  written past the editor, the result would run into the editor's own next save as a conflict; that holds for a run on the
+  whole note too.
 - Accept writes the whole note on the version the run read, so a note changed meanwhile is refused, as today. Run again
   is offered only while the note is still at that version: later the offsets mean another text.
 

@@ -17,6 +17,13 @@ export type Unsaved = () => { text: string; version: string } | null;
 export type CaretAt = () => { left: number; top: number; bottom: number };
 /** The open editor's text as it stands (unsaved included) and the line its caret is on, 1-based. */
 export type Live = { path: string; text: string; caretLine: number };
+/** The open editor's selection an AI action can run on (UTF-16 offsets into its text): below the properties, not blank. */
+export type Selected = { path: string; from: number; to: number };
+/**
+ * Puts `next` in place of the open editor's text as one step of its undo, and saves; false, and nothing changed, where
+ * that text isn't `base` any more (line ends aside, which the editor writes its own way).
+ */
+export type PutText = (base: string, next: string) => Promise<boolean>;
 /** Text a session end left unsaved, to be saved on `version` once `username` is signed in again. */
 export type Draft = { username: string; path: string; text: string; version: string };
 export type Side = "left" | "right";
@@ -90,6 +97,10 @@ interface EditorState {
    * side panel's outline, the live preview).
    */
   live: Live | null;
+  /** Set by the open editor as its selection moves; null without one an AI action can run on. */
+  selected: Selected | null;
+  /** Set by the open editor, with the note it has open. */
+  putText: { path: string; put: PutText } | null;
   /** Set by the open editor: puts the caret at the start of a line (1-based), the focus in the editor, the line in view. */
   goToLine: ((line: number) => void) | null;
   /**
@@ -151,6 +162,8 @@ interface EditorState {
   setBeforeRead(guard: BeforeRead | null, unsaved?: Unsaved | null): void;
   setCaretAt(caretAt: CaretAt | null): void;
   setLive(live: Live | null): void;
+  setSelected(selected: Selected | null): void;
+  setPutText(putText: { path: string; put: PutText } | null): void;
   setGoToLine(goToLine: ((line: number) => void) | null): void;
   /** Write mode in the focused pane, its caret at `at` (a click into its text); not if the other pane's save fails. */
   writeHere(at: { path: string; offset: number; y: number; replace?: boolean; block?: boolean }): Promise<void>;
@@ -228,6 +241,8 @@ const initial = {
   unsaved: null as Unsaved | null,
   caretAt: null as CaretAt | null,
   live: null as Live | null,
+  selected: null as Selected | null,
+  putText: null as EditorState["putText"],
   goToLine: null as ((line: number) => void) | null,
   writeAt: null as EditorState["writeAt"],
   readFrom: null as EditorState["readFrom"],
@@ -417,6 +432,8 @@ export const useEditor = create<EditorState>()(focusedInStep((set, get) => ({
   setBeforeRead: (beforeRead, unsaved = null) => set({ beforeRead, unsaved }),
   setCaretAt: (caretAt) => set({ caretAt }),
   setLive: (live) => set({ live }),
+  setSelected: (selected) => set({ selected }),
+  setPutText: (putText) => set({ putText }),
   setGoToLine: (goToLine) => set({ goToLine }),
   setWriteAt: (writeAt) => set({ writeAt }),
   setReadFrom: (readFrom) => set({ readFrom }),
@@ -524,6 +541,7 @@ function forgotten(s: EditorState, vault: string, keepDraft: boolean): Partial<E
     refused: outside(s.refused?.path) ? s.refused : null,
     scrollTarget: outside(s.scrollTarget?.path) ? s.scrollTarget : null,
     live: outside(s.live?.path) ? s.live : null,
+    selected: outside(s.selected?.path) ? s.selected : null,
     writeAt: outside(s.writeAt?.path) ? s.writeAt : null,
     reading: outside(s.reading?.path) ? s.reading : null,
     shownText: outside(s.shownText?.path) ? s.shownText : null,

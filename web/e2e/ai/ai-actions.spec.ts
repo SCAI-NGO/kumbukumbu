@@ -8,6 +8,7 @@
 // - Accept (replace note) writes the answer as an ordinary edit, in the note's history → "ai #1"
 // - Discard leaves the note as it was → "ai #2"
 // - Translate's Accept makes a new note beside this one, the note itself unchanged → "ai #3"
+// - with text selected in Edit mode only that is sent, and Accept replaces it alone, in the open editor → "ai #4"
 // Left out: levels, pins and the Studio (Vitest, AiApi tests); real providers (by hand, with keys); the phone (the
 // result view's layout is the zen and note tests' concern).
 import type { Page } from "@playwright/test";
@@ -94,4 +95,27 @@ test("ai #3: Translate's Accept makes a new note beside this one", async ({ page
   await page.getByRole("button", { name: "Accept (new note)" }).click();
   await expect.poll(async () => (await aliceApi.send("GET", `/api/notes/${encodePath(`/Work/${folder}/Pump (Deutsch).md`)}`)).status()).toBe(200);
   expect((await aliceApi.getNote(path)).content, "the note itself unchanged").toBe(text);
+});
+
+test("ai #4: on a selection, the result replaces that text alone and the editor goes on from it", async ({ page, aliceApi, folder }) => {
+  const path = `/Work/${folder}/Pump.md`;
+  const two = "# Pump\n\nLeave teh first line.\n\nThis is teh pump's note.\n";
+  await aliceApi.putNote(path, two);
+  await openNote(page, path);
+  await page.getByRole("button", { name: "Write", exact: true }).click();
+  const editor = page.getByRole("textbox", { name: "Markdown source" });
+  await editor.getByText("This is teh pump's note.").click();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Shift+End");
+  const proofread = await action(page, /^Proofread/);
+  await expect(page.getByText("On the selection")).toBeVisible();
+  await proofread.click();
+  await expect(page.getByText(/Done in .* on the selection/)).toBeVisible();
+  await page.getByRole("button", { name: "Accept (replace selection)" }).click();
+  const fixed = "# Pump\n\nLeave teh first line.\n\nThis is the pump's note.\n";
+  await expect.poll(async () => (await aliceApi.getNote(path)).content).toBe(fixed);
+  await editor.getByText("Leave teh first line.").click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" Typed on.");
+  await expect.poll(async () => (await aliceApi.getNote(path)).content, "no conflict with one's own result").toBe(fixed.replace("first line.", "first line. Typed on."));
 });

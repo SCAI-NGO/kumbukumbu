@@ -9,6 +9,8 @@ import { errorText } from "../api/error-text";
 import { inVault, vaultOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
 import type { NoteView } from "../api/notes";
+import { showToast } from "../components/Toast";
+import { useEditor } from "../state/editor";
 import { modeOf, remember, runAction, type AiAction, type AiLevel, type AiMode, type AiRunAction, type AiStop, type PromptRef } from "./api";
 
 export type RunPhase = "thinking" | "writing" | "done" | "stopped" | "failed";
@@ -39,12 +41,19 @@ export interface AiRun {
   error: string | null;
   /** The note as the run read it: Accept writes on top of this version, Changes compares with this text. */
   base: { version: string; content: string };
+  /** The range of `base` it runs on, or null for the note's whole body. */
+  selection: Range | null;
 }
+
+/** UTF-16 offsets into a note's text. */
+export type Range = { from: number; to: number };
+/** A range as an earlier run had it: it means that text only while the note is at `version`. */
+export type RangeAt = Range & { version: string };
 
 interface RunStore {
   run: AiRun | null;
-  /** The note whose Translate picker is open, from the menu or as "Other language…". */
-  picking: string | null;
+  /** The note whose Translate picker is open, from the menu or as "Other language…", there with the range of the run before, null for its whole note. */
+  picking: { path: string; on?: RangeAt | null } | null;
   /** The note whose Custom prompt sheet is open, with the prompt to load into its editor (a path), if any. */
   prompting: { path: string; prompt: string | null } | null;
   /** The note whose AI actions studio is open. */
@@ -67,8 +76,11 @@ let ids = 0;
 const update = (id: number, change: Partial<AiRun> | ((run: AiRun) => Partial<AiRun>)) =>
   useAiRun.setState(({ run }) => (run?.id === id ? { run: { ...run, ...(typeof change === "function" ? change(run) : change) } } : {}));
 
+/** On a selection every result replaces it, whatever the action's own mode; "show" stays Copy only. */
+const modeOn = (selection: Range | null, mode: AiMode): AiMode => (selection && mode !== "show" ? "replace" : mode);
+
 /** Starts a run on the note as it was read (`base`), in place of any run going on; the sheets that asked for it close. */
-export async function startRun(path: string, spec: RunSpec, base: AiRun["base"]) {
+export async function startRun(path: string, spec: RunSpec, base: AiRun["base"], selection: Range | null = null) {
   abort?.abort();
   const controller = new AbortController();
   abort = controller;
@@ -87,7 +99,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"])
       target,
       prompt: prompt?.ref ?? null,
       name: prompt?.name ?? null,
-      mode: prompt?.mode ?? modeOf(action as AiAction),
+      mode: modeOn(selection, prompt?.mode ?? modeOf(action as AiAction)),
       model: null,
       upstream: null,
       effort: null,
@@ -99,6 +111,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"])
       stop: null,
       error: null,
       base,
+      selection,
     },
   });
   // The upstream the run went through, as its start frame named it; a neutral word where it named none.
@@ -108,7 +121,7 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"])
   };
   const end = (change: Partial<AiRun>) => update(id, (run) => (run.phase === "stopped" ? {} : { endedAt: Date.now(), ...change }));
   try {
-    const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}) };
+    const body = { vault: vaultOf(path), path: inVault(path), version: base.version, action, level, target, ...(prompt ? { prompt: prompt.ref } : {}), ...(selection ? { selection } : {}) };
     for await (const frame of runAction(body, controller.signal)) {
       if (frame.t === "start") update(id, (run) => ({ model: frame.model, upstream: frame.upstream, effort: frame.effort, mode: frame.mode, level: frame.level, name: run.prompt && "path" in run.prompt && frame.name ? frame.name : run.name }));
       else if (frame.t === "thinking") update(id, { thought: frame.n });
@@ -141,22 +154,61 @@ export function closeRun() {
   useAiRun.setState({ run: null });
 }
 
-export const openPicker = (path: string) => useAiRun.setState({ picking: path });
+export const openPicker = (path: string, on?: RangeAt | null) => useAiRun.setState({ picking: { path, on } });
 export const closePicker = () => useAiRun.setState({ picking: null });
 export const openPrompts = (path: string, prompt: string | null = null) => useAiRun.setState({ prompting: { path, prompt }, studio: null });
 export const closePrompts = () => useAiRun.setState({ prompting: null });
 export const openStudio = (path: string) => useAiRun.setState({ studio: path });
 export const closeStudio = () => useAiRun.setState({ studio: null });
 
-/** Starts a run on the note as this app has it, and remembers its level (and target, or prompt) as the server will. */
+/** The open editor's selection in this note, if an action can run on it. */
+export const useSelected = (path: string) => useEditor((s) => (s.selected?.path === path ? s.selected : null));
+
+/** Set while a start saves the text first: a second press meanwhile starts nothing. */
+let starting = false;
+
+/**
+ * Starts a run on the note as this app has it, and remembers its level (and target, or prompt) as the server will. While
+ * the note is open in Edit mode its text is saved first. What it runs on is settled by the press: what is selected there
+ * then, or `on`, an earlier run's range (Run again), null its whole note. Where the text can't be saved, or the range or
+ * the note isn't on the server what it is in the editor, nothing runs and a message says why.
+ */
 export function useRun() {
   const queryClient = useQueryClient();
   return useCallback(
-    (path: string, spec: RunSpec) => {
+    async (path: string, spec: RunSpec, on?: RangeAt | null) => {
+      if (starting) return;
+      const here = () => {
+        const { selected, live } = useEditor.getState();
+        return { selected: selected?.path === path ? selected : null, text: live?.path === path ? live.text : null };
+      };
+      const pressed = here();
+      const wanted = on === undefined && pressed.selected ? (pressed.text ?? "").slice(pressed.selected.from, pressed.selected.to) : null;
+      if (useEditor.getState().putText?.path === path) {
+        starting = true;
+        try {
+          if (!(await useEditor.getState().beforeRead?.({ reread: false }))) return showToast(i18n.t("ai.run.notSaved"));
+        } finally {
+          starting = false;
+        }
+      }
       const note = queryClient.getQueryData<NoteView>(["note", path]);
       if (!note) return;
+      const now = here();
+      // Another device's newer version, not taken over yet: a result on it could not go into this text.
+      if (now.text !== null && now.text !== note.content.replace(/\r\n?/g, "\n")) return showToast(i18n.t("ai.run.newer"));
+      let range: Range | null = on ?? null;
+      if (on && on.version !== note.version) return showToast(i18n.t("ai.run.changed"));
+      if (wanted !== null) {
+        // CRLF: the editor's offsets are not the server's.
+        if (now.text !== null && now.text !== note.content) return showToast(i18n.t("ai.run.differs"));
+        // Saving can move the text (formulas recalculated), and the caret may be elsewhere by now: never another text, nor the whole note.
+        const ranges = pressed.text === note.content ? [pressed.selected] : [now.selected, pressed.selected];
+        range = ranges.find((r) => r && note.content.slice(r.from, r.to) === wanted) ?? null;
+        if (!range) return showToast(i18n.t("ai.run.changed"));
+      }
       remember(queryClient, spec.action, spec.level, spec.target ?? null, spec.prompt?.ref ?? null);
-      void startRun(path, spec, { version: note.version, content: note.content });
+      void startRun(path, spec, { version: note.version, content: note.content }, range && { from: range.from, to: range.to });
     },
     [queryClient],
   );
@@ -165,5 +217,5 @@ export function useRun() {
 /** Starts a built-in action: `useRun` for the menu, the picker and Run again. */
 export function useStartRun() {
   const run = useRun();
-  return useCallback((path: string, action: AiAction, level: AiLevel, target: string | null = null) => run(path, { action, level, target }), [run]);
+  return useCallback((path: string, action: AiAction, level: AiLevel, target: string | null = null, on?: RangeAt | null) => run(path, { action, level, target }, on), [run]);
 }

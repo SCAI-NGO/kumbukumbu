@@ -150,6 +150,8 @@ export interface RunBody {
   level: AiLevel;
   target: string | null;
   prompt?: PromptRef;
+  /** The range of the note at `version` to run on, in UTF-16 offsets; left out, the whole body. */
+  selection?: { from: number; to: number };
 }
 export interface AiSettingsBody {
   /** Replaced whole; a level left out is Auto. */

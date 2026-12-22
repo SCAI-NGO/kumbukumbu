@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { useBlocker, type BlockerFunction, type Location } from "react-router-dom";
 import { versionOf } from "eidolon-core/engine/version";
 import { api, HttpError, isRefusal } from "../api/client";
+import { selectable } from "../ai/compose";
 import { useMayChange, useSaveNote, type NoteView } from "../api/notes";
 import { besideOf, folderOf, inVault, titleOf, vaultOf } from "../api/paths";
 import { goneVault, useDiscreet } from "../discreet/state";
@@ -381,6 +382,7 @@ export default function MarkdownEditor({
     completion.follow();
     callouts.follow();
     publish();
+    publishSelected();
     followBlocks();
   };
   const templates = useEditor((s) => s.templates);
@@ -465,7 +467,20 @@ export default function MarkdownEditor({
     if (live?.path === path && live.text === area.value && live.caretLine === caretLine) return;
     setLive({ path, text: area.value, caretLine });
   }, [path]);
-  useEffect(publish, [publish, value]);
+  // What is selected, for the AI actions' menu (deepened AI actions spec §1).
+  const publishSelected = useCallback(() => {
+    const area = textarea.current;
+    if (!area) return;
+    const { selectionStart: from, selectionEnd: to } = area;
+    const { selected, setSelected } = useEditor.getState();
+    if (!selectable(area.value, from, to)) return selected ? setSelected(null) : undefined;
+    if (selected?.path !== path || selected.from !== from || selected.to !== to) setSelected({ path, from, to });
+  }, [path]);
+  useEffect(() => () => useEditor.getState().setSelected(null), []);
+  useEffect(() => {
+    publish();
+    publishSelected();
+  }, [publish, publishSelected, value]);
   useEffect(() => () => useEditor.getState().setLive(null), []);
   useEffect(() => {
     // The line at the textarea's top, as Read mode puts a heading jumped to at the page's.
@@ -528,6 +543,31 @@ export default function MarkdownEditor({
     }, unsaved);
     return () => useEditor.getState().setBeforeRead(null);
   }, [flush, queryClient, path, unsaved, change]);
+
+  useEffect(() => {
+    useEditor.getState().setPutText({
+      path,
+      put: async (base, next) => {
+        const area = textarea.current;
+        const ends = (text: string) => text.replace(/\r\n?/g, "\n");
+        if (!area || area.value !== ends(base)) return false;
+        const [was, now] = [area.value, ends(next)];
+        // Only what differs is replaced, so the rest keeps its marks and the undo step is the change itself.
+        let start = 0;
+        while (start < was.length && start < now.length && was[start] === now[start]) start++;
+        let same = 0;
+        while (same < was.length - start && same < now.length - start && was[was.length - 1 - same] === now[now.length - 1 - same]) same++;
+        const text = now.slice(start, now.length - same);
+        if (was === now) return true;
+        area.edit({ start, end: was.length - same, text, selStart: start + text.length, selEnd: start + text.length });
+        change(area.value);
+        // A save that fails or meets a newer version is the editor's to show: the text is in it, and undone there.
+        await flush();
+        return true;
+      },
+    });
+    return () => useEditor.getState().setPutText(null);
+  }, [path, change, flush]);
 
   useEffect(() => {
     // Mobile browsers rarely fire beforeunload (iOS Safari never): hidden and pagehide are the last moments to

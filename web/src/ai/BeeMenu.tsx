@@ -9,7 +9,7 @@ import type { HandoffState } from "../handoff/store";
 import { actions, connectedOn, levelOf, promptLevelOf, usePrompts, type AiAction, type AiInfo, type AiLevel, type AiPrompt, type Resolved } from "./api";
 import { Bee } from "./Bee";
 import { useResolvedFor } from "./Levels";
-import { openPicker, openPrompts, openStudio, useRun, useStartRun } from "./run";
+import { openPicker, openPrompts, openStudio, useRun, useSelected, useStartRun } from "./run";
 
 const icons: Record<AiAction, LucideIcon> = { proofread: SpellCheck, "fair-copy": FileText, summary: BookOpenCheck, translate: Languages };
 
@@ -62,6 +62,7 @@ const heading = (text: string, badge = false) => (
  * The bee (AI actions spec §2): where the server offers AI actions, the note bar's Hand to agent becomes this menu of
  * the built-in actions, the three prompts last used and Custom prompt…, then AI actions… (the studio) and Hand to
  * agent… below them. Proofread, Fair copy, Summary and a prompt run at once, Translate… asks for the language first.
+ * With text selected in Edit mode they run on that, and the heading says so (deepened AI actions spec §1).
  * Not for AI (the vault's mark, or the note's), or an adult vault while adult mode is off, greys the AI items out, the
  * reason as their tooltip; so does a level that resolves to no model in this vault, for the items that would run at it.
  * Each item's chip names its level and the model it resolves to. Without a provider switched on they lead to Settings ›
@@ -74,6 +75,7 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
   const runPrompt = useRun();
   const blocked = useBlocked(path);
   const recent = useRecentPrompts(path, info);
+  const selected = useSelected(path);
   const keyed = connectedOn(info);
   const { resolved } = useResolvedFor(path);
   /** Why a run at `level` can't start here: nothing resolves to it (more AI providers spec §4, step 6). */
@@ -82,7 +84,7 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
   const run = (action: AiAction) => {
     if (!keyed) return navigate("/settings/services/ai-actions");
     if (action === "translate") return openPicker(path);
-    start(path, action, levelOf(info, action));
+    void start(path, action, levelOf(info, action));
   };
   const keyFirst = (then: () => void) => () => (keyed ? then() : navigate("/settings/services/ai-actions"));
   const ai = { disabled: blocked !== null, title: blocked ?? undefined, needsConnection: true };
@@ -96,7 +98,7 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
     ...(keyed || blocked
       ? []
       : [{ id: "no-key", label: t("ai.menu.noKey"), icon: Languages, onSelect() {}, group: "actions", render: () => <p className="max-w-64 px-1 text-sm text-text-body">{t("ai.menu.noKey")}</p> }]),
-    { id: "quick", label: t("ai.menu.quick"), icon: SpellCheck, onSelect() {}, group: "actions", render: () => heading(t("ai.menu.quick")) },
+    { id: "quick", label: t("ai.menu.quick"), icon: SpellCheck, onSelect() {}, group: "actions", render: () => heading(selected ? t("ai.menu.onSelection") : t("ai.menu.quick")) },
     ...actions.map(
       (action): MenuItem => ({
         id: action,
@@ -123,7 +125,7 @@ export default function BeeMenu({ path, info, handoff, needsConnection }: { path
         ...ai,
         ...atLevel(promptLevelOf(info, prompt), prompt.problem),
         group: "actions",
-        onSelect: keyFirst(() => runPrompt(path, { action: "prompt", level: promptLevelOf(info, prompt), prompt: { ref: { path: prompt.path }, name: prompt.name, mode: prompt.mode } })),
+        onSelect: keyFirst(() => void runPrompt(path, { action: "prompt", level: promptLevelOf(info, prompt), prompt: { ref: { path: prompt.path }, name: prompt.name, mode: prompt.mode } })),
         after: keyed && <LevelChip level={promptLevelOf(info, prompt)} resolved={resolved?.[promptLevelOf(info, prompt)]} />,
       }),
     ),

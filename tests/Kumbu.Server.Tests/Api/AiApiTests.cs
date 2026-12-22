@@ -170,6 +170,61 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(["Kumbu²", "note-taking app"], sources[1]!["rows"]![0]!.AsArray().Select(c => c!.GetValue<string>()));
     }
 
+    private static Task<HttpResponseMessage> RunOnAsync(RestClient user, string path, string version, int from, int to, string action = "proofread", object? prompt = null) =>
+        user.SendAsync(HttpMethod.Post, "/api/ai/run", new { vault = user.Vault, path, version, action, level = "quick", target = action == "translate" ? "English" : null, prompt, selection = new { from, to } });
+
+    [Fact]
+    public async Task On_a_selection_only_that_range_of_the_stored_note_goes_out_and_the_result_replaces_it()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        const string content = "---\ntags: [secret-tag]\n---\nBefore \U0001F41D.\n\nteh middle\n\nAfter.\n";
+        var version = await WriteAsync(user, "Note.md", content);
+        var from = content.IndexOf("teh", StringComparison.Ordinal);
+        var to = from + "teh middle".Length;
+
+        using var run = await RunOnAsync(user, "Note.md", version, from, to);
+        var frames = await FramesAsync(run);
+        using var summary = await RunOnAsync(user, "Note.md", version, from, to, "summary");
+        using var translate = await RunOnAsync(user, "Note.md", version, from, to, "translate");
+        using var asNew = await RunOnAsync(user, "Note.md", version, from, to, "prompt", new { text = "Make minutes.", mode = "new" });
+        using var show = await RunOnAsync(user, "Note.md", version, from, to, "prompt", new { text = "Make minutes.", mode = "show" });
+
+        Assert.Equal("replace", frames[0]["mode"]!.GetValue<string>());
+        Assert.Matches("^<(note-[0-9a-f]{16})>\nteh middle\n</\\1>$", _provider.Calls[0].User);
+        Assert.All(_provider.Calls, c =>
+        {
+            Assert.Contains(Kumbu.Core.Ai.ActionPrompts.PassageLine, c.System);
+            Assert.All(["Before", "After", "secret-tag"], outside => Assert.DoesNotContain(outside, c.System + c.User));
+        });
+        Assert.Equal("replace", (await FramesAsync(summary))[0]["mode"]!.GetValue<string>());
+        Assert.Equal("replace", (await FramesAsync(translate))[0]["mode"]!.GetValue<string>());
+        Assert.Equal("replace", (await FramesAsync(asNew))[0]["mode"]!.GetValue<string>());
+        Assert.Equal("show", (await FramesAsync(show))[0]["mode"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task A_selection_outside_the_body_blank_or_of_a_note_changed_or_Not_for_AI_never_goes_out()
+    {
+        var user = await RestClient.NewAsync(Api());
+        using (await SaveKeyAsync(user, Key)) { }
+        const string content = "---\na: b\n---\nText.\n\n\nMore.\n";
+        var version = await WriteAsync(user, "Note.md", content);
+
+        foreach (var (from, to) in new[] { (0, 18), (12, 18), (13, content.Length + 1), (-1, 18), (18, 13), (13, 13), (18, 21) })
+        {
+            using var refused = await RunOnAsync(user, "Note.md", version, from, to);
+            Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        }
+
+        using var changed = await RunOnAsync(user, "Note.md", "not-the-version", 13, 18);
+        Assert.Equal(HttpStatusCode.Conflict, changed.StatusCode);
+        using (var marked = await user.SendAsync(HttpMethod.Put, $"/api/vaults/{user.Vault}/not-for-ai", new { notForAi = true })) Assert.True(marked.IsSuccessStatusCode);
+        using var notForAi = await RunOnAsync(user, "Note.md", version, 13, 18);
+        Assert.Equal(HttpStatusCode.Forbidden, notForAi.StatusCode);
+        Assert.Empty(_provider.Calls);
+    }
+
     [Fact]
     public async Task Translate_records_its_target_most_recent_first()
     {
