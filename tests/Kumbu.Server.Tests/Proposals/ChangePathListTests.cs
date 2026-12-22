@@ -236,6 +236,7 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "POST /api/admin/invitations",
             "POST /api/admin/providers/connections",
             "POST /api/admin/users/{id}/two-factor/delete",
+            "POST /api/ai/prompts/accept",
             "POST /api/connections/",
             "POST /api/memberships/{id}/leave",
             "POST /api/memberships/{id}/provider-seen",
