@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // The suite's language model (compose.e2e.yaml): an OpenAI-compatible endpoint, as the admin's own Ollama is, so AI
 // actions run without a provider or a key. It answers every call with the note it was sent (between <note-…> and
-// </note-…>), each "teh" made "the", in two streamed parts: deterministic, and a change the result view can show.
+// </note-…>), each "teh" made "the", in two streamed parts: deterministic, and a change the result view can show. A call
+// that carries pictures is answered with what kind and how many they are.
 import { createServer } from "node:http";
 
 const send = (res, status, body) => {
@@ -16,8 +17,9 @@ createServer((req, res) => {
   req.on("data", (chunk) => (raw += chunk));
   req.on("end", () => {
     const user = JSON.parse(raw).messages.find((m) => m.role === "user")?.content ?? "";
-    const note = /<(note-[0-9a-f]+)>\n([\s\S]*)\n<\/\1>/.exec(user)?.[2] ?? user;
-    const answer = note.replaceAll("teh", "the");
+    const pictures = Array.isArray(user) ? user.filter((part) => part.type === "image_url") : [];
+    const note = Array.isArray(user) ? "" : (/<(note-[0-9a-f]+)>\n([\s\S]*)\n<\/\1>/.exec(user)?.[2] ?? user);
+    const answer = pictures.length ? `A pump, drawn in ${pictures.length} ${/^data:([^;]+)/.exec(pictures[0].image_url.url)?.[1]}.` : note.replaceAll("teh", "the");
     const half = Math.ceil(answer.length / 2);
     res.writeHead(200, { "Content-Type": "text/event-stream" });
     const chunk = (body) => res.write(`data: ${JSON.stringify(body)}\n\n`);

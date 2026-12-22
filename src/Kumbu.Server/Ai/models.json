@@ -12,6 +12,7 @@
       "efforts": ["low", "medium", "high"],
       "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
       "openWeights": false,
+      "vision": true,
       "priceGroup": "cheap"
     },
     {
@@ -24,6 +25,7 @@
       "efforts": ["low", "medium", "high"],
       "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
       "openWeights": false,
+      "vision": true,
       "priceGroup": "high"
     },
     {
@@ -36,6 +38,7 @@
       "efforts": ["low", "medium", "high"],
       "defaultEffort": { "quick": "low", "balanced": "medium", "thorough": "high" },
       "openWeights": false,
+      "vision": true,
       "priceGroup": "frontier"
     },
     {
@@ -49,6 +52,7 @@
       "defaultEffort": { "quick": "low", "balanced": "low", "thorough": "medium" },
       "quirks": { "stripThink": true },
       "openWeights": true,
+      "vision": true,
       "priceGroup": "almost-free"
     },
     {
@@ -62,6 +66,7 @@
       "defaultEffort": { "quick": "low", "balanced": "low", "thorough": "medium" },
       "quirks": { "stripThink": true },
       "openWeights": true,
+      "vision": true,
       "priceGroup": "low"
     },
     {

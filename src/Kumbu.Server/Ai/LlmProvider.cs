@@ -6,9 +6,16 @@ using Anthropic.Models.Messages;
 
 namespace Kumbu.Server.Ai;
 
+/// <summary>A piece of a user message: a text, or a picture with its media type.</summary>
+public sealed record LlmPart(string? Text = null, byte[]? Picture = null, string? MediaType = null);
+
 /// <summary>One call: the model's name at the upstream, an effort it takes (null for a model that takes none), the system
-/// text, the user text and the output limit.</summary>
-public sealed record LlmCall(string Model, string? Effort, string System, string User, int MaxTokens);
+/// text, the user text and the output limit; <see cref="Parts"/>, when set, are the user message, in that order, in place of
+/// <see cref="User"/>.</summary>
+public sealed record LlmCall(string Model, string? Effort, string System, string User, int MaxTokens, IReadOnlyList<LlmPart>? Parts = null)
+{
+    public int Pictures => Parts?.Count(p => p.Picture is not null) ?? 0;
+}
 
 /// <summary>What a call streams: <c>thinking</c> (with how many characters of reasoning came so far, in <see cref="In"/>; 0
 /// where the upstream shows none), <c>text</c> (with <see cref="Text"/>), <c>done</c> (with the stop reason and token counts)
@@ -35,12 +42,22 @@ public static class LlmErrors
     public const string TooLong = "too-long";
     public const string Unavailable = "unavailable";
 
+    /// <summary>The upstream refused a call with pictures: the model may not read any.</summary>
+    public const string NoPictures = "no-pictures";
+
     /// <summary>The upstream sent nothing for <see cref="Silence"/>: no answer, no reasoning, no keep-alive.</summary>
     public const string Timeout = "timeout";
 
     /// <summary>How long an upstream may stay silent before a call ends: reasoning models stream their thinking, so a long
     /// call keeps sending; only one that has stopped answering is quiet this long.</summary>
     public static readonly TimeSpan Silence = TimeSpan.FromSeconds(90);
+
+    /// <summary>What an upstream's 400 with <paramref name="message"/> means: too long where it speaks of that, no pictures
+    /// for a call that has some (unless it is about money: Anthropic answers an empty balance with a 400), else <paramref name="otherwise"/>.</summary>
+    internal static string OfBadRequest(string message, LlmCall call, string otherwise) =>
+        message.Contains("too long", StringComparison.OrdinalIgnoreCase) || message.Contains("context", StringComparison.OrdinalIgnoreCase) ? TooLong
+        : call.Pictures > 0 && !message.Contains("credit", StringComparison.OrdinalIgnoreCase) ? NoPictures
+        : otherwise;
 }
 
 /// <summary>An upstream couldn't list its models: the key was refused (<see cref="Refused"/>) or it couldn't be reached.</summary>
@@ -137,6 +154,15 @@ public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
         }
     }
 
+    internal static UserMessageParam Message(LlmCall call) => new()
+    {
+        Content = call.Parts is { } parts ? parts.Select(Block).ToList() : call.User,
+    };
+
+    private static ContentBlockParam Block(LlmPart part) => part.Picture is { } picture
+        ? new ImageBlockParam { Source = new Base64ImageSource { Data = Convert.ToBase64String(picture), MediaType = part.MediaType! } }
+        : new TextBlockParam { Text = part.Text! };
+
     public async IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, [EnumeratorCancellation] CancellationToken ct)
     {
         var parameters = new MessageCreateParams
@@ -145,7 +171,7 @@ public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
             MaxTokens = call.MaxTokens,
             System = call.System,
             OutputConfig = call.Effort is null ? null : new OutputConfig { Effort = call.Effort switch { "low" => Effort.Low, "high" => Effort.High, _ => Effort.Medium } },
-            Messages = [new UserMessageParam { Content = call.User }],
+            Messages = [Message(call)],
         };
 
         using var silence = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -190,8 +216,7 @@ public sealed class AnthropicProvider(TimeSpan? silence = null) : ILlmProvider
                 catch (AnthropicUnauthorizedException) { failure = LlmErrors.Key; }
                 catch (AnthropicForbiddenException) { failure = LlmErrors.Key; }
                 catch (AnthropicRateLimitException) { failure = LlmErrors.Rate; }
-                catch (AnthropicBadRequestException e) when (e.Message.Contains("too long", StringComparison.OrdinalIgnoreCase)
-                    || e.Message.Contains("context", StringComparison.OrdinalIgnoreCase)) { failure = LlmErrors.TooLong; }
+                catch (AnthropicBadRequestException e) { failure = LlmErrors.OfBadRequest(e.Message, call, LlmErrors.Unavailable); }
                 catch (Exception e) when (e is AnthropicException or HttpRequestException) { failure = LlmErrors.Unavailable; }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { failure = LlmErrors.Timeout; }
 

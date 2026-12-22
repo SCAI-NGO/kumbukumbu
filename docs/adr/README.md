@@ -228,5 +228,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md) | Semantic search on a server key has a rate, and its budgets may pause indexing | Accepted |
 | [0216](0216-a-link-into-another-vault-is-its-web-address.md) | A link into another vault is its web address, and tells nobody about a vault they can't open | Accepted |
 | [0217](0217-an-article-carries-a-short-list-of-facts-from-its-wikidata-item.md) | An article carries a short list of facts from its Wikidata item | Proposed |
+| [0219](0219-notes-from-a-pdf-are-a-background-job-whose-draft-the-person-saves.md) | Notes from a PDF are a background job whose draft the person saves | Accepted |
+| [0220](0220-ai-actions-read-files-as-pictures-kumbu-renders.md) | AI actions read files as pictures Kumbu² renders | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

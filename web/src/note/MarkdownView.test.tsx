@@ -471,8 +471,8 @@ describe("MarkdownView: attachments", () => {
     expect(screen.getByRole("link", { name: "Open the PDF report.pdf" })).toHaveAttribute("href", "/view/Work/report.pdf");
 
     await userEvent.click(screen.getByRole("link", { name: "Open the PDF report.pdf" }));
-    // The note's attachments in the order they appear, each once: the lightbox pages through them.
-    expect(screen.getByTestId("lightbox")).toHaveTextContent('/view/Work/report.pdf {"paths":["/Work/Screenshots/shot.png","/Work/report.pdf"]}');
+    // The note's attachments in the order they appear, each once: the lightbox pages through them; and the note, for a description to go into.
+    expect(screen.getByTestId("lightbox")).toHaveTextContent('/view/Work/report.pdf {"paths":["/Work/Screenshots/shot.png","/Work/report.pdf"],"note":"/Work/plan.md"}');
   });
 
   it("expands an embedded image inline on request, and the device remembers it for the note", async () => {

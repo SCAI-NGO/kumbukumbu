@@ -27,18 +27,23 @@ public sealed record Resolved(Offer? Offer, string? Effort, bool Pinned, string?
 public static class LevelResolver
 {
     public const string NoModel = "No allowed model for this level in this vault.";
+    public const string NoVision = "None of your models for this level can read pictures.";
     public const string NotOnServerKeys = "Your server's keys don't reach this model; add your own key for it in Settings › Services.";
     public const string NoUpstream = "Connect an AI provider in Settings › Services › AI actions first.";
 
     /// <param name="offers">Every switched-on upstream's models, in the person's upstream order.</param>
     /// <param name="maxGroup">The highest price group the server's keys reach; null sets no cap (a model without a group
     /// still never runs on a server key). Own keys and endpoints reach every group.</param>
+    /// <param name="vision">For a call with pictures: only models that read them, or an endpoint's, which no registry knows and
+    /// only a pin picks. A pinned model that doesn't read them gives way to Auto (understanding documents spec §1).</param>
     public static Resolved Resolve(
-        IReadOnlyList<Offer> offers, ModelRegistry registry, VaultRules rules, string level, LevelPin? basePin, LevelOverride? vaultOverride, string? maxGroup)
+        IReadOnlyList<Offer> offers, ModelRegistry registry, VaultRules rules, string level, LevelPin? basePin, LevelOverride? vaultOverride, string? maxGroup, bool vision = false)
     {
         if (offers.Count == 0) return Resolved.None(NoUpstream);
+        bool Sees(Offer o) => !vision || o.Model.Vision || o.Endpoint;
         var allowed = offers.Where(o => !rules.Adult || !registry.Restricted(o.Model)).ToList();
         var reached = allowed.Where(o => PriceGroups.Reaches(o, maxGroup)).ToList();
+        allowed = [.. allowed.Where(Sees)];
         // Before a model is taken from the first upstream that offers it: the next one may be allowed.
         allowed = [.. allowed.Where(o => rules.Policies.All(p => p.Policy.Allows(o)))];
         var candidates = allowed
@@ -65,8 +70,12 @@ public static class LevelResolver
         if (best is null)
         {
             // The policy is the reason where a model would run without it.
-            var usable = reached.Where(o => o.Model.Score(level) > 0 || o.Model.Id == pin?.Model).ToList();
-            return Resolved.None(rules.Policies.Count > 0 && usable.Count > 0 ? rules.Sentence(usable, pinnable: candidates.Count > 0) : NoModel);
+            var runnable = reached.Where(o => o.Model.Score(level) > 0 || o.Model.Id == pin?.Model).ToList();
+            var usable = runnable.Where(Sees).ToList();
+            return Resolved.None(
+                rules.Policies.Count > 0 && usable.Count > 0 ? rules.Sentence(usable, pinnable: candidates.Count > 0)
+                : runnable.Count > usable.Count ? NoVision
+                : NoModel);
         }
 
         return new Resolved(best, best.Model.EffortFor(level), false, null);

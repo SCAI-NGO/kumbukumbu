@@ -85,7 +85,7 @@ state or answering that it changed; **S** the store alone compares (nothing is l
 | S25 | WebDAV `PUT` (an editor's temporary names are parked in memory for ten minutes and are never content) | a person | V with `If-Match`, else S | H |
 | S26 | WebDAV `DELETE`, `MOVE`, `COPY`, `MKCOL` | a person | S | B, for a target replaced as well; H for links rewritten; `MKCOL` N |
 | S27 | A proposal approved | the person | V, for the proposal and each note | as the change it applies |
-| S28 | AI actions: `POST /api/ai/run` | – | – | nothing written; what comes of it is saved by S1 |
+| S28 | AI actions: `POST /api/ai/run`, `POST /api/ai/describe` | – | – | nothing written; what comes of it is saved by S1 |
 
 The server writes on its own as well, and those writes are in no route's list:
 

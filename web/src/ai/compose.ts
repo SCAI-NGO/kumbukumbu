@@ -53,11 +53,14 @@ export const languageOf = (target: string): string | null => {
  */
 export function newNoteName(path: string, target: string, n: number): string {
   const slash = path.lastIndexOf("/");
-  const name = path.slice(slash + 1).replace(/\.md$/i, "");
-  const suffix = ` (${target.trim().replace(/[/\\]/g, "-")})${n > 1 ? ` ${n}` : ""}`;
-  // The original's name is cut so the file name stays within what the server allows.
-  const room = Math.max(MAX_NAME - ".md".length - suffix.length, 1);
-  return `${path.slice(0, slash + 1)}${[...name].slice(0, room).join("")}${suffix}.md`;
+  return numberedName(path.slice(0, slash + 1), path.slice(slash + 1).replace(/\.md$/i, ""), ` (${target.trim().replace(/[/\\]/g, "-")})`, n);
+}
+
+/** `<name><suffix>.md` in `folder` (with its slash), from 2 on numbered; the name is cut so the file name stays within what the server allows. */
+export function numberedName(folder: string, name: string, suffix: string, n: number): string {
+  const end = `${suffix}${n > 1 ? ` ${n}` : ""}`;
+  const room = Math.max(MAX_NAME - ".md".length - end.length, 1);
+  return `${folder}${[...name].slice(0, room).join("")}${end}.md`;
 }
 
 /** A new note's text: a translation's with its language in the frontmatter where the target is one of the interface's. */

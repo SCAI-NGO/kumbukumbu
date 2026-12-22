@@ -3,7 +3,7 @@ import { BookOpenCheck, BotMessageSquare, FileText, Languages, MessageSquareText
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { isNotForAi, useFileMarks, useVaults } from "../api/notes";
-import { vaultOf } from "../api/paths";
+import { isAttachment, vaultOf } from "../api/paths";
 import { Menu, type MenuItem } from "../components/Menu";
 import type { HandoffState } from "../handoff/store";
 import { actions, connectedOn, levelOf, promptLevelOf, savedPrompt, usePrompts, type AiAction, type AiInfo, type AiLevel, type AiPrompt, type Resolved } from "./api";
@@ -41,7 +41,7 @@ export function useBlocked(path: string): string | null {
   const vault = useVaults().data?.find((v) => v.name === vaultOf(path));
   const marks = useFileMarks(path).notForAi;
   const { adultOff } = useResolvedFor(path);
-  return isNotForAi(vault) ? t("ai.menu.notForAiVault") : marks.mine || marks.owner ? t("ai.menu.notForAiNote") : adultOff ? t("ai.menu.adultOff") : null;
+  return isNotForAi(vault) ? t("ai.menu.notForAiVault") : marks.mine || marks.owner ? t(isAttachment(path) ? "ai.menu.notForAiFile" : "ai.menu.notForAiNote") : adultOff ? t("ai.menu.adultOff") : null;
 }
 
 /** The saved prompts run last that are still listed, at most `count`, most recent first (spec §2). */
