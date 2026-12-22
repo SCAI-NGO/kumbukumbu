@@ -41,6 +41,7 @@ export default {
     onSelection: "Agisce solo sul testo selezionato; il risultato sostituisce solo quello.",
     notSaved: "Il testo non è ancora salvato, quindi l’azione IA non è partita.",
     differs: "La nota salvata non coincide con il testo nell’editor (per esempio nei fine riga), quindi l’azione IA non è partita. Modifica qualcosa nella nota e riprova.",
+    newer: "Altrove è stata salvata una versione più recente di questa nota, quindi l’azione IA non è partita. Caricala prima nell’editor, poi riprova.",
     changed: "Nel frattempo la nota è cambiata. Seleziona di nuovo il testo e ricomincia.",
   },
   prompts: {

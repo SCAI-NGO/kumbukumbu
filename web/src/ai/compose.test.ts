@@ -20,13 +20,23 @@ describe("Accept's text per mode (spec §8.3)", () => {
   it("drops a frontmatter block the result starts with", () => {
     expect(accepted("replace", "teh text", "---\nglossary: true\n---\nThe text.")).toBe("The text.\n");
     expect(accepted("replace", note, "---\nglossary: true\n---\n# Lindenhof")).toBe("---\ntags: [work]\nwhen: 2026-12-12\n---\n# Lindenhof\n");
-    expect(newNoteText("Klingon", "---\ntranslations: true\n---\nText")).toBe("Text\n");
-    expect(newNoteText("Deutsch", "---\nlang: en\n---\nText")).toBe("---\nlang: de\n---\nText\n");
+    expect(newNoteText("Klingon", note, "---\ntranslations: true\n---\nText")).toBe("Text\n");
+    expect(newNoteText("Deutsch", note, "---\nlang: en\n---\nText")).toBe("---\nlang: de\n---\nText\n");
   });
 
-  it("keeps a result that starts with a thematic break", () => {
-    expect(accepted("replace", "teh text", "---\nThe text.\n\n---\n\nMore.")).toBe("---\nThe text.\n\n---\n\nMore.\n");
+  it("keeps a result that starts with a thematic break, a blank line before it so that it opens no properties", () => {
+    expect(accepted("replace", "teh text", "---\nThe text.\n\n---\n\nMore.")).toBe("\n---\nThe text.\n\n---\n\nMore.\n");
     expect(accepted("replace", "teh text", "---\ntitle: x\n  - nested\n- item\n\n...\nThe text.")).toBe("The text.\n");
+  });
+
+  it("keeps a block that is the note's own text: a rule, a list, a rule", () => {
+    const list = "\n---\n\n- teh one\n\n---\n\nend\n";
+    const fixed = "---\n\n- the one\n\n---\n\nend";
+    expect(accepted("replace", `---\na: 1\n---${list}`, fixed)).toBe(`---\na: 1\n---\n${fixed}\n`);
+    // Without properties it still gains none.
+    expect(accepted("replace", list, fixed)).toBe(`\n${fixed}\n`);
+    expect(newNoteText("Klingon", list, fixed)).toBe(`\n${fixed}\n`);
+    expect(accepted("replace", "teh text", "---\n- all\n---")).toBe("\n---\n- all\n---\n");
   });
 
   it("keeps the line endings of a frontmatter written with CRLF", () => {
@@ -52,8 +62,8 @@ describe("a translation's new note (spec §8.4)", () => {
     expect(languageOf("english")).toBe("en");
     expect(languageOf("pt-br")).toBe("pt-BR");
     expect(languageOf("Wiener Dialekt")).toBeNull();
-    expect(newNoteText("Français", "# Bonjour")).toBe("---\nlang: fr\n---\n# Bonjour\n");
-    expect(newNoteText("Wiener Dialekt", "# Servus\n\n")).toBe("# Servus\n");
+    expect(newNoteText("Français", note, "# Bonjour")).toBe("---\nlang: fr\n---\n# Bonjour\n");
+    expect(newNoteText("Wiener Dialekt", note, "# Servus\n\n")).toBe("# Servus\n");
   });
 });
 
@@ -63,6 +73,13 @@ describe("a result on a selection (deepened AI actions spec §1)", () => {
   it("replaces the range alone and keeps the white space around its text", () => {
     expect(acceptedOn(range(note, "we met teh team.\n"), note, "\nWe met the team.\n\n")).toBe("---\ntags: [work]\nwhen: 2026-12-12\n---\n# Lindenhof\n\nWe met the team.\n");
     expect(acceptedOn(range("a\n  - teh\nb", "  - teh"), "a\n  - teh\nb", "- the")).toBe("a\n  - the\nb");
+  });
+
+  it("loses nothing of a range that starts with a rule", () => {
+    const content = "# T\n\nintro\n\n---\n\n- teh one\n- two\n\n---\n\nend\n";
+    const from = content.indexOf("---");
+    expect(acceptedOn({ from, to: content.length }, content, "---\n\n- the one\n- two\n\n---\n\nend")).toBe(content.replace("teh", "the"));
+    expect(acceptedOn({ from, to: content.indexOf("\n\nend") }, content, "---\n\n- the one\n- two\n\n---")).toBe(content.replace("teh", "the"));
   });
 
   it("never gives the note properties", () => {

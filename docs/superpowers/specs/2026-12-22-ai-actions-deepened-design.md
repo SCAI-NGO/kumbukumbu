@@ -30,8 +30,11 @@ run writes nothing, and what comes of it is saved by S1, checked against the ver
   *(maintainer: "the result replaces only that range")* *Why for `insert` and `new` too:* "on top" and "a new note" are
   about whole notes; one rule is easier to foresee than one per mode, and Copy remains.
 - The white space around the selected text stays, so a selected line keeps its line break. A frontmatter block the answer
-  starts with is dropped, as for a whole note, so a selection at the note's start can't gain it properties; nor can a rule at its start
-  that would find its closing line further down (a blank line goes before it).
+  starts with is dropped only at the note's start, where it would give the note properties; nor can a rule at its start
+  do that by finding its closing line further down (a blank line goes before it). Anywhere else a rule, a list and a rule
+  are the person's own text and stay; for a whole note that begins with such a block they do too.
+- What a run is on is settled by the press, not by what is selected once the text is saved: never the whole note in place
+  of a selection. Run again and "Other language…" keep the earlier run's scope, the whole note included.
 - With the note open in Edit mode, Accept puts the result into the editor, one step of its undo, and saves it there. *Why:*
   written past the editor, the result would run into the editor's own next save as a conflict; that holds for a run on the
   whole note too.

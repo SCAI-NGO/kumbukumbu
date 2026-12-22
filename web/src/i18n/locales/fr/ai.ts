@@ -41,6 +41,7 @@ export default {
     onSelection: "S’applique seulement au texte sélectionné ; le résultat ne remplace que lui.",
     notSaved: "Votre texte n’est pas encore enregistré, l’action IA n’a donc pas démarré.",
     differs: "La note enregistrée diffère du texte de l’éditeur (par ses fins de ligne, par exemple), l’action IA n’a donc pas démarré. Modifiez quelque chose dans la note et réessayez.",
+    newer: "Une version plus récente de cette note a été enregistrée ailleurs ; l’action IA n’a donc pas démarré. Chargez-la d’abord dans l’éditeur, puis réessayez.",
     changed: "La note a changé entre-temps. Sélectionnez à nouveau le texte et recommencez.",
   },
   prompts: {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { undo } from "@codemirror/commands";
 import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it } from "vitest";
@@ -27,7 +28,7 @@ const start = { t: "start", level: "quick", model: "Claude Haiku 5.5", upstream:
 const fixed = () => stream(start, { t: "text", d: "We met the team." }, { t: "done", stop: "end_turn", in: 1, out: 1 });
 
 /** The server: one note, each write its next version; a write on another version is a 409. */
-function server({ text = content, failing = false } = {}) {
+function server({ text = content, failing = false, saving }: { text?: string; failing?: boolean; saving?: Promise<void> } = {}) {
   const note = { content: text, n: 1 };
   const runs: { version: string; selection?: { from: number; to: number } }[] = [];
   const puts: { content: string; version?: string }[] = [];
@@ -52,6 +53,7 @@ function server({ text = content, failing = false } = {}) {
     },
     "PUT /api/notes/*": async (r) => {
       const sent = (await r.json()) as { content: string; version?: string };
+      await saving;
       if (failing) return json(500, { error: "No." });
       if (sent.version !== `v${note.n}`) return json(409, { error: "Changed.", current: view() });
       puts.push(sent);
@@ -208,6 +210,67 @@ describe("AI actions on a selection (deepened AI actions spec §1)", () => {
   });
 });
 
+describe("what a run is on is settled by the press", () => {
+  const gate = () => {
+    let open!: () => void;
+    return { saving: new Promise<void>((resolve) => (open = resolve)), open: () => act(async () => open()) };
+  };
+
+  it("stays the text selected then, though the caret went elsewhere while it was saved", async () => {
+    const { saving, open } = gate();
+    const { runs } = server({ saving });
+    await write();
+    await type(content.indexOf("we met"), "Yesterday ");
+    const range = await select("we met teh team.");
+    const menu = await openBee();
+    await userEvent.click(menu.getByRole("menuitem", { name: /^Proofread/ }));
+    await act(async () => editor().dispatch({ selection: EditorSelection.cursor(written().length) }));
+    await open();
+    await result();
+    expect(runs).toEqual([expect.objectContaining({ selection: range })]);
+  });
+
+  it("stays the whole note, though text was selected while it was saved, and a second press starts nothing", async () => {
+    const { saving, open } = gate();
+    const { runs } = server({ saving });
+    await write();
+    await type(content.indexOf("we met"), "Yesterday ");
+    await userEvent.click((await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    await userEvent.click((await openBee()).getByRole("menuitem", { name: /^Fair copy/ }));
+    await select("we met teh team.");
+    await open();
+    await result();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ action: "proofread" });
+    expect(runs[0]).not.toHaveProperty("selection");
+  });
+
+  it("runs nothing where the selected text went while it was saved", async () => {
+    const { saving, open } = gate();
+    const { runs } = server({ saving });
+    await write();
+    await type(content.indexOf("we met"), "Yesterday ");
+    await select("we met teh team.");
+    await userEvent.click((await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    await act(async () => editor().dispatch({ changes: { from: written().indexOf("teh"), to: written().indexOf("teh") + 3, insert: "the" }, userEvent: "input.type" }));
+    await open();
+    expect(await screen.findByText("The note changed meanwhile. Select the text again and start over.", {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(runs).toEqual([]);
+  });
+
+  it("is the whole note again on Run again, whatever is selected by then", async () => {
+    const { runs } = server();
+    await write();
+    await userEvent.click((await openBee()).getByRole("menuitem", { name: /^Proofread/ }));
+    const view = await result();
+    await view.findByText(/^Done in/);
+    await select("we met teh team.");
+    await userEvent.click(view.getByRole("button", { name: "Balanced" }));
+    await waitFor(() => expect(runs).toHaveLength(2));
+    expect(runs[1]).not.toHaveProperty("selection");
+  });
+});
+
 describe("a run on the whole note in Edit mode", () => {
   it("is accepted through the open editor, one step of its undo", async () => {
     const { puts } = server();
@@ -218,5 +281,7 @@ describe("a run on the whole note in Edit mode", () => {
     const next = "---\ntags: [work]\n---\nWe met the team.\n";
     await waitFor(() => expect(puts).toEqual([{ content: next, version: "v1" }]));
     expect(written()).toBe(next);
+    await act(async () => void undo(editor()));
+    expect(written()).toBe(content);
   });
 });

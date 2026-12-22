@@ -41,6 +41,7 @@ export default {
     onSelection: "Hufanya kazi kwenye maandishi uliyochagua tu; matokeo hubadilisha hayo peke yake.",
     notSaved: "Maandishi yako bado hayajahifadhiwa, kwa hiyo kitendo cha AI hakikuanza.",
     differs: "Dokezo lililohifadhiwa si sawa na maandishi yaliyo kwenye kihariri (kwa mfano miisho ya mistari), kwa hiyo kitendo cha AI hakikuanza. Badilisha kitu kwenye dokezo kisha ujaribu tena.",
+    newer: "Toleo jipya zaidi la dokezo hili limehifadhiwa kwingine, kwa hiyo kitendo cha AI hakikuanza. Lipakie kwanza kwenye kihariri, kisha ujaribu tena.",
     changed: "Dokezo limebadilika wakati huo huo. Chagua maandishi tena na uanze upya.",
   },
   prompts: {

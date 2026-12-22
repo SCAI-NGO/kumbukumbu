@@ -77,8 +77,9 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const queryClient = useQueryClient();
   const start = useRun();
   const { resolved } = useResolvedFor(run.path);
-  // A run on a selection: its offsets mean the same text only while the note is at the version it read.
-  const on = run.selection ? { ...run.selection, version: run.base.version } : undefined;
+  // Run again is the same run, whatever is selected now: on the whole note, or on its range, whose offsets mean the same
+  // text only while the note is at the version it read.
+  const on = run.selection && { ...run.selection, version: run.base.version };
   const moved = useNote(run.path, { cached: true }).data?.version !== run.base.version;
   const stale = on && moved ? t("ai.run.changed") : null;
   const again = (level: (typeof levels)[number]) =>
@@ -131,7 +132,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
           const path = newNoteName(run.path, suffix ?? "", n);
           try {
             // Without a version the write only creates: a 409 is a note of that name.
-            await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content: newNoteText(run.target, run.text) } }));
+            await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content: newNoteText(run.target, run.base.content, run.text) } }));
           } catch (e) {
             if (e instanceof HttpError && e.status === 409 && n < 99) continue;
             throw e;

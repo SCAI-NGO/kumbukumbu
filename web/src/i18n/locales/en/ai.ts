@@ -41,6 +41,7 @@ export default {
     onSelection: "Runs on the selected text only; the result replaces just that.",
     notSaved: "Your text isn’t saved yet, so the AI action didn’t start.",
     differs: "The saved note isn’t the same as the text in the editor (its line endings, say), so the AI action didn’t start. Change something in the note and try again.",
+    newer: "A newer version of this note was saved elsewhere, so the AI action didn’t start. Take it into the editor first, then try again.",
     changed: "The note changed meanwhile. Select the text again and start over.",
   },
   prompts: {

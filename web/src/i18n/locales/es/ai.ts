@@ -38,9 +38,10 @@ export default {
     adultOff: "Este servidor tiene el modo adulto desactivado, así que las bóvedas adultas no tienen acciones de IA.",
   },
   run: {
-    onSelection: "Se aplica solo al texto seleccionado; el resultado sustituye solo ese texto.",
+    onSelection: "Se aplica solo al texto seleccionado; el resultado reemplaza solo ese texto.",
     notSaved: "Tu texto aún no está guardado, así que la acción de IA no se ha iniciado.",
     differs: "La nota guardada no es igual al texto del editor (por sus finales de línea, por ejemplo), así que la acción de IA no se ha iniciado. Cambia algo en la nota e inténtalo de nuevo.",
+    newer: "Se ha guardado una versión más reciente de esta nota en otro lugar, así que la acción de IA no se ha iniciado. Cárgala primero en el editor e inténtalo de nuevo.",
     changed: "La nota ha cambiado mientras tanto. Vuelve a seleccionar el texto y empieza de nuevo.",
   },
   prompts: {
@@ -134,7 +135,7 @@ export default {
       replace: "Aceptar (reemplazar la nota)",
       insert: "Aceptar (insertar arriba)",
       new: "Aceptar (nota nueva)",
-      selection: "Aceptar (sustituir la selección)",
+      selection: "Aceptar (reemplazar la selección)",
     },
     discard: "Descartar",
     stop: "Detener",

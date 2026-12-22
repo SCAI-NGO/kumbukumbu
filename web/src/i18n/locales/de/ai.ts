@@ -41,6 +41,7 @@ export default {
     onSelection: "Läuft nur auf dem ausgewählten Text; das Ergebnis ersetzt nur ihn.",
     notSaved: "Dein Text ist noch nicht gespeichert, daher wurde die KI-Aktion nicht gestartet.",
     differs: "Die gespeicherte Notiz ist nicht derselbe Text wie im Editor (etwa bei den Zeilenenden), daher wurde die KI-Aktion nicht gestartet. Ändere etwas in der Notiz und versuche es noch einmal.",
+    newer: "Anderswo wurde eine neuere Fassung dieser Notiz gespeichert, deshalb ist die KI-Aktion nicht gestartet. Übernimm sie zuerst in den Editor und versuch es dann noch einmal.",
     changed: "Die Notiz hat sich inzwischen geändert. Wähle den Text noch einmal aus und starte neu.",
   },
   prompts: {

@@ -22,7 +22,7 @@ export default function TranslateHost() {
  * most recent first, and the interface's languages in their own names, each a chip that fills the field. Anything can
  * be typed: a dialect, a register, "plain English for a 12-year-old".
  */
-function TranslateSheet({ path, on }: { path: string; on?: RangeAt }) {
+function TranslateSheet({ path, on }: { path: string; on?: RangeAt | null }) {
   const { t } = useTranslation();
   const info = useAi().data;
   const start = useStartRun();
