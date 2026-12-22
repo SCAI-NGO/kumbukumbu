@@ -56,6 +56,17 @@ public class ActivityTests
     }
 
     [Fact]
+    public void A_state_above_a_gap_has_lost_what_it_replaced()
+    {
+        var note = Note("/W/a.md", "a4", T0.AddHours(2), Y, H("a3", T0, X) with { Gap = true }, H("a1", T0.AddDays(-1)));
+
+        var file = Assert.Single(Rows([note]).Single(r => r.Id == X.Id).Files);
+
+        Assert.Equal((V("a3"), (string?)null, true), (file.Version, file.Before, file.BeforeLost));
+        Assert.Equal(V("a3"), Assert.Single(Rows([note]).Single(r => r.Id == Y.Id).Files).Before);
+    }
+
+    [Fact]
     public void An_edit_and_a_rename_in_one_changeset_are_one_file()
     {
         var at = T0.AddMinutes(5);

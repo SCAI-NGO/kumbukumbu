@@ -173,7 +173,8 @@ internal sealed partial class DavWrites(
     public async Task DeleteAsync(DavTarget target, CancellationToken ct)
     {
         var place = Writable(target.Path);
-        if (await tree.FindAsync(target.Path, ct) is null) throw DavException.NotFound();
+        if (await tree.FindAsync(target.Path, ct) is not { } found) throw DavException.NotFound();
+        IfMatch(found);
         // Not parked, a name the share holds a note under: the note goes in its minute as it would have, and the
         // DELETE does nothing more (WebDAV design §3.6 case 4).
         if (await ParkedAsync(target.Path, place, ct))
@@ -245,7 +246,8 @@ internal sealed partial class DavWrites(
         // Over a folder above it, the destination's removal would take the source with it.
         if (from.Path.StartsWith(to.Path + "/", StringComparison.Ordinal)) throw new DavException(StatusCodes.Status403Forbidden, "Nothing can go onto a folder it is in.");
 
-        if (await tree.FindAsync(source.Path, ct) is null) throw DavException.NotFound();
+        if (await tree.FindAsync(source.Path, ct) is not { } found) throw DavException.NotFound();
+        if (move) IfMatch(found);
         await ParentAsync(destination.Path, ct);
         var existing = await tree.FindAsync(destination.Path, ct);
         if (existing is not null && !overwrite) throw new DavException(StatusCodes.Status412PreconditionFailed, "Something exists at the destination, and Overwrite is F.");
@@ -694,18 +696,28 @@ internal sealed partial class DavWrites(
     private void Preconditions(string? version)
     {
         var etag = version is null ? null : new EntityTagHeaderValue($"\"{version}\"");
-        var ifMatch = Request.Headers.IfMatch;
-        if (ifMatch.Count > 0)
-        {
-            var holds = etag is not null && EntityTagHeaderValue.TryParseList(ifMatch, out var tags)
-                && tags.Any(t => t.Equals(EntityTagHeaderValue.Any) || t.Compare(etag, useStrongComparison: true));
-            if (!holds) throw new DavException(StatusCodes.Status412PreconditionFailed, "The file isn't at the version If-Match names.");
-        }
+        IfMatch(etag);
 
         if (etag is not null && Api.EntityTags.NoneMatchNames(Request, etag))
         {
             throw new DavException(StatusCodes.Status412PreconditionFailed, "Something is there already, and If-None-Match says it may not be.");
         }
+    }
+
+    /// <summary><c>If-Match</c> alone, for what takes <paramref name="found"/> away (<c>DELETE</c>, <c>MOVE</c>); a folder
+    /// has no version, so none is compared.</summary>
+    private void IfMatch(DavResource found)
+    {
+        if (!found.IsCollection) IfMatch(found.Version is { } version ? new EntityTagHeaderValue($"\"{version}\"") : null);
+    }
+
+    private void IfMatch(EntityTagHeaderValue? etag)
+    {
+        var ifMatch = Request.Headers.IfMatch;
+        if (ifMatch.Count == 0) return;
+        var holds = etag is not null && EntityTagHeaderValue.TryParseList(ifMatch, out var tags)
+            && tags.Any(t => t.Equals(EntityTagHeaderValue.Any) || t.Compare(etag, useStrongComparison: true));
+        if (!holds) throw new DavException(StatusCodes.Status412PreconditionFailed, "The file isn't at the version If-Match names.");
     }
 
     /// <summary>

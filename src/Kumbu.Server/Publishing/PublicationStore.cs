@@ -97,7 +97,7 @@ internal sealed class PublicationStore(VaultCatalog catalog)
             await vault.Gate.WaitAsync(ct);
             try
             {
-                catalog.CheckWritable(vault, access);
+                catalog.CheckWritable(vault, await catalog.GuardedNowAsync(access, ct));
                 var (doc, record) = await ReadAsync(null, vault, ct);
                 if (change(record) is not { } next) return;
                 using var session = await catalog.StartSessionAsync(ct);

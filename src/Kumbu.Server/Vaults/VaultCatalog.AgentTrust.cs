@@ -96,7 +96,7 @@ public sealed partial class VaultCatalog
         var trusts = (await AgentTrust.Find(Builders<AgentTrustDocument>.Filter.In(d => d.Vault, ids)).ToListAsync(ct))
             .ToDictionary(d => d.Id, StringComparer.Ordinal);
         // Only where it could write at all: a key that only reads is refused as one, never offered a proposal.
-        return [.. opened.Select(a => a.Writable && Guarded(a) ? a with { ReadOnlyCode = Refusals.NeedsApproval } : a)];
+        return [.. opened.Select(a => a with { ByAgent = true, ReadOnlyCode = a.Writable && Guarded(a) ? Refusals.NeedsApproval : a.ReadOnlyCode })];
 
         bool Guarded(VaultAccess access)
         {
@@ -108,6 +108,13 @@ public sealed partial class VaultCatalog
                 || !audience.IsSubsetOf(trust.Audience);
         }
     }
+
+    /// <summary>
+    /// <paramref name="access"/>, for an agent guarded anew: it is as the request found it, and the vault may have been
+    /// shared, or her person's trust taken back, while a long request ran (ADR 0208). For every write, under the vault's gate.
+    /// </summary>
+    internal async Task<VaultAccess> GuardedNowAsync(VaultAccess access, CancellationToken ct) =>
+        access is { ByAgent: true, ReadOnlyCode: null } ? (await GuardForAgentAsync([access], ct))[0] : access;
 
     /// <summary>The trust of <paramref name="userId"/> in the vault <paramref name="vaultId"/>, as her Agents tab shows it.</summary>
     internal async Task<AgentTrustState> AgentTrustStateAsync(string vaultId, string userId, CancellationToken ct)

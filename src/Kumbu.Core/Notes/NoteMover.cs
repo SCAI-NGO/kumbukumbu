@@ -317,8 +317,8 @@ public sealed class NoteMover(INoteStore store, TimeProvider time, ICaller calle
         foreach (var (path, list) in rewrites.Where(r => !moves.ContainsValue(r.Key)))
         {
             // Rewriting a link is a write too: in a structural file only for those who may maintain the vault, unless
-            // the board moves one of its cards.
-            if (!card && caller.Refuse(command, path) is { } refused) return refused;
+            // the board moves one of its cards; a skill waits for a person's approval there too (ADR 0171).
+            if (caller.Refuse(command, path) is { } refused && (!card || refused.Code == Refusals.NeedsApproval)) return refused;
             // A note hidden from an agent (ADR 0148) is rewritten too: its links must keep leading where they did.
             if (await store.GetForUpkeepAsync(path, ct) is not { } current) return Changed(command, path);
             if (Apply(current.Content, list) is not { } content) return Changed(command, path);

@@ -178,7 +178,11 @@ the REST API, since the server can't tell who holds them (`security-architecture
 `ChangePathTests` (run) runs the table: for each row, by each caller the row names, a change in a shared vault where
 another member wrote the last version. It asserts what the row says: the proposal or the refusal and nothing written;
 with trust, or as a person, the write; that a stale version or plan is refused; and that the other member's state can be
-read back and restored. Where an existing test proves a cell already, the row names it rather than repeating it.
+read back and restored. Rows whose ways need a source outside, or have tests of their own, are proved there instead: S9's
+skill routes in `SkillCopyTests`, `AddSkillTests` and `MarketplaceApiTests` (`skills copy` in `SkillsShellTests`), S11 in
+`SkillUpdateTakeTests`, S20 in `CurlCommandTests`, `FilterCommandTests` and `PdfImagesToolTests`, S21 in
+`ArticleProposalsTests` and `ZoteroProposalsTests`, S22 in `WikipediaApiTests` and `ExternalCommandTests`, S31 in
+`SourceNotesStoreTests`.
 
 The completeness test (G4) reads the routes from the running host's endpoints and the commands and tools from their
 registries, and holds each against a list in the test: the row it belongs to, or why it changes no content. The list is written by hand on

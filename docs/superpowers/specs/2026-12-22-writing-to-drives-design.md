@@ -107,7 +107,9 @@ Steps 1 and 2 are §5. The rest, for a replace or delete:
 4. **Keep.** `GET` the file and store it sealed (§7) as it streams. Only a 200 counts, with the ETag of step 3 and as
    many bytes as step 3 said: a connection cut early can look like a short file, and a short copy is no copy. For a
    change, the bytes must also be those the change was based on: a server whose ETag stays while the content changes is
-   caught here. Too large, out of storage, unreadable: nothing is written.
+   caught here. And the file's `Last-Modified` must lie at least 2 seconds from the server's own `Date`, else it is read
+   again after 3 seconds: where an ETag is made of a size and whole seconds, a second change within the same second would
+   keep it, and the write would destroy that change unseen. A server that sends neither time gives read-only files. Too large, out of storage, unreadable: nothing is written.
 5. **Write.** First the record's entry (§8), as *outcome unknown*; if it can't be written, nothing is. Then `PUT` or
    `DELETE` with `If-Match` and the ETag **of step 4**. MongoDB has acknowledged the kept version and the entry by
    majority before the request leaves.
@@ -133,8 +135,8 @@ A create skips 3 and 4: there is nothing to keep, and `If-None-Match: *` refuses
 done; the kept ETag is still there, or for a create no file → not written. Other content depends on the answer: after
 one that refuses (3xx, 4xx, 507) the change is *stale, not written*; after a lost one, 202, another 5xx or an
 unconfirmed 2xx it is **unknown**, as it is if looking fails, and the entry stays so. **Never a blind retry.** Every
-answer that isn't a 2xx is looked at, 404 and 412 included, since the runtime may resend a request on a fresh connection
-when an idle one breaks, and the second then meets the first's result. "Not written" is said as "the server didn't
+answer that isn't a 2xx is looked at, 404 and 412 included, since something on the way may have sent the request twice
+(the client itself sends each write once), and the second then meets the first's result. "Not written" is said as "the server didn't
 change it so far", as a server may finish late. The kept version stays in every case.
 
 ### A proposal while it is applied
@@ -158,7 +160,8 @@ that same id, so an attempt it was taken from can't write any more. The person a
 The rules of ADR 0202 (HTTPS, checked addresses, no redirects) hold unchanged, as every request goes through the same
 client. An upload's body must move at least every 30 seconds, and the answer may take 2 minutes after its last byte.
 Every `PUT` carries `Content-Length`: a body whose length isn't declared is refused, and one that ends early breaks the
-request off. Uploads and kept versions go up to the largest file a vault keeps (`Vaults:MaxFileBytes`). Writes count
+request off. The last part of a body goes only once its source has ended at that length, so a source that fails or runs
+over never arrives whole. A `DELETE` carries an empty body, which keeps the runtime from sending it twice. Uploads and kept versions go up to the largest file a vault keeps (`Vaults:MaxFileBytes`). Writes count
 towards the 120 requests a minute.
 
 ## 5. Agents
@@ -191,15 +194,20 @@ towards the 120 requests a minute.
 - **Drive:** its owner turns on "Allow changes" in the drive's settings, default **off**, existing drives included.
 - **The server check**, run on turning it on, after a sentence that a small test file will appear for a moment. In the
   first picked folder that takes it, with a random name (`kumbu-check-<random>.txt`):
-  1. create with `If-None-Match: *`; its ETag must be strong;
+  1. create with `If-None-Match: *`; its ETag must be strong, and its `Last-Modified` and the answer's `Date` must be of
+     one clock, as keeping goes by the two (§4, step 4);
   2. create again → must be 412;
-  3. replace with the right ETag → must work and change the ETag;
+  3. replace with the right ETag, with content of the same length → must work and change the ETag;
   4. replace with the **old, once valid** ETag → must be 412;
   5. delete with the old ETag → must be 412;
   6. read: the content must be step 3's. A server may answer 412 and write all the same;
   7. delete with the right ETag.
 
-  Any other result: the drive stays read-only and says which step failed. Its name is stored, sealed, before
+  Only a success where a 412 was due shows an ignored condition. An answer that says the server can't just now (no answer,
+  401, 408, 423, 425, 429, 5xx, a redirect) or that explains nothing is no verdict: turning on fails with that reason,
+  and a check before a write fails only that write.
+
+  Any other result: the drive stays read-only and says which step failed. The test file's name is stored, sealed, before
   it is created; if it can't be removed, or a crash left it, the drive's settings name it.
 - **Again**, before a write: when the last check is older than 24 hours, or the server's version changed (Nextcloud's
   `status.php`, asked without credentials, else the `Server` header). *(Claude's call: only when something is written,
@@ -207,7 +215,9 @@ towards the 120 requests a minute.
   this write.
 - **Limit:** the check can't prove that a server compares and writes in one step. Nextcloud does on its own storage
   (§2); a folder on external storage, or on another backend than the one tried, may not. There a change from outside in
-  the same few milliseconds could be lost; the version Kumbu² kept is still there.
+  the same few milliseconds could be lost; the version Kumbu² kept is still there. And a server whose ETag is a size and a
+  time in whole seconds fails at step 3 only if both writes fall into one second, which over the internet they seldom do.
+  Keeping therefore doesn't rest on it (§4, step 4).
 
 ## 7. Kept versions
 

@@ -60,7 +60,7 @@ public static class EarlierSearch
         foreach (var (note, i, chunk) in Top(found, max))
         {
             var entry = note.History[i];
-            var older = i + 1 < note.History.Count ? Token(note, i + 1) : null;
+            var older = i + 1 < note.History.Count && !entry.Gap ? Token(note, i + 1) : null;
             var lost = older is null && note.History.Count >= NoteWriter.HistoryLimit;
             hits.Add(new EarlierHit(
                 note.Path, Token(note, i), entry.WrittenAt, Writers.Identity(entry.WrittenBy), chunk.StartLine, chunk.EndLine,

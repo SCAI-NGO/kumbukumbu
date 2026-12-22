@@ -173,10 +173,11 @@ public sealed class MayFetchTests(KumbuAppFactory app) : IAsyncDisposable
 
         await api.Services.GetRequiredService<IMongoDatabase>().GetCollection<ApiKeyDocument>(ApiKeys.CollectionName)
             .UpdateOneAsync(k => k.Id == id, Builders<ApiKeyDocument>.Update.Set(k => k.MayFetch, true), cancellationToken: Ct);
-        var (isError, text) = await user.ShAsync(Health, device);
 
-        Assert.True(isError);
-        Assert.StartsWith("This app may not fetch from the web.", text, StringComparison.Ordinal);
+        // Not shown as allowed, and /mcp, where curl is, refuses the key before anything of it counts.
+        Assert.False((await RowAsync(user, "/api/keys", id))["mayFetch"]!.GetValue<bool>());
+        using var refusedThere = await user.SendAsync(HttpMethod.Post, "/mcp", new { jsonrpc = "2.0", id = 1, method = "tools/list" }, device);
+        Assert.Equal(HttpStatusCode.Forbidden, refusedThere.StatusCode);
     }
 
     [Fact]

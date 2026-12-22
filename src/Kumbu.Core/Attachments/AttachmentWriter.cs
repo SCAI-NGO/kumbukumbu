@@ -39,7 +39,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
             LastWriteAt = now,
             History = NoteWriter.HistoryAfterWrite(
                 current.History, new AttachmentVersion(current.Current, current.LastWriter, current.LastWriteAt, current.Changeset, current.Ref),
-                current.Changeset, changeset, keepCurrent, (a, b) => a.State.Version == b.State.Version),
+                current.Changeset, changeset, keepCurrent),
             Changeset = changeset,
             Ref = reference,
             Restored = false,

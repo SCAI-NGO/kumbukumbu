@@ -278,12 +278,20 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         switch (since)
         {
             case "moved since":
-                Assert.False((await alice.ShAsync("mv /Work/Tagebuch.md /Work/Alt/Tagebuch.md", device)).IsError);
-                Assert.False((await alice.ShAsync("mv /Work/scan.png /Work/Alt/scan.png", device)).IsError);
+                foreach (var name in new[] { "Tagebuch.md", "scan.png" })
+                {
+                    using var moved = await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = $"/Work/{name}", to = $"/Work/Alt/{name}" }, device);
+                    Assert.True(moved.IsSuccessStatusCode, await moved.Content.ReadAsStringAsync(Ct));
+                }
+
                 break;
             case "removed since":
-                Assert.False((await alice.ShAsync("rm /Work/Tagebuch.md", device)).IsError);
-                Assert.False((await alice.ShAsync("rm /Work/scan.png", device)).IsError);
+                foreach (var file in new[] { "notes/Work/Tagebuch.md", "files/Work/scan.png" })
+                {
+                    using var removed = await alice.SendAsync(HttpMethod.Delete, $"/api/{file}", bearer: device);
+                    Assert.True(removed.IsSuccessStatusCode, await removed.Content.ReadAsStringAsync(Ct));
+                }
+
                 break;
             case "unmarked since":
                 await MarkAsync(alice, "/Work/Tagebuch.md", false);
@@ -349,10 +357,12 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         Assert.DoesNotContain("attachment", list, StringComparison.Ordinal);
 
         // The person's restore finds the hidden files in it and leaves them where they are.
-        var (_, preview) = await alice.ShAsync("restore --checkpoint cp-agent /Work/", device);
+        using var previewed = await alice.SendAsync(HttpMethod.Post, "/api/vaults/Work/checkpoints/cp-agent/preview", new { }, device);
+        Assert.Equal(HttpStatusCode.OK, previewed.StatusCode);
+        var preview = await previewed.Content.ReadAsStringAsync(Ct);
         Assert.DoesNotContain("Tagebuch", preview, StringComparison.Ordinal);
         Assert.DoesNotContain("scan.png", preview, StringComparison.Ordinal);
-        Assert.Contains("Geheimnis", (await alice.ShAsync("cat --checkpoint cp-agent /Work/Tagebuch.md", device)).Text, StringComparison.Ordinal);
+        using (var r = await alice.GetAsync("/api/vaults/Work/checkpoints/cp-agent/notes/Tagebuch.md", device)) Assert.Contains("Geheimnis", await r.Content.ReadAsStringAsync(Ct), StringComparison.Ordinal);
 
         // The agent still reads it as if they weren't there.
         Assert.DoesNotContain("Geheimnis", (await alice.ShAsync("cat --checkpoint cp-agent /Work/Tagebuch.md", key)).Text, StringComparison.Ordinal);
