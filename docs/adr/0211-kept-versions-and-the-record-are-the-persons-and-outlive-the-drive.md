@@ -1,7 +1,7 @@
 # 0211. Kept versions and the record are the person's and outlive the drive
 
 - **Date:** 2026-12-22
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris (30 to 90 days, sealed for the person, outliving the drive), Claude (the key)
 - **Spec:** [Writing to drives](../superpowers/specs/2026-12-22-writing-to-drives-design.md) §7, §8
 

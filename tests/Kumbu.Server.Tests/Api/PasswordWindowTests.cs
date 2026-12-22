@@ -137,6 +137,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         "POST /api/account/fetch-sources/confirm",
         "POST /api/account/two-factor/setup",
         "PUT /api/account/zotero",
+        "GET /api/account/drive-versions/export",
         "DELETE /api/account/drive-versions",
         "DELETE /api/account/drive-versions/{id}",
     ];
@@ -266,7 +267,9 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/account/drive-versions"] = Reading,
         ["GET /api/account/drive-versions/{id}/content"] = Reading,
         ["PUT /api/account/drive-versions/days"] = "how long later copies are kept, 30 days at least: it takes none away and widens no access",
+        ["POST /api/account/drive-versions/{id}/restore"] = DriveFile,
         ["GET /api/account/drive-writes"] = Reading,
+        ["GET /api/account/drive-writes/export"] = Reading,
         // Nextcloud's sign-in (§3.4): she signs in on her instance's own page; the app password stays on the server.
         ["PUT /api/drives/{vault}/writing"] = "her own server's files, changed only by this session: an agent asks, and no credential gets a right it lacked (ADR 0209)",
         ["POST /api/drives/nextcloud"] = Drive,

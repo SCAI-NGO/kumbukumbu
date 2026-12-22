@@ -93,7 +93,41 @@ public sealed class DriveWriter(
     }
 
     /// <summary>Puts a new file of <paramref name="length"/> bytes at <paramref name="path"/>, never onto an existing one.</summary>
-    public async Task<DriveWritten> CreateAsync(DriveJob job, VaultPath path, Stream content, long length, CancellationToken ct)
+    public Task<DriveWritten> CreateAsync(DriveJob job, VaultPath path, Stream content, long length, CancellationToken ct) =>
+        CreateAsync(job, path, DriveAction.Create, content, length, ct);
+
+    /// <summary>Brings back <paramref name="version"/>, whose content is <paramref name="content"/>, where it was: as a new file, or in
+    /// place of the version <paramref name="etag"/> of the one that is there, which is kept first as by any change (§7).
+    /// <paramref name="hold"/> keeps the version from being deleted, and is false once it was.</summary>
+    public async Task<DriveWritten> RestoreAsync(
+        DriveJob job, KeptVersionInfo version, Stream content, string? etag, Func<CancellationToken, Task<bool>> hold, CancellationToken ct)
+    {
+        if (version.Drive != job.Drive.Id) throw new InvalidOperationException($"This version isn't of drive {job.Drive.Id}");
+        var path = DriveSync.VaultPathOf(job.Drive, version.Path) ?? throw new DriveException(DriveException.BadName, "A file on a drive can't have this name.");
+        if (etag is null) return await CreateAsync(job, path, DriveAction.Restore, content, version.Size, ct);
+        if (!DriveText.IsEditable(path.Name)) throw new DriveException(DriveException.NotWritable, "Kumbu² changes only Markdown and Python files on a drive. Download this version, and replace the file on the server itself.");
+        if (version.Size > NoteWriter.MaxBytes) throw new DriveException(DriveException.TooLarge, "This version is larger than Kumbu² writes to a file (1 MB). Download it, and replace the file on the server itself.");
+        var buffer = new MemoryStream();
+        try
+        {
+            await content.CopyToAsync(buffer, ct);
+        }
+        catch (InvalidDataException)
+        {
+            throw DamagedVersion();
+        }
+
+        var bytes = buffer.ToArray();
+        var sha = SHA256.HashData(bytes);
+        return await ChangeAsync(job, path, DriveAction.Restore, etag, null, bytes.Length, async (settings, kept) =>
+        {
+            // Read before the drive's turn and the keeping, which may both have taken longer than that read held it.
+            if (!await hold(CancellationToken.None)) throw DamagedVersion();
+            return await client.ReplaceFileAsync(Credentials(settings), kept, bytes, CancellationToken.None);
+        }, () => sha, ct);
+    }
+
+    private async Task<DriveWritten> CreateAsync(DriveJob job, VaultPath path, string action, Stream content, long length, CancellationToken ct)
     {
         if (length < 0 || length > MaxFileBytes) throw new DriveException(DriveException.TooLarge, "This file is larger than Kumbu² uploads.");
         var v = job.Drive;
@@ -102,9 +136,16 @@ public sealed class DriveWriter(
         var settings = await ReadyAsync(job, ct);
         var target = await NewFileAsync(v, settings, path, ct);
         using var hashed = new Hashed(content, length);
-        return await SendAsync(
-            job, settings, path, target, DriveAction.Create, null, length,
-            () => client.CreateFileAsync(settings.Address, Credentials(settings), target, hashed, length, CancellationToken.None), hashed.Sha256, ct);
+        try
+        {
+            return await SendAsync(
+                job, settings, path, target, action, null, length,
+                () => client.CreateFileAsync(settings.Address, Credentials(settings), target, hashed, length, CancellationToken.None), hashed.Sha256, ct);
+        }
+        catch (DriveException e) when (e.Code == DriveException.NotWritten && hashed.Damaged)
+        {
+            throw DamagedVersion();
+        }
     }
 
     /// <summary>Writes <paramref name="text"/> in place of the version <paramref name="based"/> of a Markdown or Python file.</summary>
@@ -253,8 +294,10 @@ public sealed class DriveWriter(
                 return (DriveOutcome.Done, state, false);
             }
         }
-        catch (DriveException)
+        catch (Exception e)
         {
+            // The request is out: whatever keeps us from looking, nothing is known.
+            log.LogWarning("Could not look at a drive's file after a write: {Exception}", e.GetType().Name);
             return (DriveOutcome.Unknown, null, false);
         }
 
@@ -512,6 +555,8 @@ public sealed class DriveWriter(
         static DriveException NoFolder() => new(DriveException.NoFolder, "The folder is no longer on the server.");
     }
 
+    private static DriveException DamagedVersion() => new(DriveException.BadContent, "This kept version is damaged or was deleted meanwhile, so it can't be restored. Nothing was changed.");
+
     private static DriveException NameTaken() => new(DriveException.Exists, "A file of this name is there already, and Kumbu² never uploads onto one.");
 
     private static DriveException GoneNow() => new(DriveException.Gone, "This file or folder is no longer on the server.");
@@ -555,9 +600,22 @@ public sealed class DriveWriter(
         /// <summary>The hash of the whole; null while not all of its length was read, as when it broke off.</summary>
         public byte[]? Sha256() => _left == 0 ? _hash.GetCurrentHash() : null;
 
+        /// <summary>Whether a kept version's content ended the reading, as it doesn't open.</summary>
+        public bool Damaged { get; private set; }
+
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
-            var read = await inner.ReadAsync(buffer, cancellationToken);
+            int read;
+            try
+            {
+                read = await inner.ReadAsync(buffer, cancellationToken);
+            }
+            catch (InvalidDataException)
+            {
+                Damaged = true;
+                throw;
+            }
+
             _hash.AppendData(buffer.Span[..read]);
             _left -= read;
             return read;

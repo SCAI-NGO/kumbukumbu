@@ -301,7 +301,57 @@ public static class ExportApi
         return entries.Where(e => !FolderMarker.Is(e.Path) || !holding.Contains(FolderMarker.FolderOf(e.Path)));
     }
 
-    private sealed record ExportEntry(VaultPath Path, DateTime WrittenAt, string? Content, IAttachmentStore? Files, string? BlobId)
+    /// <summary>
+    /// The kept versions of her drives as one ZIP (writing to drives design §7), of <paramref name="drive"/> (its id) or of all she sees: a
+    /// folder per drive, each file where it was, its name followed by when it was kept. With the password, as every export.
+    /// </summary>
+    internal static async Task<IResult> KeptVersionsZipAsync(Drives.KeptVersions versions, string? drive, string? tz, string? ticket, Export export)
+    {
+        export.RequireTicket(ticket);
+        var (caller, ct, zone) = (export.Caller, export.Ct, Zone(tz));
+        var owner = new Drives.DriveOwner(caller.User!.Id, caller.UserKey!);
+        var hidden = caller.HiddenDrives;
+        var (kept, unreadable) = await versions.HoldAsync(owner, drive, hidden, ct);
+        if (kept.Count + unreadable == 0) throw ApiErrors.NotFound("Nothing is kept.");
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var entries = kept.Select(v => new ExportEntry(KeptPath(v, zone, names), v.At, null, null, null, async token =>
+            (await versions.OpenAsync(owner, v.Id, hidden, token) ?? throw new InvalidDataException("This kept version is gone.")).Content)).ToList();
+        // One damaged version, or one she deletes meanwhile, must not cost her the others.
+        string? Missing(IReadOnlyList<string> lost) => unreadable + lost.Count == 0 ? null : KeptMissingText(unreadable, lost);
+        var now = export.Time.GetUtcNow().UtcDateTime;
+        var userId = owner.UserId;
+        return Zip(export.Http, $"Kumbu kept versions {now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.zip", [("", entries)], zone, export.Log, ct, lost: Missing,
+            completed: () => export.Log.LogInformation("User {UserId} downloaded {Versions} kept versions of drives as a ZIP", userId, entries.Count));
+    }
+
+    /// <summary>What <see cref="MissingName"/> says of kept versions: how many don't open at all, and which couldn't be read to their end.</summary>
+    internal static string KeptMissingText(int unreadable, IReadOnlyList<string> lost)
+    {
+        var text = new StringBuilder("Kumbu² couldn't read some of the kept versions, so this ZIP is without them, or has only a part of them: they were deleted while it was made, or changed or damaged outside Kumbu².\n\n");
+        foreach (var name in lost) text.Append(name).Append('\n');
+        if (unreadable > 0) text.Append(unreadable.ToString(CultureInfo.InvariantCulture)).Append(unreadable == 1 ? " version whose name doesn't open either\n" : " versions whose names don't open either\n");
+        return text.ToString();
+    }
+
+    /// <summary>Below a first segment the ZIP leaves out: the drive as it was called, the file's folder, and its name with the time. A path no
+    /// vault could have (a drive's names come from its server) is the version's id.</summary>
+    private static VaultPath KeptPath(Drives.KeptVersionInfo v, TimeZoneInfo zone, HashSet<string> taken)
+    {
+        var slash = v.Path.LastIndexOf('/');
+        var name = v.Path[(slash + 1)..];
+        var dot = name.LastIndexOf('.');
+        var (stem, extension) = dot > 0 ? (name[..dot], name[dot..]) : (name, "");
+        var at = TimeZoneInfo.ConvertTime(new DateTimeOffset(v.At, TimeSpan.Zero), zone).ToString("yyyy-MM-dd HHmmss", CultureInfo.InvariantCulture);
+        for (var n = 1; n < 100; n++)
+        {
+            if (VaultPath.TryParse($"/kept/{v.DriveName}{v.Path[..(slash + 1)]}{stem} ({at}{(n > 1 ? $" {n}" : "")}){extension}", out var path) && path.Segments.Count > 2 && taken.Add(path.Value)) return path;
+        }
+
+        return VaultPath.TryParse($"/kept/{v.Id}{(extension.All(c => char.IsAsciiLetterOrDigit(c) || c == '.') ? extension : "")}", out var plain) ? plain : throw new InvalidOperationException();
+    }
+
+    private sealed record ExportEntry(
+        VaultPath Path, DateTime WrittenAt, string? Content, IAttachmentStore? Files, string? BlobId, Func<CancellationToken, Task<Stream>>? Source = null)
     {
         public bool IsNote => Content is not null;
 
@@ -312,17 +362,18 @@ public static class ExportApi
 
     /// <summary><paramref name="content"/>: the entries below each folder (the vault's name and a '/', or "" for none).</summary>
     /// <paramref name="completed"/>: run once the whole ZIP is out. <paramref name="missing"/>: the text of
-    /// <see cref="MissingName"/>, written first, and its time.
+    /// <see cref="MissingName"/>, written first, and its time. <paramref name="lost"/>: given, an entry that can't be read doesn't end the
+    /// download; it makes the text of <see cref="MissingName"/>, written last, from the names of those (null: none is needed).
     private static IResult Zip(
         HttpContext http, string name, IReadOnlyList<(string Folder, IReadOnlyList<ExportEntry> Entries)> content, TimeZoneInfo zone, ILogger log, CancellationToken ct,
-        Action? completed = null, (string Text, DateTime At)? missing = null)
+        Action? completed = null, (string Text, DateTime At)? missing = null, Func<IReadOnlyList<string>, string?>? lost = null)
     {
         var disposition = new ContentDispositionHeaderValue("attachment") { FileName = $"\"{AsciiName(name)}\"", FileNameStar = name };
         http.Response.Headers.ContentDisposition = disposition.ToString();
         return TypedResults.Stream(
             async body =>
             {
-                await WriteAsync(body, content, zone, log, missing, ct);
+                await WriteAsync(body, content, zone, log, missing, lost, ct);
                 completed?.Invoke();
             },
             "application/zip");
@@ -341,7 +392,7 @@ public static class ExportApi
     /// about <see cref="DrainAt"/>.</summary>
     private static async Task WriteAsync(
         Stream body, IReadOnlyList<(string Folder, IReadOnlyList<ExportEntry> Entries)> content, TimeZoneInfo zone, ILogger log,
-        (string Text, DateTime At)? missing, CancellationToken ct)
+        (string Text, DateTime At)? missing, Func<IReadOnlyList<string>, string?>? lost, CancellationToken ct)
     {
         var chunks = new Chunks();
         var piece = new byte[DrainAt];
@@ -352,7 +403,7 @@ public static class ExportApi
         var zip = await ZipArchive.CreateAsync(chunks, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, ct);
         try
         {
-            if (missing is var (text, at))
+            async Task WriteMissingAsync(string text, DateTime at)
             {
                 var entry = zip.CreateEntry(MissingName, CompressionLevel.Optimal);
                 entry.LastWriteTime = Local(at);
@@ -360,17 +411,32 @@ public static class ExportApi
                 await stream.WriteAsync(Encoding.UTF8.GetBytes(text), ct);
             }
 
+            var unread = new List<string>();
+            if (missing is var (text, at)) await WriteMissingAsync(text, at);
+
             foreach (var (folder, entries) in content)
             {
                 if (folder.Length > 0) zip.CreateEntry(folder);
                 foreach (var item in entries)
                 {
                     // Opened before its entry exists; a file whose bytes don't open ends the download (OpenAsync).
-                    using var bytes = item.IsNote ? null : await OpenAsync(item, log, ct);
+                    var path = folder + string.Join('/', item.Path.Segments.Skip(1));
+                    Stream? opened = null;
+                    try
+                    {
+                        if (!item.IsNote) opened = await OpenAsync(item, log, ct);
+                    }
+                    catch (Exception e) when (lost is not null && (e is InvalidDataException or Drives.DriveKeysUnreadableException))
+                    {
+                        unread.Add(path);
+                        continue;
+                    }
+
+                    using var bytes = opened;
 
                     // Vault paths: checked segments, never '.', '..' or empty, so no entry unpacks outside its folder.
                     // Formats that are compressed already (images, most PDFs) are only stored faster.
-                    var entry = zip.CreateEntry(folder + string.Join('/', item.Path.Segments.Skip(1)), item.IsNote ? CompressionLevel.Optimal : CompressionLevel.Fastest);
+                    var entry = zip.CreateEntry(path, item.IsNote ? CompressionLevel.Optimal : CompressionLevel.Fastest);
                     entry.LastWriteTime = Local(item.WrittenAt);
                     await using (var stream = await entry.OpenAsync(ct))
                     {
@@ -381,11 +447,18 @@ public static class ExportApi
                         else
                         {
                             // In pieces, drained as they fill: a 15 MB file never sits in the buffer as a whole.
-                            int read;
-                            while ((read = await bytes.ReadAsync(piece, ct)) > 0)
+                            try
                             {
-                                await stream.WriteAsync(piece.AsMemory(0, read), ct);
-                                if (chunks.Buffered >= DrainAt) await chunks.DrainAsync(body, ct);
+                                int read;
+                                while ((read = await bytes.ReadAsync(piece, ct)) > 0)
+                                {
+                                    await stream.WriteAsync(piece.AsMemory(0, read), ct);
+                                    if (chunks.Buffered >= DrainAt) await chunks.DrainAsync(body, ct);
+                                }
+                            }
+                            catch (InvalidDataException) when (lost is not null)
+                            {
+                                unread.Add(path);
                             }
                         }
                     }
@@ -393,6 +466,9 @@ public static class ExportApi
                     if (chunks.Buffered >= DrainAt) await chunks.DrainAsync(body, ct);
                 }
             }
+
+            if (unread.Count > 0) log.LogError("{Count} kept versions in a ZIP don't open", unread.Count);
+            if (lost?.Invoke(unread) is { } note) await WriteMissingAsync(note, DateTime.UtcNow);
         }
         finally
         {
@@ -413,6 +489,7 @@ public static class ExportApi
     {
         try
         {
+            if (file.Source is { } open) return await open(ct);
             if (await file.Files!.OpenBlobAsync(file.Path.Segments[0], file.BlobId!, ct) is { } bytes) return bytes;
         }
         catch (VaultUnavailableException e) when (e is not VaultBusyException)

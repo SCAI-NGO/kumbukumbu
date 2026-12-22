@@ -1,7 +1,7 @@
 # 0210. A drive takes writes only while its server honours conditions
 
 - **Date:** 2026-12-22
-- **Status:** Proposed
+- **Status:** Accepted
 - **Decided by:** Chris (the check and its steps), Claude (when it is repeated)
 - **Spec:** [Writing to drives](../superpowers/specs/2026-12-22-writing-to-drives-design.md) §6
 

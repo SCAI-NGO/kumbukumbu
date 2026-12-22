@@ -15,6 +15,8 @@ For questions and requests about your data, contact the operator named in the im
 
 **Your notes and files.** They are stored encrypted, under keys that only your password, your sessions and the keys and connections you create can open. Their content, names and paths can't be read in the database, not even by the operator. Who shares a vault with whom, and when, is stored in the clear, so that sharing works.
 
+**Drives.** If you add a drive, this server fetches its files from your WebDAV server, such as a Nextcloud, with the sign-in you saved, and keeps only an encrypted index of them. If you also allow changes, it keeps an encrypted copy of what it changes or deletes there, for 30 days or, if you choose, up to 90; you can delete these copies at once. A record of these changes (when, which file, by whom) is kept until you delete your account. Only you can read the copies and the record, not the operator.
+
 **Your sessions.** Signing in sets one cookie, `__Host-kumbu_session`. It holds a random secret and is strictly necessary for signing in. A session ends after 30 minutes without use and after 12 hours at most; if you choose to stay signed in, after 7 days without use and after 30 days at most. For each session the server keeps when it was last used and the kind of browser and system ("Firefox on Linux"), worked out from what your browser sends and not kept beyond that, so that you can see and end your sessions in Settings.
 
 <!-- if:publish -->

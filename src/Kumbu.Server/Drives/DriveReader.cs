@@ -103,7 +103,7 @@ public sealed class DriveReader(DriveStore store, WebDavClient client, IOptions<
 
     /// <summary>The refusal a person reads: for a server that can't be reached, the sentence that says what still works.</summary>
     private static DriveException Refused(UnlockedVault v, DriveException e) => e.Code is DriveException.Unreachable or DriveException.Timeout
-        ? new DriveException(e.Code, $"{v.Shown} can't be reached right now. Kumbu² keeps no copy of drive files, so this file opens again once the server answers. Search still finds it: the index stays here.")
+        ? new DriveException(e.Code, $"{v.Shown} can't be reached right now. Kumbu² reads its files live, so this one opens again once the server answers. Search still finds it: the index stays here.")
         : e;
 }
 

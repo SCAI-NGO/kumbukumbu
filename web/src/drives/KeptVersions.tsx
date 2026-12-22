@@ -3,14 +3,20 @@ import { useMutation } from "@tanstack/react-query";
 import { useId, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { HttpError } from "../api/client";
+import { driveErrorText } from "../api/drives";
 import { errorText } from "../api/error-text";
 import { inVault, vaultOf } from "../api/paths";
 import { storageText } from "../api/storage";
-import { dangerGhostButtonClass, FormError, narrowInputClass, secondaryButtonClass } from "../components/form";
+import { dangerGhostButtonClass, FormError, narrowInputClass, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import { timeText } from "../components/Sheet";
+import ExportConfirm from "../data/ExportConfirm";
 import { download } from "../data/exportUrl";
 import { useDialog } from "../hooks/useDialog";
-import { dateText, deleteDriveVersion, deleteDriveVersions, driveVersionUrl, nameOf, setDriveDays, useDriveRecord, useDriveVersions, useRefreshDrive, type DriveVersion, type DriveWrite } from "./files";
+import {
+  dateText, deleteDriveVersion, deleteDriveVersions, driveRecordUrl, driveVersionsZipUrl, driveVersionUrl, nameOf, restoreDriveVersion, setDriveDays, useDriveFile, useDriveRecord,
+  useDriveVersions, useRefreshDrive, type DriveVersion, type DriveWrite,
+} from "./files";
 
 const minDays = 30;
 const maxDays = 90;
@@ -22,7 +28,7 @@ const shownFor = (path: string | undefined, vault: string | undefined) => (v: { 
 /**
  * What Kumbu² kept of files it changed or deleted on her drives, and the record of what it did there (writing to drives
  * design §7 to §9): of one file (`path`), of one drive (`vault`), or of all, removed drives among them. Versions can be
- * downloaded and deleted before their time; how long new ones are kept, and deleting all of them, is with all of them.
+ * restored where they were, downloaded and deleted before their time; how long new ones are kept, and deleting all of them, is with all of them.
  */
 export default function KeptVersions({ path, vault, onClose }: { path?: string; vault?: string; onClose(): void }) {
   const { t } = useTranslation();
@@ -30,7 +36,9 @@ export default function KeptVersions({ path, vault, onClose }: { path?: string; 
   const [view, setView] = useState<"versions" | "record">("versions");
   const dialog = useDialog<HTMLDivElement>(onClose);
   const all = !path && !vault;
+  const [zipping, setZipping] = useState(false);
   const title = path ? t("drives.files.versions.of", { name: nameOf(path) }) : vault ? t("drives.files.versions.of", { name: vault }) : t("drives.files.versions.title");
+  if (zipping) return <ExportConfirm title={t("drives.files.versions.zipTitle")} href={driveVersionsZipUrl(vault)} onClose={() => setZipping(false)} />;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/55 sm:items-start sm:px-4 sm:py-12">
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={id} className="flex max-h-full w-full max-w-2xl flex-col gap-4 overflow-y-auto rounded-t-[16px] border border-line bg-surface p-5 pb-[max(20px,env(safe-area-inset-bottom))] sm:rounded-[14px]">
@@ -44,7 +52,7 @@ export default function KeptVersions({ path, vault, onClose }: { path?: string; 
             </button>
           ))}
         </div>
-        {view === "versions" ? <Versions shows={shownFor(path, vault)} all={all} /> : <Record shows={shownFor(path, vault)} />}
+        {view === "versions" ? <Versions shows={shownFor(path, vault)} all={all} onZip={path ? undefined : () => setZipping(true)} /> : <Record shows={shownFor(path, vault)} all={all} />}
         <button type="button" data-autofocus onClick={onClose} className={`${secondaryButtonClass} self-end`}>
           {t("common.close")}
         </button>
@@ -54,7 +62,7 @@ export default function KeptVersions({ path, vault, onClose }: { path?: string; 
   );
 }
 
-function Versions({ shows, all }: { shows(v: DriveVersion): boolean; all: boolean }) {
+function Versions({ shows, all, onZip }: { shows(v: DriveVersion): boolean; all: boolean; onZip?(): void }) {
   const { t } = useTranslation();
   const kept = useDriveVersions();
   const refresh = useRefreshDrive();
@@ -73,6 +81,11 @@ function Versions({ shows, all }: { shows(v: DriveVersion): boolean; all: boolea
       ) : (
         <>
           <p className="text-[0.875rem] text-muted">{t("drives.files.versions.total", { n: versions.length, size: storageText(size) })}</p>
+          {onZip && (
+            <button type="button" onClick={onZip} className={`${secondaryButtonClass} self-start`}>
+              {t("drives.files.versions.zip")}
+            </button>
+          )}
           <ul className="flex flex-col gap-2">
             {versions.map((v) => (
               <Version key={v.id} version={v} />
@@ -122,6 +135,7 @@ function Version({ version: v }: { version: DriveVersion }) {
   const { t } = useTranslation();
   const refresh = useRefreshDrive();
   const [asking, setAsking] = useState(false);
+  const [restoring, setRestoring] = useState(false);
   const remove = useMutation({ mutationFn: () => deleteDriveVersion(v.id), onSettled: () => refresh() });
   const name = nameOf(v.path);
   return (
@@ -134,6 +148,12 @@ function Version({ version: v }: { version: DriveVersion }) {
       <button type="button" aria-label={t("drives.files.versions.downloadOf", { name, at: timeText(v.at) })} onClick={() => download(driveVersionUrl(v.id))} className={secondaryButtonClass}>
         {t("drives.files.versions.download")}
       </button>
+      {v.vault && !restoring && (
+        <button type="button" aria-label={t("drives.files.versions.restoreOf", { name, at: timeText(v.at) })} onClick={() => setRestoring(true)} className={secondaryButtonClass}>
+          {t("drives.files.versions.restore")}
+        </button>
+      )}
+      {v.vault && restoring && <Restore version={v} drive={v.vault} onCancel={() => setRestoring(false)} />}
       {v.deletable && (
         <Ask
           label={t("drives.files.versions.delete")}
@@ -147,6 +167,53 @@ function Version({ version: v }: { version: DriveVersion }) {
       )}
       {remove.isError && <FormError>{errorText(remove.error)}</FormError>}
     </li>
+  );
+}
+
+/**
+ * Asks in place, once the server said what is there now: the file that would be replaced, which is kept first, or none,
+ * so the version comes back as a new file. What a restore doesn't bring back is said before it.
+ */
+function Restore({ version: v, drive, onCancel }: { version: DriveVersion; drive: string; onCancel(): void }) {
+  const { t } = useTranslation();
+  const refresh = useRefreshDrive();
+  const name = nameOf(v.path);
+  const file = useDriveFile(`/${drive}${v.path}`);
+  const gone = file.error instanceof HttpError && file.error.code === "gone";
+  const restore = useMutation({ mutationFn: (etag: string | null) => restoreDriveVersion(v.id, etag), onSettled: () => refresh(drive) });
+  const etag = gone ? null : file.data?.etag;
+  const question = gone
+    ? t("drives.files.versions.restoreNew", { name, drive })
+    : !file.data
+      ? null
+      : !/\.(md|py)$/i.test(name)
+        ? t("drives.files.versions.otherType", { drive })
+        : file.data.etag
+          ? t("drives.files.versions.restoreOver", { name, drive, date: dateText(file.data.keptUntil) })
+          : t("drives.files.delete.cannotKeep");
+  const possible = gone || (!!etag && /\.(md|py)$/i.test(name));
+  if (restore.isSuccess)
+    return (
+      <p role="status" className="basis-full text-text">
+        {t("drives.files.versions.restored", { name, drive })}
+      </p>
+    );
+  return (
+    <div role="group" aria-label={t("drives.files.versions.restoreOf", { name, at: timeText(v.at) })} className="flex w-full flex-wrap items-center gap-2.5">
+      {file.isPending && <p className="basis-full text-muted">{t("drives.files.reading")}</p>}
+      {file.isError && !gone && <FormError>{driveErrorText(file.error)}</FormError>}
+      {question && !restore.isError && <p className="basis-full text-text">{question}</p>}
+      {possible && !restore.isError && <p className="basis-full text-[0.875rem] text-text-body">{t("drives.files.versions.restoreNote")}</p>}
+      {restore.isError && <FormError>{driveErrorText(restore.error)}</FormError>}
+      <button type="button" autoFocus disabled={restore.isPending} onClick={onCancel} className={secondaryButtonClass}>
+        {t(possible && !restore.isError ? "common.cancel" : "common.close")}
+      </button>
+      {possible && !restore.isError && (
+        <button type="button" disabled={restore.isPending} onClick={() => restore.mutate(etag ?? null)} className={`${primaryButtonClass} w-auto`}>
+          {t(restore.isPending ? "drives.files.versions.restoring" : "drives.files.versions.restore")}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -178,7 +245,7 @@ function Days({ days }: { days: number }) {
 
 const actions = { create: "drives.files.record.create", replace: "drives.files.record.replace", delete: "drives.files.record.delete", restore: "drives.files.record.restore" } as const;
 
-function Record({ shows }: { shows(w: DriveWrite): boolean }) {
+function Record({ shows, all }: { shows(w: DriveWrite): boolean; all: boolean }) {
   const { t } = useTranslation();
   const record = useDriveRecord(true);
   if (record.isError) return <FormError>{errorText(record.error)}</FormError>;
@@ -187,6 +254,11 @@ function Record({ shows }: { shows(w: DriveWrite): boolean }) {
   return (
     <>
       <p className="text-text-body">{t("drives.files.record.lead")}</p>
+      {all && writes.length > 0 && (
+        <button type="button" onClick={() => download(driveRecordUrl)} className={`${secondaryButtonClass} self-start`}>
+          {t("drives.files.record.csv")}
+        </button>
+      )}
       {writes.length === 0 && !record.hasNextPage && <p className="text-muted">{t("drives.files.record.none")}</p>}
       <ul className="flex flex-col gap-2">
         {writes.map((w) => (
@@ -198,8 +270,9 @@ function Record({ shows }: { shows(w: DriveWrite): boolean }) {
             <p className="text-[0.8125rem] text-muted">
               {[
                 timeText(w.at),
-                w.agent ? (w.approvedBy ? t("drives.files.record.approved", { agent: w.agent, person: w.approvedBy }) : w.agent) : t("drives.files.record.you"),
+                w.outcome === "unreadable" ? t("drives.files.record.unreadable") : w.agent ? (w.approvedBy ? t("drives.files.record.approved", { agent: w.agent, person: w.approvedBy }) : w.agent) : t("drives.files.record.you"),
                 w.outcome === "unknown" ? t("drives.files.record.unknown") : w.outcome === "not-written" ? t("drives.files.record.notWritten") : null,
+                w.version && !w.keptUntil ? t("drives.files.record.gone") : null,
               ]
                 .filter(Boolean)
                 .join(" · ")}

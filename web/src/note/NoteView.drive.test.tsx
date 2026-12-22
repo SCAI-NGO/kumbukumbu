@@ -21,7 +21,7 @@ const FILE = "/Home Nextcloud/Writing/Plan.md";
 const url = "/notes/Home Nextcloud/Writing/Plan.md";
 const content = "---\ntags: [flag/todo]\n---\n# Plan\n\nThe pump needs a new controller.\n";
 const unreachable =
-  "Home Nextcloud can't be reached right now. Kumbu² keeps no copy of drive files, so this file opens again once the server answers. Search still finds it: the index stays here.";
+  "Home Nextcloud can't be reached right now. Kumbu² reads its files live, so this one opens again once the server answers. Search still finds it: the index stays here.";
 
 const drive = {
   address: "https://cloud.example.org/remote.php/dav/files/ada/",
