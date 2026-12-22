@@ -8,6 +8,7 @@ import { HttpError } from "../api/client";
 import { driveErrorText } from "../api/drives";
 import { vaultOf } from "../api/paths";
 import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { StatusPill } from "../components/list/ListRow";
 import { CopyButton, LeaveDialog } from "../components/shownOnce";
 import { useDialog } from "../hooks/useDialog";
 import CodeMirrorSource from "../note/CodeMirrorSource";
@@ -23,7 +24,8 @@ const noAttributes = {};
  * A drive's Markdown file to change (writing to drives design §9), apart from the note editor, whose text saves itself:
  * here each save goes to other people's devices and leaves a kept version, so it is a button. The file is read from its
  * server as this opens, and saved only over that very version: with someone else's in its place, her text stays here,
- * to compare and to copy, and nothing is overwritten. What isn't saved is in `useDriveDialog`; leaving asks first.
+ * to compare and to copy, and nothing is overwritten. What isn't saved is in `useDriveDialog` and marked beside the
+ * title; leaving asks whether to save it, to discard it, or to stay.
  */
 export default function DriveEditor({ path, draft, onClose }: { path: string; draft: DriveDraft | null; onClose(): void }) {
   const { t } = useTranslation();
@@ -49,6 +51,8 @@ export default function DriveEditor({ path, draft, onClose }: { path: string; dr
     // Closed meanwhile, and perhaps opened again, this answer says nothing of the text there (`opening`). What she typed since
     // stays unsaved. Without a version the next save is refused as changed, and overwrites nothing.
     onSuccess: (answer, sent) => keep(opening, (now) => ({ base: sent.text, text: now?.text ?? sent.text, version: answer.version ?? sent.version })),
+    // Not saved, so not left either: she sees why, with her text.
+    onError: () => stay(),
     // A failed one too: what became of it is for the server to say.
     onSettled: () => refresh(drive),
   });
@@ -69,6 +73,22 @@ export default function DriveEditor({ path, draft, onClose }: { path: string; dr
   const held = () => dirty && useDriveDialog.getState().open?.kind === "edit" && !!useSession.getState().user;
   const blocker = useBlocker(held);
 
+  const stay = () => {
+    setAsking(false);
+    blocker.reset?.();
+  };
+  const goOn = () => {
+    onClose();
+    blocker.proceed?.();
+  };
+  const leaving = asking || blocker.state === "blocked";
+  // Saved from the question, or by a save that was under way when it came: nothing is left to ask.
+  const saved = leaving && !dirty && !save.isPending;
+  useEffect(() => {
+    if (saved) goOn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved]);
+
   // While it is being saved there is nothing to decide yet.
   const leave = () => (save.isPending ? undefined : dirty ? setAsking(true) : onClose());
   const dialog = useDialog<HTMLDivElement>(leave, undefined, { asks: true });
@@ -79,9 +99,12 @@ export default function DriveEditor({ path, draft, onClose }: { path: string; dr
 
   return createPortal(
     <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby={id} className="fixed inset-0 z-50 flex flex-col gap-3 bg-bg px-4 pt-[max(12px,env(safe-area-inset-top))] pb-[max(12px,env(safe-area-inset-bottom))]">
-      <h2 id={id} className="flex-none text-lg font-bold break-words text-text">
-        {t("drives.files.edit.title", { name, drive })}
-      </h2>
+      <div className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 id={id} className="min-w-0 text-lg font-bold break-words text-text">
+          {t("drives.files.edit.title", { name, drive })}
+        </h2>
+        <span role="status">{dirty && <StatusPill label={`● ${t("drives.files.edit.unsaved")}`} tone="warn" />}</span>
+      </div>
       {read.isError && !draft && <FormError>{driveErrorText(read.error)}</FormError>}
       {read.isPending && !draft && <p className="flex-1 text-muted">{t("drives.files.reading")}</p>}
       {draft && (
@@ -129,7 +152,7 @@ export default function DriveEditor({ path, draft, onClose }: { path: string; dr
       )}
       <div className="flex flex-none flex-wrap items-center gap-3">
         <p role="status" className="min-w-0 flex-1 basis-48 text-[0.875rem] text-muted">
-          {save.isPending ? t("drives.files.edit.saving") : dirty ? t("drives.files.edit.unsaved") : save.isSuccess ? t("drives.files.edit.saved") : ""}
+          {save.isPending ? t("drives.files.edit.saving") : !dirty && save.isSuccess ? t("drives.files.edit.saved") : ""}
         </p>
         <button type="button" onClick={leave} disabled={save.isPending} className={secondaryButtonClass}>
           {t("common.close")}
@@ -138,21 +161,16 @@ export default function DriveEditor({ path, draft, onClose }: { path: string; dr
           {t("drives.files.edit.save", { drive })}
         </button>
       </div>
-      {(asking || blocker.state === "blocked") && (
+      {leaving && !saved && (
         <LeaveDialog
           id={`${id}-leave`}
-          title={t("drives.files.edit.leave")}
+          title={t("drives.files.edit.unsaved")}
           text={t("drives.files.edit.leaveText", { name })}
           leaveLabel={t("drives.files.edit.discard")}
-          stayLabel={t("drives.files.edit.stay")}
-          onStay={() => {
-            setAsking(false);
-            blocker.reset?.();
-          }}
-          onLeave={() => {
-            onClose();
-            blocker.proceed?.();
-          }}
+          stayLabel={t("common.cancel")}
+          save={stuck ? undefined : { label: save.isPending ? t("drives.files.edit.saving") : t("common.save"), busy: save.isPending, run: submit }}
+          onStay={stay}
+          onLeave={goOn}
         />
       )}
     </div>,

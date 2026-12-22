@@ -113,7 +113,7 @@ describe("a drive's file in the reader (WebDAV drives design §6.1)", () => {
     const save = await within(editor).findByRole("button", { name: "Save to Home Nextcloud" });
     expect(save).toBeDisabled();
     replaceAll(source(await within(editor).findByRole("textbox")), "# Plan B\n");
-    expect(await within(editor).findByText("Not saved yet")).toBeInTheDocument();
+    expect(await within(editor).findByText(/Unsaved changes/)).toBeInTheDocument();
     const puts = () => fetch.mock.calls.map(([r]) => r as Request).filter((r) => r.method === "PUT" && r.url.includes("/api/drives/"));
     expect(puts()).toHaveLength(0);
     await userEvent.click(save);
