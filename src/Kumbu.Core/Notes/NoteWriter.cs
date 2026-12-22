@@ -48,7 +48,7 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
         keepCurrent |= current.Copied;
         var history = HistoryAfterWrite(
             current.History, new HistoryEntry(current.Content, current.LastWriter, current.LastWriteAt, current.Changeset, current.Ref, current.Message),
-            current.Changeset, changeset, keepCurrent, (a, b) => a.Content == b.Content);
+            current.Changeset, changeset, keepCurrent);
         var (createdAt, createdAtLeast) = NoteCreation.Of(current);
         return current with
         {
@@ -125,15 +125,30 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     /// <summary>
     /// The rule of <see cref="Next"/> for any kind of history (notes', attachments'): the history after a write in
     /// <paramref name="changeset"/> replaces the state <paramref name="replaced"/>, whose changeset is
-    /// <paramref name="replacedChangeset"/>. <paramref name="sameState"/> tells whether two entries hold the same state.
+    /// <paramref name="replacedChangeset"/>.
+    /// A full history lets go of the oldest state that isn't its writer's latest (ADR 0208), so one writer alone never
+    /// pushes out what another left; the next newer entry is marked. With more writers than places, the oldest goes.
     /// </summary>
     public static IReadOnlyList<T> HistoryAfterWrite<T>(
-        IReadOnlyList<T> history, T replaced, Changeset? replacedChangeset, Changeset? changeset, bool keepCurrent, Func<T, T, bool> sameState)
+        IReadOnlyList<T> history, T replaced, Changeset? replacedChangeset, Changeset? changeset, bool keepCurrent)
+        where T : IEarlierState<T>
     {
         var coalesce = Coalesces(history.Count, replacedChangeset, changeset, keepCurrent);
         // A state already on top of the history (after a restore, say) is not kept twice.
-        var duplicate = history.Count > 0 && sameState(history[0], replaced);
-        return coalesce || duplicate ? history : [.. new[] { replaced }.Concat(history).Take(HistoryLimit)];
+        var duplicate = history.Count > 0 && history[0].SameState(replaced);
+        if (coalesce || duplicate) return history;
+        List<T> kept = [replaced, .. history];
+        while (kept.Count > HistoryLimit)
+        {
+            var goes = kept.Count - 1;
+            while (goes > 0 && !kept.Take(goes).Any(newer => newer.WriterKey == kept[goes].WriterKey)) goes--;
+            if (goes == 0) goes = kept.Count - 1;
+            // Below the last one nothing is left to be mistaken for what was replaced.
+            if (goes < kept.Count - 1) kept[goes - 1] = kept[goes - 1].AfterGap();
+            kept.RemoveAt(goes);
+        }
+
+        return kept;
     }
 
     /// <summary>Whether a write in <paramref name="changeset"/> replaces the state of the same changeset without a history entry.</summary>

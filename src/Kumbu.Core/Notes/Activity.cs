@@ -104,8 +104,8 @@ public static class Activity
         States(
             note.Path.Value,
             [
-                .. note.History.Reverse().Select(h => (VersionToken.Of(h.Content), h.WrittenBy, h.WrittenAt, h.Changeset, h.Ref)),
-                (note.Version, note.LastWriter, note.LastWriteAt, note.Changeset, note.Ref),
+                .. note.History.Reverse().Select(h => (VersionToken.Of(h.Content), h.WrittenBy, h.WrittenAt, h.Changeset, h.Ref, h.Gap)),
+                (note.Version, note.LastWriter, note.LastWriteAt, note.Changeset, note.Ref, false),
             ],
             note.History.Count,
             trashed,
@@ -115,8 +115,8 @@ public static class Activity
         States(
             attachment.Path.Value,
             [
-                .. attachment.History.Reverse().Select(h => (h.State.Version, h.WrittenBy, h.WrittenAt, h.Changeset, h.Ref)),
-                (attachment.Version, attachment.LastWriter, attachment.LastWriteAt, attachment.Changeset, attachment.Ref),
+                .. attachment.History.Reverse().Select(h => (h.State.Version, h.WrittenBy, h.WrittenAt, h.Changeset, h.Ref, h.Gap)),
+                (attachment.Version, attachment.LastWriter, attachment.LastWriteAt, attachment.Changeset, attachment.Ref, false),
             ],
             attachment.History.Count,
             trashed,
@@ -125,14 +125,14 @@ public static class Activity
     /// <summary>A file's states oldest first (<paramref name="chain"/>: history, then the current state), each with its
     /// predecessor.</summary>
     private static IEnumerable<State> States(
-        string path, List<(string Version, string Writer, DateTime At, Changeset? Changeset, WriterRef? Ref)> chain, int history, bool trashed, bool restored)
+        string path, List<(string Version, string Writer, DateTime At, Changeset? Changeset, WriterRef? Ref, bool Gap)> chain, int history, bool trashed, bool restored)
     {
-        // A full history may have dropped the states before its oldest.
+        // A full history may have dropped the states before its oldest, and marks where it dropped one in between.
         var lost = history >= NoteWriter.HistoryLimit;
         for (var i = 0; i < chain.Count; i++)
         {
-            var (version, writer, at, changeset, reference) = chain[i];
-            yield return new State(path, version, writer, at, changeset, i == 0 ? null : chain[i - 1].Version, First: i == 0 && !lost, Lost: i == 0 && lost, trashed, reference,
+            var (version, writer, at, changeset, reference, gap) = chain[i];
+            yield return new State(path, version, writer, at, changeset, i == 0 || gap ? null : chain[i - 1].Version, First: i == 0 && !lost, Lost: i == 0 ? lost : gap, trashed, reference,
                 Restored: restored && i == chain.Count - 1);
         }
     }

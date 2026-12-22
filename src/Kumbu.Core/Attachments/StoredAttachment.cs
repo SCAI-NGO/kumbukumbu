@@ -15,7 +15,16 @@ namespace Kumbu.Core.Attachments;
 public sealed record AttachmentState(string MediaType, long Size, int? Width, int? Height, string Version, string BlobId, string? Sha1 = null, string? Md5 = null);
 
 /// <summary>An earlier state of an attachment, who wrote it when, and in which changeset.</summary>
-public sealed record AttachmentVersion(AttachmentState State, string WrittenBy, DateTime WrittenAt, Changeset? Changeset, WriterRef? Ref = null);
+/// <param name="Gap">As <see cref="HistoryEntry.Gap"/>.</param>
+public sealed record AttachmentVersion(AttachmentState State, string WrittenBy, DateTime WrittenAt, Changeset? Changeset, WriterRef? Ref = null, bool Gap = false)
+    : IEarlierState<AttachmentVersion>
+{
+    public string? WriterKey => Ref?.ChangesetKey(WrittenBy);
+
+    public bool SameState(AttachmentVersion other) => State.Version == other.State.Version;
+
+    public AttachmentVersion AfterGap() => this with { Gap = true };
+}
 
 /// <summary>An attachment's record as stored: small, kept with the notes; the bytes live in blobs.</summary>
 /// <param name="Revision">Increases with every write; the store replaces a record only at the revision the writer saw

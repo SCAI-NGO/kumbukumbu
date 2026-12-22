@@ -558,7 +558,7 @@ public class NoteWriterTests
     }
 
     [Fact]
-    public async Task HistoryKeepsTheLastTen()
+    public async Task HistoryKeepsTheLastTenAndWhatTheOneBeforeLeft()
     {
         var version = V(Plan);
         for (var i = 0; i < 12; i++)
@@ -570,7 +570,44 @@ public class NoteWriterTests
         var note = await Get("/Work/plan.md");
         Assert.Equal(NoteWriter.HistoryLimit, note.History.Count);
         Assert.Equal("v10", note.History[0].Content);
-        Assert.Equal("v1", note.History[^1].Content);
+        Assert.Equal("v2", note.History[^2].Content);
+        // The seed wrote the first state, and it stays; what was written between it and v2 is marked as gone.
+        Assert.Equal(Plan, note.History[^1].Content);
+        Assert.True(note.History[^2].Gap);
+    }
+
+    private static HistoryEntry By(string content, string writer, int hour) =>
+        new(content, writer, new DateTime(2037, 3, 1, hour, 0, 0, DateTimeKind.Utc), Ref: WriterRef.ForMember(writer));
+
+    [Fact]
+    public void AFullHistoryKeepsEachWritersLatestStateAndMarksTheGap()
+    {
+        // Newest first: nine of the agent's, over Bob's last and Bob's first.
+        IReadOnlyList<HistoryEntry> history = [.. Enumerable.Range(0, 8).Select(i => By($"agent {8 - i}", "agent", 12 - i)), By("bob 2", "bob", 2), By("bob 1", "bob", 1)];
+
+        var once = NoteWriter.HistoryAfterWrite(history, By("agent 9", "agent", 13), null, null, keepCurrent: true);
+
+        // Bob's first goes: it isn't his latest, and nothing stands below it.
+        Assert.Equal("bob 2", once[^1].Content);
+        Assert.DoesNotContain(once, h => h.Gap);
+
+        var twice = NoteWriter.HistoryAfterWrite(once, By("agent 10", "agent", 14), null, null, keepCurrent: true);
+
+        Assert.Equal(NoteWriter.HistoryLimit, twice.Count);
+        Assert.Equal(["agent 2", "bob 2"], twice.TakeLast(2).Select(h => h.Content));
+        Assert.True(twice[^2].Gap);
+        Assert.Single(twice, h => h.Gap);
+    }
+
+    [Fact]
+    public void WithMoreWritersThanPlacesTheOldestStateGoes()
+    {
+        IReadOnlyList<HistoryEntry> history = [.. Enumerable.Range(0, NoteWriter.HistoryLimit).Select(i => By($"{i}", $"w{i}", 20 - i))];
+
+        var next = NoteWriter.HistoryAfterWrite(history, By("new", "another", 21), null, null, keepCurrent: true);
+
+        Assert.Equal(["new", .. history.Take(NoteWriter.HistoryLimit - 1).Select(h => h.Content)], next.Select(h => h.Content));
+        Assert.DoesNotContain(next, h => h.Gap);
     }
 
     [Fact]

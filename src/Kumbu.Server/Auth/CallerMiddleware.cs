@@ -62,6 +62,9 @@ public sealed class CallerMiddleware(
     /// <summary>What <c>/api</c> answers, with a 401, a request without a caller: also a session ended meanwhile.</summary>
     internal const string SignInSentence = "Sign in, or send an API key.";
 
+    /// <summary>What <c>/mcp</c> answers a paired device's key.</summary>
+    internal const string DeviceOnMcp = "This key belongs to a paired device, not to an agent. Make a key for the agent in Settings.";
+
     /// <summary>What <c>/dav</c> answers without a share's credentials (WebDAV design §3.3). Not ASCII: Kestrel sends this
     /// header in ISO-8859-1 (Program.cs).</summary>
     public const string DavChallenge = "Basic realm=\"Kumbu²\", charset=\"UTF-8\"";
@@ -137,6 +140,14 @@ public sealed class CallerMiddleware(
 
             if (caller is null) wrongKeys.Failed(ip);
             else wrongKeys.Release(ip);
+
+            // Only agents speak MCP, and a device's key counts as its person: here it would write past her approval (ADR 0208).
+            if (caller?.Credential is ApiKeyCredential { Device: true } && IsUnder(context, "/mcp"))
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await context.Response.WriteAsJsonAsync(new ApiError(DeviceOnMcp));
+                return;
+            }
         }
         else if (IsUnder(context, "/api"))
         {

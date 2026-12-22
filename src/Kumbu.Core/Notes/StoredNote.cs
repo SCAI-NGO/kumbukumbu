@@ -77,8 +77,29 @@ public sealed record Changeset(string Id, DateTime Started)
 /// <summary>An earlier state of a note: its content, who wrote it when, and in which changeset.</summary>
 /// <param name="Ref">The reference sealed beside <paramref name="WrittenBy"/> (<see cref="WriterRef"/>).</param>
 /// <param name="Message">The one line the writer gave with the write that made this state; null if none.</param>
+/// <param name="Gap">The state right before this one was dropped (<see cref="NoteWriter.HistoryAfterWrite"/>).</param>
 public sealed record HistoryEntry(
-    string Content, string WrittenBy, DateTime WrittenAt, Changeset? Changeset = null, WriterRef? Ref = null, string? Message = null);
+    string Content, string WrittenBy, DateTime WrittenAt, Changeset? Changeset = null, WriterRef? Ref = null, string? Message = null, bool Gap = false)
+    : IEarlierState<HistoryEntry>
+{
+    public string? WriterKey => Ref?.ChangesetKey(WrittenBy);
+
+    public bool SameState(HistoryEntry other) => Content == other.Content;
+
+    public HistoryEntry AfterGap() => this with { Gap = true };
+}
+
+/// <summary>An entry of a history, a note's or an attachment's, as <see cref="NoteWriter.HistoryAfterWrite"/> keeps it.</summary>
+public interface IEarlierState<T>
+{
+    /// <summary>Whose write it was: the credential, as changesets are keyed (<see cref="WriterRef.ChangesetKey"/>).</summary>
+    string? WriterKey { get; }
+
+    bool SameState(T other);
+
+    /// <summary>The entry once the state right before it is dropped: what stands below it now isn't what it replaced.</summary>
+    T AfterGap();
+}
 
 /// <summary>A note as stored, with what the write rules need.</summary>
 /// <param name="Revision">Increases with every write; the store replaces a note only at the revision the

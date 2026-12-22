@@ -25,7 +25,8 @@ public sealed partial class History(INoteStore notes, Func<DateTime> now, IWrite
         history [--since T] <path>
           List the versions of a note, newest first: version, time written (UTC), writer, lines, then
           '— message' if the write gave one; the current version ends in (current) and is the first line.
-          Up to {NoteWriter.HistoryLimit} earlier versions are kept. Writes by one
+          Up to {NoteWriter.HistoryLimit} earlier versions are kept; past that the oldest goes first, but
+          not the last one a writer left while that writer's older ones can go. Writes by one
           writer close together in time form a changeset (it ends after {Changeset.Idle.TotalMinutes} minutes without a write,
           {Changeset.HumanIdle.TotalMinutes} for a person in the web app or Obsidian, or after {Changeset.MaxLength.TotalHours} hour), and a changeset
           gives each note one version, whatever tool wrote it, so the state before a session survives. A note's first

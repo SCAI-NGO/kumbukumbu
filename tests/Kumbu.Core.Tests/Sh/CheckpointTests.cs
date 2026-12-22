@@ -138,6 +138,7 @@ public class CheckpointTests
     [Fact]
     public async Task ACheckpointKeepsItsContentBeyondTheHistory()
     {
+        await Write("/Demo/arbeit/plan.md", "first\n");
         await Run("mkcp /Demo/arbeit/plan.md v1");
         for (var i = 0; i < 12; i++)
         {
@@ -145,8 +146,8 @@ public class CheckpointTests
             await Write("/Demo/arbeit/plan.md", $"state {i}\n");
         }
 
-        Assert.DoesNotContain((await _store.GetAsync(P("/Demo/arbeit/plan.md"), CancellationToken.None))!.History, h => h.Content == "# Plan\nHecate\n");
-        Assert.Equal("# Plan\nHecate\n", (await Run("cat --checkpoint v1 /Demo/arbeit/plan.md")).Output);
+        Assert.DoesNotContain((await _store.GetAsync(P("/Demo/arbeit/plan.md"), CancellationToken.None))!.History, h => h.Content == "first\n");
+        Assert.Equal("first\n", (await Run("cat --checkpoint v1 /Demo/arbeit/plan.md")).Output);
     }
 
     [Fact]
