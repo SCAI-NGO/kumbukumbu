@@ -445,19 +445,18 @@ public static class AiApi
         AiCalls calls, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         var userId = caller.User!.Id;
-        var state = await store.ReadAsync(userId, caller.UserKey!, ct);
-        // Before the first look at a vault: her access and the marks are to hold when the text goes out.
-        await calls.ListModelsAsync(caller.User, state, ct);
-        var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, catalog, state, ct) : null;
-        var action = custom is not null
-            ? new AiAction(custom.Value.Key, custom.Value.Prompt.Text, custom.Value.Prompt.Mode, custom.Value.Prompt.Level, 64_000)
+        var builtIn = body.Action == "prompt" ? null
             : ActionPrompts.Find(body.Action ?? "") ?? throw ApiErrors.BadRequest("action is proofread, fair-copy, summary, translate or prompt.");
         if (!LevelNames.Contains(body.Level)) throw ApiErrors.BadRequest("level is quick, balanced or thorough.");
-        var target = body.Target?.Trim();
-        if (action.Id == "translate" && target is not { Length: >= 1 and <= 100 }) throw ApiErrors.BadRequest("target is 1 to 100 characters.");
-        if (action.Id != "translate") target = null;
-
+        var target = builtIn?.Id == "translate" ? body.Target?.Trim() : null;
+        if (builtIn?.Id == "translate" && target is not { Length: >= 1 and <= 100 }) throw ApiErrors.BadRequest("target is 1 to 100 characters.");
         var path = ApiPaths.Parse(body.Vault ?? "", body.Path, note: true);
+
+        var state = await store.ReadAsync(userId, caller.UserKey!, ct);
+        // Before the first look at a vault: her access and the marks are to hold when the text goes out.
+        var models = await calls.ListModelsAsync(caller.User, state, ct);
+        var custom = builtIn is null ? await PromptAsync(body.Prompt, notes, catalog, state, ct) : null;
+        var action = builtIn ?? new AiAction(custom!.Value.Key, custom.Value.Prompt.Text, custom.Value.Prompt.Mode, custom.Value.Prompt.Level, 64_000);
         var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no note {path.Value}.");
         if (note.Version != body.Version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
         if (await notes.VaultNotForAiAsync(path.Segments[0], ct) || note.NotForAi.Mine || note.NotForAi.Owner)
@@ -484,7 +483,7 @@ public static class AiApi
             if (body0.Length + linked.Sum(l => l.Body.Length) > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, LinkedNotes.TooLongSentence);
         }
 
-        var route = await calls.RouteAsync(caller.User, state, access, custom?.Vault, body.Level, vision: false, ct);
+        var route = await calls.RouteAsync(caller.User, state, access, custom?.Vault, body.Level, vision: false, ct, models);
         var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
         var tag = ActionPrompts.NewTag();

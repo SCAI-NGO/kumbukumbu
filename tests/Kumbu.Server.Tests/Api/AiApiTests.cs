@@ -1363,6 +1363,47 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task Models_that_could_not_be_listed_are_not_asked_for_again_once_the_note_is_read()
+    {
+        var user = await RestClient.NewAsync(Api(), "Work");
+        using (await SaveKeyAsync(user, Key)) { }
+        var version = await WriteAsync(user, "Note.md", "Text.");
+        _provider.Listing = () =>
+        {
+            // A second try would find the provider back, and the vault marked while it waited.
+            _provider.Listing = async () =>
+            {
+                using var marked = await user.SendAsync(HttpMethod.Put, "/api/vaults/Work/not-for-ai", new { notForAi = true });
+                Assert.True(marked.IsSuccessStatusCode, $"{marked.StatusCode}");
+            };
+            throw new LlmUnavailableException(refused: false);
+        };
+
+        using var run = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new { vault = "Work", path = "Note.md", version, action = "proofread", level = "quick" });
+
+        Assert.Equal(HttpStatusCode.Conflict, run.StatusCode);
+        Assert.NotNull(_provider.Listing);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Theory]
+    [InlineData("shout", "quick", "Note.md")]
+    [InlineData("proofread", "best", "Note.md")]
+    [InlineData("translate", "quick", "Note.md")]
+    [InlineData("proofread", "quick", "../Note.md")]
+    public async Task A_malformed_run_is_refused_before_the_models_are_listed(string action, string level, string path)
+    {
+        var user = await RestClient.NewAsync(Api(), "Work");
+        using (await SaveKeyAsync(user, Key)) { }
+        _provider.Listing = () => Task.CompletedTask;
+
+        using var run = await user.SendAsync(HttpMethod.Post, "/api/ai/run", new { vault = "Work", path, version = "1", action, level });
+
+        Assert.Equal(HttpStatusCode.BadRequest, run.StatusCode);
+        Assert.NotNull(_provider.Listing);
+    }
+
+    [Fact]
     public async Task A_policy_set_through_an_older_object_holds_though_a_reencryption_gave_up_meanwhile()
     {
         var user = await RestClient.NewAsync(Api(), "Work");
