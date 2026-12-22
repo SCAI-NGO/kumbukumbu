@@ -4,6 +4,7 @@ import { Fragment, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useMentions } from "../api/notes";
 import { crumbOf, titleOf, type NoteAt } from "../api/paths";
+import NoteMark from "../external/NoteMark";
 import { useOpenNote } from "../shell/openInPane";
 
 type Mention = NonNullable<ReturnType<typeof useMentions>["data"]>[number];
@@ -81,7 +82,10 @@ export default function UnlinkedMentions({ path, linked = false, panel = false }
                 >
                   <TextSearch size={18} strokeWidth={1.8} aria-hidden className="flex-none text-accent-text" />
                   <span className="flex min-w-0 flex-1 flex-col py-1.5">
-                    <span className="truncate">{titleOf(m.path)}</span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate">{titleOf(m.path)}</span>
+                      <NoteMark path={m.path} />
+                    </span>
                     <span className="truncate text-[0.8125rem] text-dim">
                       <Marked text={m.text} marks={m.marks} />
                     </span>
