@@ -16,7 +16,7 @@ of a vault, by a list in the code.
 The owner may set, sealed in the vault's meta, which providers and which model makers AI actions may use there: two lists of
 what is allowed, each optional, neither ever empty. It binds everyone, own keys included. The level resolver applies it
 as a second filter beside the adult one, before pins; what runs is what the server, adult mode, the policy and the
-person all allow. A saved prompt brings its own vault's policy with it. Where nothing is left, the run is refused with the
+person all allow. A saved prompt brings its own vault's policy and adult mark with it. Where nothing is left, the run is refused with the
 policy as its reason. Once makers are limited, a model by an unknown maker is out.
 
 ## Why

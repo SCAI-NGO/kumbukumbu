@@ -27,7 +27,8 @@ version the run read, only the person's own session reaches `/api/ai`, and note 
 - **Every result replaces the range**, whatever the action's or prompt's mode, except `show`, which stays Copy only.
   *(maintainer: "the result replaces only that range")* *Why for `insert` and `new` too:* "on top" and "a new note" are
   about whole notes; one rule is easier to foresee than one per mode, and Copy remains.
-- The white space around the selected text stays, so a selected line keeps its line break.
+- The white space around the selected text stays, so a selected line keeps its line break. A frontmatter block the answer
+  starts with is dropped, as for a whole note, so a selection at the note's start can't gain it properties.
 - Accept writes the whole note on the version the run read, so a note changed meanwhile is refused, as today. Run again
   is offered only while the note is still at that version: later the offsets mean another text.
 
@@ -38,9 +39,13 @@ version the run read, only the person's own session reaches `/api/ai`, and note 
 - The bee and the prompt sheet also list the prompts in `Prompts/` of the vaults shared with the person, in a group of
   their own, each with its vault and who last changed it. *(maintainer)* The name is the one History shows her: to a
   member another member is "another user" (collab design §8.2), and this doesn't loosen it.
-- **The rule: a prompt others can change needs accepting.** That is every prompt in a vault shared with her, and every
-  prompt in a vault of her own that she shares with anyone, or whose text another person wrote last. *Why her own too:* a
-  member with write access changes a prompt there just as well, and until now it ran unseen.
+- **The rule: a prompt others can change, or have written in, needs accepting.** That is every prompt in a vault shared
+  with her, every prompt in a vault of her own that she shares with anyone, and, in one she no longer shares, every
+  prompt with a line another person wrote (by the note's record of who wrote what; a line without a record counts as
+  another's). *Why her own too:* a member with write access changes a prompt there just as well, and until now it ran
+  unseen. *Why by line, not by the last writer:* her own next edit would make a planted line look like hers.
+- What she or an agent of hers writes or copies into a vault only she reaches is hers, as before. *Why:* whoever acts for
+  her there can already write any note of hers; the copy says nothing about where its text came from.
 - A file on a drive is never a prompt, by its path neither. *Why:* people Kumbu² doesn't know write there.
 
 ### 2.2 Accepting
@@ -55,15 +60,21 @@ version the run read, only the person's own session reaches `/api/ai`, and note 
   refused with 409 and the code `ai-prompt-unaccepted`; the web app then opens the acceptance.
 - **After a change it shows the difference and asks again.** *(maintainer)* The accepted text is kept with the acceptance.
   *Why not from History:* a note keeps ten earlier versions, so whoever can write could push the accepted one out.
-- Characters that show nothing or turn text around (control, format and private-use characters, tags) are shown as their
-  code, `⟨U+202E⟩`. *Why:* "she saw the full text" is not true of a text that hides.
+- Characters that show nothing or turn text around are shown as their code, `⟨U+202E⟩`, in the full text and in the
+  difference: Unicode's `Default_Ignorable_Code_Point`s (variation selectors, tags and Hangul fillers among them), and
+  control, format, private-use, unassigned and separator characters and the blank Braille pattern; not tab, line feed
+  and space. Long lines wrap. *Why:* "she saw the full text" is not true of a text that hides.
 - Acceptances lie in her sealed AI state: vault id and path, hash, text. At most 200, the oldest go first; of the texts at
   most 200,000 characters in all, the oldest text goes first and its hash stays, and the acceptance then shows the whole
   prompt instead of a difference. A prompt moved or renamed asks again.
 - A prompt's note that needs accepting is at most 22,000 characters (the prompt's 20,000 and its properties), and of one
   vault at most 200 are listed. *Why:* other people fill that folder.
 - **No agent can accept.** *(maintainer)* The endpoint is session-only, as all of `/api/ai` is.
-- Saving a prompt in the prompt sheet accepts what was saved: she has just written or read it there.
+- **In the prompt sheet, such a prompt is accepted before it is loaded into the editor**, so before it is edited, copied or
+  run. *Why:* the editor shows neither the properties nor hidden characters, and a copy would be hers. Saving it then
+  accepts what was saved: it is the text she accepted with her own edits, written on that very version.
+- An accepted prompt edited and run unsaved names the prompt it came from (`path` beside `text`). The server applies that
+  prompt's rules: accepted as stored now, no linked notes, its vault's policy.
 
 ### 2.3 What such a prompt may do
 
@@ -77,13 +88,16 @@ version the run read, only the person's own session reaches `/api/ai`, and note 
 
 - Chosen per run in the studio, off by default and never remembered. *(maintainer)*
 - **Direct links only, same vault only:** the notes this note links to or embeds, in the order of its text.
-  *(maintainer)* No backlinks: the person would have to know who links here.
+  *(maintainer)* Links in its properties don't count, as those aren't sent either, and a link that could mean several notes
+  is listed as left out. No backlinks: the person would have to know who links here.
 - `GET /api/ai/links?vault=&path=&version=` lists them: path, size, and why one is left out. The studio shows the list
   before anything is sent; each note can be unticked. Not for AI notes are left out and named. *(maintainer)*
 - At most 10 notes and 100,000 characters in all, taken in order; what is over the limit is listed as left out.
 - The run names each note with the version it was listed at: `links: [{ path, version }]`. The server resolves the links
   itself again and refuses, with nothing sent, a note that isn't a direct link, is in another vault or is Not for AI
-  (400 or 403), or has changed since (409). *Why:* what goes out is exactly what the list said.
+  (400 or 403), or has changed since (409); also a note named twice and more than either limit (400). The limits count
+  the notes chosen, so unticking one makes room for another. *Why:* what goes out is exactly what the list said, and the
+  limit is the server's.
 - Bodies only, as for the note. Each goes in a frame of its own after the note's, under the run's random tag, and the rule
   block says that they are data, there to understand the note, not to be reworked or copied.
 - Not with a selection (only that and the glossary go out, §1), not with a prompt that needs accepting (§2.3), not in a
@@ -100,10 +114,14 @@ version the run read, only the person's own session reaches `/api/ai`, and note 
   pins are looked at. Adult mode's rules are untouched: allowing Anthropic in an adult vault allows nothing.
 - The admin's own endpoints count as one provider, "This server's own models". A model whose maker the registry doesn't
   know is out as soon as makers are limited, as in an adult vault.
-- **A prompt brings its vault's policy with it:** a run obeys the policy of the note's vault and, for a saved prompt, of the
-  prompt's. *Why:* the prompt's text is that vault's content and goes to the same provider.
+- **A prompt brings its vault's rules with it:** a run obeys the policy of the note's vault and, for a saved prompt, of the
+  prompt's, and it is adult (makers, preamble, the server's switch) if either vault is. *Why:* the prompt's text is that
+  vault's content and goes to the same provider. The list of prompts carries what each resolves to for the note's vault,
+  so the menu offers no model the run would refuse.
 - Where a pinned model is ruled out, Auto picks among the rest, as in an adult vault. Where nothing is left, the actions
   are greyed out and the server refuses, naming the policy and who can change it.
+- `PUT /api/ai/vaults/{vault}` takes `policy: { providers, makers }`, replaced whole; left out it stays, both lists null
+  lift it. *Why:* a request that only sets levels must never lift a limit.
 - Sealed in the vault's meta like the adult mark. Everyone with access sees the policy on the tab; only the owner changes it.
 - It covers AI actions only. The tab says so: agents bring their own model, and semantic search has its own setting.
 
@@ -113,11 +131,13 @@ Selection: only the range leaves; frontmatter, bounds, blank and split ranges re
 the range alone; a changed note is refused.
 Shared prompts: unaccepted, changed and moved prompts don't run; accepting a text that isn't the stored one fails; one
 person's acceptance is not another's; an API key can't accept; one's own shared vault asks too; a drive's file never runs;
-Not for AI; the ten-version flood still shows the difference.
+Not for AI; the ten-version flood still shows the difference; a line planted by a former member still asks after her own edit; an edited
+prompt run unsaved keeps its source's rules.
 Linked notes: foreign vault, second-degree, Not for AI, changed, over the limit; refused with a selection and with a
 shared prompt; nothing sent unless asked for.
 Policy: every combination of adult, provider and maker, with own and server keys; pins; the prompt's vault; members can't
-change it; the refusal names it.
+change it; the refusal names it; it holds after a restart, a re-encryption and any other change of the vault's meta, and a
+request without it leaves it alone; a prompt from a limited or an adult vault takes its limits along.
 
 ## 6. Out of scope
 
