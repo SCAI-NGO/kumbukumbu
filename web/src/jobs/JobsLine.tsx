@@ -4,16 +4,19 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { formatLocale } from "../i18n/i18n";
 import { useOffline } from "../offline/mode";
-import { isBusy, useJobs } from "./api";
+import { useJobs } from "./api";
 
 /**
- * What the sidebar says of the background jobs (background jobs design §5): how many need her, else how many run or wait; null
- * for none. A paused one doesn't count: it would stand there for weeks, with nothing she can do.
+ * What the sidebar says of the background jobs (background jobs design §5): how many need her, else how many run; null
+ * for none, and while the server can't be asked. One that waits isn't being worked on, and a paused one would stand there for
+ * weeks, with nothing she can do.
  */
 export function useJobsNotice(): { needs: boolean; count: number } | null {
-  const jobs = useJobs({ enabled: !useOffline(), busy: 5_000, idle: 60_000 }).data ?? [];
+  const offline = useOffline();
+  const asked = useJobs({ enabled: !offline, busy: 5_000, idle: 60_000 });
+  const jobs = offline || asked.isError ? [] : (asked.data ?? []);
   const needs = jobs.filter((j) => j.needsYou).length;
-  const count = needs || jobs.filter(isBusy).length;
+  const count = needs || jobs.filter((j) => j.state === "running").length;
   return count > 0 ? { needs: needs > 0, count } : null;
 }
 

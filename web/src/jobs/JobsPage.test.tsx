@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { cleanup, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hideAgain } from "../discreet/hideAgain";
+import { useDiscreet } from "../discreet/state";
 import { useEditor } from "../state/editor";
 import { useSession } from "../state/session";
 import { fakeApi, json, noContent, renderApp, user } from "../test/app";
@@ -35,6 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   useSession.getState().reset();
   useEditor.getState().reset();
+  useDiscreet.getState().reset();
 });
 
 const section = (name: string) => screen.findByRole("region", { name });
@@ -68,7 +72,7 @@ describe("Me › Background jobs", () => {
   it("says so when nothing runs", async () => {
     api(() => []);
     renderApp("/me/jobs");
-    expect(await screen.findByText("Nothing is running")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing is running or waiting")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /in the background/ })).toBeNull();
   });
 
@@ -111,7 +115,7 @@ describe("Me › Background jobs", () => {
     expect(asked).toEqual(["?failed=true"]);
 
     await userEvent.click(needs.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Nothing is running")).toBeInTheDocument();
+    expect(await screen.findByText("Nothing is running or waiting")).toBeInTheDocument();
   });
 
   it("shows a PDF being turned into notes by its pages, and its draft to review", async () => {
@@ -127,14 +131,61 @@ describe("Me › Background jobs", () => {
   });
 });
 
+describe("Me › Background jobs, beside other things", () => {
+  it("leads to the key's settings where her own key is refused", async () => {
+    api(() => [job({ state: "paused", left: 3, total: 9, reason: "key-refused", needsYou: true })]);
+    renderApp("/me/jobs");
+    expect(within(await section("Needs you")).getByRole("link", { name: "Open the key's settings" })).toHaveAttribute("href", "/settings/services/semantic-search");
+  });
+
+  it("says that the server no longer answers, above what it said last", async () => {
+    let down = false;
+    api(() => [job({ left: 3, total: 9 })], { "GET /api/jobs": () => (down ? json(500, { message: "Down." }) : json(200, { jobs: [job({ left: 3, total: 9 })] })) });
+    renderApp("/me/jobs");
+    await section("Running");
+    down = true;
+    await waitFor(() => expect(screen.queryByRole("link", { name: /Working in the background/ })).toBeNull(), { timeout: 4_000 });
+    expect(within(screen.getByRole("region", { name: "Running" }).parentElement!).getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("takes a discreet vault's jobs and files off the page as it is hidden", async () => {
+    let hidden = false;
+    api(() => [job({ left: 3, total: 9 }), ...(hidden ? [] : [job({ vault: "Tagebuch", left: 1, total: 2 })])], {
+      "GET /api/session": () => json(200, { user, previousSignInAt: null, discreet: { revealed: !hidden, until: null } }),
+      "GET /api/vaults": () => json(200, [{ name: "Work", notes: 3 }, ...(hidden ? [] : [{ name: "Tagebuch", notes: 2, discreet: true }])]),
+      "GET /api/jobs/semantic-search/Tagebuch/files": () => json(200, { now: ["geheim.md"], next: [], more: 0 }),
+    });
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const router = renderApp("/me/jobs", queryClient);
+    const card = (await screen.findByText("Tagebuch", { selector: "li p" })).closest("li")!;
+    await userEvent.click(within(card).getByRole("button", { name: "Show the queue" }));
+    expect(await screen.findByText("geheim.md")).toBeInTheDocument();
+    await waitFor(() => expect(useDiscreet.getState().revealed).toBe(true));
+    hidden = true;
+    await act(() => hideAgain(queryClient, router.navigate, { tell: false, pathname: "/me/jobs" }));
+    await waitFor(() => expect(screen.queryByText("geheim.md")).toBeNull());
+    await section("Running");
+    expect(screen.queryByText("Tagebuch", { selector: "li p" })).toBeNull();
+    expect(JSON.stringify(queryClient.getQueryCache().findAll({ queryKey: ["jobs"] }).map((q) => q.state.data ?? null))).not.toMatch(/Tagebuch|geheim/);
+  });
+});
+
 describe("the sidebar's line", () => {
   it("is there while something runs or needs her, not for a paused job", async () => {
-    let jobs: Job[] = [job({ left: 3, total: 9 }), job({ kind: "pdf-text", state: "waiting", left: 1 }), job({ vault: "Home", state: "paused", reason: "budget" })];
+    let jobs: Job[] = [job({ left: 3, total: 9 }), job({ kind: "pdf-text", state: "waiting", left: 1 }), job({ vault: "Home", left: 2, total: 9 })];
     api(() => jobs);
     renderApp("/");
     const line = await screen.findByRole("link", { name: /Working in the background/ });
     expect(line).toHaveAttribute("href", "/me/jobs");
     expect(line.textContent).toBe("Working in the background2");
+
+    cleanup();
+    jobs = [job({ kind: "pdf-text", state: "waiting", left: 1 })];
+    const waits = api(() => jobs);
+    renderApp("/");
+    await waitFor(() => expect(waits.mock.calls.some(([r]) => new URL(r.url).pathname === "/api/jobs")).toBe(true));
+    await screen.findByRole("link", { name: "Recent changes" });
+    expect(screen.queryByRole("link", { name: /background/ })).toBeNull();
 
     cleanup();
     jobs = [job({ state: "failed", left: 1, needsYou: true }), job({ left: 3, total: 9 })];

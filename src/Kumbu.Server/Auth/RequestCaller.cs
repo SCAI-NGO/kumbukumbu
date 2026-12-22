@@ -175,6 +175,11 @@ public sealed class RequestCaller : ICaller
     /// <summary>The caller's vaults, each under the caller's name for it (collab design §3.2).</summary>
     public Task<IReadOnlyList<VaultAccess>> OpenVaultsAsync(CancellationToken ct) => Credential.OpenAsync(_catalog, ct);
 
+    /// <summary>As <see cref="OpenVaultsAsync"/>, a session's without those locked now, which stay locked; every other credential's were
+    /// opened as it was let in.</summary>
+    internal Task<IReadOnlyList<VaultAccess>> VaultsOpenNowAsync(CancellationToken ct) =>
+        Session is { } session ? session.OpenNowAsync(_catalog, ct) : OpenVaultsAsync(ct);
+
     internal static RequestCaller ForDevToken(string devToken, VaultCatalog catalog) =>
         new(CallerKind.DevToken, null, Writers.Dev, WriterRef.Server, new FixedCredential(devToken), catalog);
 

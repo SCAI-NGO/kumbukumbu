@@ -276,16 +276,13 @@ public sealed class PdfAnalysisRunner : BackgroundService
             }
             catch (SidecarException e)
             {
+                // Busy, or failing on this PDF: it is there.
+                if (e.Code != SidecarException.Unavailable) Answered();
                 return await FailedAsync(vault, blobId, e, ct);
             }
         }
 
-        if (_down)
-        {
-            _down = false;
-            _log.LogInformation("The PDF sidecar answers again");
-        }
-
+        Answered();
         PdfAnalysis? analysis;
         try
         {
@@ -341,6 +338,13 @@ public sealed class PdfAnalysisRunner : BackgroundService
         if (!await _analyses.StoreFailureAsync(vault, blobId, failure, ct)) return Outcome.Skipped;
         _log.LogWarning("A PDF of vault {VaultId} can't be analysed ({Code}); it isn't tried again", vault.Id, e.Code);
         return new Outcome(null, failure, null);
+    }
+
+    private void Answered()
+    {
+        if (!_down) return;
+        _down = false;
+        _log.LogInformation("The PDF sidecar answers again");
     }
 
     private static PdfFailure Failure(string code) => new(code, code switch

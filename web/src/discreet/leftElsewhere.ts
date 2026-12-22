@@ -59,7 +59,7 @@ export function leaveVaults(queryClient: QueryClient, navigate: NavigateFunction
   // What was found, what changed, Recent changes, What's on and what is kept of drives list notes of every vault under keys that name none. As
   // hiding again does, the app's icon is cleared when the count counted them, until the new count is in.
   const left = (q: Query) =>
-    ["search", "changes", "recent", "whats-on", "drive-versions", "drive-writes"].includes(q.queryKey[0] as string) && q.state.data !== undefined && named(q.state.data, names);
+    ["search", "changes", "recent", "whats-on", "drive-versions", "drive-writes", "jobs"].includes(q.queryKey[0] as string) && q.state.data !== undefined && named(q.state.data, names);
   if (queryClient.getQueryCache().findAll({ queryKey: badgeQuery.queryKey, exact: true, predicate: left }).length > 0) clearAppBadge();
   void queryClient.resetQueries({ predicate: left });
   sweep(queryClient, names);

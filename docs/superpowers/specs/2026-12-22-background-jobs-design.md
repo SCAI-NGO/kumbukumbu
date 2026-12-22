@@ -20,7 +20,7 @@ action on a note, the offline copy); an admin's view over everybody's jobs.
 
 | Kind | What | Figure | Waits or stops because |
 |---|---|---|---|
-| `semantic-search` | A vault's notes and PDFs to be embedded | left, of all | `budget` (paused, until the month turns), `rate` (goes on slowly), `provider-down`, `model-preparing` |
+| `semantic-search` | A vault's notes and PDFs to be embedded | left, of all | `budget` (paused, until the month turns), `rate` (goes on slowly), `provider-down`, `key-refused` (the vault's own key; the owner is needed), `model-preparing`, `settling` (just written, queued once no write came for 20 seconds) |
 | `semantic-search`, failed | Notes and PDFs whose last attempt failed | how many | Try again; listed only for who may write in the vault, as a reader can do nothing about it |
 | `pdf-text` | PDFs whose text is read by the sidecar | left | `sidecar-down` |
 | `drive-index` | The index of a drive's picked folders | done of all | `rate`, `budget`, `next-check` |
@@ -43,10 +43,12 @@ password, a full storage, files that failed, a draft to review. A used-up budget
 `BackgroundJobs` asks each part of the server that does the work for its state when the list is read. Nothing new is stored,
 and nothing is written by a job for this list. *Why:* every one of these queues already rebuilds itself from the vault's
 content at an unlock; a second record of them could only be wrong. It also adds no place where the names of notes lie
-outside the vault's seal. The price: what is finished is gone from the list. The page says "All your notes and PDFs are
-indexed" instead of listing successes. `pdf-notes` is the exception and keeps its own, sealed, as its result is a draft she waits for.
+outside the vault's seal. The price: what is finished is gone from the list. The empty page says "Nothing is running or waiting", and no more:
+"everything is indexed" would be wrong for a vault whose provider is gone or on a server without semantic search. `pdf-notes` is the exception and keeps its own, sealed, as its result is a draft she waits for.
 
-A locked vault has no jobs: nothing runs in it. Reading the list opens the caller's vaults, as every page of hers does.
+A locked vault has no jobs: nothing runs in it. Asked by a session, the list leaves it locked and out, and keeps no vault open:
+*why*, the sidebar asks every minute, and a vault it unlocked each time would never lock. A drive's run that ended with files left,
+as its hour was up or its server went out of reach, says so in memory until its next check (`next-check`).
 
 ## 4. API
 
@@ -60,16 +62,16 @@ counted, and asked for by name it isn't found.
 - `POST /api/jobs/semantic-search/{vault}/retry`: queues what failed anew. Takes write access: it may spend the owner's tokens,
   as writing does. It changes no content.
 
-`GET /api/jobs` is one query (the PDFs waiting, for all vaults at once); everything else is in memory. The place in the queue among other
+`GET /api/jobs` reads what opening the vaults reads, the PDFs waiting (one query for all vaults) and, for a drive, its owner's budget; everything else is in memory. The place in the queue among other
 people's jobs isn't told: it would tell her about them.
 
 ## 5. The web app
 
 **A page, Background jobs, in the Me window** (`/me/jobs`): it spans her vaults, which is what Me is for. Sections by what
 they ask of her: Needs you, Running, Waiting, Paused. Each job: what it does, the vault, the figure, a bar where the whole
-is known, the reason in a sentence with what to do (Try again, or the drive's settings, where the password is replaced), "Show the queue". Asked again every 2 seconds while something runs, every 15 otherwise.
+is known, the reason in a sentence with what to do (Try again, the drive's settings, where the password is replaced, or the settings of her own key), "Show the queue". Asked again every 2 seconds while something runs, every 15 otherwise.
 
-**A line in the sidebar**, under Recent changes, only while something runs or needs her: "Working in the background", or
+**A line in the sidebar**, under Recent changes, only while something runs or needs her (what waits isn't being worked on, and a note just written would make it flicker): "Working in the background", or
 "2 background jobs need you". It leads to the page. On a phone it is in Me & settings, whose closed header shows a dot.
 Not for `paused`: a budget used up on the 10th would stand there for three weeks, with nothing she can do about it.
 Asked every minute, every 5 seconds while something runs, not while the tab is hidden or offline.
@@ -78,7 +80,8 @@ The lines in the vault list, on a vault's Search tab and above a drive's tree st
 
 ## 6. Agents
 
-`sh jobs [/vault]` prints the same list, for the vaults the key reaches, without file names: an agent that has just written
+`sh jobs [/vault]` prints the same list, for the vaults the key reaches, without file names and without counting what is hidden from
+agents (ADR 0148): an agent that has just written
 twenty notes or uploaded a PDF can say why `semsearch` doesn't find it yet, and doesn't have to guess. It has no retry
 and no cancel: those are the person's.
 
@@ -90,10 +93,10 @@ where the draft waits, and a finished draft is `needsYou`.
 
 ## 8. Tests, written first
 
-List: a queue under way, a held one by budget and by rate, one in a hidden discreet vault, another person's vault, a member of a shared
+List: a queue under way, notes just written, a locked vault left locked, files hidden from agents, a refused own key, a drive's hour over, a held one by budget and by rate, one in a hidden discreet vault, another person's vault, a member of a shared
 one. Files: order, what is worked on first, the cap, failed ones, another's vault. Retry: queues again; a reader is refused. PDFs: waiting,
 sidecar down. Drives: progress, refused password, paused. Re-encryption. `sh jobs`: each sentence, a vault given, nothing to do. Web: each
-section, each reason, the line in the sidebar appearing and leaving, the queue opened, retry.
+section, each reason, the line in the sidebar appearing and leaving, the queue opened, retry, a discreet vault hidden while its jobs are shown, a server that no longer answers.
 
 ## 9. For the audit
 

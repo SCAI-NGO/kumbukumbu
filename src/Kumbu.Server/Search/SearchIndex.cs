@@ -150,12 +150,19 @@ public sealed class SearchIndex : BackgroundService
     internal VaultPath? IndexingIn(UnlockedVault vault) =>
         _indexing.TryGetValue(_providers.RouteOf(vault), out var now) && now.Vault == vault.Id ? now.Path : null;
 
-    /// <summary>The first <paramref name="max"/> of the vault's notes and PDFs that wait (<see cref="QueuedIn"/>), as they are served.</summary>
-    internal IReadOnlyList<VaultPath> QueueIn(UnlockedVault vault, int max) =>
-        _queues.TryGetValue(_providers.RouteOf(vault), out var queue) ? queue.Waiting(vault, max) : [];
+    /// <summary>The vault's notes and PDFs that wait (<see cref="QueuedIn"/>), as they are served.</summary>
+    internal IReadOnlyList<VaultPath> QueueIn(UnlockedVault vault) =>
+        _queues.TryGetValue(_providers.RouteOf(vault), out var queue) ? queue.Waiting(vault) : [];
 
-    /// <summary>How many notes and PDFs of the vault the index holds once nothing waits.</summary>
-    internal int IndexableIn(UnlockedVault vault) => vault.Notes.Count + Pdfs(vault).Count();
+    /// <summary>The vault's notes and PDFs just written that aren't queued yet (<see cref="Written"/>), nor waiting there from before.</summary>
+    internal IReadOnlyList<VaultPath> SettlingIn(UnlockedVault vault)
+    {
+        var route = _providers.RouteOf(vault);
+        return [.. _written.Waiting(k => k.Vault == vault.Id && !_queued.ContainsKey((route, k.Vault, k.Path))).Select(k => k.Path)];
+    }
+
+    /// <summary>The notes and PDFs of the vault the index holds once nothing waits.</summary>
+    internal IEnumerable<VaultPath> IndexableIn(UnlockedVault vault) => vault.Notes.Keys.Concat(Pdfs(vault).Select(p => p.Path));
 
     /// <summary>The vault's notes and PDFs whose last attempt failed at their current version (<see cref="HasFailed"/>).</summary>
     internal IReadOnlyList<VaultPath> FailedIn(UnlockedVault vault) =>
@@ -841,14 +848,14 @@ public sealed class SearchIndex : BackgroundService
             }
         }
 
-        /// <summary>The first <paramref name="max"/> of the vault's notes, in the order they are served: parked ones come first once their hold is over.</summary>
-        public IReadOnlyList<VaultPath> Waiting(UnlockedVault vault, int max)
+        /// <summary>The vault's notes that wait, in the order they are served: parked ones come first once their hold is over.</summary>
+        public IReadOnlyList<VaultPath> Waiting(UnlockedVault vault)
         {
             lock (this)
             {
                 if (!_byOwner.TryGetValue(Account(vault), out var line)) return [];
                 var held = line.Hold is { } hold && hold.Until > time.GetUtcNow();
-                return [.. (held ? line.Fresh.Concat(line.Parked) : line.Parked.Concat(line.Fresh)).Where(n => n.Vault.Id == vault.Id).Take(max).Select(n => n.Path)];
+                return [.. (held ? line.Fresh.Concat(line.Parked) : line.Parked.Concat(line.Fresh)).Where(n => n.Vault.Id == vault.Id).Select(n => n.Path)];
             }
         }
 

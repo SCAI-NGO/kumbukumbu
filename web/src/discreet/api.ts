@@ -11,13 +11,14 @@ import { useSession } from "../state/session";
 import { useDiscreet } from "./state";
 import type { Proof } from "../twoFactor/stepUp";
 
-/** The session, the vault list, What's on and Recent changes are asked again: what the session shows changed. */
+/** The session, the vault list, What's on, Recent changes and the background jobs are asked again: what the session shows changed. */
 const shownChanged = (queryClient: QueryClient) =>
   Promise.all([
     queryClient.invalidateQueries({ queryKey: ["session"] }),
     queryClient.invalidateQueries({ queryKey: ["vaults"] }),
     queryClient.invalidateQueries({ queryKey: ["whats-on"] }),
     queryClient.invalidateQueries({ queryKey: ["recent"] }),
+    queryClient.invalidateQueries({ queryKey: ["jobs"] }),
   ]);
 
 /**

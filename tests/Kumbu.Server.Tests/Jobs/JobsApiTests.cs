@@ -89,8 +89,10 @@ public sealed class JobsApiTests(KumbuAppFactory app) : IAsyncDisposable
         await user.CreateAsync("a.md", "# A\n");
         await user.CreateAsync("Sub/b.md", "# B\n");
         await user.CreateAsync("c.md", "# C\n");
-        // Just written, a note isn't queued yet.
-        Assert.Empty(await JobsAsync(user));
+        // Just written, a note isn't queued yet, but isn't indexed either.
+        var settling = Assert.Single(await JobsAsync(user));
+        Assert.Equal(("waiting", "settling", 3), (Text(settling, "state"), Text(settling, "reason"), Left(settling)));
+        Assert.Equal(["Sub/b.md", "a.md", "c.md"], Paths(await OkAsync(user, "/api/jobs/semantic-search/Work/files"), "next").Order(StringComparer.Ordinal));
 
         Index(user.Api).Settle();
         await reached.WaitAsync(TimeSpan.FromSeconds(10), Ct);
@@ -98,13 +100,97 @@ public sealed class JobsApiTests(KumbuAppFactory app) : IAsyncDisposable
         var job = Assert.Single(await JobsAsync(user));
         Assert.Equal(("semantic-search", "Work", "running", 3, 3), (Text(job, "kind"), Text(job, "vault"), Text(job, "state"), Left(job), job["total"]!.GetValue<int>()));
         var files = await OkAsync(user, "/api/jobs/semantic-search/Work/files");
+        // The one under way is the queue's first; what comes after it is taken in the order shown.
+        var order = Paths(files, "now").Concat(Paths(files, "next")).ToList();
         Assert.Single(Paths(files, "now"));
-        Assert.Equal(["Sub/b.md", "a.md", "c.md"], [.. Paths(files, "now").Concat(Paths(files, "next")).Order(StringComparer.Ordinal)]);
+        Assert.Equal(["Sub/b.md", "a.md", "c.md"], order.Order(StringComparer.Ordinal));
         Assert.Equal(0, files["more"]!.GetValue<int>());
 
         _gate.SetResult();
         await Index(user.Api).IdleAsync(TimeSpan.FromSeconds(10), Ct);
         Assert.Empty(await JobsAsync(user));
+        lock (embedder.Seen)
+        {
+            var texts = embedder.Seen.Where(s => !s.Query).Select(s => s.Text).ToList();
+            var taken = order.Select(p => texts.FindIndex(t => t.Contains(p[^4..^3].ToUpperInvariant(), StringComparison.Ordinal))).ToList();
+            Assert.DoesNotContain(-1, taken);
+            Assert.Equal(taken.Order(), taken);
+        }
+    }
+
+    [Fact]
+    public async Task The_queue_names_fifty_files_and_counts_the_rest()
+    {
+        var (embedder, reached) = Held();
+        var user = await RestClient.NewAsync(Host(embedder), vault: "Work");
+        foreach (var n in Enumerable.Range(0, 53)) await user.CreateAsync($"n{n}.md", $"# Note {n}\n");
+        Index(user.Api).Settle();
+        await reached.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        var files = await OkAsync(user, "/api/jobs/semantic-search/Work/files");
+
+        Assert.Equal((1, 50, 2), (Paths(files, "now").Length, Paths(files, "next").Length, files["more"]!.GetValue<int>()));
+    }
+
+    [Fact]
+    public async Task Asking_neither_unlocks_a_locked_vault_nor_keeps_one_open()
+    {
+        var w = await DriveIndexerTests.NewWorldAsync(app, "/Notes");
+        w.Drive.Drive = w.Drive.Drive! with { Status = Kumbu.Server.Drives.DriveStatus.Unauthorised };
+        Assert.Single(await JobsAsync(w.User), j => Text(j, "vault") == "Cloud");
+        var used = w.Drive.LastUsed;
+        w.Time.Advance(TimeSpan.FromMinutes(16));
+        Assert.Single(await JobsAsync(w.User), j => Text(j, "vault") == "Cloud");
+        Assert.Equal(used, w.Drive.LastUsed);
+        w.Catalog.Sweep();
+        Assert.False(w.Catalog.IsOpen(w.Drive));
+
+        Assert.Empty(await JobsAsync(w.User));
+
+        Assert.DoesNotContain(w.Catalog.OpenVaults, v => v.Owner == w.User.User.Id);
+    }
+
+    [Fact]
+    public async Task What_is_hidden_from_agents_isnt_counted_for_them()
+    {
+        var (embedder, reached) = Held();
+        var user = await RestClient.NewAsync(Host(embedder), vault: "Work");
+        var key = await user.KeyAsync("laptop", KeyRight.Read);
+        await user.CreateAsync("diary.md", "# Diary\n");
+        using (var marked = await user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Work/diary.md", notForAi = true })) Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        Assert.Equal("Nothing is running or waiting.", (await user.ShAsync("jobs", key)).Text.Trim());
+
+        await user.CreateAsync("open.md", "# Open\n");
+        Assert.Contains("1 file left to index", (await user.ShAsync("jobs", key)).Text);
+        Index(user.Api).Settle();
+        await reached.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+
+        Assert.Contains("1 file left to index", (await user.ShAsync("jobs", key)).Text);
+        Assert.Equal(2, Left(Assert.Single(await JobsAsync(user))));
+    }
+
+    [Fact]
+    public async Task Her_own_key_refused_needs_her()
+    {
+        var tensorx = new ByokDriversTests.TensorX();
+        var host = app.PublicApi.WithWebHostBuilder(b =>
+        {
+            b.UseSetting("Kumbu:Embeddings:Byok", "true");
+            b.ConfigureServices(s => s.AddHttpClient(EmbeddingDrivers.HttpClientName(Byok.Provider)).ConfigurePrimaryHttpMessageHandler(() => tensorx));
+        });
+        _hosts.Add(host);
+        var user = await RestClient.NewAsync(host, vault: "Garden");
+        using (var saved = await user.SendAsync(HttpMethod.Put, "/api/account/embeddings-key", new { key = "sk-tensorx-own-key-0001" })) Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        using (var chosen = await user.SendAsync(HttpMethod.Put, "/api/vaults/Garden/embeddings", new { provider = Byok.Provider })) Assert.True(chosen.IsSuccessStatusCode);
+        await Index(host).IdleAsync(TimeSpan.FromSeconds(10), Ct);
+        tensorx.Refused.Add("sk-tensorx-own-key-0001");
+        await user.CreateAsync("a.md", "# A\n");
+        Index(host).Settle();
+
+        await PdfJobTests.EventuallyAsync(async () => (await JobsAsync(user)).Any(j => Text(j, "reason") == "key-refused"), "the key is refused");
+
+        var job = Assert.Single(await JobsAsync(user));
+        Assert.Equal(("paused", 1, true), (Text(job, "state"), Left(job), job["needsYou"]!.GetValue<bool>()));
     }
 
     [Fact]
@@ -176,6 +262,31 @@ public sealed class JobsApiTests(KumbuAppFactory app) : IAsyncDisposable
         var job = Assert.Single(await JobsAsync(user), j => Text(j, "kind") == "pdf-text");
         Assert.Equal(("waiting", "sidecar-down", 1), (Text(job, "state"), Text(job, "reason"), Left(job)));
         Assert.Equal(["Papers/one.pdf"], Paths(await OkAsync(user, "/api/jobs/pdf-text/Work/files"), "next"));
+
+        // Failing on a PDF, the sidecar is there again.
+        (sidecar.Down, sidecar.FailWith) = (false, SidecarException.Failed);
+        await runner.RoundAsync(Ct);
+        Assert.False(runner.SidecarDown);
+    }
+
+    [Fact]
+    public async Task What_a_drives_hour_left_waits_for_its_next_check()
+    {
+        var w = await DriveIndexerTests.NewWorldAsync(app, "/Notes");
+        w.Wire.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var check = w.Indexer.CheckAsync(w.Drive, Ct);
+        await w.Wire.Reached.Task.WaitAsync(TimeSpan.FromSeconds(10), Ct);
+        w.Time.Advance(Kumbu.Server.Drives.DriveIndexer.IndexingTime + TimeSpan.FromMinutes(1));
+        w.Wire.Gate.SetResult();
+        await check;
+        // Her session ended with the hour.
+        var user = await w.User.SignInAgainAsync();
+
+        var job = Assert.Single(await JobsAsync(user), j => Text(j, "kind") == "drive-index");
+        Assert.Equal(("waiting", "next-check", 4 - w.Drive.Embeddings.Count), (Text(job, "state"), Text(job, "reason"), Left(job)));
+
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.DoesNotContain(await JobsAsync(user), j => Text(j, "kind") == "drive-index");
     }
 
     [Fact]

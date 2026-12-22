@@ -2483,7 +2483,7 @@ public sealed class EncryptedNoteStore(
 
     /// <summary>Whether anything can be hidden from the caller: she is an agent (ADR 0148), or her client doesn't show
     /// external notes.</summary>
-    private bool MayHide => !Person || HidesExternal;
+    internal bool MayHide => !Person || HidesExternal;
 
     /// <summary><see cref="Hides(VaultAccess, Protection?)"/> for a note, which an external note's source hides too
     /// (<see cref="HidesExternal"/>).</summary>

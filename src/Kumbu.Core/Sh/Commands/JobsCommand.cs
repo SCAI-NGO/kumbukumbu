@@ -47,7 +47,7 @@ public sealed class JobsCommand(INoteReader notes, IBackgroundJobs jobs) : IComm
         }
 
         var lines = (await jobs.ListAsync(ct)).Where(j => vault is null || j.Vault == vault).Select(Line).ToList();
-        return ShellResult.Ok(lines.Count == 0 ? "Nothing is running: what was written is indexed." : string.Join('\n', lines));
+        return ShellResult.Ok(lines.Count == 0 ? "Nothing is running or waiting." : string.Join('\n', lines));
     }
 
     private static string Line(Job j)
@@ -59,7 +59,7 @@ public sealed class JobsCommand(INoteReader notes, IBackgroundJobs jobs) : IComm
             JobKinds.PdfText => $"reading PDFs: {Count(j.Left, "PDF")} left",
             JobKinds.DriveIndex => "indexing the drive" + (j is { Left: { } left, Total: { } total } ? $": {N(total - left)} of {Files(total)} done" : ""),
             JobKinds.ReEncryption => "re-encrypting the vault",
-            JobKinds.PdfNotes => $"turning a PDF into notes{(j.Path is null ? "" : $" ({j.Path})")}" + (j is { Left: { } left, Total: { } total } ? $": {N(total - left)} of {Count(total, "page")} read" : ""),
+            JobKinds.PdfNotes => $"turning a PDF into notes" + (j is { Left: { } left, Total: { } total } ? $": {N(total - left)} of {Count(total, "page")} read" : ""),
             _ => j.Kind,
         };
         return $"/{j.Vault}  {what}{Why(j)}{(j.NeedsYou ? "; the user is needed: Me › Background jobs in the web app" : "")}";
@@ -71,6 +71,8 @@ public sealed class JobsCommand(INoteReader notes, IBackgroundJobs jobs) : IComm
         JobReasons.Budget => "; paused, this month's budget is used up" + (j.Until is { } day ? $", until {day.ToString("d MMMM", CultureInfo.InvariantCulture)}" : ""),
         JobReasons.Rate => "; slowly, as the server limits the tokens per minute",
         JobReasons.ProviderDown => "; waits, as the embedding model or its provider doesn't answer",
+        JobReasons.KeyRefused => "; stopped, the embedding provider refused the owner's key",
+        JobReasons.Settling => "; queued about 20 seconds after the last change",
         JobReasons.ModelPreparing => "; waits for the embedding model to load",
         JobReasons.SidecarDown => "; waits, as the PDF reader doesn't answer",
         JobReasons.NextCheck => "; goes on at the drive's next check, within 15 minutes",

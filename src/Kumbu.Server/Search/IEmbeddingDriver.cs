@@ -14,6 +14,9 @@ public interface IEmbeddingDriver
     /// <summary>Whether a search query can be embedded now; the index asks <see cref="WhenReadyAsync"/> instead.</summary>
     SemanticState State { get; }
 
+    /// <summary>Whether the index can embed now: a search that failed doesn't hold it up.</summary>
+    SemanticState IndexState => State;
+
     /// <summary>
     /// Stable key of the model, stored with every sealed embedding it made (<c>arctic-m</c>, <c>tensorx:qwen/qwen3-embedding-8b@1024</c>).
     /// Vectors of different keys don't compare: a vault whose embeddings carry another key is embedded again.

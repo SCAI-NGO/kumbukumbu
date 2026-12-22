@@ -23,7 +23,7 @@ list.
 - The queues can't be wrong about themselves; a second record of them could.
 - A stored list of jobs would hold names of notes outside the vault, or need sealing and a life cycle of its own.
 - Rejected: one job system that all background work moves to. It would rebuild five things that work, for a list.
-- Rejected: a history of what was finished. "Everything is indexed" is what a person wants to know.
+- Rejected: a history of what was finished. What is still open, and why, is what a person wants to know.
 
 ## Consequences
 

@@ -62,6 +62,9 @@ public sealed class DriveIndexer : BackgroundService
     // The index run of each drive under way: files done and in all.
     private readonly ConcurrentDictionary<string, RunProgress> _progress = new(StringComparer.Ordinal);
 
+    // What the last run of a drive left for the next check, as its time was up or the server went out of reach.
+    private readonly ConcurrentDictionary<string, int> _left = new(StringComparer.Ordinal);
+
     /// <summary>The longest a PDF waits for a sidecar that was away or busy before it is read again.</summary>
     public static readonly TimeSpan LongestWait = TimeSpan.FromDays(1);
 
@@ -82,6 +85,8 @@ public sealed class DriveIndexer : BackgroundService
         public readonly ConcurrentDictionary<VaultPath, byte> Now = new();
         public int Started;
         public int Done;
+        /// <summary>It ended with files left: its time was up, or the server refused.</summary>
+        public bool Cut;
     }
 
     public DriveIndexer(
@@ -144,13 +149,15 @@ public sealed class DriveIndexer : BackgroundService
     public DriveProgress? Progress(string vaultId) =>
         _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Todo.Count) : null;
 
-    /// <summary>The files of the index run under way: those being indexed, the first <paramref name="max"/> after them, and how many wait in all.</summary>
-    internal (IReadOnlyList<VaultPath> Now, IReadOnlyList<VaultPath> Next, int Waiting) Files(string vaultId, int max)
+    /// <summary>How many files the drive's last run left for the next check: its time was up, or the server went out of reach.</summary>
+    internal int LeftFor(string vaultId) => _left.GetValueOrDefault(vaultId);
+
+    /// <summary>The files of the index run under way: those being indexed, and those after them.</summary>
+    internal (IReadOnlyList<VaultPath> Now, IReadOnlyList<VaultPath> Next) Files(string vaultId)
     {
-        if (!_progress.TryGetValue(vaultId, out var p)) return ([], [], 0);
+        if (!_progress.TryGetValue(vaultId, out var p)) return ([], []);
         // In order, as Parallel.ForEachAsync takes them from the list one by one.
-        var started = Volatile.Read(ref p.Started);
-        return ([.. p.Now.Keys.OrderBy(f => f.Value, StringComparer.Ordinal)], [.. p.Todo.Skip(started).Take(max).Select(f => f.Key)], p.Todo.Count - started);
+        return ([.. p.Now.Keys.OrderBy(f => f.Value, StringComparer.Ordinal)], [.. p.Todo.Skip(Volatile.Read(ref p.Started)).Select(f => f.Key)]);
     }
 
     /// <summary>A turn of the timer: a check of each drive open now, <see cref="ChecksAtOnce"/> at a time, but for one
@@ -315,13 +322,26 @@ public sealed class DriveIndexer : BackgroundService
         var todo = listing.Files.Where(f => (paths is null || paths.Contains(f.Key)) && Indexed(f.Value) && (!IsPdf(f.Value) || _analyses.CanAnalyse)
                 && !Waiting(v, f.Key, f.Value, now) && !_index.IsEmbedded(v, f.Key, Version(f.Value)))
             .OrderBy(f => f.Key.Value, StringComparer.Ordinal).ToList();
-        if (todo.Count == 0) return DriveStatus.Ok;
+        if (todo.Count == 0)
+        {
+            if (paths is null) _left.TryRemove(v.Id, out _);
+            return DriveStatus.Ok;
+        }
+
         var progress = new RunProgress(todo);
         _progress[v.Id] = progress;
         var shared = v.Owner is { } owner ? Join(owner) : null;
         try
         {
-            return await IndexAsync(v, settings, todo, progress, shared, until, held, ct);
+            var status = await IndexAsync(v, settings, todo, progress, shared, until, held, ct);
+            if (paths is null)
+            {
+                var left = !progress.Cut ? 0 : todo.Count(f => v.Drive!.Listing.Files.ContainsKey(f.Key) && !Waiting(v, f.Key, f.Value, now) && !_index.IsEmbedded(v, f.Key, Version(f.Value)));
+                if (left > 0) _left[v.Id] = left;
+                else _left.TryRemove(v.Id, out _);
+            }
+
+            return status;
         }
         finally
         {
@@ -510,6 +530,7 @@ public sealed class DriveIndexer : BackgroundService
 
         Task<EmbeddingHold?> HeldAsync() => _index.HoldAsync(v, ct);
 
+        progress.Cut = refused is not null || _time.GetUtcNow() > until;
         if (!gone.IsEmpty) await _store.SaveListingAsync(v, l => l with { Files = l.Files.RemoveRange(gone) }, ct);
         if (refused is { } e2)
         {

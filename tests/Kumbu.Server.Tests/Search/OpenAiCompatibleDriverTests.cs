@@ -220,6 +220,7 @@ public sealed class OpenAiCompatibleDriverTests
 
         // Searches answer "unavailable" at once for a minute; the index neither waits nor is refused.
         Assert.Equal(SemanticState.Off, rig.Driver.State);
+        Assert.Equal(SemanticState.Ready, ((IEmbeddingDriver)rig.Driver).IndexState);
         await Assert.ThrowsAsync<EmbeddingUnavailableException>(() => rig.Driver.EmbedAsync(["q"], query: true, Ct));
         await rig.Driver.WhenReadyAsync(Ct);
         Assert.Equal(delays, rig.Delays.Count);

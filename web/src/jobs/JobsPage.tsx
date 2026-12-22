@@ -55,6 +55,10 @@ function useReason() {
         return t("jobs.reason.rate");
       case "provider-down":
         return t("jobs.reason.providerDown");
+      case "key-refused":
+        return t("jobs.reason.keyRefused");
+      case "settling":
+        return t("jobs.reason.settling");
       case "model-preparing":
         return t("jobs.reason.modelPreparing");
       case "sidecar-down":
@@ -127,6 +131,12 @@ function JobCard({ job, onDriveSettings }: { job: Job; onDriveSettings(vault: st
         {t("jobs.page.driveSettings")}
       </button>,
     );
+  if (job.reason === "key-refused" && job.needsYou)
+    actions.push(
+      <Link key="key" to="/settings/services/semantic-search" className={`${secondaryButtonClass} inline-flex items-center`}>
+        {t("jobs.page.keySettings")}
+      </Link>,
+    );
   if (job.result)
     actions.push(
       <Link key="result" to={job.result.url} className={`${secondaryButtonClass} inline-flex items-center`}>
@@ -192,7 +202,8 @@ export default function JobsPage() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-[0.8125rem] text-muted">{t("jobs.page.intro")}</p>
-      {jobs.data.length === 0 && (
+      {jobs.isError && <FormError>{errorText(jobs.error)}</FormError>}
+      {jobs.data.length === 0 && !jobs.isError && (
         <div className="py-8 text-center">
           <p className="font-medium text-text">{t("jobs.page.emptyTitle")}</p>
           <p className="text-muted">{t("jobs.page.empty")}</p>

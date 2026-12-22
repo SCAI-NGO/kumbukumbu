@@ -100,6 +100,8 @@ public sealed class OllamaKeepAlive(
 
         public SemanticState State => inner.State;
 
+        public SemanticState IndexState => inner.IndexState;
+
         public string ModelKey => inner.ModelKey;
 
         public int Dimensions => inner.Dimensions;

@@ -19,7 +19,7 @@ public static class JobStates
 public static class JobReasons
 {
     public const string Budget = "budget", Rate = "rate", ProviderDown = "provider-down", ModelPreparing = "model-preparing", SidecarDown = "sidecar-down",
-        NextCheck = "next-check", Retry = "retry", Unauthorised = "unauthorised", OutOfSpace = "out-of-space";
+        KeyRefused = "key-refused", Settling = "settling", NextCheck = "next-check", Retry = "retry", Unauthorised = "unauthorised", OutOfSpace = "out-of-space";
 }
 
 /// <summary>What a finished job left: <c>kind</c> is <c>draft</c> or <c>note</c>, <c>url</c> its route in the web app.</summary>

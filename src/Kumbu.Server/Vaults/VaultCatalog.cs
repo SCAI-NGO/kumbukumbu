@@ -343,14 +343,23 @@ public sealed partial class VaultCatalog(
     /// active now. Opens slots as <see cref="OpenAsync"/> does. The memberships behind the member slots are read in one
     /// query on every call, before any vault is loaded or taken from memory (collab design §3.1): a vault the member
     /// unlocked a minute ago is out of reach on the next request once the membership is revoked. A shared vault comes
-    /// under the member's alias, opened from her slot, at her role.
+    /// under the member's alias, opened from her slot, at her role. With <paramref name="openOnly"/>, a vault that is locked now
+    /// stays so and is left out (one in its two-key period comes as always): for what is asked again and again beside her work,
+    /// which must neither unlock nor keep a vault open.
     /// </summary>
-    public async Task<IReadOnlyList<VaultAccess>> OpenForUserAsync(string userId, byte[] userKey, CancellationToken ct)
+    public async Task<IReadOnlyList<VaultAccess>> OpenForUserAsync(string userId, byte[] userKey, CancellationToken ct, bool openOnly = false)
     {
         await EnsureReadyAsync(ct);
         var lookup = UserLookup(userKey, userId);
         var f = Builders<SlotDocument>.Filter;
         var slots = await Slots.Find(f.In(s => s.Kind, [SlotDocument.User, SlotDocument.Member]) & f.Eq(s => s.Lookup, lookup)).ToListAsync(ct);
+        if (openOnly && slots.Where(s => !_open.ContainsKey(s.Vault)).Select(s => s.Vault).ToList() is { Count: > 0 } locked)
+        {
+            var pending = await Vaults.Find(Builders<VaultDocument>.Filter.In(v => v.Id, locked) & Builders<VaultDocument>.Filter.Ne(v => v.RekeyStartedAt, null))
+                .Project(v => v.Id).ToListAsync(ct);
+            slots.RemoveAll(s => locked.Contains(s.Vault) && !pending.Contains(s.Vault));
+        }
+
         var members = slots.Where(s => s.Kind == SlotDocument.Member).ToList();
         // Owners without shared vaults pay nothing.
         var active = members.Count == 0 ? null : await ActiveMembershipsAsync(members.Select(s => s.Membership ?? ""), ct);
