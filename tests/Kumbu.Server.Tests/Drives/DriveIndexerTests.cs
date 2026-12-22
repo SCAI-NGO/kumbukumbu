@@ -756,7 +756,13 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
 
         // The wait under way ends, and no other file's begins.
         var embedded = w.Drive.Embeddings.Count;
-        w.Time.Advance(TimeSpan.FromMinutes(1));
+        // Three advances, as a wait may be about to begin at the first; a minute per file left would take twenty.
+        for (var i = 0; i < 3 && !first.IsCompleted; i++)
+        {
+            w.Time.Advance(TimeSpan.FromMinutes(1));
+            await Task.WhenAny(first, Task.Delay(TimeSpan.FromSeconds(2), Ct));
+        }
+
         await first.WaitAsync(TimeSpan.FromSeconds(30), Ct);
         Assert.InRange(w.Drive.Embeddings.Count, embedded, embedded + DriveIndexer.PerDrive);
         Assert.True(embedded < 40);

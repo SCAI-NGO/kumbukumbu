@@ -689,7 +689,7 @@ public sealed class SearchIndex : BackgroundService
         await StoreAsync(vault, path, filter, embeddings, ct);
 
         // The hold may last weeks, and the note the text came from may lose it any moment: a moved note's, say. The path's
-        // own vectors stay, and its version, so it still counts as not indexed.
+        // own vectors stay, but as of no version: going back to the text they were of must not make the others current.
         async Task KeepKnownAsync()
         {
             if (_providers.RouteOf(vault) != provider || !_catalog.MayIndex(vault)) return;
@@ -711,7 +711,7 @@ public sealed class SearchIndex : BackgroundService
             var named = more.Where(i => i >= chunks.Count).Select(i => new EmbeddedProperty(properties[i - chunks.Count].Name, hashes[i], known[hashes[i]])).ToList();
             await StoreAsync(vault, path, filter, own is null
                 ? new NoteEmbeddings(model, "", [.. found], scheme, named)
-                : own with { Chunks = [.. own.Chunks, .. found], Properties = own.Properties is { } p ? [.. p, .. named.Where(n => p.All(h => h.Name != n.Name))] : null }, ct);
+                : own with { Version = "", Chunks = [.. own.Chunks, .. found], Properties = own.Properties is { } p ? [.. p, .. named.Where(n => p.All(h => h.Name != n.Name))] : null }, ct);
         }
     }
 

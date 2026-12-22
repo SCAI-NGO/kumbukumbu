@@ -1466,8 +1466,10 @@ public sealed class EncryptedNoteStore(
                 if (held && e.Version != note.Version)
                 {
                     // Not for seconds but for as long as the hold lasts: only the text the note still has, where it is now.
-                    pending++;
-                    foreach (var (chunk, line, part) in StillAsEmbedded(note, e, index.Bound)) if (chunk.Lang is null) chunks.Add(new(caller, line, part, model, chunk.Vector));
+                    // A note with none of it left isn't compared, and counts as pending.
+                    var still = StillAsEmbedded(note, e, index.Bound).Where(c => c.Chunk.Lang is null).ToList();
+                    if (still.Count == 0) pending++;
+                    foreach (var (chunk, line, part) in still) chunks.Add(new(caller, line, part, model, chunk.Vector));
                     continue;
                 }
 

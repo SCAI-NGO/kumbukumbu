@@ -463,6 +463,28 @@ public sealed partial class PageEmbeddingsIndexTests
     }
 
     [Fact]
+    public async Task A_held_note_put_back_as_it_was_keeps_no_vector_of_the_text_it_had_meanwhile()
+    {
+        var (s, http, _, _) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
+        await WriteAsync(s, "u1", "/Anna/barn.md", Section("cows") + Section("goats"));
+        await WriteAsync(s, "u1", "/Anna/other/barn.md", Section("mice"));
+        var anna = await s.VaultAsync("u1", "Anna");
+        string[] Hashes() => [.. anna.Embeddings[P("/Anna/other/barn.md")].Chunks.Select(c => c.Hash)];
+        var before = Hashes();
+        await LimitAsync(s, c => c.PersonBudget = 1);
+        var spent = http.Tokens;
+
+        await EditAsync(s, "u1", "/Anna/other/barn.md", Section("owls") + Section("goats"));
+        Assert.True(Hashes().Length > before.Length);
+        await EditAsync(s, "u1", "/Anna/other/barn.md", Section("mice"));
+
+        Assert.True(await EmbeddedAsync(s, "u1", "/Anna/other/barn.md"));
+        Assert.Equal(before, Hashes());
+        Assert.Equal(0, s.Index.QueuedIn(anna));
+        Assert.Equal(spent, http.Tokens);
+    }
+
+    [Fact]
     public async Task A_note_waits_also_when_its_known_vectors_cant_be_stored()
     {
         var (s, _, time, world) = await LimitedAsync(c => (c.PauseOverBudget, c.PersonBudget) = (true, 1_000_000));
@@ -512,12 +534,16 @@ public sealed partial class PageEmbeddingsIndexTests
 
         var stored = await s.Notes("u1").VectorsAsync(P("/Anna"), Ct);
 
-        Assert.Equal(1, stored.Pending);
+        Assert.Equal(0, stored.Pending);
         var ducks = Chunker.Split(new Note(P("/Anna/farm.md"), text), s.Index.Bound).Where(c => c.EmbeddingText.Contains("The ducks", StringComparison.Ordinal)).ToList();
         Assert.NotEmpty(ducks);
         Assert.All(ducks, d => Assert.Contains(stored.Chunks, c => (c.StartLine, c.Part) == (d.StartLine, d.Part)));
         var now = Chunker.Split(new Note(P("/Anna/farm.md"), text), s.Index.Bound).Where(c => c.EmbeddingText.Contains("The owls", StringComparison.Ordinal)).Select(c => (c.StartLine, c.Part)).ToHashSet();
         Assert.DoesNotContain(stored.Chunks, c => now.Contains((c.StartLine, c.Part)));
+
+        await EditAsync(s, "u1", "/Anna/farm.md", Section("owls"));
+        var none = await s.Notes("u1").VectorsAsync(P("/Anna"), Ct);
+        Assert.Equal((0, 1), (none.Chunks.Count, none.Pending));
     }
 
     [Fact]
