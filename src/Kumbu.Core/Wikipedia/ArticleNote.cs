@@ -204,8 +204,9 @@ public static partial class ArticleNote
     /// <summary>
     /// The version of all <paramref name="note"/> holds, which search embeds it at: the note's own, and with other stored
     /// languages also which text of them it is. A note's version is a hash of its shown text, which an update of another
-    /// language alone doesn't change. From what <see cref="Alternates"/> composes each text from, not from the texts, as a search compares it for
-    /// every note: Wikipedia's text of a revision stays as it is. Whatever else those texts come to hold belongs here too.
+    /// language alone doesn't change. From what <see cref="Alternates"/> composes each text from, not from the texts, as a
+    /// search compares it for every note: Wikipedia's text of a revision stays as it is. Whatever else those texts come to
+    /// hold belongs here too.
     /// </summary>
     public static string FullVersion(StoredNote note)
     {

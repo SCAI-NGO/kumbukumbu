@@ -20,7 +20,7 @@ const sentence = (error: unknown) => (error instanceof HttpError && error.status
  * Above a Zotero item, in place of the edit tools (Zotero items design §7.2): the Z and whose library its text is from;
  * Open in Zotero always, from the note's own address until the state says otherwise, and to Zotero only; Update for
  * the home's person, Update my annotations for another contributor whose key reaches her block, or for everyone else
- * the line that says who can (§5), as the server says she may (`state`, asked once as the item opens). Each block whose
+ * the line that says who can (§5), as the server says she may (`state`, asked as the item opens). Each block whose
  * person left says it isn't updated any more; her own blocks can be taken out with write, anyone's with maintain, each
  * named by its library item. Write about this, always. Offline the bar shows what it knows, and what needs Zotero or a write says it needs a
  * connection. `hint`: she typed into the item, which isn't edited here.

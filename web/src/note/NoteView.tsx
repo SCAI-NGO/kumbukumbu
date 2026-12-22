@@ -274,7 +274,7 @@ export default function NoteView({
   // would conflict with. Known before the editor's text comes in.
   const preview = useEditor((s) => previewSide(s) === side);
   const propertiesHidden = usePropertiesHidden();
-  // An article's bar (§7.3): its state asked once as it opens, and another of its languages shown for this view only.
+  // An article's bar (§7.3): its state asked as it opens and after a later write, and another of its languages shown for this view only.
   // The view starts in her first stored language (external notes design §4), `view`, until she chooses another.
   const offline = useOffline();
   const articleState = useArticleState(path, sourceType === "wikipedia" && !offline).data;
@@ -291,7 +291,8 @@ export default function NoteView({
   const [textError, setTextError] = useState<string | null>(null);
   const mainLanguage = articleState?.main ?? null;
   // Its version is of the main language's text: a later write of the note may have changed another language, or what the
-  // bar says, so both are read again. The text shown stays until the new one is in, and if that can't be read (offline).
+  // bar says, so both are read again. While the version is the same, the text shown stays until the new one is in, and
+  // also if that can't be read (offline).
   const seen = useRef<{ path: string; lastWriteAt: string } | null>(null);
   const queryClient = useQueryClient();
   useEffect(() => {

@@ -11,9 +11,10 @@ import { ago, shownWriter } from "./AgentBanner";
 
 /**
  * A write of the open note made elsewhere (an agent, another tab or device): the server's version differs from the
- * one shown and was written after it. An external note's version is of
- * its main language's text only, so a later write counts as well: another of its languages may have changed. A version is a hash of the text, so going back to a text shown before (a
- * restore) is a change too; the time tells it from an older answer. `gone` when the note isn't at its path any more.
+ * one shown and was written after it. A version is a hash of the text, so going back to a text shown before (a
+ * restore) is a change too; the time tells it from an older answer. An external note's version is of its main
+ * language's text only, so there a later write alone counts: another of its languages may have changed. `gone` when the
+ * note isn't at its path any more.
  * Nothing counts while the view's own save or restore is under way, or the note is being read again: their answer
  * is the version they bring, which the view then holds.
  */

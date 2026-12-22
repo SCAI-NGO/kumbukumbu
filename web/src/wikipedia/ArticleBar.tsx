@@ -28,7 +28,7 @@ const linkClass = "underline underline-offset-[3px] focus-visible:outline-2 focu
  * which languages are newer on Wikipedia or new there, with Update for whoever may write while the server offers
  * Wikipedia; Write about this and Open on Wikipedia, always. Viewing a language other than the main one says that only
  * her view changes, with the button to make it the main one for a maintainer (external notes design §4, §5.2). `state`
- * is asked once as the article opens; offline the bar shows what it knows, and what needs Wikipedia or a write says it
+ * is asked as the article opens and after a later write; offline the bar shows what it knows, and what needs Wikipedia or a write says it
  * needs a connection. `hint`: she typed into the article, which isn't edited here.
  */
 export default function ArticleBar({

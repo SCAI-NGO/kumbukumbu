@@ -112,10 +112,10 @@ the line "Only maintainers set the main language." Search and `semsearch` find e
 
 *(Claude's calls, 2026-12-22:)* **an update that changes only another language** leaves the note's version as it is, a
 hash of its content. What depends on every stored text goes by all of them (`ArticleNote.FullVersion`), or it would keep
-the old one: the search index and the remembered answer on newer languages. The reader's view
-reads its text and its bar again after every later write of the note. An agent's proposed update
-is sealed with that version too: a language updated, added or renamed since makes it "updated since", and it can only be
-rejected (§7), as applying it would take that language back.
+the old one: the search index and the remembered answer on newer languages. The reader's view reads its text and its bar
+again after every later write of the note. An agent's proposed update is sealed with that version too: a language
+updated, added or renamed since makes it "updated since", and it can only be rejected (§7), as applying it would take
+that language back.
 
 ## 5. The web app
 

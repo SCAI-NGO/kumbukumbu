@@ -58,7 +58,7 @@ export function useAddArticles() {
 export type ArticleState = components["schemas"]["ArticleState"];
 
 /**
- * Asked once as the article opens (§6): the server asks Wikipedia at most once an hour for it. Not again on focus or
+ * Asked as the article opens (§6), and after a later write of it: the server asks Wikipedia at most once an hour for it. Not again on focus or
  * reconnecting, and not retried: a 429 says when. Offline it isn't asked; what was read stays shown.
  */
 export const useArticleState = (path: string, enabled: boolean) =>
