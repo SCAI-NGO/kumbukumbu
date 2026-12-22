@@ -56,7 +56,8 @@ public sealed partial class TreeWriter
         if (stayed is null)
         {
             var message = copied.Result.Output.Replace($"copied {source.Value} to", $"moved {source.Value} to", StringComparison.Ordinal);
-            return new TreeChange(ShellResult.Ok($"{message}; the original, with its history, is in {source.Vault}'s trash") with { Version = copied.Result.Version }, leave.Trashes)
+            message += $"; the original, with its history, is in {source.Vault}'s trash" + await MendLinksToAsync(target.Vault!, copied.Created);
+            return new TreeChange(ShellResult.Ok(message) with { Version = copied.Result.Version }, leave.Trashes)
             {
                 Created = copied.Created,
             };
@@ -73,10 +74,13 @@ public sealed partial class TreeWriter
         ShellResult.Error($"{Mv}: nothing was moved: {changed.Value} changed meanwhile; try again") with { Kind = ShellErrorKind.Conflict };
 
     /// <summary>What a copy into another vault writes beyond the plain copy: each note's text with its links rewritten,
-    /// the files brought along, and what it says about them; <see cref="Changed"/> names a path that changed while read.</summary>
+    /// the files brought along, and what it says about them; <see cref="Changed"/> names a path that changed while read, and
+    /// <see cref="Travels"/> is what each note takes along if the original goes (ADR 0221).</summary>
     private sealed record Across(Dictionary<VaultPath, string> Contents, List<(StoredAttachment From, VaultPath To)> Brought, int Rewritten, int LeftBehind)
     {
         public VaultPath? Changed { get; init; }
+
+        public IReadOnlyDictionary<VaultPath, Travels> Travels { get; init; } = new Dictionary<VaultPath, Travels>();
 
         public string Sentence(string sourceVault)
         {
@@ -156,9 +160,23 @@ public sealed partial class TreeWriter
         var aliases = there.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases);
         foreach (var (from, to) in notes) aliases[to] = here.Extracts.GetValueOrDefault(from.Path)?.Aliases ?? [];
         var after = new LinkResolver(targetVault, [.. there.Extracts.Keys, .. notes.Select(n => n.To)], afterFiles, aliases);
+        // What is hidden from the caller is no target of a mended link, which would name it to them.
+        var hidden = await store.HiddenAsync(VaultPath.Root.Child(targetVault), ct);
+        var ids = await store.VaultIdsAsync(ct);
+        var (home, targetId) = (ids.GetValueOrDefault(sourceVault), ids.GetValueOrDefault(targetVault));
+        var arrived = new Arrivals(targetId ?? "", await store.TravelsAsync(targetVault, ct), aliases);
+        var travels = new Dictionary<VaultPath, Travels>();
+        var leaving = Now;
         var (rewritten, leftBehind) = (0, 0);
         foreach (var (from, to) in notes)
         {
+            var left = new Dictionary<string, Travels.Left>(StringComparer.Ordinal);
+            if (home is not null) travels[to] = Travels.After(from, home, leaving, left);
+            void Leave(NoteLink link, Travels.Left what)
+            {
+                if (left.Count < Travels.MaxLinks) left.TryAdd(Travels.Key(link), what);
+            }
+
             // An article's text is its source's, to be copied as it is; the source's relink points its links in the other vault.
             if (from.Source is not null) continue;
             var list = new List<(NoteLink Link, string Replacement)>();
@@ -166,16 +184,31 @@ public sealed partial class TreeWriter
             {
                 if (link.Target.Trim().Length == 0) continue;
                 var was = before.Resolve(from.Path, link);
-                if (!NoteMover.Found(was)) continue;
-                if (!map.TryGetValue(was.Target!, out var meant))
+                VaultPath? meant;
+                if (!NoteMover.Found(was))
+                {
+                    // It may name a note that went to the target vault before this one, or one there that this one left (ADR 0221).
+                    if (home is null) continue;
+                    var took = from.Travels?.Links.GetValueOrDefault(Travels.Key(link));
+                    if (was.Kind != LinkKind.NotFound && took?.To is null) continue;
+                    meant = took is null ? null : arrived.Meant(took, link) ?? await StillThereAsync(took);
+                    if (took?.To is null) meant ??= NamedHere(from, link);
+                    if (meant is null || hidden.Contains(meant))
+                    {
+                        Leave(link, took ?? new Travels.Left(null, from.Path.WithVault(home), leaving));
+                        continue;
+                    }
+                }
+                else if (!map.TryGetValue(was.Target!, out meant))
                 {
                     leftBehind++;
+                    if (home is not null && was.Kind == LinkKind.Note) Leave(link, new Travels.Left(was.Target!.WithVault(home), from.Path.WithVault(home), leaving));
                     continue;
                 }
 
                 var now = after.Resolve(to, link);
                 if (NoteMover.Found(now) && now.Target == meant) continue;
-                list.Add((link, link is WikiLink w ? w.WithTarget(NoteMover.NewTarget(w.Target, to, meant, namedMovedNote: true, after)) : ((MarkdownLink)link).WithPath(meant)));
+                list.Add((link, NoteMover.Retargeted(link, to, meant, after)));
             }
 
             if (list.Count == 0) continue;
@@ -184,7 +217,106 @@ public sealed partial class TreeWriter
             rewritten += list.Count;
         }
 
-        return new Across(contents, brought, rewritten, leftBehind);
+        return new Across(contents, brought, rewritten, leftBehind) { Travels = travels };
+
+        // The note a link took along meant, never moved from the target vault.
+        async Task<VaultPath?> StillThereAsync(Travels.Left took) =>
+            took.To is { } was && was.Vault == targetId && await store.GetAsync(was.WithVault(targetVault), ct) is { } note && Travels.Since(note) <= took.At ? note.Path : null;
+
+        // What the link named in this vault, read from where the note is, or was before it moved within the vault.
+        VaultPath? NamedHere(StoredNote note, NoteLink link) => (note.Travels?.Places ?? []).Select(p => p.Path).Where(p => p.Vault == home)
+            .Append(note.Path.WithVault(home!)).Reverse().Select(p => arrived.Named(p, link)).FirstOrDefault(p => p is not null);
+    }
+
+    /// <summary>
+    /// After a move into <paramref name="vault"/>, the links there that named one of the <paramref name="moved"/> notes where it
+    /// lay before and led nowhere since are made to lead to it again (ADR 0221): links of notes that came from the same vault
+    /// earlier, by what they took along, or, as a note comes home, of those that stayed. The move is written and stands, so this never fails it.
+    /// Returns what it did, as the end of the move's message.
+    /// </summary>
+    private async Task<string> MendLinksToAsync(string vault, IReadOnlyList<VaultPath> moved)
+    {
+        try
+        {
+            // Again if a note changed between its read and the write.
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                if (await TryMendLinksToAsync(vault, moved) is { } said) return said;
+            }
+        }
+        catch (Exception)
+        {
+            // Whatever stopped it, the move before it stands and must not be reported as failed.
+        }
+
+        return $"; links in {vault} that led to {(moved.Count == 1 ? "it" : "what moved")} may still lead nowhere";
+    }
+
+    /// <summary>One attempt at <see cref="MendLinksToAsync"/>; null if a note changed meanwhile, and nothing was written.</summary>
+    private async Task<string?> TryMendLinksToAsync(string vault, IReadOnlyList<VaultPath> moved)
+    {
+        // The move is done, whether or not its caller still waits.
+        var ct = CancellationToken.None;
+        if (!(await store.VaultIdsAsync(ct)).TryGetValue(vault, out var id)) return "";
+        var travels = await store.TravelsAsync(vault, ct);
+        var graph = await store.GraphAsync(VaultPath.Root.Child(vault), ct);
+        var aliases = graph.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases);
+        var came = moved.ToHashSet();
+        var arrived = new Arrivals(id, travels, aliases);
+        var candidates = new List<(VaultPath Path, NoteLink Link, VaultPath Meant, bool Known)>();
+        foreach (var (path, extract) in graph.Extracts)
+        {
+            if (came.Contains(path)) continue;
+            var links = travels.GetValueOrDefault(path)?.Links;
+            foreach (var link in extract.Links)
+            {
+                // Only what a note took along is read as from another vault: any link written since could be a guess at
+                // that vault's folders, and mending it would confirm it.
+                var took = links?.GetValueOrDefault(Travels.Key(link));
+                var meant = took is null ? null : arrived.Meant(took, link);
+                if (took?.To is null) meant ??= arrived.Named(path.WithVault(id), link);
+                if (meant is not null && came.Contains(meant)) candidates.Add((path, link, meant, took?.To is not null));
+            }
+        }
+
+        if (candidates.Count == 0) return "";
+        var before = new LinkResolver(vault, graph.Extracts.Keys.Where(p => !came.Contains(p)), graph.Attachments.Where(p => !came.Contains(p)), aliases);
+        var after = new LinkResolver(vault, graph.Extracts.Keys, graph.Attachments, aliases);
+        var (writer, reference, now) = (caller.WriterIn(vault), caller.ReferenceIn(vault), Now);
+        var changeset = await ChangesetAsync(VaultPath.Root.Child(vault), ct);
+        var batch = new NoteBatch { Changeset = changeset, IsMove = true };
+        var (count, hidden, named) = (0, 0, new List<string>());
+        foreach (var note in candidates.GroupBy(c => c.Path))
+        {
+            var path = note.Key;
+            var list = new List<(NoteLink Link, string Replacement)>();
+            foreach (var (_, link, meant, known) in note)
+            {
+                // Only a link that led to no note; an ambiguous one if it is known which note it meant.
+                if (before.Resolve(path, link).Kind is not LinkKind.NotFound and var kind && !(known && kind == LinkKind.Ambiguous)) continue;
+                if (after.Resolve(path, link) is var leads && NoteMover.Found(leads) && leads.Target == meant) continue;
+                list.Add((link, NoteMover.Retargeted(link, path, meant, after)));
+            }
+
+            // An article's text is its source's; what may not be written keeps its link.
+            if (list.Count == 0 || caller.Refuse(Mv, path) is not null || await store.GetForUpkeepAsync(path, ct) is not { Source: null } current) continue;
+            if (NoteMover.Apply(current.Content, list) is not { } content) return null;
+            // Upkeep of the system's, as the links within a vault (ADR 0147, 0148).
+            var upkeep = current.ReadOnly.Any || current.Hidden;
+            if (upkeep) batch.LinkRewrites.Add(path);
+            batch.Replaces.Add((current, NoteWriter.Next(
+                current, content, Writers.Marked(writer, Mv), reference, now, upkeep ? null : changeset, keepCurrent: true, message: upkeep ? NoteMover.LinkRewrite : null)));
+            count += list.Count;
+            // Never named to an agent it is hidden from.
+            if (current.Hidden) hidden++;
+            else named.Add(path.Value);
+        }
+
+        if (batch.Replaces.Count == 0) return "";
+        if ((await store.TryCommitAsync(batch, writer, reference, now, ct)).Count > 0) return null;
+        named.Sort(TextOrder.Default);
+        if (hidden > 0) named.Add(hidden == 1 ? "a note hidden from you" : $"{hidden} notes hidden from you");
+        return $"; {count} {(count == 1 ? "link" : "links")} in {string.Join(", ", named)} {(count == 1 ? "leads" : "lead")} to {(moved.Count == 1 ? "it" : "what moved")} again";
     }
 
     private async Task<bool> FolderBlockedAsync(VaultPath path, CancellationToken ct)

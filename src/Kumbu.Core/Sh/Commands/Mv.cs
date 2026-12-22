@@ -53,7 +53,8 @@ public sealed class Mv(NoteMover mover, INoteStore? notes = null, TreeWriter? tr
         mv <path>… /<other vault>/…
           Move into another vault (you need write access there): the copy cp makes there (see 'help cp'),
           then the original to its vault's trash, with its history, which stays in its vault. Links in
-          the old vault to what moved lead nowhere now; --keep-links has nothing to do there.
+          the old vault to what moved lead nowhere now, until the note they stand in moves there too:
+          then they lead to it again, whichever went first. --keep-links has nothing to do there.
 
           mv /Demo/plan.md /Private/
         """;

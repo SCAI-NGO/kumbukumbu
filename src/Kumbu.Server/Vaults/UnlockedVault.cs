@@ -1103,7 +1103,8 @@ internal sealed record NotePayload(
     [property: JsonPropertyName("roBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? ReadOnlyBy = null,
     [property: JsonPropertyName("nfai"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? NotForAi = null,
     [property: JsonPropertyName("nfaiBy"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? NotForAiBy = null,
-    [property: JsonPropertyName("src"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SourcePayload? Src = null)
+    [property: JsonPropertyName("src"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SourcePayload? Src = null,
+    [property: JsonPropertyName("travels"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelsPayload? Travels = null)
 {
     public StoredNote ToNote(long revision) => new(
         Payload.Path(Path), Content, revision, LastWriter, DateTime.SpecifyKind(LastWriteAt, DateTimeKind.Utc),
@@ -1111,8 +1112,31 @@ internal sealed record NotePayload(
             h.Content, h.WrittenBy, DateTime.SpecifyKind(h.WrittenAt, DateTimeKind.Utc), h.Changeset?.ToChangeset(), WriterRefPayload.Read(h.V, h.Ref), h.Message, h.Gap == true))],
         SeedContent, Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true, Message,
         CreatedAt is { } created ? DateTime.SpecifyKind(created, DateTimeKind.Utc) : null, CreatedAtLeast == true, By?.ToAuthorship(), Copied == true,
-        Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy), Src?.ToSource());
+        Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy), Src?.ToSource(), Travels?.ToTravels());
 }
+
+/// <summary>A note's <see cref="Kumbu.Core.Notes.Travels"/> as sealed.</summary>
+internal sealed record TravelsPayload(
+    [property: JsonPropertyName("from")] List<TravelsPlacePayload> Places, [property: JsonPropertyName("here")] DateTime Here,
+    [property: JsonPropertyName("links"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, TravelsLeftPayload>? Links = null)
+{
+    public static TravelsPayload? From(Travels? t) => t is null ? null : new(
+        [.. t.Places.Select(p => new TravelsPlacePayload(p.Path.Value, p.Since, p.Until))], t.Here,
+        t.Links.Count == 0 ? null : t.Links.ToDictionary(l => l.Key, l => new TravelsLeftPayload(l.Value.To?.Value, l.Value.From.Value, l.Value.At), StringComparer.Ordinal));
+
+    public Travels ToTravels() => new(
+        [.. Places.Select(p => new Travels.Place(Payload.Path(p.Path), DateTime.SpecifyKind(p.Since, DateTimeKind.Utc), DateTime.SpecifyKind(p.Until, DateTimeKind.Utc)))], DateTime.SpecifyKind(Here, DateTimeKind.Utc),
+        (Links ?? []).ToDictionary(
+            l => l.Key, l => new Travels.Left(l.Value.To is null ? null : Payload.Path(l.Value.To), Payload.Path(l.Value.From), DateTime.SpecifyKind(l.Value.At, DateTimeKind.Utc)),
+            StringComparer.Ordinal));
+}
+
+internal sealed record TravelsPlacePayload(
+    [property: JsonPropertyName("p")] string Path, [property: JsonPropertyName("since")] DateTime Since, [property: JsonPropertyName("until")] DateTime Until);
+
+internal sealed record TravelsLeftPayload(
+    [property: JsonPropertyName("to"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? To,
+    [property: JsonPropertyName("in")] string From, [property: JsonPropertyName("at")] DateTime At);
 
 /// <summary>A note's <see cref="NoteSource"/> as sealed: its languages by code, each with its title, revision and time.</summary>
 internal sealed record SourcePayload(
@@ -1398,7 +1422,7 @@ internal static class Payload
             h.Content, h.WrittenBy, h.WrittenAt, ChangesetPayload.From(h.Changeset), WriterRefPayload.VersionOf(h.Ref), WriterRefPayload.From(h.Ref), h.Message, h.Gap ? true : null))],
         n.SeedContent, ChangesetPayload.From(n.Changeset), WriterRefPayload.VersionOf(n.Ref), WriterRefPayload.From(n.Ref), n.Restored ? true : null, n.Message,
         n.CreatedAt, n.CreatedAtLeast ? true : null, AuthorshipPayload.From(n.Authorship), n.Copied ? true : null,
-        ReadOnly(n.Protection), ReadOnlyBy(n.Protection), NotForAi(n.Protection), NotForAiBy(n.Protection), SourcePayload.From(n.Source));
+        ReadOnly(n.Protection), ReadOnlyBy(n.Protection), NotForAi(n.Protection), NotForAiBy(n.Protection), SourcePayload.From(n.Source), TravelsPayload.From(n.Travels));
 
     /// <summary>The bytes the note takes sealed, but for the cipher's few of its own.</summary>
     public static int Bytes(StoredNote n) => JsonSerializer.SerializeToUtf8Bytes(From(n)).Length;

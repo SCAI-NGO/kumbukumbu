@@ -87,6 +87,12 @@ public interface INoteReader
     /// a web address names a vault by. A vault being re-encrypted isn't among them; none if the reader doesn't know ids.</summary>
     Task<IReadOnlyDictionary<string, string>> VaultIdsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>());
 
+    /// <summary>The notes of <paramref name="vault"/> that have moved, within it or from another vault, with <see cref="StoredNote.Travels"/>;
+    /// one hidden from the reader included (<see cref="HiddenAsync"/>). None if the reader keeps no such record. For mending links, never
+    /// for what the caller is shown.</summary>
+    Task<IReadOnlyDictionary<VaultPath, Travels>> TravelsAsync(string vault, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<VaultPath, Travels>>(new Dictionary<VaultPath, Travels>());
+
     /// <summary>The most recent move away from <paramref name="from"/>, or null.</summary>
     Task<MoveRecord?> FindMoveAsync(VaultPath from, CancellationToken ct);
 
