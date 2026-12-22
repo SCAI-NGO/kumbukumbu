@@ -101,6 +101,7 @@ export default {
     callouts: "Encadrés",
     accessHistory: "Historique des accès",
     recentChanges: "Modifications récentes",
+    backgroundJobs: "Tâches de fond",
     console: "Console",
     splitView: "Vue partagée",
     insertTemplate: "Insérer un modèle",

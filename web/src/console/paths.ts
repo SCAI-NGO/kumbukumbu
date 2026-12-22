@@ -152,6 +152,8 @@ export const commandTable: Record<string, CommandEntry> = {
   "agent-task": { values: [], find: (o) => ({ paths: o.length > 1 && o[0] === "create" ? [1] : [] }) },
   // Df.cs: without a vault, every vault of one's own; Du.cs: without a path, every vault, so the working directory goes in.
   df: { values: [], find: (o) => ({ paths: first(o) }) },
+  // JobsCommand.cs: without a vault, every vault.
+  jobs: { values: [], find: (o) => ({ paths: first(o) }) },
   du: { values: ["-d", "--max-depth"], find: (o) => ({ paths: first(o), missing: "cwd" }) },
   // AiCommand.cs: `ai providers`, no path.
   ai: { values: [], find: () => ({ paths: [] }) },

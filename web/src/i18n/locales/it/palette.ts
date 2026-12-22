@@ -101,6 +101,7 @@ export default {
     callouts: "Callout",
     accessHistory: "Cronologia degli accessi",
     recentChanges: "Modifiche recenti",
+    backgroundJobs: "Attività in background",
     console: "Console",
     splitView: "Vista divisa",
     insertTemplate: "Inserisci modello",

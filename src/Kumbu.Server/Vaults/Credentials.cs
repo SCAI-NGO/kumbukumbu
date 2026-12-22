@@ -52,15 +52,22 @@ public sealed class UserCredential(string userId, byte[] userKey, DiscreetFilter
     internal Drives.HiddenDrives HiddenDrives => discreet is null || discreet.Revealed ? Drives.HiddenDrives.None
         : discreet.Ids is { } ids ? Drives.HiddenDrives.Of(ids) : Drives.HiddenDrives.All;
 
-    public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct)
+    public async Task<IReadOnlyList<VaultAccess>> OpenAsync(VaultCatalog catalog, CancellationToken ct) =>
+        (_opened ??= await OpenAsync(catalog, openOnly: false, ct)).Visible;
+
+    /// <summary>The vaults of <see cref="OpenAsync(VaultCatalog, CancellationToken)"/> that are unlocked now; none is unlocked for it, and this
+    /// request's rights stay as they are.</summary>
+    internal async Task<IReadOnlyList<VaultAccess>> OpenNowAsync(VaultCatalog catalog, CancellationToken ct) =>
+        (_opened ?? await OpenAsync(catalog, openOnly: true, ct)).Visible;
+
+    private async Task<Opened> OpenAsync(VaultCatalog catalog, bool openOnly, CancellationToken ct)
     {
-        if (_opened is { } opened) return opened.Visible;
         // Her read-only marks and the owners' (ADR 0147) bind every write of this request.
-        var all = (await catalog.OpenForUserAsync(userId, userKey, ct)).Select(a => a.Protected(person: true)).ToList();
+        var all = (await catalog.OpenForUserAsync(userId, userKey, ct, openOnly)).Select(a => a.Protected(person: true)).ToList();
         var skillsIds = all.Where(a => a.IsSkillsVault).Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
         IReadOnlySet<string> hidden = discreet is null || discreet.Revealed ? None
             : (discreet.Ids ?? all.Select(a => a.Id)).Where(id => !skillsIds.Contains(id) && id != discreet.AlsoOpen).ToHashSet(StringComparer.Ordinal);
-        _opened = new Opened([.. all.Where(a => !hidden.Contains(a.Id))], [.. all.Where(a => hidden.Contains(a.Id))], hidden, skillsIds);
+        var opened = new Opened([.. all.Where(a => !hidden.Contains(a.Id))], [.. all.Where(a => hidden.Contains(a.Id))], hidden, skillsIds);
         // What the owner's list says of her own vaults, for the index (BYOK spec: a discreet vault never uses TensorX).
         if (discreet?.Ids is { } ids)
         {
@@ -71,7 +78,7 @@ public sealed class UserCredential(string userId, byte[] userKey, DiscreetFilter
             }
         }
 
-        return _opened.Visible;
+        return opened;
     }
 
     /// <summary>Whether the session shows the discreet vaults now.</summary>

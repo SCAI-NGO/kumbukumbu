@@ -13,6 +13,7 @@ import { boardUrl, calendarUrl, folderOf, historyUrl, inSkills, inVault, manuscr
 import { usePublications, usePublishEnabled } from "../api/publications";
 import { storageText } from "../api/storage";
 import { entry, type Place } from "../commands/registry";
+import { JobsDot, JobsLine } from "../jobs/JobsLine";
 import { driveItems, showDriveDialog, useDriveFolders, useDriveWrites } from "../drives/files";
 import { LoadBoundary, LoadFailedSheet } from "../components/AppError";
 import { formatLocale, i18n } from "../i18n/i18n";
@@ -655,6 +656,7 @@ function AccountRow({ fold }: { fold?: { open: boolean; onToggle(): void } }) {
         <Clock size={16} aria-hidden className="text-muted" />
         {t("shell.account.recent")}
       </Link>
+      <JobsLine className={link} onClick={close} />
       <Link to="/me/whats-on" {...reach} className={`${link} mt-1 border-t border-line`}>
         <CircleUserRound size={16} aria-hidden className="text-muted" />
         {t("shell.account.me")}
@@ -679,6 +681,7 @@ function AccountRow({ fold }: { fold?: { open: boolean; onToggle(): void } }) {
           {...fold}
           aside={
             <>
+              <JobsDot />
               <Badge count={badge.count} overdue={badge.overdue} />
               {pill}
             </>

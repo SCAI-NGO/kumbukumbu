@@ -219,6 +219,7 @@ export const routes: RouteObject[] = [
                   // The agent's answer links to one proposal: the review opens straight from it.
                   { path: "/me/proposals/:id?", lazy: lazyPage(() => import("./proposals/ProposalsPage")) },
                   { path: "/me/activity", lazy: lazyPage(() => import("./activity/ActivityPage")) },
+                  { path: "/me/jobs", lazy: lazyPage(() => import("./jobs/JobsPage")) },
                 ],
               },
               {

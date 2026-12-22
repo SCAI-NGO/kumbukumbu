@@ -101,6 +101,7 @@ export default {
     callouts: "Callouts",
     accessHistory: "Histórico de acesso",
     recentChanges: "Alterações recentes",
+    backgroundJobs: "Tarefas em segundo plano",
     console: "Console",
     splitView: "Tela dividida",
     insertTemplate: "Inserir modelo",

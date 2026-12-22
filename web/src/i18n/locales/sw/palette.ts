@@ -99,6 +99,7 @@ export default {
     callouts: "Callouts",
     accessHistory: "Historia ya ufikiaji",
     recentChanges: "Mabadiliko ya hivi karibuni",
+    backgroundJobs: "Kazi za chinichini",
     console: "Konsoli",
     splitView: "Mwonekano uliogawanywa",
     insertTemplate: "Weka kiolezo",

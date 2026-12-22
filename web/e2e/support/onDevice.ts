@@ -40,8 +40,9 @@ let tick = 0;
 
 /**
  * Follows the context's page loads and its copy's contacts with Kumbu² (POST /api/account/mirror-slots/contact). Online,
- * a load opens the copy again with the slot's key only once its contact is answered; a network lost before that
- * leaves the copy shut, and offline writes have nowhere to go.
+ * a load opens the copy again with the slot's key in two contacts: the first brings the key, and the second, once the
+ * copy is open, says how many changes wait in it. A network lost before that leaves the copy shut, and offline writes
+ * have nowhere to go. Opening it once took 1.4 s in Firefox beside another test, so only the second counts.
  */
 export function followCopy(context: BrowserContext) {
   if (followed.has(context)) return;
@@ -52,7 +53,7 @@ export function followCopy(context: BrowserContext) {
     if (r.serviceWorker() === null && r.isNavigationRequest() && r.resourceType() === "document" && r.frame() === r.frame().page().mainFrame()) seen.loaded = ++tick;
   });
   context.on("response", (r) => {
-    if (r.url().endsWith("/api/account/mirror-slots/contact") && r.ok()) seen.opened = ++tick;
+    if (r.url().endsWith("/api/account/mirror-slots/contact") && r.ok() && r.request().postData()?.includes('"waiting"')) seen.opened = ++tick;
   });
 }
 
@@ -61,6 +62,6 @@ export async function untilCopyOpen(context: BrowserContext) {
   const seen = followed.get(context);
   if (seen === undefined) return;
   await expect.poll(() => seen.opened > seen.loaded, { message: "the copy opened again after the last load" }).toBe(true);
-  // The key comes with the answer; the copy opens with it a moment later.
+  // The tab holds the copy a moment after the answer.
   await new Promise((resolve) => setTimeout(resolve, 300));
 }

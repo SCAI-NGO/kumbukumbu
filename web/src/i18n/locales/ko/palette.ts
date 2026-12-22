@@ -99,6 +99,7 @@ export default {
     callouts: "콜아웃",
     accessHistory: "접근 기록",
     recentChanges: "최근 변경",
+    backgroundJobs: "백그라운드 작업",
     console: "콘솔",
     splitView: "분할 보기",
     insertTemplate: "템플릿 넣기",

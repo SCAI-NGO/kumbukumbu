@@ -394,7 +394,9 @@ test("offline: a large attachment opens offline once it was opened online; a sma
     await page.goBack();
     await expect(article(page)).toBeVisible();
   };
-  // Opened online: kept on this device from now on, within the budget.
+  // Opened online: kept on this device from now on, within the budget. With the copy open, as what is opened before
+  // that is remembered only until the page goes, and the poll below loads another at once.
+  await untilCopyOpen(page.context());
   await open("opened.png");
   await expect(viewer("opened.png").getByRole("img", { name: "opened.png" })).toBeVisible();
   await close();

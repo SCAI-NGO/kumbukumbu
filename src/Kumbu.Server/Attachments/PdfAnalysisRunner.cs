@@ -41,6 +41,7 @@ public sealed class PdfAnalysisRunner : BackgroundService
     private readonly Channel<byte> _wake = Channel.CreateBounded<byte>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
     private readonly CancellationTokenSource _stop = new();
     private volatile bool _down;
+    private volatile Tuple<string, string>? _analysing;
 
     public PdfAnalysisRunner(VaultCatalog catalog, PdfAnalyses analyses, IPdfSidecar sidecar, ILogger<PdfAnalysisRunner> log)
     {
@@ -50,6 +51,12 @@ public sealed class PdfAnalysisRunner : BackgroundService
 
     /// <summary>How long <see cref="RunNowAsync"/> waits for its result (a test shortens it).</summary>
     internal TimeSpan OnDemandWait { get; set; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>Whether the last analysis found the sidecar away; jobs wait for it then.</summary>
+    internal bool SidecarDown => _down;
+
+    /// <summary>The PDF being analysed now: its vault's id and its blob's, in base64.</summary>
+    internal (string Vault, string Blob)? Analysing => _analysing is { } now ? (now.Item1, now.Item2) : null;
 
     /// <summary>What a run came to: an analysis or a failure recorded, or a sidecar's code to try again on, or nothing (skipped).</summary>
     private sealed record Outcome(PdfAnalysis? Analysis, PdfFailure? Failure, string? Code)
@@ -206,6 +213,7 @@ public sealed class PdfAnalysisRunner : BackgroundService
         await _one.WaitAsync(ct);
         try
         {
+            _analysing = Tuple.Create(vault.Id, Convert.ToBase64String(blobId));
             return await AnalyseAsync(vault, blobId, ct);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
@@ -220,6 +228,7 @@ public sealed class PdfAnalysisRunner : BackgroundService
         }
         finally
         {
+            _analysing = null;
             _one.Release();
         }
     }
@@ -267,16 +276,13 @@ public sealed class PdfAnalysisRunner : BackgroundService
             }
             catch (SidecarException e)
             {
+                // Busy, or failing on this PDF: it is there.
+                if (e.Code != SidecarException.Unavailable) Answered();
                 return await FailedAsync(vault, blobId, e, ct);
             }
         }
 
-        if (_down)
-        {
-            _down = false;
-            _log.LogInformation("The PDF sidecar answers again");
-        }
-
+        Answered();
         PdfAnalysis? analysis;
         try
         {
@@ -332,6 +338,13 @@ public sealed class PdfAnalysisRunner : BackgroundService
         if (!await _analyses.StoreFailureAsync(vault, blobId, failure, ct)) return Outcome.Skipped;
         _log.LogWarning("A PDF of vault {VaultId} can't be analysed ({Code}); it isn't tried again", vault.Id, e.Code);
         return new Outcome(null, failure, null);
+    }
+
+    private void Answered()
+    {
+        if (!_down) return;
+        _down = false;
+        _log.LogInformation("The PDF sidecar answers again");
     }
 
     private static PdfFailure Failure(string code) => new(code, code switch

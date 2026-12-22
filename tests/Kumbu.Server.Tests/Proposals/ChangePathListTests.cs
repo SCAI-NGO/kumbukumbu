@@ -358,6 +358,7 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "PROPPATCH /dav/{**path}",
             "UNLOCK /dav/{**path}",
         ],
+        ["- queues indexing, no content"] = ["POST /api/jobs/semantic-search/{vault}/retry"],
         ["- reads"] =
         [
             "POST /api/access-requests/challenge",
@@ -402,7 +403,7 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
         ["- reads"] =
         [
             "ai", "backlinks", "blame", "board", "callouts", "cat", "csv", "df", "diff", "du", "graph", "head", "help",
-            "history", "html", "img", "links", "ls", "lscp", "outline", "pdf", "rg", "semsearch", "similar", "sort",
+            "history", "html", "img", "jobs", "links", "ls", "lscp", "outline", "pdf", "rg", "semsearch", "similar", "sort",
             "tags", "tail", "tasks", "tour", "trash", "uname", "wc", "xml",
         ],
     };

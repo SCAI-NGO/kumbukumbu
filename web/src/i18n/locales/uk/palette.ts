@@ -103,6 +103,7 @@ export default {
     callouts: "Виноски",
     accessHistory: "Історія доступу",
     recentChanges: "Останні зміни",
+    backgroundJobs: "Фонові завдання",
     console: "Консоль",
     splitView: "Розділений вигляд",
     insertTemplate: "Вставити шаблон",

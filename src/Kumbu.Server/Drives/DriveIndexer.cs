@@ -62,6 +62,9 @@ public sealed class DriveIndexer : BackgroundService
     // The index run of each drive under way: files done and in all.
     private readonly ConcurrentDictionary<string, RunProgress> _progress = new(StringComparer.Ordinal);
 
+    // What the last run of a drive left for the next check, as its time was up or something went out of reach.
+    private readonly ConcurrentDictionary<string, int> _left = new(StringComparer.Ordinal);
+
     /// <summary>The longest a PDF waits for a sidecar that was away or busy before it is read again.</summary>
     public static readonly TimeSpan LongestWait = TimeSpan.FromDays(1);
 
@@ -76,10 +79,15 @@ public sealed class DriveIndexer : BackgroundService
 
     private readonly Dictionary<string, OwnerRoom> _rooms = new(StringComparer.Ordinal);
 
-    private sealed class RunProgress(int total)
+    private sealed class RunProgress(List<KeyValuePair<VaultPath, DriveFile>> todo)
     {
-        public readonly int Total = total;
+        public readonly List<KeyValuePair<VaultPath, DriveFile>> Todo = todo;
+        public readonly ConcurrentDictionary<VaultPath, byte> Now = new();
+        public int Started;
         public int Done;
+        /// <summary>It went through its files, whatever became of each; not where its time was up, or the server or the embedding
+        /// provider went out of reach.</summary>
+        public bool Through;
     }
 
     public DriveIndexer(
@@ -140,7 +148,19 @@ public sealed class DriveIndexer : BackgroundService
     /// <summary>The index run of the drive under way, if any: the files done and those it has to do (§5, "Indexing 312
     /// of 1,204").</summary>
     public DriveProgress? Progress(string vaultId) =>
-        _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Total) : null;
+        _progress.TryGetValue(vaultId, out var p) ? new DriveProgress(Volatile.Read(ref p.Done), p.Todo.Count) : null;
+
+    /// <summary>How many files the drive's last run left for the next check: its time was up, or the server or
+    /// the embedding provider went out of reach.</summary>
+    internal int LeftFor(string vaultId) => _left.GetValueOrDefault(vaultId);
+
+    /// <summary>The files of the index run under way: those being indexed, and those after them.</summary>
+    internal (IReadOnlyList<VaultPath> Now, IReadOnlyList<VaultPath> Next) Files(string vaultId)
+    {
+        if (!_progress.TryGetValue(vaultId, out var p)) return ([], []);
+        // In order, as Parallel.ForEachAsync takes them from the list one by one.
+        return ([.. p.Now.Keys.OrderBy(f => f.Value, StringComparer.Ordinal)], [.. p.Todo.Skip(Volatile.Read(ref p.Started)).Select(f => f.Key)]);
+    }
 
     /// <summary>A turn of the timer: a check of each drive open now, <see cref="ChecksAtOnce"/> at a time, but for one
     /// whose check is still under way; none is opened for it. A check that waits for its owner's tokens (<see
@@ -293,6 +313,7 @@ public sealed class DriveIndexer : BackgroundService
         // Nothing can be embedded: no file is read for it, at any check.
         if (_index.Providers.Resolve(v) is null)
         {
+            _left.TryRemove(v.Id, out _);
             // Not read at its unlock: the catalog logged why, and its resolve raises Unlocked, which checks the drive again.
             if (v.EmbeddingsUnread) return DriveStatus.Ok;
             _log.LogWarning("Drive {Vault} uses the embedding provider {Provider}, which isn't configured; it isn't indexed", v.Id, v.EmbeddingProvider);
@@ -304,8 +325,13 @@ public sealed class DriveIndexer : BackgroundService
         var todo = listing.Files.Where(f => (paths is null || paths.Contains(f.Key)) && Indexed(f.Value) && (!IsPdf(f.Value) || _analyses.CanAnalyse)
                 && !Waiting(v, f.Key, f.Value, now) && !_index.IsEmbedded(v, f.Key, Version(f.Value)))
             .OrderBy(f => f.Key.Value, StringComparer.Ordinal).ToList();
-        if (todo.Count == 0) return DriveStatus.Ok;
-        var progress = new RunProgress(todo.Count);
+        if (todo.Count == 0)
+        {
+            if (paths is null) _left.TryRemove(v.Id, out _);
+            return DriveStatus.Ok;
+        }
+
+        var progress = new RunProgress(todo);
         _progress[v.Id] = progress;
         var shared = v.Owner is { } owner ? Join(owner) : null;
         try
@@ -314,6 +340,13 @@ public sealed class DriveIndexer : BackgroundService
         }
         finally
         {
+            if (paths is null)
+            {
+                var left = progress.Through ? 0 : todo.Count(f => v.Drive!.Listing.Files.ContainsKey(f.Key) && !Waiting(v, f.Key, f.Value, now) && !_index.IsEmbedded(v, f.Key, Version(f.Value)));
+                if (left > 0) _left[v.Id] = left;
+                else _left.TryRemove(v.Id, out _);
+            }
+
             _progress.TryRemove(KeyValuePair.Create(v.Id, progress));
             if (shared is not null) Leave(v.Owner!, shared);
         }
@@ -360,12 +393,15 @@ public sealed class DriveIndexer : BackgroundService
         await Parallel.ForEachAsync(todo, new ParallelOptions { MaxDegreeOfParallelism = PerDrive, CancellationToken = ct }, async (entry, _) =>
         {
             var (path, file) = entry;
+            Interlocked.Increment(ref progress.Started);
+            progress.Now[path] = 0;
             try
             {
                 await IndexFileAsync(path, file);
             }
             finally
             {
+                progress.Now.TryRemove(path, out byte _);
                 Interlocked.Increment(ref progress.Done);
             }
         });
@@ -424,7 +460,18 @@ public sealed class DriveIndexer : BackgroundService
                     return;
                 }
 
-                await _index.EmbedTextAsync(v, path, Version(file), chunks.Value.Chunks, stop.Token);
+                try
+                {
+                    await _index.EmbedTextAsync(v, path, Version(file), chunks.Value.Chunks, stop.Token);
+                }
+                catch (EmbeddingUnavailableException e) when (!e.ProviderDown)
+                {
+                    // Refused for its text: it holds up no other file, takes no room, and the next check tries it again.
+                    if (room is not null) Interlocked.Add(ref shared!.Spent, -bytes);
+                    _log.LogWarning("Drive {Vault}: the embedding provider refused a file: {Error}", v.Id, e.Message);
+                    return;
+                }
+
                 _waiting.TryRemove((v.Id, path), out _);
                 if (chunks.Value.Links is not null || v.Drive!.Links.ContainsKey(path)) await _store.SaveLinksAsync(v, path, chunks.Value.Links, stop.Token);
                 if (v.Owner is { } owner) _quota.Adjust(owner, bytes);
@@ -496,6 +543,7 @@ public sealed class DriveIndexer : BackgroundService
 
         Task<EmbeddingHold?> HeldAsync() => _index.HoldAsync(v, ct);
 
+        progress.Through = refused is null && !(_time.GetUtcNow() > until);
         if (!gone.IsEmpty) await _store.SaveListingAsync(v, l => l with { Files = l.Files.RemoveRange(gone) }, ct);
         if (refused is { } e2)
         {

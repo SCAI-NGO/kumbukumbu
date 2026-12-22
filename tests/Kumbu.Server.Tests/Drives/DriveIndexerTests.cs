@@ -113,7 +113,7 @@ public sealed class DriveIndexerTests(KumbuAppFactory app)
     /// <inheritdoc cref="WorldAsync"/>
     internal static Task<World> NewWorldAsync(KumbuAppFactory app, params string[] picks) => NewWorldAsync(app, null, picks);
 
-    private static async Task<World> NewWorldAsync(KumbuAppFactory app, Action<IWebHostBuilder>? configure, params string[] picks)
+    internal static async Task<World> NewWorldAsync(KumbuAppFactory app, Action<IWebHostBuilder>? configure, params string[] picks)
     {
         var marker = "marker" + Guid.NewGuid().ToString("N");
         var server = new FakeWebDav();

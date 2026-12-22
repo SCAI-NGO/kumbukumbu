@@ -33,6 +33,12 @@ internal sealed class Debouncer<TKey, TValue>(TimeSpan quiet, TimeSpan ceiling, 
         }
     }
 
+    /// <summary>The waiting keys that <paramref name="which"/> takes.</summary>
+    public IReadOnlyList<TKey> Waiting(Func<TKey, bool> which)
+    {
+        lock (_pending) return [.. _pending.Keys.Where(which)];
+    }
+
     public void Touch(TKey key, TValue value)
     {
         lock (_pending)

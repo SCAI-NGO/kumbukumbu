@@ -158,6 +158,12 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
         Assert.Equal("budget", vault["indexingHeld"]!.GetValue<string>());
         Assert.Equal(renews.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), vault["indexingRenews"]!.GetValue<string>());
 
+        using var jobs = await user.GetAsync("/api/jobs");
+        var job = Assert.Single((await RestClient.JsonAsync(jobs))["jobs"]!.AsArray())!;
+        Assert.Equal(("semantic-search", "paused", "budget"), (job["kind"]!.GetValue<string>(), job["state"]!.GetValue<string>(), job["reason"]!.GetValue<string>()));
+        Assert.Equal(vault["indexingRenews"]!.GetValue<string>(), job["until"]!.GetValue<string>());
+        Assert.False(job["needsYou"]!.GetValue<bool>());
+
         using var search = await user.GetAsync("/api/search?q=hens");
         var found = await RestClient.JsonAsync(search);
         Assert.Contains(found["results"]!.AsArray(), r => r!["path"]!.GetValue<string>() == $"/{user.Vault}/hens.md");
