@@ -615,7 +615,7 @@ After the frame limit (`7437d79`, `MAX_FRAMES` 10,000):
 | Run | Result |
 |---|---|
 | 600k-frame a.gif / b.gif with `--frame` | 504 × 413 (`{"error":"The GIF has too many frames for a frame: at most 10,000.","code":"too_large"}`), about 1 s each, 28 rounds. `max_usage 663519232 failcnt 0`; `false 0` |
-| same GIFs, plain path | 144 × 200, 8 rounds. `max_usage 1021755392 failcnt 0` (before the walk: 1277190144); `false 0` |
+| same GIFs, plain path | 144 × 200, 8 rounds. `max_usage 1021955392 failcnt 0` (before the walk: 1277190144); `false 0` |
 | 16 MP, 10,000 frames (a10k / b10k), frames 9999 down, 60 s | 18 × 200 then killed. **`true 0`** (exit 137); highest sample 1554231296 |
 | `MAX_FRAMES` 2,000 (dist only), a2k / b2k, 60 s | 36 × 200; `max_usage 1401872384 failcnt 0`; `false 0` |
 | same, 120 s | 58 × 200 then killed. **`true 0`** (exit 137); highest sample 1507762176. So 2,000 only delayed the kill; `MAX_FRAMES` stays at 10,000 |

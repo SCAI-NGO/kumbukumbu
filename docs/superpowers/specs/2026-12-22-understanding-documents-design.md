@@ -6,7 +6,7 @@ The maintainer asked for both, "with a bee": a description of an image, OCR incl
 notes. What is marked *(maintainer)* is theirs; the rest was decided while writing this, each with its reason.
 
 Records: [ADR 0216](../../adr/0216-ai-actions-read-files-as-pictures-kumbu-renders.md) (how a file reaches a model) and
-[ADR 0217](../../adr/0217-notes-from-a-pdf-are-a-background-job-whose-draft-the-person-saves.md) (the job and its draft).
+[ADR 0219](../../adr/0219-notes-from-a-pdf-are-a-background-job-whose-draft-the-person-saves.md) (the job and its draft).
 
 Two pull requests: §2 with what both need (§1), then §3.
 
