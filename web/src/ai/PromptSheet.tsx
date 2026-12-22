@@ -153,8 +153,8 @@ function PromptEditor({ path, info, prompts, reread, load }: { path: string; inf
   /** What she saved is what she accepts, where others can change it: the text accepted before, with her own edits. */
   const acceptSaved = (at: string, content: string) =>
     acceptPrompt(at, content).catch((e: unknown) => {
-      // Changed by someone else right after: the next run asks.
-      if (!(e instanceof HttpError && e.status === 409)) throw e;
+      // Changed by someone else right after: the next run asks. Not for AI: it doesn't run at all.
+      if (!(e instanceof HttpError && (e.status === 409 || e.status === 403))) throw e;
     });
 
   /** The version of what was just written; none where the answer already holds someone else's write, so the next Save asks. */
@@ -177,9 +177,13 @@ function PromptEditor({ path, info, prompts, reread, load }: { path: string; inf
       if (e instanceof HttpError && e.status === 409) return false;
       throw e;
     }
-    await acceptSaved(to, content);
-    refresh(to);
+    // Written, whatever becomes of the acceptance.
     setDraft({ ...draft, selected: to, version: versionOf(written, content), name: wanted });
+    try {
+      await acceptSaved(to, content);
+    } finally {
+      refresh(to);
+    }
     return true;
   };
 
@@ -224,19 +228,23 @@ function PromptEditor({ path, info, prompts, reread, load }: { path: string; inf
         throw e;
       }
       const version = versionOf(written, content);
-      setDraft({ ...draft, version });
-      // Before the rename, which can be refused: what is stored now is hers. Only she could ever change the others: they need none.
-      if (accepts) await acceptSaved(saved.path, content);
+      setDraft({ ...draft, version, name });
       let at = saved.path;
-      if (name !== saved.name) {
-        at = promptPath(vault, name);
-        await moveNote(queryClient, saved.path, at);
+      try {
+        // Before the rename, which can be refused: what is stored now is hers. Only she could ever change the others: they need none.
         if (accepts) await acceptSaved(at, content);
+        if (name !== saved.name) {
+          const to = promptPath(vault, name);
+          await moveNote(queryClient, saved.path, to);
+          at = to;
+          setDraft({ ...draft, selected: at, version, name });
+          if (accepts) await acceptSaved(at, content);
+        }
+      } finally {
+        refresh(at);
       }
       // The saved level counts again (§6.3).
       await forget.mutateAsync({ forget: [promptKey(saved.path)] });
-      refresh(at);
-      setDraft({ ...draft, selected: at, version, name });
     } catch (e) {
       setProblem(errorText(e));
     } finally {

@@ -24,7 +24,7 @@ const stream = (...frames: object[]) => new Response(frames.map((f) => JSON.stri
 const vault = (name: string, extra: object = {}) => ({ id: name, name, notes: 1, embeddings: "internal", pending: false, canWrite: true, level: "owner", readOnlyMine: false, readOnlyOwner: false, notForAi: false, ...extra });
 
 /** The server with one prompt others can change, by default in a vault shared with the caller; what a run, an accept and a write asked. */
-function server({ holding = undefined as Promise<void> | undefined, text = "Write it loudly.", accepted = null as string | null, listed = undefined as "accepted" | undefined, shared = true } = {}) {
+function server({ holding = undefined as Promise<void> | undefined, text = "Write it loudly.", accepted = null as string | null, listed = undefined as "accepted" | undefined, shared = true, refusing = false } = {}) {
   const now = { text, accepted, version: "v1" };
   const at = shared ? path : "/Work/Prompts/Loud.md";
   const runs: { prompt: object; selection?: object }[] = [];
@@ -57,6 +57,7 @@ function server({ holding = undefined as Promise<void> | undefined, text = "Writ
       const sent = (await r.json()) as { path: string; text: string };
       accepts.push(sent);
       await holding;
+      if (refusing) return json(403, { error: "This prompt is Not for AI." });
       if (sent.path === at && sent.text !== noteOf(now.text)) return json(409, { error: "The prompt changed meanwhile. Read it as it is now." });
       now.accepted = sent.text;
       return new Response(null, { status: 204 });
@@ -244,6 +245,15 @@ describe("a prompt others can change (deepened AI actions spec §2)", () => {
     await userEvent.click(sheet.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(accepts.at(-1)?.text).toBe(noteOf("Write it loudly. Twice. Thrice.")));
     expect(puts).toHaveLength(2);
+  });
+
+  it("saved as a new one where it is Not for AI, is there all the same", async () => {
+    server({ shared: false, accepted: noteOf("Write it loudly."), refusing: true });
+    const sheet = await openSheet();
+    await userEvent.click(sheet.getByRole("button", { name: /^Loud/ }));
+    await userEvent.click(sheet.getByRole("button", { name: "Save as copy" }));
+    await waitFor(() => expect(sheet.getByLabelText("Name")).toHaveValue("Loud (copy)"));
+    expect(sheet.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows no text in the studio until it is accepted", async () => {
