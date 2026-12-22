@@ -194,6 +194,18 @@ public sealed class WikipediaClientTests
         Assert.Empty(fake.Requests);
     }
 
+    /// <summary>As Wikidata answers for an item merged into another: under the old id, with the other's data.</summary>
+    [Fact]
+    public async Task A_merged_item_answers_with_the_other_items_titles_and_facts()
+    {
+        var (client, fake) = Make();
+        fake.Answer = _ => Json("""{"entities":{"Q1":{"lastrevid":9,"redirects":{"from":"Q1","to":"Q2"},"id":"Q2","claims":{"P1082":[{"rank":"normal","mainsnak":{"snaktype":"value","datavalue":{"value":{"amount":"+5","unit":"1"}}}}]},"sitelinks":{"enwiki":{"title":"Sun"}}}},"success":1}""");
+
+        var item = (await client.SitelinksAsync(["Q1"], ["en"], Ct))["Q1"];
+        Assert.Equal(("Sun", 9L), (item.Titles["en"], item.Revision));
+        Assert.Equal("5", Assert.Single(Assert.Single((await client.FactsAsync("Q1", Ct))!.Items).Values));
+    }
+
     [Fact]
     public async Task Facts_of_an_item_Wikidata_does_not_know_are_none()
     {

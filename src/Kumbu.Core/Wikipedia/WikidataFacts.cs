@@ -166,11 +166,11 @@ public static partial class WikidataFacts
         return (year, precision >= 11 && DateOnly.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _) ? day : null);
     }
 
-    /// <summary>A statement's point in time (P585) as Wikidata writes it, which sorts by time after year 0; "" without one.</summary>
+    /// <summary>A statement's point in time (P585) as Wikidata writes it, which sorts by time; "" without one, or BC.</summary>
     private static string At(JsonElement statement) =>
         statement.TryGetProperty("qualifiers", out var qualifiers) && qualifiers.ValueKind == JsonValueKind.Object
             && qualifiers.TryGetProperty("P585", out var times) && times.ValueKind == JsonValueKind.Array
-            && times.EnumerateArray().Select(SnakValue).FirstOrDefault(v => v is not null) is { } value ? Text(value, "time") ?? "" : "";
+            && times.EnumerateArray().Select(SnakValue).FirstOrDefault(v => v is not null) is { } value && Text(value, "time") is ['+', ..] time ? time : "";
 
     private static string? Count(JsonElement statement) =>
         Value(statement, "mainsnak") is { } value && Text(value, "unit") == "1"

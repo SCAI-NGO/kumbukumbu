@@ -67,6 +67,7 @@ public sealed class WikidataFactsTests
         var facts = Read(("P1082", [Statement(Amount("+5")), Statement(Amount("+64727"), at: "+2012-12-31"), Statement(Amount("+65228"), at: "+2020-12-31"), Statement(Amount("+9", "http://www.wikidata.org/entity/Q11573"), at: "+2022-01-01")]));
 
         Assert.Equal(["population=65228"], Written(facts));
+        Assert.Equal(["population=9000"], Written(Read(("P1082", [Statement(Amount("+500"), at: "-0100-00-00"), Statement(Amount("+9000"), at: "+2020-00-00")]))));
     }
 
     [Fact]
@@ -127,7 +128,8 @@ public sealed class WikidataFactsTests
     {
         var note = Note("en",
             [new("is_a", ["human"]), new("born", ["1759-11-10"]), new("born_year", ["1759"]), new("occupation", ["poet", "no: \"y\""]), new("coordinates", ["50.9, 11.3"]), new("unknown", ["x"])],
-            new("Occupation", "Poet, playwright"), new("Spouse", "Charlotte"));
+            // Genre isn't among his facts: the label's text would make it a list in one article and a text in another.
+            new("Occupation", "Poet, playwright"), new("Genre", "Drama"), new("Spouse", "Charlotte"));
 
         Assert.Null(Frontmatter.Read(note).Problem);
         var read = Properties.Read(note).Values;

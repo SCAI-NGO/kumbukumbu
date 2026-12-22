@@ -375,6 +375,16 @@ public class ExternalCommandTests
     }
 
     [Fact]
+    public async Task Facts_that_could_not_be_asked_for_are_said_so()
+    {
+        var sources = new FakeSources { Outcomes = [new("Q22670", "/Work/Friedrich Schiller.md", null, FactsMissed: true)] };
+
+        var result = await Run(sources, "external add Q22670 --to /Work");
+
+        Assert.Equal("Q22670: added as /Work/Friedrich Schiller.md; Wikidata couldn't be asked for its facts now, update it later to get them", result.Output);
+    }
+
+    [Fact]
     public async Task Nothing_added_is_an_error()
     {
         var sources = new FakeSources { Outcomes = [new("Q22670", "/Work/Friedrich Schiller.md", "Already in /Work/Friedrich Schiller.md.")] };

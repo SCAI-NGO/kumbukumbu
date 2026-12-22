@@ -16,7 +16,8 @@ article is keyed by its Wikidata item, which holds the same facts typed and with
 An article's note also carries facts of its item as properties: a fixed list of about twenty Wikidata properties, with
 English names and English values, the same whatever the article's language. Each name has one type: a date is a date and
 only written when the day is known, its year stands beside it as a number (`born`, `born_year`), names are always lists.
-They are stored in the source's record, come before the infobox's properties and win over one of the same name. They
+They are stored in the source's record, come before the infobox's properties; an infobox label with one of their names is left out, whether
+the item has that fact or not. They
 are fetched on add and update by hand, from `www.wikidata.org` alone. An article never fails for want of them.
 
 Left out on purpose: gender, religion, ethnicity, sexual orientation, health and political affiliation.
@@ -32,6 +33,7 @@ Left out on purpose: gender, religion, ethnicity, sexual orientation, health and
 
 ## Consequences
 
-- An English infobox's `Occupation` gives way to Wikidata's `occupation`; the infobox's text stays in the stored body.
+- An English infobox's `Occupation` is no property any more, even where Wikidata has none; its text stays in the stored
+  body.
 - Articles from before get their facts with their next update.
 - The names are now part of the data people write queries against: renaming one breaks them.

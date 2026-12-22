@@ -64,8 +64,9 @@ notes that aren't articles; showing in the reading bar that only the item change
 - **Left out on purpose:** gender, religion, ethnicity, sexual orientation, health, political affiliation. Nobody asked
   to query people by them, and wrong ones hurt.
 
-They stand after the source's own keys and before the infobox's properties, and win over an infobox label of the same name
-in any case (`Occupation`): typed beats text. The stored body keeps the infobox whole.
+They stand after the source's own keys and before the infobox's properties, and an infobox label that is one of
+their names, in any case (`Occupation`), gives way, also where the item lacks that fact: else `born` would be a date in one
+article and `Born` a text in the next. The stored body keeps the infobox whole.
 
 ## 4. Fetching and keeping
 
@@ -73,11 +74,14 @@ in any case (`Occupation`): typed beats text. The stored body keeps the infobox 
   every language's text.
 - **Add:** after the texts, two requests: claims, then names. **Update:** the sitelinks request now brings the item's
   revision; the facts are asked for only when it isn't the one kept. An update that finds only new facts is a new version
-  in the history; an edit of the item that touches none of them is none.
+  in the history; an edit of the item that touches none of them is none, and the server
+  remembers for a day what it read at that revision, so that the next updates don't ask again.
 - **"Newer on Wikipedia" doesn't count the item.** Bots edit items all the time; the notice would never rest.
 - **Never the reason to fail:** Wikidata away, busy, too large (over 8 MB) or the caller's limit reached: the article comes
-  without facts, or keeps those it has, and the next update asks again.
-- An article without an item has none until it is joined to one. A merged item keeps what it had.
+  without facts, or keeps those it has, and the next update asks again; the
+  agent's command says so.
+- An article without an item has none until it is joined to one. An item merged into another
+  brings the other's facts.
 - Agents: the two requests count against their limit. A proposal carries the facts like the rest of its source.
 - Articles from before this have none until their next update: no migration.
 

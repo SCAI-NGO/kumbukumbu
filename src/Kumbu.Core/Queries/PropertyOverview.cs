@@ -52,7 +52,8 @@ public static class PropertyOverview
         var misfits = new Dictionary<(string Name, PropertyType Type), List<PropertyMisfit>>();
         foreach (var type in Enum.GetValues<PropertyType>())
         {
-            var asType = names.ToDictionary(n => n, _ => type, StringComparer.OrdinalIgnoreCase);
+            // A name written in two cases (Born, born) is one declaration, as types.json ignores case.
+            var asType = names.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(n => n, _ => type, StringComparer.OrdinalIgnoreCase);
             foreach (var (path, content, values) in written)
             {
                 foreach (var (name, value) in Properties.Read(content, asType).Values)

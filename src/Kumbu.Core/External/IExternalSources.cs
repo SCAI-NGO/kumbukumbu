@@ -20,11 +20,12 @@ public sealed record ExternalFilter(string? Library, string? Collection, bool An
 /// <see cref="Unchanged"/>: an update found nothing newer and wrote nothing. <see cref="Proposal"/>: an agent's change in
 /// a shared vault, fetched and waiting for its person's approval in that proposal (ADR 0171), nothing written yet.
 /// <see cref="Images"/>: the Commons pictures the note keeps stored; <see cref="ImagesLeft"/>: those that stay links;
-/// <see cref="OutOfSpace"/>: some of them did because the vault owner's storage was full. <see cref="Line"/>: what was
+/// <see cref="OutOfSpace"/>: some of them did because the vault owner's storage was full. <see cref="FactsMissed"/>: Wikidata couldn't be asked for its facts.
+/// <see cref="Line"/>: what was
 /// written, where the source says it in words ("added as /Work/A.md: PDF stored, your annotations 2").</summary>
 public sealed record ExternalOutcome(
     string Input, string? Path, string? Refusal, bool Unchanged = false, string? Code = null, string? Proposal = null,
-    int Images = 0, int ImagesLeft = 0, bool OutOfSpace = false, string? Line = null);
+    int Images = 0, int ImagesLeft = 0, bool OutOfSpace = false, string? Line = null, bool FactsMissed = false);
 
 /// <summary>Why nothing was asked or written: a folder of no vault of hers, a vault she may not write, a source switched
 /// off, the agents' limit reached, the source away.</summary>

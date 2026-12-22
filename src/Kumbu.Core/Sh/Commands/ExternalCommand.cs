@@ -121,7 +121,7 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
                     if (folder is null) return Invalid($"{command}: say where: add --to /Vault/Folder");
                     var outcomes = new List<ExternalOutcome>();
                     foreach (var (source, theirs) in groups) outcomes.AddRange(await sources.AddAsync(source, theirs, folder, ct));
-                    return Outcomes(outcomes, o => o.Line is { } line ? $"{o.Input}: {line}" : $"{o.Input}: added as {o.Path}{Pictures(o)}");
+                    return Outcomes(outcomes, o => o.Line is { } line ? $"{o.Input}: {line}" : $"{o.Input}: added as {o.Path}{Pictures(o)}{Facts(o)}");
                 }
 
                 case "update":
@@ -140,7 +140,7 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
 
                     var updated = await sources.UpdateAsync(note, folder, ct);
                     if (updated.Count == 0) return ShellResult.Ok("") with { NoMatchHint = "no external notes to update" };
-                    return Outcomes(updated, o => o.Line is { } line ? $"{o.Path}: {line}" : $"{o.Path}: {(o.Unchanged ? "up to date" : "updated")}{Pictures(o)}");
+                    return Outcomes(updated, o => o.Line is { } line ? $"{o.Path}: {line}" : $"{o.Path}: {(o.Unchanged ? "up to date" : "updated")}{Pictures(o)}{Facts(o)}");
                 }
 
                 case "unjoin":
@@ -329,6 +329,9 @@ public sealed class ExternalCommand(IExternalSources? sources) : ICommand
         if (o.ImagesLeft == 0) return text;
         return text + (o.OutOfSpace ? $" (storage full: {o.ImagesLeft} left as links)" : $" ({o.ImagesLeft} left as links)");
     }
+
+    private static string Facts(ExternalOutcome o) =>
+        o.FactsMissed ? "; Wikidata couldn't be asked for its facts now, update it later to get them" : "";
 
     /// <summary>A source's text on one line of its own: no line break, control or format character of its can make a line
     /// of the output that looks like ours.</summary>

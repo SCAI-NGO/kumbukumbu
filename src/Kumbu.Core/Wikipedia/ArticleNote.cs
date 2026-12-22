@@ -144,7 +144,7 @@ public static partial class ArticleNote
     });
 
     /// <summary>The note's text in <paramref name="language"/>, one of <paramref name="source"/>'s languages: the
-    /// source's keys, then its Wikidata item's facts, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place or an earlier
+    /// source's keys, then its Wikidata item's facts, then the infobox's properties (one that would take a <see cref="Reserved"/> key's place, a fact's or an earlier
     /// one's, in any case, or isn't a property name is left out), then the body and the attribution.</summary>
     public static string Compose(NoteSource source, string language, string relinkedBody, IReadOnlyList<KeyValuePair<string, string>> properties)
     {
@@ -161,9 +161,11 @@ public static partial class ArticleNote
         var taken = new HashSet<string>(Reserved, StringComparer.OrdinalIgnoreCase);
         foreach (var (key, yaml) in WikidataFacts.Properties(source.Facts?.Items ?? []))
         {
-            if (taken.Add(key)) keys.Add((key, yaml));
+            keys.Add((key, yaml));
         }
 
+        // Also one the item doesn't have: a name is a date or a list in every article, never a label's text in some.
+        if (source.Facts is not null) taken.UnionWith(WikidataFacts.Names);
         foreach (var (key, value) in properties)
         {
             if (ArticleConverter.PropertyName(key) == key && taken.Add(key)) keys.Add((key, FrontmatterWrites.Scalar(value)));

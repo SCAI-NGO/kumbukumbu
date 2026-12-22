@@ -18,7 +18,7 @@ public sealed record WikiHit(string Language, string Title, string? Description)
 public sealed record WikiPage(string Language, string Requested, string Title, string? Item, bool Disambiguation, bool Missing);
 
 /// <summary>A Wikidata item as Wikipedia's languages see it: its titles by language, and its own revision (null for one Wikidata
-/// doesn't know under this id, or has merged into another).</summary>
+/// doesn't know). One merged into another answers with the other's titles and revision.</summary>
 public sealed record WikiItem(IReadOnlyDictionary<string, string> Titles, long? Revision);
 
 /// <summary>An article's HTML as Wikipedia's REST API serves it, and the revision (with its time, UTC) it is.</summary>
@@ -173,8 +173,8 @@ public sealed partial class WikipediaClient(IHttpClientFactory http, IOptions<Ku
     }
 
     /// <summary>What the item says of itself (<see cref="WikidataFacts"/>), at its revision: one request for its statements,
-    /// one for the English names of the items they name, or the language-neutral ones many people's names have instead. Null for an item Wikidata doesn't know
-    /// under this id.</summary>
+    /// one for the English names of the items they name, or the language-neutral ones many people's names have instead. Null for an item Wikidata doesn't know; one
+    /// merged into another answers with the other's.</summary>
     public async Task<SourceFacts?> FactsAsync(string item, CancellationToken ct)
     {
         if (!ItemPattern().IsMatch(item)) throw new ArgumentException("Not a Wikidata item id.", nameof(item));
