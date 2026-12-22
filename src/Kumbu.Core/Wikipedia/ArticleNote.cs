@@ -214,9 +214,4 @@ public static partial class ArticleNote
             .Select(l => $"{l.Key}\n{l.Value.Title}\n{l.Value.Revision.ToString(CultureInfo.InvariantCulture)}");
         return $"{note.Version}+{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', [source.Item ?? "", .. others]))))[..12]}";
     }
-
-    /// <summary>Whether <paramref name="proposed"/>, fetched earlier, has an older text of a language than
-    /// <paramref name="current"/>: writing it would take that language back, which the note's version doesn't show.</summary>
-    public static bool IsBehind(NoteSource proposed, NoteSource current) =>
-        current.Languages.Any(l => proposed.Languages.TryGetValue(l.Key, out var p) && p.Title == l.Value.Title && p.Revision < l.Value.Revision);
 }

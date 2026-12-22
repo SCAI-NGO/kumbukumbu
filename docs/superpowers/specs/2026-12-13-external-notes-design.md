@@ -113,7 +113,8 @@ the line "Only maintainers set the main language." Search and `semsearch` find e
 *(Claude's calls, 2026-12-22:)* **an update that changes only another language** leaves the note's version as it is, a
 hash of its content. What depends on every stored text goes by all of them (`ArticleNote.FullVersion`), or it would keep
 the old one: the search index, the reader's view and the remembered answer on newer languages. An agent's proposed update
-that has an older text of a language than the note has by now counts as "updated since" and can only be rejected (§7).
+is sealed with that version too: a language updated, added or renamed since makes it "updated since", and it can only be
+rejected (§7), as applying it would take that language back.
 
 ## 5. The web app
 
@@ -242,7 +243,7 @@ Taken with Chris on 2026-12-13, before the redesign, and still standing:
    *(Claude's call, 2026-12-22, from the check of the leftovers for 1.1.0:)* an article's own rename is undone also when
    its source wrote it since, an update or a link to an article added since, with its text as it is now. Its text was
    never the person's to take back, only its name and place; refusing "changed by Wikipedia" would close the undo for
-   good at the next article added. Another article put at that path since stays where it is.
+   good at the next article added. It ends once the article's history no longer reaches back to the rename. Another article put at that path since stays where it is.
 2. A checkpoint restore skips articles Wikipedia changed since the checkpoint and reports them, instead of failing whole.
    *(Claude's call, from the final review:)* it skips and reports an article that has left the vault since too (to the
    trash, or purged), and likewise when a note of hers now stands at its path, which keeps her text: a checkpoint keeps

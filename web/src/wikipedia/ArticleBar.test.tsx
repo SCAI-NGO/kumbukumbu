@@ -73,6 +73,7 @@ function server({
   const puts: { path: string; content: string }[] = [];
   const updates: unknown[] = [];
   const mains: unknown[] = [];
+  const elsewhere = { writes: 0 };
   const asked = { state: 0, note: 0, text: [] as string[] };
   fakeApi({
     "GET /api/session": () => json(200, { user, previousSignInAt: null }),
@@ -89,7 +90,7 @@ function server({
       if (path === ARTICLE) asked.note++;
       const written = puts.find((p) => p.path === path);
       const content = path === ARTICLE ? german : (written?.content ?? "# Mine\n");
-      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: `2026-12-03T10:${12 + updates.length}:00Z`, current: true, source: path === ARTICLE, ...(path === ARTICLE ? marks : {}) });
+      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: `2026-12-03T10:${12 + updates.length + elsewhere.writes}:00Z`, current: true, source: path === ARTICLE, ...(path === ARTICLE ? marks : {}) });
     },
     "PUT /api/notes/*": async (r) => {
       const path = pathOf(r, "/api/notes");
@@ -98,6 +99,7 @@ function server({
       puts.push({ path, content });
       return json(201, { path, content, version: "v2", lastWriter: "ada", lastWriteAt: "2026-12-12T10:00:00Z", current: true, source: false });
     },
+    "GET /api/version/*": (r) => json(200, { path: pathOf(r, "/api/version"), version: "v1", lastWriter: "Wikipedia", lastWriteAt: `2026-12-03T10:${12 + updates.length + elsewhere.writes}:00Z` }),
     "GET /api/links/*": () => json(200, []),
     "GET /api/backlinks/*": () => json(200, []),
     "GET /api/changes": () => json(200, []),
@@ -121,7 +123,7 @@ function server({
       return noContent();
     },
   });
-  return { puts, updates, mains, asked };
+  return { puts, updates, mains, asked, elsewhere };
 }
 
 const bar = () => screen.findByRole("region", { name: "Wikipedia article" });
@@ -325,6 +327,18 @@ describe("reading a Wikipedia article", () => {
     expect(await screen.findByText("Schiller was a playwright.")).toBeInTheDocument();
     expect(updates).toHaveLength(1);
   });
+
+  it("notices when someone else updated another language alone, the version staying as it was", async () => {
+    const { elsewhere } = server({ view: "en", text: () => json(200, { markdown: elsewhere.writes ? "# S\n\nSchiller was a playwright.\n" : english }) });
+    renderApp(`/notes${ARTICLE}`);
+    await screen.findByText("Schiller was a poet.");
+
+    elsewhere.writes++;
+
+    await userEvent.click(await screen.findByRole("button", { name: "Refresh" }, { timeout: 10_000 }));
+    expect(await screen.findByText("Schiller was a playwright.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Refresh" })).toBeNull());
+  }, 15_000);
 
   it("says nothing of newer languages where Wikipedia has none", async () => {
     server({ newer: [], gained: [] });

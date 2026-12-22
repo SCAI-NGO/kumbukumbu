@@ -247,8 +247,8 @@ public sealed partial class WikipediaArticles(
                 if (Existing(articles, proposed.Item, Titles(proposed)) is not null) return false;
                 if (await notes.GetForUpkeepAsync(at, ct) is not null || (await notes.ListNotesUnderAsync(at, ct)).Count > 0) return false;
             }
-            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Type: NoteSources.Wikipedia } || current.Version != note.BaseVersion
-                || current.Version != before?.Version || current.ReadOnly.Any || ArticleNote.IsBehind(proposed, current.Source))
+            else if ((current = await notes.GetAsync(at, ct)) is not { Source.Type: NoteSources.Wikipedia } || note.IsStale(current)
+                || current.Version != before?.Version || current.ReadOnly.Any)
             {
                 return false;
             }
@@ -724,7 +724,7 @@ public sealed partial class WikipediaArticles(
                 if (Proposing(vault))
                 {
                     return Proposed(pictures, await ProposeAsync(
-                        path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, pictures.Message, written), _ => null, ct));
+                        path.Value, vault, path, new SealedProposalNote(vault.ToVault(path).Value, now.Version, now.Content, content, pictures.Message, written, ArticleNote.FullVersion(now)), _ => null, ct));
                 }
 
                 var batch = new NoteBatch { Replaces = { (now, next) } };

@@ -380,7 +380,7 @@ public sealed class ChangesetReverter(INoteStore store, NoteWriter writer, Plans
         var now = Live.At(vault, path);
         if (now is null) return (null, DeletedSince(vault, path, id, kind) ?? new Skip(path, RevertSkipReason.Deleted, null, null, kind, "gone"));
         // An article is moved back with its text as it is now (ReplayLinkRewritesAsync), so what its source wrote since, an
-        // update or a link, doesn't hold its rename; its history tells it from another article put at its path since.
+        // update or a link, doesn't hold its rename; its history tells it from a different article put at its path since.
         var renamedArticle = file.Kind == ActivityFileKind.Renamed && now.Note?.Source is not null;
         if (now.Version != file.Version && !(renamedArticle && now.Has(file.Version))) return (null, new Skip(path, RevertSkipReason.Changed, now.Label, now.Ref, kind, now.Version));
         if (MovedSince(vault, row, path) is { } move) return (null, new Skip(path, RevertSkipReason.Moved, move.MovedBy, move.Ref, kind, now.Version));

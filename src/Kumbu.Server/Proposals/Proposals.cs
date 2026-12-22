@@ -4,6 +4,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Wikipedia;
 using Kumbu.Server.Drives;
 using Kumbu.Server.Vaults;
 using MongoDB.Bson;
@@ -80,8 +81,14 @@ public sealed class ProposalDocument
 
 /// <summary>One note of a proposal as it is sealed: its path as the vault stores it (never a member's alias). With
 /// <see cref="Source"/>, an external note the agent added or updated (external notes design §7): fetched when proposed,
-/// its content composed from it, and written by the source when approved.</summary>
-public sealed record SealedProposalNote(string Path, string? BaseVersion, string? BaseContent, string Content, string? Message, NoteSource? Source = null);
+/// its content composed from it, and written by the source when approved; an article's update also with
+/// <see cref="BaseFull"/>, the <see cref="ArticleNote.FullVersion"/> it was based on (null in a proposal sealed before that was kept).</summary>
+public sealed record SealedProposalNote(string Path, string? BaseVersion, string? BaseContent, string Content, string? Message, NoteSource? Source = null, string? BaseFull = null)
+{
+    /// <summary>Whether <paramref name="current"/> isn't the state any more this change was based on.</summary>
+    public bool IsStale(StoredNote current) =>
+        BaseVersion is not null && (current.Version != BaseVersion || (BaseFull is not null && ArticleNote.FullVersion(current) != BaseFull));
+}
 
 /// <summary>
 /// What a proposal for a drive does to its one file (writing to drives design §5). <see cref="Path"/>: as the vault stores it;
