@@ -220,6 +220,8 @@ public static partial class ArticleNote
         if (note.Source is not { Type: Type } source || source.Languages.Count < 2) return note.Version;
         var others = source.Languages.Where(l => l.Key != source.Main).OrderBy(l => l.Key, StringComparer.Ordinal)
             .Select(l => $"{l.Key}\n{l.Value.Title}\n{l.Value.Revision.ToString(CultureInfo.InvariantCulture)}");
-        return $"{note.Version}+{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', [source.Item ?? "", .. others]))))[..12]}";
+        // The facts themselves are in the shown text; that there are any can take a label from another language's alone.
+        string[] facts = source.Facts is null ? [] : ["facts"];
+        return $"{note.Version}+{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', [source.Item ?? "", .. others, .. facts]))))[..12]}";
     }
 }

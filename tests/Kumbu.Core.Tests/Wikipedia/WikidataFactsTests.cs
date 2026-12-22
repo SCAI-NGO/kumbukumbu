@@ -2,6 +2,7 @@
 using System.Text.Json;
 using Kumbu.Core.Board;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Core.Queries;
 using Kumbu.Core.Wikipedia;
 
@@ -139,6 +140,23 @@ public sealed class WikidataFactsTests
         Assert.Equal(new NumberValue(1759), read["born_year"]);
         Assert.Equal([new TextValue("poet"), new TextValue("no: \"y\"")], Assert.IsType<ListValue>(read["occupation"]).Items);
         Assert.Equal(new TextValue("50.9, 11.3"), read["coordinates"]);
+    }
+
+    /// <summary>Without a fact to show, the German text stays, but the English one loses its label: search embeds it anew.</summary>
+    [Fact]
+    public void Facts_that_change_another_languages_text_alone_change_the_full_version()
+    {
+        var at = new DateTime(2037, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var before = new NoteSource(
+            NoteSources.Wikipedia, "Q1", new Dictionary<string, SourceLanguage> { ["de"] = new("Dichter", 1, at), ["en"] = new("Poet", 1, at) }, "de",
+            new Dictionary<string, string> { ["de"] = "Text.\n", ["en"] = "---\nBorn: about 1450\n---\n\nText.\n" });
+        var after = before with { Facts = new SourceFacts(1, []) };
+        Assert.True(VaultPath.TryParse("/Work/Dichter.md", out var path));
+        StoredNote Stored(NoteSource source) => new(path!, ArticleNote.Compose(source, "de", "Text.\n", []), 1, "Wikipedia", at, [], Source: source);
+
+        Assert.Equal(Stored(before).Version, Stored(after).Version);
+        Assert.NotEqual(ArticleNote.Alternates(before), ArticleNote.Alternates(after));
+        Assert.NotEqual(ArticleNote.FullVersion(Stored(before)), ArticleNote.FullVersion(Stored(after)));
     }
 
     [Fact]
