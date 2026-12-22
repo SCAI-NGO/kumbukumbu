@@ -307,7 +307,7 @@ function Several({ ids }: { ids: string[] }) {
           outcome={outcomes.get(id)}
           ticked={!off.has(id) && !changed.has(id)}
           changed={changed.has(id)}
-          busy={busy}
+          busy={busy || asked !== null}
           onTick={(on) => {
             const next = new Set(off);
             if (on) next.delete(id);
@@ -320,7 +320,7 @@ function Several({ ids }: { ids: string[] }) {
       ))}
       {decided.size < ids.length && (
         <div className="sticky bottom-0 flex flex-col gap-3 border-t border-line bg-surface py-3">
-          {changed.size > 0 && (
+          {[...changed].some((id) => !off.has(id)) && (
             <p role="status" className="rounded-[10px] border border-warning px-3 py-2 text-sm font-semibold text-text">
               {t("proposals.several.changed")}
             </p>
@@ -331,6 +331,7 @@ function Several({ ids }: { ids: string[] }) {
             </p>
           )}
           <div className="flex flex-wrap gap-2">
+            {/* Reject acts at once and stands where Back was: a double click's second doesn't count. */}
             {asked !== null ? (
               <>
                 <button key="apply" type="button" disabled={asked !== shown || approvable.length === 0} onClick={() => start("approved")} className={primaryClass}>
@@ -342,7 +343,7 @@ function Several({ ids }: { ids: string[] }) {
               </>
             ) : (
               <>
-                <button key="reject" type="button" disabled={busy || loading || chosen.length === 0} onClick={() => start("rejected")} className={secondaryButtonClass}>
+                <button key="reject" type="button" disabled={busy || loading || chosen.length === 0} onClick={(e) => e.detail < 2 && start("rejected")} className={secondaryButtonClass}>
                   {t("proposals.several.reject", { n: chosen.length })}
                 </button>
                 <button key="approve" type="button" disabled={busy || loading || approvable.length === 0} onClick={() => setAsked(shown)} className={primaryClass}>
