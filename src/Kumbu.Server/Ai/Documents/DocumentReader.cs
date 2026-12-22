@@ -166,6 +166,8 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
         IServiceProvider services, RequestCaller caller, DocumentJob job, byte[] userKey, List<LlmPart> pages, string system, CancellationToken ct)
     {
         if (await RouteAsync(services, caller, job, userKey, ct) is not var (_, route)) return (null, LlmErrors.Unavailable);
+        // The route may have asked an upstream for its models: once more, as for an image's description.
+        await OpenAsync(services, caller, job, ct);
         var text = new StringBuilder();
         LlmEvent? end = null;
         system = Preambles.Wrap(system, route.Offer.Model.Quirks, route.Adult);

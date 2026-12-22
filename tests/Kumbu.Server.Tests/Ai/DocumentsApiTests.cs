@@ -16,6 +16,7 @@ using Kumbu.Server.Tests.Attachments;
 using Kumbu.Server.Tests.Sharing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Bson;
@@ -65,7 +66,14 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
 
         public Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct) => Task.FromResult(KeyCheck.Good);
 
-        public Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+        /// <summary>What happens while the models are listed.</summary>
+        public Func<Task>? Listing { get; set; }
+
+        public async Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct)
+        {
+            if (Listing is { } listing) await listing();
+            return ["claude-haiku-5-5", "claude-sonnet-5-5"];
+        }
 
         public async IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, [EnumeratorCancellation] CancellationToken ct)
         {
@@ -532,6 +540,36 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
 
         Assert.True((int)await changed is >= 200 and < 300, $"{await changed}");
         Assert.Equal(reason, job["reason"]!.GetValue<string>());
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_mark_set_while_the_models_are_listed_keeps_the_pages_from_the_provider()
+    {
+        var api = Api();
+        var (user, version) = await PersonAsync(api);
+        var changed = new TaskCompletionSource<HttpStatusCode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The list is kept a day: forgotten once the pages are there, it is asked for again right before they go.
+        _sidecar.BeforePage = page =>
+        {
+            if (page != 4) return Task.CompletedTask;
+            _sidecar.BeforePage = null;
+            Assert.IsType<MemoryCache>(api.Services.GetRequiredService<IMemoryCache>()).Compact(1);
+            _provider.Listing = async () =>
+            {
+                _provider.Listing = null;
+                Task<HttpStatusCode> asked;
+                using (ExecutionContext.SuppressFlow()) asked = Task.Run(() => StatusAsync(user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/Manuals/Pump manual.pdf", notForAi = true })));
+                changed.SetResult(await asked);
+            };
+            return Task.CompletedTask;
+        };
+
+        var id = await StartAsync(user, version);
+        var job = await UntilAsync(user, id, "failed");
+
+        Assert.True((int)await changed.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct) is >= 200 and < 300);
+        Assert.Equal("not-for-ai", job["reason"]!.GetValue<string>());
         Assert.Empty(_provider.Calls);
     }
 
