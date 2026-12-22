@@ -15,31 +15,42 @@ internal enum Reach
 
     /// <summary>It names no account's things, or what it takes is itself the right to them; the row says which test covers it.</summary>
     Elsewhere,
+
+    /// <summary>It answers everyone the same.</summary>
+    Everyones,
 }
 
 /// <summary>One request (or command line, or tool call) of a row, with <c>$name</c> for a thing of Ada's
-/// (<see cref="IsolationWorld.Theirs"/>), <c>$mine</c> for the caller's own vault and <c>$ticket</c> for a fresh export ticket of
-/// the caller's.</summary>
+/// (<see cref="IsolationWorld.Theirs"/>), <c>$mine</c>, <c>$own</c>, <c>$linking</c> and <c>$myConnection</c> for the caller's own
+/// (<see cref="Asker"/>), <c>$ticket</c> for a fresh export ticket of the caller's and <c>$skillCode</c> for the code of the skill
+/// Ada shares by link.</summary>
 /// <param name="Answers">The status another account gets where it isn't one of a refusal; its row says why.</param>
 /// <param name="As">What it reaches, where that isn't what the rest of its row does.</param>
-internal sealed record Probe(string Text, string? Body = null, IReadOnlyDictionary<string, string>? Headers = null, int? Answers = null, Reach? As = null);
+/// <param name="Blind">Why Ada's own answer to it proves nothing either.</param>
+internal sealed record Probe(string Text, string? Body = null, IReadOnlyDictionary<string, string>? Headers = null, int? Answers = null, Reach? As = null, string? Blind = null);
 
-/// <summary>A row: its probes, or why there are none. <see cref="Blind"/>: why Ada's own answer to the first probe doesn't
+/// <summary>A row: its probes, or why there are none. <see cref="Blind"/>: why Ada's own answers to them don't
 /// prove that the row looks at something. <see cref="Names"/>: why a former member is told Ada's or her vault's name there.
 /// <see cref="Differs"/>: why something of hers is told from something that doesn't exist.</summary>
 internal sealed record Row(Reach Reach, IReadOnlyList<Probe> Probes, string? Why = null, string? Blind = null, string? Names = null, string? Differs = null, int Turn = 0)
 {
-    public Row Also(string text, string? body = null, IReadOnlyDictionary<string, string>? headers = null, int? answers = null) => this with { Probes = [.. Probes, new Probe(text, body, headers, answers)] };
+    public Row Also(string text, string? body = null, IReadOnlyDictionary<string, string>? headers = null, int? answers = null, string? blind = null) => this with { Probes = [.. Probes, new Probe(text, body, headers, answers, Blind: blind)] };
 
-    /// <summary>The same with something of Ada's named, in a row about the caller's own account.</summary>
+    /// <summary>The caller's own vault in the route and the id of something in Ada's: an id alone finds nothing.</summary>
+    public Row Crossed(string text, string? body = null) => Also("vault=$mine&" + text, body, blind: "of another vault than the route's, so it is none for Ada either");
+
+    /// <summary>With an id that only a former member has, of what she had on the vault: nothing of it is left.</summary>
+    public Row Lost(string text, string? body = null) => this with { Probes = [.. Probes, new Probe(text, body, As: Reach.Theirs, Blind: "a former member's: Ada has no such thing")] };
+
     /// <summary>The same as <see cref="Named(string[])"/> with one status, which its row's reason explains.</summary>
     public Row Named(int answers, string why, params string[] texts) => this with { Probes = [.. Probes, .. texts.Select(t => new Probe(t, Answers: answers, As: Reach.Theirs))], Why = why };
 
+    /// <summary>With something of Ada's named, in a row about the caller's own account.</summary>
     public Row Named(params string[] texts) => this with { Probes = [.. Probes, .. texts.Select(t => new Probe(t, As: Reach.Theirs))] };
 
     /// <summary>The caller's own vault in the route and a path of Ada's in it: refused as a path of another vault than the
     /// route's, whichever that is.</summary>
-    public Row Misplaced(string text = "", string? body = null) => Also(("vault=$mine&" + text).TrimEnd('&'), body, answers: 400);
+    public Row Misplaced(string text = "", string? body = null) => Also(("vault=$mine&" + text).TrimEnd('&'), body, answers: 400, blind: "a path of another vault than the route's, for Ada too");
 
     /// <summary>Every probe so far is answered with this status, for the reason given.</summary>
     public Row Answering(int status, string why) => this with { Probes = [.. Probes.Select(p => p with { Answers = status })], Why = why };
@@ -67,6 +78,11 @@ internal static class IsolationMatrix
 
     private static Row Elsewhere(string why) => new(Reach.Elsewhere, [], why);
 
+    private static Row Everyones(string why = "holds nothing of any account") => new(Reach.Everyones, [], why);
+
+    /// <summary>The turn of what is asked when nothing else is left to ask.</summary>
+    public const int Last = 5;
+
     private static readonly Row Admin = Admins("{}");
 
     /// <summary>With a body its handler reads before it asks who sent it.</summary>
@@ -76,11 +92,11 @@ internal static class IsolationMatrix
 
     private const string Secret = "what it is given is the right itself: a code, link, token or password nobody else has; ";
 
-    private const string NoAccount = "holds nothing of any account";
-
     private const string Preference = "the caller's own setting, named by no id; its answer has none of the words Ada's has";
 
     private static Dictionary<string, string> Headers(params (string Name, string Value)[] headers) => headers.ToDictionary(h => h.Name, h => h.Value);
+
+    private const string Within = "WebDAV copies and moves within a vault only, for Ada too";
 
     private const string Destination = "https://localhost/dav/";
 
@@ -90,9 +106,9 @@ internal static class IsolationMatrix
     public static readonly IReadOnlyDictionary<string, Row> Routes = new Dictionary<string, Row>
     {
         // Notes and files, by path.
-        ["GET /api/notes/{vault}/{**path}"] = Theirs().Also("?version=$noteVersion"),
+        ["GET /api/notes/{vault}/{**path}"] = Theirs().Also("?version=$noteVersion").Crossed("path=$own&?version=$noteVersion"),
         ["PUT /api/notes/{vault}/{**path}"] = Theirs(body: """{"content":"x","version":"$noteVersion"}""").Also("path=Briefe/neu.md", """{"content":"x"}"""),
-        ["DELETE /api/notes/{vault}/{**path}"] = Theirs("?version=$noteVersion").Late(),
+        ["DELETE /api/notes/{vault}/{**path}"] = Theirs("path=$spare1").Late(),
         ["GET /api/files/{vault}/{**path}"] = Theirs("path=$file").Also("path=$pdf&?version=$pdfVersion"),
         ["PUT /api/files/{vault}/{**path}"] = Theirs("path=Briefe/neu.png", "bytes").Also("path=$file&?version=$fileVersion", "bytes"),
         ["DELETE /api/files/{vault}/{**path}"] = Theirs("path=$file&?version=$fileVersion").Late(),
@@ -104,21 +120,21 @@ internal static class IsolationMatrix
         ["GET /api/mentions/{vault}/{**path}"] = Theirs(),
         ["GET /api/moved/{vault}/{**path}"] = Theirs().Answering(200, "nothing is known of where it went, as of any path without a note"),
         ["GET /api/similar/{vault}/{**path}"] = Theirs(),
-        ["POST /api/restore/{vault}/{**path}"] = Theirs("path=$trashed", """{"version":"$trashedVersion"}""").Also("", "{}"),
+        ["POST /api/restore/{vault}/{**path}"] = Theirs("path=$trashed", """{"version":"$trashedVersion"}""").Also("", "{}").Crossed("path=$own", """{"version":"$noteVersion"}"""),
         ["POST /api/upload/{vault}/{**folder}"] = Theirs("folder=Briefe", """{"files":[{"path":"neu.md","content":"x"}],"onConflict":"replace"}"""),
-        ["POST /api/move"] = Theirs(body: """{"from":"/$vault/$note","to":"/$mine/a.md"}""").Also("", """{"from":"/$vault/$note","to":"/$vault/a.md"}""").Also("", """{"from":"/$mine/$own","to":"/$vault/a.md"}""")
+        ["POST /api/move"] = Theirs(body: """{"from":"/$vault/$spare2","to":"/$mine/a.md"}""").Also("", """{"from":"/$vault/$note","to":"/$vault/a.md"}""").Also("", """{"from":"/$mine/$crate2","to":"/$vault/b.md"}""")
             .Also("", """{"from":"/$drive/$driveFile","to":"/$mine/a.md"}""").Late(),
-        ["POST /api/copy"] = Theirs(body: """{"from":"/$vault/$note","to":"/$mine/a.md"}""").Also("", """{"from":"/$mine/$own","to":"/$vault/b.md"}""").Also("", """{"from":"/$drive/$driveFile","to":"/$mine/a.md"}"""),
-        ["POST /api/folders/trash"] = Theirs(body: """{"path":"/$vault/Briefe/"}""").Late(),
+        ["POST /api/copy"] = Theirs(body: """{"from":"/$vault/$note","to":"/$mine/a.md"}""").Also("", """{"from":"/$mine/$own","to":"/$vault/c.md"}""").Also("", """{"from":"/$drive/$driveFile","to":"/$mine/d.md"}"""),
+        ["POST /api/folders/trash"] = Theirs(body: """{"path":"/$vault/$folder/"}""").Late(),
         ["PUT /api/protection"] = Theirs(body: """{"path":"/$vault/$note","readOnly":true}"""),
 
         // A vault, by its name.
         ["GET /api/vaults"] = Own(),
-        ["POST /api/vaults"] = Own(body: """{"name":"Neubau"}""").Unproven(NoAccount),
+        ["POST /api/vaults"] = Own(body: """{"name":"Neubau"}""").Unproven("an empty vault of the caller's"),
         ["GET /api/vaults/{vault}/tree"] = Theirs().Also("vault=$drive"),
         ["GET /api/vaults/{vault}/archive"] = Theirs(),
         ["GET /api/vaults/{vault}/access"] = Theirs(),
-        ["GET /api/vaults/{vault}/activity"] = Theirs(),
+        ["GET /api/vaults/{vault}/activity"] = Theirs().Also("?key=$key"),
         ["GET /api/vaults/{vault}/versions"] = Theirs(),
         ["GET /api/vaults/{vault}/trash"] = Theirs(),
         ["POST /api/vaults/{vault}/trash/purge"] = Theirs(body: """{"entries":[{"path":"/$vault/$trashed","version":"$trashedVersion"}]}""").Misplaced("", """{"entries":[{"path":"/$vault/$trashed","version":"$trashedVersion"}]}""").Late(),
@@ -131,8 +147,8 @@ internal static class IsolationMatrix
         ["POST /api/vaults/{vault}/checkpoints/{name}/preview"] = Theirs("name=$checkpoint", "{}"),
         ["POST /api/vaults/{vault}/checkpoints/{name}/restore"] = Theirs("name=$checkpoint", """{"plan":"p"}"""),
         ["DELETE /api/vaults/{vault}/checkpoints/{name}"] = Theirs("name=$checkpoint").Late(),
-        ["POST /api/vaults/{vault}/changesets/{id}/preview"] = Theirs("id=$changeset", "{}"),
-        ["POST /api/vaults/{vault}/changesets/{id}/revert"] = Theirs("id=$changeset", """{"plan":"p"}"""),
+        ["POST /api/vaults/{vault}/changesets/{id}/preview"] = Theirs("id=$changeset", "{}").Crossed("id=$changeset", "{}"),
+        ["POST /api/vaults/{vault}/changesets/{id}/revert"] = Theirs("id=$changeset", """{"plan":"p"}""").Crossed("id=$changeset", """{"plan":"p"}"""),
         ["GET /api/vaults/{vault}/board/"] = Theirs().Also("?checkpoint=$checkpoint"),
         ["POST /api/vaults/{vault}/board/"] = Theirs(body: "{}"),
         ["POST /api/vaults/{vault}/board/cards"] = Theirs(body: """{"title":"Karte","column":"Backlog"}"""),
@@ -171,7 +187,7 @@ internal static class IsolationMatrix
         ["GET /api/files/{vault}/zip"] = Theirs("?path=$file&ticket=$ticket"),
         ["POST /api/files/{vault}/zip"] = Theirs(body: "form:path=$file&ticket=$ticket"),
         ["GET /api/vaults/{vault}/mentions"] = Theirs(),
-        ["PUT /api/vaults/{vault}/name"] = Theirs(body: """{"name":"$vault"}""").Also("", """{"name":"Umbenannt"}""").Late(3),
+        ["PUT /api/vaults/{vault}/name"] = Theirs(body: """{"name":"$vault"}""").Also("", """{"name":"Umbenannt"}""", blind: "what is asked after it needs the name").Late(3),
         ["PUT /api/vaults/{vault}/embeddings"] = Theirs(body: """{"provider":"internal"}"""),
         ["PUT /api/vaults/{vault}/not-for-ai"] = Theirs(body: """{"notForAi":true}""").Late(),
         ["POST /api/vaults/{vault}/rekey"] = Theirs(body: """{"password":"$password"}""").Late(3),
@@ -194,7 +210,7 @@ internal static class IsolationMatrix
         ["GET /api/graph/"] = Own().Named("?vault=$vault").Named(200, "an empty graph, as of any folder or tag without a note", "?path=/$vault/Briefe", "?tag=$tag"),
         ["GET /api/graph/local"] = Theirs("?path=/$vault/$note"),
         ["GET /api/graph/node"] = Theirs("?path=/$vault/$note"),
-        ["GET /api/graph/paths"] = Theirs("?from=/$vault/$note&to=/$vault/$note2").Also("?from=/$mine/$own&to=/$vault/$note", answers: 400),
+        ["GET /api/graph/paths"] = Theirs("?from=/$vault/$note&to=/$vault/$note2"),
         ["GET /api/graph/similarity"] = Theirs("?path=/$vault/$note"),
         ["GET /api/calendar/whats-on"] = Own(),
         ["GET /api/write-activity"] = Own().Named("?vault=$vault"),
@@ -209,19 +225,19 @@ internal static class IsolationMatrix
         ["GET /api/export"] = Own("?vault=$mine&ticket=$ticket").Unproven("a ZIP file, of the vaults the caller names").Named("?vault=$vault&ticket=$ticket", "?vault=$mine&vault=$vault&ticket=$ticket"),
         ["POST /api/export/ticket"] = Own(body: """{"password":"$password"}""").Unproven("a random ticket of the caller's"),
         ["GET /api/embeddings"] = Own().Unproven("the server's providers and the caller's key: no words"),
-        ["POST /api/console/"] = Elsewhere("a command line, by the commands' rows: the console runs the same commands (ConsoleApi)"),
+        ["POST /api/console/"] = Theirs(body: """{"call":"cd","path":"/$vault/Briefe"}""").Answering(200, "says in words that there is no such directory; its commands are asked by the table below as well"),
 
         // Sharing.
         ["POST /api/vaults/{vault}/invitations"] = Theirs(body: """{"label":"Frida","role":"read","password":"$password","confirm":true}"""),
-        ["GET /api/vaults/{vault}/memberships/{id}"] = Theirs("id=$membership"),
-        ["POST /api/vaults/{vault}/memberships/{id}/confirm"] = Theirs("id=$invitation", "{}"),
-        ["POST /api/vaults/{vault}/memberships/{id}/decline"] = Theirs("id=$invitation", "{}"),
-        ["DELETE /api/vaults/{vault}/memberships/{id}"] = Theirs("id=$invitation"),
-        ["PUT /api/vaults/{vault}/memberships/{id}/role"] = Theirs("id=$membership", """{"role":"read"}"""),
-        ["POST /api/vaults/{vault}/memberships/{id}/revoke"] = Theirs("id=$membership", "{}").Late(),
-        ["PUT /api/memberships/{id}/alias"] = Theirs("id=$ownMembership", """{"alias":"Streuobst"}""").Also("id=$membership", """{"alias":"Streuobst"}"""),
-        ["POST /api/memberships/{id}/provider-seen"] = Theirs("id=$ownMembership", """{"provider":"internal"}"""),
-        ["POST /api/memberships/{id}/leave"] = Theirs("id=$ownMembership", "{}").Also("id=$membership", "{}").Late(),
+        ["GET /api/vaults/{vault}/memberships/{id}"] = Theirs("id=$membership").Crossed("id=$membership"),
+        ["POST /api/vaults/{vault}/memberships/{id}/confirm"] = Theirs("id=$invitation", "{}").Crossed("id=$invitation", "{}"),
+        ["POST /api/vaults/{vault}/memberships/{id}/decline"] = Theirs("id=$invitation", "{}").Crossed("id=$invitation", "{}"),
+        ["DELETE /api/vaults/{vault}/memberships/{id}"] = Theirs("id=$invitation").Crossed("id=$invitation").Late(),
+        ["PUT /api/vaults/{vault}/memberships/{id}/role"] = Theirs("id=$membership", """{"role":"read"}""").Crossed("id=$membership", """{"role":"read"}"""),
+        ["POST /api/vaults/{vault}/memberships/{id}/revoke"] = Theirs("id=$membership", "{}").Crossed("id=$membership", "{}").Late(),
+        ["PUT /api/memberships/{id}/alias"] = Theirs("id=$ownMembership", """{"alias":"Streuobst"}""").Also("id=$membership", """{"alias":"Streuobst"}""", blind: "Dora's, not Ada's").Lost("id=$former", """{"alias":"Streuobst"}"""),
+        ["POST /api/memberships/{id}/provider-seen"] = Theirs("id=$ownMembership", """{"provider":"internal"}""").Lost("id=$former", """{"provider":"internal"}"""),
+        ["POST /api/memberships/{id}/leave"] = Theirs("id=$ownMembership", "{}").Also("id=$membership", "{}", blind: "Dora's, not Ada's").Lost("id=$former", "{}").Late(),
         ["GET /api/member-notices"] = Own(),
         ["DELETE /api/member-notices/{id}"] = Theirs("id=$notice"),
         ["GET /api/vaults/{vault}/agent-trust"] = Theirs(),
@@ -233,10 +249,10 @@ internal static class IsolationMatrix
         // Proposals.
         ["GET /api/proposals"] = Own(),
         ["GET /api/proposals/count"] = Own().Unproven("a number"),
-        ["GET /api/proposals/{id}"] = Theirs("id=$proposal"),
+        ["GET /api/proposals/{id}"] = Theirs("id=$proposal").Lost("id=$usedProposal"),
         ["GET /api/proposals/{id}/file"] = Theirs("id=$proposal").Unproven("only a proposed upload has a file: DriveProposalsTests"),
-        ["POST /api/proposals/{id}/approve"] = Theirs("id=$proposal", """{"revision":1,"seen":[]}"""),
-        ["POST /api/proposals/{id}/reject"] = Theirs("id=$proposal", "{}").Late(),
+        ["POST /api/proposals/{id}/approve"] = Theirs("id=$proposal", """{"revision":1,"seen":[]}""").Lost("id=$usedProposal", """{"revision":1,"seen":[]}"""),
+        ["POST /api/proposals/{id}/reject"] = Theirs("id=$proposal", "{}").Lost("id=$usedProposal", "{}").Late(),
 
         // Publishing.
         ["GET /api/publications"] = Own(),
@@ -255,48 +271,48 @@ internal static class IsolationMatrix
         ["POST /api/s/"] = Elsewhere(Secret + "ReaderApiTests"),
         ["GET /api/s/files/{index}"] = Elsewhere(Secret + "ReaderApiTests"),
         ["POST /api/s/ai-links"] = Elsewhere(Secret + "AiLinkApiTests"),
-        ["GET /s"] = Elsewhere("the reader's page, the same for every link"),
-        ["HEAD /s"] = Elsewhere("the reader's page, the same for every link"),
+        ["GET /s"] = Everyones("the reader's page, the same for every link"),
+        ["HEAD /s"] = Everyones("the reader's page, the same for every link"),
         ["GET /s/t/{token}"] = Elsewhere(Secret + "AiLinkApiTests"),
         ["HEAD /s/t/{token}"] = Elsewhere(Secret + "AiLinkApiTests"),
         ["GET /s/t/{token}/files/{index}"] = Elsewhere(Secret + "AiLinkApiTests"),
         ["HEAD /s/t/{token}/files/{index}"] = Elsewhere(Secret + "AiLinkApiTests"),
-        ["* /s/t/{**path}"] = Elsewhere("answers 404"),
+        ["* /s/t/{**path}"] = Everyones("answers 404"),
 
         // Skills.
         ["GET /api/skills/"] = Own(),
-        ["GET /api/skills/find"] = Own("?q=Kellerassel"),
+        ["GET /api/skills/find"] = Own("?q=Kellerassel").Named("?q=Kellerassel&as=$key", "?q=Kellerassel&as=$connection"),
         ["GET /api/skills/shared"] = Own(),
         ["GET /api/skills/zip"] = Theirs("?path=/$skill&ticket=$ticket"),
-        ["POST /api/skills/copy"] = Theirs(body: """{"from":"/$skill","to":"/$mine"}""").Also("", """{"from":"system:create-skill","to":"/$vault"}"""),
-        ["POST /api/skills/move"] = Theirs(body: """{"from":"/$skill","to":"/$mine"}""").Late(),
+        ["POST /api/skills/copy"] = Theirs(body: """{"from":"/$skill","to":"$mine"}""").Also("", """{"from":"system:create-skill","to":"$vault"}"""),
+        ["POST /api/skills/move"] = Theirs(body: """{"from":"/$skill","to":"$mine"}""").Late(),
         ["POST /api/skills/shared"] = Theirs(body: """{"path":"/$skill"}"""),
         ["POST /api/skills/shared/{id}/update"] = Theirs("id=$sharedSkill", "{}"),
-        ["DELETE /api/skills/shared/{id}"] = Theirs("id=$sharedSkill"),
+        ["DELETE /api/skills/shared/{id}"] = Theirs("id=$sharedSkill").Late(),
         ["POST /api/skills/updates/check"] = Elsewhere("asks GitHub about the caller's own installed skills; it takes no id: SkillUpdateCheckTests"),
         ["GET /api/skills/updates/review"] = Theirs("?path=/$skill"),
         ["POST /api/skills/updates/take"] = Theirs(body: """{"path":"/$skill","hash":"$hash"}"""),
         ["POST /api/skills/updates/skip"] = Theirs(body: """{"path":"/$skill","hash":"$hash"}"""),
-        ["POST /api/skills/add"] = Elsewhere(Secret + "AddSkillTests"),
+        ["POST /api/skills/add"] = Theirs(body: """{"code":"$skillCode","vault":"$vault"}"""),
         ["POST /api/skills/add/preview"] = Elsewhere(Secret + "AddSkillTests"),
-        ["POST /api/skills/install"] = Elsewhere("reads a public repository into a vault the caller names, as POST /api/skills/copy does: MarketplaceApiTests"),
+        ["POST /api/skills/install"] = Elsewhere("reads a public repository into a vault the caller names, by the same way as POST /api/skills/add: MarketplaceApiTests"),
         ["GET /api/skills/marketplaces"] = Own().Unproven("the caller's own list of public repositories"),
-        ["GET /api/skills/marketplaces/{owner}/{repo}"] = Elsewhere("a public repository, " + NoAccount),
-        ["GET /api/skills/marketplaces/{owner}/{repo}/skill"] = Elsewhere("a public repository, " + NoAccount),
+        ["GET /api/skills/marketplaces/{owner}/{repo}"] = Everyones("a public repository"),
+        ["GET /api/skills/marketplaces/{owner}/{repo}/skill"] = Everyones("a public repository"),
         ["POST /api/skills/marketplaces"] = Elsewhere("the caller's own list of public repositories: MarketplaceApiTests"),
         ["DELETE /api/skills/marketplaces/{owner}/{repo}"] = Elsewhere("the caller's own list of public repositories: MarketplaceApiTests"),
         ["GET /api/k/"] = Elsewhere(Secret + "SkillPageApiTests"),
         ["POST /api/k/"] = Elsewhere(Secret + "SkillPageApiTests"),
         ["GET /api/k/zip"] = Elsewhere(Secret + "SkillPageApiTests"),
-        ["GET /k"] = Elsewhere("the skill page, the same for every link"),
-        ["HEAD /k"] = Elsewhere("the skill page, the same for every link"),
+        ["GET /k"] = Everyones("the skill page, the same for every link"),
+        ["HEAD /k"] = Everyones("the skill page, the same for every link"),
 
         // Drives.
         ["POST /api/drives/connect"] = Elsewhere("tries the address and password the caller typed: DrivesApiTests"),
         ["GET /api/drives/browse"] = Theirs("?connection=$driveConnection").Also("?vault=$drive"),
         ["GET /api/drives/count"] = Theirs("?connection=$driveConnection&folder=/Notes").Also("?vault=$drive&folder=/Notes"),
         ["POST /api/drives"] = Theirs(body: """{"connection":"$driveConnection","name":"Fremd","picks":["/Notes"]}""").Late(),
-        ["GET /api/drives/{vault}/settings"] = Theirs("vault=$drive").Also("vault=$vault"),
+        ["GET /api/drives/{vault}/settings"] = Theirs("vault=$drive"),
         ["PUT /api/drives/{vault}/picks"] = Theirs("vault=$drive", """{"picks":["/Notes"]}"""),
         ["PUT /api/drives/{vault}/password"] = Theirs("vault=$drive", """{"password":"typed-password-0001"}"""),
         ["PUT /api/drives/{vault}/writing"] = Theirs("vault=$drive", """{"allow":false}""").Late(),
@@ -328,18 +344,18 @@ internal static class IsolationMatrix
         ["GET /api/ai/vaults/{vault}"] = Theirs(),
         ["PUT /api/ai/vaults/{vault}"] = Theirs(body: """{"adult":true}"""),
         ["GET /api/ai/glossary"] = Theirs("?vault=$vault"),
-        ["GET /api/ai/prompts"] = Theirs("?vault=$vault").Answering(200, "the caller's own prompts, and none of a vault she doesn't have"),
+        ["GET /api/ai/prompts"] = Own().Also("?vault=$vault"),
         ["GET /api/ai/prompts/acceptance"] = Theirs("?path=/$vault/$prompt").Answering(400, "its folder is Prompts/ of no vault of the caller's"),
         ["POST /api/ai/prompts/accept"] = Theirs(body: """{"path":"/$vault/$prompt","text":"Berberitzenlikoer.\n"}""").Answering(400, "its folder is Prompts/ of no vault of the caller's"),
-        ["GET /api/ai/links"] = Theirs("?vault=$vault&path=$note&version=$noteVersion").Also("?vault=$mine&path=$note&version=$noteVersion"),
+        ["GET /api/ai/links"] = Theirs("?vault=$vault&path=$note&version=$noteVersion").Also("?vault=$mine&path=$note&version=$noteVersion", blind: "of another vault than the one it names, for Ada too"),
         ["POST /api/ai/run"] = Theirs(body: """{"vault":"$vault","path":"$note","version":"$noteVersion","action":"summary","level":"quick"}""")
-            .Also("", """{"vault":"$mine","path":"$own","version":"$ownVersion","action":"summary","level":"quick","links":[{"path":"/$vault/$note","version":"$noteVersion"}]}""", answers: 400)
+            .Also("", """{"vault":"$mine","path":"$linking","version":"$linkingVersion","action":"summary","level":"quick","links":[{"path":"/$vault/$note","version":"$noteVersion"}]}""", answers: 400, blind: "linked notes are of the note's own vault, for Ada too")
             .Also("", """{"vault":"$mine","path":"$own","version":"$ownVersion","action":"prompt","level":"quick","prompt":{"path":"/$vault/$prompt"}}""", answers: 400),
         ["POST /api/ai/describe"] = Theirs(body: """{"vault":"$vault","path":"$file","version":"$fileVersion","level":"quick","language":"en"}"""),
         ["POST /api/ai/documents"] = Theirs(body: """{"vault":"$vault","path":"$pdf","version":"$pdfVersion","first":1,"last":2,"level":"quick"}"""),
-        ["GET /api/ai/documents/{id}"] = Theirs("id=$document"),
-        ["POST /api/ai/documents/{id}/resume"] = Theirs("id=$document", "{}"),
-        ["POST /api/ai/documents/{id}/accept"] = Theirs("id=$document", """{"form":"note","folder":"/$mine"}"""),
+        ["GET /api/ai/documents/{id}"] = Theirs("id=$document").Lost("id=$usedDocument"),
+        ["POST /api/ai/documents/{id}/resume"] = Theirs("id=$document", "{}").Lost("id=$usedDocument", "{}"),
+        ["POST /api/ai/documents/{id}/accept"] = Theirs("id=$document", """{"form":"note","folder":"/$mine"}""").Lost("id=$usedDocument", """{"form":"note","folder":"/$mine"}"""),
         ["DELETE /api/ai/documents/{id}"] = Theirs("id=$document"),
 
         // Sources: Wikipedia and Zotero.
@@ -378,19 +394,19 @@ internal static class IsolationMatrix
 
         // Ways in: keys, connections, shares, browsers, sessions.
         ["GET /api/keys"] = Own(),
-        ["POST /api/keys"] = Theirs(body: """{"name":"k","vaults":{"$vault":"read"}}""").Also("", """{"name":"k","vaults":{"$drive":"read"}}""").Answering(400, NoSuchVault),
+        ["POST /api/keys"] = Theirs(body: """{"name":"k","vaults":{"$vault":"read"}}""").Also("", """{"name":"k","vaults":{"$drive":"read"}}""").Also("", """{"name":"k","vaults":{"$mine":"read"},"publish":["$vault"]}""").Answering(400, NoSuchVault),
         ["PUT /api/keys/{id}/instructions"] = Theirs("id=$key", """{"mode":"hint"}"""),
         ["PUT /api/keys/{id}/fetch"] = Theirs("id=$key", """{"mayFetch":false}"""),
         ["DELETE /api/keys/{id}"] = Theirs("id=$key"),
         ["DELETE /api/key"] = Elsewhere("the key it is sent with, which ends itself: ApiKeyTests"),
         ["GET /api/connections/"] = Own(),
         ["POST /api/connections/"] = Theirs(body: """{"name":"c","vaults":{"$vault":"read"}}""").Answering(400, NoSuchVault),
-        ["PUT /api/connections/{id}/vaults"] = Theirs("id=$connection", """{"vaults":{"$mine":"read"}}"""),
+        ["PUT /api/connections/{id}/vaults"] = Theirs("id=$connection", """{"vaults":{"$mine":"read"}}""").Also("id=$myConnection", """{"vaults":{"$mine":"write","$vault":"read"}}""", answers: 400),
         ["PUT /api/connections/{id}/instructions"] = Theirs("id=$connection", """{"mode":"hint"}"""),
         ["PUT /api/connections/{id}/fetch"] = Theirs("id=$connection", """{"mayFetch":false}"""),
         ["DELETE /api/connections/{id}"] = Theirs("id=$connection").Late(),
         ["GET /api/oauth/requests/{id}"] = Theirs("id=$consent").Telling("the consent page tells a person signed in to another account to change it; the id is 128 random bits, only in the owner's browser: AuthorizeTests"),
-        ["POST /api/oauth/requests/{id}/decision"] = Theirs("id=$consent", """{"allow":true}""").Telling("the consent page tells a person signed in to another account to change it; the id is 128 random bits, only in the owner's browser: AuthorizeTests"),
+        ["POST /api/oauth/requests/{id}/decision"] = Theirs("id=$consent", """{"allow":true}""").Also("id=$consent", """{"allow":false}""", blind: "answered above").Telling("the consent page tells a person signed in to another account to change it; the id is 128 random bits, only in the owner's browser: AuthorizeTests"),
         ["GET /api/dav-shares"] = Own().Naming("the share says which vaults it lost, by their ids"),
         ["POST /api/dav-shares"] = Theirs(body: """{"label":"d","vaults":{"$vault":"read"}}""").Answering(400, NoSuchVault),
         ["DELETE /api/dav-shares/{id}"] = Theirs("id=$davShare"),
@@ -408,7 +424,7 @@ internal static class IsolationMatrix
         ["POST /api/pairing/redeem"] = Elsewhere(Secret + "PairingTests"),
         ["POST /api/ws-ticket"] = Own().Unproven("a random ticket; the vaults it opens are the caller's: HiddenVaultTests, SyncSocketTests"),
         ["GET /api/ws"] = Elsewhere(Secret + "SyncSocketTests"),
-        ["PUT /api/agent-upload/{token}"] = Elsewhere(Secret + "UploadToolTests"),
+        ["PUT /api/agent-upload/{token}"] = Theirs("token=$usedUpload", "bytes").Telling("the URL her own agent was given says that its vault is gone").Unproven("a former member's: Ada has no such thing"),
 
         // The account itself: named by its session alone.
         ["GET /api/session"] = Own().Unproven("the caller's own name and settings: Ada's name is no mark here"),
@@ -430,7 +446,7 @@ internal static class IsolationMatrix
         ["GET /api/account/calendar"] = Own().Unproven(Preference),
         ["PUT /api/account/calendar"] = Own(body: """{"zone":"Europe/Vienna"}""").Unproven(Preference),
         ["GET /api/account/favourites"] = Own(),
-        ["PUT /api/account/favourites"] = Elsewhere("replaces the caller's own list; what it names of a vault she can't open is not listed: FavouritesTests"),
+        ["PUT /api/account/favourites"] = Theirs(body: """{"favourites":[{"kind":"note","vault":"$vault","path":"$note"}],"version":"x"}""").Answering(400, NoSuchVault),
         ["GET /api/account/vault-icons"] = Own(),
         ["PUT /api/account/vault-icons/{vault}"] = Theirs(body: """{"icon":"🍏"}""").Answering(400, NoSuchVault),
         ["DELETE /api/account/skills-notice"] = Own().Unproven(Preference),
@@ -453,7 +469,7 @@ internal static class IsolationMatrix
         ["POST /api/voice/speech"] = Elsewhere("speaks the text the caller sends: VoiceApiTests"),
         ["POST /api/voice/token"] = Elsewhere("a token for the caller's own dictation: VoiceApiTests"),
         ["PUT /api/voice/key"] = Elsewhere("the caller's own key, tried at the provider: VoiceApiTests"),
-        ["DELETE /api/voice/key"] = Elsewhere("the caller's own key, off in this server: VoiceApiTests"),
+        ["DELETE /api/voice/key"] = Own().Unproven("takes away the caller's own key"),
 
         // The admin's: for a person who is none, whatever they name.
         ["GET /api/admin/access-requests/"] = Admin,
@@ -487,44 +503,44 @@ internal static class IsolationMatrix
 
         // WebDAV, as the caller's own share.
         ["OPTIONS /dav/{**path}"] = Elsewhere("the methods, the same for every path: DavAuthTests"),
-        ["PROPFIND /dav/{**path}"] = Theirs("", headers: Headers(("Depth", "1"))).Also("/dav/$drive", headers: Headers(("Depth", "1"))),
+        ["PROPFIND /dav/{**path}"] = Theirs("", headers: Headers(("Depth", "1"))).Also("/dav/$drive", headers: Headers(("Depth", "1")), blind: "WebDAV has no drives, not for Ada either"),
         ["GET /dav/{**path}"] = Theirs(),
         ["HEAD /dav/{**path}"] = Theirs(),
         ["PUT /dav/{**path}"] = Theirs(body: "bytes").Also("/dav/$vault/neu.md", "bytes"),
         ["MKCOL /dav/{**path}"] = Theirs("/dav/$vault/Neu"),
         ["LOCK /dav/{**path}"] = Theirs(body: """<?xml version="1.0"?><D:lockinfo xmlns:D="DAV:"><D:lockscope><D:exclusive/></D:lockscope><D:locktype><D:write/></D:locktype></D:lockinfo>""", headers: Headers(("Depth", "0"))),
-        ["UNLOCK /dav/{**path}"] = Theirs(headers: Headers(("Lock-Token", "<opaquelocktoken:00000000-0000-0000-0000-000000000000>"))),
+        ["UNLOCK /dav/{**path}"] = Theirs(headers: Headers(("Lock-Token", "<opaquelocktoken:00000000-0000-0000-0000-000000000000>"))).Unproven("a lock's token is random, and given to whom took it: DavLockTests"),
         ["PROPPATCH /dav/{**path}"] = Theirs(body: """<?xml version="1.0"?><D:propertyupdate xmlns:D="DAV:"><D:set><D:prop><D:displayname>x</D:displayname></D:prop></D:set></D:propertyupdate>"""),
-        ["COPY /dav/{**path}"] = Theirs(headers: Headers(("Destination", Destination + "$mine/c.md"))).Also("/dav/$mine/$own", headers: Headers(("Destination", Destination + "$vault/c.md")), answers: 502),
-        ["MOVE /dav/{**path}"] = Theirs(headers: Headers(("Destination", Destination + "$mine/d.md"))).Also("/dav/$mine/$own", headers: Headers(("Destination", Destination + "$vault/d.md")), answers: 502).Late(),
-        ["DELETE /dav/{**path}"] = Theirs().Late(2),
-        ["* /dav/{**path}"] = Elsewhere("answers 405 to any other method"),
-        ["OPTIONS /"] = Elsewhere(NoAccount),
-        ["PROPFIND /"] = Elsewhere("points WebDAV clients to /dav; " + NoAccount),
+        ["COPY /dav/{**path}"] = Theirs(headers: Headers(("Destination", Destination + "$mine/c.md"))).Also("/dav/$mine/$own", headers: Headers(("Destination", Destination + "$vault/c.md")), answers: 502, blind: Within),
+        ["MOVE /dav/{**path}"] = Theirs("/dav/$vault/$spare7", headers: Headers(("Destination", Destination + "$mine/d.md"))).Also("/dav/$mine/$crate3", headers: Headers(("Destination", Destination + "$vault/d.md")), answers: 502, blind: Within).Late(),
+        ["DELETE /dav/{**path}"] = Theirs("/dav/$vault/$spare6").Late(2),
+        ["* /dav/{**path}"] = Everyones("answers 405 to any other method"),
+        ["OPTIONS /"] = Everyones(),
+        ["PROPFIND /"] = Everyones("points WebDAV clients to /dav"),
 
         // MCP: by its tools and commands, below.
-        ["POST /mcp/"] = Elsewhere("by its tools and commands, in the tables below"),
-        ["POST /mcp/c/{id}/"] = Theirs("id=$connection", """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""").Telling("a connection asks an app without its token to sign in, as OAuth has it; its id is random and opens nothing: ConnectionTests").Unproven("Ada's API key is no token of it either"),
-        ["* /mcp/{**path}"] = Elsewhere("answers 405 to any other method"),
+        ["POST /mcp/"] = Own(body: """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"raw","version":"0"}}}"""),
+        ["POST /mcp/c/{id}/"] = Theirs("id=$connection", """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""").Telling("a connection asks an app with another's token to sign in, as OAuth has it; its id is random and opens nothing: ConnectionApiTests"),
+        ["* /mcp/{**path}"] = Everyones("answers 405 to any other method"),
 
         // For everyone, or by a secret of its own.
-        ["* /api/{**path}"] = Elsewhere("answers 404"),
-        ["* /assets/{**path}"] = Elsewhere("the web app's files"),
-        ["GET /.well-known/oauth-authorization-server"] = Elsewhere(NoAccount),
+        ["* /api/{**path}"] = Everyones("answers 404"),
+        ["* /assets/{**path}"] = Everyones("the web app's files"),
+        ["GET /.well-known/oauth-authorization-server"] = Everyones(),
         ["GET /.well-known/oauth-protected-resource/mcp/c/{id}"] = Elsewhere("answers the same for every id, one that exists or not: DiscoveryTests"),
         ["GET /oauth/authorize"] = Elsewhere("only starts what POST /api/oauth/requests/{id}/decision decides: AuthorizeTests"),
-        ["POST /oauth/register"] = Elsewhere("registers an app, " + NoAccount),
+        ["POST /oauth/register"] = Everyones("registers an app"),
         ["POST /oauth/token"] = Elsewhere(Secret + "TokenTests"),
         ["POST /oauth/revoke"] = Elsewhere(Secret + "RefreshTests"),
-        ["GET /api/access-requests/"] = Elsewhere("whether requests are open; " + NoAccount),
+        ["GET /api/access-requests/"] = Everyones("whether requests are open"),
         ["POST /api/access-requests/"] = Elsewhere("a stranger's own request to the admin: AccessRequestTests"),
-        ["POST /api/access-requests/challenge"] = Elsewhere(NoAccount),
-        ["GET /api/legal"] = Elsewhere(NoAccount),
-        ["GET /api/openapi.json"] = Elsewhere(NoAccount),
-        ["GET /api/version"] = Elsewhere(NoAccount),
-        ["GET /healthz"] = Elsewhere(NoAccount),
-        ["GET {**path}"] = Elsewhere("the web app's page"),
-        ["HEAD {**path}"] = Elsewhere("the web app's page"),
+        ["POST /api/access-requests/challenge"] = Everyones(),
+        ["GET /api/legal"] = Everyones(),
+        ["GET /api/openapi.json"] = Everyones(),
+        ["GET /api/version"] = Everyones(),
+        ["GET /healthz"] = Everyones(),
+        ["GET {**path}"] = Everyones("the web app's page"),
+        ["HEAD {**path}"] = Everyones("the web app's page"),
     };
 
     /// <summary>By command of the shell: each probe is a command line, as the caller's API key.</summary>
@@ -533,62 +549,62 @@ internal static class IsolationMatrix
         ["ls"] = Own("ls /").Also("ls -l /").Also("ls -a /").Named("ls /$vault", "ls /$vault/Briefe", "ls /$drive"),
         ["ai"] = Own("ai providers").Unproven("the server's providers and the caller's own keys"),
         ["agent-task"] = Theirs("agent-task get $task").Also("agent-task done $task").Also("agent-task create /$vault/$note"),
-        ["archive"] = Theirs("archive /$vault/$note").Late(),
+        ["archive"] = Theirs("archive /$vault/$spare3").Late(),
         ["backlinks"] = Theirs("backlinks /$vault/$note").Also("backlinks --unlinked /$vault/$note"),
         ["blame"] = Theirs("blame /$vault/$note"),
         ["board"] = Theirs("board /$vault"),
-        ["calendar"] = Own("calendar notifications").Named("calendar /$vault --month 2037-03", "calendar notifications /$vault", "calendar set /$vault/$note --when 2037-06-06", "calendar close /$vault/$note"),
+        ["calendar"] = Own("calendar notifications").Named("calendar /$vault --month 2037-03", "calendar notifications /$vault", "calendar set /$vault/$note --when 2037-06-06", "calendar move /$vault/$note 2037-06-07", "calendar close /$vault/$note", "calendar reopen /$vault/$note", "calendar unset /$vault/$note"),
         ["callouts"] = Own("callouts").Named("callouts /$vault"),
-        ["cat"] = Theirs("cat /$vault/$note").Also("cat --version $noteVersion /$vault/$note").Also("cat /$drive/$driveFile"),
+        ["cat"] = Theirs("cat /$vault/$note").Also("cat --version $noteVersion /$vault/$note").Also("cat --version $noteVersion /$mine/$own", blind: "a version of another note, for Ada too").Also("cat /$mine/$own /$vault/$note").Also("cat /$drive/$driveFile"),
         ["cp"] = Theirs("cp /$vault/$note /$mine/e.md").Also("cp /$mine/$own /$vault/e.md"),
-        ["csv"] = Theirs("csv /$vault/$file"),
-        ["curl"] = Theirs("curl inspect /$vault/$source").Also("curl /$vault/$source").Also("curl ls /$vault").Also("curl log /$vault").Also("curl log --source /$vault/$source"),
+        ["csv"] = Theirs("csv /$vault/$table"),
+        ["curl"] = Theirs("curl inspect /$vault/$source").Also("curl /$vault/$source").Also("curl ls /$vault").Also("curl log /$vault").Also("curl log --source /$vault/$source").Also("curl /$vault/$source -o /$mine/x.csv").Also("curl https://ada.example.org/preise.csv --filter /$vault/$filter"),
         ["df"] = Own("df").Named("df /$vault"),
-        ["diff"] = Theirs("diff /$vault/$note").Also("diff --checkpoint $checkpoint /$vault/$note"),
+        ["diff"] = Theirs("diff /$vault/$note").Also("diff --checkpoint $checkpoint /$vault/$note").Also("diff /$mine/$own /$vault/$note"),
         ["du"] = Own("du /").Also("du").Named("du /$vault"),
-        ["external"] = Theirs("external update /$vault/$article").Also("external add Quitte --to /$vault").Also("external unjoin /$vault/$item").Also("external main /$vault/$article de"),
-        ["filter"] = Own("filter ls").Named("filter ls /$vault", "filter inspect /$vault/$filter", "filter run /$vault/$filter /$mine/$own"),
-        ["graph"] = Own("graph --hubs").Also("graph --orphans").Also("graph --unresolved").Named("graph /$vault/$note", "graph --path /$mine/$own /$vault/$note", "graph --hubs /$vault"),
+        ["external"] = Theirs("external update /$vault/$article").Also("external search Quitte --to /$vault").Also("external languages", blind: "the caller's own languages").Also("external add Quitte --to /$vault").Also("external unjoin /$vault/$item").Also("external main /$vault/$article de"),
+        ["filter"] = Own("filter ls").Named("filter ls /$vault", "filter inspect /$vault/$filter", "filter run /$vault/$filter /$mine/$own", "filter run spikes /$vault/$table", "filter run spikes /$mine/Kisten.csv -o /$vault/x.csv"),
+        ["graph"] = Own("graph --hubs").Also("graph --orphans").Also("graph --unresolved").Named("graph /$vault/$note", "graph --path /$vault/$note /$vault/$note2", "graph --hubs /$vault"),
         ["handoff"] = Own("handoff ls").Named("handoff ls /$vault", "handoff done /$vault/$note2"),
         ["head"] = Theirs("head /$vault/$note"),
-        ["help"] = Elsewhere(NoAccount),
+        ["help"] = Everyones(),
         ["history"] = Own("history /").Named("history /$vault", "history /$vault/$note", "history /$drive"),
-        ["html"] = Theirs("html /$vault/$file body"),
+        ["html"] = Theirs("html /$vault/$markup body"),
         ["img"] = Theirs("img /$vault/$file"),
         ["jobs"] = Own("jobs").Unproven("names a vault only while something runs or failed: JobsApiTests").Named("jobs /$vault"),
-        ["links"] = Theirs("links /$vault/$note"),
+        ["links"] = Theirs("links /$vault/$note").Also("links /$mine/$linking", blind: "the caller's own note, with links to Ada's"),
         ["lscp"] = Own("lscp").Also("lscp /").Named("lscp /$vault"),
         ["mkcp"] = Theirs("mkcp /$vault Neu"),
         ["mkdir"] = Theirs("mkdir /$vault/Neu"),
-        ["mv"] = Theirs("mv /$vault/$note /$mine/f.md").Also("mv /$mine/$own /$vault/f.md").Late(),
+        ["mv"] = Theirs("mv /$vault/$spare4 /$mine/f.md").Also("mv /$mine/$crate1 /$vault/f.md").Late(),
         ["outline"] = Theirs("outline /$vault/$note"),
         ["pdf"] = Theirs("pdf info /$vault/$pdf").Also("pdf /$vault/$pdf"),
         ["pdfimages"] = Theirs("pdfimages --list /$vault/$pdf").Also("pdfimages /$vault/$pdf /$mine/Bilder/"),
-        ["publish"] = Own("publish ls").Named("publish ls /$vault", "publish add /$vault/$note2", "publish update /$vault/$note", "publish rm /$vault/$note"),
-        ["query"] = Own("query ls").Also("query properties").Named("query ls /$vault", "query inspect /$vault/$query", "query execute /$vault/$query", "query properties /$vault", "query properties set mood text /$vault"),
-        ["restore"] = Theirs("restore /$vault/$trashed").Also("restore --checkpoint $checkpoint /$vault"),
+        ["publish"] = Own("publish ls").Named("publish ls /$vault", "publish add /$vault/$note2", "publish add --dry-run /$vault/$note2", "publish update /$vault/$note", "publish auto /$vault/$note on", "publish expires /$vault/$note never", "publish rm /$vault/$note"),
+        ["query"] = Own("query ls").Also("query properties").Named("query ls /$vault", "query inspect /$vault/$query", "query check /$vault/$query", "query execute /$vault/$query", "query properties /$vault", "query properties set mood text /$vault"),
+        ["restore"] = Theirs("restore /$vault/$trashed").Also("restore --checkpoint $checkpoint /$vault").Also("restore --checkpoint $checkpoint --plan p /$vault"),
         ["rg"] = Own("rg Quittenmus").Also("rg Quittenmus /").Named("rg --tag $tag . /", "rg Quittenmus /$vault", "rg . /$drive"),
-        ["rm"] = Theirs("rm /$vault/$note").Also("rm /$drive/$drivePhoto").Late(2),
-        ["rmcp"] = Theirs("rmcp /$vault $checkpoint").Late(),
-        ["semsearch"] = Own("semsearch Quittenmus").Also("semsearch --words Quittenmus").Also("semsearch --meaning Geheimrat").Named("semsearch --tag $tag Quittenmus", "semsearch Quittenmus /$vault"),
+        ["rm"] = Theirs("rm /$vault/$spare5").Also("rm /$drive/$drivePhoto").Late(2),
+        ["rmcp"] = Theirs("rmcp /$vault $checkpoint2").Late(),
+        ["semsearch"] = Own("semsearch Quittenmus").Also("semsearch --words Quittenmus").Also("semsearch --meaning Geheimrat").Named("semsearch --tag $tag Quittenmus", "semsearch Quittenmus /$vault", "semsearch --outside /$vault Hobel"),
         ["similar"] = Theirs("similar /$vault/$note").Also("similar /$mine/$own /$vault").Also("similar --between /$mine/$own /$vault/$note"),
-        ["skills"] = Own("skills ls").Also("skills find Kellerassel").Named("skills ls /$vault", "skills cat /$skill", "skills copy create-skill /$vault", "skills check /$skill"),
+        ["skills"] = Own("skills ls").Also("skills find Kellerassel").Named("skills ls /$vault", "skills cat /$skill", "skills cat /$skill/SKILL.md", "skills copy create-skill /$vault", "skills check /$skill"),
         ["sort"] = Theirs("sort /$vault/$note"),
         ["tags"] = Own("tags").Also("tags /").Named("tags $tag", "tags /$vault"),
         ["tail"] = Theirs("tail /$vault/$note"),
         ["tasks"] = Own("tasks").Named("tasks /$vault"),
         ["tour"] = Own("tour").Unproven("the caller's vaults by name, and only in passing"),
         ["trash"] = Own("trash").Named("trash /$vault"),
-        ["uname"] = Elsewhere(NoAccount),
-        ["untrusted"] = Theirs("untrusted ls").Also("untrusted rm $proposal"),
+        ["uname"] = Everyones(),
+        ["untrusted"] = Own("untrusted ls").Named("untrusted rm $proposal2"),
         ["wc"] = Theirs("wc /$vault/$note"),
-        ["xml"] = Theirs("xml /$vault/$file"),
+        ["xml"] = Theirs("xml /$vault/$markup"),
     };
 
     /// <summary>By MCP tool: each probe is its arguments, as JSON.</summary>
     public static readonly IReadOnlyDictionary<string, Row> Tools = new Dictionary<string, Row>
     {
-        ["sh"] = Elsewhere("by its commands, in the table above"),
+        ["sh"] = Everyones("runs the commands of the table above"),
         ["write"] = Theirs("""{"path":"/$vault/$note","content":"x","version":"$noteVersion"}""").Also("""{"path":"/$vault/neu.md","content":"x"}""").Also("""{"path":"/$drive/$driveFile","content":"x"}"""),
         ["edit"] = Theirs("""{"path":"/$vault/$note","version":"$noteVersion","new_text":"x"}""").Also("""{"path":"/$drive/$driveFile","version":"$noteVersion","new_text":"x"}"""),
         ["replace"] = Theirs("""{"path":"/$vault","old_text":"Quittenmus","new_text":"x"}""").Also("""{"path":"/$vault","old_text":"Quittenmus","new_text":"x","plan":"p"}"""),

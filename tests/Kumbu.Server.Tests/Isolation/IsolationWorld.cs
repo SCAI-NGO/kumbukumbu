@@ -38,9 +38,20 @@ using MongoDB.Driver;
 
 namespace Kumbu.Server.Tests.Isolation;
 
-/// <summary>Someone the matrix asks as: a session, an API key and a WebDAV share for every vault she opened when they were
-/// made, and the names of what is her own.</summary>
-internal sealed record Asker(RestClient Session, string Key, DavClient Dav, string Mine, string Own);
+/// <summary>Someone the matrix asks as: a session, an API key, an app's connection with its token, and a WebDAV share, for every
+/// vault she opened when they were made; and the names of what is her own: a vault, and in it a note and one with links to Ada's.</summary>
+internal sealed record Asker(RestClient Session, string Key, string Connection, string App, DavClient Dav)
+{
+    /// <summary>Of the same name as a vault of Ada's, with a note at the same path: what is kept by name would mix them up.</summary>
+    public const string Mine = "Speicher";
+
+    public const string Own = "Regal.md";
+
+    public const string Linking = "Verweis.md";
+
+    /// <summary>One for each way to move a note.</summary>
+    public static readonly string[] Crates = ["Kiste-1.md", "Kiste-2.md", "Kiste-3.md"];
+}
 
 /// <summary>
 /// One server with everything an account can hold, for <see cref="IsolationMatrix"/>: <b>Ada</b> owns it all (notes, files, a
@@ -70,6 +81,8 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
 
     public Asker Other { get; private set; } = null!;
 
+    private string _otherUser = "";
+
     /// <summary>Whether <see cref="Other"/> was a member of Ada's vault: then she knows its name and Ada's.</summary>
     public bool Former { get; private set; }
 
@@ -86,8 +99,13 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
     /// (<see cref="Row.Names"/>), as she is told what she lost.</summary>
     public IReadOnlyList<string> Names { get; private set; } = [];
 
-    /// <summary>The link to Ada's vault that a former member wrote into her own note, which stays hers to read.</summary>
-    public string OwnLink => $"{RestClient.Origin}/n/{Theirs["vaultId"]}/Briefe/Siegel.md";
+    /// <summary>The links to Ada's notes in <see cref="Asker.Linking"/>, which are the asker's own words.</summary>
+    public IReadOnlyList<string> OwnLinks => [.. new[] { "Briefe/Siegel.md", Theirs["note"] }.Select(path => $"{RestClient.Origin}/n/{Theirs["vaultId"]}/{path}")];
+
+    private string Linking => $"# Verweis\n\n{string.Join("\n\n", OwnLinks)}\n";
+
+    /// <summary>The code of the skill Ada shares by link, which she gave the asker.</summary>
+    public string SkillCode { get; private set; } = "";
 
     public T Get<T>() where T : notnull => _host.Services.GetRequiredService<T>();
 
@@ -130,10 +148,14 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
     [GeneratedRegex(@"\(proposal ([0-9a-f]{24}), 1 file\)")]
     private static partial Regex ProposalId();
 
+    [GeneratedRegex("/api/agent-upload/([^\\s']+)")]
+    private static partial Regex UploadToken();
+
     [GeneratedRegex(@"version of \S+: ([0-9a-f]+)")]
     private static partial Regex VersionLine();
 
-    public static async Task<IsolationWorld> NewAsync(KumbuAppFactory app, bool former)
+    /// <summary>A server with every feature on that maps routes, commands or tools.</summary>
+    public static WebApplicationFactory<Program> HostOf(KumbuAppFactory app)
     {
         var dav = new FakeWebDav();
         dav.Put("/Notes/Rezept.md", "# Rezept\nZwetschkenknoedel.\n");
@@ -142,7 +164,7 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         encyclopedia.Add("de", "Quitte", "Q43300", FakeWikipediaWorld.Html("Die Quitte ist ein Baum."), "Obstbaum");
         var library = new FakeZoteroWorld();
         library.Account(ZoteroKey, 101, "ada").Add("ADAITEM1", "Über Obst", date: "2017");
-        var host = app.PublicApi.WithWebHostBuilder(b =>
+        return app.PublicApi.WithWebHostBuilder(b =>
         {
             b.UseSetting("Kumbu:Mounts:WebDav", "true");
             b.UseSetting("Kumbu:Drives:Writing", "true");
@@ -164,6 +186,11 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
                 s.RemoveAll<ILlmProvider>().AddSingleton<ILlmProvider>(new Writer());
             });
         });
+    }
+
+    public static async Task<IsolationWorld> NewAsync(KumbuAppFactory app, bool former)
+    {
+        var host = HostOf(app);
         var world = new IsolationWorld(host) { Former = former };
         try
         {
@@ -194,7 +221,7 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         var first = await ada.CreateAsync(t["note"], "# Geheimrat\n\nMirabellengeist\n");
         using (var saved = await ada.SendAsync(HttpMethod.Put, ada.Url(t["note"]), new
         {
-            content = "---\nwhen: 2037-03-04\nmood: Quittenmus\n---\n# Geheimrat\n\nQuittenmus #erbstueck\n\n- [ ] Quittenmus kochen\n\n> [!question] Woher das Quittenmus?\n\nSiehe [[Vetter]] und ![[Wappen.png]]\n",
+            content = "---\nwhen: 2037-03-04\nmood: Quittenmus\nschlehenmass: 3\n---\n# Geheimrat\n\nQuittenmus #erbstueck\n\n- [ ] Quittenmus kochen\n\n> [!question] Woher das Quittenmus?\n\nSiehe [[Vetter]], [[Unauffindbar]] und ![[Wappen.png]]\n",
             version = first,
         }))
         {
@@ -207,6 +234,10 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         t["fileVersion"] = await ada.CreateFileAsync(t["file"], FileApiTests.Png(4, 4));
         t["pdf"] = "Briefe/Urkunde.pdf";
         t["pdfVersion"] = await ada.CreateFileAsync(t["pdf"], Encoding.UTF8.GetBytes("%PDF-1.4\n% Urkunde\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"));
+        t["markup"] = "Briefe/Seite.html";
+        await ada.CreateFileAsync(t["markup"], Encoding.UTF8.GetBytes("<html><body>Holunderrausch</body></html>"));
+        t["table"] = "Briefe/Tabelle.csv";
+        await ada.CreateFileAsync(t["table"], Encoding.UTF8.GetBytes("Sorte,Jahr\nHolunderrausch,2019\n"));
         t["query"] = "Briefe/Abfrage.md";
         await ada.CreateAsync(t["query"], "---\ntype: query\n---\n# Abfrage\n\n```base\nviews:\n  - type: table\n    name: Alle\n    order:\n      - file.name\n      - mood\n```\n");
         t["trashed"] = "Briefe/Verworfen.md";
@@ -215,23 +246,30 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         t["trashedVersion"] = (await GetAsync(ada, $"/api/vaults/{ada.Vault}/trash"))["notes"]![0]!["version"]!.GetValue<string>();
         t["checkpoint"] = "Erbteilung";
         await PostAsync(ada, $"/api/vaults/{ada.Vault}/checkpoints", new { name = t["checkpoint"] });
+        t["checkpoint2"] = "Inventur";
+        await PostAsync(ada, $"/api/vaults/{ada.Vault}/checkpoints", new { name = t["checkpoint2"] });
         await PostAsync(ada, $"/api/vaults/{ada.Vault}/board/", new { });
         t["card"] = "Schlehenfeuer";
         await PostAsync(ada, $"/api/vaults/{ada.Vault}/board/cards", new { title = t["card"], column = (await GetAsync(ada, $"/api/vaults/{ada.Vault}/board/"))["columns"]![0]!["name"]!.GetValue<string>() });
         t["skill"] = "Nachlass/_skills/Kellerassel";
         await ada.CreateAsync("_skills/Kellerassel/SKILL.md", "---\nname: Kellerassel\ndescription: Kellerassel.\n---\n# Kellerassel\n");
-        t["sharedSkill"] = (await PostAsync(ada, "/api/skills/shared", new { path = "/" + t["skill"] })) is var _
-            ? (await GetAsync(ada, "/api/skills/shared"))[0]!["id"]!.GetValue<string>() : "";
+        SkillCode = (await PostAsync(ada, "/api/skills/shared", new { path = "/" + t["skill"] }))["link"]!.GetValue<string>().Split('#')[1];
+        t["sharedSkill"] = (await GetAsync(ada, "/api/skills/shared"))[0]!["id"]!.GetValue<string>();
 
         t["heute"] = "Briefe/Heutiges.md";
-        await ada.CreateAsync(t["heute"], $"---\nwhen: {DateTime.UtcNow:yyyy-MM-dd}\n---\n# Heutiges\n");
+        await ada.CreateAsync(t["heute"], $"---\nwhen: {DateTime.UtcNow.AddDays(-1):yyyy-MM-dd}\nuntil: {DateTime.UtcNow.AddDays(1):yyyy-MM-dd}\n---\n# Heutiges\n");
+        // One for each way to take a note away.
+        for (var i = 1; i <= Spares; i++) await ada.CreateAsync(t[$"spare{i}"] = $"Speisekammer/Rest-{i}.md", $"# Rest {i}\n\nHolunderrausch\n");
+        t["folder"] = "Speisekammer/Regale";
+        await ada.CreateAsync($"{t["folder"]}/Glas.md", "# Glas\n");
         t["prompt"] = "Prompts/Fassung.md";
         await ada.CreateAsync(t["prompt"], "---\nkumbu-prompt: 1\nmode: show\nlevel: quick\n---\nBerberitzenlikoer.\n");
         t["source"] = "Quellen/Preise.md";
         await ada.CreateAsync(t["source"], "---\ntype: source\nurl: https://ada.example.org/preise.csv\n---\n# Preise\n");
         t["tag"] = "erbstueck";
-        await PostAsync(ada, "/api/vaults", new { name = "Speicher" });
-        await In(ada, "Speicher").CreateAsync("Regal.md", "# Regal\n\nDachbodenfund\n");
+        await PostAsync(ada, "/api/vaults", new { name = Asker.Mine });
+        await FilledAsync(In(ada, Asker.Mine), "Dachbodenfund #erbstueck");
+        t["speicherId"] = await In(ada, Asker.Mine).VaultIdAsync();
 
         // From other sources: an article, and an item of her Zotero library.
         await OkAsync(await ada.SendAsync(HttpMethod.Put, "/api/account/wikipedia", new { languages = new[] { "de" } }));
@@ -250,16 +288,16 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         await PostAsync(ada, $"/api/vaults/{ada.Vault}/handoff/", new { path = $"/{ada.Vault}/{t["note2"]}", task = "Holunderrausch" });
         Assert.NotEqual(true, (await ada.ToolAsync("write", new() { ["path"] = $"/{ada.Vault}/Briefe/Abschrift.md", ["content"] = "# Abschrift\n" }, key)).IsError);
         t["connection"] = (await PostAsync(ada, "/api/connections", new { name = "Adas Verbindung", vaults = new Dictionary<string, string> { [ada.Vault] = "write" } }))["id"]!.GetValue<string>();
-        var davShare = await DavClient.NewAsync(_host, ada, label: "Adas Laptop");
-        t["davShare"] = davShare.Id;
+        var davShare = await DavClient.NewAsync(_host, ada, label: "Adas Laptop", vaults: new Dictionary<string, string> { [ada.Vault] = "write", [Asker.Mine] = "write" });
+        t["davShare"] = (await DavClient.NewAsync(_host, ada, label: "Adas Tablet")).Id;
         t["mirrorSlot"] = (await PostAsync(ada, "/api/account/mirror-slots", new { label = "Adas Browser" }))["id"]!.GetValue<string>();
         t["mirrorSlot2"] = (await PostAsync(ada, "/api/account/mirror-slots", new { label = "Adas Tablet" }))["id"]!.GetValue<string>();
         await ada.SignInAgainAsync();
         t["session"] = (await GetAsync(ada, "/api/sessions")).AsArray().Single(s => !s!["current"]!.GetValue<bool>())!["id"]!.GetValue<string>();
         t["fetchSite"] = (await PostAsync(ada, "/api/account/fetch-sites", new { hosts = new[] { "ada.example.org" } })) is var _
             ? (await GetAsync(ada, "/api/account/fetch-sites"))["sites"]![0]!["id"]!.GetValue<string>() : "";
-        var flow = await OAuthFlow.StartAsync(_host, ada, t["connection"], await OAuthFlow.RegisterAsync(_host, "https://app.example.org/cb"), "https://app.example.org/cb");
-        t["consent"] = flow.RequestId;
+        var adasApp = await AppAsync(ada, t["connection"]);
+        t["consent"] = (await OAuthFlow.StartAsync(_host, ada, t["connection"], await OAuthFlow.RegisterAsync(_host, App), App)).RequestId;
         await OkAsync(await ada.SendAsync(HttpMethod.Put, $"/api/watches/{ada.Vault}/{t["note"]}", new { kind = "note" }));
         var favourites = await GetAsync(ada, "/api/account/favourites");
         await OkAsync(await ada.SendAsync(HttpMethod.Put, "/api/account/favourites", new { favourites = new[] { new { kind = "note", vault = ada.Vault, path = t["note"] } }, version = favourites["version"]!.GetValue<string>() }));
@@ -277,8 +315,9 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         t["notice"] = (await GetAsync(ada, "/api/member-notices"))[0]!["id"]!.GetValue<string>();
 
         // The one who asks. A former member did everything with the vault that leaves something behind, then lost it.
-        var other = await RestClient.NewAsync(_host, vault: "Werkstatt");
-        await other.CreateAsync("Werkbank.md", "# Werkbank\n\nHobel\n");
+        var other = await RestClient.NewAsync(_host, vault: Asker.Mine);
+        _otherUser = other.User.Id;
+        await FilledAsync(other, "Hobel");
         var rights = new Dictionary<string, KeyRight> { [await other.VaultIdAsync()] = KeyRight.Maintain };
         var shares = new Dictionary<string, string> { [other.Vault] = "write" };
         var formerMembership = Former ? await ada.ShareWithAsync(other, "Nachlass", MemberRole.Maintain, "Cleo") : null;
@@ -290,7 +329,14 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
 
         var (otherKey, _) = await Get<ApiKeys>().CreateAsync(other.User, other.UserKey, DateTime.UtcNow, "agent", rights, Ct);
         var otherDav = await DavClient.NewAsync(_host, other, vaults: shares);
-        if (formerMembership is not null) await UsedAsync(ada, other, otherKey, otherDav, formerMembership);
+        var connected = new Dictionary<string, string> { [other.Vault] = "write" };
+        if (Former) connected["Nachlass"] = "write";
+        var otherConnection = (await PostAsync(other, "/api/connections", new { name = "app", vaults = connected }))["id"]!.GetValue<string>();
+        var otherApp = await AppAsync(other, otherConnection);
+        await OkAsync(await other.SendAsync(HttpMethod.Put, "/api/ai/keys/anthropic", new { key = "sk-ant-test-key-0043" }));
+        // What only a former member has: for a stranger they name nothing.
+        (t["former"], t["usedProposal"], t["usedDocument"], t["usedUpload"]) = (Like(t["membership"]), Like(t["membership"]), Like(t["membership"]), Like(t["membership"]));
+        if (formerMembership is not null) await UsedAsync(ada, other, otherKey, otherApp, otherConnection, otherDav, formerMembership);
 
         // Published, on her drive, proposed and read by an AI: after the revocation, so no former member ever saw it.
         await PostAsync(ada, $"/api/publications/{ada.Vault}/{t["note"]}", new { password = RestClient.Password });
@@ -309,7 +355,7 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         t["driveVersion"] = (await Get<KeptVersions>().ListAsync(owner, null, HiddenDrives.None, Ct))[0].Id;
         t["driveConnection"] = (await PostAsync(ada, "/api/drives/connect", new { address = FakeWebDav.Base.ToString(), username = FakeWebDav.Username, password = FakeWebDav.Password }))["connection"]!.GetValue<string>();
         t["driveFlow"] = (await PostAsync(ada, "/api/drives/nextcloud", new { address = FakeNextcloud.Instance.ToString() }))["flow"]!.GetValue<string>();
-        var everywhere = new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Maintain, [drive.Id] = KeyRight.Maintain, [await In(ada, "Speicher").VaultIdAsync()] = KeyRight.Maintain };
+        var everywhere = new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Maintain, [drive.Id] = KeyRight.Maintain, [t["speicherId"]] = KeyRight.Maintain };
         var (driveKey, _) = await Get<ApiKeys>().CreateAsync(ada.User, ada.UserKey, DateTime.UtcNow, "Adas Helfer", everywhere, Ct, publish: new HashSet<string> { vaultId });
         var driveNote = $"/{t["drive"]}/{t["driveFile"]}";
         var read = string.Join('\n', await ada.ShBlocksAsync($"cat {driveNote}", driveKey));
@@ -317,13 +363,14 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         var answer = string.Join('\n', proposed.Content.OfType<TextContentBlock>().Select(c => c.Text));
         Assert.True(ProposalId().IsMatch(answer), $"{read}\n{answer}");
         t["proposal"] = ProposalId().Match(answer).Groups[1].Value;
+        t["proposal2"] = ProposalId().Match((await McpAsync(ada, driveKey, "/mcp", "write", new { path = $"/{t["drive"]}/Notes/Neues.md", content = "# Neues\n" })).Text).Groups[1].Value;
         await OkAsync(await ada.SendAsync(HttpMethod.Put, "/api/ai/keys/anthropic", new { key = "sk-ant-test-key-0042" }));
         t["document"] = (await PostAsync(ada, "/api/ai/documents", new { vault = ada.Vault, path = t["pdf"], version = t["pdfVersion"], first = 1, last = 2, level = "quick" }))["id"]!.GetValue<string>();
         await UntilDoneAsync(ada, t["document"]);
         t["changeset"] = (await GetAsync(ada, $"/api/vaults/{ada.Vault}/activity"))["rows"]!.AsArray().First(r => r!["id"] is not null)!["id"]!.GetValue<string>();
 
-        Ada = new Asker(ada, driveKey, davShare, "Speicher", "Regal.md");
-        Other = new Asker(other, otherKey, otherDav, other.Vault, "Werkbank.md");
+        Ada = new Asker(ada, driveKey, t["connection"], adasApp, davShare);
+        Other = new Asker(other, otherKey, otherConnection, otherApp, otherDav);
         // Their discreet vaults are shown, so that the routes of discreet vaults answer.
         foreach (var user in new[] { ada, other }) Assert.True((await Get<Sessions>().RevealAsync(user.Session, null, Ct)).Revealed);
         await SettledAsync();
@@ -337,25 +384,57 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
 
         Marks =
         [
-            .. Words, "Geheimrat", "Vetter", "Wappen", "Urkunde", "Abfrage", "Verworfen", "Erbteilung", "Kellerregal", "Adas ", "Obstgarten", "Weingarten", "Abschrift", "Heutiges", "Fassung", "Preise", "Quitte.md", "Über Obst", "ada.example.org",
-            ada.User.Id, .. t.Where(p => p.Key is "driveId" or "key" or "connection" or "mirrorSlot" or "session" or "membership" or "invitation" or "proposal" or "document" or "driveVersion" or "sharedSkill" or "consent" or "fetchSite" or "task").Select(p => p.Value),
+            .. Words, "Geheimrat", "Vetter", "Wappen", "Urkunde", "Abfrage", "Verworfen", "Erbteilung", "Inventur", "Kellerregal", "Adas ", "Obstgarten", "Weingarten", "Abschrift", "Heutiges", "Fassung", "Preise", "Quitte.md", "Über Obst", "ada.example.org",
+            "Siegel", "Rezept", "Speisekammer", "Unauffindbar", "schlehenmass", "Dora", "Emil", dora.Username, gero.Username, .. HerIds,
         ];
         Names = ["Nachlass", ada.Username, vaultId];
     }
 
+    private const int Spares = 8;
+
+    private const string App = "https://app.example.org/cb";
+
+    /// <summary>The ids of what is Ada's, but for her vault's, which a former member knows.</summary>
+    private IEnumerable<string> HerIds => Theirs.Where(p => p.Key is "user" or "speicherId" or "driveId" or "key" or "connection" or "davShare" or "mirrorSlot" or "mirrorSlot2" or "session" or "membership"
+        or "ownMembership" or "invitation" or "notice" or "proposal" or "proposal2" or "document" or "driveVersion" or "driveConnection" or "driveFlow" or "sharedSkill" or "consent" or "fetchSite" or "task").Select(p => p.Value);
+
+    private async Task FilledAsync(RestClient user, string word)
+    {
+        await user.CreateAsync(Asker.Own, $"# Regal\n\n{word}\n");
+        await user.CreateAsync(Asker.Linking, Linking);
+        foreach (var crate in Asker.Crates) await user.CreateAsync(crate, "# Kiste\n");
+        await user.CreateFileAsync("Kisten.csv", Encoding.UTF8.GetBytes("Kiste,Jahr\n1,2019\n"));
+    }
+
+    /// <summary>The access token of an app that <paramref name="owner"/> allowed on the connection.</summary>
+    private async Task<string> AppAsync(RestClient owner, string connection)
+    {
+        var flow = await OAuthFlow.StartAsync(_host, owner, connection, await OAuthFlow.RegisterAsync(_host, App), App);
+        await flow.AllowAsync();
+        return (await OkAsync(await flow.TokenAsync()))["access_token"]!.GetValue<string>();
+    }
+
     /// <summary>What a member leaves behind who used the vault, and then its revocation by Ada.</summary>
-    private async Task UsedAsync(RestClient ada, RestClient other, string key, DavClient dav, string membership)
+    private async Task UsedAsync(RestClient ada, RestClient other, string key, string app, string connection, DavClient dav, string membership)
     {
         var note = Theirs["note"];
         Assert.False((await other.ShAsync($"cat /Nachlass/{note}", key)).IsError);
         using (var listed = await dav.PropfindAsync("/dav/Nachlass/Briefe")) Assert.Equal(HttpStatusCode.MultiStatus, listed.StatusCode);
-        await PostAsync(other, "/api/connections", new { name = "app", vaults = new Dictionary<string, string> { ["Nachlass"] = "write", [other.Vault] = "write" } });
+        Assert.False((await McpAsync(other, app, $"/mcp/c/{connection}", "sh", new { command = $"cat /Nachlass/{note}" })).IsError);
+        Assert.False((await McpAsync(other, key, "/mcp", "sh", new { command = "history --since last /" })).IsError);
+        // Not trusted there, their agents only propose; and an upload's one-time URL is a right issued before.
+        var (_, proposed) = await McpAsync(other, key, "/mcp", "write", new { path = "/Nachlass/Briefe/Vorschlag.md", content = "# Vorschlag\n" });
+        Theirs["usedProposal"] = (await GetAsync(other, "/api/proposals"))["proposals"]![0]!["id"]!.GetValue<string>();
+        Assert.Contains(Theirs["usedProposal"], proposed);
+        await Share.TrustAgentsAsync(_host.Services, other.User.Id, Theirs["vaultId"]);
+        Theirs["usedUpload"] = UploadToken().Match((await McpAsync(other, key, "/mcp", "upload", new { path = "/Nachlass/Briefe/Nachtrag.png" })).Text).Groups[1].Value;
+        Theirs["usedDocument"] = (await PostAsync(other, "/api/ai/documents", new { vault = "Nachlass", path = Theirs["pdf"], version = Theirs["pdfVersion"], first = 1, last = 2, level = "quick" }))["id"]!.GetValue<string>();
+        await UntilDoneAsync(other, Theirs["usedDocument"]);
         await OkAsync(await other.SendAsync(HttpMethod.Put, $"/api/watches/Nachlass/{note}", new { kind = "note" }));
         await OkAsync(await other.SendAsync(HttpMethod.Put, "/api/watches/Nachlass/Briefe", new { kind = "folder" }));
         var favourites = await GetAsync(other, "/api/account/favourites");
         await OkAsync(await other.SendAsync(HttpMethod.Put, "/api/account/favourites", new { favourites = new[] { new { kind = "note", vault = "Nachlass", path = note } }, version = favourites["version"]!.GetValue<string>() }));
         await OkAsync(await other.SendAsync(HttpMethod.Put, "/api/account/vault-icons/Nachlass", new { icon = "🗝️" }));
-        await other.CreateAsync("Verweis.md", $"# Verweis\n\n{OwnLink}\n");
         await SettledAsync();
         // Asked while she may: whatever keeps an answer keeps one of hers.
         foreach (var url in new[] { "/api/search?q=Quittenmus", "/api/search/earlier?q=Mirabellengeist", "/api/recent", "/api/tags/", "/api/graph/", "/api/callouts", "/api/tasks", "/api/watches/", "/api/calendar/whats-on", "/api/write-activity", $"/api/similar/Nachlass/{note}" })
@@ -367,8 +446,32 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         Theirs["former"] = membership;
     }
 
-    /// <summary>Waits until nothing runs in the background that would still write for Ada.</summary>
-    public Task SettledAsync() => Get<SearchIndex>().IdleAsync(TimeSpan.FromSeconds(10), Ct);
+    /// <summary>Waits until nothing runs in the background that would still write for Ada: twice the same in the database.</summary>
+    public async Task SettledAsync()
+    {
+        for (var last = ""; ;)
+        {
+            await Get<SearchIndex>().IdleAsync(TimeSpan.FromSeconds(60), Ct);
+            var now = string.Join('\n', (await HersAsync()).Values);
+            if (now == last) return;
+            last = now;
+            await Task.Delay(200, Ct);
+        }
+    }
+
+    /// <summary>One call of an MCP tool as <paramref name="bearer"/>, with all that its answer holds: the notices appended to it and
+    /// the data of its images as well.</summary>
+    public static async Task<(bool IsError, string Text)> McpAsync(RestClient caller, string bearer, string url, string tool, object arguments)
+    {
+        using var response = await caller.SendAsync(
+            HttpMethod.Post, url, new { jsonrpc = "2.0", id = 1, method = "tools/call", @params = new { name = tool, arguments } }, bearer,
+            new Dictionary<string, string> { ["Accept"] = "application/json, text/event-stream" });
+        var body = await response.Content.ReadAsStringAsync(Ct);
+        if (!response.IsSuccessStatusCode) return (true, $"{(int)response.StatusCode} {body}");
+        var answer = JsonNode.Parse(body.StartsWith('{') ? body : body.Split('\n').Last(l => l.StartsWith("data:", StringComparison.Ordinal))["data:".Length..])!;
+        if (answer["result"] is not { } result) return (true, answer["error"]!.ToJsonString());
+        return (result["isError"]?.GetValue<bool>() == true, string.Join('\n', result["content"]!.AsArray().Select(c => c!["text"]?.GetValue<string>() ?? c.ToJsonString())));
+    }
 
     private static async Task UntilDoneAsync(RestClient ada, string id)
     {
@@ -425,18 +528,24 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
     /// Every document of the database that names Ada or something of hers, as text, by collection and id: what nobody else's
     /// request may change, add to or take from.
     /// </summary>
-    public async Task<SortedDictionary<string, string>> HersAsync()
+    public Task<SortedDictionary<string, string>> HersAsync() => NamingHersAsync(others: false);
+
+    /// <summary>The asker's own documents that name something of hers, as a former member keeps some: none may come back to life or be
+    /// added, though they may end. Without when they were used last.</summary>
+    public Task<SortedDictionary<string, string>> OthersOnHersAsync() => NamingHersAsync(others: true);
+
+    private async Task<SortedDictionary<string, string>> NamingHersAsync(bool others)
     {
         var db = Get<IMongoDatabase>();
-        string[] ids = [Theirs["user"], Theirs["vaultId"], Theirs["driveId"]];
+        string[] ids = [Theirs["vaultId"], .. HerIds];
         var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
         foreach (var name in await (await db.ListCollectionNamesAsync(cancellationToken: Ct)).ToListAsync(Ct))
         {
             foreach (var doc in await db.GetCollection<BsonDocument>(name).Find(FilterDefinition<BsonDocument>.Empty).ToListAsync(Ct))
             {
+                if (IsOthers(doc) != others) continue;
+                if (others) foreach (var used in new[] { "usedAt", "lastUsedAt", "lastSeenAt" }) doc.Remove(used);
                 var text = doc.ToJson(new JsonWriterSettings { OutputMode = JsonOutputMode.CanonicalExtendedJson });
-                // What a former member keeps of her vault is their own: deleting their account takes it.
-                if (IsOthers(doc)) continue;
                 if (ids.Any(id => text.Contains(id, StringComparison.Ordinal))) found[$"{name}/{doc["_id"]}"] = text;
             }
         }
@@ -445,6 +554,6 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
     }
 
     private bool IsOthers(BsonDocument doc) =>
-        new[] { "user", "member" }.Any(f => doc.GetValue(f, BsonNull.Value) == Other.Session.User.Id)
-        || Theirs.TryGetValue("former", out var membership) && doc.GetValue("membership", BsonNull.Value) == membership;
+        new[] { "user", "member" }.Any(f => doc.GetValue(f, BsonNull.Value) == _otherUser)
+        || doc.GetValue("membership", BsonNull.Value) == Theirs["former"] || doc["_id"] == Theirs["former"];
 }
