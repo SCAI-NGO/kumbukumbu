@@ -360,4 +360,14 @@ public class LinksAfterMovesAcrossTests
         foreach (var line in new[] { "mv /W/F/b.md /W/F/x.md --keep-links", "mv /W/G/y.md /W/G/b.md", "mv /W/F/x.md /P/x.md", "mv /W/G/b.md /P/c.md", "mv /W/F/seed.md /P/seed.md" }) await RunAsync(shell, line);
         Assert.Equal("[[c]]\n", await store.ReadAsync(P("/P/seed.md"), Ct));
     }
+
+    [Fact]
+    public async Task Of_very_many_dead_links_only_so_many_are_kept()
+    {
+        var (store, shell) = With(("/W/a.md", string.Join('\n', Enumerable.Range(0, 1001).Select(i => $"[[n{i}]]")) + "\n"));
+
+        await RunAsync(shell, "mv /W/a.md /P/a.md");
+
+        Assert.Equal(1000, (await store.GetAsync(P("/P/a.md"), Ct))!.Travels!.Links.Count);
+    }
 }

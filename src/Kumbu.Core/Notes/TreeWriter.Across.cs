@@ -172,6 +172,11 @@ public sealed partial class TreeWriter
         {
             var left = new Dictionary<string, Travels.Left>(StringComparer.Ordinal);
             if (home is not null) travels[to] = Travels.After(from, home, leaving, left);
+            void Leave(NoteLink link, Travels.Left what)
+            {
+                if (left.Count < Travels.MaxLinks) left.TryAdd(Travels.Key(link), what);
+            }
+
             // An article's text is its source's, to be copied as it is; the source's relink points its links in the other vault.
             if (from.Source is not null) continue;
             var list = new List<(NoteLink Link, string Replacement)>();
@@ -190,14 +195,14 @@ public sealed partial class TreeWriter
                     if (took?.To is null) meant ??= NamedHere(from, link);
                     if (meant is null || hidden.Contains(meant))
                     {
-                        left.TryAdd(Travels.Key(link), took ?? new Travels.Left(null, from.Path.WithVault(home), leaving));
+                        Leave(link, took ?? new Travels.Left(null, from.Path.WithVault(home), leaving));
                         continue;
                     }
                 }
                 else if (!map.TryGetValue(was.Target!, out meant))
                 {
                     leftBehind++;
-                    if (home is not null && was.Kind == LinkKind.Note) left.TryAdd(Travels.Key(link), new Travels.Left(was.Target!.WithVault(home), from.Path.WithVault(home), leaving));
+                    if (home is not null && was.Kind == LinkKind.Note) Leave(link, new Travels.Left(was.Target!.WithVault(home), from.Path.WithVault(home), leaving));
                     continue;
                 }
 

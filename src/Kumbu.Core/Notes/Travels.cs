@@ -25,7 +25,7 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
     private const int MaxPlaces = 10;
 
     /// <summary>More links left behind than anyone moves the notes of; it bounds the sealed record.</summary>
-    private const int MaxLinks = 1000;
+    internal const int MaxLinks = 1000;
 
     private static readonly IReadOnlyDictionary<string, Left> NoLinks = new Dictionary<string, Left>();
 
@@ -46,7 +46,7 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
 
     private static Travels Next(StoredNote note, string vaultId, DateTime until, DateTime here, IReadOnlyDictionary<string, Left>? links) => new(
         [.. (note.Travels?.Places ?? []).Append(new Place(note.Path.WithVault(vaultId), Since(note), until)).TakeLast(MaxPlaces)], here,
-        links is { Count: > MaxLinks } ? links.Take(MaxLinks).ToDictionary() : links ?? note.Travels?.Links ?? NoLinks);
+        links ?? note.Travels?.Links ?? NoLinks);
 }
 
 /// <summary>The notes of a vault by where they lay before (<see cref="Travels.Places"/>).</summary>
