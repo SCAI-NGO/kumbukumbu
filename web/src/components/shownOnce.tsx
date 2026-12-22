@@ -38,6 +38,7 @@ export function LeaveDialog({
   text,
   leaveLabel,
   stayLabel,
+  save,
   onStay,
   onLeave,
 }: {
@@ -46,11 +47,18 @@ export function LeaveDialog({
   text?: string;
   leaveLabel?: string;
   stayLabel?: string;
+  /** Where leaving can save first: a third choice, the first one. While it runs, only staying is left. */
+  save?: { label: string; busy: boolean; run(): void };
   onStay(): void;
   onLeave(): void;
 }) {
   const { t } = useTranslation();
   const dialog = useDialog<HTMLDivElement>(onStay);
+  const stay = (
+    <button type="button" onClick={onStay} className={`${save ? secondaryButtonClass : primaryButtonClass} flex-1`}>
+      {stayLabel ?? t("components.leave.stay")}
+    </button>
+  );
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-bg/80 p-4 sm:items-center">
       <div
@@ -64,13 +72,17 @@ export function LeaveDialog({
           {title}
         </h2>
         {text && <p className="text-text-body">{text}</p>}
-        <div className="flex gap-3">
-          <button type="button" onClick={onStay} className={`${primaryButtonClass} flex-1`}>
-            {stayLabel ?? t("components.leave.stay")}
-          </button>
-          <button type="button" onClick={onLeave} className={`${secondaryButtonClass} flex-1`}>
+        <div className="flex flex-wrap gap-3">
+          {save && (
+            <button type="button" onClick={save.run} disabled={save.busy} className={primaryButtonClass}>
+              {save.label}
+            </button>
+          )}
+          {!save && stay}
+          <button type="button" onClick={onLeave} disabled={save?.busy} className={`${secondaryButtonClass} flex-1`}>
             {leaveLabel ?? t("components.leave.leave")}
           </button>
+          {save && stay}
         </div>
       </div>
     </div>
