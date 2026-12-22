@@ -64,7 +64,7 @@ counted, and asked for by name it isn't found.
 - `POST /api/jobs/semantic-search/{vault}/retry`: queues what failed anew. Takes write access: it may spend the owner's tokens,
   as writing does. It changes no content.
 
-`GET /api/jobs` reads what opening the vaults reads, the PDFs waiting (one query for all vaults) and, for a drive, its owner's budget; everything else is in memory. The place in the queue among other
+`GET /api/jobs` reads what opening the vaults reads, the PDFs waiting (one query for all vaults, and one for each vault that has some) and, for a drive, its owner's budget; everything else is in memory. The place in the queue among other
 people's jobs isn't told: it would tell her about them.
 
 ## 5. The web app
