@@ -55,6 +55,12 @@ public sealed class NoteBatch
     /// copies it when it translates a batch's paths.</summary>
     public HashSet<Paths.VaultPath> LinkRewrites { get; } = [];
 
+    /// <summary>The creates that take the place of a note or attachment moved here from another vault that is Not for AI for the
+    /// caller (ADR 0148), by path: the store marks them so for her, as a mark travels with a move; any other create starts
+    /// unmarked. And what the batch trashes of such a move that was taken back. Only <see cref="TreeWriter"/>, and the two writers
+    /// where their caller says so (a skill's move), add to it, and a store copies it when it translates a batch's paths.</summary>
+    public HashSet<Paths.VaultPath> NotForAi { get; } = [];
+
     /// <summary>Whether the batch writes content, and so passes the storage quota: a note or attachment created,
     /// replaced or restored. A move's link rewrites aren't (<see cref="IsMove"/>); trashes and moves never are.</summary>
     public bool AddsData =>

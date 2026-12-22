@@ -13,6 +13,9 @@ public sealed record TreeChange(ShellResult Result, IReadOnlyList<StoredNote> Tr
     public static TreeChange Failed(ShellResult result) => new(result, []);
 
     public IReadOnlyList<VaultPath> Created { get; init; } = [];
+
+    /// <summary>What a move into another vault copied as Not for AI, by its path before.</summary>
+    public IReadOnlySet<VaultPath> NotForAi { get; init; } = new HashSet<VaultPath>();
 }
 
 /// <summary>
@@ -178,6 +181,28 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
             batch.AttachmentCreates.Add(new StoredAttachment(to, state, 1, writer, now, [], batch.Changeset, reference));
         }
 
+        // A copy starts unmarked; what moves, and the files that come along with it, stays Not for AI (ADR 0148), as it is
+        // marked now: the files' bytes may have taken a while.
+        var marked = new HashSet<VaultPath>();
+        if (command == Mv)
+        {
+            foreach (var (from, to) in notes)
+            {
+                if (from.NotForAi.Any || await store.GetAsync(from.Path, ct) is { NotForAi.Any: true }) Mark(from.Path, to);
+            }
+
+            foreach (var (from, to) in plan is null ? files : [.. files, .. plan.Brought])
+            {
+                if (from.NotForAi.Any || await StoreAttachments.GetAsync(store, from.Path, ct) is { NotForAi.Any: true }) Mark(from.Path, to);
+            }
+        }
+
+        void Mark(VaultPath from, VaultPath to)
+        {
+            marked.Add(from);
+            batch.NotForAi.Add(to);
+        }
+
         if (folder && !deep)
         {
             var marker = FolderMarker.In(target);
@@ -193,6 +218,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         return new TreeChange(ShellResult.Ok(message) with { Version = version }, batch.Trashes)
         {
             Created = [.. batch.Creates.Select(n => n.Path), .. batch.AttachmentCreates.Select(a => a.Path)],
+            NotForAi = marked,
         };
     }
 

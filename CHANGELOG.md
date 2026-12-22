@@ -2,13 +2,14 @@
 
 What changed for the people who use and run Kumbu², per release. Older releases are described in their pull requests.
 
-## 1.0.1 (2026-12-22)
+## 1.0.1 (2026-12-23)
 
-A security fix for 1.0.0. Update soon, above all where people you don't know well have an account.
+Two security fixes for 1.0.0. Update soon, above all where people you don't know well have an account.
 
 ### Fixed
 
 - **The library that reads YAML is up to date** (GHSA-r5w3-c3gf-w53h). YamlDotNet, which reads the properties at the top of a note, had a flaw rated high that could stop the server. 1.0.1 brings the fixed version, 18.1.2. The flaw gave nobody access to notes, and nothing in your notes or settings changes with the update.
+- **Not for AI stays where you set it.** A note or file could lose the mark in some cases, and your agents could read it again. That no longer happens. A mark lost before the update doesn't come back by itself: look through the notes and files you keep from AI once, and set it again where it is missing.
 
 ## 1.0.0 (2026-12-12)
 
