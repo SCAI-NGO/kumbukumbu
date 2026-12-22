@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState, type RefObject, type SyntheticEvent } f
 import { useTranslation } from "react-i18next";
 import { useNote, useTree } from "../api/notes";
 import { crumbOf, titleOf, vaultOf } from "../api/paths";
+import NoteMark from "../external/NoteMark";
 import {
   blocksFor,
   completeLink,
@@ -150,7 +151,10 @@ export function useLinkCompletion(path: string, textarea: RefObject<SourceArea |
               onClick={() => pick(option)}
               className={`flex min-h-11 cursor-pointer flex-col justify-center rounded-[8px] px-3 py-1 ${i === active ? "bg-accent/15" : ""}`}
             >
-              <span className="truncate text-[0.9375rem] text-text">{option.label}</span>
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-[0.9375rem] text-text">{option.label}</span>
+                {(at.kind === "note" || at.kind === "markdown") && <NoteMark path={option.value} />}
+              </span>
               <span className="truncate font-mono text-[0.6875rem] text-dim">{option.detail}</span>
             </li>
           ))}

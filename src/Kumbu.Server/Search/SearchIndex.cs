@@ -290,7 +290,7 @@ public sealed class SearchIndex : BackgroundService
             _log.LogInformation("Vault {VaultId}: {Count} notes and PDFs to chunk anew under {Scheme}", vault.Id, otherScheme, Bound.Scheme);
         }
 
-        Enqueue(vault, notes.Where(n => !IsCurrent(embeddings.GetValueOrDefault(n.Key), n.Value.Note.Version, provider.Driver, semantic: vault.Semantic)).Select(n => n.Key)
+        Enqueue(vault, notes.Where(n => !IsCurrent(embeddings.GetValueOrDefault(n.Key), ArticleNote.FullVersion(n.Value.Note), provider.Driver, semantic: vault.Semantic)).Select(n => n.Key)
             .Concat(pdfs.Where(p => !IsCurrent(embeddings.GetValueOrDefault(p.Key), p.Value, provider.Driver, pdf: true)).Select(p => p.Key))
             .Concat(embeddings.Keys.Where(p => !notes.ContainsKey(p) && !pdfs.ContainsKey(p))));
     }
@@ -455,14 +455,15 @@ public sealed class SearchIndex : BackgroundService
 
             var note = entry.Note;
             var semantic = vault.Semantic;
-            if (IsCurrent(vault.Embeddings.GetValueOrDefault(path), note.Version, driver, semantic: semantic)) return;
+            var version = ArticleNote.FullVersion(note);
+            if (IsCurrent(vault.Embeddings.GetValueOrDefault(path), version, driver, semantic: semantic)) return;
             var bound = Bound;
             // A Wikipedia article's other stored languages beside its shown text, so that it is found in each (mount vaults
             // design §5.5); its properties only as shown.
             var alternates = note.Source is { } source
                 ? ArticleNote.Alternates(source).SelectMany(a => Chunker.Split(new Note(path, a.Text), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText, (string?)a.Language)))
                 : [];
-            await EmbedAsync(vault, path, filter, configured, note.Version,
+            await EmbedAsync(vault, path, filter, configured, version,
                 [.. Chunker.Split(new Note(path, note.Content), bound).Select(c => (c.StartLine, c.Part, c.EmbeddingText, (string?)null)), .. alternates],
                 PropertyTexts.Of(path, note.Content, bound, semantic), ct, semantic);
         }

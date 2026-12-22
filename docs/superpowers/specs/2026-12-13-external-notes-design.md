@@ -110,6 +110,11 @@ language bar switches her view only. A view that isn't the main language says so
 Search, the shell and publishing use Deutsch."); a maintainer gets the button to make it the main language, anyone else
 the line "Only maintainers set the main language." Search and `semsearch` find every stored language, as before.
 
+*(Claude's calls, 2026-12-22:)* **an update that changes only another language** leaves the note's version as it is, a
+hash of its content. What depends on every stored text goes by all of them (`ArticleNote.FullVersion`), or it would keep
+the old one: the search index, the reader's view and the remembered answer on newer languages. An agent's proposed update
+that has an older text of a language than the note has by now counts as "updated since" and can only be rejected (§7).
+
 ## 5. The web app
 
 ### 5.1 Add from…
@@ -135,7 +140,11 @@ the line "Only maintainers set the main language." Search and `semsearch` find e
   beside the article (in its folder) linking to it.
 - **The W in the sources' colour** on every article in the tree, in lists, search results and backlinks, and on links to
   articles inside notes (mount vaults §7.5, which the pilot built for the tree only). Links to her own notes keep the
-  ordinary colour.
+  ordinary colour. *(Claude's calls, 2026-12-22:)* the W is also in similar notes, unlinked mentions, the notes of a
+  tag, the notes opened last, earlier versions found, the completion of `[[` and the question which note a link means.
+  Their rows take it from the vault's tree the app holds, with no field of their own and no request; where that tree isn't loaded yet
+  (another vault's), a row goes without. The results of a query stay unmarked: they are a table of values, up to
+  hundreds of rows.
 - **A table too large for a note** (over the converter's caps) is left out alone, the rest of the article comes; in its
   place a line ("Table left out: too large for a note.") links to that section on Wikipedia (`…/wiki/Title#Heading`), in a
   new tab. *(Chris, 2026-12-13; the pilot refused the whole article.)*
@@ -230,6 +239,10 @@ external languages
 Taken with Chris on 2026-12-13, before the redesign, and still standing:
 
 1. Undoing a rename that rewrote articles' links replays the move through `NoteMover` instead of refusing.
+   *(Claude's call, 2026-12-22, from the check of the leftovers for 1.1.0:)* an article's own rename is undone also when
+   its source wrote it since, an update or a link to an article added since, with its text as it is now. Its text was
+   never the person's to take back, only its name and place; refusing "changed by Wikipedia" would close the undo for
+   good at the next article added. Another article put at that path since stays where it is.
 2. A checkpoint restore skips articles Wikipedia changed since the checkpoint and reports them, instead of failing whole.
    *(Claude's call, from the final review:)* it skips and reports an article that has left the vault since too (to the
    trash, or purged), and likewise when a note of hers now stands at its path, which keeps her text: a checkpoint keeps

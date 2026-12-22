@@ -1321,7 +1321,7 @@ public sealed class EncryptedNoteStore(
                     }
 
                     IEnumerable<(EmbeddedChunk Chunk, int StartLine, int Part)> embedded = e.Chunks.Select(c => (c, c.StartLine, c.Part));
-                    if (e.Version != note.Version)
+                    if (e.Version != Kumbu.Core.Wikipedia.ArticleNote.FullVersion(note))
                     {
                         pending++;
                         if (hold is not null)
@@ -1464,7 +1464,7 @@ public sealed class EncryptedNoteStore(
                 if (!InScope(within, path) || HiddenIn(access, path)) continue;
                 if (!embeddings.TryGetValue(path, out var e) || e.Model != model || e.Scheme != scheme) { pending++; continue; }
                 var caller = access.ToCaller(path);
-                if (held && e.Version != note.Version)
+                if (held && e.Version != Kumbu.Core.Wikipedia.ArticleNote.FullVersion(note))
                 {
                     // Not for seconds but for as long as the hold lasts: only the text the note still has, where it is now.
                     // A note with none of it left isn't compared, and counts as pending.
@@ -1541,7 +1541,7 @@ public sealed class EncryptedNoteStore(
             if (!access.Vault.Embeddings.TryGetValue(path, out var e) || e.Model != model) continue;
             if (e.Properties?.FirstOrDefault(p => p.Name == property) is not { } stored || stored.Vector.Length != query.Length) continue;
             // The same version and chunking scheme as were embedded: the stored hash is current by construction, so the note isn't parsed again.
-            if (!(e.Version == note.Version && e.Scheme == bound.Scheme)
+            if (!(e.Version == Kumbu.Core.Wikipedia.ArticleNote.FullVersion(note) && e.Scheme == bound.Scheme)
                 && (Kumbu.Core.Search.PropertyTexts.Of(path, note.Content, bound, [property]).FirstOrDefault() is not { Text: { } current }
                     || Search.SearchIndex.Hash(current) != stored.Hash)) continue;
             vectors[access.ToCaller(path)] = stored.Vector;

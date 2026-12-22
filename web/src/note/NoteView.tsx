@@ -283,7 +283,7 @@ export default function NoteView({
   const viewing = language ?? articleState?.view ?? null;
   // The main language is the note itself, never asked for.
   const other = viewing !== null && viewing !== articleState?.main ? viewing : null;
-  const alternateText = useArticleText(path, sourceType === "wikipedia" ? other : null, note.data?.version);
+  const alternateText = useArticleText(path, sourceType === "wikipedia" ? other : null, note.data && versionKey(note.data));
   const alternate = alternateText.data?.markdown;
   // Until its text is in, the main language is what is shown, and the bar says so.
   const shownLanguage = alternate === undefined ? null : other;

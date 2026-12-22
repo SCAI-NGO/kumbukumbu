@@ -89,7 +89,7 @@ function server({
       if (path === ARTICLE) asked.note++;
       const written = puts.find((p) => p.path === path);
       const content = path === ARTICLE ? german : (written?.content ?? "# Mine\n");
-      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: "2026-12-03T10:12:00Z", current: true, source: path === ARTICLE, ...(path === ARTICLE ? marks : {}) });
+      return json(200, { path, content, version: "v1", lastWriter: "ada", lastWriteAt: `2026-12-03T10:${12 + updates.length}:00Z`, current: true, source: path === ARTICLE, ...(path === ARTICLE ? marks : {}) });
     },
     "PUT /api/notes/*": async (r) => {
       const path = pathOf(r, "/api/notes");
@@ -310,6 +310,20 @@ describe("reading a Wikipedia article", () => {
     expect(updates).toEqual([{ path: ARTICLE }]);
     await waitFor(() => expect(asked.state).toBe(2));
     await waitFor(() => expect(asked.note).toBeGreaterThan(notes));
+  });
+
+  it("shows the new text of another language after an update that left the main one, and so the version, as it was", async () => {
+    let updated = false;
+    const { updates } = server({ view: "en", text: () => json(200, { markdown: updated ? "# S\n\nSchiller was a playwright.\n" : english }) });
+    renderApp(`/notes${ARTICLE}`);
+    const region = await bar();
+    await screen.findByText("Schiller was a poet.");
+
+    updated = true;
+    await userEvent.click(await within(region).findByRole("button", { name: "Update" }));
+
+    expect(await screen.findByText("Schiller was a playwright.")).toBeInTheDocument();
+    expect(updates).toHaveLength(1);
   });
 
   it("says nothing of newer languages where Wikipedia has none", async () => {

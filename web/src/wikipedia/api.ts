@@ -71,12 +71,13 @@ export const useArticleState = (path: string, enabled: boolean) =>
     retry: false,
   });
 
-/** The article's text in another of its stored languages, for this view only: nothing is written. */
-export const useArticleText = (path: string, lang: string | null, version: string | undefined) =>
+/** The article's text in another of its stored languages, for this view only: nothing is written. `write`: the note's
+ * version and when it was written, as an update of that language alone leaves the version, the shown text's hash, as it was. */
+export const useArticleText = (path: string, lang: string | null, write: string | undefined) =>
   useQuery({
-    queryKey: ["wikipedia-text", path, lang, version],
+    queryKey: ["wikipedia-text", path, lang, write],
     queryFn: () => call(api.GET("/api/wikipedia/text", { params: { query: { path, lang: lang! } } })),
-    enabled: lang !== null && version !== undefined,
+    enabled: lang !== null && write !== undefined,
     staleTime: Infinity,
     retry: false,
   });

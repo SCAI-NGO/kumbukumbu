@@ -69,4 +69,38 @@ public sealed class ArticleLanguagesSearchTests(KumbuAppFactory app)
         var vectors = await store.VectorsAsync(P("/Wikipedia"), Ct);
         Assert.Equal(embeddings.Chunks.Count(c => c.Lang is null), vectors.Chunks.Count);
     }
+
+    /// <summary>Wikipedia has a new revision in the other language only: the note's shown text, and with it its version,
+    /// stays as it was, and the article is embedded again all the same, its old text there no longer found.</summary>
+    [Fact]
+    public async Task A_change_in_the_other_language_alone_is_embedded_again()
+    {
+        var user = await RestClient.NewAsync(app.PublicApi, "Arbeit");
+        var services = app.PublicApi.Services;
+        var catalog = services.GetRequiredService<VaultCatalog>();
+        var store = new EncryptedNoteStore(catalog, new UserCredential(user.User.Id, user.UserKey), services.GetRequiredService<SearchIndex>());
+        var path = P("/Arbeit/Schiller.md");
+        var source = Schiller();
+        var content = Kumbu.Core.Wikipedia.ArticleNote.Compose(source, "de", (_, _) => null, path);
+        Assert.True(await store.TryCreateAsync(new StoredNote(path, content, 1, "Wikipedia", DateTime.UtcNow, [], Ref: Source, Source: source), Ct));
+        await app.IndexedAsync();
+        var before = (await store.GetAsync(path, Ct))!;
+
+        var updated = source with
+        {
+            Languages = new Dictionary<string, SourceLanguage>(source.Languages) { ["en"] = source.Languages["en"] with { Revision = 1268999999 } },
+            Bodies = new Dictionary<string, string>(source.Bodies) { ["en"] = "# Works\n\nHistorian lectures Jena professorship.\n" },
+        };
+        var next = NoteWriter.Next(before, content, "Wikipedia", Source, DateTime.UtcNow) with { Source = updated };
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Replaces = { (before, next) } }, "Wikipedia", Source, DateTime.UtcNow, Ct));
+        Assert.Equal(before.Version, (await store.GetAsync(path, Ct))!.Version);
+        await app.IndexedAsync();
+
+        var vault = (await catalog.OpenForUserAsync(user.User.Id, user.UserKey, Ct)).Single(v => v.Name == "Arbeit").Vault;
+        var english = Chunker.Split(new Note(path, Kumbu.Core.Wikipedia.ArticleNote.Searchable(updated, "en")!), services.GetRequiredService<SearchIndex>().Bound);
+        Assert.Equal(
+            english.Select(c => SearchIndex.Hash(c.EmbeddingText)),
+            vault.Embeddings.Single(e => e.Key.Value.EndsWith("/Schiller.md", StringComparison.Ordinal)).Value.Chunks.Where(c => c.Lang == "en").Select(c => c.Hash));
+        Assert.Equal(0, (await store.SearchAsync(P("/Arbeit"), "professorship", 10, Ct)).Pending);
+    }
 }

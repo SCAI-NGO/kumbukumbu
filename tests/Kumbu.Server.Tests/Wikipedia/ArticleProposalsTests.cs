@@ -278,6 +278,38 @@ public sealed class ArticleProposalsTests(KumbuAppFactory app) : IAsyncDisposabl
     }
 
     [Fact]
+    public async Task An_agents_update_never_takes_another_language_back_to_an_older_text()
+    {
+        var (alice, _, vaultId, _) = await SharedAsync();
+        var key = await AgentKeyAsync(alice, vaultId);
+        using (var added = await alice.SendAsync(HttpMethod.Post, "/api/wikipedia/articles", new { inputs = new[] { "Q22670" }, folder = "/Team" }))
+        {
+            Assert.Null((await OkAsync(added)).AsArray().Single()!["refusal"]);
+        }
+
+        World["en", "Friedrich Schiller"].Revision = 2000;
+        World["en", "Friedrich Schiller"].Html = Html("Schiller was a poet and playwright.");
+        await alice.ShAsync("external update \"/Team/Friedrich Schiller.md\"", key);
+        Assert.Null(Assert.Single((await OnlyProposalAsync(alice))["notes"]!.AsArray())!["blocked"]);
+
+        // She updates it herself meanwhile; the German text, and so the note's version, stays as the agent had it.
+        World["en", "Friedrich Schiller"].Revision = 3000;
+        World["en", "Friedrich Schiller"].Html = Html("Schiller was a poet, playwright and historian.");
+        using (var updated = await alice.SendAsync(HttpMethod.Post, "/api/wikipedia/update", new { path = "/Team/Friedrich Schiller.md" }))
+        {
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        }
+
+        Assert.Equal(Assert.Single(await SealedAsync(alice)).BaseVersion, (await StoredAsync(alice, "/Team/Friedrich Schiller.md"))!.Version);
+        var proposal = await OnlyProposalAsync(alice);
+        Assert.Equal("updated", Assert.Single(proposal["notes"]!.AsArray())!["blocked"]!.GetValue<string>());
+        using var approved = await ApproveAsync(alice, proposal);
+
+        Assert.Equal(HttpStatusCode.Conflict, approved.StatusCode);
+        Assert.Equal(3000, (await StoredAsync(alice, "/Team/Friedrich Schiller.md"))!.Source!.Languages["en"].Revision);
+    }
+
+    [Fact]
     public async Task An_approval_after_the_vault_got_the_item_can_only_be_rejected()
     {
         var (alice, _, vaultId, _) = await SharedAsync();

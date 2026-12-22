@@ -314,8 +314,15 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         return (id, body["plan"]?.GetValue<string>(), string.Join(", ", body["changes"]!.AsArray().Select(c => $"{c!["kind"]} {c["path"]}").Order(StringComparer.Ordinal)) + "|" + body["skipped"]!.ToJsonString() + "|" + row.ToJsonString());
     }
 
-    /// <summary>Her changeset renames the article twice, the source updating it in between: the revert doesn't undo the
-    /// rename, which would bring back the older text with it, and the source's text stays.</summary>
+    private static async Task RevertAsync(RestClient user, string id, string? plan)
+    {
+        Assert.NotNull(plan);
+        using var reverted = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/revert", new { plan });
+        Assert.Equal(HttpStatusCode.OK, reverted.StatusCode);
+    }
+
+    /// <summary>Her changeset renames the article twice, the source updating it in between: the revert undoes the rename
+    /// and nothing else, and the article keeps the source's text as it is now.</summary>
     [Fact]
     public async Task A_revert_of_a_move_after_a_source_update_keeps_the_sources_text()
     {
@@ -325,15 +332,49 @@ public sealed class SourceNotesStoreTests(KumbuAppFactory app)
         await UpdateAsync(store, "/A/Dichter.md", "Friedrich Schiller war ein deutscher Dichter.\n");
         await MoveAsync(user, "/A/Dichter.md", "/A/Der Dichter Schiller.md");
 
-        var (id, plan, changes) = await RevertPreviewAsync(user);
-        if (plan is not null)
-        {
-            using var reverted = await user.SendAsync(HttpMethod.Post, $"/api/vaults/{Vault}/changesets/{id}/revert", new { plan });
-            Assert.NotEqual(HttpStatusCode.OK, reverted.StatusCode);
-        }
+        var (id, plan, _) = await RevertPreviewAsync(user);
+        await RevertAsync(user, id, plan);
 
-        Assert.Contains("\"reason\":\"changed\",\"by\":\"Wikipedia\"", changes, StringComparison.Ordinal);
-        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", (await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct))!.Content);
+        Assert.Null(await store.GetAsync(P("/A/Der Dichter Schiller.md"), Ct));
+        var article = (await store.GetAsync(P("/A/Schiller.md"), Ct))!;
+        Assert.Equal("Friedrich Schiller war ein deutscher Dichter.\n", article.Content);
+        Assert.Equal("Q22670", article.Source!.Item);
+    }
+
+    /// <summary>The source wrote the renamed article after her rename, an update or a link to an article added since: its
+    /// rename is undone all the same, with that text and the links of its own the reverse move rewrites.</summary>
+    [Fact]
+    public async Task Undo_of_a_rename_holds_after_the_source_wrote_the_article()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store, "/A/Goethe.md", "Mehr unter [[Goethe#Leben]].\n");
+        await MoveAsync(user, "/A/Goethe.md", "/A/Der Dichter Goethe.md");
+        await UpdateAsync(store, "/A/Der Dichter Goethe.md", "Freund von [Schiller](/Schiller.md), siehe [[Der Dichter Goethe#Werk]].\n");
+
+        var (id, plan, _) = await RevertPreviewAsync(user);
+        await RevertAsync(user, id, plan);
+
+        Assert.Null(await store.GetAsync(P("/A/Der Dichter Goethe.md"), Ct));
+        Assert.Equal("Freund von [Schiller](/Schiller.md), siehe [[Goethe#Werk]].\n", (await store.GetAsync(P("/A/Goethe.md"), Ct))!.Content);
+    }
+
+    /// <summary>Another article stands where she renamed one to, that one gone since: the undo leaves it where it is.</summary>
+    [Fact]
+    public async Task Undo_of_a_rename_leaves_another_article_put_at_its_path_since()
+    {
+        var (user, store) = await NewAsync();
+        await ArticleAsync(store, "/A/Goethe.md", "Goethe\n");
+        await MoveAsync(user, "/A/Goethe.md", "/A/Dichter.md");
+        var goethe = (await store.GetAsync(P("/A/Dichter.md"), Ct))!;
+        Assert.Empty(await CommitAsync(store, new NoteBatch { Trashes = { goethe } }, Source));
+        // Written now, not at the class's At: the activity tells the two apart by when they were written.
+        Assert.True(await store.TryCreateAsync(Note("/A/Dichter.md", "Lessing\n", Source, Schiller("Lessing\n")) with { LastWriteAt = DateTime.UtcNow }, Ct));
+
+        var (_, plan, changes) = await RevertPreviewAsync(user);
+
+        Assert.Null(plan);
+        Assert.Contains("\"reason\":\"changed\"", changes, StringComparison.Ordinal);
+        Assert.Equal("Lessing\n", (await store.GetAsync(P("/A/Dichter.md"), Ct))!.Content);
     }
 
     /// <summary>Her rename rewrote links in two articles, the renamed one's own and another's, and in a note of hers: its undo
