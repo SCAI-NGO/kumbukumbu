@@ -1,7 +1,7 @@
 # 0181. Custom prompts are notes in Prompts/, without parameters
 
 - **Date:** 2026-12-12
-- **Status:** Proposed
+- **Status:** Proposed; superseded in part by [0213](0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) (own vaults only)
 - **Decided by:** Chris, with Claude
 - **Spec:** [AI actions, block 1](../superpowers/specs/2026-12-12-ai-actions-design.md)
 
