@@ -3,30 +3,24 @@ import { useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { api, call, HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { useNote, useSaveNote } from "../api/notes";
-import { inVault, titleOf, vaultOf } from "../api/paths";
-import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { titleOf, vaultOf } from "../api/paths";
+import { FormError, secondaryButtonClass } from "../components/form";
 import { useDesktop } from "../hooks/useDesktop";
-import { formatLocale } from "../i18n/i18n";
 import MarkdownView from "../note/MarkdownView";
 import { useCopied } from "../shell/useCopied";
 import { useOpenNote } from "../shell/openInPane";
 import { useEditor } from "../state/editor";
-import { levels, usePrompts } from "./api";
-import { Bee } from "./Bee";
+import { usePrompts, type AiLevel } from "./api";
 import { accepted, acceptedOn, bodyOf, newNoteName, newNoteText } from "./compose";
-import { effortText, useResolvedFor } from "./Levels";
+import { useResolvedFor } from "./Levels";
+import { writeNew } from "./newNote";
 import { closeRun, openPicker, stopRun, useAiRun, useRun, type AiRun } from "./run";
+import { accentButtonClass, chipClass, isRunning, RunAgain, RunStatus, tabClass } from "./RunParts";
 import { wordDiff } from "./wordDiff";
 
 const noop = () => {};
-const tabClass = (on: boolean) =>
-  `flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-[8px] px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent ${on ? "bg-raised font-medium text-text" : "text-text-body hover:bg-surface-2"}`;
-const chipClass = (on: boolean) =>
-  `min-h-9 rounded-full border px-3 text-sm focus-visible:outline-2 focus-visible:outline-accent ${on ? "border-accent bg-accent/15 font-medium text-text" : "border-line bg-surface-2 text-text-body hover:bg-raised"}`;
-const accentButtonClass = `${primaryButtonClass.replace("w-full ", "").replace("min-h-12", "min-h-11")} flex-none`;
 
 /**
  * Where a run of this note shows (AI actions spec §8.1): on a computer a panel beside the note, on a phone a Note |
@@ -86,7 +80,7 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const on = run.selection && { ...run.selection, version: run.base.version };
   const moved = useNote(run.path, { cached: true }).data?.version !== run.base.version;
   const stale = on && moved ? t("ai.run.changed") : null;
-  const again = (level: (typeof levels)[number]) =>
+  const again = (level: AiLevel) =>
     void start(run.path, { action: run.action, level, target: run.target, prompt: run.prompt && { ref: run.prompt, name: run.name ?? "", mode: run.mode }, links: run.links }, on);
   // A new note's suffix: the translation's target, or the prompt's name.
   const suffix = run.target ?? run.name;
@@ -96,35 +90,11 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
   const [view, setView] = useState<View>("rendered");
   const [accepting, setAccepting] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const running = run.phase === "thinking" || run.phase === "writing";
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => setNow(Date.now()), 250);
-    return () => clearInterval(timer);
-  }, [running]);
+  const running = isRunning(run);
   useEffect(() => setProblem(null), [run.id]);
   const shownView = view === "changes" && run.mode !== "replace" ? "rendered" : view;
   const read = run.selection ? run.base.content.slice(run.selection.from, run.selection.to) : bodyOf(run.base.content);
   const diff = useMemo(() => (shownView === "changes" ? wordDiff(read, run.text) : null), [shownView, read, run.text]);
-
-  const seconds = ((run.endedAt ?? now) - run.startedAt) / 1000;
-  const tenths = seconds.toLocaleString(formatLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const effort = run.effort && effortText(t, run.effort);
-  const statusText = [
-    running
-      ? t(run.phase === "thinking" ? "ai.result.thinking" : "ai.result.writing", { seconds: Math.floor(seconds) })
-      : t(run.phase === "done" ? "ai.result.done" : "ai.result.stopped", { seconds: tenths }),
-    run.phase === "thinking" && run.thought > 0 && t("ai.result.thought", { chars: run.thought.toLocaleString(formatLocale()) }),
-    run.selection && t("ai.result.onSelection"),
-    run.links.length > 0 && t("ai.result.linked", { count: run.links.length }),
-    t(`ai.levels.${run.level}`),
-    run.model && run.upstream ? t("ai.via", { model: run.model, upstream: run.upstream }) : run.model,
-    effort,
-    run.stop === "max_tokens" && t("ai.result.cutShort"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   const acceptable = run.phase === "done" && run.text.trim() !== "" && !accepting;
   const accept = async () => {
@@ -133,21 +103,10 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
     try {
       if (run.mode === "show") return;
       if (run.mode === "new") {
-        for (let n = 1; ; n++) {
-          const path = newNoteName(run.path, suffix ?? "", n);
-          try {
-            // Without a version the write only creates: a 409 is a note of that name.
-            await call(api.PUT("/api/notes/{vault}/{path}", { params: { path: { vault: vaultOf(path), path: inVault(path) } }, body: { content: newNoteText(run.target, run.text) } }));
-          } catch (e) {
-            if (e instanceof HttpError && e.status === 409 && n < 99) continue;
-            throw e;
-          }
-          void queryClient.invalidateQueries({ queryKey: ["tree", vaultOf(path)] });
-          void queryClient.invalidateQueries({ queryKey: ["vaults"] });
-          closeRun();
-          openNote(path);
-          return;
-        }
+        const path = await writeNew(queryClient, (n) => newNoteName(run.path, suffix ?? "", n), newNoteText(run.target, run.text));
+        closeRun();
+        openNote(path);
+        return;
       }
       const content = run.selection ? acceptedOn(run.selection, run.base.content, run.text) : accepted(run.mode, run.base.content, run.text);
       // Open in Edit mode, the text goes through the editor, which would otherwise keep the old one and run into this
@@ -180,34 +139,14 @@ function ResultView({ run, desktop }: { run: AiRun; desktop: boolean }) {
           <X size={19} strokeWidth={1.8} aria-hidden />
         </button>
       </div>
-      <div role="group" aria-label={t("ai.result.runAgain")} className="flex flex-wrap items-center gap-1.5">
-        <span className="text-sm text-muted">{t("ai.result.runAgain")}:</span>
-        {levels.map((level) => {
-          const none = resolved && !resolved[level].name ? (resolved[level].reason ?? "") : null;
-          return (
-            <button
-              key={level}
-              type="button"
-              aria-pressed={level === run.level}
-              disabled={none !== null || stale !== null}
-              title={none ?? stale ?? undefined}
-              onClick={() => again(level)}
-              className={`${chipClass(level === run.level)} disabled:opacity-40`}
-            >
-              {t(`ai.levels.${level}`)}
-            </button>
-          );
-        })}
+      <RunAgain level={run.level} resolved={resolved} blocked={stale} onRun={again}>
         {run.action === "translate" && (
           <button type="button" disabled={stale !== null} title={stale ?? undefined} onClick={() => openPicker(run.path, on)} className={`${chipClass(false)} disabled:opacity-40`}>
             {t("ai.result.otherLanguage")}
           </button>
         )}
-      </div>
-      <p role="status" className="flex items-center gap-2 text-sm text-text-body">
-        <Bee size={18} flying={running} writing={run.phase === "writing"} />
-        <span className="min-w-0">{statusText}</span>
-      </p>
+      </RunAgain>
+      <RunStatus run={run} about={[run.selection && t("ai.result.onSelection"), run.links.length > 0 && t("ai.result.linked", { count: run.links.length })]} />
       <div role="group" aria-label={t("ai.result.views")} className="flex gap-1 rounded-[12px] border border-line p-1">
         {(["rendered", "source", ...(run.mode === "replace" ? ["changes"] : [])] as View[]).map((v) => (
           <button key={v} type="button" aria-pressed={shownView === v} onClick={() => setView(v)} className={tabClass(shownView === v)}>
