@@ -61,19 +61,14 @@ public sealed class BackgroundJobs(
                 jobs.Add(new(JobKinds.SemanticSearch, name, JobStates.Failed, failed, NeedsYou: true));
             }
 
-            if (waiting.GetValueOrDefault(vault.Id) is > 0 and var left)
+            if (waiting.ContainsKey(vault.Id))
             {
-                var running = pdfs.Analysing?.Vault == vault.Id;
-                if (store.MayHide)
-                {
-                    var (now, next) = await PdfsAsync(access, ct);
-                    (left, running) = (now.Count + next.Count, now.Count > 0);
-                    if (left == 0) continue;
-                }
-
+                var (now, next) = await PdfsAsync(access, ct);
+                var left = now.Count + next.Count;
+                if (left == 0) continue;
                 jobs.Add(pdfs.SidecarDown
                     ? new(JobKinds.PdfText, name, JobStates.Waiting, left, Reason: JobReasons.SidecarDown)
-                    : new(JobKinds.PdfText, name, running ? JobStates.Running : JobStates.Waiting, left));
+                    : new(JobKinds.PdfText, name, now.Count > 0 ? JobStates.Running : JobStates.Waiting, left));
             }
         }
 
@@ -91,7 +86,8 @@ public sealed class BackgroundJobs(
             case JobKinds.SemanticSearch when failed:
                 return Of([], [.. index.FailedIn(vault).OrderBy(p => p.Value, TextOrder.Default)]);
             case JobKinds.SemanticSearch:
-                return Of(index.IndexingIn(vault) is { } indexing ? [indexing] : [], [.. index.QueueIn(vault), .. index.SettlingIn(vault)]);
+                var indexing = index.IndexingIn(vault);
+                return Of(indexing is null ? [] : [indexing], [.. index.QueueIn(vault).Concat(index.SettlingIn(vault)).Where(p => p != indexing)]);
             case JobKinds.DriveIndex:
                 var (reading, left) = drives.Files(vault.Id);
                 return Of(reading, left);
@@ -118,9 +114,11 @@ public sealed class BackgroundJobs(
     private Job? Search(VaultAccess access)
     {
         var vault = access.Vault;
-        var indexing = index.IndexingIn(vault) is { } now && Shows(access, now);
-        var queued = store.MayHide ? index.QueueIn(vault).Count(p => Shows(access, p)) : index.QueuedIn(vault);
-        var left = queued + (indexing ? 1 : 0) + index.SettlingIn(vault).Count(p => Shows(access, p));
+        // One written again while it is being indexed waits too, but is one file.
+        var now = index.IndexingIn(vault);
+        var indexing = now is not null && Shows(access, now);
+        var queued = index.QueueIn(vault).Count(p => p != now && Shows(access, p));
+        var left = queued + (indexing ? 1 : 0) + index.SettlingIn(vault).Count(p => p != now && Shows(access, p));
         if (left == 0 || index.Providers.Resolve(vault) is not { } provider || NeverIndexed(provider)) return null;
         // What left the vault waits to leave the index too, so more may be left than there is.
         var job = new Job(JobKinds.SemanticSearch, access.Name, JobStates.Running, left, Math.Max(left, index.IndexableIn(vault).Count(p => Shows(access, p))));

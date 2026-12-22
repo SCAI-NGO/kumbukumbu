@@ -710,6 +710,7 @@ public sealed class SearchIndex : BackgroundService
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 if (e is EmbeddingUnavailableException { ProviderDown: true }) _unanswered.TryAdd(provider, asked);
+                else _unanswered.TryRemove(provider, out _);
                 KumbuMetrics.EmbeddingFailed(kind);
                 throw;
             }

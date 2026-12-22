@@ -460,7 +460,18 @@ public sealed class DriveIndexer : BackgroundService
                     return;
                 }
 
-                await _index.EmbedTextAsync(v, path, Version(file), chunks.Value.Chunks, stop.Token);
+                try
+                {
+                    await _index.EmbedTextAsync(v, path, Version(file), chunks.Value.Chunks, stop.Token);
+                }
+                catch (EmbeddingUnavailableException e) when (!e.ProviderDown)
+                {
+                    // Refused for its text: it holds up no other file, takes no room, and the next check tries it again.
+                    if (room is not null) Interlocked.Add(ref shared!.Spent, -bytes);
+                    _log.LogWarning("Drive {Vault}: the embedding provider refused a file: {Error}", v.Id, e.Message);
+                    return;
+                }
+
                 _waiting.TryRemove((v.Id, path), out _);
                 if (chunks.Value.Links is not null || v.Drive!.Links.ContainsKey(path)) await _store.SaveLinksAsync(v, path, chunks.Value.Links, stop.Token);
                 if (v.Owner is { } owner) _quota.Adjust(owner, bytes);
@@ -479,14 +490,13 @@ public sealed class DriveIndexer : BackgroundService
                 refused ??= e;
                 await stop.CancelAsync();
             }
-            catch (Exception e) when (e is SidecarException { Transient: true } or EmbeddingUnavailableException { ProviderDown: false })
+            catch (SidecarException e) when (e.Transient)
             {
-                // Not read again at every check: it waits twice as long after each try, at most a day. A text the embedding
-                // provider refuses holds up no other file.
+                // Not read again at every check: it waits twice as long after each try, at most a day.
                 var tries = _waiting.TryGetValue((v.Id, path), out var w) && w.Version == Version(file) ? w.Tries + 1 : 1;
                 var wait = TimeSpan.FromTicks(Math.Min(LongestWait.Ticks, Interval.Ticks << Math.Min(tries, 10)));
                 _waiting[(v.Id, path)] = (Version(file), _time.GetUtcNow() + wait, tries);
-                _log.LogInformation("Drive {Vault}: a file waits for a later try: {Reason}", v.Id, e is SidecarException s ? s.Code : "refused by the embedding provider");
+                _log.LogInformation("Drive {Vault}: a PDF waits for the sidecar: {Code}", v.Id, e.Code);
             }
             catch (OperationCanceledException) when (stop.IsCancellationRequested && !ct.IsCancellationRequested)
             {

@@ -34,6 +34,8 @@ A job is per vault, not per file: a first import is one job of 1,204 files, not 
 Left out: **published copies that follow their note.** The wait before one is updated is meant (ADR 0101) and the update takes
 a second; listed, it would flicker with every sentence typed.
 
+A drive's file whose text the embedding provider refuses isn't told: every check tries it again, and the server's log says so.
+
 States: `running`, `waiting` (will go on by itself soon), `paused` (won't for now; the reason says until when), `failed`,
 `done`. Beside the state, `needsYou`: nothing goes on unless the person acts. Only that is put before her as a duty: a refused
 password, a full storage, files that failed, a draft to review. A used-up budget is not one, as she can't change it.

@@ -105,6 +105,10 @@ public sealed class JobsApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Single(Paths(files, "now"));
         Assert.Equal(["Sub/b.md", "a.md", "c.md"], order.Order(StringComparer.Ordinal));
         Assert.Equal(0, files["more"]!.GetValue<int>());
+        // Written again while it is indexed, it is still one file.
+        var vault = await PdfJobTests.VaultAsync(user.Api, user);
+        Index(user.Api).Written(vault, vault.Notes.Keys.Where(p => p.Value == "/Work/" + order[0]));
+        Assert.Equal(3, Left(Assert.Single(await JobsAsync(user))));
 
         _gate.SetResult();
         await Index(user.Api).IdleAsync(TimeSpan.FromSeconds(10), Ct);
@@ -336,6 +340,10 @@ public sealed class JobsApiTests(KumbuAppFactory app) : IAsyncDisposable
         await w.Indexer.CheckAsync(w.Drive, Ct);
         Assert.Equal(3, w.Drive.Embeddings.Count);
         Assert.DoesNotContain(await JobsAsync(w.User), j => Text(j, "kind") == "drive-index");
+
+        embedder.Refuses = null;
+        await w.Indexer.CheckAsync(w.Drive, Ct);
+        Assert.Equal(4, w.Drive.Embeddings.Count);
     }
 
     [Fact]
