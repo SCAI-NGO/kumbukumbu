@@ -42,7 +42,7 @@ public sealed record Travels(IReadOnlyList<Travels.Place> Places, DateTime Here,
 
     /// <summary>The record of a copy made at <paramref name="now"/> of the note that has this one: its links, as where each was written holds for the copy too, but
     /// not its places, as the copy isn't the note (ADR 0221, 0224). Null if there is none to keep.</summary>
-    public Travels? OfCopy(DateTime now) => Links.Count == 0 ? null : new Travels([], now, Links, Partial);
+    public Travels? OfCopy(DateTime now) => Links.Count == 0 && !Partial ? null : new Travels([], now, Links, Partial);
 
     /// <summary>The record once <paramref name="links"/> were rewritten, which made the text <paramref name="content"/>: what is known
     /// of a link is known of its new form. The old one stays known for a revert, while there is room.</summary>

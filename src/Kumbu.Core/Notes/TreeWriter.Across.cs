@@ -38,14 +38,12 @@ public sealed partial class TreeWriter
 
         var leave = new NoteBatch { Changeset = await ChangesetAsync(source, ct) };
         ShellResult? stayed = null;
-        var hide = false;
         if (!await TrashAsync(leave, source, ct)) stayed = Moved(source);
         else if (leave.Trashes.Where(n => n.NotForAi.Any).Select(n => n.Path).Concat(leave.AttachmentTrashes.Where(a => a.NotForAi.Any && !(a.SourceOf is { } of && copied.Skipped.Contains(of))).Select(a => a.Path))
             .FirstOrDefault(p => !copied.NotForAi.Contains(p) && !copied.Skipped.Contains(p)) is { } marked)
         {
             // Marked since the copy was made, which would go without the mark.
             stayed = Moved(marked);
-            hide = true;
         }
         else
         {
@@ -74,7 +72,8 @@ public sealed partial class TreeWriter
         // Never cancelled: a client gone away must not leave the copy behind.
         var undo = new NoteBatch { Changeset = await ChangesetAsync(target, CancellationToken.None) };
         foreach (var path in copied.Created) await TrashAsync(undo, path, CancellationToken.None);
-        if (hide) undo.NotForAi.UnionWith(copied.Created);
+        // What stopped it may be a mark Not for AI on the original: what lies in the trash of it is hidden either way.
+        undo.NotForAi.UnionWith(copied.Created);
         await CommitAsync(undo, target, CancellationToken.None);
         return TreeChange.Failed(stayed);
     }

@@ -332,7 +332,9 @@ public class LinksAfterMovesAcrossTests
         store.Put((await store.GetAsync(P("/P/b.md"), Ct))! with { Content = "![g](/F/secret.pdf)\n" });
 
         await RunAsync(shell, "mv /P/b.md /W/b.md");
+        await RunAsync(shell, "cp /W/b.md /W/c.md");
         await RunAsync(shell, "mv /W/b.md /P/b.md");
+        await RunAsync(shell, "mv /W/c.md /P/c.md");
 
         Assert.Empty(await store.ListAttachmentsUnderAsync(P("/P"), Ct));
     }
