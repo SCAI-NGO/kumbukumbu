@@ -2,6 +2,14 @@
 
 What changed for the people who use and run Kumbu², per release. Older releases are described in their pull requests.
 
+## 1.0.1 (2026-12-22)
+
+A security fix for 1.0.0. Update soon, above all where people you don't know well have an account.
+
+### Fixed
+
+- **The library that reads YAML is up to date** (GHSA-r5w3-c3gf-w53h). YamlDotNet, which reads the properties at the top of a note, had a flaw rated high that could stop the server. 1.0.1 brings the fixed version, 18.1.2. The flaw gave nobody access to notes, and nothing in your notes or settings changes with the update.
+
 ## 1.0.0 (2026-12-12)
 
 Kumbu²'s first full release, and its largest: 47 new things, 32 made better, 29 fixed.
