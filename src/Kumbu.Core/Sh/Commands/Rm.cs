@@ -2,10 +2,11 @@
 using Kumbu.Core.Attachments;
 using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
+using Kumbu.Core.Proposals;
 
 namespace Kumbu.Core.Sh.Commands;
 
-public sealed class Rm(NoteWriter writer, AttachmentWriter? files = null) : ICommand
+public sealed class Rm(NoteWriter writer, AttachmentWriter? files = null, IDriveRemovals? drives = null) : ICommand
 {
     public string Name => "rm";
 
@@ -20,6 +21,8 @@ public sealed class Rm(NoteWriter writer, AttachmentWriter? files = null) : ICom
           one that fails doesn't stop the others.
           They stay there for {NoteWriter.TrashRetention.Days} days; 'restore <path>' brings one back.
           A folder with notes or files in it can't be removed, and there is no -r.
+          On a drive nothing is removed by this command: each file becomes a proposal of its own, which your user
+          approves in Kumbu² (help untrusted). A drive's folders stay.
 
           rm /Demo/old.md
           rm /Demo/Screens/shot.png
@@ -55,6 +58,7 @@ public sealed class Rm(NoteWriter writer, AttachmentWriter? files = null) : ICom
 
     private async Task<ShellResult> RemoveOneAsync(VaultPath path, CancellationToken ct)
     {
+        if (drives is not null && await drives.ProposeAsync(path, ct) is { } proposed) return proposed;
         if (files is null) return await writer.RemoveAsync(path, ct);
         // A folder may be named like a file (mkdir /Work/v1.png): a path is the file only while one is stored there.
         if (path.IsAttachment && await files.HoldsAsync(path, orTrashed: false, ct)) return await files.RemoveAsync(path.Value, ct);

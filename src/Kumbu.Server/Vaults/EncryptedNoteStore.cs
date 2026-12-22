@@ -186,7 +186,8 @@ public sealed class EncryptedNoteStore(
         var info = access.Membership is { } membership
             ? new VaultInfo(Api.WriterLabels.Owner(await catalog.DisplayNameAsync(membership.Owner, ct)), access.Level, Shared: true, ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult)
             : new VaultInfo(null, access.Level, await catalog.IsSharedAsync(null, access.Id, ct), ReadOnly: access.ReadOnlyCode == Refusals.Protected, NotForAi: access.Vault.NotForAi, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult,
-                Drive: access.Vault.Kind == VaultKinds.WebDav, DriveHost: access.Vault.Drive?.Host, DrivePicks: access.Vault.Drive?.Picks);
+                Drive: access.Vault.Kind == VaultKinds.WebDav, DriveHost: access.Vault.Drive?.Host, DrivePicks: access.Vault.Drive?.Picks,
+                DriveTakesChanges: DrivesTakeChanges && access.Vault.Drive?.TakesChanges == true);
         return _infos[vault] = info;
     }
 
@@ -2685,6 +2686,9 @@ public sealed class EncryptedNoteStore(
     /// <summary>Reads a drive's files live (the WebDAV drives design §6.1); set for the request's store (Program.cs).
     /// Without it, a drive's files are listed but don't open.</summary>
     internal Drives.DriveReader? DriveReader { get; init; }
+
+    /// <summary>Whether the server lets a drive's owner allow changes there (writing to drives design §6); set for the request's store.</summary>
+    internal bool DrivesTakeChanges { get; init; }
 
     /// <summary>The start of a drive file's blob id: its bytes are read live, never stored (§4.3).</summary>
     internal const string DriveBlobPrefix = "drive:";

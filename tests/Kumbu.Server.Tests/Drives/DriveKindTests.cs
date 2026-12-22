@@ -134,7 +134,8 @@ public sealed class DriveKindTests(KumbuAppFactory app)
     {
         Assert.Equal("drive-read-only", Refusals.DriveReadOnly);
         Assert.Equal(
-            "Cloud is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.",
+            "Cloud is a drive: its files live on another server, and this way doesn't change them. Where the person allows changes, an agent proposes "
+            + "one file at a time: write or edit a .md or .py file, write or upload a new one, rm one. To keep text elsewhere, write it in one of the person's vaults.",
             Refusals.DriveIsReadOnly("Cloud"));
         Assert.StartsWith("A drive", Refusals.MountStays("webdav"), StringComparison.Ordinal);
     }

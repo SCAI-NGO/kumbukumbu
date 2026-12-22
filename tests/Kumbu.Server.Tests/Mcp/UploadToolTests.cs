@@ -250,7 +250,7 @@ public sealed class UploadToolTests(KumbuAppFactory app)
         var http = new HttpContextAccessor { HttpContext = new DefaultHttpContext() };
 
         // Before anything else is asked: no caller nor store is needed to refuse it.
-        var result = await UploadTool.Upload(tickets, null!, null!, http, Options.Create(new KumbuOptions()), "/Work/x.png", ct: Ct);
+        var result = await UploadTool.Upload(tickets, null!, null!, null!, http, Options.Create(new KumbuOptions()), "/Work/x.png", ct: Ct);
 
         Assert.True(result.IsError);
         Assert.Contains("no bearer credential", Text(result), StringComparison.Ordinal);

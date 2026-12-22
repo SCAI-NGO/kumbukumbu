@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
+using Kumbu.Server.Drives;
 using Kumbu.Server.Vaults;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization.Attributes;
@@ -17,6 +20,10 @@ public static class ProposalStates
     public const string Rejected = "rejected";
     public const string Withdrawn = "withdrawn";
     public const string Expired = "expired";
+
+    /// <summary>A drive's alone (writing to drives design §4): approved, and being written now; it goes on to approved, back to open, or to
+    /// <see cref="Unknown"/>: nobody knows whether the server made the change, so it is never tried again.</summary>
+    public const string Applying = "applying", Unknown = "unknown";
 }
 
 /// <summary>
@@ -63,6 +70,10 @@ public sealed class ProposalDocument
     [BsonElement("rev")]
     public long Revision { get; set; }
 
+    /// <summary>While <see cref="ProposalStates.Applying"/>: the attempt, which the record of writes knows by the same id.</summary>
+    [BsonElement("attempt"), BsonIgnoreIfNull]
+    public string? Attempt { get; set; }
+
     [BsonElement("blob"), BsonIgnoreIfNull]
     public byte[]? Blob { get; set; }
 }
@@ -73,11 +84,25 @@ public sealed class ProposalDocument
 public sealed record SealedProposalNote(string Path, string? BaseVersion, string? BaseContent, string Content, string? Message, NoteSource? Source = null);
 
 /// <summary>
-/// What a proposal seals: the agent's name, as its person knows it; the writer label and reference its writes carry in
-/// the vault (as the agent's caller had them), which an approval writes under; and its notes.
+/// What a proposal for a drive does to its one file (writing to drives design §5). <see cref="Path"/>: as the vault stores it;
+/// <see cref="ETag"/>: the version it was based on, null for a new file. A changed text has <see cref="Based"/> and its text
+/// <see cref="Before"/> and <see cref="After"/>; a new text only the latter; an uploaded file its bytes in <see cref="File"/>; a deletion the
+/// file's <see cref="Size"/> and time as they were.
 /// </summary>
-public sealed record ProposalContent(string Agent, string WriterLabel, bool RefOwner, string RefKind, string? RefId, string? RefWriter, IReadOnlyList<SealedProposalNote> Notes)
+public sealed record SealedDriveChange(
+    string Action, string Path, string? ETag, DriveTextVersion? Based, string? Before, string? After, byte[]? File, long? Size, DateTimeOffset? Modified, string? Message);
+
+/// <summary>
+/// What a proposal seals: the agent's name, as its person knows it; the writer label and reference its writes carry in
+/// the vault (as the agent's caller had them), which an approval writes under; and its notes, or for a drive its one
+/// <see cref="Drive"/> change.
+/// </summary>
+public sealed record ProposalContent(string Agent, string WriterLabel, bool RefOwner, string RefKind, string? RefId, string? RefWriter, IReadOnlyList<SealedProposalNote> Notes,
+    SealedDriveChange? Drive = null)
 {
+    /// <summary>How many notes or files it changes.</summary>
+    public int Count => Drive is null ? Notes.Count : 1;
+
     public WriterRef Reference => RefOwner ? WriterRef.ForOwner(RefKind, RefId) : WriterRef.ForMember(RefWriter!, RefKind);
 }
 
@@ -180,6 +205,97 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
             .SortByDescending(d => d.UpdatedAt).FirstOrDefaultAsync(ct);
     }
 
+    /// <summary>The open proposal of this credential for the file <paramref name="path"/> of a drive, however old: paths are sealed, so
+    /// each of its few open ones there is opened.</summary>
+    internal async Task<(ProposalDocument Doc, SealedDriveChange Change)?> OfFileAsync(string credential, UnlockedVault drive, VaultPath path, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        await ExpireDueAsync(f.Eq(d => d.Credential, credential), ct);
+        foreach (var doc in await Docs.Find(f.Eq(d => d.Credential, credential) & f.Eq(d => d.Vault, drive.Id) & f.Eq(d => d.State, ProposalStates.Open)).ToListAsync(ct))
+        {
+            if (Open(drive, doc).Drive is { } change && change.Path == path.Value) return (doc, change);
+        }
+
+        return null;
+    }
+
+    // The attempts this process works on. One found in the database and not here was cut off by a restart: one process serves
+    // an instance.
+    private readonly ConcurrentDictionary<string, byte> _running = new(StringComparer.Ordinal);
+
+    /// <summary>Takes an open proposal, as read at <paramref name="revision"/>, to be written to its drive; the attempt's id, or null if
+    /// it changed or was decided meanwhile. <see cref="EndApplyingAsync"/> follows, whatever happens.</summary>
+    internal async Task<string?> BeginApplyingAsync(ObjectId id, string user, long revision, CancellationToken ct)
+    {
+        var attempt = ObjectId.GenerateNewId().ToString();
+        _running[attempt] = 0;
+        try
+        {
+            var f = Builders<ProposalDocument>.Filter;
+            var result = await Docs.UpdateOneAsync(
+                f.Eq(d => d.Id, id) & f.Eq(d => d.User, user) & f.Eq(d => d.State, ProposalStates.Open) & f.Eq(d => d.Revision, revision) & f.Gt(d => d.ExpiresAt, Now),
+                Builders<ProposalDocument>.Update.Set(d => d.State, ProposalStates.Applying).Set(d => d.Attempt, attempt).Inc(d => d.Revision, 1), cancellationToken: ct);
+            if (result.MatchedCount == 1) return attempt;
+        }
+        catch
+        {
+            _running.TryRemove(attempt, out _);
+            throw;
+        }
+
+        _running.TryRemove(attempt, out _);
+        return null;
+    }
+
+    /// <summary>In the transaction that makes the record's entry, before the write is sent: throws unless the proposal is still this
+    /// <paramref name="attempt"/>'s, so that none taken from it can write.</summary>
+    internal async Task HoldAsync(IClientSessionHandle session, ObjectId id, string attempt, CancellationToken ct)
+    {
+        var f = Builders<ProposalDocument>.Filter;
+        var result = await Docs.UpdateOneAsync(
+            session, f.Eq(d => d.Id, id) & f.Eq(d => d.State, ProposalStates.Applying) & f.Eq(d => d.Attempt, attempt),
+            Builders<ProposalDocument>.Update.Inc(d => d.Revision, 1), cancellationToken: ct);
+        if (result.MatchedCount != 1) throw new ProposalConflictException();
+    }
+
+    /// <summary>What became of the attempt: <see cref="ProposalStates.Open"/> puts the proposal back as it was, any other state ends it and
+    /// deletes its content.</summary>
+    internal async Task EndApplyingAsync(ObjectId id, string attempt, string state)
+    {
+        try
+        {
+            await SettleApplyingAsync(id, attempt, state, null);
+        }
+        finally
+        {
+            _running.TryRemove(attempt, out _);
+        }
+    }
+
+    private async Task SettleApplyingAsync(ObjectId id, string attempt, string state, long? revision)
+    {
+        var f = Builders<ProposalDocument>.Filter;
+        var u = Builders<ProposalDocument>.Update.Set(d => d.State, state).Unset(d => d.Attempt).Inc(d => d.Revision, 1);
+        var now = Now;
+        if (state != ProposalStates.Open) u = u.Unset(d => d.Blob).Set(d => d.DeleteAt, now + DecidedKept).Set(d => d.UpdatedAt, now);
+        var filter = f.Eq(d => d.Id, id) & f.Eq(d => d.State, ProposalStates.Applying) & f.Eq(d => d.Attempt, attempt);
+        if (revision is { } rev) filter &= f.Eq(d => d.Revision, rev);
+        await Docs.UpdateOneAsync(filter, u, cancellationToken: CancellationToken.None);
+    }
+
+    /// <summary>The person's proposals a restart left applying: open again where <paramref name="begun"/> says that nothing was sent,
+    /// else <see cref="ProposalStates.Unknown"/>. Never written again by itself.</summary>
+    internal async Task RecoverAsync(string user, Func<string, CancellationToken, Task<bool>> begun, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        foreach (var doc in await Docs.Find(d => d.User == user && d.State == ProposalStates.Applying).ToListAsync(ct))
+        {
+            if (doc.Attempt is not { } attempt || _running.ContainsKey(attempt)) continue;
+            await SettleApplyingAsync(doc.Id, attempt, await begun(attempt, ct) ? ProposalStates.Unknown : ProposalStates.Open, doc.Revision);
+        }
+    }
+
     /// <summary>How many open proposals <paramref name="credential"/> has.</summary>
     internal async Task<long> OpenCountAsync(string credential, CancellationToken ct) =>
         await Docs.CountDocumentsAsync(d => d.Credential == credential && d.State == ProposalStates.Open, cancellationToken: ct);
@@ -225,7 +341,7 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
         if (current is null)
         {
             doc.UpdatedAt = now;
-            doc.Notes = content.Notes.Count;
+            doc.Notes = content.Count;
             doc.Blob = blob;
             await Docs.InsertOneAsync(doc, cancellationToken: ct);
             return doc;
@@ -234,11 +350,11 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
         var f = Builders<ProposalDocument>.Filter;
         var result = await Docs.UpdateOneAsync(
             f.Eq(d => d.Id, doc.Id) & f.Eq(d => d.Revision, doc.Revision) & f.Eq(d => d.State, ProposalStates.Open),
-            Builders<ProposalDocument>.Update.Set(d => d.Blob, blob).Set(d => d.Notes, content.Notes.Count).Set(d => d.UpdatedAt, now).Inc(d => d.Revision, 1),
+            Builders<ProposalDocument>.Update.Set(d => d.Blob, blob).Set(d => d.Notes, content.Count).Set(d => d.UpdatedAt, now).Inc(d => d.Revision, 1),
             cancellationToken: ct);
         if (result.MatchedCount != 1) throw new ProposalConflictException();
         doc.Blob = blob;
-        doc.Notes = content.Notes.Count;
+        doc.Notes = content.Count;
         doc.UpdatedAt = now;
         doc.Revision++;
         return doc;
@@ -251,6 +367,24 @@ public sealed class Proposals(IMongoDatabase db, TimeProvider time)
         var f = Builders<ProposalDocument>.Filter;
         await ExpireDueAsync(f.Eq(d => d.User, user), ct);
         return await Docs.Find(f.Eq(d => d.User, user) & f.Eq(d => d.State, ProposalStates.Open)).SortByDescending(d => d.UpdatedAt).ToListAsync(ct);
+    }
+
+    /// <summary>The vault of each open proposal of <paramref name="user"/>: a count needs none of their contents.</summary>
+    internal async Task<IReadOnlyList<string>> OpenVaultsOfUserAsync(string user, CancellationToken ct)
+    {
+        await EnsureReadyAsync(ct);
+        var f = Builders<ProposalDocument>.Filter;
+        await ExpireDueAsync(f.Eq(d => d.User, user), ct);
+        return await Docs.Find(f.Eq(d => d.User, user) & f.Eq(d => d.State, ProposalStates.Open)).Project(d => d.Vault).ToListAsync(ct);
+    }
+
+    /// <summary>The state and vault of a proposal of <paramref name="user"/>, while it is kept; null for someone else's.</summary>
+    internal async Task<(string State, string Vault)?> StateOfUserAsync(string user, string id, CancellationToken ct)
+    {
+        if (!ObjectId.TryParse(id, out var oid)) return null;
+        var f = Builders<ProposalDocument>.Filter;
+        var doc = await Docs.Find(f.Eq(d => d.Id, oid) & f.Eq(d => d.User, user)).Project(d => new { d.State, d.Vault }).FirstOrDefaultAsync(ct);
+        return doc is null ? null : (doc.State, doc.Vault);
     }
 
     /// <summary>One open proposal of <paramref name="user"/>; null for one of someone else, as for one that doesn't exist.</summary>

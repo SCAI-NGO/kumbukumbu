@@ -4,7 +4,7 @@ using Kumbu.Core.Notes;
 
 namespace Kumbu.Core.Sh.Commands;
 
-public sealed class Restore(NoteWriter writer, Checkpoints checkpoints, AttachmentWriter? files = null) : ICommand
+public sealed class Restore(INoteReader notes, NoteWriter writer, Checkpoints checkpoints, AttachmentWriter? files = null) : ICommand
 {
     private static readonly Option[] Spec = [new(null, "checkpoint", TakesValue: true), new(null, "plan", TakesValue: true)];
 
@@ -45,12 +45,14 @@ public sealed class Restore(NoteWriter writer, Checkpoints checkpoints, Attachme
         {
             if (operands.Count > 1) return ShellResult.Error($"restore: --checkpoint takes one path; the checkpoint is the version{CommandArgs.QuoteHint}");
             if (!CommandArgs.TryParsePath(Name, operands[0], out var scope, out var scopeError)) return scopeError!;
+            if (await DrivePaths.KeptAsync(Name, notes, scope, ct) is { } drive) return drive;
             return await checkpoints.RestoreAsync(scope, checkpoint, options.Value("plan"), ct);
         }
 
         if (options.Has("plan")) return ShellResult.Error("restore: --plan applies the preview of a restore --checkpoint");
         if (operands.Count > 2) return ShellResult.Error("restore: too many arguments");
         if (!CommandArgs.TryParsePath(Name, operands[0], out var path, out var pathError)) return pathError!;
+        if (await DrivePaths.KeptAsync(Name, notes, path, ct) is { } kept) return kept;
 
         var version = operands.Count == 2 ? operands[1] : null;
         if (files is not null)

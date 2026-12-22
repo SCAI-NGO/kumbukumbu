@@ -224,6 +224,8 @@ test("upload: the tool's description says what it is for, the two steps and what
       "as it is. The URL works once and expires after 10 minutes. If the PUT fails, call upload again for a new URL.",
       "The PUT's answer says where the file went and its version; reach it from a note with ![](/Folder/file.png)",
       "(a PDF or any other file as [text](/Folder/file.pdf)), the path inside the vault without the vault's name.",
+      "A drive takes new files only, of up to 8 MB, where sh ls / says that changes wait for approval: the file is",
+      "proposed, and goes there once your user approves it in Kumbu². Ask them to upload a larger one themselves.",
     ].join("\n"),
   );
 });

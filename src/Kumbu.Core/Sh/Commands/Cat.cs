@@ -231,8 +231,15 @@ public sealed partial class Cat(INoteReader notes, IAttachmentPixels? pixels = n
         if (state.MediaType == AttachmentFormat.TextMediaType)
         {
             if (await StoreAttachments.ReadBytesAsync(notes, path, state, ct) is not { } bytes) return ShellResult.Error($"cat: {path.Value}: the file's content is missing");
+            var text = StoreAttachments.Text(bytes);
             // The current version only: an earlier version's writer is history's to show.
-            return ShellResult.Ok(StoreAttachments.Text(bytes)) with { Notice = version is null && marks is not null ? await marks.NoticeAsync([path], ct) : null };
+            return ShellResult.Ok(text) with
+            {
+                Notice = version is null && marks is not null ? await marks.NoticeAsync([path], ct) : null,
+                // A drive's Python file has no history to read its version from.
+                Version = path.Name.EndsWith(".py", StringComparison.OrdinalIgnoreCase) && await DrivePaths.DriveAsync(notes, path, ct) is { } drive
+                    ? new NoteVersion(path.Value, VersionToken.Of(text), !drive.DriveTakesChanges || drive.ReadOnly) : null,
+            };
         }
 
         // An SVG's source after its line, for an agent to read and write again whole: the current one with the

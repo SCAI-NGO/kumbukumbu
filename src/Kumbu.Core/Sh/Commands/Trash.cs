@@ -39,6 +39,7 @@ public sealed class Trash(INoteStore notes, IWriterLabels? labels = null) : ICom
         var path = VaultPath.Root;
         if (args.Count == 1 && !CommandArgs.TryParsePath(Name, args[0], out path, out var pathError)) return pathError!;
 
+        if (await DrivePaths.KeptAsync(Name, notes, path, ct) is { } drive) return drive;
         var rows = new List<(DateTime DeletedAt, string Line)>();
         foreach (var t in await notes.ListTrashAsync(path, ct))
         {

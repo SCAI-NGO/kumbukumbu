@@ -422,10 +422,8 @@ public sealed class DriveReadTests(KumbuAppFactory app)
         var caller = Kumbu.Server.Auth.RequestCaller.ForSession(w.User.User, w.User.UserKey, DateTime.UtcNow, true, catalog);
         var store = new EncryptedNoteStore(catalog, caller.Credential) { DriveReader = w.Reader };
         var shell = new Kumbu.Core.Sh.Shell(store, new NoteWriter(store, TimeProvider.System, caller), new NoteMover(store, TimeProvider.System, caller));
-        foreach (var command in new[] { "history /Cloud/Notes", "blame /Cloud/Notes" })
-        {
-            Assert.False((await shell.RunAsync(command, Ct)).IsError, command);
-        }
+        Assert.Contains("the drive's settings", (await shell.RunAsync("history /Cloud/Notes", Ct)).Output, StringComparison.Ordinal);
+        Assert.False((await shell.RunAsync("blame /Cloud/Notes", Ct)).IsError);
 
         Assert.DoesNotContain(w.Server.Requests, r => r.Method == "GET");
 

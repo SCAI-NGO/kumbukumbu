@@ -147,8 +147,9 @@ change it so far", as a server may finish late. The kept version stays in every 
 Today approving deletes a proposal's content first and applies afterwards. For drives it is *applying*, content kept,
 until the outcome is known: **done**, **open again** (nothing was written) or **unknown** (closed, and it says so; never
 offered again). Each approval sets a new attempt id on the proposal, and the entry carries it in the clear. One found
-*applying* after a restart, or 15 minutes later, is open again if there is no entry with that id, since nothing was
-sent, and unknown if there is. The entry is written in one transaction that asks for the proposal to be *applying* under
+*applying* that this server isn't applying right now, as after a restart, is open again if there is no entry with that id,
+since nothing was sent, and unknown if there is. (No time limit: a server knows which approvals it runs, and a slow one
+isn't a dead one.) The entry is written in one transaction that asks for the proposal to be *applying* under
 that same id, so an attempt it was taken from can't write any more. The person and the agent both see the outcome.
 
 ### Text

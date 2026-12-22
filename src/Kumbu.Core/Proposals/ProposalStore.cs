@@ -11,13 +11,18 @@ namespace Kumbu.Core.Proposals;
 /// </summary>
 public sealed record ProposedNote(VaultPath Path, string? BaseVersion, string? BaseContent, string Content, string? Message);
 
+/// <summary>A drive's file as its server has it now; no note: there is none of that name.</summary>
+public sealed record DriveFileSeen(VaultPath Path, StoredNote? Note);
+
 /// <summary>
 /// The store an agent's <c>write</c> or <c>edit</c> runs against when its change becomes a proposal (ADR 0171): it reads
 /// through to the vault, with the notes the proposal already holds in their proposed state, and keeps every note it is
 /// asked to create or replace in the proposal instead of the vault. Every other change throws: only a note's write
 /// becomes a proposal, and nothing else may reach the vault past the approval.
+/// <paramref name="file"/>: for a drive, its file as it was asked for this change, in place of what the store would read there; the
+/// store's refusal of a drive is lifted then, as the change goes nowhere near it.
 /// </summary>
-public sealed class ProposalStore(INoteStore inner, IEnumerable<ProposedNote> proposed) : INoteStore
+public sealed class ProposalStore(INoteStore inner, IEnumerable<ProposedNote> proposed, DriveFileSeen? file = null) : INoteStore
 {
     private readonly List<ProposedNote> _notes = [.. proposed];
 
@@ -29,22 +34,24 @@ public sealed class ProposalStore(INoteStore inner, IEnumerable<ProposedNote> pr
 
     private int IndexOf(VaultPath path) => _notes.FindIndex(n => n.Path == path);
 
+    private async Task<StoredNote?> StoredAsync(VaultPath path, CancellationToken ct) => path == file?.Path ? file.Note : await inner.GetAsync(path, ct);
+
     /// <summary>A proposed note as the writer sees it: the stored note it changes with the proposed text, or a new one.</summary>
     private async Task<StoredNote?> OverlaidAsync(VaultPath path, StoredNote? stored, CancellationToken ct)
     {
         var at = IndexOf(path);
         if (at < 0) return stored;
         var note = _notes[at];
-        stored ??= await inner.GetAsync(path, ct);
+        stored ??= await StoredAsync(path, ct);
         return stored is null
             ? new StoredNote(path, note.Content, 1, "", DateTime.UnixEpoch, [])
             : stored with { Content = note.Content, Revision = stored.Revision + 1 };
     }
 
-    public async Task<StoredNote?> GetAsync(VaultPath path, CancellationToken ct) => await OverlaidAsync(path, await inner.GetAsync(path, ct), ct);
+    public async Task<StoredNote?> GetAsync(VaultPath path, CancellationToken ct) => await OverlaidAsync(path, await StoredAsync(path, ct), ct);
 
     public async Task<string?> ReadAsync(VaultPath path, CancellationToken ct) =>
-        IndexOf(path) is var at and >= 0 ? _notes[at].Content : await inner.ReadAsync(path, ct);
+        IndexOf(path) is var at and >= 0 ? _notes[at].Content : path == file?.Path ? file.Note?.Content : await inner.ReadAsync(path, ct);
 
     public Task<bool> TryCreateAsync(StoredNote note, CancellationToken ct)
     {
@@ -65,7 +72,7 @@ public sealed class ProposalStore(INoteStore inner, IEnumerable<ProposedNote> pr
         }
         else
         {
-            var stored = await inner.GetAsync(current.Path, ct);
+            var stored = await StoredAsync(current.Path, ct);
             if (stored is null || stored.Version != current.Version) return false;
             _notes.Add(new ProposedNote(current.Path, stored.Version, stored.Content, next.Content, next.Message));
         }
@@ -126,7 +133,7 @@ public sealed class ProposalStore(INoteStore inner, IEnumerable<ProposedNote> pr
     public Task<Graph.LinkGraph> GraphAsync(VaultPath vault, CancellationToken ct) => inner.GraphAsync(vault, ct);
 
     // Not shared, to the writer: its answer would say "others can read this note", and nobody reads a proposal.
-    public async Task<VaultInfo?> VaultInfoAsync(string vault, CancellationToken ct) => await inner.VaultInfoAsync(vault, ct) is { } info ? info with { Shared = false } : null;
+    public async Task<VaultInfo?> VaultInfoAsync(string vault, CancellationToken ct) => await inner.VaultInfoAsync(vault, ct) is { } info ? info with { Shared = false, Drive = info.Drive && file is null } : null;
 
     public Task<VaultRights?> VaultRightsAsync(string vault, CancellationToken ct) => inner.VaultRightsAsync(vault, ct);
 

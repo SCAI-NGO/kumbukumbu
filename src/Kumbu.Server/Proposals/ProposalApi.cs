@@ -13,8 +13,10 @@ using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace Kumbu.Server.Proposals;
 
-/// <summary>A proposal in the list: the agent, the vault (as the person sees it), the notes it touches, its times.</summary>
-public sealed record ProposalSummaryView(string Id, string Agent, string Vault, IReadOnlyList<string> Paths, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt);
+/// <summary>A proposal in the list: the agent, the vault (as the person sees it), the notes it touches, its times; <c>drive</c>: for one on
+/// a drive, what it does to its one file (<c>create</c>, <c>replace</c> or <c>delete</c>).</summary>
+public sealed record ProposalSummaryView(
+    string Id, string Agent, string Vault, IReadOnlyList<string> Paths, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, string? Drive = null);
 
 public sealed record ProposalsView(IReadOnlyList<ProposalSummaryView> Proposals);
 
@@ -37,8 +39,10 @@ public sealed record ProposalNoteView(
 /// one first) and the folder it goes to.</summary>
 public sealed record ProposalSourceView(string Type, string Title, IReadOnlyList<string> Languages, string Folder);
 
-/// <summary>A proposal for review; <c>revision</c> changes with every write the agent adds, and the approval sends it back.</summary>
-public sealed record ProposalView(string Id, string Agent, string Vault, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, long Revision, IReadOnlyList<ProposalNoteView> Notes);
+/// <summary>A proposal for review; <c>revision</c> changes with every write the agent adds, and the approval sends it back. One on a drive
+/// has no <c>notes</c> but <c>drive</c>.</summary>
+public sealed record ProposalView(
+    string Id, string Agent, string Vault, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt, long Revision, IReadOnlyList<ProposalNoteView> Notes, ProposalDriveView? Drive = null);
 
 /// <summary>The version of each note the person saw (null: none, a new note); an approval applies only what was seen.</summary>
 public sealed record SeenNote(string Path, string? Version);
@@ -61,11 +65,12 @@ public static partial class ProposalApi
 {
     public static void MapProposalApi(this IEndpointRouteBuilder app)
     {
-        var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).WithMetadata(SessionOnlyMetadata.Instance);
+        var api = app.MapGroup("/api").AddEndpointFilter(ApiErrors.Filter).AddEndpointFilter(DrivesApi.DriveRefusals).WithMetadata(SessionOnlyMetadata.Instance);
         api.MapGet("/proposals", ListAsync).Errors(401, 403);
         api.MapGet("/proposals/count", CountAsync).WithMetadata(BackgroundMetadata.Instance).Errors(401, 403);
-        api.MapGet("/proposals/{id}", ReadAsync).Errors(401, 403, 404);
-        api.MapPost("/proposals/{id}/approve", ApproveAsync).Errors(400, 401, 403, 404, 409);
+        api.MapGet("/proposals/{id}", ReadAsync).Errors(401, 403, 404, 409);
+        api.MapPost("/proposals/{id}/approve", ApproveAsync).Errors(400, 401, 403, 404, 409, 429, 502, 507);
+        api.MapGet("/proposals/{id}/file", FileAsync).ProducesFile().Errors(401, 403, 404);
         api.MapPost("/proposals/{id}/reject", RejectAsync).Errors(401, 403, 404);
         api.MapGet("/vaults/{vault}/agent-trust", TrustAsync).Errors(401, 403, 404);
         api.MapPut("/vaults/{vault}/agent-trust", SetTrustAsync).Errors(400, 401, 403, 404);
@@ -78,29 +83,38 @@ public static partial class ProposalApi
 
     /// <summary>The session's own open proposals, each with the session's access to its vault; those of a vault it
     /// doesn't open now (a hidden discreet vault, one she left) are left out.</summary>
-    private static async Task<List<(ProposalDocument Doc, VaultAccess Access)>> OpenAsync(RequestCaller caller, Proposals proposals, CancellationToken ct)
+    private static async Task<List<(ProposalDocument Doc, VaultAccess Access)>> OpenAsync(
+        RequestCaller caller, Proposals proposals, DriveApprovals drives, CancellationToken ct)
     {
+        await drives.RecoverAsync(ct);
         var opened = await caller.OpenVaultsAsync(ct);
         var docs = await proposals.OpenOfUserAsync(caller.User!.Id, ct);
         return [.. docs.Select(d => (d, opened.FirstOrDefault(a => a.Id == d.Vault))).Where(x => x.Item2 is not null).Select(x => (x.d, x.Item2!))];
     }
 
-    private static async Task<Ok<ProposalsView>> ListAsync(RequestCaller caller, Proposals proposals, CancellationToken ct)
+    private static async Task<Ok<ProposalsView>> ListAsync(RequestCaller caller, Proposals proposals, DriveApprovals drives, CancellationToken ct)
     {
         var views = new List<ProposalSummaryView>();
-        foreach (var (doc, access) in await OpenAsync(caller, proposals, ct))
+        foreach (var (doc, access) in await OpenAsync(caller, proposals, drives, ct))
         {
             var content = Proposals.Open(access.Vault, doc);
             views.Add(new ProposalSummaryView(
-                doc.Id.ToString(), content.Agent, access.Name, [.. content.Notes.Select(n => access.ToCaller(AgentProposals.ParsePath(n.Path)).Value)],
-                Utc(doc.CreatedAt), Utc(doc.ExpiresAt)));
+                doc.Id.ToString(), content.Agent, access.Name, [.. Paths(content).Select(p => access.ToCaller(AgentProposals.ParsePath(p)).Value)],
+                Utc(doc.CreatedAt), Utc(doc.ExpiresAt), content.Drive?.Action));
         }
 
         return TypedResults.Ok(new ProposalsView(views));
     }
 
-    private static async Task<Ok<ProposalCountView>> CountAsync(RequestCaller caller, Proposals proposals, CancellationToken ct) =>
-        TypedResults.Ok(new ProposalCountView((await OpenAsync(caller, proposals, ct)).Count));
+    /// <summary>What a proposal changes, as the vault stores the paths.</summary>
+    internal static IEnumerable<string> Paths(ProposalContent content) => content.Drive is { } drive ? [drive.Path] : content.Notes.Select(n => n.Path);
+
+    private static async Task<Ok<ProposalCountView>> CountAsync(RequestCaller caller, Proposals proposals, DriveApprovals drives, CancellationToken ct)
+    {
+        await drives.RecoverAsync(ct);
+        var opened = (await caller.OpenVaultsAsync(ct)).Select(a => a.Id).ToHashSet(StringComparer.Ordinal);
+        return TypedResults.Ok(new ProposalCountView((await proposals.OpenVaultsOfUserAsync(caller.User!.Id, ct)).Count(opened.Contains)));
+    }
 
     private static async Task<(ProposalDocument Doc, VaultAccess Access, ProposalContent Content)> FindAsync(
         string id, RequestCaller caller, Proposals proposals, CancellationToken ct)
@@ -145,11 +159,31 @@ public static partial class ProposalApi
     private static string Folder(VaultPath path) => "/" + string.Join('/', path.Segments.SkipLast(1));
 
     private static async Task<Ok<ProposalView>> ReadAsync(
-        string id, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, ZoteroItems zotero, CancellationToken ct)
+        string id, RequestCaller caller, Proposals proposals, DriveApprovals drives, EncryptedNoteStore store, WikipediaArticles articles, ZoteroItems zotero, CancellationToken ct)
     {
+        await drives.RecoverAsync(ct);
+        // Approved, and its answer lost on the way to her: not what "no longer waiting" says.
+        if (await proposals.StateOfUserAsync(caller.User!.Id, id, ct) is { State: ProposalStates.Applying or ProposalStates.Unknown } approved
+            && (await caller.OpenVaultsAsync(ct)).Any(a => a.Id == approved.Vault))
+        {
+            throw new ApiException(StatusCodes.Status409Conflict, approved.State == ProposalStates.Applying
+                ? "You approved this change, and it is being made now. Look again in a moment."
+                : "You approved this change, but nothing tells whether the drive's server made it. Look at the file there; Kumbu² doesn't try again.", code: approved.State);
+        }
+
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
         return TypedResults.Ok(new ProposalView(
-            doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), doc.Revision, await NotesAsync(access, content, store, articles, zotero, ct)));
+            doc.Id.ToString(), content.Agent, access.Name, Utc(doc.CreatedAt), Utc(doc.ExpiresAt), doc.Revision, await NotesAsync(access, content, store, articles, zotero, ct),
+            content.Drive is { } drive ? await drives.ViewAsync(access, drive, ct) : null));
+    }
+
+    /// <summary>The file an agent wants to upload to a drive, for a look at it before it is approved: always a download.</summary>
+    private static async Task<FileContentHttpResult> FileAsync(string id, HttpResponse response, RequestCaller caller, Proposals proposals, CancellationToken ct)
+    {
+        var (_, _, content) = await FindAsync(id, caller, proposals, ct);
+        if (content.Drive is not { File: { } file } drive) throw ApiErrors.NotFound(NoSuchProposal);
+        response.Headers.ContentDisposition = FileApi.Disposition(AgentProposals.ParsePath(drive.Path).Name, download: true);
+        return TypedResults.Bytes(file, "application/octet-stream");
     }
 
     /// <summary>
@@ -157,14 +191,21 @@ public static partial class ProposalApi
     /// vault), and only as the person saw them: a note that changed since answers 409, and nothing is applied. The person
     /// needs write access herself; the agent's never exceeded hers. An external note is written by its source, the
     /// history naming the agent as having asked (<see cref="WikipediaArticles.ApplyProposedAsync"/>); a Zotero item's PDF is
-    /// fetched then with the person's own key (<see cref="ZoteroItems.ApplyProposedAsync"/>).
+    /// fetched then with the person's own key (<see cref="ZoteroItems.ApplyProposedAsync"/>). A drive's file goes its own way
+    /// (<see cref="DriveApprovals.ApproveAsync"/>).
     /// </summary>
     private static async Task<NoContent> ApproveAsync(
-        string id, ApproveRequest body, RequestCaller caller, Proposals proposals, EncryptedNoteStore store, WikipediaArticles articles, ZoteroItems zotero,
+        string id, ApproveRequest body, RequestCaller caller, Proposals proposals, DriveApprovals drives, EncryptedNoteStore store, WikipediaArticles articles, ZoteroItems zotero,
         TimeProvider time, CancellationToken ct)
     {
         var (doc, access, content) = await FindAsync(id, caller, proposals, ct);
         if (doc.Revision != body.Revision) throw new ApiException(StatusCodes.Status409Conflict, Changed);
+        if (content.Drive is not null)
+        {
+            await drives.ApproveAsync(access, doc, content, ct);
+            return TypedResults.NoContent();
+        }
+
         var notes = await NotesAsync(access, content, store, articles, zotero, ct);
         var seen = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (var s in body.Seen ?? [])

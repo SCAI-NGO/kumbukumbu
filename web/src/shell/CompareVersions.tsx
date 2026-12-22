@@ -10,6 +10,7 @@ import { fileKindOf, isAttachment, titleOf, vaultOf, type FileKind } from "../ap
 import { noPreviewText } from "../components/fileKindIcon";
 import { FormError } from "../components/form";
 import { lineDiff, type DiffLine } from "../note/lineDiff";
+import { visible } from "../note/visible";
 
 export type CompareMode = "before" | "now";
 
@@ -127,7 +128,7 @@ export function DiffColumn({ label, message, lines }: { label: string; message: 
         <ol aria-label={label} className="overflow-auto rounded-[10px] border border-line bg-bg py-2 font-mono text-[0.8125rem] leading-[1.6]">
           {lines.map((line, i) => (
             <li key={i} data-kind={line.kind} className={`min-h-[1.6em] px-3 whitespace-pre-wrap ${lineClass[line.kind]}`}>
-              <span>{line.text}</span>
+              <span>{visible(line.text)}</span>
             </li>
           ))}
         </ol>

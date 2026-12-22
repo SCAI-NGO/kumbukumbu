@@ -65,12 +65,19 @@ public static class Refusals
     public static string MountStays(string? kind) =>
         $"A {(kind == "webdav" ? "drive" : "mount")} vault stays in your Kumbu²: it isn't shared, synced to Obsidian, served over WebDAV or published.";
 
-    /// <summary>A drive is read-only in this preview: every write to it is refused in the store (the WebDAV drives design, §6.2).</summary>
+    /// <summary>A drive's files change one at a time, through the server's one place for it alone (writing to drives design §3): any other
+    /// write to it is refused in the store.</summary>
     public const string DriveReadOnly = "drive-read-only";
 
     /// <summary>The sentence of a <see cref="DriveReadOnly"/> refusal of a write to the drive <paramref name="driveName"/>.</summary>
     public static string DriveIsReadOnly(string driveName) =>
-        $"{driveName} is a drive, read-only in this preview: Kumbu² 1.1.0 reads drives but doesn't write to them. Write the note in one of the person's vaults instead.";
+        $"{driveName} is a drive: its files live on another server, and this way doesn't change them. Where the person allows changes, an agent proposes "
+        + "one file at a time: write or edit a .md or .py file, write or upload a new one, rm one. To keep text elsewhere, write it in one of the person's vaults.";
+
+    /// <summary>What <c>history</c>, <c>restore</c> and <c>trash</c> say of the drive <paramref name="driveName"/>: what was kept of its files is the
+    /// person's alone (writing to drives design §5), as a kept version may be a file somebody had to delete.</summary>
+    public static string DriveKeepsForThePerson(string driveName) =>
+        $"{driveName} is a drive: it has no history or trash here. The person finds what Kumbu² kept of files changed or deleted there in the web app, in the drive's settings.";
 
     /// <summary>The sentence of the <see cref="MountVault"/> refusal of copying or moving a file of the drive
     /// <paramref name="driveName"/> into a vault (the WebDAV drives design §7, ADR 0206): a folder or a note's linked files

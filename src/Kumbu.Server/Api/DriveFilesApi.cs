@@ -90,13 +90,8 @@ public static class DriveFilesApi
         string vault, string? path, RequestCaller caller, DriveReader reader, AccountLimits limits, DriveCalls calls, CancellationToken ct)
     {
         var (v, file) = await FileAsync(vault, path, caller, ct);
-        if (!DriveText.IsEditable(file.Name)) throw new DriveException(DriveException.NotWritable, "Kumbu² changes only Markdown and Python files on a drive.");
         using var turn = await DrivesApi.ReachAsync(caller, limits, calls, ct);
-        await using var read = await reader.OpenAsync(v, file, ct);
-        // One byte more than it takes, so DriveText sees a file that is too large.
-        var bytes = new byte[NoteWriter.MaxBytes + 1];
-        var length = await read.Content.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false, ct);
-        var (text, version) = DriveText.Read(bytes.AsSpan(0, length), read.StrongETag ?? throw WebDavClient.NotWritable());
+        var (text, version, _) = await reader.ReadForChangeAsync(v, file, ct);
         return TypedResults.Ok(new DriveTextView(text, version));
     }
 
