@@ -43,6 +43,8 @@ jobs:
             filter: --filter-namespace Kumbu.Server.Tests.Accounts --filter-namespace Kumbu.Server.Tests.Sharing --filter-namespace Kumbu.Server.Tests.Welcome
           - shard: vaults
             filter: --filter-namespace Kumbu.Server.Tests.Vaults --filter-namespace Kumbu.Server.Tests.Skills --filter-namespace Kumbu.Server.Tests.Search --filter-namespace Kumbu.Server.Tests.Metrics
+          - shard: drives
+            filter: --filter-namespace Kumbu.Server.Tests.Drives
           # Everything the shards above don't name, so a new namespace is never left out; and the core tests.
           - shard: rest
             core: true
@@ -52,7 +54,7 @@ jobs:
               --filter-not-namespace Kumbu.Server.Tests.Accounts --filter-not-namespace Kumbu.Server.Tests.Sharing
               --filter-not-namespace Kumbu.Server.Tests.Welcome --filter-not-namespace Kumbu.Server.Tests.Vaults
               --filter-not-namespace Kumbu.Server.Tests.Skills --filter-not-namespace Kumbu.Server.Tests.Search
-              --filter-not-namespace Kumbu.Server.Tests.Metrics
+              --filter-not-namespace Kumbu.Server.Tests.Metrics --filter-not-namespace Kumbu.Server.Tests.Drives
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0

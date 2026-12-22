@@ -274,16 +274,12 @@ public sealed class DriveIndexer : BackgroundService
 
     /// <summary>The settings as they are now, changed by <paramref name="change"/>, if the picks and the password are still
     /// those the check used (else a later change is hers, and the next check starts from it) and anything changed.</summary>
-    private async Task SaveAsync(UnlockedVault v, DriveSettings used, Func<DriveSettings, DriveSettings> change, CancellationToken ct)
+    private Task SaveAsync(UnlockedVault v, DriveSettings used, Func<DriveSettings, DriveSettings> change, CancellationToken ct) => _store.ChangeSettingsAsync(v, now =>
     {
-        var now = await _store.SettingsAsync(v, ct);
-        if (now.Password != used.Password || !now.Picks.SequenceEqual(used.Picks, StringComparer.Ordinal)) return;
+        if (now.Password != used.Password || !now.Picks.SequenceEqual(used.Picks, StringComparer.Ordinal)) return null;
         var changed = change(now);
-        if (changed.SyncToken != now.SyncToken || changed.Status != now.Status || !(changed.Missing ?? []).SequenceEqual(now.Missing ?? [], StringComparer.Ordinal))
-        {
-            await _store.SaveSettingsAsync(v, changed, ct);
-        }
-    }
+        return changed.SyncToken != now.SyncToken || changed.Status != now.Status || !(changed.Missing ?? []).SequenceEqual(now.Missing ?? [], StringComparer.Ordinal) ? changed : null;
+    }, ct);
 
     /// <summary>
     /// Indexes the listed files among <paramref name="paths"/> (all where null) whose embeddings aren't of their version,

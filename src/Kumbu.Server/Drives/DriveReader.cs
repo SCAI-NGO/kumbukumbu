@@ -11,7 +11,7 @@ namespace Kumbu.Server.Drives;
 /// <summary>
 /// Reads a drive's files live (the WebDAV drives design §6.1): a listed file is fetched with the drive's credentials and
 /// held for the request alone, never kept. A read whose ETag differs from the listing's brings the listing entry up to
-/// date; a file the server no longer has leaves the listing. Either raises <see cref="FileChanged"/>, for the indexer.
+/// date (a write does the same through <see cref="ChangeAsync"/>); a file the server no longer has leaves the listing. Either raises <see cref="FileChanged"/>, for the indexer.
 /// The server's log names the vault's id and the refusal's code, never a path.
 /// </summary>
 public sealed class DriveReader(DriveStore store, WebDavClient client, IOptions<KumbuOptions> options, ILogger<DriveReader> log)
@@ -73,7 +73,7 @@ public sealed class DriveReader(DriveStore store, WebDavClient client, IOptions<
 
     /// <summary>Changes the file's entry in the listing as it is now, and tells the indexer. Kept when the vault takes the
     /// write; otherwise (a re-keying running, say) the next check finds the change again, and the read goes on.</summary>
-    private async Task ChangeAsync(UnlockedVault v, VaultPath path, Func<DriveListing, DriveListing> change, CancellationToken ct)
+    internal async Task ChangeAsync(UnlockedVault v, VaultPath path, Func<DriveListing, DriveListing> change, CancellationToken ct)
     {
         try
         {
@@ -81,7 +81,7 @@ public sealed class DriveReader(DriveStore store, WebDavClient client, IOptions<
         }
         catch (Exception e) when (e is VaultUnavailableException or VaultDeletedException or MongoException)
         {
-            log.LogInformation("Drive {Vault}: the listing wasn't updated after a read: {Exception}", v.Id, e.GetType().Name);
+            log.LogInformation("Drive {Vault}: the listing wasn't updated: {Exception}", v.Id, e.GetType().Name);
             return;
         }
 

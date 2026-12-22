@@ -462,6 +462,32 @@ public sealed class DrivesApiTests(KumbuAppFactory app) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
     }
 
+    [Fact]
+    public async Task A_new_password_does_not_put_back_a_folder_unpicked_meanwhile()
+    {
+        var (user, server) = await UserAsync();
+        await CreateAsync(user, "/Notes", "/Private");
+        const string AppPassword = "Xk7Lm-Qp2Rs-Tv4Wy-Za6Bc-De8Fg";
+        var unpicked = false;
+        server.Accepts = (_, password) =>
+        {
+            if (password != AppPassword) return password == FakeWebDav.Password;
+            if (!unpicked)
+            {
+                unpicked = true;
+                using var picks = user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/picks", new { picks = new[] { "/Notes" } }).GetAwaiter().GetResult();
+                Assert.Equal(HttpStatusCode.OK, picks.StatusCode);
+            }
+
+            return true;
+        };
+
+        using var changed = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/password", new { password = AppPassword });
+
+        Assert.Equal(["/Notes"], (await OkAsync(changed))["picks"]!.AsArray().Select(p => p!.GetValue<string>()));
+        Assert.True(unpicked);
+    }
+
     [Theory]
     [InlineData("browse")]
     [InlineData("count")]
