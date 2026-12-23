@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 // Words search across the held vaults, as `GET /api/search` answers it without meaning (offline mode design §3a):
 // the local index, built in memory from the copy's texts and never stored (§3, ADR 0031).
-import type { SealedMirror } from "../store/mirror";
 import { DamagedRecordError } from "../store/vault";
 import { inArchive } from "../links/archive";
 import { isFolderMarker, kindOf } from "../links/formats";
 import { carries, normaliseTag, tagsOf } from "../search/tags";
 import { prepare, searchWords, type PreparedNote, type WordsHit } from "../search/words";
+import type { ReadableVaults } from "./held";
 
 /** No note in the held vaults carries the tag: the server's 404, so a misspelt tag says so instead of finding nothing. */
 export class NoSuchTagError extends Error {
@@ -19,7 +19,7 @@ interface Held { version: string; note: PreparedNote; tags: string[] }
 export class MirrorSearch {
   private held = new Map<string, Held>();
 
-  constructor(private readonly mirror: SealedMirror) {}
+  constructor(private readonly mirror: ReadableVaults) {}
 
   /**
    * The best `max` sections for `query` in every held vault's notes. With `tag`, only the notes that carry it or a
