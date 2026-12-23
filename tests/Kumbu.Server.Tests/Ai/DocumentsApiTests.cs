@@ -16,6 +16,7 @@ using Kumbu.Server.Tests.Attachments;
 using Kumbu.Server.Tests.Sharing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MongoDB.Bson;
@@ -65,7 +66,14 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
 
         public Task<KeyCheck> CheckKeyAsync(string key, CancellationToken ct) => Task.FromResult(KeyCheck.Good);
 
-        public Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct) => Task.FromResult<IReadOnlyList<string>>(["claude-haiku-5-5", "claude-sonnet-5-5"]);
+        /// <summary>What happens while the models are listed.</summary>
+        public Func<Task>? Listing { get; set; }
+
+        public async Task<IReadOnlyList<string>> ListModelsAsync(string key, CancellationToken ct)
+        {
+            if (Listing is { } listing) await listing();
+            return ["claude-haiku-5-5", "claude-sonnet-5-5"];
+        }
 
         public async IAsyncEnumerable<LlmEvent> StreamAsync(LlmCall call, string key, [EnumeratorCancellation] CancellationToken ct)
         {
@@ -491,6 +499,112 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
             await providers.SetKeyAsync(seeded, null, null, Ct);
             await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument(), Ct);
         }
+    }
+
+    /// <summary>What another session does while the last page of the first call is drawn.</summary>
+    private Task<HttpStatusCode> WhileDrawing(Func<Task<HttpResponseMessage>> change)
+    {
+        var changed = new TaskCompletionSource<HttpStatusCode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _sidecar.BeforePage = async page =>
+        {
+            if (page != 4) return;
+            _sidecar.BeforePage = null;
+            // Not in the job's flow, whose HttpContext a request in the test host would take.
+            Task<HttpStatusCode> asked;
+            using (ExecutionContext.SuppressFlow()) asked = Task.Run(() => StatusAsync(change()));
+            changed.SetResult(await asked);
+        };
+        return changed.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+    }
+
+    [Theory]
+    [InlineData("not-for-ai", "failed", "not-for-ai")]
+    [InlineData("vault-not-for-ai", "failed", "not-for-ai")]
+    [InlineData("gone", "failed", "gone")]
+    [InlineData("limited", "failed", "refused")]
+    [InlineData("key", "paused", "model")]
+    public async Task What_changes_while_the_pages_are_drawn_keeps_them_from_the_provider(string what, string state, string reason)
+    {
+        var (user, version) = await PersonAsync(Api());
+        var changed = WhileDrawing(() => what switch
+        {
+            "not-for-ai" => user.SendAsync(HttpMethod.Put, "/api/protection", new { path = $"/{user.Vault}/Manuals/Pump manual.pdf", notForAi = true }),
+            "vault-not-for-ai" => user.SendAsync(HttpMethod.Put, $"/api/vaults/{user.Vault}/not-for-ai", new { notForAi = true }),
+            "gone" => user.SendAsync(HttpMethod.Delete, user.Url("Manuals/Pump manual.pdf", "files")),
+            "limited" => user.SendAsync(HttpMethod.Put, $"/api/ai/vaults/{user.Vault}", new { policy = new { providers = new[] { "mistral" } } }),
+            _ => user.SendAsync(HttpMethod.Delete, "/api/ai/keys/anthropic"),
+        });
+
+        var id = await StartAsync(user, version);
+        var job = await UntilAsync(user, id, state);
+
+        Assert.True((int)await changed is >= 200 and < 300, $"{await changed}");
+        Assert.Equal(reason, job["reason"]!.GetValue<string>());
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Theory]
+    [InlineData("not-for-ai", "not-for-ai")]
+    [InlineData("vault-not-for-ai", "not-for-ai")]
+    [InlineData("owners-vault-not-for-ai", "not-for-ai")]
+    [InlineData("read", "refused")]
+    [InlineData("revoked", "gone")]
+    public async Task What_changes_while_the_models_are_listed_keeps_the_pages_from_the_provider(string what, string reason)
+    {
+        var api = Api();
+        var (user, _) = await PersonAsync(api);
+        var alice = await RestClient.NewAsync(api, "Team");
+        var membership = await alice.ShareWithAsync(user, "Shared", MemberRole.Write);
+        var shared = await alice.CreateFileAsync("Plan.pdf", Pdf("plan while listing"));
+        Task<HttpResponseMessage> ChangeAsync() => what switch
+        {
+            "not-for-ai" => user.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Shared/Plan.pdf", notForAi = true }),
+            "vault-not-for-ai" => user.SendAsync(HttpMethod.Put, "/api/vaults/Shared/not-for-ai", new { notForAi = true }),
+            "owners-vault-not-for-ai" => alice.SendAsync(HttpMethod.Put, $"/api/vaults/{alice.Vault}/not-for-ai", new { notForAi = true }),
+            "read" => alice.SendAsync(HttpMethod.Put, $"/api/vaults/{alice.Vault}/memberships/{membership}/role", new { role = "read" }),
+            _ => alice.SendAsync(HttpMethod.Post, $"/api/vaults/{alice.Vault}/memberships/{membership}/revoke", new { }),
+        };
+        var changed = new TaskCompletionSource<HttpStatusCode>(TaskCreationOptions.RunContinuationsAsynchronously);
+        // The list is kept a day: forgotten once the pages are there, it is asked for again right before they go.
+        _sidecar.BeforePage = page =>
+        {
+            if (page != 4) return Task.CompletedTask;
+            _sidecar.BeforePage = null;
+            Assert.IsType<MemoryCache>(api.Services.GetRequiredService<IMemoryCache>()).Compact(1);
+            _provider.Listing = async () =>
+            {
+                _provider.Listing = null;
+                Task<HttpStatusCode> asked;
+                using (ExecutionContext.SuppressFlow()) asked = Task.Run(() => StatusAsync(ChangeAsync()));
+                changed.SetResult(await asked);
+            };
+            return Task.CompletedTask;
+        };
+
+        var id = await StartAsync(user, shared, path: "Plan.pdf", vault: "Shared");
+
+        // Nobody who left the vault sees its jobs, so the stored one is asked.
+        Assert.Equal(("failed", reason), await StoredAsync(id));
+        Assert.True((int)await changed.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct) is >= 200 and < 300);
+        Assert.Empty(_provider.Calls);
+    }
+
+    [Fact]
+    public async Task A_right_taken_away_while_the_pages_are_drawn_keeps_them_from_the_provider()
+    {
+        var api = Api();
+        var (user, _) = await PersonAsync(api);
+        var alice = await RestClient.NewAsync(api, "Team");
+        var membership = await alice.ShareWithAsync(user, "Shared", MemberRole.Write);
+        var shared = await alice.CreateFileAsync("Plan.pdf", Pdf("plan while drawing"));
+        var changed = WhileDrawing(() => alice.SendAsync(HttpMethod.Post, $"/api/vaults/{alice.Vault}/memberships/{membership}/revoke", new { }));
+
+        var id = await StartAsync(user, shared, path: "Plan.pdf", vault: "Shared");
+
+        // Nobody who left the vault sees its jobs, so the stored one is asked.
+        Assert.Equal(("failed", "gone"), await StoredAsync(id));
+        Assert.True((int)await changed is >= 200 and < 300, $"{await changed}");
+        Assert.Empty(_provider.Calls);
     }
 
     [Fact]

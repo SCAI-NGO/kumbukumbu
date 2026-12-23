@@ -482,7 +482,7 @@ public sealed class AccountLimits : IDisposable
 
     private readonly PartitionedRateLimiter<string> _signInByUsername = Limiter(SignInsPerUsername);
     private readonly PartitionedRateLimiter<string> _signInByAddress = Limiter(SignInsPerAddress);
-    private readonly PartitionedRateLimiter<string> _passwordCheckByUsername = Limiter(SignInsPerUsername);
+    private readonly PartitionedRateLimiter<string> _passwordCheckByUsername;
     private readonly PartitionedRateLimiter<string> _pinCheckByUser;
     private readonly PartitionedRateLimiter<string> _joinByAddress = Limiter(JoinsPerAddress);
     private readonly PartitionedRateLimiter<string> _recoveryByAddress = Limiter(RecoveriesPerAddress);
@@ -522,15 +522,16 @@ public sealed class AccountLimits : IDisposable
     {
     }
 
-    /// <summary>For tests: other limits on wrong pairing codes, on invitation peeks, on renames, on readers and on PIN entries, so that
-    /// one can be reached in a few requests, or not at all.</summary>
+    /// <summary>For tests: other limits on wrong pairing codes, on invitation peeks, on renames, on readers, on PIN entries and on password
+    /// checks, so that one can be reached in a few requests, or not at all.</summary>
     internal AccountLimits(
         int redeemFailuresPerNetwork, int redeemFailuresPerServer, int invitePeeksPerAccount = InvitePeeksPerAccount, int invitePeeksPerNetwork = InvitePeeksPerNetwork,
         int aliasRenamesPerUser = AliasRenamesPerUser, int readerReadsPerAddress = ReaderReadsPerAddress, int readerFailuresPerNetwork = ReaderFailuresPerNetwork,
         int readerFailuresPerServer = ReaderFailuresPerServer, int readerFilesPerAddress = ReaderFilesPerAddress, int readerReadsPerNetwork = ReaderReadsPerNetwork,
         int readerReadsPerServer = ReaderReadsPerServer, int readerFilesPerNetwork = ReaderFilesPerNetwork, int readerFilesPerServer = ReaderFilesPerServer,
-        int pinChecksPerUser = SignInsPerUsername)
+        int pinChecksPerUser = SignInsPerUsername, int passwordChecksPerUsername = SignInsPerUsername)
     {
+        _passwordCheckByUsername = Limiter(passwordChecksPerUsername);
         _pinCheckByUser = Limiter(pinChecksPerUser);
         _readerReadByAddress = Limiter(readerReadsPerAddress);
         _readerReadByNetwork = Limiter(readerReadsPerNetwork);

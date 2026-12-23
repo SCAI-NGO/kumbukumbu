@@ -292,6 +292,28 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_proposal_for_a_vault_the_session_hides_is_none_to_reject_either()
+    {
+        var (alice, _, vaultId, key) = await SharedAsync();
+        Assert.False((await alice.ToolAsync("write", Args(("path", "/Team/plan.md"), ("content", "the plan\n")), key)).IsError);
+        var url = $"/api/proposals/{(await ProposalsAsync(alice))["proposals"]![0]!["id"]!.GetValue<string>()}";
+        Task<HttpResponseMessage> RejectAsync() => alice.SendAsync(HttpMethod.Post, $"{url}/reject");
+
+        await Api.Services.GetRequiredService<DiscreetVaults>().SetAsync(alice.User.Id, alice.UserKey, vaultId, true, [vaultId], Ct);
+        string refusal;
+        using (var hidden = await RejectAsync())
+        {
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+            refusal = await RestClient.ErrorAsync(hidden);
+        }
+
+        using (var none = await alice.SendAsync(HttpMethod.Post, "/api/proposals/0123456789abcdef01234567/reject")) Assert.Equal(refusal, await RestClient.ErrorAsync(none));
+        Assert.True((await Api.Services.GetRequiredService<Sessions>().RevealAsync(alice.Session, null, Ct)).Revealed);
+        using (var waiting = await alice.GetAsync(url)) Assert.Equal(HttpStatusCode.OK, waiting.StatusCode);
+        using (var rejected = await RejectAsync()) Assert.Equal(HttpStatusCode.NoContent, rejected.StatusCode);
+    }
+
+    [Fact]
     public async Task A_rejected_proposal_loses_its_content_and_the_agent_sees_the_outcome()
     {
         var (alice, _, _, key) = await SharedAsync();

@@ -220,11 +220,15 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
     /// <summary>The batch <see cref="TryCommitAsync"/> wrote last.</summary>
     public NoteBatch? LastBatch { get; private set; }
 
+    /// <summary>Called with every batch <see cref="TryCommitAsync"/> is given, before it is checked.</summary>
+    public Action<NoteBatch>? OnCommit { get; set; }
+
     public Task<VaultPath?> SourceItemAsync(string vault, string type, string item, CancellationToken ct) =>
         Task.FromResult(_notes.Values.FirstOrDefault(n => n.Path.Vault == vault && n.Source?.Type == type && n.Source.Item == item)?.Path);
 
     public Task<IReadOnlyList<VaultPath>> TryCommitAsync(NoteBatch batch, string by, WriterRef byRef, DateTime at, CancellationToken ct)
     {
+        OnCommit?.Invoke(batch);
         // As the real store: every entry the batch stores has a reference, or nothing is written.
         // A move or a carried state keeps the reference it was read with; anything the caller writes now needs its own.
         foreach (var (current, next) in batch.Replaces.Concat(batch.Moves)) WriterRef.RequireStorable(next.Ref, kept: WriterRef.Keeps(current, next));
@@ -293,7 +297,7 @@ public sealed class InMemoryNoteStore : INoteStore, IAttachmentStore
             _notes[target.Path] = target with
             {
                 Authorship = Authorship.After(replaced[current.Path], target),
-                Travels = Ids.TryGetValue(current.Path.Vault!, out var id) ? Travels.After(replaced[current.Path], id, at) : null,
+                Travels = Ids.TryGetValue(current.Path.Vault!, out var id) ? Travels.After(replaced[current.Path], id, at, target.Travels?.Links) : null,
             };
             _moves.Add(new MoveRecord(current.Path, target.Path, by, at, batch.Changeset, byRef));
         }

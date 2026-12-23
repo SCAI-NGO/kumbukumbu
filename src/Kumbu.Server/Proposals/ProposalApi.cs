@@ -271,6 +271,9 @@ public static partial class ProposalApi
     private static async Task<NoContent> RejectAsync(string id, RequestCaller caller, Proposals proposals, CancellationToken ct)
     {
         var doc = await proposals.OpenOfUserAsync(caller.User!.Id, id, ct) ?? throw ApiErrors.NotFound(NoSuchProposal);
+        // As for the rest of the routes, one of a vault this session doesn't open is none. Its content isn't read, so that one
+        // that can't be any more can still go.
+        if (!(await caller.OpenVaultsAsync(ct)).Any(a => a.Id == doc.Vault)) throw ApiErrors.NotFound(NoSuchProposal);
         if (!await proposals.DecideAsync(doc.Id, ProposalStates.Rejected, ct, user: caller.User!.Id)) throw ApiErrors.NotFound(NoSuchProposal);
         return TypedResults.NoContent();
     }

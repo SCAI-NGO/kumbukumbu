@@ -173,7 +173,8 @@ describe("a deep link to another vault", () => {
     const router = renderApp("/n/vk/HT/Alpha.md");
     await waitFor(() => expect(path(router)).toBe("/notes/Work/HT/Alpha.md"));
     await screen.findByRole("heading", { name: "Alpha" });
-    expect(useEditor.getState().activeVault).toBe("Work");
+    // Follows in an effect of the page, which may come after its heading.
+    await waitFor(() => expect(useEditor.getState().activeVault).toBe("Work"));
     // In jsdom the shell is the phone's: the tree is the drawer.
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     const drawer = screen.getByRole("dialog", { name: "File tree" });
@@ -186,11 +187,11 @@ describe("a deep link to another vault", () => {
     threeVaults();
     const router = renderApp("/notes/Welcome/Start.md");
     await screen.findByRole("heading", { name: "Start" });
-    expect(useEditor.getState().activeVault).toBe("Welcome");
+    await waitFor(() => expect(useEditor.getState().activeVault).toBe("Welcome"));
     await router.navigate("/n/vk/HT/Alpha.md");
     await waitFor(() => expect(path(router)).toBe("/notes/Work/HT/Alpha.md"));
     await screen.findByRole("heading", { name: "Alpha" });
-    expect(useEditor.getState().activeVault).toBe("Work");
+    await waitFor(() => expect(useEditor.getState().activeVault).toBe("Work"));
     await userEvent.click(await screen.findByRole("button", { name: "Open file tree" }));
     const drawer = screen.getByRole("dialog", { name: "File tree" });
     expect(within(drawer).getByRole("button", { name: "Switch vault: Work" })).toBeInTheDocument();

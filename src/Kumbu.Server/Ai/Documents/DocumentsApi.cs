@@ -71,7 +71,7 @@ public static class DocumentsApi
         if (file.Version != body.Version) throw new ApiException(StatusCodes.Status409Conflict, "The file changed meanwhile.");
         var access = (await caller.OpenVaultsAsync(ct)).First(v => v.Name == path.Segments[0]);
         if (access.Vault.Kind == VaultKinds.WebDav) throw ApiErrors.BadRequest("Notes are made from PDFs in a vault, not on a drive.");
-        if (await AiApi.VaultNotForAiAsync(notes, access.Name, ct) || file.NotForAi.Mine || file.NotForAi.Owner) throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
+        if (await notes.VaultNotForAiAsync(access.Name, ct) || file.NotForAi.Mine || file.NotForAi.Owner) throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         RequireWrite(caller, access);
 
         PdfAnalysis analysis;

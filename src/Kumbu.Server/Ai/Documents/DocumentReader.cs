@@ -85,7 +85,20 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
             var (text, problem) = ((string?)null, (string?)null);
             try
             {
-                (text, problem) = await scope.RunAsync(access, (services, caller) => CallAsync(services, caller, job, access.UserKey, first, last, headings, tail, ct), ct);
+                // Asked twice: before the pictures, which cost the sidecar seconds and which a spent budget needs none of, and
+                // again with her access as it is once they are there, as a right, a mark or a limit may have changed meanwhile.
+                var tag = ActionPrompts.NewTag();
+                (var pages, problem) = await scope.RunAsync(access, (services, caller) => DrawAsync(services, caller, job, access.UserKey, tag, first, last, ct), ct);
+                if (pages is not null)
+                {
+                    // The route may ask an upstream for its models, so the access is asked for once more, in a scope of its own:
+                    // one keeps what it read.
+                    var found = await scope.RunAsync(access, (services, caller) => RouteAsync(services, caller, job, access.UserKey, ct), ct);
+                    var system = PdfPrompt.System(tag, headings, tail);
+                    (text, problem) = found is var (_, route)
+                        ? await scope.RunAsync(access, (services, caller) => CallAsync(services, caller, job, route, pages, system, ct), ct)
+                        : (null, LlmErrors.Unavailable);
+                }
             }
             catch (VaultBusyException) when (attempt < Waits.Length)
             {
@@ -106,20 +119,18 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
         }
     }
 
-    private async Task<(string? Text, string? Problem)> CallAsync(
-        IServiceProvider services, RequestCaller caller, DocumentJob job, byte[] userKey, int first, int last, IReadOnlyList<string> headings, string tail, CancellationToken ct)
+    /// <summary>The PDF and the route its pages take, by the person's access now; null for a vault that was just re-encrypted.</summary>
+    private async Task<(StoredAttachment File, AiRoute Route)?> RouteAsync(IServiceProvider services, RequestCaller caller, DocumentJob job, byte[] userKey, CancellationToken ct)
     {
         var (access, file) = await OpenAsync(services, caller, job, ct);
-        AiRoute route;
         try
         {
-            // The route before the pictures, which cost the sidecar seconds: a spent budget needs none.
-            route = await calls.RouteAsync(caller.User!, await store.ReadAsync(caller.User!.Id, userKey, ct), access, null, job.Details.Level, vision: true, ct);
+            return (file, await calls.RouteAsync(caller.User!, await store.ReadAsync(caller.User!.Id, userKey, ct), access, null, job.Details.Level, vision: true, ct));
         }
         catch (ApiException e)
         {
             // Momentary: the vault was read again just now.
-            if (e.Message == AiApi.VaultChangedSentence) return (null, LlmErrors.Unavailable);
+            if (e.Message == AiApi.VaultChangedSentence) return null;
             throw e switch
             {
                 { Code: AiApi.BudgetCode } => DocumentStoppedException.Paused(DocumentReasons.Budget, NextMonth()),
@@ -128,9 +139,14 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
                 _ => DocumentStoppedException.Failed(DocumentReasons.Refused),
             };
         }
+    }
 
+    /// <summary>The pages as the model gets them; null with a problem to try again on, or with none for pages that can't be drawn.</summary>
+    private async Task<(List<LlmPart>? Pages, string? Problem)> DrawAsync(
+        IServiceProvider services, RequestCaller caller, DocumentJob job, byte[] userKey, string tag, int first, int last, CancellationToken ct)
+    {
+        if (await RouteAsync(services, caller, job, userKey, ct) is not var (file, _)) return (null, LlmErrors.Unavailable);
         var pixels = services.GetRequiredService<IAttachmentPixels>();
-        var tag = ActionPrompts.NewTag();
         var parts = new List<LlmPart>();
         try
         {
@@ -145,13 +161,20 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
         }
         catch (PixelsUnavailableException e)
         {
-            return e.Problem is PixelsProblem.Unavailable or PixelsProblem.Busy ? (null, LlmErrors.Unavailable) : (null, null);
+            return (null, e.Problem is PixelsProblem.Unavailable or PixelsProblem.Busy ? LlmErrors.Unavailable : null);
         }
 
-        var system = Preambles.Wrap(PdfPrompt.System(tag, headings, tail), route.Offer.Model.Quirks, route.Adult);
+        return (parts, null);
+    }
+
+    private async Task<(string? Text, string? Problem)> CallAsync(
+        IServiceProvider services, RequestCaller caller, DocumentJob job, AiRoute route, List<LlmPart> pages, string system, CancellationToken ct)
+    {
+        await OpenAsync(services, caller, job, ct);
         var text = new StringBuilder();
         LlmEvent? end = null;
-        await foreach (var e in calls.StreamAsync(route, new LlmCall(route.Offer.Alias, route.Effort, system, "", MaxTokens, parts), caller.User!.Id, "pdf-notes", ct))
+        system = Preambles.Wrap(system, route.Offer.Model.Quirks, route.Adult);
+        await foreach (var e in calls.StreamAsync(route, new LlmCall(route.Offer.Alias, route.Effort, system, "", MaxTokens, pages), caller.User!.Id, "pdf-notes", ct))
         {
             if (e.Type == "text") text.Append(e.Text);
             if (e.Type is "done" or "error") end = e;
@@ -169,7 +192,7 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
         var notes = services.GetRequiredService<EncryptedNoteStore>();
         var file = await notes.GetAttachmentAsync(InVault(access, job.Details.Path), ct);
         if (file is null || file.Version != job.Details.Version) throw DocumentStoppedException.Failed(DocumentReasons.Gone);
-        if (await AiApi.VaultNotForAiAsync(notes, access.Name, ct) || file.NotForAi.Mine || file.NotForAi.Owner) throw DocumentStoppedException.Failed(DocumentReasons.NotForAi);
+        if (await notes.VaultNotForAiAsync(access.Name, ct) || file.NotForAi.Mine || file.NotForAi.Owner) throw DocumentStoppedException.Failed(DocumentReasons.NotForAi);
         return (access, file);
     }
 

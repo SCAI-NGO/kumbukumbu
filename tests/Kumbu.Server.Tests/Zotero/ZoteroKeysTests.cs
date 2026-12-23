@@ -26,7 +26,8 @@ public sealed class ZoteroKeysTests(KumbuAppFactory app)
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    private static readonly Kumbu.Core.Zotero.ZoteroKey Info = new(475425, "ada", true, true, true, false, []);
+    // A name no id or hash in hex can hold by chance, as "ada" can.
+    private static readonly Kumbu.Core.Zotero.ZoteroKey Info = new(475425, "zotero-reader", true, true, true, false, []);
 
     private ZoteroKeys Zotero => app.PublicApi.Services.GetRequiredService<ZoteroKeys>();
 
@@ -62,7 +63,7 @@ public sealed class ZoteroKeysTests(KumbuAppFactory app)
         Assert.True(userDoc.Contains("zoteroKey"));
         Assert.True(userDoc.Contains("zotero"));
         Assert.False(Contains(userDoc.ToBson(), clear));
-        Assert.False(Contains(userDoc.ToBson(), Encoding.UTF8.GetBytes("ada")));
+        Assert.False(Contains(userDoc.ToBson(), Encoding.UTF8.GetBytes(Info.Username)));
         foreach (var key in await Db.GetCollection<BsonDocument>(ApiKeys.CollectionName).Find(new BsonDocument("user", user.User.Id)).ToListAsync(Ct))
         {
             Assert.True(key.Contains("zoteroSlot"));

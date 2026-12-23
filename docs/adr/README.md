@@ -233,5 +233,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0220](0220-ai-actions-read-files-as-pictures-kumbu-renders.md) | AI actions read files as pictures Kumbu² renders | Accepted |
 | [0221](0221-links-between-two-notes-hold-again-once-both-have-moved.md) | Links between two notes hold again once both have moved to another vault | Accepted |
 | [0222](0222-several-proposals-are-decided-together-once-each-was-shown.md) | Several proposals are decided together once each was shown | Accepted |
+| [0223](0223-every-route-command-and-tool-is-tested-against-another-account.md) | Every route, command and tool is tested against another account | Accepted |
+| [0224](0224-a-link-from-another-vault-brings-nothing-along.md) | A link that came from another vault brings no file along, and is not mended back home | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

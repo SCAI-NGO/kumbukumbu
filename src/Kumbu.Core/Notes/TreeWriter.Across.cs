@@ -39,6 +39,12 @@ public sealed partial class TreeWriter
         var leave = new NoteBatch { Changeset = await ChangesetAsync(source, ct) };
         ShellResult? stayed = null;
         if (!await TrashAsync(leave, source, ct)) stayed = Moved(source);
+        else if (leave.Trashes.Where(n => n.NotForAi.Any).Select(n => n.Path).Concat(leave.AttachmentTrashes.Where(a => a.NotForAi.Any && !(a.SourceOf is { } of && copied.Skipped.Contains(of))).Select(a => a.Path))
+            .FirstOrDefault(p => !copied.NotForAi.Contains(p) && !copied.Skipped.Contains(p)) is { } marked)
+        {
+            // Marked since the copy was made, which would go without the mark.
+            stayed = Moved(marked);
+        }
         else
         {
             // What the copy skipped stays where it is (external notes design §6.1).
@@ -66,6 +72,8 @@ public sealed partial class TreeWriter
         // Never cancelled: a client gone away must not leave the copy behind.
         var undo = new NoteBatch { Changeset = await ChangesetAsync(target, CancellationToken.None) };
         foreach (var path in copied.Created) await TrashAsync(undo, path, CancellationToken.None);
+        // What stopped it may be a mark Not for AI on the original: what lies in the trash of it is hidden either way.
+        undo.NotForAi.UnionWith(copied.Created);
         await CommitAsync(undo, target, CancellationToken.None);
         return TreeChange.Failed(stayed);
     }
@@ -75,7 +83,7 @@ public sealed partial class TreeWriter
 
     /// <summary>What a copy into another vault writes beyond the plain copy: each note's text with its links rewritten,
     /// the files brought along, and what it says about them; <see cref="Changed"/> names a path that changed while read, and
-    /// <see cref="Travels"/> is what each note takes along if the original goes (ADR 0221).</summary>
+    /// <see cref="Travels"/> is what each note takes along if the original goes (ADR 0221), a copy only its <see cref="Travels.OfCopy"/>.</summary>
     private sealed record Across(Dictionary<VaultPath, string> Contents, List<(StoredAttachment From, VaultPath To)> Brought, int Rewritten, int LeftBehind)
     {
         public VaultPath? Changed { get; init; }
@@ -126,6 +134,8 @@ public sealed partial class TreeWriter
         var before = new LinkResolver(sourceVault, here.Extracts.Keys, here.Attachments, here.Extracts.ToDictionary(e => e.Key, e => e.Value.Aliases));
         var map = notes.Select(n => (n.From.Path, n.To)).Concat(files.Select(f => (f.From.Path, f.To))).ToDictionary(p => p.Item1, p => p.Item2);
 
+        var ids = await store.VaultIdsAsync(ct);
+        var (home, targetId) = (ids.GetValueOrDefault(sourceVault), ids.GetValueOrDefault(targetVault));
         var brought = new List<(StoredAttachment From, VaultPath To)>();
         var afterFiles = new HashSet<VaultPath>([.. there.Attachments, .. files.Select(f => f.To)]);
         var taken = new HashSet<VaultPath>([.. afterFiles, .. there.Extracts.Keys, .. notes.Select(n => n.To)]);
@@ -136,6 +146,8 @@ public sealed partial class TreeWriter
             {
                 var was = before.Resolve(from.Path, link);
                 if (was is not { Kind: LinkKind.Attachment, Target: { } file } || map.ContainsKey(file) || FolderMarker.Is(file)) continue;
+                // A link that came from another vault takes no file of this one along (ADR 0224).
+                if (home is not null && Travels.WrittenIn(home, from.Travels, link) != home) continue;
                 // A source's file goes only with its note.
                 if (await StoreAttachments.GetAsync(store, file, ct) is not { SourceOf: null } stored) continue;
                 var at = file.WithVault(targetVault);
@@ -162,19 +174,22 @@ public sealed partial class TreeWriter
         var after = new LinkResolver(targetVault, [.. there.Extracts.Keys, .. notes.Select(n => n.To)], afterFiles, aliases);
         // What is hidden from the caller is no target of a mended link, which would name it to them.
         var hidden = await store.HiddenAsync(VaultPath.Root.Child(targetVault), ct);
-        var ids = await store.VaultIdsAsync(ct);
-        var (home, targetId) = (ids.GetValueOrDefault(sourceVault), ids.GetValueOrDefault(targetVault));
-        var arrived = new Arrivals(targetId ?? "", await store.TravelsAsync(targetVault, ct), aliases);
         var travels = new Dictionary<VaultPath, Travels>();
         var leaving = Now;
+        // Those that go now are there as well by then: a link of one may mean another by a place it had there before.
+        var arrived = new Arrivals(
+            targetId ?? "",
+            (await store.TravelsAsync(targetVault, ct)).Concat(home is null ? [] : notes.Select(n => KeyValuePair.Create(n.To, Travels.After(n.From, home, leaving)))), aliases);
         var (rewritten, leftBehind) = (0, 0);
         foreach (var (from, to) in notes)
         {
             var left = new Dictionary<string, Travels.Left>(StringComparer.Ordinal);
             if (home is not null) travels[to] = Travels.After(from, home, leaving, left);
-            void Leave(NoteLink link, Travels.Left what)
+            void Leave(NoteLink link, Travels.Left? what)
             {
+                if (what is null) return;
                 if (left.Count < Travels.MaxLinks) left.TryAdd(Travels.Key(link), what);
+                else if (!left.ContainsKey(Travels.Key(link))) travels[to] = travels[to] with { Partial = true };
             }
 
             // An article's text is its source's, to be copied as it is; the source's relink points its links in the other vault.
@@ -184,15 +199,28 @@ public sealed partial class TreeWriter
             {
                 if (link.Target.Trim().Length == 0) continue;
                 var was = before.Resolve(from.Path, link);
+                var took = from.Travels?.Links.GetValueOrDefault(Travels.Key(link));
+                var writtenIn = home is null ? null : Travels.WrittenIn(home, from.Travels, link);
                 VaultPath? meant;
-                if (!NoteMover.Found(was))
+                if (home is not null && writtenIn != home && (writtenIn is null || writtenIn == targetId))
+                {
+                    // Back in the vault it was written in, or perhaps: only what it meant there counts, and what it led to since isn't told (ADR 0224).
+                    meant = took is null ? null : arrived.Meant(took, link) ?? await StillThereAsync(took);
+                    if (meant is null || hidden.Contains(meant))
+                    {
+                        if (NoteMover.Found(was) && !map.ContainsKey(was.Target!)) leftBehind++;
+                        Leave(link, took);
+                        continue;
+                    }
+                }
+                else if (!NoteMover.Found(was))
                 {
                     // It may name a note that went to the target vault before this one, or one there that this one left (ADR 0221).
                     if (home is null) continue;
-                    var took = from.Travels?.Links.GetValueOrDefault(Travels.Key(link));
-                    if (was.Kind != LinkKind.NotFound && took?.To is null) continue;
-                    meant = took is null ? null : arrived.Meant(took, link) ?? await StillThereAsync(took);
-                    if (took?.To is null) meant ??= NamedHere(from, link);
+                    // An ambiguous one only if it is known which note it meant.
+                    var nowhere = was.Kind == LinkKind.NotFound;
+                    meant = took is not null && (nowhere || took.To is not null) ? arrived.Meant(took, link) ?? await StillThereAsync(took) : null;
+                    if (nowhere && took?.To is null) meant ??= NamedHere(from, link);
                     if (meant is null || hidden.Contains(meant))
                     {
                         Leave(link, took ?? new Travels.Left(null, from.Path.WithVault(home), leaving));
@@ -202,10 +230,16 @@ public sealed partial class TreeWriter
                 else if (!map.TryGetValue(was.Target!, out meant))
                 {
                     leftBehind++;
-                    if (home is not null && was.Kind == LinkKind.Note) Leave(link, new Travels.Left(was.Target!.WithVault(home), from.Path.WithVault(home), leaving));
+                    if (home is null) continue;
+                    var led = was.Kind == LinkKind.Note ? was.Target!.WithVault(home) : null;
+                    // One from a third vault keeps what it meant there, and where it led nowhere means what it led to here.
+                    Leave(link, writtenIn == home ? (led is null ? took : null) ?? new Travels.Left(led, from.Path.WithVault(home), leaving)
+                        : took is { To: null } && led is not null ? took with { To = led, At = leaving }
+                        : took);
                     continue;
                 }
 
+                if (writtenIn != home) Leave(link, took);
                 var now = after.Resolve(to, link);
                 if (NoteMover.Found(now) && now.Target == meant) continue;
                 list.Add((link, NoteMover.Retargeted(link, to, meant, after)));
@@ -214,6 +248,7 @@ public sealed partial class TreeWriter
             if (list.Count == 0) continue;
             if (NoteMover.Apply(from.Content, list) is not { } content) return new Across(contents, [], 0, 0) { Changed = from.Path };
             contents[to] = content;
+            if (travels.TryGetValue(to, out var along)) travels[to] = along.Rewritten(list, content);
             rewritten += list.Count;
         }
 
@@ -274,7 +309,7 @@ public sealed partial class TreeWriter
                 // that vault's folders, and mending it would confirm it.
                 var took = links?.GetValueOrDefault(Travels.Key(link));
                 var meant = took is null ? null : arrived.Meant(took, link);
-                if (took?.To is null) meant ??= arrived.Named(path.WithVault(id), link);
+                if (took?.To is null && Travels.WrittenIn(id, travels.GetValueOrDefault(path), link) == id) meant ??= arrived.Named(path.WithVault(id), link);
                 if (meant is not null && came.Contains(meant)) candidates.Add((path, link, meant, took?.To is not null));
             }
         }
@@ -305,7 +340,8 @@ public sealed partial class TreeWriter
             var upkeep = current.ReadOnly.Any || current.Hidden;
             if (upkeep) batch.LinkRewrites.Add(path);
             batch.Replaces.Add((current, NoteWriter.Next(
-                current, content, Writers.Marked(writer, Mv), reference, now, upkeep ? null : changeset, keepCurrent: true, message: upkeep ? NoteMover.LinkRewrite : null)));
+                current, content, Writers.Marked(writer, Mv), reference, now, upkeep ? null : changeset, keepCurrent: true, message: upkeep ? NoteMover.LinkRewrite : null)
+                with { Travels = current.Travels?.Rewritten(list, content) }));
             count += list.Count;
             // Never named to an agent it is hidden from.
             if (current.Hidden) hidden++;

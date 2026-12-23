@@ -25,15 +25,22 @@ public sealed class AiCalls(
     /// <summary>What a picture counts where the charge is an estimate: about what one of 1.2 megapixels costs.</summary>
     public const int PictureTokens = 1_600;
 
+    /// <summary>The models a run may take, for <see cref="RouteAsync"/>. Listing them can take a while: what is read after this
+    /// is as it is when the run begins.</summary>
+    public async Task<List<Offer>> ListModelsAsync(User user, AiState state, CancellationToken ct) =>
+        (await AiApi.OffersAsync(user, state, upstreams, registry, cache, ct)).Offers;
+
     /// <summary>
     /// The route of a call at <paramref name="level"/> on something in <paramref name="vault"/>, whose rules hold with those of
     /// <paramref name="promptVault"/>, a saved prompt's; <paramref name="vision"/>: it sends pictures. Throws the refusal
     /// (403, 409, or 429 with <see cref="AiApi.BudgetCode"/>). The rules are read here, not handed in, as they may change
-    /// while the models are listed.
+    /// while the models are listed. That happens here, unless <paramref name="listed"/> has them: an upstream that couldn't be
+    /// listed would be asked again, after what is sent was read and checked.
     /// </summary>
-    public async Task<AiRoute> RouteAsync(User user, AiState state, VaultAccess vault, VaultAccess? promptVault, string level, bool vision, CancellationToken ct)
+    public async Task<AiRoute> RouteAsync(
+        User user, AiState state, VaultAccess vault, VaultAccess? promptVault, string level, bool vision, CancellationToken ct, List<Offer>? listed = null)
     {
-        var (offers, _) = await AiApi.OffersAsync(user, state, upstreams, registry, cache, ct);
+        var offers = listed ?? await ListModelsAsync(user, state, ct);
         var maxGroup = await upstreams.MaxGroupAsync(ct);
         // Listing the models can take a while: a vault read again meanwhile may have other rules by now, unknown to the object
         // this run holds; a change made through that object shows in it.

@@ -741,7 +741,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             if (await store.GetAsync(path, ct) is not { } linking || NoteMover.Apply(linking.Content, list) is not { } content) return Failed(token, path.Value, at);
             if (linking.Source is null)
             {
-                batch.Replaces.Add((linking, NoteWriter.Next(linking, content, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true)));
+                batch.Replaces.Add((linking, NoteWriter.Next(linking, content, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true) with { Travels = linking.Travels?.Rewritten(list, content) }));
                 continue;
             }
 

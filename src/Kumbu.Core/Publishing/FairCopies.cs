@@ -38,7 +38,7 @@ public static partial class FairCopies
 
     /// attachment: the attachment an embed's target names (by LinkResolver's rules), or null.
     /// mayCopy: whether that attachment goes with the copy (an image, not unpublishable, its bytes usable).
-    /// ownOrigin: the server's own origin ("https://kumbu.example.org"), whose links count as vault links; null for none.
+    /// ownOrigin: the server's own origin ("https://kumbu.example.org"), whose links count as vault links; null for none. A note's address does at any.
     /// noteLink: the id within the copy of the note a link's target names (without its #subpath; an empty target, as in
     /// <c>[[#Heading]]</c>, names the note itself), or null: then the link is plain text, as without it.
     public static FairCopy Make(
@@ -606,7 +606,7 @@ public static partial class FairCopies
         {
             if (code[i] || Definition(lines, code, i) is not { } d) continue;
             var web = Classify(d.Destination, own) == Kind.Web;
-            var keep = web && d.Clean && !Mentions(string.Join('\n', lines.GetRange(i, d.Last - i + 1)), own);
+            var keep = web && d.Clean && !Mentions(string.Join('\n', lines.GetRange(i, d.Last - i + 1)), own) && !Carries(d.Destination, "", own);
             // A web link that names the server is its text: an empty destination makes it one to the note itself.
             references.TryAdd(Label(d.Label), web && !keep ? "" : d.Destination);
             for (var j = i; j <= d.Last; j++) taken[j] = keep;
@@ -805,8 +805,31 @@ public static partial class FairCopies
         return Dots(new Folded(text).Text);
     }
 
-    /// <summary>Whether the server's host stands in <paramref name="text"/>.</summary>
-    private static bool Mentions(string text, Own? own) => own is not null && text.Length > 0 && own.Mention.IsMatch(Readable(text));
+    /// <summary>Whether the server's host, or a note's address at any, stands in <paramref name="text"/>.</summary>
+    private static bool Mentions(string text, Own? own) =>
+        text.Length > 0 && Readable(text) is var readable && (own?.Mention.IsMatch(readable) == true || AddressRegex().IsMatch(readable));
+
+    /// <summary>Whether another site's link carries the server's host in its query or title, or a note's address anywhere: an
+    /// archive's or a proxy's has it in its path, where a mere host name may be anything.</summary>
+    private static bool Carries(string destination, string title, Own? own) =>
+        Mentions(QueryOf(destination) + "\n" + title, own) || AddressRegex().IsMatch(Readable(destination));
+
+    /// <summary>A note's address, <c>https://…/n/&lt;vault's id&gt;/&lt;path&gt;</c>, at whatever host: the server had another name when it was
+    /// copied, or has several. A move of the note follows it there too (<see cref="Links.VaultLink"/>), so it always holds the path of now.</summary>
+    private const string Address = $@"(?:https?:)?//[^\s/<>]+?{Slash}n{Slash}[0-9a-f]{{32}}(?![0-9a-z-]|_+[0-9a-z]|\.[0-9a-z])[^\s<>]*";
+
+    private const string Slash = "(?:/|&#0*47;|&#x0*2f;|&sol;|%2f)";
+
+    [GeneratedRegex(Address, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AddressRegex();
+
+    /// <summary>The same, anchored where the match starts.</summary>
+    [GeneratedRegex(@"\G" + Address, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AddressHereRegex();
+
+    /// <summary>The path of a note's address.</summary>
+    [GeneratedRegex(@"^/n/[0-9a-f]{32}(?:/|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex AddressPathRegex();
 
     /// <summary>
     /// A text folded as NFKC character by character, without default-ignorable characters (soft hyphen, zero-width
@@ -865,16 +888,22 @@ public static partial class FairCopies
     /// <summary>A destination's query and fragment, where another site may carry a URL of the server.</summary>
     private static string QueryOf(string destination) => destination.IndexOfAny(['?', '#']) is >= 0 and var at ? destination[at..] : "";
 
-    /// <summary>The end of a URL to the server itself starting at <paramref name="p"/>, or 0. A bare host name in
+    /// <summary>The end of a URL to the server itself, or of a note's address at any host, starting at <paramref name="p"/>, or 0. A bare host name in
     /// running text is none; one with a scheme, "www.", a port or a path is, wherever it starts. It is sought in the
     /// folded text, and only up to <paramref name="limit"/>, so a link's text is read once.</summary>
     private static int OwnUrl(Own? own, Folded folded, int p, int limit)
     {
-        if (own is null) return 0;
         var s = folded.Text;
         var at = folded.ToFolded(p);
         var to = folded.ToFolded(limit);
-        if (at >= to || s[at] is not ('h' or 'H' or '/' or 'w' or 'W') && !own.Firsts.Contains(char.ToLowerInvariant(s[at]))) return 0;
+        if (at >= to) return 0;
+        // Its id ends it at the earliest: 32 characters.
+        if (s[at] is 'h' or 'H' or '/' && AddressHereRegex().Match(s, at, to - at) is { Success: true } address)
+        {
+            return Math.Max(folded.ToOriginal(TrimEnd(s, at + 32, at + address.Length)), p + 1);
+        }
+
+        if (own is null || s[at] is not ('h' or 'H' or '/' or 'w' or 'W') && !own.Firsts.Contains(char.ToLowerInvariant(s[at]))) return 0;
         var m = own.Url.Match(s, at, to - at);
         if (!m.Success || m.Index != at) return 0;
         if (!m.Groups["scheme"].Success && !m.Groups["www"].Success && !m.Groups["port"].Success && !m.Groups["path"].Success) return 0;
@@ -902,7 +931,7 @@ public static partial class FairCopies
         // What doesn't parse can't be shown to be elsewhere.
         var url = Readable(protocolRelative ? "https:" + destination : destination);
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Host.Length == 0) return Kind.Other;
-        return own is not null && HostOf(uri) == own.Host ? Kind.Own : Kind.Web;
+        return own is not null && HostOf(uri) == own.Host || AddressPathRegex().IsMatch(uri.AbsolutePath) ? Kind.Own : Kind.Web;
     }
 
     /// <summary>Text with ranges that stay as they are: code, kept web links and autolinks, numbered embeds.</summary>
@@ -1057,13 +1086,13 @@ public static partial class FairCopies
         private readonly Dictionary<int, Match> _wikilinks;
         private readonly Dictionary<string, (int From, int Found)> _next = [];
         private int _budget;
-        private readonly Folded? _folded;
+        private readonly Folded _folded;
 
         public Scanner(Copier copier, string s)
         {
             _copier = copier;
             _s = s;
-            _folded = copier.Own is null ? null : new Folded(s);
+            _folded = new Folded(s);
             _budget = 2 * s.Length + 8192;
             _code = CodeSpans(s);
             _wikilinks = s.Contains("[[", StringComparison.Ordinal) ? WikiLink.LinkRegex().Matches(s).ToDictionary(m => m.Index) : [];
@@ -1125,7 +1154,7 @@ public static partial class FairCopies
                     if (angle.Url is null) htmlEnd = angle.End;
                     // An autolink's text is its URL: a web one stays whole, any other goes whole.
                     else if (Classify(angle.Url, _copier.Own) == Kind.Web && !angle.Url.Any(c => char.IsWhiteSpace(c) || c == '|')
-                        && !Mentions(QueryOf(angle.Url), _copier.Own))
+                        && !Carries(angle.Url, "", _copier.Own))
                     {
                         if (plain) o.Append(angle.Url);
                         else o.Append(s[p..angle.End], kept: true);
@@ -1141,8 +1170,8 @@ public static partial class FairCopies
                 else if ((c == '[' || (c == '!' && p + 1 < limit && s[p + 1] == '[')) && Link(p, limit) is { } link)
                 {
                     var kind = Classify(link.Destination, _copier.Own);
-                    // Another site's link that carries the server's host in its query or title is its text too.
-                    if (kind == Kind.Web && Mentions(QueryOf(link.Destination) + "\n" + link.Title, _copier.Own)) kind = Kind.Own;
+                    // Another site's link that carries one of ours is its text too; a reference's definition was looked through once.
+                    if (kind == Kind.Web && !link.Reference && Carries(link.Destination, link.Title, _copier.Own)) kind = Kind.Own;
                     // In a table row GFM would split a kept destination or title at its '|', and read what follows anew.
                     if (kind == Kind.Web && (link.Destination.Contains('|') || link.Title.Contains('|'))) kind = Kind.Other;
                     if (!plain && kind == Kind.Vault && _copier.MarkdownNoteHref(link.Destination) is { } href)
@@ -1220,7 +1249,7 @@ public static partial class FairCopies
                     else o.Append(s[(p + 1)..end]);
                     p = end;
                 }
-                else if (_folded is not null && OwnUrl(_copier.Own, _folded, p, limit) is > 0 and var ownEnd) p = ownEnd;
+                else if (OwnUrl(_copier.Own, _folded, p, limit) is > 0 and var ownEnd) p = ownEnd;
                 else if (Copier.OtherUrl(s, p, limit) is > 0 and var otherEnd) p = otherEnd;
                 else
                 {
@@ -1230,7 +1259,7 @@ public static partial class FairCopies
             }
         }
 
-        private sealed record LinkAt(bool Embed, int Open, int Close, int End, string Destination, string Title = "");
+        private sealed record LinkAt(bool Embed, int Open, int Close, int End, string Destination, string Title = "", bool Reference = false);
 
         /// <summary>The inline or reference link or image starting at <paramref name="p"/>, within the limit.</summary>
         private LinkAt? Link(int p, int limit)
@@ -1256,7 +1285,7 @@ public static partial class FairCopies
                 end = after;
             }
 
-            return _copier.References.TryGetValue(Label(label), out var destination) ? new LinkAt(embed, open, close, end, destination) : null;
+            return _copier.References.TryGetValue(Label(label), out var destination) ? new LinkAt(embed, open, close, end, destination, Reference: true) : null;
         }
 
         /// <summary>"(destination title)" from the '(' at <paramref name="paren"/>; line breaks may stand in it. All
@@ -1421,7 +1450,7 @@ public static partial class FairCopies
     private static string SafetyNet(Output output, Own? own)
     {
         var s = output.Text.ToString();
-        var folded = own is null ? null : new Folded(s);
+        var folded = new Folded(s);
         var result = new StringBuilder(s.Length);
         var at = 0;
         foreach (var (start, end) in output.Kept)
@@ -1456,13 +1485,13 @@ public static partial class FairCopies
         return cleaned.ToString();
     }
 
-    private static void Clean(string s, int from, int to, StringBuilder result, Own? own, Folded? folded)
+    private static void Clean(string s, int from, int to, StringBuilder result, Own? own, Folded folded)
     {
         (int From, int Found) pairs = (-1, -1), opens = (-1, -1), breaks = (-1, -1), comments = (-1, -1), htmlComments = (-1, -1);
         for (var i = from; i < to; i++)
         {
             var c = s[i];
-            if (own is not null && OwnUrl(own, folded!, i, to) is > 0 and var ownEnd)
+            if (OwnUrl(own, folded, i, to) is > 0 and var ownEnd)
             {
                 i = ownEnd - 1;
                 continue;

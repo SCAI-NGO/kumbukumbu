@@ -445,20 +445,21 @@ public static class AiApi
         AiCalls calls, IOptions<KumbuOptions> options, ILoggerFactory logs, CancellationToken ct)
     {
         var userId = caller.User!.Id;
-        var state = await store.ReadAsync(userId, caller.UserKey!, ct);
-        var custom = body.Action == "prompt" ? await PromptAsync(body.Prompt, notes, catalog, state, ct) : null;
-        var action = custom is not null
-            ? new AiAction(custom.Value.Key, custom.Value.Prompt.Text, custom.Value.Prompt.Mode, custom.Value.Prompt.Level, 64_000)
+        var builtIn = body.Action == "prompt" ? null
             : ActionPrompts.Find(body.Action ?? "") ?? throw ApiErrors.BadRequest("action is proofread, fair-copy, summary, translate or prompt.");
         if (!LevelNames.Contains(body.Level)) throw ApiErrors.BadRequest("level is quick, balanced or thorough.");
-        var target = body.Target?.Trim();
-        if (action.Id == "translate" && target is not { Length: >= 1 and <= 100 }) throw ApiErrors.BadRequest("target is 1 to 100 characters.");
-        if (action.Id != "translate") target = null;
-
+        var target = builtIn?.Id == "translate" ? body.Target?.Trim() : null;
+        if (builtIn?.Id == "translate" && target is not { Length: >= 1 and <= 100 }) throw ApiErrors.BadRequest("target is 1 to 100 characters.");
         var path = ApiPaths.Parse(body.Vault ?? "", body.Path, note: true);
+
+        var state = await store.ReadAsync(userId, caller.UserKey!, ct);
+        // Before the first look at a vault: her access and the marks are to hold when the text goes out.
+        var models = await calls.ListModelsAsync(caller.User, state, ct);
+        var custom = builtIn is null ? await PromptAsync(body.Prompt, notes, catalog, state, ct) : null;
+        var action = builtIn ?? new AiAction(custom!.Value.Key, custom.Value.Prompt.Text, custom.Value.Prompt.Mode, custom.Value.Prompt.Level, 64_000);
         var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no note {path.Value}.");
         if (note.Version != body.Version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
-        if (await VaultNotForAiAsync(notes, path.Segments[0], ct) || note.NotForAi.Mine || note.NotForAi.Owner)
+        if (await notes.VaultNotForAiAsync(path.Segments[0], ct) || note.NotForAi.Mine || note.NotForAi.Owner)
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         }
@@ -482,7 +483,7 @@ public static class AiApi
             if (body0.Length + linked.Sum(l => l.Body.Length) > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, LinkedNotes.TooLongSentence);
         }
 
-        var route = await calls.RouteAsync(caller.User, state, access, custom?.Vault, body.Level, vision: false, ct);
+        var route = await calls.RouteAsync(caller.User, state, access, custom?.Vault, body.Level, vision: false, ct, models);
         var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
         var tag = ActionPrompts.NewTag();
@@ -583,7 +584,7 @@ public static class AiApi
         foreach (var v in vaults.OrderBy(v => !IsHers(v)).ThenBy(v => v.Name != vault).ThenBy(v => v.Name, StringComparer.Ordinal))
         {
             var others = !never.Contains(v.Id);
-            var vaultNotForAi = await VaultNotForAiAsync(notes, v.Name, ct);
+            var vaultNotForAi = await notes.VaultNotForAiAsync(v.Name, ct);
             IReadOnlyDictionary<string, AiResolvedView>? resolved = null;
             if (v.Id != on?.Id && (v.Vault.Adult || v.Vault.AiPolicy is not null))
             {
@@ -644,7 +645,7 @@ public static class AiApi
         var others = !IsHers(vault) || !(await catalog.NeverSharedAsync([vault.Id], ct)).Contains(vault.Id);
         var note = await notes.GetAsync(path, ct) ?? throw ApiErrors.NotFound($"There is no prompt {path.Value}.");
         if (note.Source is not null) throw ApiErrors.BadRequest(NoPromptSentence);
-        if (note.NotForAi.Mine || note.NotForAi.Owner || await VaultNotForAiAsync(notes, path.Segments[0], ct))
+        if (note.NotForAi.Mine || note.NotForAi.Owner || await notes.VaultNotForAiAsync(path.Segments[0], ct))
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiPromptSentence);
         }
@@ -813,10 +814,6 @@ public static class AiApi
     /// <summary>The notes below <paramref name="root"/> that are Not for AI for the caller: by her own mark or the owner's.</summary>
     private static async Task<HashSet<VaultPath>> NotForAiAsync(INoteReader notes, VaultPath root, CancellationToken ct) =>
         [.. (await notes.ListNoteStampsAsync(root, ct)).Where(s => s.NotForAi.Mine || s.NotForAi.Owner).Select(s => s.Path)];
-
-    /// <summary>Whether a vault is Not for AI for the caller: by her own mark or the owner's.</summary>
-    internal static async Task<bool> VaultNotForAiAsync(EncryptedNoteStore notes, string vault, CancellationToken ct) =>
-        await notes.VaultRightsAsync(vault, ct) is { NotForAi: { Mine: true } or { Owner: true } };
 
     private static bool Flag(IReadOnlyDictionary<string, object?>? values, string key) =>
         values?.GetValueOrDefault(key) is true or "true";

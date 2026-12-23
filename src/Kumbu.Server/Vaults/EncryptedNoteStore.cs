@@ -242,14 +242,22 @@ public sealed class EncryptedNoteStore(
         var groupLevel = isOwner
             ? await group.HighestLevelAsync(catalog, access.Id, ct) is { } highest ? seen.Mine ? AccessLevel.Read : highest : (AccessLevel?)null
             : access.Writable ? access.Level : AccessLevel.Read;
-        var notForAi = isOwner
-            ? new ReadOnlySeen(Mine: access.Vault.NotForAi, Owner: false)
-            : new ReadOnlySeen(Mine: MineNotForAi is { } mine && (await mine(ct)).Contains(access.Id), Owner: access.Vault.NotForAi);
+        var notForAi = await NotForAiAsync(access, ct);
         return _rights[vault] = new VaultRights(
             owner, await group.NameAsync(catalog, ct), isOwner, OwnerWrites: isOwner ? access.Writable : !seen.Owner && inactive is null,
             groupLevel, role, Key: access.Level < role && inactive is null ? access.Level : null, inactive,
             new ReadOnlySeen(seen.Mine, seen.Owner), notForAi, Person, NeedsApproval: access.ReadOnlyCode == Refusals.NeedsApproval, Adult: access.Vault.Adult);
     }
+
+    /// <summary>Whether the vault is Not for AI for the caller, by her own mark or the owner's: as it is now, not once per
+    /// request, as it is asked again right before a text or picture goes out.</summary>
+    public async Task<bool> VaultNotForAiAsync(string vault, CancellationToken ct) =>
+        (await VaultsAsync(ct)).TryGetValue(vault, out var access) && await NotForAiAsync(access, ct) is { Mine: true } or { Owner: true };
+
+    private async Task<ReadOnlySeen> NotForAiAsync(VaultAccess access, CancellationToken ct) =>
+        access.IsOwner && access.Membership is null
+            ? new ReadOnlySeen(Mine: access.Vault.NotForAi, Owner: false)
+            : new ReadOnlySeen(Mine: MineNotForAi is { } mine && (await mine(ct)).Contains(access.Id), Owner: access.Vault.NotForAi);
 
     public async Task<(Changeset Changeset, DateTime LastWrite)?> LatestChangesetAsync(string vault, string changesetKey, CancellationToken ct) =>
         await VaultAsync(VaultPath.Root.Child(vault), ct) is { Vault: var v }
@@ -468,7 +476,7 @@ public sealed class EncryptedNoteStore(
 
                 foreach (var current in batch.Trashes)
                 {
-                    if (await TrashInAsync(session, vault, current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
+                    if (await TrashInAsync(session, vault, KeptFromAi(current.Path) is { } hidden ? current with { Protection = hidden } : current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
                     apply.Add(trashed);
                 }
 
@@ -478,7 +486,7 @@ public sealed class EncryptedNoteStore(
                     var deleted = await catalog.Attachments.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
                     if (deleted.DeletedCount == 0) return Refuse(current.Path);
 
-                    var trashed = new TrashedAttachment(current, by, at, batch.Changeset, byRef);
+                    var trashed = new TrashedAttachment(KeptFromAi(current.Path) is { } hidden ? current with { Protection = hidden } : current, by, at, batch.Changeset, byRef);
                     WriterRef.RequireStorable(trashed.Ref);
                     var trashId = ObjectId.GenerateNewId();
                     await catalog.AttachmentTrash.InsertOneAsync(
@@ -533,13 +541,13 @@ public sealed class EncryptedNoteStore(
 
                 foreach (var create in batch.Creates)
                 {
-                    // A new file starts unmarked, a copy too (ADR 0147), and is an article only if the source wrote it or it is a
+                    // A new file starts unmarked, a copy too (ADR 0147), but for one moved here (KeptFromAi), and is an article only if the source wrote it or it is a
                     // copy of one, checked here against the article as stored now (ADR 0176).
                     var given = create;
                     var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
                     if (copied?.Zotero is { } work && copyTerms.TryGetValue(origin.Access.Id, out var terms)) copied = copied with { Zotero = terms(work) };
                     if (strippedCopies && copied?.Zotero is not null) (given, copied) = Zotero.PrivateStrip.CopyStripped(given, copied);
-                    var note = given with { Authorship = Authorship.After(null, given), Protection = null, Source = SourceAfter(byRef, null, given, copied) };
+                    var note = given with { Authorship = Authorship.After(null, given), Protection = KeptFromAi(given.Path), Source = SourceAfter(byRef, null, given, copied) };
                     var id = ObjectId.GenerateNewId();
                     WriterRef.RequireStorable(note.Ref);
                     if (!await InsertNoteAsync(session, vault, id, note, ct)) return Refuse(note.Path);
@@ -562,7 +570,7 @@ public sealed class EncryptedNoteStore(
                 }
 
                 var attachmentTrash = vault.AttachmentTrash;
-                foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = null, SourceOf = owners.GetValueOrDefault(c.Path) })
+                foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = KeptFromAi(c.Path), SourceOf = owners.GetValueOrDefault(c.Path) })
                     .Concat(batch.AttachmentRestores.Select(r => r.Restored with
                     {
                         Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection,
@@ -583,7 +591,7 @@ public sealed class EncryptedNoteStore(
                     var was = vault.Notes[current.Path].Note;
                     var target = given with
                     {
-                        Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given), Travels = Travels.After(was, vault.Id, at),
+                        Authorship = Authorship.After(was, given), Protection = was.Protection, Source = SourceAfter(byRef, was, given), Travels = Travels.After(was, vault.Id, at, given.Travels?.Links),
                     };
                     var id = ObjectId.GenerateNewId();
                     WriterRef.RequireStorable(target.Ref, kept: WriterRef.Keeps(current, target));
@@ -622,6 +630,9 @@ public sealed class EncryptedNoteStore(
                 return () => apply.ForEach(a => a());
             }, ct, adding: batch.AddsData ? Incoming(batch) : null, counted: Counted(batch, byRef));
         }
+
+        // Not for AI in the vault it was moved from, so here too, by her own mark (NoteBatch.NotForAi).
+        Protection? KeptFromAi(VaultPath path) => batch.NotForAi.Contains(path) ? Protection.None.WithNotForAi(MarkedAs(access), true) : null;
 
         Action? Refuse(VaultPath path)
         {
@@ -1988,7 +1999,7 @@ public sealed class EncryptedNoteStore(
             return () =>
             {
                 // Also on a newer object of the vault (one locked and opened again meanwhile): the ids are the documents'.
-                foreach (var target in new[] { v, catalog.Current(v.Id) }.OfType<UnlockedVault>().Distinct())
+                foreach (var target in new[] { v, catalog.Loaded(v.Id) }.OfType<UnlockedVault>().Distinct())
                 {
                     target.Trash = target.Trash.RemoveAll(t => noteIds.Contains(t.Id));
                     target.AttachmentTrash = target.AttachmentTrash.RemoveAll(t => fileIds.Contains(t.Id));
@@ -2283,7 +2294,7 @@ public sealed class EncryptedNoteStore(
     {
         if (paths.Count == 0) return;
         var targets = new List<UnlockedVault> { vault };
-        if (catalog.Current(vault.Id) is { } current && !ReferenceEquals(current, vault))
+        if (catalog.Loaded(vault.Id) is { } current && !ReferenceEquals(current, vault))
         {
             try
             {
@@ -2954,6 +2965,7 @@ public sealed class EncryptedNoteStore(
         if (!a.Renamed) return batch;
         var stored = new NoteBatch { Changeset = batch.Changeset, IsMove = batch.IsMove };
         stored.LinkRewrites.UnionWith(batch.LinkRewrites.Select(a.ToVault));
+        stored.NotForAi.UnionWith(batch.NotForAi.Select(a.ToVault));
         // The note a copy names is in the caller's paths, of whichever vault it is in.
         foreach (var (copy, origin) in batch.SourceCopies) stored.SourceCopies[a.ToVault(copy)] = origin;
         stored.Replaces.AddRange(batch.Replaces.Select(r => (Stored(a, r.Current), Stored(a, r.Next))));

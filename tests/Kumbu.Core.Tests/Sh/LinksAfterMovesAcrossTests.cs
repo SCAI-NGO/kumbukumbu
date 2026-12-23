@@ -185,6 +185,267 @@ public class LinksAfterMovesAcrossTests
         Assert.Equal("[b](/G/b.md)\n[c](/Private/c.md) [[Private/c]]\n", await store.ReadAsync(P("/P/a.md"), Ct));
     }
 
+    [Theory]
+    [InlineData("mv /W/F/secret.md /P/s.md", "mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md")]
+    [InlineData("mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md", "mv /W/F/secret.md /P/s.md")]
+    [InlineData("mv /P/b.md /W/b.md", "mv /W/F/secret.md /P/s.md", "mv /W/b.md /P/b.md")]
+    [InlineData("mv /W/F/secret.md /Q/s.md", "mv /P/b.md /W/b.md", "mv /Q/s.md /W/G/s.md", "mv /W/b.md /P/b.md")]
+    public async Task Nor_is_one_whose_note_goes_to_the_other_vault_and_back(params string[] moves)
+    {
+        // The link is a guess by someone who reads /P only; the owner of all of them moves the notes.
+        var (store, shell) = With(("/P/b.md", "[g](/F/secret.md)\n"), ("/W/F/secret.md", "S\n"));
+
+        foreach (var move in moves) await RunAsync(shell, move);
+
+        Assert.Equal("[g](/F/secret.md)\n", await store.ReadAsync(P("/P/b.md"), Ct));
+    }
+
+    [Fact]
+    public async Task Nor_beyond_the_links_a_note_takes_along()
+    {
+        var fill = string.Concat(Enumerable.Range(0, Travels.MaxLinks).Select(i => $"[x](/no/{i}.md)\n"));
+        foreach (var moves in new string[][]
+        {
+            ["mv /W/F/secret.md /P/s.md", "mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md"],
+            ["mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md", "mv /W/F/secret.md /P/s.md"],
+        })
+        {
+            var (store, shell) = With(("/P/b.md", fill + "[g](/F/secret.md)\n"), ("/W/F/secret.md", "S\n"));
+
+            foreach (var move in moves) await RunAsync(shell, move);
+
+            Assert.EndsWith("[g](/F/secret.md)\n", await store.ReadAsync(P("/P/b.md"), Ct), StringComparison.Ordinal);
+        }
+    }
+
+    [Theory]
+    [InlineData("mv /W/F/secret.md /P/s.md", "mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md")]
+    [InlineData("mv /P/b.md /W/b.md", "mv /W/b.md /P/b.md", "mv /W/F/secret.md /P/s.md")]
+    public async Task Nor_one_that_could_have_meant_two_notes(params string[] moves)
+    {
+        var (store, shell) = With(("/P/b.md", "[[F/secret]]\n"), ("/P/A/F/secret.md", "1\n"), ("/P/B/F/secret.md", "2\n"), ("/W/F/secret.md", "S\n"));
+
+        foreach (var move in moves) await RunAsync(shell, move);
+
+        Assert.Equal("[[F/secret]]\n", await store.ReadAsync(P("/P/b.md"), Ct));
+    }
+
+    [Theory]
+    [InlineData("mv /P/b.md /W/F/b.md", "mv /W/F/ /P/X/")]
+    [InlineData("mv /P/b.md /W/F/b.md", "mv /W/F/ /Q/", "mv /Q/F/ /P/X/")]
+    public async Task Nor_one_whose_note_comes_back_in_one_folder_with_what_it_named(params string[] moves)
+    {
+        var (store, shell) = With(("/P/b.md", "[g](/F/secret.md)\n"), ("/W/F/secret.md", "S\n"));
+
+        foreach (var move in moves) await RunAsync(shell, move);
+
+        Assert.Equal("[g](/F/secret.md)\n", await store.ReadAsync(P("/P/X/F/b.md"), Ct));
+    }
+
+    [Theory]
+    [InlineData("mv", "mv", "/P/b.md")]
+    [InlineData("mv", "mv", "/Q/b.md")]
+    [InlineData("mv", "cp", "/P/b.md")]
+    [InlineData("cp", "mv", "/P/c.md")]
+    [InlineData("cp", "cp", "/P/c.md")]
+    [InlineData("cp", "cp", "/Q/b.md")]
+    public async Task A_file_never_comes_along_for_a_link_written_in_another_vault(string there, string on, string to)
+    {
+        var (store, shell) = With(("/P/b.md", "![g](/F/secret.pdf)\n"));
+        store.AddAttachment("/W/F/secret.pdf");
+        await RunAsync(shell, $"{there} /P/b.md /W/b.md");
+
+        var answer = await RunAsync(shell, $"{on} /W/b.md {to}");
+
+        Assert.DoesNotContain("brought along", answer, StringComparison.Ordinal);
+        Assert.Contains("1 link leads to what stayed in W", answer, StringComparison.Ordinal);
+        Assert.Null(await store.GetAttachmentAsync(P(to[..2] + "/F/secret.pdf"), Ct));
+    }
+
+    /// <summary>What its note was through in between: a rename of the file there, another place, a copy, the trash, a third vault.</summary>
+    [Theory]
+    [InlineData("![g](/F/secret.pdf)", "/P/b.md", "mv /P/b.md /W/b.md", "mv /W/F/secret.pdf /W/G/s.pdf", "mv /W/b.md /P/b.md")]
+    [InlineData("![g](F/secret.pdf)", "/P/b.md", "mv /P/b.md /W/b.md", "mv /W/b.md /W/N/b.md", "mv /W/N/b.md /P/b.md")]
+    [InlineData("![g](/F/secret.pdf)", "/P/b.md", "mv /P/b.md /W/F/b.md", "mv /W/F/ /Q/", "mv /Q/F/b.md /P/b.md")]
+    [InlineData("![g](/F/secret.pdf)", "/P/c.md", "mv /P/b.md /W/b.md", "cp /W/b.md /W/c.md", "mv /W/c.md /P/c.md")]
+    [InlineData("![g](/F/secret.pdf)", "/P/b.md", "mv /P/b.md /W/b.md", "rm /W/b.md", "restore /W/b.md", "mv /W/b.md /P/b.md")]
+    [InlineData("![[F/secret.pdf]]", "/P/c.md", "cp /P/b.md /W/c.md", "mv /W/c.md /P/c.md")]
+    public async Task A_file_never_comes_along_whatever_its_note_was_through(string link, string to, params string[] moves)
+    {
+        // The last one led to a note of that name where it was written.
+        var (store, shell) = With(("/P/b.md", $"{link}\n"), ("/P/F/secret.pdf.md", "a note\n"));
+        store.AddAttachment("/W/F/secret.pdf");
+
+        foreach (var move in moves[..^1]) await RunAsync(shell, move);
+        var answer = await RunAsync(shell, moves[^1]);
+
+        Assert.DoesNotContain("brought along", answer, StringComparison.Ordinal);
+        Assert.NotNull(await store.GetAsync(P(to), Ct));
+        Assert.Empty(await store.ListAttachmentsUnderAsync(P("/P"), Ct));
+    }
+
+    [Theory]
+    [InlineData("/P/X/F/b.md", "mv /P/b.md /W/F/b.md", "mv /W/F/ /P/X/")]
+    [InlineData("/P/X/F/b.md", "mv /P/b.md /W/F/b.md", "mv /W/F/ /Q/", "mv /Q/F/ /P/X/")]
+    [InlineData("/P/c.md", "mv /W/F/secret.md /P/s.md", "cp /P/b.md /W/c.md", "mv /W/c.md /P/c.md")]
+    public async Task Nor_does_a_link_tell_where_it_led_in_between(string at, params string[] moves)
+    {
+        // There is a note at that place where it was written, too: that one it means.
+        var (store, shell) = With(("/P/b.md", "[g](/F/secret.md)\n"), ("/P/F/secret.md", "another\n"), ("/W/F/secret.md", "S\n"));
+
+        foreach (var move in moves) await RunAsync(shell, move);
+
+        Assert.Equal("[g](/F/secret.md)\n", await store.ReadAsync(P(at), Ct));
+    }
+
+    [Fact]
+    public async Task Two_notes_that_come_home_together_from_different_vaults_find_each_other()
+    {
+        var (store, shell) = With(("/W/b.md", "[n](/F/n.md)\n"), ("/W/F/n.md", "N\n"));
+
+        foreach (var move in new[] { "mv /W/F/n.md /P/F/n.md", "mv /W/b.md /Q/F/b.md", "mv /P/F/n.md /Q/F/n.md", "mv /Q/F/ /W/X/" }) await RunAsync(shell, move);
+
+        Assert.Equal("[n](/X/F/n.md)\n", await store.ReadAsync(P("/W/X/F/b.md"), Ct));
+    }
+
+    [Fact]
+    public async Task Beyond_the_links_a_note_takes_along_a_copy_brings_no_file_either()
+    {
+        var fill = "[a](/a.md) " + string.Concat(Enumerable.Range(1, Travels.MaxLinks - 1).Select(i => $"[x](/no/{i}.md) "));
+        var (store, shell) = With(("/P/a.md", "A\n"), ("/P/b.md", fill + "![g](/F/secret.pdf)\n"));
+        store.AddAttachment("/W/F/secret.pdf");
+
+        await RunAsync(shell, "cp /P/b.md /W/c.md");
+        await RunAsync(shell, "mv /W/c.md /P/c.md");
+
+        Assert.Empty(await store.ListAttachmentsUnderAsync(P("/P"), Ct));
+    }
+
+    [Fact]
+    public async Task Nor_once_there_is_room_in_the_record_again()
+    {
+        var fill = string.Concat(Enumerable.Range(0, Travels.MaxLinks).Select(i => $"[x](/no/{i}.md) "));
+        var (store, shell) = With(("/P/b.md", fill + "![g](/F/secret.pdf)\n"));
+        store.AddAttachment("/W/F/secret.pdf");
+        await RunAsync(shell, "mv /P/b.md /W/b.md");
+        await RunAsync(shell, "mv /W/b.md /P/b.md");
+        store.Put((await store.GetAsync(P("/P/b.md"), Ct))! with { Content = "![g](/F/secret.pdf)\n" });
+
+        await RunAsync(shell, "mv /P/b.md /W/b.md");
+        await RunAsync(shell, "cp /W/b.md /W/c.md");
+        await RunAsync(shell, "mv /W/b.md /P/b.md");
+        await RunAsync(shell, "mv /W/c.md /P/c.md");
+
+        Assert.Empty(await store.ListAttachmentsUnderAsync(P("/P"), Ct));
+    }
+
+    [Fact]
+    public async Task Many_renames_do_not_fill_the_record()
+    {
+        var (store, shell) = With([
+            ("/P/b.md", string.Concat(Enumerable.Range(0, 100).Select(i => $"[x](/D0/n{i}.md) ")) + "\n"),
+            .. Enumerable.Range(0, 100).Select(i => ($"/W/D0/n{i}.md", "N\n"))]);
+        store.AddAttachment("/W/i.png");
+        await RunAsync(shell, "mv /P/b.md /W/b.md");
+        for (var i = 0; i < 12; i++) await RunAsync(shell, $"mv /W/D{i}/ /W/D{i + 1}/");
+        var note = (await store.GetAsync(P("/W/b.md"), Ct))!;
+        store.Put(note with { Content = note.Content + "![i](/i.png)\n" });
+
+        await RunAsync(shell, "mv /W/b.md /Q/b.md");
+
+        Assert.Equal(["/Q/i.png"], (await store.ListAttachmentsUnderAsync(P("/Q"), Ct)).Select(a => a.Path.Value));
+    }
+
+    [Fact]
+    public async Task A_copy_was_never_where_another_note_lay_before_it()
+    {
+        var (store, shell) = With(("/W/a.md", "[c](/c.md)\n"), ("/W/c.md", "C\n"), ("/P/b.md", "[z](/zz.md)\n"));
+
+        foreach (var move in new[] { "mv /P/b.md /W/b.md", "mv /W/a.md /P/a.md", "mv /W/c.md /W/old.md", "cp /W/b.md /W/c.md", "mv /W/c.md /P/H/other.md", "mv /W/old.md /P/H/c.md" }) await RunAsync(shell, move);
+
+        Assert.Equal("[c](/H/c.md)\n", await store.ReadAsync(P("/P/a.md"), Ct));
+    }
+
+    [Fact]
+    public async Task A_link_that_led_somewhere_else_on_the_way_still_means_its_note_at_home()
+    {
+        var (store, shell) = With(("/W/b.md", "[n](/F/n.md)\n"), ("/W/F/n.md", "N\n"));
+
+        foreach (var move in new[] { "mv /W/F/n.md /P/F/n.md", "mv /W/b.md /Q/b.md", "mv /P/F/n.md /Q/F/n.md", "mv /Q/b.md /P/b.md", "mv /P/b.md /W/b.md", "mv /Q/F/n.md /W/H/n.md" }) await RunAsync(shell, move);
+
+        Assert.Equal("[n](/H/n.md)\n", await store.ReadAsync(P("/W/b.md"), Ct));
+    }
+
+    [Fact]
+    public async Task Nor_does_a_copy_forget_it_on_its_second_way()
+    {
+        var (store, shell) = With(("/P/b.md", "![g](/F/secret.pdf) [n](/F/n.md)\n"), ("/W/F/n.md", "N\n"));
+        store.AddAttachment("/W/F/secret.pdf");
+
+        await RunAsync(shell, "mv /P/b.md /W/b.md");
+        await RunAsync(shell, "cp /W/b.md /Q/b.md");
+        store.AddAttachment("/Q/F/secret.pdf");
+        store.Put((await store.GetAsync(P("/W/F/n.md"), Ct))! with { Path = P("/Q/F/n.md") });
+        var answer = await RunAsync(shell, "mv /Q/b.md /P/c.md");
+
+        Assert.DoesNotContain("brought along", answer, StringComparison.Ordinal);
+        await RunAsync(shell, "mv /Q/F/n.md /P/n.md");
+        Assert.Equal("![g](/F/secret.pdf) [n](/F/n.md)\n", await store.ReadAsync(P("/P/c.md"), Ct));
+    }
+
+    [Theory]
+    [InlineData("mv", true)]
+    [InlineData("cp", false)]
+    public async Task A_mark_Not_for_AI_set_while_the_files_are_copied_goes_with_them(string how, bool goes)
+    {
+        var (store, shell) = With(("/W/F/a.md", "A\n"));
+        var file = store.AddAttachment("/W/F/big.pdf");
+        store.BlobReadToEnd = () =>
+        {
+            store.BlobReadToEnd = null;
+            store.Put(store.GetAsync(P("/W/F/a.md"), Ct).Result! with { NotForAi = new(Mine: true, Owner: false) });
+            store.Put(file with { NotForAi = new(Mine: true, Owner: false) });
+        };
+        NoteBatch? copy = null;
+        store.OnCommit = batch => copy ??= batch;
+
+        await RunAsync(shell, $"{how} /W/F/ /P/G/");
+
+        Assert.Equal(goes ? ["/P/G/F/a.md", "/P/G/F/big.pdf"] : [], copy!.NotForAi.Select(p => p.Value).Order());
+    }
+
+    [Fact]
+    public async Task A_note_marked_Not_for_AI_just_before_it_goes_stays()
+    {
+        var (store, shell) = With(("/W/a.md", "A\n"));
+        store.OnCommit = _ =>
+        {
+            store.OnCommit = null;
+            store.Put(store.GetAsync(P("/W/a.md"), Ct).Result! with { NotForAi = new(Mine: true, Owner: false) });
+        };
+
+        var answer = await shell.RunAsync("mv /W/a.md /P/a.md", Ct);
+
+        Assert.Equal("mv: nothing was moved: /W/a.md changed meanwhile; try again", answer.Output);
+        Assert.NotNull(await store.GetAsync(P("/W/a.md"), Ct));
+        Assert.Null(await store.GetAsync(P("/P/a.md"), Ct));
+        // What was there of it is as hidden in the trash.
+        Assert.Equal(["/P/a.md"], store.LastBatch!.NotForAi.Select(p => p.Value));
+    }
+
+    [Theory]
+    [InlineData("mv /P/b.md /W/b.md", "mv /W/b.md /Q/b.md", "mv /W/F/plan.md /Q/plan.md")]
+    [InlineData("mv /P/b.md /W/b.md", "mv /W/F/plan.md /Q/plan.md", "mv /W/b.md /Q/b.md")]
+    public async Task A_note_made_in_the_wrong_vault_keeps_the_link_it_was_meant_to_have(params string[] moves)
+    {
+        // Meant as /W's plan, to which it leads once its note is there; then both go on to a third vault.
+        var (store, shell) = With(("/P/b.md", "[g](/F/plan.md)\n"), ("/W/F/plan.md", "S\n"));
+
+        foreach (var move in moves) await RunAsync(shell, move);
+
+        Assert.Equal("[g](/plan.md)\n", await store.ReadAsync(P("/Q/b.md"), Ct));
+    }
+
     [Fact]
     public async Task Moved_by_mistake_and_back_to_another_folder()
     {

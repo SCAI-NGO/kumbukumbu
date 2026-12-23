@@ -32,7 +32,7 @@ internal static class DescribeApi
     private const int MaxTokens = 16_000;
 
     internal static async Task RunAsync(
-        DescribeRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore files, IAttachmentPixels pixels, AiStore store, AiRuns runs,
+        DescribeRequest body, HttpContext http, RequestCaller caller, EncryptedNoteStore files, VaultCatalog catalog, IAttachmentPixels pixels, AiStore store, AiRuns runs,
         AiCalls calls, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         if (!AiApi.LevelNames.Contains(body.Level)) throw ApiErrors.BadRequest("level is quick, balanced or thorough.");
@@ -47,11 +47,13 @@ internal static class DescribeApi
         using var slot = AiApi.Enter(runs, user.Id, options.Value.AiActions);
 
         // Before the route: rendering takes a while, and the vault's rules and the budget are to hold when the picture goes out; so are the
-        // file's version and marks, read once more below.
+        // file's version and marks and her access to the vault, read once more below.
         var picture = await PictureAsync(pixels, file, ct);
         var route = await calls.RouteAsync(user, state, access, promptVault: null, body.Level, vision: true, ct);
         await store.ChangeAsync(user.Id, caller.UserKey!, s => s.Remembered[Action] = body.Level, ct);
         await FileAsync(files, path, body.Version, ct);
+        // The request keeps the vaults it opened; a membership may have ended since.
+        if ((await catalog.OpenForUserAsync(user.Id, caller.UserKey!, ct)).All(v => v.Id != access.Id)) throw ApiErrors.NotFound($"There is no vault '{access.Name}'.");
 
         var tag = "picture-" + ActionPrompts.NewTag()["note-".Length..];
         var system = Preambles.Wrap(DocumentPrompts.Describe(language, tag), route.Offer.Model.Quirks, route.Adult);
@@ -66,7 +68,7 @@ internal static class DescribeApi
     {
         var file = await files.GetAttachmentAsync(path, ct) ?? throw await NoteApi.MissingAsync(files, path, ct);
         if (file.Version != version) throw new ApiException(StatusCodes.Status409Conflict, ChangedSentence);
-        if (await AiApi.VaultNotForAiAsync(files, path.Segments[0], ct) || file.NotForAi.Mine || file.NotForAi.Owner)
+        if (await files.VaultNotForAiAsync(path.Segments[0], ct) || file.NotForAi.Mine || file.NotForAi.Owner)
         {
             throw new ApiException(StatusCodes.Status403Forbidden, NotForAiSentence);
         }

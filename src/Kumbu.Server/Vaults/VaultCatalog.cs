@@ -137,7 +137,11 @@ public sealed partial class VaultCatalog(
     internal IReadOnlyList<UnlockedVault> OpenVaults => [.. _open.Values];
 
     /// <summary>Whether this very object of the vault is unlocked now, also while a run holds the vault up.</summary>
-    internal bool IsOpen(UnlockedVault vault) => _open.TryGetValue(vault.Id, out var open) && ReferenceEquals(open, vault);
+    internal bool IsOpen(UnlockedVault vault) => ReferenceEquals(Loaded(vault.Id), vault);
+
+    /// <summary>The object of the vault in the working set, also while a run or a deletion waits for it, which may yet give up and
+    /// leave it as it is: what a change has to tell, where <see cref="Current"/> is what may be used.</summary>
+    internal UnlockedVault? Loaded(string vaultId) => _open.GetValueOrDefault(vaultId);
 
     /// <summary>
     /// Raised with a vault's id after every committed change to its notes or trash, and when it is deleted: what the
@@ -1831,7 +1835,7 @@ public sealed partial class VaultCatalog(
                 gateHeld = false;
                 await UnderLoadingAsync(vault, () =>
                 {
-                    if (Current(vault.Id) is { } unknown) Forget(unknown, new InvalidOperationException("The outcome of a rename isn't known."));
+                    if (Loaded(vault.Id) is { } unknown) Forget(unknown, new InvalidOperationException("The outcome of a rename isn't known."));
                 });
                 throw;
             }
@@ -1843,7 +1847,7 @@ public sealed partial class VaultCatalog(
             gateHeld = false;
             await UnderLoadingAsync(vault, () =>
             {
-                if (Current(vault.Id) is { } current)
+                if (Loaded(vault.Id) is { } current)
                 {
                     current.DisplayName = display;
                     current.ForgetRebased();
@@ -1862,7 +1866,7 @@ public sealed partial class VaultCatalog(
         // Queued before the gate goes, which keeps the changes in order; not waited for under it. A deletion holds _loading
         // across its transaction and a load across its reads, and this vault's writers, who never need it, would wait on
         // the gate meanwhile. Plain _loading, not EnterLoadingAsync: a run of this vault needs the gate, which goes only
-        // once this wait is queued, and while a run holds the vault Current() is null, so the action does nothing.
+        // once this wait is queued, and takes the object out of _open under _loading, so after the action.
         var loading = _loading.WaitAsync(CancellationToken.None);
         vault.Gate.Release();
         await loading;

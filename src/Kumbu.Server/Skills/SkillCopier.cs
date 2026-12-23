@@ -61,8 +61,9 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
 
     internal sealed record Source(VaultAccess? Access, VaultPath? Folder, string Name, IReadOnlyList<SourceFile> Files);
 
-    /// <summary>A file relative to the skill's folder: a note's or text file's text, or an attachment's bytes.</summary>
-    internal sealed record SourceFile(string Path, string? Text, byte[]? Bytes, (int W, int H)? Dimensions);
+    /// <summary>A file relative to the skill's folder: a note's or text file's text, or an attachment's bytes; whether it is Not
+    /// for AI, which it stays where it moves (ADR 0148).</summary>
+    internal sealed record SourceFile(string Path, string? Text, byte[]? Bytes, (int W, int H)? Dimensions, bool NotForAi = false);
 
     private async Task<VaultPath> RunAsync(SkillCopyRequest request, bool move, CancellationToken ct)
     {
@@ -94,10 +95,13 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
         }
 
         await RequireFreeAsync(target, folder, command, ct);
-        var attachments = await WriteAsync(folder, source.Files, async () =>
+        // A copy starts unmarked.
+        var files = move ? source.Files : [.. source.Files.Select(f => f with { NotForAi = false })];
+        var attachments = await WriteAsync(folder, files, async () =>
         {
             if (source is { Access: { } access, Folder: { } at }) await CarryStateAsync(access, at, target, folder, ct);
         }, ct);
+        if (move) await KeepMarksAsync(store, source, folder, ct);
         if (move) await LeaveAsync(attachments, source, folder, ct);
         return folder;
     }
@@ -197,8 +201,8 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
             {
                 var path = Inside(folder, file.Path);
                 var result = file.Bytes is { } bytes
-                    ? (await attachments.WriteAsync(path.Value, bytes, file.Dimensions, null, ct)).Result
-                    : await writer.WriteAsync(path.Value, file.Text!, null, ct);
+                    ? (await attachments.WriteAsync(path.Value, bytes, file.Dimensions, null, ct, file.NotForAi)).Result
+                    : await writer.WriteAsync(path.Value, file.Text!, null, ct, notForAi: file.NotForAi);
                 if (result.IsError) throw Failed(result);
                 written.Add(path);
             }
@@ -245,10 +249,11 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
         var size = attachments.Sum(a => a.Current.Size);
         if (size > MarketplaceIndex.MaxSkillBytes) throw TooLarge(folder);
         var files = new List<SourceFile>();
+        var hidden = (await store.ListNoteStampsAsync(folder, ct)).Where(n => n.NotForAi.Any).Select(n => n.Path).ToHashSet();
         foreach (var note in await store.ReadNotesUnderAsync(folder, ct))
         {
             size += Encoding.UTF8.GetByteCount(note.Content);
-            files.Add(new SourceFile(note.Path.Value[prefix..], note.Content, null, null));
+            files.Add(new SourceFile(note.Path.Value[prefix..], note.Content, null, null, hidden.Contains(note.Path)));
         }
 
         if (size > MarketplaceIndex.MaxSkillBytes) throw TooLarge(folder);
@@ -257,7 +262,7 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
             var bytes = await StoreAttachments.ReadBytesAsync(store, attachment.Path, attachment.Current, ct)
                 ?? throw new ContentMissingException($"The content of {attachment.Path.Value} is missing.");
             var dimensions = attachment.Current is { Width: { } w, Height: { } h } ? (w, h) : ((int W, int H)?)null;
-            files.Add(new SourceFile(attachment.Path.Value[prefix..], null, bytes, dimensions));
+            files.Add(new SourceFile(attachment.Path.Value[prefix..], null, bytes, dimensions, attachment.NotForAi.Any));
         }
 
         if (files.Count == 0) throw ApiErrors.NotFound($"There is no skill at {from}.");
@@ -321,6 +326,21 @@ internal sealed class SkillCopier(EncryptedNoteStore store, NoteWriter writer, P
             SkillCodes = [.. r.SkillCodes.Where(c => !Under(c.Path, into)), .. codes],
             Origins = [.. r.Origins.Where(o => !Under(o.Path, into)), .. origins],
         }, ct);
+    }
+
+    /// <summary>A file marked Not for AI while the skill was being copied is so where it moves too; should it not take the mark,
+    /// the source stays, whole and marked.</summary>
+    internal static async Task KeepMarksAsync(EncryptedNoteStore store, Source source, VaultPath copied, CancellationToken ct)
+    {
+        foreach (var file in source.Files.Where(f => !f.NotForAi))
+        {
+            var from = Inside(source.Folder!, file.Path);
+            var marked = from.IsNote ? (await store.GetAsync(from, ct))?.NotForAi.Any : (await StoreAttachments.GetAsync(store, from, ct))?.NotForAi.Any;
+            if (marked is true && await store.SetNotForAiAsync(Inside(copied, file.Path), true, ct) is not true)
+            {
+                throw new ApiException(StatusCodes.Status409Conflict, $"Copied to {copied.Value}, but {source.Folder!.Value} stayed where it was; remove it by hand if you meant to move it.");
+            }
+        }
     }
 
     /// <summary>

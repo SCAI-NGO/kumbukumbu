@@ -25,7 +25,12 @@ if [ -n "${E2E_PROXY_CA:-}" ]; then
 fi
 # The model's volume outlives the stack (compose.search.yaml): created once, kept between runs.
 if [ "${E2E_SEARCH:-}" = 1 ]; then docker volume create kumbu-e2e-models >/dev/null; fi
-if [ "${E2E_PREBUILT:-}" = 1 ]; then compose up -d --no-build --wait; else compose up -d --build --wait; fi
+if [ "${E2E_PREBUILT:-}" = 1 ]; then build=--no-build; else build=--build; fi
+if ! compose up -d "$build" --wait; then
+  # Before it is taken down: why a container ended or never got healthy.
+  compose logs --no-color --tail 50 >&2
+  exit 1
+fi
 healthy=
 for _ in $(seq 1 60); do
   if [ "$(curl -fsS http://localhost:8080/healthz 2>/dev/null)" = ok ]; then healthy=1; break; fi
