@@ -386,6 +386,55 @@ public sealed class NotForAiTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task What_a_person_brings_back_from_a_checkpoint_has_the_marks_it_had_there()
+    {
+        var (alice, key, _) = await HiddenInCheckpointAsync();
+        foreach (var file in new[] { "notes/Work/Tagebuch.md", "files/Work/scan.png", "notes/Work/index.md" })
+        {
+            using var removed = await alice.SendAsync(HttpMethod.Delete, $"/api/{file}");
+            Assert.True(removed.IsSuccessStatusCode, await removed.Content.ReadAsStringAsync(Ct));
+        }
+
+        using var previewed = await alice.SendAsync(HttpMethod.Post, "/api/vaults/Work/checkpoints/before/preview", new { });
+        var plan = (await RestClient.JsonAsync(previewed))["plan"]!.GetValue<string>();
+        using var restored = await alice.SendAsync(HttpMethod.Post, "/api/vaults/Work/checkpoints/before/restore", new { plan });
+        Assert.Equal(HttpStatusCode.OK, restored.StatusCode);
+
+        var (_, ls) = await alice.ShAsync("ls /Work", key);
+        Assert.Contains("index.md", ls, StringComparison.Ordinal);
+        Assert.DoesNotContain("Tagebuch", ls, StringComparison.Ordinal);
+        Assert.DoesNotContain("scan.png", ls, StringComparison.Ordinal);
+        Assert.Equal((true, false), await MarksAsync(alice, "/api/notes/Work/Tagebuch.md"));
+    }
+
+    [Fact]
+    public async Task What_an_agent_brings_back_one_by_one_keeps_another_members_marks()
+    {
+        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
+        await owner.CreateAsync("plan.md", "# Plan\n");
+        await owner.CreateFileAsync("plan.png", FileApiTests.Png(4, 4));
+        var key = await owner.KeyAsync("Claude", KeyRight.Maintain);
+        var member = await RestClient.NewAsync(app.PublicApi, "Own");
+        await owner.ShareWithAsync(member, "Team", MemberRole.Write);
+        await MarkAsync(member, "/Team/plan.md", true);
+        await MarkAsync(member, "/Team/plan.png", true);
+        using (var made = await owner.SendAsync(HttpMethod.Post, "/api/vaults/Work/checkpoints", new { name = "before" })) Assert.Equal(HttpStatusCode.Created, made.StatusCode);
+        await Share.TrustAgentsAsync(app.PublicApi.Services, owner.User.Id, await owner.VaultIdAsync());
+        foreach (var name in new[] { "plan.md", "plan.png" })
+        {
+            var (rmFailed, removed) = await owner.ShAsync($"rm /Work/{name}", key);
+            Assert.False(rmFailed, removed);
+            var (failed, text) = await owner.ShAsync($"restore --checkpoint before /Work/{name}", key);
+            Assert.False(failed, text);
+            Assert.Contains("it had been removed", text, StringComparison.Ordinal);
+        }
+
+        Assert.Equal((true, false), await MarksAsync(member, "/api/notes/Team/plan.md"));
+        var tree = await RestClient.JsonAsync(await member.GetAsync("/api/vaults/Team/tree"));
+        Assert.All(tree["root"]!["notes"]!.AsArray(), n => Assert.True(n!["notForAiMine"]!.GetValue<bool>()));
+    }
+
+    [Fact]
     public async Task An_agents_restore_leaves_a_note_alone_that_the_checkpoint_hides_from_it()
     {
         var (alice, key, _) = await HiddenInCheckpointAsync();

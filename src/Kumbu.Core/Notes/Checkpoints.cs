@@ -335,7 +335,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             // Before the store, which would refuse it as a clash: the sentence says what is in the way.
             if (await writer.RoomAsync("restore", path, ct) is { } taken) return taken;
             var created = new StoredNote(path, then, 1, label, writer.Now, [], Ref: writer.Caller.ReferenceIn(path.Segments[0]));
-            return await store.TryCreateAsync(created, ct)
+            return (await store.TryCommitAsync(new NoteBatch { Creates = { created }, Checkpoint = name }, label, writer.Caller.ReferenceIn(path.Segments[0]), writer.Now, ct)).Count == 0
                 ? Written($"restored {path.Value} from checkpoint '{name}' (it had been removed)", created.Path, created.Version)
                 : ShellResult.Error($"restore: {path.Value} was created by someone else just now; try again");
         }
@@ -369,7 +369,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
             if (await store.IsDamagedAsync(path, ct)) return ShellResult.Error(Damage.Message("restore", path));
             if (await writer.RoomAsync("restore", path, ct) is { } taken) return taken;
             var created = new StoredAttachment(path, then, 1, label, writer.Now, [], null, writer.Caller.ReferenceIn(path.Segments[0]));
-            return (await store.TryCommitAsync(new NoteBatch { AttachmentCreates = { created } }, label, writer.Caller.ReferenceIn(path.Segments[0]), writer.Now, ct)).Count == 0
+            return (await store.TryCommitAsync(new NoteBatch { AttachmentCreates = { created }, Checkpoint = name }, label, writer.Caller.ReferenceIn(path.Segments[0]), writer.Now, ct)).Count == 0
                 ? Written($"restored {path.Value} from checkpoint '{name}' (it had been removed)", path, created.Version)
                 : ShellResult.Error($"restore: {path.Value} was created by someone else just now; try again");
         }
@@ -721,7 +721,7 @@ public sealed class Checkpoints(INoteStore store, NoteWriter writer, Plans plans
         if (changed.Count > 0) return Failed(token, string.Join(", ", changed), at);
 
         var label = Writers.Marked(by, "restore");
-        var batch = new NoteBatch();
+        var batch = new NoteBatch { Checkpoint = checkpoint.Name };
         foreach (var (now1, then) in work.Changed.Values) batch.Replaces.Add((now1, NoteWriter.Next(now1, then, label, writer.Caller.ReferenceIn(scope.Segments[0]), at, changeset: null, keepCurrent: true)));
         foreach (var (path, then) in work.Back) batch.Creates.Add(new StoredNote(path, then, 1, label, at, [], Ref: writer.Caller.ReferenceIn(scope.Segments[0])));
         foreach (var (to, (moving, then)) in work.Moved)

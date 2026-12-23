@@ -67,6 +67,10 @@ public sealed class NoteBatch
     /// unmarked. And what the batch trashes of such a move that was taken back. Only <see cref="TreeWriter"/>, and the two writers where their caller says so (a skill's move), add to it, and a store copies it when it translates a batch's paths.</summary>
     public HashSet<Paths.VaultPath> NotForAi { get; } = [];
 
+    /// <summary>The checkpoint, by its name, that the batch's creates come back from: the store gives them the marks Not for AI
+    /// it holds of them (ADR 0153).</summary>
+    public string? Checkpoint { get; init; }
+
     /// <summary>Whether the batch writes content, and so passes the storage quota: a note or attachment created,
     /// replaced or restored. A move's link rewrites aren't (<see cref="IsMove"/>); trashes and moves never are.</summary>
     public bool AddsData =>
