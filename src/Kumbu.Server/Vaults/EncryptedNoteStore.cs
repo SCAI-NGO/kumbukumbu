@@ -411,7 +411,10 @@ public sealed class EncryptedNoteStore(
         VaultPath? conflict = null;
         IReadOnlyList<ObjectId> withdrawn = [];
         var createdNotes = new List<StoredNote>();
-        var replaced = batch.Trashes.Select(t => t.Path).Concat(batch.AttachmentTrashes.Select(t => t.Path)).ToHashSet();
+        HashSet<VaultPath> replaced = batch.Overwrites ? [.. batch.Trashes.Select(t => t.Path), .. batch.AttachmentTrashes.Select(t => t.Path)] : [];
+        var held = batch.Checkpoint is { } name ? vault.Checkpoints.FirstOrDefault(c => c.Checkpoint.Name == name) : null;
+        // Removed since it was read: its marks aren't known any more, and nothing may come back without them.
+        if (batch.Checkpoint is not null && held is null) return asked;
         var written = zoteroCopies ? await Zotero.ZoteroItems.LockedAsync(access, CommitAsync, ct) : await CommitAsync();
 
         if (written) await DeleteAiLinksAsync(withdrawn);
@@ -453,7 +456,7 @@ public sealed class EncryptedNoteStore(
                     // At another revision than the working set's, the record would be computed from a state it doesn't replace.
                     if (!vault.Notes.TryGetValue(current.Path, out var entry) || entry.Note.Revision != current.Revision) return Refuse(current.Path);
                     // The marks are the stored state's (ADR 0147): no caller's state changes them; nor the source's record but the source's (ADR 0176).
-                    var next = given with { Authorship = Authorship.After(entry.Note, given), Protection = entry.Note.Protection, Source = SourceAfter(byRef, entry.Note, given) };
+                    var next = given with { Authorship = Authorship.After(entry.Note, given), Protection = MarksOf(current.Path, entry.Note.Protection), Source = SourceAfter(byRef, entry.Note, given) };
                     if (!await ReplaceAtRevisionAsync(session, catalog.Notes, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealNote(entry.Id, next), ct))
                     {
                         return Refuse(current.Path);
@@ -466,7 +469,7 @@ public sealed class EncryptedNoteStore(
                 {
                     WriterRef.RequireStorable(given.Ref, kept: WriterRef.Keeps(current, given));
                     if (!vault.Attachments.TryGetValue(current.Path, out var entry)
-                        || given with { Protection = entry.Attachment.Protection, SourceOf = owners.GetValueOrDefault(given.Path) } is var next
+                        || given with { Protection = MarksOf(current.Path, entry.Attachment.Protection), SourceOf = owners.GetValueOrDefault(given.Path) } is var next
                         && !await ReplaceAtRevisionAsync(session, catalog.Attachments, vault, entry.Id, current.Path, current.Revision, next.Revision, vault.SealAttachment(entry.Id, next), ct))
                     {
                         return Refuse(current.Path);
@@ -635,12 +638,14 @@ public sealed class EncryptedNoteStore(
         // Not for AI in the vault it was moved from, so here too, by her own mark (NoteBatch.NotForAi).
         Protection? KeptFromAi(VaultPath path) => batch.NotForAi.Contains(path) ? Protection.None.WithNotForAi(MarkedAs(access), true) : null;
 
-        // Beside the file's own marks those of the file it replaces, as a replace keeps them (ADR 0147), and those a checkpoint
-        // it comes back from holds of it (ADR 0153). What goes to the trash is still in the working set here.
+        // Beside the file's own marks those of the file whose place it takes, as a replace keeps them (ADR 0147), and the ones
+        // Not for AI of the checkpoint its content comes from (ADR 0153). What goes to the trash is still in the working set here.
         Protection? MarksOf(VaultPath path, Protection? own)
         {
             if (replaced.Contains(path)) own = Protection.Both(own, vault.Notes.TryGetValue(path, out var note) ? note.Note.Protection : vault.Attachments.TryGetValue(path, out var file) ? file.Attachment.Protection : null);
-            return batch.Checkpoint is { } name && vault.Checkpoints.FirstOrDefault(c => c.Checkpoint.Name == name) is { } held ? Protection.Both(own, held.Marks.GetValueOrDefault(path)) : own;
+            return held is not null && batch.FromCheckpoint.Contains(path) && held.Marks.TryGetValue(path, out var then)
+                ? Protection.Both(own, new Protection(NotForAi: then.NotForAi, NotForAiBy: then.NotForAiBy))
+                : own;
         }
 
         Action? Refuse(VaultPath path)
@@ -2972,7 +2977,8 @@ public sealed class EncryptedNoteStore(
     private static NoteBatch Stored(VaultAccess a, NoteBatch batch)
     {
         if (!a.Renamed) return batch;
-        var stored = new NoteBatch { Changeset = batch.Changeset, IsMove = batch.IsMove, Checkpoint = batch.Checkpoint };
+        var stored = new NoteBatch { Changeset = batch.Changeset, IsMove = batch.IsMove, Checkpoint = batch.Checkpoint, Overwrites = batch.Overwrites };
+        stored.FromCheckpoint.UnionWith(batch.FromCheckpoint.Select(a.ToVault));
         stored.LinkRewrites.UnionWith(batch.LinkRewrites.Select(a.ToVault));
         stored.NotForAi.UnionWith(batch.NotForAi.Select(a.ToVault));
         // The note a copy names is in the caller's paths, of whichever vault it is in.
