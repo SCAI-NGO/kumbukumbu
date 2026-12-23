@@ -9,7 +9,7 @@ Two security fixes for 1.0.0. Update soon, above all where people you don't know
 ### Fixed
 
 - **The library that reads YAML is up to date** (GHSA-r5w3-c3gf-w53h). YamlDotNet, which reads the properties at the top of a note, had a flaw rated high that could stop the server. 1.0.1 brings the fixed version, 18.1.2. The flaw gave nobody access to notes, and nothing in your notes or settings changes with the update.
-- **Not for AI stays where you set it.** A note or file could lose the mark in some cases, and your agents could read it again. That no longer happens. A mark lost before the update doesn't come back by itself: look through the notes and files you keep from AI once, and set it again where it is missing.
+- **Not for AI holds in one more case.** We found a case in which a note or file lost the mark, and your agents could then read it. It keeps the mark there now. A mark lost before the update doesn't come back by itself: look through the notes and files you keep from AI once, and set it again where it is missing.
 
 ## 1.0.0 (2026-12-12)
 
