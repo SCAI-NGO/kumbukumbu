@@ -107,10 +107,12 @@ export class SyncEngine {
   /** Paths with local work not yet done, retried by every check until it succeeds. */
   private readonly dirty = new Set<string>();
   /**
-   * Both names of every rename whose job hasn't run yet, and how many such jobs name them. No other job decides them:
-   * the old name looks deleted and the new one new, and a file Kumbu² makes anew has none of its marks.
+   * Both names of every rename whose job hasn't run yet, and how many such jobs name them. syncPath leaves them to that
+   * job: the old name looks deleted and the new one new, and a file Kumbu² makes anew has none of its marks.
    */
   private readonly renaming = new Map<string, number>();
+  /** Moves that ended without an answer, by the new name: the next list tells whether they were made. */
+  private readonly unanswered = new Map<string, { from: string; base: Version }>();
   /** Key → the path as the file system spells it (NFD on some, or another case). */
   private readonly localPathOf = new Map<string, string>();
   private readonly attachments = new Set<string>();
@@ -168,6 +170,7 @@ export class SyncEngine {
     this.markersRefused = false;
     // A stop drops the jobs still waiting; the full check decides their names.
     this.renaming.clear();
+    this.unanswered.clear();
     await this.check(true);
   }
 
@@ -314,11 +317,13 @@ export class SyncEngine {
       if (this.firstSyncChoose !== null) return false;
       const base = this.state.bases[fk];
       // Whatever the file holds by now: only a move keeps its marks and its history, and a change is sent after it.
-      if (base !== undefined && this.state.bases[tk] === undefined) {
+      if (base !== undefined && fk !== tk) {
         let moved: MoveResult = { ok: false };
         try {
-          moved = await this.o.remote.move(fk, tk);
+          // The new name's own file must have gone for this one to take it; its deletion may still be waiting.
+          if (await this.makeWay(tk)) moved = await this.o.remote.move(fk, tk);
         } catch (e) {
+          if (e instanceof OfflineError) this.unanswered.set(tk, { from: fk, base });
           // A name the server refuses: the delete plus create below meets the same rule and lists it.
           if (!(e instanceof RejectedError)) throw e;
         }
@@ -328,15 +333,28 @@ export class SyncEngine {
           delete this.state.bases[fk];
           this.state.bases[tk] = base;
           await this.save();
-          await this.syncUnlessRenamed(tk, moved.version, false);
+          await this.syncPath(tk, moved.version, false);
+          // Where "Plan.md" and "plan.md" are one file, the old name still finds the renamed one.
+          if (this.o.local.caseInsensitive && fk.toLowerCase() === tk.toLowerCase()) this.dirty.delete(fk);
           // Usually nothing is there any more. A new file still being typed in waits for its debounce.
-          if (!this.debounces.has(fk)) await this.syncUnlessRenamed(fk, null, false);
+          else if (!this.debounces.has(fk)) await this.syncPath(fk, null, false);
           return;
         }
       }
-      await this.syncUnlessRenamed(fk, this.state.bases[fk] ?? null, false);
-      await this.syncUnlessRenamed(tk, this.state.bases[tk] ?? null, false);
+      await this.syncPath(fk, this.state.bases[fk] ?? null, false);
+      await this.syncPath(tk, this.state.bases[tk] ?? null, false);
     });
+  }
+
+  /** Removes in Kumbu² what a renamed file has replaced here. False if it changed there meanwhile, so it stays. */
+  private async makeWay(key: string): Promise<boolean> {
+    const base = this.state.bases[key];
+    if (base === undefined) return true;
+    const result = isFile(key) ? await this.o.remote.removeFile(key, base) : await this.o.remote.remove(key, base);
+    if (!result.ok && result.conflict !== null) return false;
+    delete this.state.bases[key];
+    await this.save();
+    return true;
   }
 
   /** One rename naming the key is no longer waiting. */
@@ -344,11 +362,18 @@ export class SyncEngine {
     const waiting = (this.renaming.get(key) ?? 0) - 1;
     if (waiting > 0) this.renaming.set(key, waiting);
     else this.renaming.delete(key);
+    this.dirty.add(key);
   }
 
-  /** syncPath, but a name with a rename still waiting is left to that job; it is dirty until then. */
-  private async syncUnlessRenamed(key: string, remote: Version | null, damagedPossible: boolean): Promise<void> {
-    if (!this.renaming.has(key)) await this.syncPath(key, remote, damagedPossible);
+  /** A move whose answer was lost, but which the list shows done: the new name takes the base over, as after an answer. */
+  private settleUnanswered(answer: VersionsAnswer, remote: Map<string, Version | null>): void {
+    for (const [to, { from, base }] of this.unanswered) {
+      const gone = answer.full ? (remote.get(from) ?? null) === null : remote.get(from) === null;
+      if (!gone || remote.get(to) !== base || this.state.bases[from] !== base || this.state.bases[to] !== undefined) continue;
+      delete this.state.bases[from];
+      this.state.bases[to] = base;
+    }
+    this.unanswered.clear();
   }
 
   /**
@@ -457,7 +482,7 @@ export class SyncEngine {
       // Decided by the first sync, with its choice, once it runs again.
       if (this.firstSyncChoose !== null) return false;
       // As far as this device knows, the server is at the base; a 409 says otherwise.
-      await this.syncUnlessRenamed(key, this.state.bases[key] ?? null, false);
+      await this.syncPath(key, this.state.bases[key] ?? null, false);
     }, `path:${key}`);
   }
 
@@ -468,6 +493,7 @@ export class SyncEngine {
     if (this.checkedRights !== null && this.rights !== this.checkedRights) this.retryRefused();
     this.checkedRights = this.rights;
     const { remote, keys } = await this.resolve(answer);
+    this.settleUnanswered(answer, remote);
     const damagedPossible = answer.full && answer.damaged > 0;
     let pathFailed = false;
     for (const key of keys) {
@@ -477,7 +503,9 @@ export class SyncEngine {
       // Still being typed in: its debounce uploads it (spec §6, rule 6), unless the server has news for it.
       if (this.debounces.has(key) && known === base) continue;
       try {
-        await this.syncUnlessRenamed(key, known, damagedPossible);
+        await this.syncPath(key, known, damagedPossible);
+        // Left to a rename, which doesn't know this news: asked for again.
+        if (this.renaming.has(key) && known !== base) pathFailed = true;
       } catch (e) {
         if (e instanceof OfflineError || e instanceof AuthError) throw e;
         // One path's local trouble doesn't hold up the others; it is listed and tried again by every check.
@@ -737,6 +765,7 @@ export class SyncEngine {
   }
 
   private async syncPath(key: string, remote: Version | null, damagedPossible: boolean): Promise<void> {
+    if (this.renaming.has(key)) return;
     // Decided now; set again below if Kumbu² still can't hand it over.
     this.unserved.delete(key);
     if (this.eligibility(key) !== "sync" || this.caseClashes.has(key)) {
@@ -766,6 +795,8 @@ export class SyncEngine {
         return;
       }
       const { content, version: local } = await this.readLocal(key, path, stat);
+      // Renamed since: what was read says nothing about it any more.
+      if (this.renaming.has(key)) return;
       // Gone here: nothing left that could be too large.
       if (local === null) this.tooLarge.delete(key);
       const base = this.state.bases[key] ?? null;

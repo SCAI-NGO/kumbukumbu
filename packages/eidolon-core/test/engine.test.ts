@@ -366,6 +366,117 @@ describe("normal use", () => {
     expect(h.server.notes.get("a.md")!.content).toBe("new");
   });
 
+  test.each([["idle", false], ["busy", true]])("a file renamed to the name of one just deleted is moved there: %s", async (_, busy) => {
+    const h = await harness({ synced: { "a.md": "one", "b.md": "two" } });
+    const release = busy ? h.server.hold("versions") : () => undefined;
+    const check = busy ? h.engine.check(false) : Promise.resolve();
+    h.files.userDelete("b.md");
+    h.engine.localDeleted("b.md");
+    h.files.userRename("a.md", "b.md");
+    h.engine.localRenamed("a.md", "b.md");
+    release();
+    await check;
+    await settle(h, 2000);
+    expect(h.server.calls.map((c) => c.method).filter((m) => m !== "versions")).toEqual(["remove", "move"]);
+    expect([...h.server.notes].map(([path, note]) => [path, note.content])).toEqual([["b.md", "one"]]);
+    expect(h.state.state.bases).toEqual({ "b.md": await versionOf("one") });
+  });
+
+  test("a file renamed while an agent's edit of it comes down is moved, and gets the edit", async () => {
+    const h = await harness({ synced: { "a.md": "one" } });
+    await h.server.agentWrite("a.md", "agent");
+    const release = h.server.hold("read");
+    const check = h.engine.check(false);
+    await waitFor(() => h.server.count("read") === 1);
+    h.files.userRename("a.md", "b.md");
+    h.engine.localRenamed("a.md", "b.md");
+    release();
+    await check;
+    await settle(h, 2000);
+    expect(h.server.count("move")).toBe(1);
+    expect(h.server.count("put")).toBe(0);
+    expect([...h.files.files]).toEqual([["b.md", "agent"]]);
+    expect([...h.server.notes.keys()]).toEqual(["b.md"]);
+  });
+
+  test("a file renamed while a check reads it is moved", async () => {
+    const h = await harness({ synced: { "a.md": "one" } });
+    const read = h.files.read.bind(h.files);
+    vi.spyOn(h.files, "read").mockImplementationOnce((path) => {
+      h.files.userRename("a.md", "b.md");
+      h.engine.localRenamed("a.md", "b.md");
+      return read(path);
+    });
+    await h.engine.check(true);
+    await settle(h, 2000);
+    expect(h.server.count("move")).toBe(1);
+    expect(h.server.count("remove")).toBe(0);
+    expect([...h.server.notes.keys()]).toEqual(["b.md"]);
+  });
+
+  test("a note that came under the old name of a new file meanwhile is asked for again", async () => {
+    const h = await harness({ synced: { "0.md": "zero" } });
+    h.files.userEdit("a.md", "mine");
+    h.engine.localChanged("a.md");
+    await h.server.agentWrite("a.md", "agent");
+    const release = h.server.hold("versions");
+    const check = h.engine.check(false);
+    const cursor = h.state.state.cursor;
+    h.files.userRename("a.md", "b.md");
+    h.engine.localRenamed("a.md", "b.md");
+    release();
+    await check;
+    await settle(h, 2000);
+    expect(h.state.state.cursor).toBe(cursor);
+    await h.engine.check(false);
+    expect(h.files.files.get("a.md")).toBe("agent");
+    expect(h.server.notes.get("b.md")!.content).toBe("mine");
+  });
+
+  test("a move whose answer was lost is found done by the next check, and the edit goes up", async () => {
+    const h = await harness({ synced: { "a.md": "one" } });
+    const move = h.server.move.bind(h.server);
+    vi.spyOn(h.server, "move").mockImplementationOnce(async (from, to) => {
+      await move(from, to);
+      throw new OfflineError("The connection was lost.");
+    });
+    h.files.userRename("a.md", "b.md");
+    h.files.userEdit("b.md", "two");
+    h.engine.localRenamed("a.md", "b.md");
+    await waitFor(() => h.engine.status().mode === "offline");
+    await h.engine.check(false);
+    expect([...h.files.files]).toEqual([["b.md", "two"]]);
+    expect([...h.server.notes].map(([path, note]) => [path, note.content])).toEqual([["b.md", "two"]]);
+    expect(h.conflicts).toEqual([]);
+  });
+
+  test("a file renamed during the first sync is moved", async () => {
+    const h = await harness({ synced: { "a.md": "one" }, start: false });
+    const release = h.server.hold("versions");
+    const first = h.engine.firstSync(() => Promise.resolve("both"));
+    await waitFor(() => h.server.count("versions") === 1);
+    h.files.userRename("a.md", "b.md");
+    h.engine.localRenamed("a.md", "b.md");
+    release();
+    await first;
+    await settle(h, 2000);
+    expect(h.server.count("move")).toBe(1);
+    expect(h.server.count("remove")).toBe(0);
+  });
+
+  test("a rename that changes only the case, during a check, leaves one note", async () => {
+    const h = await harness({ synced: { "a.md": "one" }, caseInsensitive: true });
+    const release = h.server.hold("versions");
+    const check = h.engine.check(true);
+    await waitFor(() => h.server.count("versions") === 1);
+    h.files.userRename("a.md", "A.md");
+    h.engine.localRenamed("a.md", "A.md");
+    release();
+    await check;
+    await settle(h, 2000);
+    expect([...h.server.notes.keys()]).toEqual(["A.md"]);
+  });
+
   test("a rename the server refuses falls back to delete plus create and is not read as offline", async () => {
     const h = await harness({ synced: { "a.md": "one" } });
     h.server.failNext("move", new RejectedError("Names may not contain ':'."));

@@ -407,6 +407,17 @@ describe("kept folders renamed and deleted here", () => {
     expect(h.state.state.bases).toEqual({ "New/.vaultkeep": MARKER_VERSION, "New/Sub/.vaultkeep": MARKER_VERSION });
   });
 
+  test("a folder renamed only in case keeps one marker where both names are one folder", async () => {
+    const h = await harness({ synced: { "0.md": "0" }, remoteFiles: { "Old/.vaultkeep": new Uint8Array() }, caseInsensitive: true });
+    // As such a disk answers: any case finds the file.
+    const stat = h.files.stat.bind(h.files);
+    vi.spyOn(h.files, "stat").mockImplementation((path) => stat([...h.files.binaries.keys()].find((k) => k.toLowerCase() === path.toLowerCase()) ?? path));
+    userRenamesFolder(h, "Old", "old", [".vaultkeep"]);
+    h.engine.localFolderRenamed("Old", "old");
+    await settle(h, 2000);
+    expect([...h.server.files.keys()]).toEqual(["old/.vaultkeep"]);
+  });
+
   test("a rename reported for the folder and its subfolder moves each marker once", async () => {
     const h = await harness();
     await synced(h, "Old/.vaultkeep");
