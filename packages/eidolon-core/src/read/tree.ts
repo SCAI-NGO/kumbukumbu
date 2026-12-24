@@ -9,6 +9,7 @@ import { versionOf } from "../engine/version";
 import { inArchive } from "../links/archive";
 import { isFolderMarker, kindOf, mediaTypeOf } from "../links/formats";
 import { textOrder } from "../links/order";
+import type { ReadableVault } from "./held";
 
 export interface TreeFile {
   name: string;
@@ -59,7 +60,7 @@ export function locate(mirror: SealedMirror, path: string): { vault: VaultMirror
 }
 
 /** A path the person sees: listed or held, not removed here, never a dot file (no folder marker either). */
-function shown(vault: VaultMirror, path: string): boolean {
+function shown(vault: ReadableVault, path: string): boolean {
   return !vault.removedHere(path) && !path.split("/").some((s) => s.startsWith("."));
 }
 
@@ -68,7 +69,7 @@ function shown(vault: VaultMirror, path: string): boolean {
  * folder marker keeps its folder but is no file of it. Built from the inventory, so it is whole before the texts are
  * here. No flags: they come from the note's tags, read only by the local index (work package 6).
  */
-export function treeOf(vault: VaultMirror, name: string): TreeView {
+export function treeOf(vault: ReadableVault, name: string): TreeView {
   const root = `/${name}`;
   const files: { segments: string[]; file: TreeFile | null; mtime: number | null }[] = [];
   for (const e of vault.list()) {
