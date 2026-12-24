@@ -319,7 +319,7 @@ public sealed class EncryptedNoteStore(
 
             foreach (var current in batch.Trashes)
             {
-                if (await TrashInAsync(session, vault, current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
+                if (await TrashInAsync(session, vault, KeptFromAi(current.Path) is { } hidden ? current with { Protection = hidden } : current, by, byRef, at, batch.Changeset, ct) is not { } trashed) return Refuse(current.Path);
                 apply.Add(trashed);
             }
 
@@ -329,7 +329,7 @@ public sealed class EncryptedNoteStore(
                 var deleted = await catalog.Attachments.DeleteOneAsync(session, AtRevision(entry.Id, current.Revision, vault.PathId(current.Path)), cancellationToken: ct);
                 if (deleted.DeletedCount == 0) return Refuse(current.Path);
 
-                var trashed = new TrashedAttachment(current, by, at, batch.Changeset, byRef);
+                var trashed = new TrashedAttachment(KeptFromAi(current.Path) is { } hidden ? current with { Protection = hidden } : current, by, at, batch.Changeset, byRef);
                 WriterRef.RequireStorable(trashed.Ref);
                 var trashId = ObjectId.GenerateNewId();
                 await catalog.AttachmentTrash.InsertOneAsync(
@@ -384,8 +384,8 @@ public sealed class EncryptedNoteStore(
 
             foreach (var given in batch.Creates)
             {
-                // A new file starts unmarked, a copy too (ADR 0147).
-                var created = given with { Authorship = Authorship.After(null, given), Protection = null };
+                // A new file starts unmarked, a copy too (ADR 0147), but for one moved here (KeptFromAi).
+                var created = given with { Authorship = Authorship.After(null, given), Protection = KeptFromAi(given.Path) };
                 var id = ObjectId.GenerateNewId();
                 WriterRef.RequireStorable(created.Ref);
                 if (!await InsertNoteAsync(session, vault, id, created, ct)) return Refuse(created.Path);
@@ -403,7 +403,7 @@ public sealed class EncryptedNoteStore(
             }
 
             var attachmentTrash = vault.AttachmentTrash;
-            foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = null })
+            foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = KeptFromAi(c.Path) })
                 .Concat(batch.AttachmentRestores.Select(r => r.Restored with { Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection })))
             {
                 var id = ObjectId.GenerateNewId();
@@ -466,6 +466,9 @@ public sealed class EncryptedNoteStore(
         }
 
         return written ? [] : [access.ToCaller(conflict ?? paths[0])];
+
+        // Not for AI in the vault it was moved from, so here too, by her own mark (NoteBatch.NotForAi).
+        Protection? KeptFromAi(VaultPath path) => batch.NotForAi.Contains(path) ? Protection.None.WithNotForAi(MarkedAs(access), true) : null;
 
         Action? Refuse(VaultPath path)
         {
@@ -2140,6 +2143,7 @@ public sealed class EncryptedNoteStore(
         if (!a.Renamed) return batch;
         var stored = new NoteBatch { Changeset = batch.Changeset, IsMove = batch.IsMove };
         stored.LinkRewrites.UnionWith(batch.LinkRewrites.Select(a.ToVault));
+        stored.NotForAi.UnionWith(batch.NotForAi.Select(a.ToVault));
         stored.Replaces.AddRange(batch.Replaces.Select(r => (Stored(a, r.Current), Stored(a, r.Next))));
         stored.Moves.AddRange(batch.Moves.Select(m => (Stored(a, m.Current), Stored(a, m.Target))));
         stored.Trashes.AddRange(batch.Trashes.Select(n => Stored(a, n)));
