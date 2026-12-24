@@ -96,6 +96,9 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
     /// <summary>Per user, when she last marked a vault discreet or not; kept as long as a ticket asked before it lives.</summary>
     private readonly ConcurrentDictionary<string, DateTime> _marks = new(StringComparer.Ordinal);
     private readonly Presence _presence = new(time);
+
+    /// <summary>Held while a note's editors are read and told; nothing else is locked inside it.</summary>
+    private readonly Lock _telling = new();
     private long _opened;
     private readonly CancellationTokenSource _stopping = new();
     private Task? _checks;
@@ -206,7 +209,10 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
             // Who is editing already, as this connection is shown it.
             foreach (var vaultId in connection.Vaults.Keys)
             {
-                foreach (var path in _presence.PathsOf(vaultId)) Tell(connection, vaultId, path, _presence.EditorsOf(vaultId, path));
+                foreach (var path in _presence.PathsOf(vaultId))
+                {
+                    lock (_telling) Tell(connection, vaultId, path, _presence.EditorsOf(vaultId, path));
+                }
             }
 
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, connection.Closed);
@@ -690,8 +696,12 @@ public sealed class SyncHub(VaultCatalog catalog, ApiKeys keys, Sessions session
     /// <summary>The editors of a note, to every session connection that has its vault, each rendered for that connection.</summary>
     private void Broadcast(string vaultId, string path)
     {
-        var editors = _presence.EditorsOf(vaultId, path);
-        foreach (var connection in _connections.Keys) Tell(connection, vaultId, path, editors);
+        // One at a time: of two that announce at once, the older state could otherwise replace the newer one and stay.
+        lock (_telling)
+        {
+            var editors = _presence.EditorsOf(vaultId, path);
+            foreach (var connection in _connections.Keys) Tell(connection, vaultId, path, editors);
+        }
     }
 
     private static void Tell(Connection connection, string vaultId, string path, IReadOnlyList<PresenceEditor> editors)

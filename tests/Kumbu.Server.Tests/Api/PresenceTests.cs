@@ -88,18 +88,39 @@ public sealed class PresenceTests(KumbuAppFactory app) : IAsyncDisposable
 
         // One state, rendered for each: Bob sees the owner by name and Carol as another user; Alice sees Carol's label.
         Assert.Equal([$"\"{alice.User.Display}\"", WriterLabels.AnotherUser], await EditorsAsync(bobs));
-        Assert.Equal(["Carol"], (await DrainPresenceAsync(alices))[^1]);
+        Assert.Equal(["Carol"], await EditorsOnceAsync(alices, 1));
         await EditingAsync(doras, "dorasgarten", "plan.md", on: true);
         Assert.Equal([$"\"{alice.User.Display}\"", "2 other users"], await EditorsAsync(bobs));
-        Assert.Equal(["Carol", "Dora"], (await DrainPresenceAsync(alices))[^1]);
+        Assert.Equal(["Carol", "Dora"], await EditorsOnceAsync(alices, 2));
     }
 
-    /// <summary>Every presence state that arrives until a second passes without one, in order.</summary>
-    private static async Task<List<string[]>> DrainPresenceAsync(WebSocket socket)
+    /// <summary>The first state with <paramref name="count"/> editors, past those before it: only the last state is sure to be sent.</summary>
+    private static async Task<string[]> EditorsOnceAsync(WebSocket socket, int count)
     {
-        var states = new List<string[]>();
-        while (await PresenceAsync(socket, TimeSpan.FromSeconds(1)) is { } presence) states.Add(Editors(presence));
-        return states;
+        while (true)
+        {
+            var editors = await EditorsAsync(socket);
+            if (editors.Length == count) return editors;
+        }
+    }
+
+    /// <summary>What several announce at once is told in one order: an older state never comes after a newer one and stays.</summary>
+    [Fact]
+    public async Task Whoever_starts_and_stops_editing_at_the_same_moment_is_told_right()
+    {
+        var (alice, bob, carol) = await SharedAsync();
+        using var alices = await OpenAsync(Api, alice);
+        using var bobs = await OpenAsync(Api, bob);
+        using var carols = await OpenAsync(Api, carol);
+
+        for (var i = 0; i < 300; i++)
+        {
+            foreach (var on in new[] { true, false })
+            {
+                await Task.WhenAll(EditingAsync(alices, "Gartenarbeit", "plan.md", on), EditingAsync(bobs, "garten", "plan.md", on), EditingAsync(carols, "beete", "plan.md", on));
+                Assert.Equal(on ? ["Bob", "Carol"] : [], await EditorsOnceAsync(alices, on ? 2 : 0));
+            }
+        }
     }
 
     [Fact]
