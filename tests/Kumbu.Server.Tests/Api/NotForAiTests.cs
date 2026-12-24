@@ -2,9 +2,12 @@
 using System.Net;
 using System.Text.Json.Nodes;
 using Kumbu.Core.Notes;
+using Kumbu.Core.Paths;
 using Kumbu.Server.Accounts;
+using Kumbu.Server.Auth;
 using Kumbu.Server.Sharing;
 using Kumbu.Server.Tests.Sharing;
+using Kumbu.Server.Vaults;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Protocol;
 
@@ -178,6 +181,69 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         var (_, again) = await member.ShAsync("ls /Team", memberKey);
         Assert.DoesNotContain("plan.md", again, StringComparison.Ordinal);
         Assert.True((await RestClient.JsonAsync(await member.GetAsync("/api/notes/Team/plan.md")))["notForAiOwner"]!.GetValue<bool>());
+    }
+
+    private static async Task<(bool Mine, bool Owner)> MarksAsync(RestClient user, string url)
+    {
+        var view = await RestClient.JsonAsync(await user.GetAsync(url));
+        return (view["notForAiMine"]!.GetValue<bool>(), view["notForAiOwner"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("/Work/Privat/Tagebuch.md", "/Privat/Tagebuch.md")]
+    [InlineData("/Work/Privat/", "/")]
+    public async Task A_mark_goes_along_into_another_vault_and_so_does_its_pictures(string from, string to)
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        using (var made = await alice.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Second" })) Assert.True(made.IsSuccessStatusCode);
+        await alice.CreateAsync("Privat/Tagebuch.md", "# Tagebuch\n\n![scan](/Privat/scan.png) ![map](/Privat/map.png)\n");
+        await alice.CreateFileAsync("Privat/scan.png", FileApiTests.Png(4, 4));
+        await alice.CreateFileAsync("Privat/map.png", FileApiTests.Png(5, 5));
+        await MarkAsync(alice, "/Work/Privat/Tagebuch.md", true);
+        await MarkAsync(alice, "/Work/Privat/scan.png", true);
+
+        using (var moved = await alice.SendAsync(HttpMethod.Post, "/api/move", new { from, to = "/Second" + to })) Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+
+        Assert.Equal((true, false), await MarksAsync(alice, "/api/notes/Second/Privat/Tagebuch.md"));
+        var tree = await RestClient.JsonAsync(await alice.GetAsync("/api/vaults/Second/tree"));
+        var files = tree["root"]!["folders"]!.AsArray().Single()!["notes"]!.AsArray().Where(n => n!["name"]!.GetValue<string>() != "Tagebuch.md");
+        Assert.Equal(
+            [("map.png", false), ("scan.png", true)],
+            files.Select(f => (f!["name"]!.GetValue<string>(), f["notForAiMine"]?.GetValue<bool>() == true)).Order());
+    }
+
+    [Fact]
+    public async Task What_the_owner_keeps_from_agents_stays_so_in_a_members_vault_and_hers_in_the_shared_one()
+    {
+        var owner = await RestClient.NewAsync(app.PublicApi, "Work");
+        await owner.CreateAsync("plan.md", "# Plan\n");
+        await MarkAsync(owner, "/Work/plan.md", true);
+        var member = await RestClient.NewAsync(app.PublicApi, "Own");
+        await owner.ShareWithAsync(member, "Team", MemberRole.Write);
+        await member.CreateAsync("mine.md", "# Mine\n");
+        await MarkAsync(member, "/Own/mine.md", true);
+
+        using (var moved = await member.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Team/plan.md", to = "/Own/plan.md" })) Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+        using (var moved = await member.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Own/mine.md", to = "/Team/mine.md" })) Assert.Equal(HttpStatusCode.OK, moved.StatusCode);
+
+        Assert.Equal((true, false), await MarksAsync(member, "/api/notes/Own/plan.md"));
+        Assert.Equal((true, false), await MarksAsync(member, "/api/notes/Team/mine.md"));
+        // Hers binds her own agents, never the owner's.
+        Assert.Equal((false, false), await MarksAsync(owner, "/api/notes/Work/mine.md"));
+    }
+
+    [Fact]
+    public async Task What_a_move_taken_back_leaves_in_the_trash_is_hidden()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateAsync("a.md", "A\n");
+        var store = new EncryptedNoteStore(app.PublicApi.Services.GetRequiredService<VaultCatalog>(), new UserCredential(alice.User.Id, alice.UserKey));
+        var path = VaultPath.Root.Child("Work").Child("a.md");
+        var note = (await store.GetAsync(path, Ct))!;
+
+        Assert.Empty(await store.TryCommitAsync(new NoteBatch { Trashes = { note }, NotForAi = { path } }, note.LastWriter, note.Ref!, DateTime.UtcNow, Ct));
+
+        Assert.True(Assert.Single(await store.ListTrashAsync(path, Ct)).Note.Protection?.NotForAi);
     }
 
     [Fact]

@@ -169,6 +169,46 @@ public class CpTests
         Assert.Equal("changed", await Content("/W/Ideas.md"));
     }
 
+    [Theory]
+    [InlineData("mv", true)]
+    [InlineData("cp", false)]
+    public async Task A_mark_Not_for_AI_set_while_the_files_are_copied_goes_with_a_move(string how, bool goes)
+    {
+        var file = _store.AddAttachment("/W/F/big.pdf");
+        await _store.TryCreateAsync((await _store.GetAsync(P("/W/Ideas.md"), Ct))! with { Path = P("/W/F/a.md") }, Ct);
+        _store.BlobReadToEnd = () =>
+        {
+            _store.BlobReadToEnd = null;
+            _store.Put(_store.GetAsync(P("/W/F/a.md"), Ct).Result! with { NotForAi = new(Mine: true, Owner: false) });
+            _store.Put(file with { NotForAi = new(Mine: true, Owner: false) });
+        };
+        NoteBatch? copy = null;
+        _store.OnCommit = batch => copy ??= batch;
+
+        var result = await Run($"{how} /W/F/ /P/G/");
+
+        Assert.False(result.IsError, result.Output);
+        Assert.Equal(goes ? ["/P/G/F/a.md", "/P/G/F/big.pdf"] : [], copy!.NotForAi.Select(p => p.Value).Order());
+    }
+
+    [Fact]
+    public async Task A_note_marked_Not_for_AI_just_before_it_goes_stays()
+    {
+        _store.OnCommit = _ =>
+        {
+            _store.OnCommit = null;
+            _store.Put(_store.GetAsync(P("/W/Ideas.md"), Ct).Result! with { NotForAi = new(Mine: true, Owner: false) });
+        };
+
+        var result = await Run("mv /W/Ideas.md /P/");
+
+        Assert.Equal("mv: nothing was moved: /W/Ideas.md changed meanwhile; try again", result.Output);
+        Assert.NotNull(await Content("/W/Ideas.md"));
+        Assert.Null(await Content("/P/Ideas.md"));
+        // What was there of it is as hidden in the trash.
+        Assert.Equal(["/P/Ideas.md"], _store.LastBatch!.NotForAi.Select(p => p.Value));
+    }
+
     [Fact]
     public async Task The_free_name_for_a_paste_is_a_copy_name()
     {
