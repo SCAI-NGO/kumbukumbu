@@ -106,6 +106,11 @@ export class SyncEngine {
   private readonly folderWaits = new Map<string, unknown>();
   /** Paths with local work not yet done, retried by every check until it succeeds. */
   private readonly dirty = new Set<string>();
+  /**
+   * Both names of every rename whose job hasn't run yet, and how many such jobs name them. No other job decides them:
+   * the old name looks deleted and the new one new, and a file Kumbu² makes anew has none of its marks.
+   */
+  private readonly renaming = new Map<string, number>();
   /** Key → the path as the file system spells it (NFD on some, or another case). */
   private readonly localPathOf = new Map<string, string>();
   private readonly attachments = new Set<string>();
@@ -161,6 +166,8 @@ export class SyncEngine {
     this.state = await this.o.state.load();
     this.stopped = false;
     this.markersRefused = false;
+    // A stop drops the jobs still waiting; the full check decides their names.
+    this.renaming.clear();
     await this.check(true);
   }
 
@@ -300,11 +307,14 @@ export class SyncEngine {
     this.localPathOf.set(tk, to);
     this.dirty.add(fk);
     this.dirty.add(tk);
+    for (const key of [fk, tk]) this.renaming.set(key, (this.renaming.get(key) ?? 0) + 1);
     void this.run(async () => {
+      // From here on only the renames after this one hold a name back.
+      for (const key of [fk, tk]) this.renamed(key);
       if (this.firstSyncChoose !== null) return false;
       const base = this.state.bases[fk];
-      const now = await this.localVersion(tk, to);
-      if (base !== undefined && now === base && this.state.bases[tk] === undefined) {
+      // Whatever the file holds by now: only a move keeps its marks and its history, and a change is sent after it.
+      if (base !== undefined && this.state.bases[tk] === undefined) {
         let moved: MoveResult = { ok: false };
         try {
           moved = await this.o.remote.move(fk, tk);
@@ -317,15 +327,28 @@ export class SyncEngine {
           // this device agreed on, and a different moved version is decided at once (downloaded, or a conflict).
           delete this.state.bases[fk];
           this.state.bases[tk] = base;
-          this.dirty.delete(fk);
           await this.save();
-          await this.syncPath(tk, moved.version, false);
+          await this.syncUnlessRenamed(tk, moved.version, false);
+          // Usually nothing is there any more. A new file still being typed in waits for its debounce.
+          if (!this.debounces.has(fk)) await this.syncUnlessRenamed(fk, null, false);
           return;
         }
       }
-      await this.syncPath(fk, this.state.bases[fk] ?? null, false);
-      await this.syncPath(tk, this.state.bases[tk] ?? null, false);
+      await this.syncUnlessRenamed(fk, this.state.bases[fk] ?? null, false);
+      await this.syncUnlessRenamed(tk, this.state.bases[tk] ?? null, false);
     });
+  }
+
+  /** One rename naming the key is no longer waiting. */
+  private renamed(key: string): void {
+    const waiting = (this.renaming.get(key) ?? 0) - 1;
+    if (waiting > 0) this.renaming.set(key, waiting);
+    else this.renaming.delete(key);
+  }
+
+  /** syncPath, but a name with a rename still waiting is left to that job; it is dirty until then. */
+  private async syncUnlessRenamed(key: string, remote: Version | null, damagedPossible: boolean): Promise<void> {
+    if (!this.renaming.has(key)) await this.syncPath(key, remote, damagedPossible);
   }
 
   /**
@@ -434,7 +457,7 @@ export class SyncEngine {
       // Decided by the first sync, with its choice, once it runs again.
       if (this.firstSyncChoose !== null) return false;
       // As far as this device knows, the server is at the base; a 409 says otherwise.
-      await this.syncPath(key, this.state.bases[key] ?? null, false);
+      await this.syncUnlessRenamed(key, this.state.bases[key] ?? null, false);
     }, `path:${key}`);
   }
 
@@ -454,7 +477,7 @@ export class SyncEngine {
       // Still being typed in: its debounce uploads it (spec §6, rule 6), unless the server has news for it.
       if (this.debounces.has(key) && known === base) continue;
       try {
-        await this.syncPath(key, known, damagedPossible);
+        await this.syncUnlessRenamed(key, known, damagedPossible);
       } catch (e) {
         if (e instanceof OfflineError || e instanceof AuthError) throw e;
         // One path's local trouble doesn't hold up the others; it is listed and tried again by every check.
@@ -539,6 +562,7 @@ export class SyncEngine {
   async firstSync(choose: (plan: MergePlan) => Promise<Choice | null>): Promise<FirstSyncSummary | null> {
     // Set before any await, so a check that comes in now is routed to the first sync by construction.
     this.stopped = false;
+    this.renaming.clear();
     this.firstSyncChoose = choose;
     this.loading = this.o.state.load().then((state) => { this.state = state; });
     const outcome = await this.firstSyncJob();

@@ -161,7 +161,7 @@ Plain TypeScript without Obsidian imports, so it runs in Vitest against a fake s
 | new locally, no base | missing | upload as a new note |
 | missing, no base | new remotely | download |
 
-Renames in Obsidian go to `/api/move` with `keepLinks: true` when the old path has a base and the file is unchanged; otherwise (or on a `409`) as delete plus create through the table. Renames by an agent arrive as one path gone and one new.
+Renames in Obsidian go to `/api/move` with `keepLinks: true` when the old path has a base, whether or not the file has changed since: a change is uploaded after the move. Without a base (or on a `409`) they go as delete plus create through the table. Why always the move: a file made anew has lost its marks (read-only, Not for AI) and its history. Until a rename's job has run, no other job (a check, an upload) decides its two names, so that none of them trashes the old name first; several renames in a row are moved one by one. A rename made offline is still delete plus create. Renames by an agent arrive as one path gone and one new.
 
 ### Triggers
 
