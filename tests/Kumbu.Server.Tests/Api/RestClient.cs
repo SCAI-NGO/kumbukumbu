@@ -203,10 +203,10 @@ public sealed class RestClient
         SendAsync(_api, method, path, null, bearer is null ? Session : null, bearer, content: content, followRedirects: followRedirects);
 
     /// <summary>Uploads an attachment's bytes through <c>PUT /api/files</c>; <paramref name="version"/> to overwrite.</summary>
-    public Task<HttpResponseMessage> PutFileAsync(string filePath, byte[] bytes, string? version = null, string? bearer = null) =>
+    public Task<HttpResponseMessage> PutFileAsync(string filePath, byte[] bytes, string? version = null, string? bearer = null, bool again = false) =>
         SendContentAsync(
             HttpMethod.Put,
-            Url(filePath, "files") + (version is null ? "" : $"?version={Uri.EscapeDataString(version)}"),
+            Url(filePath, "files") + (again ? "?again=true" : version is null ? "" : $"?version={Uri.EscapeDataString(version)}"),
             new ByteArrayContent(bytes) { Headers = { ContentType = new MediaTypeHeaderValue("application/octet-stream") } },
             bearer);
 

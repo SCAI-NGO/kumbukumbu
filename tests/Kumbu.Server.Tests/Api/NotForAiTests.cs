@@ -124,6 +124,160 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         Assert.Contains("Geheimnis", (await alice.ReadAsync("Tagebuch.md"))["content"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Tagebuch (conflict Laptop 2026-10-27 10-15).md")]
+    [InlineData("Tagebuch (conflict 2026-10-27 10-15) 2.md")]
+    public async Task A_conflict_copy_of_a_marked_note_is_marked_too(string copy)
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url(copy), new { content = "Geheimnis Hecate, vom Laptop\n" }, bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        Assert.True((await alice.ReadAsync(copy))["notForAiMine"]!.GetValue<bool>());
+        using (var r = await alice.GetAsync(alice.Url(copy), key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_conflict_copy_of_a_marked_file_is_marked_too()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateFileAsync("scan.png", FileApiTests.Png(4, 4));
+        await MarkAsync(alice, "/Work/scan.png", true);
+        var key = await alice.KeyAsync("Claude", KeyRight.Read);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.PutFileAsync("scan (conflict Laptop 2026-10-27 10-15).png", FileApiTests.Png(5, 5), bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        var (_, ls) = await alice.ShAsync("ls /Work", key);
+        Assert.DoesNotContain("scan", ls, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_conflict_copy_has_no_read_only_mark_and_none_beside_an_unmarked_note()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        using (var r = await alice.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Work/index.md", readOnly = true })) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+
+        await alice.CreateAsync("index (conflict 2026-10-27 10-15).md", "# Index, vom Laptop\n");
+
+        var copy = await alice.ReadAsync("index (conflict 2026-10-27 10-15).md");
+        Assert.False(copy["readOnlyMine"]!.GetValue<bool>());
+        Assert.False(copy["notForAiMine"]!.GetValue<bool>());
+        using var read = await alice.GetAsync(alice.Url("index (conflict 2026-10-27 10-15).md"), key);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_agents_note_with_a_conflict_copys_name_tells_it_nothing()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch (conflict 2026-10-27 10-15).md"), new { content = "probe\n" }, bearer: key))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        using var read = await alice.GetAsync(alice.Url("Tagebuch (conflict 2026-10-27 10-15).md"), key);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_conflict_copy_that_comes_after_its_original_went_is_marked_too(bool moved)
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        await TakeAwayAsync(alice, "Tagebuch.md", moved);
+        const string Copy = "Tagebuch (conflict Laptop 2026-10-27 10-15).md";
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url(Copy), new { content = "Geheimnis Hecate, vom Laptop\n" }, bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        Assert.True((await alice.ReadAsync(Copy))["notForAiMine"]!.GetValue<bool>());
+        using var read = await alice.GetAsync(alice.Url(Copy), key);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    /// <summary>Another file had the name before, and one has it again: the copy may be any of theirs.</summary>
+    [Fact]
+    public async Task A_conflict_copy_is_marked_if_any_file_of_its_originals_name_was()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateAsync("Heute.md", "gestern\n");
+        using (var moved = await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Work/Heute.md", to = "/Work/Gestern.md" })) Assert.True(moved.IsSuccessStatusCode);
+        await alice.CreateAsync("Heute.md", "Geheimnis\n");
+        await MarkAsync(alice, "/Work/Heute.md", true);
+        using (var trashed = await alice.SendAsync(HttpMethod.Delete, "/api/notes/Work/Heute.md")) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        await alice.CreateAsync("Heute.md", "neu\n");
+
+        await alice.CreateAsync("Heute (conflict Laptop 2026-10-27 10-15).md", "Geheimnis, vom Laptop\n");
+
+        Assert.True((await alice.ReadAsync("Heute (conflict Laptop 2026-10-27 10-15).md"))["notForAiMine"]!.GetValue<bool>());
+        Assert.False((await alice.ReadAsync("Heute.md"))["notForAiMine"]!.GetValue<bool>());
+    }
+
+    /// <summary>A device's change of a note that went elsewhere meanwhile puts the note back (ADR 0225).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_note_a_device_puts_back_is_marked_as_it_was(bool moved)
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        await TakeAwayAsync(alice, "Tagebuch.md", moved);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch.md"), new { content = "Geheimnis Hecate, vom Laptop\n", again = true }, bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        Assert.True((await alice.ReadAsync("Tagebuch.md"))["notForAiMine"]!.GetValue<bool>());
+        using var read = await alice.GetAsync(alice.Url("Tagebuch.md"), key);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_file_a_device_puts_back_is_marked_as_it_was()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateFileAsync("scan.png", FileApiTests.Png(4, 4));
+        await MarkAsync(alice, "/Work/scan.png", true);
+        await TakeAwayAsync(alice, "scan.png", moved: false);
+        var key = await alice.KeyAsync("Claude", KeyRight.Read);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.PutFileAsync("scan.png", FileApiTests.Png(5, 5), bearer: device, again: true))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        var (_, ls) = await alice.ShAsync("ls /Work", key);
+        Assert.DoesNotContain("scan", ls, StringComparison.Ordinal);
+    }
+
+    /// <summary>An agent that says so is not told by it that a note was marked, and a new note of an old name is a new one.</summary>
+    [Fact]
+    public async Task Only_a_persons_note_put_back_is_marked()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        await TakeAwayAsync(alice, "Tagebuch.md", moved: false);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch.md"), new { content = "probe\n", again = true }, bearer: key))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        using (var read = await alice.GetAsync(alice.Url("Tagebuch.md"), key)) Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        await TakeAwayAsync(alice, "Tagebuch.md", moved: false);
+        await alice.CreateAsync("Tagebuch.md", "ein neues\n");
+        Assert.False((await alice.ReadAsync("Tagebuch.md"))["notForAiMine"]!.GetValue<bool>());
+    }
+
+    /// <summary>Removes the file, or moves it into a folder.</summary>
+    private static async Task TakeAwayAsync(RestClient alice, string name, bool moved)
+    {
+        using var gone = moved
+            ? await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = $"/Work/{name}", to = $"/Work/Alt/{name}" })
+            : await alice.SendAsync(HttpMethod.Delete, name.EndsWith(".md", StringComparison.Ordinal) ? $"/api/notes/Work/{name}" : $"/api/files/Work/{name}");
+        Assert.True(gone.IsSuccessStatusCode, await gone.Content.ReadAsStringAsync(Ct));
+    }
+
     [Fact]
     public async Task Links_to_it_read_hidden_and_cat_keeps_the_visible_text()
     {

@@ -209,8 +209,10 @@ public sealed record NoteView(
     }
 }
 
-/// <summary>Without <c>version</c> a note is created; with it, the note is overwritten if it is still at that version.</summary>
-public sealed record PutNoteRequest(string Content, string? Version = null);
+/// <summary>Without <c>version</c> a note is created; with it, the note is overwritten if it is still at that version.
+/// <c>again</c>, for one that is created: the caller had this note and changed it while it was removed or moved elsewhere,
+/// so it is Not for AI if it was (ADR 0225; only from a session or a device).</summary>
+public sealed record PutNoteRequest(string Content, string? Version = null, bool Again = false);
 
 public sealed record CurrentNoteView(string Content, string Version);
 
@@ -929,7 +931,7 @@ public static class NoteApi
         if (existing is not null && existing.Version != body.Version) return Conflict(existing, body.Version);
         if (existing is null && body.Version is not null) throw await MissingAsync(store, notePath, ct);
 
-        var result = await writer.WriteAsync(notePath.Value, body.Content, body.Version, ct);
+        var result = await writer.WriteAsync(notePath.Value, body.Content, body.Version, ct, again: body.Again);
         var now = await store.GetAsync(notePath, ct);
         if (result.IsError)
         {

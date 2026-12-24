@@ -310,7 +310,7 @@ public sealed class EncryptedNoteStore(
         RequireNoDrive(a);
         var vault = a.Vault;
         note = Stored(a, note);
-        note = note with { Authorship = Authorship.After(null, note), Protection = null, Source = SourceAfter(note.Ref, null, note) };
+        note = note with { Authorship = Authorship.After(null, note), Source = SourceAfter(note.Ref, null, note) };
         RequireShown(a, [note.Path]);
         if (note.Source is not null) RequireNoArticlesInSkills(a, [note.Path]);
         await PutMarkerBlobAsync(a, [note.Path], ct);
@@ -318,6 +318,7 @@ public sealed class EncryptedNoteStore(
         return await WriteAsync(vault, paths, async session =>
         {
             var id = ObjectId.GenerateNewId();
+            note = note with { Protection = OriginalsMarks(vault, note.Path, note.Ref) };
             WriterRef.RequireStorable(note.Ref);
             if (Clash(vault, [], [note.Path]) is not null) return null;
             if (!await InsertNoteAsync(session, vault, id, note, ct)) return null;
@@ -545,13 +546,13 @@ public sealed class EncryptedNoteStore(
 
                 foreach (var create in batch.Creates)
                 {
-                    // A new file starts unmarked, a copy too (ADR 0147), but for one moved here (KeptFromAi), and is an article only if the source wrote it or it is a
+                    // A new file starts unmarked, a copy too (ADR 0147), but for one moved here (KeptFromAi), a conflict copy and one put back (OriginalsMarks), and is an article only if the source wrote it or it is a
                     // copy of one, checked here against the article as stored now (ADR 0176).
                     var given = create;
                     var copied = origins.TryGetValue(given.Path, out var origin) ? CopiedSource(origin.Access, origin.Path, given) : null;
                     if (copied?.Zotero is { } work && copyTerms.TryGetValue(origin.Access.Id, out var terms)) copied = copied with { Zotero = terms(work) };
                     if (strippedCopies && copied?.Zotero is not null) (given, copied) = Zotero.PrivateStrip.CopyStripped(given, copied);
-                    var note = given with { Authorship = Authorship.After(null, given), Protection = MarksOf(given.Path, KeptFromAi(given.Path)), Source = SourceAfter(byRef, null, given, copied) };
+                    var note = given with { Authorship = Authorship.After(null, given), Protection = MarksOf(given.Path, KeptFromAi(given.Path) ?? OriginalsMarks(vault, given.Path, given.Ref, batch.Again.Contains(given.Path))), Source = SourceAfter(byRef, null, given, copied) };
                     var id = ObjectId.GenerateNewId();
                     WriterRef.RequireStorable(note.Ref);
                     if (!await InsertNoteAsync(session, vault, id, note, ct)) return Refuse(note.Path);
@@ -574,7 +575,7 @@ public sealed class EncryptedNoteStore(
                 }
 
                 var attachmentTrash = vault.AttachmentTrash;
-                foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = MarksOf(c.Path, KeptFromAi(c.Path)), SourceOf = owners.GetValueOrDefault(c.Path) })
+                foreach (var created in batch.AttachmentCreates.Select(c => c with { Protection = MarksOf(c.Path, KeptFromAi(c.Path) ?? OriginalsMarks(vault, c.Path, c.Ref, batch.Again.Contains(c.Path))), SourceOf = owners.GetValueOrDefault(c.Path) })
                     .Concat(batch.AttachmentRestores.Select(r => r.Restored with
                     {
                         Protection = attachmentTrash.FirstOrDefault(t => t.Trashed.IsSameEntry(r.Trashed)).Trashed?.Attachment.Protection,
@@ -644,7 +645,7 @@ public sealed class EncryptedNoteStore(
         {
             if (replaced.Contains(path)) own = Protection.Both(own, vault.Notes.TryGetValue(path, out var note) ? note.Note.Protection : vault.Attachments.TryGetValue(path, out var file) ? file.Attachment.Protection : null);
             return held is not null && batch.FromCheckpoint.Contains(path) && held.Marks.TryGetValue(path, out var then)
-                ? Protection.Both(own, new Protection(NotForAi: then.NotForAi, NotForAiBy: then.NotForAiBy))
+                ? Protection.Both(own, then.NotForAiOnly)
                 : own;
         }
 
@@ -2505,6 +2506,35 @@ public sealed class EncryptedNoteStore(
     private static StoredAttachment Shown(VaultAccess a, StoredAttachment f) =>
         (a.Renamed ? f with { Path = a.ToCaller(f.Path), SourceOf = f.SourceOf is { } of ? a.ToCaller(of) : null } : f) with { ReadOnly = Seen(a, f.Protection), NotForAi = NotForAiSeen(a, f.Protection) };
 
+    /// <summary>
+    /// The marks Not for AI a new file has from the one whose text it holds: as the conflict copy of a marked one, by its
+    /// name (<see cref="CopyNames.ConflictOriginal"/>), or put back where it was (<paramref name="again"/>, <see cref="NoteBatch.Again"/>).
+    /// Only for the text of a person or her device, not for an agent's that she approved: the agent would learn from it
+    /// which files are marked. The original may have gone since, and another file may have its name by now, so the marks
+    /// of all that has or had it add up: here, where the moves lead, and in the trash.
+    /// </summary>
+    private static Protection? OriginalsMarks(UnlockedVault vault, VaultPath path, WriterRef? by, bool again = false)
+    {
+        if (by?.Kind is not (WriterRef.Session or WriterRef.Device)) return null;
+        var places = new List<VaultPath>();
+        if (again) places.Add(path);
+        if (CopyNames.ConflictOriginal(path) is { } original) places.Add(original);
+        if (places.Count == 0) return null;
+        for (var i = 0; i < places.Count; i++)
+        {
+            foreach (var move in vault.Moves.Where(m => m.From == places[i]))
+            {
+                if (!places.Contains(move.To)) places.Add(move.To);
+            }
+        }
+
+        var marks = places.Select(p => vault.Notes.TryGetValue(p, out var note) ? note.Note.Protection : null)
+            .Concat(places.Select(p => vault.Attachments.TryGetValue(p, out var file) ? file.Attachment.Protection : null))
+            .Concat(vault.Trash.Where(t => places.Contains(t.Trashed.Note.Path)).Select(t => t.Trashed.Note.Protection))
+            .Concat(vault.AttachmentTrash.Where(t => places.Contains(t.Trashed.Attachment.Path)).Select(t => t.Trashed.Attachment.Protection));
+        return marks.Aggregate((Protection?)null, Protection.Both)?.NotForAiOnly;
+    }
+
     /// <summary>A file's Not for AI marks as they read for the caller (ADR 0148).</summary>
     private static ReadOnlySeen NotForAiSeen(VaultAccess a, Protection? p) => (p ?? Protection.None).NotForAiSeenBy(MarkedAs(a));
 
@@ -2981,6 +3011,7 @@ public sealed class EncryptedNoteStore(
         stored.FromCheckpoint.UnionWith(batch.FromCheckpoint.Select(a.ToVault));
         stored.LinkRewrites.UnionWith(batch.LinkRewrites.Select(a.ToVault));
         stored.NotForAi.UnionWith(batch.NotForAi.Select(a.ToVault));
+        stored.Again.UnionWith(batch.Again.Select(a.ToVault));
         // The note a copy names is in the caller's paths, of whichever vault it is in.
         foreach (var (copy, origin) in batch.SourceCopies) stored.SourceCopies[a.ToVault(copy)] = origin;
         stored.Replaces.AddRange(batch.Replaces.Select(r => (Stored(a, r.Current), Stored(a, r.Next))));

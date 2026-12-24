@@ -67,6 +67,10 @@ public sealed class NoteBatch
     /// unmarked. And what the batch trashes of such a move that was taken back. Only <see cref="TreeWriter"/>, and the two writers where their caller says so (a skill's move), add to it, and a store copies it when it translates a batch's paths.</summary>
     public HashSet<Paths.VaultPath> NotForAi { get; } = [];
 
+    /// <summary>The creates that put a file back where the client had it, as a device does whose own change met a removal
+    /// or a move elsewhere: the store marks them Not for AI as the file was (ADR 0225).</summary>
+    public HashSet<Paths.VaultPath> Again { get; } = [];
+
     /// <summary>The checkpoint, by its name, that the content at <see cref="FromCheckpoint"/> comes from: the store adds the
     /// marks Not for AI it holds of each (ADR 0153), and refuses the batch if it is gone.</summary>
     public string? Checkpoint { get; init; }

@@ -14807,6 +14807,7 @@ export interface paths {
             parameters: {
                 query?: {
                     version?: string;
+                    again?: boolean;
                 };
                 header?: never;
                 path: {
@@ -22575,6 +22576,7 @@ export interface components {
         PutNoteRequest: {
             content: string;
             version?: null | string;
+            again?: boolean;
         };
         ReaderCodeRequest: {
             code: string;

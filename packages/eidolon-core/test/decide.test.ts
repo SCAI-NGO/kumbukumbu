@@ -13,7 +13,7 @@ const rows: Row[] = [
   ["both changed",              { local: v("b"), remote: v("c"), base: v("a") }, { kind: "conflict" }],
   ["deleted locally",           { local: null,   remote: v("a"), base: v("a") }, { kind: "deleteRemote", base: v("a") }],
   ["deleted locally, remote changed", { local: null, remote: v("c"), base: v("a") }, { kind: "download" }],
-  ["local changed, remote gone",{ local: v("b"), remote: null,   base: v("a") }, { kind: "reupload" }],
+  ["local changed, remote gone",{ local: v("b"), remote: null,   base: v("a") }, { kind: "upload", base: v("a") }],
   ["new locally",               { local: v("b"), remote: null,   base: null   }, { kind: "upload", base: null }],
   ["new remotely",              { local: null,   remote: v("b"), base: null   }, { kind: "download" }],
   ["both new, equal",           { local: v("b"), remote: v("b"), base: null   }, { kind: "recordBase", version: v("b") }],
@@ -27,5 +27,5 @@ test("absence is not a deletion while the vault has damaged notes", () => {
 });
 test("a local edit is still re-uploaded while the vault has damaged notes", () => {
   // The damaged rule only stops trashing; an edit is never held back by it.
-  expect(decide({ local: v("b"), remote: null, base: v("a"), remoteDamagedPossible: true })).toEqual({ kind: "reupload" });
+  expect(decide({ local: v("b"), remote: null, base: v("a"), remoteDamagedPossible: true })).toEqual({ kind: "upload", base: v("a") });
 });

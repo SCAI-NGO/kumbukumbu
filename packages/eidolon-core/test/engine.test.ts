@@ -178,6 +178,7 @@ describe("normal use", () => {
     h.files.userEdit("new.md", "new");
     await h.engine.check(false);
     expect(h.server.notes.get("a.md")!.content).toBe("mine");
+    expect(h.server.calls.find((c) => c.method === "put" && c.args[0] === "a.md")?.args[2], "uploaded with its base").toBe(await versionOf("one"));
     expect(h.files.files.has("b.md")).toBe(false);
     expect(h.cameBack).toEqual([["a.md", "trashed-elsewhere"]]);
   });
