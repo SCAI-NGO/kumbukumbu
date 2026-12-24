@@ -2,7 +2,7 @@
 
 What changed for the people who use and run Kumbu², per release. Older releases are described in their pull requests.
 
-## 1.0.1 (2026-12-23)
+## 1.0.1 (2026-12-24)
 
 Two security fixes for 1.0.0. Update soon, above all where people you don't know well have an account.
 
