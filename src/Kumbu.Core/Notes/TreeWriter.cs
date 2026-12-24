@@ -187,7 +187,7 @@ public sealed partial class TreeWriter(INoteStore store, TimeProvider time, ICal
         var now = Now;
         var vault = target.Segments[0];
         var (writer, reference) = (caller.WriterIn(vault), caller.ReferenceIn(vault));
-        var batch = new NoteBatch { Changeset = await ChangesetAsync(target, ct) };
+        var batch = new NoteBatch { Changeset = await ChangesetAsync(target, ct), Overwrites = overwrite };
         if (overwrite)
         {
             if (caller.RefuseFolder(Rm, target) is { } refused) return TreeChange.Failed(refused);

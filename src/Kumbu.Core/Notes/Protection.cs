@@ -32,6 +32,13 @@ public sealed record Protection(bool ReadOnly = false, IReadOnlyList<string>? Re
         return next.IsEmpty ? null : next;
     }
 
+    /// <summary>The marks of both, as they add up.</summary>
+    public static Protection? Both(Protection? a, Protection? b) => a is null ? b : b is null ? a : new(
+        a.ReadOnly || b.ReadOnly, Union(a.ReadOnlyBy, b.ReadOnlyBy), a.NotForAi || b.NotForAi, Union(a.NotForAiBy, b.NotForAiBy));
+
+    private static IReadOnlyList<string>? Union(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
+        a is null ? b : b is null ? a : [.. a.Concat(b).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)];
+
     private static IReadOnlyList<string> Toggled(IReadOnlyList<string>? marks, string membership, bool on) => on
         ? [.. (marks ?? []).Append(membership).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)]
         : [.. (marks ?? []).Where(m => !string.Equals(m, membership, StringComparison.Ordinal))];

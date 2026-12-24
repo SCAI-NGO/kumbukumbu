@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 using System.Net;
 using System.Text;
+using Kumbu.Core.Attachments;
 using Kumbu.Core.Paths;
 using Kumbu.Server.Dav;
 using Kumbu.Server.Sharing;
@@ -96,6 +97,42 @@ public sealed class DavMoveTests(KumbuAppFactory app) : IAsyncDisposable
     private sealed class Reset(Action reset) : IDisposable
     {
         public void Dispose() => reset();
+    }
+
+    /// <summary>An editor saves by moving its new file over the old one: a member's own marks on it stay, as with a <c>PUT</c>.</summary>
+    [Theory]
+    [InlineData("MOVE")]
+    [InlineData("COPY")]
+    public async Task What_replaces_a_file_keeps_a_members_marks_on_it(string method)
+    {
+        var dav = await DavClient.NewAsync(Api);
+        await dav.Owner.CreateAsync("plan.md", "# Plan\n");
+        await dav.Owner.CreateAsync("plan-new.md", "# Plan, revised\n");
+        await dav.Owner.CreateFileAsync("plan.png", FileApiTests.Png(4, 4));
+        await dav.Owner.CreateFileAsync("plan-new.png", FileApiTests.Png(5, 5));
+        var bob = await RestClient.NewAsync(Api, "Own");
+        await dav.Owner.ShareWithAsync(bob, "Team");
+        foreach (var path in new[] { "/Team/plan.md", "/Team/plan.png" })
+        {
+            using var marked = await bob.SendAsync(HttpMethod.Put, "/api/protection", new { path, notForAi = true, readOnly = true });
+            Assert.Equal(HttpStatusCode.OK, marked.StatusCode);
+        }
+
+        foreach (var ending in new[] { "md", "png" })
+        {
+            using var over = await dav.SendAsync(new HttpMethod(method), $"/dav/Work/plan-new.{ending}", headers: To($"plan.{ending}", overwrite: "T"));
+            Assert.Equal(HttpStatusCode.NoContent, over.StatusCode);
+        }
+
+        var note = (await Store(dav.Owner).GetAsync(P("/Work/plan.md"), Ct))!;
+        var file = (await StoreAttachments.GetAsync(Store(dav.Owner), P("/Work/plan.png"), Ct))!;
+        Assert.Equal("# Plan, revised\n", note.Content);
+        foreach (var protection in new[] { note.Protection, file.Protection })
+        {
+            Assert.Single(protection!.NotForAiBy!);
+            Assert.Single(protection.ReadOnlyBy!);
+            Assert.False(protection.NotForAi || protection.ReadOnly);
+        }
     }
 
     /// <summary>Spec §6 step 5: Explorer renames <c>Questions.md</c>; the link follows, and the move and the rewrite are one batch.</summary>
