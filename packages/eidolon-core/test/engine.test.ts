@@ -464,6 +464,20 @@ describe("normal use", () => {
     expect(h.server.count("remove")).toBe(0);
   });
 
+  test("a note that differs and is renamed here during the first sync comes down with the next check", async () => {
+    const h = await harness({ localOnly: { "a.md": "mine" }, remoteOnly: { "a.md": "theirs" }, start: false });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await h.engine.firstSync(() => {
+      h.files.userRename("a.md", "b.md");
+      h.engine.localRenamed("a.md", "b.md");
+      return Promise.resolve("both");
+    });
+    await settle(h, 2000);
+    await h.engine.check(false);
+    expect([...h.files.files].sort()).toEqual([["a.md", "theirs"], ["b.md", "mine"]]);
+    expect([...h.server.notes.keys()].sort()).toEqual(["a.md", "b.md"]);
+  });
+
   test("a rename that changes only the case, during a check, leaves one note", async () => {
     const h = await harness({ synced: { "a.md": "one" }, caseInsensitive: true });
     const release = h.server.hold("versions");

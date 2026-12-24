@@ -694,6 +694,8 @@ export class SyncEngine {
     if (this.stopped) return null;
     delete this.state.pendingChoice;
     await this.finishCheck(answer);
+    // Names left to a rename: what this list said of them is asked for again.
+    if (this.renaming.size > 0) this.fullOwed = true;
     return { ...counts, conflictCopies: this.copiesMade - copiesBefore, notSynced: this.status().notSynced };
   }
 
