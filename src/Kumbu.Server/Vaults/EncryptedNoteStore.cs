@@ -2509,24 +2509,26 @@ public sealed class EncryptedNoteStore(
     /// <summary>
     /// The marks Not for AI a new file has as the conflict copy of a marked one, by its name (<see cref="CopyNames.ConflictOriginal"/>):
     /// it holds that file's text. Only for the text of a person or her device, not for an agent's that she approved: the
-    /// agent would learn from it which files are marked. An original that has gone since is found by its moves or in the trash.
+    /// agent would learn from it which files are marked. The original may have gone since, and another file may have its
+    /// name by now, so the marks of all that has or had it add up: here, where the moves lead, and in the trash.
     /// </summary>
     private static Protection? OriginalsMarks(UnlockedVault vault, VaultPath copy, WriterRef? by)
     {
-        if (by?.Kind is not (WriterRef.Session or WriterRef.Device) || CopyNames.ConflictOriginal(copy) is not { } path) return null;
-        MoveRecord? last = null;
-        while (true)
+        if (by?.Kind is not (WriterRef.Session or WriterRef.Device) || CopyNames.ConflictOriginal(copy) is not { } original) return null;
+        var places = new List<VaultPath> { original };
+        for (var i = 0; i < places.Count; i++)
         {
-            if (vault.Notes.TryGetValue(path, out var note)) return note.Note.Protection?.NotForAiOnly;
-            if (vault.Attachments.TryGetValue(path, out var file)) return file.Attachment.Protection?.NotForAiOnly;
-            if (vault.Moves.Where(m => m.From == path && (last is null || m.MovedAt > last.MovedAt)).MaxBy(m => m.MovedAt) is not { } move) break;
-            last = move;
-            path = move.To;
+            foreach (var move in vault.Moves.Where(m => m.From == places[i]))
+            {
+                if (!places.Contains(move.To)) places.Add(move.To);
+            }
         }
 
-        var trashed = vault.Trash.Where(t => t.Trashed.Note.Path == path).Select(t => (t.Trashed.DeletedAt, t.Trashed.Note.Protection))
-            .Concat(vault.AttachmentTrash.Where(t => t.Trashed.Attachment.Path == path).Select(t => (t.Trashed.DeletedAt, t.Trashed.Attachment.Protection)));
-        return trashed.OrderByDescending(t => t.DeletedAt).FirstOrDefault().Protection?.NotForAiOnly;
+        var marks = places.Select(p => vault.Notes.TryGetValue(p, out var note) ? note.Note.Protection : null)
+            .Concat(places.Select(p => vault.Attachments.TryGetValue(p, out var file) ? file.Attachment.Protection : null))
+            .Concat(vault.Trash.Where(t => places.Contains(t.Trashed.Note.Path)).Select(t => t.Trashed.Note.Protection))
+            .Concat(vault.AttachmentTrash.Where(t => places.Contains(t.Trashed.Attachment.Path)).Select(t => t.Trashed.Attachment.Protection));
+        return marks.Aggregate((Protection?)null, Protection.Both)?.NotForAiOnly;
     }
 
     /// <summary>A file's Not for AI marks as they read for the caller (ADR 0148).</summary>

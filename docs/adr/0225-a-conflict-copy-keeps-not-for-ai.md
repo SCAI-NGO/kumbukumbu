@@ -14,7 +14,9 @@ copy starts unmarked (ADR 0148), as whoever copies a file does it on purpose. No
 
 A file that a person or a paired device creates under the name of a conflict copy
 (`<name> (conflict <device> 2026-10-27 10-15).md`) has the marks Not for AI of the file it stands beside, the owner's and
-every member's. If that file has gone since, its moves and the trash say which it was. Read-only marks stay behind: the
+every member's. The original may have been
+moved or trashed since, and another file may have its name: the marks of all that has or had the name add up, here, where
+its moves lead and in the trash. Read-only marks stay behind: the
 copy is there to be merged and deleted.
 
 ## Why
@@ -26,4 +28,5 @@ copy is there to be merged and deleted.
 
 - The name's form is shared between `conflictCopyPath` in the Eidolon core and `CopyNames.ConflictOriginal` on the server: a change of one needs the other.
 - A copy whose original has left the trash, or moved more than 30 days ago, starts unmarked.
+- A copy can be marked by a file that only had the original's name once, within the last 30 days: too much rather than too little.
 - Lifting the mark of the original later doesn't lift the copy's.

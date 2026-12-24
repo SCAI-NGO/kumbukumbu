@@ -203,6 +203,24 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
     }
 
+    /// <summary>Another file had the name before, and one has it again: the copy may be any of theirs.</summary>
+    [Fact]
+    public async Task A_conflict_copy_is_marked_if_any_file_of_its_originals_name_was()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateAsync("Heute.md", "gestern\n");
+        using (var moved = await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Work/Heute.md", to = "/Work/Gestern.md" })) Assert.True(moved.IsSuccessStatusCode);
+        await alice.CreateAsync("Heute.md", "Geheimnis\n");
+        await MarkAsync(alice, "/Work/Heute.md", true);
+        using (var trashed = await alice.SendAsync(HttpMethod.Delete, "/api/notes/Work/Heute.md")) Assert.Equal(HttpStatusCode.NoContent, trashed.StatusCode);
+        await alice.CreateAsync("Heute.md", "neu\n");
+
+        await alice.CreateAsync("Heute (conflict Laptop 2026-10-27 10-15).md", "Geheimnis, vom Laptop\n");
+
+        Assert.True((await alice.ReadAsync("Heute (conflict Laptop 2026-10-27 10-15).md"))["notForAiMine"]!.GetValue<bool>());
+        Assert.False((await alice.ReadAsync("Heute.md"))["notForAiMine"]!.GetValue<bool>());
+    }
+
     [Fact]
     public async Task Links_to_it_read_hidden_and_cat_keeps_the_visible_text()
     {
