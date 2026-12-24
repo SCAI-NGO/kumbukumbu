@@ -158,13 +158,14 @@ public static class FileApi
         return bytes ?? throw new ContentMissingException($"The content of {path.Value} doesn't open: it was changed or removed outside Kumbu².");
     }
 
-    /// <summary>Uploads the body as the file at the path (<see cref="StoreAsync"/>), with the version the caller last read to overwrite it.</summary>
+    /// <summary>Uploads the body as the file at the path (<see cref="StoreAsync"/>), with the version the caller last read to overwrite it;
+    /// <c>again</c> as for a note (<see cref="PutNoteRequest"/>).</summary>
     private static async Task<Results<Created<FileStateView>, Ok<FileStateView>, Conflict<FileConflictView>>> WriteAsync(
-        string vault, string? path, string? version, HttpRequest request, RequestCaller caller, INoteStore store, NoteWriter notes, WriterLabels labels,
+        string vault, string? path, string? version, bool? again, HttpRequest request, RequestCaller caller, INoteStore store, NoteWriter notes, WriterLabels labels,
         CancellationToken ct)
     {
         var filePath = ApiPaths.Parse(vault, path, PathKind.Attachment);
-        return await StoreAsync(filePath, version, request, caller, store, notes, labels, ct);
+        return await StoreAsync(filePath, version, request, caller, store, notes, labels, ct, again ?? false);
     }
 
     /// <summary>
@@ -176,7 +177,7 @@ public static class FileApi
     /// </summary>
     internal static async Task<Results<Created<FileStateView>, Ok<FileStateView>, Conflict<FileConflictView>>> StoreAsync(
         VaultPath filePath, string? version, HttpRequest request, RequestCaller caller, INoteStore store, NoteWriter notes, WriterLabels labels,
-        CancellationToken ct)
+        CancellationToken ct, bool again = false)
     {
         await NoteApi.RequireVaultAsync(store, filePath, ct);
         // Before the body is read: a key that may only read buffers and stores nothing.
@@ -192,7 +193,7 @@ public static class FileApi
         if (declared is null or > AttachmentFormat.MaxBytes) RequireLargeBodyRate(request.HttpContext);
 
         using var body = new ReceivedBody();
-        if (!await body.ReadAsync(request, declared, ct)) return await StoreLargeAsync(filePath, version, body.Bytes, request, declared, bound, files, writer, store, labels, ct);
+        if (!await body.ReadAsync(request, declared, ct)) return await StoreLargeAsync(filePath, version, body.Bytes, request, declared, bound, files, writer, store, labels, again, ct);
         var bytes = body.Bytes;
         var skillsVault = await store.SkillsVaultAsync(ct);
         if (AttachmentFormat.Problem(filePath, bytes.Span, skillsVault) is { } problem) throw ApiErrors.BadRequest(problem + ".");
@@ -200,7 +201,7 @@ public static class FileApi
         // The dimensions the writer stores are the ones read here from the bytes it stores, never a client's; an SVG's
         // the writer reads itself, and no pixel count limits it, as it is rendered at the size asked for.
         var dimensions = Dimensions(filePath, bytes);
-        return await RecordAsync(filePath, version, files, store, labels, v => writer.WriteAsync(filePath.Value, bytes, dimensions, v, ct), ct);
+        return await RecordAsync(filePath, version, files, store, labels, v => writer.WriteAsync(filePath.Value, bytes, dimensions, v, ct, again: again), ct);
     }
 
     /// <summary>
@@ -213,7 +214,7 @@ public static class FileApi
     /// </summary>
     private static async Task<Results<Created<FileStateView>, Ok<FileStateView>, Conflict<FileConflictView>>> StoreLargeAsync(
         VaultPath filePath, string? version, ReadOnlyMemory<byte> head, HttpRequest request, long? declared, long bound, IAttachmentStore files, AttachmentWriter writer,
-        INoteStore store, WriterLabels labels, CancellationToken ct)
+        INoteStore store, WriterLabels labels, bool again, CancellationToken ct)
     {
         var skillsVault = await store.SkillsVaultAsync(ct);
         if (AttachmentFormat.TooLargeToCheck(filePath, skillsVault) is { } tooLarge) throw new ApiException(StatusCodes.Status413PayloadTooLarge, tooLarge + ".");
@@ -246,7 +247,7 @@ public static class FileApi
             throw ApiErrors.BadRequest(e is InvalidDataException ? e.Message : CutOff);
         }
 
-        return await RecordAsync(filePath, version, files, store, labels, v => writer.WriteLargeAsync(filePath.Value, blob, head, dimensions, v, ct), ct);
+        return await RecordAsync(filePath, version, files, store, labels, v => writer.WriteLargeAsync(filePath.Value, blob, head, dimensions, v, ct, again), ct);
     }
 
     /// <summary>

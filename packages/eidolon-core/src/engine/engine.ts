@@ -805,7 +805,7 @@ export class SyncEngine {
       const action = this.comesDownOnly(key) ? comeDown(local, remote) : decide({ local, remote, base, remoteDamagedPossible: damagedPossible });
       // A change of this device's the server refused is not sent again until the file changes again, the rights change
       // (retryRefused) or the retry's timer comes round.
-      const outgoing = action.kind === "upload" || action.kind === "reupload" || action.kind === "deleteRemote";
+      const outgoing = action.kind === "upload" || action.kind === "deleteRemote";
       if (outgoing && this.rejected.get(key)?.version === (local ?? "")) return;
       let again: Again | undefined;
       try {
@@ -901,12 +901,6 @@ export class SyncEngine {
       case "upload":
         return this.upload(key, content!, action.base);
 
-      case "reupload": {
-        const again = await this.upload(key, content!, null);
-        if (again === undefined && !isFile(key) && !this.tooLarge.has(key)) this.o.onCameBack?.(key, "trashed-elsewhere");
-        return again;
-      }
-
       case "download": {
         const theirs = await this.readRemote(key);
         if (theirs === null) {
@@ -926,7 +920,7 @@ export class SyncEngine {
 
       case "trashLocal": {
         // Checked by the adapter right before it trashes: a keystroke since the read makes it an edit to upload
-        // (remote gone, local changed: reupload), not a file to trash.
+        // (remote gone, local changed: put back), not a file to trash.
         const trashed = local !== null
           && (isFile(key) ? await this.o.local.trashBinaryIf(path, local) : await this.o.local.trashIf(path, local));
         if (!trashed) return { remote };
@@ -965,7 +959,7 @@ export class SyncEngine {
       : await this.o.remote.putFile(key, content, base);
     if (!result.ok) return { remote: result.conflict.version };
     await this.setBase(key, result.version);
-    // Trashed elsewhere and met first by this upload (its base still listed here): told as `reupload` tells it.
+    // Trashed elsewhere: the server made it anew from this device's text.
     if (typeof content === "string" && "recreated" in result && result.recreated) this.o.onCameBack?.(key, "trashed-elsewhere");
     return undefined;
   }

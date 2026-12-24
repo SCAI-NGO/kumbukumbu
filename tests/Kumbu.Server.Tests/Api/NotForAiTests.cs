@@ -188,10 +188,7 @@ public sealed class NotForAiTests(KumbuAppFactory app)
     public async Task A_conflict_copy_that_comes_after_its_original_went_is_marked_too(bool moved)
     {
         var (alice, key) = await HiddenNoteAsync();
-        using (var gone = moved
-            ? await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Work/Tagebuch.md", to = "/Work/Alt/Tagebuch.md" })
-            : await alice.SendAsync(HttpMethod.Delete, "/api/notes/Work/Tagebuch.md"))
-            Assert.True(gone.IsSuccessStatusCode, await gone.Content.ReadAsStringAsync(Ct));
+        await TakeAwayAsync(alice, "Tagebuch.md", moved);
         const string Copy = "Tagebuch (conflict Laptop 2026-10-27 10-15).md";
         var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
 
@@ -219,6 +216,66 @@ public sealed class NotForAiTests(KumbuAppFactory app)
 
         Assert.True((await alice.ReadAsync("Heute (conflict Laptop 2026-10-27 10-15).md"))["notForAiMine"]!.GetValue<bool>());
         Assert.False((await alice.ReadAsync("Heute.md"))["notForAiMine"]!.GetValue<bool>());
+    }
+
+    /// <summary>A device's change of a note that went elsewhere meanwhile puts the note back (ADR 0225).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_note_a_device_puts_back_is_marked_as_it_was(bool moved)
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        await TakeAwayAsync(alice, "Tagebuch.md", moved);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch.md"), new { content = "Geheimnis Hecate, vom Laptop\n", again = true }, bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        Assert.True((await alice.ReadAsync("Tagebuch.md"))["notForAiMine"]!.GetValue<bool>());
+        using var read = await alice.GetAsync(alice.Url("Tagebuch.md"), key);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_file_a_device_puts_back_is_marked_as_it_was()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateFileAsync("scan.png", FileApiTests.Png(4, 4));
+        await MarkAsync(alice, "/Work/scan.png", true);
+        await TakeAwayAsync(alice, "scan.png", moved: false);
+        var key = await alice.KeyAsync("Claude", KeyRight.Read);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.PutFileAsync("scan.png", FileApiTests.Png(5, 5), bearer: device, again: true))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        var (_, ls) = await alice.ShAsync("ls /Work", key);
+        Assert.DoesNotContain("scan", ls, StringComparison.Ordinal);
+    }
+
+    /// <summary>An agent that says so is not told by it that a note was marked, and a new note of an old name is a new one.</summary>
+    [Fact]
+    public async Task Only_a_persons_note_put_back_is_marked()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        await TakeAwayAsync(alice, "Tagebuch.md", moved: false);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch.md"), new { content = "probe\n", again = true }, bearer: key))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        using (var read = await alice.GetAsync(alice.Url("Tagebuch.md"), key)) Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+        await TakeAwayAsync(alice, "Tagebuch.md", moved: false);
+        await alice.CreateAsync("Tagebuch.md", "ein neues\n");
+        Assert.False((await alice.ReadAsync("Tagebuch.md"))["notForAiMine"]!.GetValue<bool>());
+    }
+
+    /// <summary>Removes the file, or moves it into a folder.</summary>
+    private static async Task TakeAwayAsync(RestClient alice, string name, bool moved)
+    {
+        using var gone = moved
+            ? await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = $"/Work/{name}", to = $"/Work/Alt/{name}" })
+            : await alice.SendAsync(HttpMethod.Delete, name.EndsWith(".md", StringComparison.Ordinal) ? $"/api/notes/Work/{name}" : $"/api/files/Work/{name}");
+        Assert.True(gone.IsSuccessStatusCode, await gone.Content.ReadAsStringAsync(Ct));
     }
 
     [Fact]

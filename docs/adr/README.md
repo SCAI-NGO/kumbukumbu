@@ -235,6 +235,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0222](0222-several-proposals-are-decided-together-once-each-was-shown.md) | Several proposals are decided together once each was shown | Accepted |
 | [0223](0223-every-route-command-and-tool-is-tested-against-another-account.md) | Every route, command and tool is tested against another account | Accepted |
 | [0224](0224-a-link-from-another-vault-brings-nothing-along.md) | A link that came from another vault brings no file along, and is not mended back home | Accepted |
-| [0225](0225-a-conflict-copy-keeps-not-for-ai.md) | A conflict copy is Not for AI as its original is | Accepted |
+| [0225](0225-what-the-sync-makes-anew-keeps-not-for-ai.md) | What the sync makes anew stays Not for AI | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

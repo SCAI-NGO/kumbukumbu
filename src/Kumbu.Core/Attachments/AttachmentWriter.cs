@@ -54,10 +54,11 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
     /// before the record: if the record then can't be written, the blob is left unreferenced, and the blob sweep
     /// releases it. <paramref name="dimensions"/> are an image's displayed width and height, read by the caller; an
     /// SVG's are read here, from its root (<see cref="SvgImage.Size"/>), as <c>write</c> stores one too.
-    /// With <paramref name="notForAi"/>, one created is Not for AI from the start (<see cref="NoteBatch.NotForAi"/>).
+    /// With <paramref name="notForAi"/>, one created is Not for AI from the start (<see cref="NoteBatch.NotForAi"/>);
+    /// with <paramref name="again"/>, it is one put back (<see cref="NoteBatch.Again"/>).
     /// </summary>
     public async Task<WriteResult> WriteAsync(
-        string pathText, ReadOnlyMemory<byte> bytes, (int W, int H)? dimensions, string? version, CancellationToken ct, bool notForAi = false)
+        string pathText, ReadOnlyMemory<byte> bytes, (int W, int H)? dimensions, string? version, CancellationToken ct, bool notForAi = false, bool again = false)
     {
         var (path, format, skillsVault, refusal) = await PlaceAsync(pathText, ct);
         if (refusal is not null) return refusal;
@@ -74,7 +75,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         if (HomeNote.Is(path) && HomeNote.Problem(bytes.Span) is { } home) return Fail(ShellErrorKind.Invalid, $"{ToolOf(path)}: {Shown(path)} {home}");
 
         var image = format == AttachmentFormat.Svg ? SvgImage.Size(bytes.Span) : format.Kind == AttachmentKind.Image ? dimensions : null;
-        return await CommitAsync(path, VersionToken.Of(bytes.Span), version, () => StateAsync(path, format, bytes, image, ct), ct, notForAi);
+        return await CommitAsync(path, VersionToken.Of(bytes.Span), version, () => StateAsync(path, format, bytes, image, ct), ct, notForAi, again);
     }
 
     /// <summary>
@@ -98,7 +99,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
     /// text (decision 3). <paramref name="dimensions"/> as for <see cref="WriteAsync"/>, read from the head.
     /// </summary>
     public async Task<WriteResult> WriteLargeAsync(
-        string pathText, LargeBlob blob, ReadOnlyMemory<byte> head, (int W, int H)? dimensions, string? version, CancellationToken ct)
+        string pathText, LargeBlob blob, ReadOnlyMemory<byte> head, (int W, int H)? dimensions, string? version, CancellationToken ct, bool again = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(blob.Size, AttachmentFormat.MaxBytes);
         var (path, format, skillsVault, refusal) = await PlaceAsync(pathText, ct);
@@ -111,7 +112,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
         var image = format.Kind == AttachmentKind.Image ? dimensions : null;
         var state = new AttachmentState(
             format == AttachmentFormat.File ? AttachmentFormat.OctetStream : format.MediaType, blob.Size, image?.W, image?.H, blob.Version, blob.BlobId, blob.Sha1, blob.Md5);
-        return await CommitAsync(path, blob.Version, version, () => Task.FromResult(state), ct);
+        return await CommitAsync(path, blob.Version, version, () => Task.FromResult(state), ct, again: again);
     }
 
     /// <summary>
@@ -150,7 +151,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
 
     /// <summary>The record of a checked write, created or overwritten: <paramref name="token"/> is the version its bytes
     /// have, <paramref name="state"/> makes its state once it is known to be written (putting the bytes, for a small one).</summary>
-    private async Task<WriteResult> CommitAsync(VaultPath path, string token, string? version, Func<Task<AttachmentState>> state, CancellationToken ct, bool notForAi = false)
+    private async Task<WriteResult> CommitAsync(VaultPath path, string token, string? version, Func<Task<AttachmentState>> state, CancellationToken ct, bool notForAi = false, bool again = false)
     {
         var existing = await store.GetAttachmentAsync(path, ct);
         if (version is null)
@@ -167,6 +168,7 @@ public sealed class AttachmentWriter(INoteStore notes, IAttachmentStore store, T
                 path, await state(), 1, caller.WriterIn(path.Segments[0]), Now, [], await ChangesetAsync(path, ct), caller.ReferenceIn(path.Segments[0]));
             var batch = new NoteBatch { AttachmentCreates = { created }, Changeset = created.Changeset };
             if (notForAi) batch.NotForAi.Add(path);
+            if (again) batch.Again.Add(path);
             if ((await notes.TryCommitAsync(batch, caller.WriterIn(path.Segments[0]), caller.ReferenceIn(path.Segments[0]), Now, ct)).Count > 0)
             {
                 return await store.GetAttachmentAsync(path, ct) is { } now

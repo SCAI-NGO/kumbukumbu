@@ -58,7 +58,7 @@ describe("binary transfer", () => {
   test("a put with a base whose file is gone becomes a create", async () => {
     const http = fakeHttp({ status: 404, body: { error: "No file /Work/a.png." } }, { status: 201, body: state("cccccccccccc") });
     expect(await api(http).putFile("a.png", png.slice().buffer, "aaaaaaaaaaaa")).toEqual({ ok: true, version: "cccccccccccc" });
-    expect(last(http).url).toBe("https://k.example/api/files/Work/a.png");
+    expect(last(http).url).toBe("https://k.example/api/files/Work/a.png?again=true");
   });
 
   test("a 404 on a create is refused, not a lost key: an old server has no /api/files", async () => {

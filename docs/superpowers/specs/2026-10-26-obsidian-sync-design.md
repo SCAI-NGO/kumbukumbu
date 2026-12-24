@@ -156,7 +156,7 @@ Plain TypeScript without Obsidian imports, so it runs in Vitest against a fake s
 | changed | changed | conflict (§7) |
 | deleted locally | same | delete on the server with `version: base` (the note goes to Kumbu²'s trash) |
 | deleted locally | changed | the remote edit wins and is downloaded again; nothing is lost |
-| changed | deleted remotely | the local edit wins and is uploaded again as a new note at its path; nothing is lost (*Claude's call*, the mirror of the row above; an agent's rename while the user types therefore leaves both paths, visibly, and not as a conflict) |
+| changed | deleted remotely | the local edit wins and is uploaded again as a new note at its path, and says that the note was there before (`again`), so that it is Not for AI if that one was (ADR 0225); nothing is lost (*Claude's call*, the mirror of the row above; an agent's rename while the user types therefore leaves both paths, visibly, and not as a conflict) |
 | same | missing, while the list reports `damaged > 0` | nothing: the missing note may be a damaged one, so no local file is trashed because of absence while the vault has damaged notes; the settings say so (*Claude's call*) |
 | new locally, no base | missing | upload as a new note |
 | missing, no base | new remotely | download |
