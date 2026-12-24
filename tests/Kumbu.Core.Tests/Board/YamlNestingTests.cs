@@ -69,6 +69,21 @@ public class YamlNestingTests
         Assert.Equal(Frontmatter.TooLargeProblem, Frontmatter.Read($"---\n{yaml}\n---\n").Problem);
     }
 
+    // A list that holds itself, as a map's key: YamlDotNet before 18.1.2 hashed it without end (GHSA-r5w3-c3gf-w53h).
+    [Fact]
+    public void A_key_that_holds_itself_doesnt_end_the_process()
+    {
+        const string yaml = "? &a [*a]\n: b";
+
+        OnSmallStack(() => Properties.Read($"---\n{yaml}\n---\nbody\n"));
+        OnSmallStack(() => Frontmatter.Read($"---\n{yaml}\n---\nbody\n"));
+        OnSmallStack(() =>
+        {
+            try { Base.Parse(yaml); } catch (QueryError) { }
+            return true;
+        });
+    }
+
     private static T OnSmallStack<T>(Func<T> read)
     {
         T result = default!;
