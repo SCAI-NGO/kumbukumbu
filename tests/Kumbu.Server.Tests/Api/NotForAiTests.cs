@@ -124,6 +124,64 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         Assert.Contains("Geheimnis", (await alice.ReadAsync("Tagebuch.md"))["content"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("Tagebuch (conflict Laptop 2026-10-27 10-15).md")]
+    [InlineData("Tagebuch (conflict 2026-10-27 10-15) 2.md")]
+    public async Task A_conflict_copy_of_a_marked_note_is_marked_too(string copy)
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url(copy), new { content = "Geheimnis Hecate, vom Laptop\n" }, bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        Assert.True((await alice.ReadAsync(copy))["notForAiMine"]!.GetValue<bool>());
+        using (var r = await alice.GetAsync(alice.Url(copy), key)) Assert.Equal(HttpStatusCode.NotFound, r.StatusCode);
+    }
+
+    [Fact]
+    public async Task A_conflict_copy_of_a_marked_file_is_marked_too()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi, "Work");
+        await alice.CreateFileAsync("scan.png", FileApiTests.Png(4, 4));
+        await MarkAsync(alice, "/Work/scan.png", true);
+        var key = await alice.KeyAsync("Claude", KeyRight.Read);
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.PutFileAsync("scan (conflict Laptop 2026-10-27 10-15).png", FileApiTests.Png(5, 5), bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        var (_, ls) = await alice.ShAsync("ls /Work", key);
+        Assert.DoesNotContain("scan", ls, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_conflict_copy_has_no_read_only_mark_and_none_beside_an_unmarked_note()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        using (var r = await alice.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Work/index.md", readOnly = true })) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+
+        await alice.CreateAsync("index (conflict 2026-10-27 10-15).md", "# Index, vom Laptop\n");
+
+        var copy = await alice.ReadAsync("index (conflict 2026-10-27 10-15).md");
+        Assert.False(copy["readOnlyMine"]!.GetValue<bool>());
+        Assert.False(copy["notForAiMine"]!.GetValue<bool>());
+        using var read = await alice.GetAsync(alice.Url("index (conflict 2026-10-27 10-15).md"), key);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
+    [Fact]
+    public async Task An_agents_note_with_a_conflict_copys_name_tells_it_nothing()
+    {
+        var (alice, key) = await HiddenNoteAsync();
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url("Tagebuch (conflict 2026-10-27 10-15).md"), new { content = "probe\n" }, bearer: key))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        using var read = await alice.GetAsync(alice.Url("Tagebuch (conflict 2026-10-27 10-15).md"), key);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
     [Fact]
     public async Task Links_to_it_read_hidden_and_cat_keeps_the_visible_text()
     {

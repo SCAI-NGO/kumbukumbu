@@ -32,6 +32,9 @@ public sealed record Protection(bool ReadOnly = false, IReadOnlyList<string>? Re
         return next.IsEmpty ? null : next;
     }
 
+    /// <summary>The marks Not for AI alone; null without one.</summary>
+    public Protection? NotForAiOnly => NotForAi || NotForAiBy is { Count: > 0 } ? new(NotForAi: NotForAi, NotForAiBy: NotForAiBy) : null;
+
     /// <summary>The marks of both, as they add up.</summary>
     public static Protection? Both(Protection? a, Protection? b) => a is null ? b : b is null ? a : new(
         a.ReadOnly || b.ReadOnly, Union(a.ReadOnlyBy, b.ReadOnlyBy), a.NotForAi || b.NotForAi, Union(a.NotForAiBy, b.NotForAiBy));
