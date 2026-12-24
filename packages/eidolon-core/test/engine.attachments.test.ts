@@ -177,6 +177,18 @@ describe("limits and what stays on the list", () => {
     expect(h.server.files.size).toBe(0);
   });
 
+  test("a file grown too large and then renamed is moved in Kumbu², not trashed there", async () => {
+    const h = await harness({ synced: { "a.md": "one" } });
+    await synced(h, "x.pdf", pdf(10));
+    h.files.binaries.set("x.pdf", pdf(MAX_ATTACHMENT_BYTES + 1));
+    h.files.userRename("x.pdf", "y.pdf");
+    h.engine.localRenamed("x.pdf", "y.pdf");
+    await settle(h);
+    expect(h.server.calls.map((c) => c.method)).toEqual(["move"]);
+    expect(h.server.files.get("y.pdf")?.bytes).toEqual(pdf(10));
+    expect(h.engine.status().notSynced).toEqual([{ path: "y.pdf", reason: "too-large" }]);
+  });
+
   test("a different version in Kumbu² doesn't come over a file too large here, nor is it read", async () => {
     const h = await harness({ synced: { "a.md": "one" } });
     await synced(h, "x.pdf", pdf(10));
