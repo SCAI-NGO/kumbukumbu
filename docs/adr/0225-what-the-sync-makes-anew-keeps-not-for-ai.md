@@ -31,6 +31,7 @@ the name add up, here, where its moves lead and in the trash. Read-only marks st
 
 - The name's form is shared between `conflictCopyPath` in the Eidolon core and `CopyNames.ConflictOriginal` on the server: a change of one needs the other.
 - A file put back by a plugin from before this record starts unmarked, until the plugin is updated.
+- A rename that doesn't reach the server as a move (made offline, or of a file that has gone there meanwhile) still arrives as a removal and a new file, which starts unmarked: left to a later version, which keeps a list of such renames.
 - A file whose original has left the trash, or moved more than 30 days ago, starts unmarked.
 - A file can be marked because of one that only had the same name once, within the last 30 days: too much rather than too little.
 - Lifting the mark of the original later doesn't lift the new file's.
