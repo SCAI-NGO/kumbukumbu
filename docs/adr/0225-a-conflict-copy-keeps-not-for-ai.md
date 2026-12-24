@@ -14,15 +14,16 @@ copy starts unmarked (ADR 0148), as whoever copies a file does it on purpose. No
 
 A file that a person or a paired device creates under the name of a conflict copy
 (`<name> (conflict <device> 2026-10-27 10-15).md`) has the marks Not for AI of the file it stands beside, the owner's and
-every member's. Read-only marks stay behind: the copy is there to be merged and deleted.
+every member's. If that file has gone since, its moves and the trash say which it was. Read-only marks stay behind: the
+copy is there to be merged and deleted.
 
 ## Why
 
 - **By its name**, which only the sync gives: the plugins installed already then need no update. Rejected: the client says what it copied, exact, but only for new clients.
-- **Not for an agent's file**: whether it can still read its own file afterwards would tell it which files are marked.
+- **Not for an agent's file**, nor for an agent's proposal a person approved: whether it can still read its own file afterwards would tell it which files are marked.
 
 ## Consequences
 
 - The name's form is shared between `conflictCopyPath` in the Eidolon core and `CopyNames.ConflictOriginal` on the server: a change of one needs the other.
-- A copy made while the original has another name in Kumbu² than on the device starts unmarked.
+- A copy whose original has left the trash, or moved more than 30 days ago, starts unmarked.
 - Lifting the mark of the original later doesn't lift the copy's.

@@ -182,6 +182,27 @@ public sealed class NotForAiTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_conflict_copy_that_comes_after_its_original_went_is_marked_too(bool moved)
+    {
+        var (alice, key) = await HiddenNoteAsync();
+        using (var gone = moved
+            ? await alice.SendAsync(HttpMethod.Post, "/api/move", new { from = "/Work/Tagebuch.md", to = "/Work/Alt/Tagebuch.md" })
+            : await alice.SendAsync(HttpMethod.Delete, "/api/notes/Work/Tagebuch.md"))
+            Assert.True(gone.IsSuccessStatusCode, await gone.Content.ReadAsStringAsync(Ct));
+        const string Copy = "Tagebuch (conflict Laptop 2026-10-27 10-15).md";
+        var device = await alice.KeyAsync("Laptop", KeyRight.Write, ApiKeyKind.Device);
+
+        using (var r = await alice.SendAsync(HttpMethod.Put, alice.Url(Copy), new { content = "Geheimnis Hecate, vom Laptop\n" }, bearer: device))
+            Assert.True(r.IsSuccessStatusCode, await r.Content.ReadAsStringAsync(Ct));
+
+        Assert.True((await alice.ReadAsync(Copy))["notForAiMine"]!.GetValue<bool>());
+        using var read = await alice.GetAsync(alice.Url(Copy), key);
+        Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
+    }
+
     [Fact]
     public async Task Links_to_it_read_hidden_and_cat_keeps_the_visible_text()
     {

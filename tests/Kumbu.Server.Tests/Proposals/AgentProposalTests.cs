@@ -237,6 +237,23 @@ public sealed class AgentProposalTests(KumbuAppFactory app)
         Assert.Equal(HttpStatusCode.NotFound, await NoteStatusAsync(alice, "rest.md"));
     }
 
+    /// <summary>The text is the agent's, so the approved note tells it no more than its own write would (ADR 0225).</summary>
+    [Fact]
+    public async Task An_approved_note_with_a_conflict_copys_name_stays_readable_for_its_agent()
+    {
+        var (alice, _, _, key) = await SharedAsync();
+        await alice.CreateAsync("Tagebuch.md", "Geheimnis\n");
+        using (var r = await alice.SendAsync(HttpMethod.Put, "/api/protection", new { path = "/Team/Tagebuch.md", notForAi = true })) Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        const string Copy = "Tagebuch (conflict 2026-10-27 10-15).md";
+        await alice.ToolAsync("write", Args(("path", "/Team/" + Copy), ("content", "probe\n")), key);
+        var id = Assert.Single((await ProposalsAsync(alice))["proposals"]!.AsArray())!["id"]!.GetValue<string>();
+
+        using (var approved = await ApproveAsync(alice, await ProposalAsync(alice, id))) Assert.True(approved.IsSuccessStatusCode, await approved.Content.ReadAsStringAsync(Ct));
+
+        using var read = await alice.GetAsync(alice.Url(Copy), key);
+        Assert.Equal(HttpStatusCode.OK, read.StatusCode);
+    }
+
     [Fact]
     public async Task No_credential_an_agent_holds_reaches_the_proposals()
     {
