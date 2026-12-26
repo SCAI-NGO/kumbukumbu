@@ -121,6 +121,9 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ matrix.image }}
+          # Left to itself, the action adds :latest to every stable version, so a patch of an older line would take
+          # it back. Only the line below decides.
+          flavor: latest=false
           # `latest` moves ONLY on a v*.*.* tag push, never on a plain master
           # push — Komodo watches :latest, so a release is a conscious tag,
           # not every merge. A master push still builds + pushes a sha-/branch-
