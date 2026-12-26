@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { ChevronsUpDown, Ellipsis, LayoutList, PenLine, Plus, Settings } from "lucide-react";
+import { ChevronDown, Ellipsis, LayoutList, PenLine, Plus, Settings } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -232,6 +232,7 @@ function Popout({
 /**
  * The switcher at the top of the drawer, which is its title too: the current vault's name as the drawer's heading, a
  * button that opens the popout of all of them. One control instead of a title above the tree and a picker below it.
+ * Framed like a field with its arrow, always and not only on hover: set as a bare title, people didn't see that it opens.
  * Beside it, the way to the overview of all vaults in one tap.
  * `sharedBy` names the owner of a vault shared with her, above the name; `autoFocus` takes the focus when the drawer
  * opens. `onRename` opens her side of a vault shared with her, where she gives it her own name; `onMoreVaults` the PIN
@@ -275,7 +276,7 @@ export default function VaultSwitcher({
           data-autofocus={autoFocus ? true : undefined}
           onClick={() => setOpen(!open)}
           {...truncated}
-          className={`flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[10px] px-2 py-1 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-accent ${open ? "bg-surface" : ""}`}
+          className={`flex min-h-11 w-full min-w-0 items-center gap-2 rounded-[10px] border bg-surface-2 px-2.5 py-1 text-left hover:border-accent focus-visible:outline-2 focus-visible:outline-accent ${open ? "border-accent" : "border-dim/80"}`}
         >
           <VaultIcon vault={active} className="text-[1.375rem]" />
           <span className="flex min-w-0 flex-1 flex-col">
@@ -289,7 +290,7 @@ export default function VaultSwitcher({
             </span>
           </span>
           <VaultKindMark mark={mark} adult={!!current && isAdult(current)} size={18} />
-          <ChevronsUpDown size={18} aria-hidden className="flex-none text-muted" />
+          <ChevronDown size={20} aria-hidden className={`flex-none text-text transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
         </button>
       </h2>
       <OfflineMark />
