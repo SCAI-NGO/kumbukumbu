@@ -77,8 +77,10 @@ public sealed record Changeset(string Id, DateTime Started)
 /// <summary>An earlier state of a note: its content, who wrote it when, and in which changeset.</summary>
 /// <param name="Ref">The reference sealed beside <paramref name="WrittenBy"/> (<see cref="WriterRef"/>).</param>
 /// <param name="Message">The one line the writer gave with the write that made this state; null if none.</param>
+/// <param name="BeforeLoss">An intermediate step of its session, kept only because the write after it took most of the text
+/// away (ADR 0226); it goes when that text comes right back.</param>
 public sealed record HistoryEntry(
-    string Content, string WrittenBy, DateTime WrittenAt, Changeset? Changeset = null, WriterRef? Ref = null, string? Message = null);
+    string Content, string WrittenBy, DateTime WrittenAt, Changeset? Changeset = null, WriterRef? Ref = null, string? Message = null, bool BeforeLoss = false);
 
 /// <summary>A note as stored, with what the write rules need.</summary>
 /// <param name="Revision">Increases with every write; the store replaces a note only at the revision the

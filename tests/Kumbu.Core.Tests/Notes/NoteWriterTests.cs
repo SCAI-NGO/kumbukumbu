@@ -542,6 +542,94 @@ public class NoteWriterTests
         Assert.Equal(["second\n", "first\n"], (await Get("/Work/copy.md")).History.Select(h => h.Content));
     }
 
+    /// <summary>A long text within the session of the note's second write: usually a step no history keeps.</summary>
+    private async Task<(string Text, string Version)> LongSessionAsync()
+    {
+        var text = "# Diary\n\n" + string.Concat(Enumerable.Range(1, 30).Select(i => $"- line {i} of today\n"));
+        var version = (await Write("/Work/plan.md", "# Diary\n", V(Plan))).Version!.Token;
+        _time.Advance(TimeSpan.FromSeconds(30));
+        version = (await Write("/Work/plan.md", text, version)).Version!.Token;
+        _time.Advance(TimeSpan.FromSeconds(30));
+        return (text, version);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("\n \n")]
+    [InlineData("# Diary\n\n- line 1 of today\n")]
+    public async Task A_write_that_takes_away_most_of_a_note_keeps_what_was_there(string left)
+    {
+        // A program that empties a file before it fills it, and never comes to filling it (ADR 0226).
+        var (text, version) = await LongSessionAsync();
+
+        await Write("/Work/plan.md", left, version);
+
+        Assert.Equal([text, Plan], (await Get("/Work/plan.md")).History.Select(h => h.Content));
+    }
+
+    [Fact]
+    public async Task A_write_that_leaves_half_of_a_note_coalesces()
+    {
+        var (text, version) = await LongSessionAsync();
+
+        await Write("/Work/plan.md", text[..(text.Length * 2 / 3)], version);
+
+        Assert.Equal([Plan], (await Get("/Work/plan.md")).History.Select(h => h.Content));
+    }
+
+    [Fact]
+    public async Task A_few_words_taken_out_of_a_short_note_coalesce()
+    {
+        // A list being typed loses half of itself all the time; only a loss worth an entry gets one.
+        var version = (await Write("/Work/plan.md", "- milk\n- bread and butter\n", V(Plan))).Version!.Token;
+
+        await Write("/Work/plan.md", "- milk\n", version);
+
+        Assert.Equal([Plan], (await Get("/Work/plan.md")).History.Select(h => h.Content));
+    }
+
+    [Fact]
+    public async Task A_client_that_empties_a_note_before_each_save_leaves_no_entry_per_save()
+    {
+        var (text, version) = await LongSessionAsync();
+        for (var i = 0; i < NoteWriter.HistoryLimit + 1; i++)
+        {
+            version = (await Write("/Work/plan.md", "", version)).Version!.Token;
+            _time.Advance(TimeSpan.FromSeconds(2));
+            version = (await Write("/Work/plan.md", $"{text}- save {i}\n", version)).Version!.Token;
+            _time.Advance(TimeSpan.FromSeconds(30));
+        }
+
+        Assert.Equal([Plan], (await Get("/Work/plan.md")).History.Select(h => h.Content));
+    }
+
+    [Theory]
+    [InlineData(2, "# Diary\n")]
+    [InlineData(90, null)]
+    public async Task What_an_emptied_note_held_stays_unless_the_text_comes_right_back(int seconds, string? back)
+    {
+        var (text, version) = await LongSessionAsync();
+        version = (await Write("/Work/plan.md", "", version)).Version!.Token;
+        _time.Advance(TimeSpan.FromSeconds(seconds));
+
+        await Write("/Work/plan.md", back ?? $"{text}more\n", version);
+
+        Assert.Equal([text, Plan], (await Get("/Work/plan.md")).History.Select(h => h.Content));
+    }
+
+    [Fact]
+    public async Task A_copied_state_stays_when_the_note_is_emptied_and_filled_again()
+    {
+        var (text, version) = await LongSessionAsync();
+        var copied = await Get("/Work/plan.md");
+        Assert.True(await _store.TryReplaceAsync(copied, copied with { Revision = copied.Revision + 1, Copied = true }, Ct));
+
+        version = (await Write("/Work/plan.md", "", version)).Version!.Token;
+        await Write("/Work/plan.md", $"{text}more\n", version);
+
+        Assert.Equal([text, Plan], (await Get("/Work/plan.md")).History.Select(h => h.Content));
+    }
+
     [Fact]
     public async Task AMoveFollowedByAnEditCoalescesAsBefore()
     {
