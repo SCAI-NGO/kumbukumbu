@@ -49,12 +49,13 @@ namespace Kumbu.Server.Api;
 /// <c>queued</c>: how many of its notes and PDFs wait to be embedded by its model, as while it is embedded anew after a
 /// switch; 0 once they all are, and while the vault has no semantic search. <c>indexingHeld</c>: why those wait, while the
 /// admin's limits hold them: <c>budget</c> (this month's budget is used up, hers or everyone's, until the day
-/// <c>indexingRenews</c>) or <c>rate</c> (so many tokens a minute); null while nothing holds them.</summary>
+/// <c>indexingRenews</c>) or <c>rate</c> (so many tokens a minute); null while nothing holds them.
+/// <c>agentsRead</c>: for a drive, whether her agents may read it (ADR 0227); null for any other vault.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
     string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAi = false, bool NotForAiMine = false, bool Adult = false,
-    string? IndexingHeld = null, DateOnly? IndexingRenews = null);
+    string? IndexingHeld = null, DateOnly? IndexingRenews = null, bool? AgentsRead = null);
 
 /// <summary>Not for AI (ADR 0144): the owner's mark on her own vault, or a member's mark for herself on a vault shared
 /// with her.</summary>
@@ -531,7 +532,8 @@ public static class NoteApi
             caller.Session?.IsDiscreet(access.Id) ?? false,
             vault.Pending ? 0 : index.QueuedIn(vault),
             access.ReadOnlySeen.Mine, access.ReadOnlySeen.Owner, vault.NotForAi, Adult: vault.Adult,
-            IndexingHeld: hold is null ? null : hold.Why == EmbeddingHoldReason.Budget ? "budget" : "rate", IndexingRenews: hold?.Renews);
+            IndexingHeld: hold is null ? null : hold.Why == EmbeddingHoldReason.Budget ? "budget" : "rate", IndexingRenews: hold?.Renews,
+            AgentsRead: vault.Kind == VaultKinds.WebDav ? vault.Drive is { AgentsRead: true } : null);
     }
 
     /// <summary>The vaults the caller marked Not for AI for herself; none for a key, which has no user key to open them with.</summary>

@@ -8,6 +8,8 @@
   [0210](../../adr/0210-a-drive-takes-writes-only-while-its-server-honours-conditions.md),
   [0211](../../adr/0211-kept-versions-and-the-record-are-the-persons-and-outlive-the-drive.md),
   [0212](../../adr/0212-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md)
+- **Amended:** 2026-12-27, agents read a drive only where its owner allows it and never change one
+  ([design](2026-12-27-agents-read-drives-design.md), ADR 0227); it replaces §5
 
 ## 1. What and why
 

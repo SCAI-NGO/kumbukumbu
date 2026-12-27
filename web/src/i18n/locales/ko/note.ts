@@ -12,7 +12,7 @@ export default {
     notWritten: "드라이브의 파일에는 전용 편집기가 있습니다. 변경이 허용된 곳에서는 파일 위와 파일 메뉴에 편집이 있습니다.",
     adminOff: "읽기 전용: 이 서버의 관리자가 드라이브 변경을 허용하지 않았습니다.",
     off: "읽기 전용: 이 드라이브에서는 변경이 꺼져 있습니다.",
-    onlyMarkdown: "드라이브의 텍스트 중 Kumbu²가 여기서 변경하는 것은 Markdown뿐이며, Python은 에이전트를 통해 변경합니다.",
+    onlyMarkdown: "드라이브의 텍스트 중 Kumbu²가 여기서 변경하는 것은 Markdown뿐입니다.",
   },
   addProperty: {
     title: "속성 추가",

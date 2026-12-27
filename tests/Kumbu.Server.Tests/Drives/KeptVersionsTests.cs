@@ -112,7 +112,7 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
     {
         var (_, owner, _) = await PersonAsync();
         var kept = await KeepAsync(Versions(), owner, Bytes("# Wir kaufen Acme"));
-        var entry = await Record().BeginAsync(owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Replace, "", "Schreibgehilfe", "Bestätigerin", kept.Id.ToString(), 17), "a1", null, Ct);
+        var entry = await Record().BeginAsync(owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Replace, "", "Schreibgehilfe", "Bestätigerin", kept.Id.ToString(), 17), Ct);
         await Record().SettleAsync(entry, DriveOutcome.Done, Ct);
 
         foreach (var name in await (await _db.ListCollectionNamesAsync(cancellationToken: Ct)).ToListAsync(Ct))
@@ -372,7 +372,7 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
         var (user, owner, password) = await PersonAsync();
         var versions = Versions();
         var old = (await KeepAsync(versions, owner, Bytes("old"))).Id.ToString();
-        await Record().BeginAsync(owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Replace, "", null, null, old, 3), null, null, Ct);
+        await Record().BeginAsync(owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Replace, "", null, null, old, 3), Ct);
 
         var rotation = new UserKeyRotation(_db, _kdf, _time, NullLogger<UserKeyRotation>.Instance);
         var after = new DriveOwner(user.Id, (await rotation.RotateAsync(user, owner.UserKey, password, null, Ct))!.NewUserKey);
@@ -432,12 +432,10 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
         var record = Record();
         var details = new DriveWriteDetails(DriveName, Plan, DriveAction.Delete, DriveOutcome.Done, "Claude", "Chris", "v1", 5);
 
-        var entry = await record.BeginAsync(owner, Drive, details, "attempt-1", null, Ct);
+        var entry = await record.BeginAsync(owner, Drive, details, Ct);
         Assert.Equal(DriveOutcome.Unknown, Assert.Single(await record.ListAsync(owner, null, None, null, 50, Ct)).Details.Outcome);
-        Assert.True(await record.BegunAsync("attempt-1", Ct));
-        Assert.False(await record.BegunAsync("attempt-2", Ct));
         await record.SettleAsync(entry, DriveOutcome.Done, Ct);
-        await record.BeginAsync(owner, "drive-2", details with { Path = "/b.md" }, null, null, Ct);
+        await record.BeginAsync(owner, "drive-2", details with { Path = "/b.md" }, Ct);
 
         var all = await record.ListAsync(owner, null, None, null, 50, Ct);
         var (_, other, _) = await PersonAsync();
@@ -446,17 +444,6 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
         Assert.Equal(details, all[1].Details);
         Assert.Equal([Plan], (await record.ListAsync(owner, null, None, all[0].Id, 50, Ct)).Select(e => e.Details.Path));
         Assert.Equal([Plan], (await record.ListAsync(owner, null, HiddenDrives.Of(["drive-2"]), null, 50, Ct)).Select(e => e.Details.Path));
-    }
-
-    [Fact]
-    public async Task An_entry_whose_company_refuses_is_not_made()
-    {
-        var (_, owner, _) = await PersonAsync();
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Record().BeginAsync(
-            owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Create, "", null, null, null, 1), "a", (_, _) => throw new InvalidOperationException(), Ct));
-
-        Assert.Equal(0, await CountAsync(DriveRecord.CollectionName));
     }
 
     /// <summary>Each document belongs to its person, drive, id and time: an operator who swaps or edits them gets nothing shown.</summary>
@@ -468,10 +455,10 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
         var versions = Versions();
         await KeepAsync(versions, owner, Bytes("one"));
         var details = new DriveWriteDetails(DriveName, Plan, DriveAction.Replace, "", null, null, null, 3);
-        await Record().BeginAsync(owner, Drive, details, null, null, Ct);
+        await Record().BeginAsync(owner, Drive, details, Ct);
         _time.Advance(TimeSpan.FromHours(1));
         await KeepAsync(versions, owner, Bytes("two"), drive: "drive-2");
-        await Record().BeginAsync(owner, "drive-2", details, null, null, Ct);
+        await Record().BeginAsync(owner, "drive-2", details, Ct);
 
         foreach (var name in new[] { KeptVersions.CollectionName, DriveRecord.CollectionName })
         {
@@ -517,7 +504,7 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
         var details = new DriveWriteDetails(DriveName, Plan, DriveAction.Create, "", null, null, null, 1);
         var record = Record();
         record.BeforeEntry = () => Raw("users").DeleteOneAsync(new BsonDocument("_id", user.Id), Ct);
-        await Assert.ThrowsAsync<CredentialsChangedException>(() => record.BeginAsync(owner, Drive, details, null, null, Ct));
+        await Assert.ThrowsAsync<CredentialsChangedException>(() => record.BeginAsync(owner, Drive, details, Ct));
         Assert.Equal(0, await CountAsync(DriveRecord.CollectionName));
     }
 
@@ -539,9 +526,16 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
     {
         var (user, owner, _) = await PersonAsync();
         using var gone = new CancellationTokenSource();
+        var settings = MongoClientSettings.FromConnectionString(fixture.ConnectionString);
+        // In the middle of the entry's transaction, which holds the account by then.
+        settings.ClusterConfigurator = b => b.Subscribe<CommandStartedEvent>(e =>
+        {
+            if (e.CommandName == "insert" && e.Command["insert"] == DriveRecord.CollectionName) gone.Cancel();
+        });
+        var db = new MongoClient(settings).GetDatabase(_db.DatabaseNamespace.DatabaseName);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Record().BeginAsync(
-            owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Create, "", null, null, null, 1), null, async (_, _) => await gone.CancelAsync(), gone.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new DriveRecord(db, new DriveKeys(db), _time).BeginAsync(
+            owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Create, "", null, null, null, 1), gone.Token));
 
         await Raw("users").UpdateOneAsync(new BsonDocument("_id", user.Id), new BsonDocument("$set", new BsonDocument("seen", 1)), cancellationToken: Ct).WaitAsync(TimeSpan.FromSeconds(20), Ct);
         Assert.Equal(0, await CountAsync(DriveRecord.CollectionName));
@@ -597,7 +591,7 @@ public sealed class KeptVersionsTests(MongoFixture fixture)
         var record = new DriveRecord(db, new DriveKeys(db), _time);
 
         await KeepAsync(versions, owner, Bytes("one"));
-        var entry = await record.BeginAsync(owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Replace, "", null, null, null, 3), null, null, Ct);
+        var entry = await record.BeginAsync(owner, Drive, new DriveWriteDetails(DriveName, Plan, DriveAction.Replace, "", null, null, null, 3), Ct);
         await record.SettleAsync(entry, DriveOutcome.Done, Ct);
 
         Assert.Equal(2, concerns.Count(c => c.Command == "commitTransaction"));

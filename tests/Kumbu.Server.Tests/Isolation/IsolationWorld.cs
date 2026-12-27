@@ -145,14 +145,11 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
             (request.RequestUri!.Host == FakeNextcloud.Instance.Host ? _cloud : _dav).SendAsync(request, cancellationToken);
     }
 
-    [GeneratedRegex(@"\(proposal ([0-9a-f]{24}), 1 file\)")]
+    [GeneratedRegex(@"\(proposal ([0-9a-f]{24}), 1 note\)")]
     private static partial Regex ProposalId();
 
     [GeneratedRegex("/api/agent-upload/([^\\s']+)")]
     private static partial Regex UploadToken();
-
-    [GeneratedRegex(@"version of \S+: ([0-9a-f]+)")]
-    private static partial Regex VersionLine();
 
     /// <summary>A server with every feature on that maps routes, commands or tools.</summary>
     public static WebApplicationFactory<Program> HostOf(KumbuAppFactory app)
@@ -357,13 +354,10 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
         t["driveFlow"] = (await PostAsync(ada, "/api/drives/nextcloud", new { address = FakeNextcloud.Instance.ToString() }))["flow"]!.GetValue<string>();
         var everywhere = new Dictionary<string, KeyRight> { [vaultId] = KeyRight.Maintain, [drive.Id] = KeyRight.Maintain, [t["speicherId"]] = KeyRight.Maintain };
         var (driveKey, _) = await Get<ApiKeys>().CreateAsync(ada.User, ada.UserKey, DateTime.UtcNow, "Adas Helfer", everywhere, Ct, publish: new HashSet<string> { vaultId });
-        var driveNote = $"/{t["drive"]}/{t["driveFile"]}";
-        var read = string.Join('\n', await ada.ShBlocksAsync($"cat {driveNote}", driveKey));
-        var proposed = await ada.ToolAsync("write", new() { ["path"] = driveNote, ["content"] = "# Rezept\nZwetschkenknoedel, besser.\n", ["version"] = VersionLine().Match(read).Groups[1].Value }, driveKey);
-        var answer = string.Join('\n', proposed.Content.OfType<TextContentBlock>().Select(c => c.Text));
-        Assert.True(ProposalId().IsMatch(answer), $"{read}\n{answer}");
-        t["proposal"] = ProposalId().Match(answer).Groups[1].Value;
-        t["proposal2"] = ProposalId().Match((await McpAsync(ada, driveKey, "/mcp", "write", new { path = $"/{t["drive"]}/Notes/Neues.md", content = "# Neues\n" })).Text).Groups[1].Value;
+        await Get<DriveStore>().ChangeAgentsReadAsync(drive, true, Ct);
+        // Of two vaults, as an agent's writes to one are one proposal: one that is shared, and a skill in one that isn't.
+        t["proposal"] = await ProposedAsync($"/{ada.Vault}/Briefe/Vorhaben.md", "# Vorhaben\nZwetschkenknoedel, besser.\n");
+        t["proposal2"] = await ProposedAsync($"/{Asker.Mine}/_skills/Kellerassel/SKILL.md", "---\nname: Kellerassel\ndescription: Kellerassel.\n---\n# Kellerassel\n");
         await OkAsync(await ada.SendAsync(HttpMethod.Put, "/api/ai/keys/anthropic", new { key = "sk-ant-test-key-0042" }));
         t["document"] = (await PostAsync(ada, "/api/ai/documents", new { vault = ada.Vault, path = t["pdf"], version = t["pdfVersion"], first = 1, last = 2, level = "quick" }))["id"]!.GetValue<string>();
         await UntilDoneAsync(ada, t["document"]);
@@ -382,9 +376,16 @@ internal sealed partial class IsolationWorld : IAsyncDisposable
             Nobodys[name] = Like(value);
         }
 
+        async Task<string> ProposedAsync(string path, string content)
+        {
+            var answer = (await McpAsync(ada, driveKey, "/mcp", "write", new { path, content })).Text;
+            Assert.True(ProposalId().IsMatch(answer), answer);
+            return ProposalId().Match(answer).Groups[1].Value;
+        }
+
         Marks =
         [
-            .. Words, "Geheimrat", "Vetter", "Wappen", "Urkunde", "Abfrage", "Verworfen", "Erbteilung", "Inventur", "Kellerregal", "Adas ", "Obstgarten", "Weingarten", "Abschrift", "Heutiges", "Fassung", "Preise", "Quitte.md", "Über Obst", "ada.example.org",
+            .. Words, "Geheimrat", "Vetter", "Wappen", "Urkunde", "Abfrage", "Verworfen", "Erbteilung", "Inventur", "Kellerregal", "Adas ", "Obstgarten", "Weingarten", "Abschrift", "Vorhaben", "Heutiges", "Fassung", "Preise", "Quitte.md", "Über Obst", "ada.example.org",
             "Siegel", "Rezept", "Speisekammer", "Unauffindbar", "schlehenmass", "Dora", "Emil", dora.Username, gero.Username, .. HerIds,
         ];
         Names = ["Nachlass", ada.Username, vaultId];

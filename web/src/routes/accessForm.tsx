@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { api, call } from "../api/client";
 import { errorText } from "../api/error-text";
-import { isNotForAi, ownerLabel, type VaultView } from "../api/notes";
+import { isDrive, isNotForAi, ownerLabel, type VaultView } from "../api/notes";
 import { FormError, labelClass } from "../components/form";
 import { CappedRight, isCapped, MixedWarning, mixedVault, NotForAiWarning } from "./rights";
 
@@ -46,7 +46,8 @@ const columns = "grid grid-cols-[minmax(0,1fr)_repeat(4,3.25rem)] items-center";
  * choice that covers a vault others write into and a private one is warned about. May publish is offered beside a right
  * on a vault of her own while the server publishes (never on the vault Skills), and goes with the right when "None" is
  * chosen; without `onPublishChange` (a WebDAV share, which never publishes) it isn't offered at all. For an `agent` (an
- * app or a key, not a drive), a vault marked Not for AI with a right warns on its row (ADR 0144).
+ * app or a key, not a WebDAV share), a vault marked Not for AI with a right warns on its row (ADR 0144), and a drive
+ * offers Read at most, and says so where its owner hasn't let agents read it yet (ADR 0227).
  */
 export function VaultMatrix({
   vaults,
@@ -96,6 +97,7 @@ export function VaultMatrix({
         const right = chosen[vault.name] ?? "none";
         const shared = vault.owner != null && t("routes.matrix.sharedBy", { owner: ownerLabel(vault) });
         const isPinned = vault.name === pinned;
+        const readOnly = agent && isDrive(vault);
         return (
           <fieldset key={vault.name} className={`flex min-w-0 flex-col gap-1 rounded-[10px] px-2 ${isPinned ? "bg-surface-2 py-1" : ""}`}>
             <legend className="sr-only">
@@ -109,7 +111,9 @@ export function VaultMatrix({
                 {shared && <span className="ml-2 text-sm text-muted">{shared}</span>}
                 {isPinned && <span className="ml-2 text-sm text-muted">{t("routes.matrix.fromMenu")}</span>}
               </span>
-              {rights.map((r) => (
+              {rights.map((r) => readOnly && r !== right && (r === "write" || r === "maintain") ? (
+                <span key={r} />
+              ) : (
                 <label key={r} className="flex min-h-11 cursor-pointer items-center justify-center">
                   <input
                     type="radio"
@@ -144,6 +148,11 @@ export function VaultMatrix({
                   </p>
                 )}
               </>
+            )}
+            {readOnly && right !== "none" && (
+              <p className={`text-sm ${vault.agentsRead ? "text-muted" : "text-warning"}`}>
+                {vault.agentsRead ? t("routes.matrix.driveOnly") : t("routes.matrix.driveOff", { vault: vault.name })}
+              </p>
             )}
             {agent && right !== "none" && isNotForAi(vault) && <NotForAiWarning vaults={[vault.name]} />}
             {right !== "none" && isCapped(right, vault) && (
@@ -193,7 +202,7 @@ export function ExpiryPicker({ value, onChange, children }: { value: number; onC
 /**
  * The rights a new credential starts with, until the user chooses one herself: Read on the vault Skills for an agent
  * (an app or a key, not a drive), recognised by its `kind`, never by its name, and Write on `pinned`, the vault the
- * dialog was opened for, once the list is in and has it. Her first choice takes over from there, whatever the list or
+ * dialog was opened for (Read for an agent on a drive), once the list is in and has it. Her first choice takes over from there, whatever the list or
  * the kind does after. Returns the rights and the setter for her own changes.
  */
 export function useChosenRights(
@@ -202,8 +211,8 @@ export function useChosenRights(
 ): readonly [Record<string, Right>, (next: Record<string, Right>) => void] {
   const [chosen, setChosen] = useState<Record<string, Right> | null>(null);
   const skills = agent ? vaults.data?.find((v) => v.kind === "skills")?.name : undefined;
-  const pin = vaults.data?.some((v) => v.name === pinned) ? pinned : undefined;
-  const preset: Record<string, Right> = { ...(skills ? { [skills]: "read" } : {}), ...(pin ? { [pin]: "write" } : {}) };
+  const pin = vaults.data?.find((v) => v.name === pinned);
+  const preset: Record<string, Right> = { ...(skills ? { [skills]: "read" } : {}), ...(pin ? { [pin.name]: agent && isDrive(pin) ? "read" : "write" } : {}) };
   return [chosen ?? preset, setChosen];
 }
 

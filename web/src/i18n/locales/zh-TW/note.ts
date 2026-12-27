@@ -12,7 +12,7 @@ export default {
     notWritten: "雲端硬碟上的檔案有自己的編輯器：在允許變更的地方，「編輯」位於檔案上方和它的選單中。",
     adminOff: "唯讀：此伺服器的管理員未允許變更雲端硬碟。",
     off: "唯讀：此雲端硬碟的變更已關閉。",
-    onlyMarkdown: "雲端硬碟上的文字檔中，Kumbu² 在此只變更 Markdown，Python 則透過你的代理程式變更。",
+    onlyMarkdown: "雲端硬碟上的文字檔中，Kumbu² 在此只變更 Markdown。",
   },
   addProperty: {
     title: "新增屬性",

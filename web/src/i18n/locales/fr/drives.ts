@@ -69,9 +69,13 @@ export default {
     removeNote: "Retirer le lecteur supprime ici son index et le mot de passe scellé. Rien ne change sur le serveur.",
     removeNoteSignedIn: "Retirer le lecteur supprime ici son index et le mot de passe scellé, et révoque le mot de passe d'application que Kumbu² a créé sur le serveur.",
   },
+  agents: {
+    allow: "Mes agents peuvent lire ce lecteur",
+    text: "Ils peuvent alors lire tous les fichiers des dossiers que vous avez choisis, et ce qu'ils lisent est transmis à l'IA que vous avez connectée. Ils ne modifient jamais rien ici. Les fichiers que d'autres peuvent modifier contiennent peut-être des instructions destinées à votre agent : ne donnez donc pas à la même clé l'accès à vos coffres privés.",
+  },
   writing: {
     allow: "Autoriser les modifications",
-    text: "Kumbu² peut alors téléverser ici de nouveaux fichiers, modifier du Markdown et supprimer des fichiers, chaque fois seulement si vous le faites ou l'approuvez. Pour voir si le serveur protège ce que d'autres modifient, il écrit un petit fichier de test et le supprime ensuite.",
+    text: "Kumbu² peut alors téléverser ici de nouveaux fichiers, modifier du Markdown et supprimer des fichiers, chaque fois seulement si vous le faites. Pour voir si le serveur protège ce que d'autres modifient, il écrit un petit fichier de test et le supprime ensuite.",
     adminOff: "L'administration de ce serveur n'a pas autorisé les modifications sur les lecteurs.",
     checking: "Vérification du serveur…",
     left: "Ces fichiers de test sont peut-être restés sur le serveur ; vous pouvez les y supprimer :",

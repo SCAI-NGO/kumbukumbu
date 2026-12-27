@@ -69,9 +69,13 @@ export default {
     removeNote: "Removing the drive deletes its index and the sealed password here. Nothing on the server changes.",
     removeNoteSignedIn: "Removing the drive deletes its index and the sealed password here, and revokes the app password Kumbu² made on the server.",
   },
+  agents: {
+    allow: "My agents may read this drive",
+    text: "They can then read every file in the folders you picked, and what they read goes to the AI you connected. They never change anything here. Files that others can change may hold instructions meant for your agent, so don't give the same key your private vaults.",
+  },
   writing: {
     allow: "Allow changes",
-    text: "Kumbu² may then upload new files here, change Markdown and delete files, each only when you do it or approve it. To see that the server protects what others change, it writes a small test file and deletes it again.",
+    text: "Kumbu² may then upload new files here, change Markdown and delete files, each only when you do it. To see that the server protects what others change, it writes a small test file and deletes it again.",
     adminOff: "This server's admin hasn't allowed changes on drives.",
     checking: "Checking the server…",
     left: "These test files may be left on the server; you can delete them there:",

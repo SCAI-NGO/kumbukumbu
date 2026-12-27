@@ -86,6 +86,8 @@ export default {
     actsAs: "{{right}}, se limita a {{level}} mientras tú solo puedas {{level}} <em>{{vault}}</em>",
     mixed:
       "Otras personas pueden escribir en <em>{{vault}}</em>. Un agente que lea su texto y además acceda a tus bóvedas privadas podría ser convencido de copiar de ellas. Plantéate usar una clave aparte para las bóvedas compartidas.",
+    mixedDrive:
+      "Es posible que otras personas puedan cambiar los archivos de <em>{{vault}}</em>. Un agente que los lea y además acceda a tus bóvedas privadas podría ser convencido de copiar de ellas. Plantéate usar una clave aparte para las unidades.",
     maintainSentence: "Puede cambiar la estructura de la bóveda: las columnas del tablero, los puntos de control.",
     notForAi: "La bóveda {{vault}} está marcada como «No para IA». Con este acceso, un agente puede leerla igualmente.",
   },
@@ -99,11 +101,14 @@ export default {
     fromMenuSpoken: ", desde el menú",
     mayPublish: "Puede publicar",
     mayPublishHint: "Puede publicar las notas de esta bóveda tras un enlace secreto, actualizarlas y retirarlas.",
+    driveOnly: "Los agentes solo leen una unidad.",
+    driveOff: "Los agentes no pueden leer {{vault}} hasta que lo permitas en los ajustes de la unidad.",
     hint: "Escritura basta para la mayoría de los agentes. Mantenimiento también cambia la estructura de la bóveda: las columnas del tablero, los puntos de control.",
   },
   accessList: {
     notForAi: "Bóveda marcada como «No para IA»",
     mixed: "Bóvedas compartidas y privadas mezcladas",
+    mixedDrive: "Unidad y bóvedas privadas mezcladas",
     sort: "Ordenar {{things}}",
     newest: "Las más recientes primero",
     unused: "Las usadas hace más tiempo",

@@ -69,9 +69,13 @@ export default {
     removeNote: "Quitar la unidad borra aquí su índice y la contraseña sellada. En el servidor no cambia nada.",
     removeNoteSignedIn: "Quitar la unidad borra aquí su índice y la contraseña sellada, y revoca la contraseña de aplicación que Kumbu² creó en el servidor.",
   },
+  agents: {
+    allow: "Mis agentes pueden leer esta unidad",
+    text: "Entonces podrán leer todos los archivos de las carpetas que elegiste, y lo que lean llegará a la IA que conectaste. Nunca cambian nada aquí. Los archivos que otras personas pueden cambiar quizá contengan instrucciones dirigidas a tu agente, así que no des a la misma clave acceso a tus bóvedas privadas.",
+  },
   writing: {
     allow: "Permitir cambios",
-    text: "Kumbu² podrá entonces subir aquí archivos nuevos, cambiar Markdown y eliminar archivos, siempre solo cuando tú lo hagas o lo apruebes. Para ver si el servidor protege lo que cambian otros, escribe un pequeño archivo de prueba y lo vuelve a eliminar.",
+    text: "Kumbu² podrá entonces subir aquí archivos nuevos, cambiar Markdown y eliminar archivos, siempre solo cuando tú lo hagas. Para ver si el servidor protege lo que cambian otros, escribe un pequeño archivo de prueba y lo vuelve a eliminar.",
     adminOff: "La administración de este servidor no ha permitido cambios en las unidades.",
     checking: "Comprobando el servidor…",
     left: "Puede que estos archivos de prueba sigan en el servidor; puedes eliminarlos allí:",

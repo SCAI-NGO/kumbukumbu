@@ -85,6 +85,8 @@ export default {
     actsAs: "{{right}}, kwa vitendo {{level}}, kwa kuwa wewe mwenyewe unaweza tu {{level}} <em>{{vault}}</em>",
     mixed:
       "Wengine wanaweza kuandika ndani ya <em>{{vault}}</em>. Wakala anayesoma maandishi yao na pia kufikia maghala yako ya faragha anaweza kushawishiwa kunakili kutoka kwayo. Fikiria kutumia ufunguo tofauti kwa maghala yanayoshirikiwa.",
+    mixedDrive:
+      "Huenda wengine wanaweza kubadilisha faili kwenye <em>{{vault}}</em>. Wakala anayezisoma na pia kufikia maghala yako ya faragha anaweza kushawishiwa kunakili kutoka kwayo. Fikiria kutumia ufunguo tofauti kwa diski.",
     maintainSentence: "Anaweza kubadilisha muundo wa ghala: safu wima za ubao, vituo vya ukaguzi.",
     notForAi: "Ghala {{vault}} limewekwa alama “Si kwa AI”. Ufikiaji huu unamruhusu wakala kulisoma hata hivyo.",
   },
@@ -98,11 +100,14 @@ export default {
     fromMenuSpoken: ", kutoka kwenye menyu",
     mayPublish: "Inaweza kuchapisha",
     mayPublishHint: "Inaweza kuchapisha madokezo ya ghala hili nyuma ya kiungo cha siri, kuyasasisha na kuyaondoa.",
+    driveOnly: "Mawakala husoma diski tu.",
+    driveOff: "Mawakala hawawezi kusoma {{vault}} hadi uruhusu katika mipangilio ya diski.",
     hint: "Kuandika kunatosha kwa mawakala wengi. Kutunza pia hubadilisha muundo wa ghala: safu wima za ubao, vituo vya ukaguzi.",
   },
   accessList: {
     notForAi: "Ghala lenye alama “Si kwa AI”",
     mixed: "Maghala yanayoshirikiwa na ya faragha yamechanganywa",
+    mixedDrive: "Diski na maghala ya faragha yamechanganywa",
     sort: "Panga {{things}}",
     newest: "Mpya kwanza",
     unused: "Yasiyotumika hivi karibuni kwanza",

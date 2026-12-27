@@ -34,6 +34,7 @@ const settings = {
   missing: [],
   indexing: null,
   writing: { available: true, allowed: true, checkedAt: null, failed: null, left: [] },
+  agentsRead: false,
 };
 const tree = { damaged: 0, root: { name: "Home", path: "/Home", notes: [], folders: [{ name: "Notes", path: "/Home/Notes", folders: [], notes: [{ name: "Plan.md", path: FILE, size: 7 }] }] } };
 

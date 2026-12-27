@@ -22,14 +22,14 @@ public static class DriveOutcome
     public const string Unreadable = "unreadable";
 }
 
-/// <summary>One write as the record tells it. <see cref="Agent"/>: the name of the agent that asked for it, null for the person;
-/// <see cref="ApprovedBy"/>: who approved an agent's; <see cref="Version"/>: the kept version, null for a new file.</summary>
+/// <summary>One write as the record tells it. <see cref="Agent"/> and <see cref="ApprovedBy"/>: the agent that asked for it and who
+/// approved it, as 1.1.0's pre-releases entered them; since then every write is the person's own, and both are null (ADR 0227); <see cref="Version"/>: the kept version, null for a new file.</summary>
 public sealed record DriveWriteDetails(string DriveName, string Path, string Action, string Outcome, string? Agent, string? ApprovedBy, string? Version, long? Size);
 
 public sealed record DriveWriteEntry(string Id, string Drive, DateTime At, DriveWriteDetails Details);
 
-/// <summary>An entry of the record (collection <c>drive_writes</c>). In the clear are only the person, the drive's id, the time
-/// and the attempt, by which a write cut off by a restart is found without a key.</summary>
+/// <summary>An entry of the record (collection <c>drive_writes</c>). In the clear are only the person, the drive's id and the
+/// time.</summary>
 [BsonIgnoreExtraElements]
 public sealed class DriveWriteDocument
 {
@@ -45,6 +45,7 @@ public sealed class DriveWriteDocument
     [BsonElement("at")]
     public DateTime At { get; set; }
 
+    /// <summary>Of an agent's write that 1.1.0's pre-releases made on its person's approval, and part of what seals the entry: read, never set.</summary>
     [BsonElement("attempt"), BsonIgnoreIfNull]
     public string? Attempt { get; set; }
 
@@ -85,16 +86,15 @@ public sealed class DriveRecord(IMongoDatabase db, DriveKeys keys, TimeProvider 
         internal DriveWriteDetails Details { get; }
     }
 
-    /// <summary>Makes the entry, as <see cref="DriveOutcome.Unknown"/>, before the write is sent. <paramref name="alongside"/> runs in
-    /// the same transaction and stops it by throwing: an approved proposal asks there whether it is still this attempt's.</summary>
+    /// <summary>Makes the entry, as <see cref="DriveOutcome.Unknown"/>, before the write is sent.</summary>
     public async Task<Open> BeginAsync(
-        DriveOwner owner, string drive, DriveWriteDetails details, string? attempt, Func<IClientSessionHandle, CancellationToken, Task>? alongside, CancellationToken ct)
+        DriveOwner owner, string drive, DriveWriteDetails details, CancellationToken ct)
     {
         await EnsureReadyAsync(ct);
         var ring = await keys.ForWritingAsync(owner.UserId, owner.UserKey, ct);
         var key = ring.Current;
         details = details with { Outcome = DriveOutcome.Unknown };
-        var doc = new DriveWriteDocument { Id = ObjectId.GenerateNewId(), User = owner.UserId, Drive = drive, At = KeptVersions.Milliseconds(time), Attempt = attempt, Key = key.Id };
+        var doc = new DriveWriteDocument { Id = ObjectId.GenerateNewId(), User = owner.UserId, Drive = drive, At = KeptVersions.Milliseconds(time), Key = key.Id };
         doc.Blob = Seal(doc, key.Key, details);
         if (BeforeEntry is { } hook) await hook();
         using var session = await db.Client.StartSessionAsync(cancellationToken: ct);
@@ -102,7 +102,6 @@ public sealed class DriveRecord(IMongoDatabase db, DriveKeys keys, TimeProvider 
             async (s, token) =>
             {
                 await DriveKeys.InForceAsync(db, s, owner, ring, token);
-                if (alongside is not null) await alongside(s, token);
                 await _docs.InsertOneAsync(s, doc, cancellationToken: token);
                 return true;
             },
@@ -116,9 +115,6 @@ public sealed class DriveRecord(IMongoDatabase db, DriveKeys keys, TimeProvider 
             d => d.Id == entry.Doc.Id,
             Builders<DriveWriteDocument>.Update.Set(d => d.Blob, Seal(entry.Doc, entry.Key, entry.Details with { Outcome = outcome })),
             cancellationToken: ct);
-
-    /// <summary>Whether an attempt got as far as its entry, so that its write may have been sent.</summary>
-    public Task<bool> BegunAsync(string attempt, CancellationToken ct) => _docs.Find(d => d.Attempt == attempt).AnyAsync(ct);
 
     /// <summary>The person's entries before <paramref name="before"/> (an entry's id; null: the newest), the newest first, those of the
     /// drives <paramref name="hidden"/> left out. One that doesn't open is <see cref="DriveOutcome.Unreadable"/>: it isn't
@@ -142,12 +138,7 @@ public sealed class DriveRecord(IMongoDatabase db, DriveKeys keys, TimeProvider 
     {
         if (_ready) return;
         var k = Builders<DriveWriteDocument>.IndexKeys;
-        await _docs.Indexes.CreateManyAsync(
-            [
-                new CreateIndexModel<DriveWriteDocument>(k.Ascending(d => d.User).Descending(d => d.Id)),
-                new CreateIndexModel<DriveWriteDocument>(k.Ascending(d => d.Attempt), new CreateIndexOptions { Sparse = true }),
-            ],
-            ct);
+        await _docs.Indexes.CreateOneAsync(new CreateIndexModel<DriveWriteDocument>(k.Ascending(d => d.User).Descending(d => d.Id)), cancellationToken: ct);
         _ready = true;
     }
 

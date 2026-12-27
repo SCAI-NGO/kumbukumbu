@@ -250,7 +250,6 @@ internal static class IsolationMatrix
         ["GET /api/proposals"] = Own(),
         ["GET /api/proposals/count"] = Own().Unproven("a number"),
         ["GET /api/proposals/{id}"] = Theirs("id=$proposal").Lost("id=$usedProposal"),
-        ["GET /api/proposals/{id}/file"] = Theirs("id=$proposal").Unproven("only a proposed upload has a file: DriveProposalsTests"),
         ["POST /api/proposals/{id}/approve"] = Theirs("id=$proposal", """{"revision":1,"seen":[]}""").Lost("id=$usedProposal", """{"revision":1,"seen":[]}"""),
         ["POST /api/proposals/{id}/reject"] = Theirs("id=$proposal", "{}").Lost("id=$usedProposal", "{}").Late(),
 
@@ -316,6 +315,7 @@ internal static class IsolationMatrix
         ["PUT /api/drives/{vault}/picks"] = Theirs("vault=$drive", """{"picks":["/Notes"]}"""),
         ["PUT /api/drives/{vault}/password"] = Theirs("vault=$drive", """{"password":"typed-password-0001"}"""),
         ["PUT /api/drives/{vault}/writing"] = Theirs("vault=$drive", """{"allow":false}""").Late(),
+        ["PUT /api/drives/{vault}/agents"] = Theirs("vault=$drive", """{"allow":true}"""),
         ["GET /api/drives/{vault}/text/{**path}"] = Theirs("vault=$drive&path=$driveFile"),
         ["GET /api/drives/{vault}/state/{**path}"] = Theirs("vault=$drive&path=$driveFile"),
         ["PUT /api/drives/{vault}/text/{**path}"] = Theirs("vault=$drive&path=$driveFile", """{"text":"x","version":{"eTag":"\"1\"","sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=","bom":false,"crLf":false}}"""),

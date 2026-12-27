@@ -1,7 +1,7 @@
 # 0203. A drive is its person's alone and never leaves her Kumbu²
 
 - **Date:** 2026-12-13
-- **Status:** Proposed
+- **Status:** Proposed; superseded in part by [0227](0227-agents-read-a-drive-only-where-its-owner-allows-it.md) for what her agents may read
 - **Decided by:** Chris
 - **Spec:** [WebDAV drives](../superpowers/specs/2026-12-13-webdav-drives-design.md)
 

@@ -334,6 +334,7 @@ public sealed class ChangePathListTests(KumbuAppFactory app)
             "POST /api/drives/nextcloud",
             "POST /api/drives/nextcloud/{flow}/poll",
             "POST /api/drives/{vault}/nextcloud",
+            "PUT /api/drives/{vault}/agents",
             "PUT /api/drives/{vault}/password",
             "PUT /api/drives/{vault}/picks",
         ],

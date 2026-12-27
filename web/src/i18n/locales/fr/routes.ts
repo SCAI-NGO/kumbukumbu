@@ -86,6 +86,8 @@ export default {
     actsAs: "{{right}}, mais seulement {{level}} tant que vous ne pouvez que {{level}} <em>{{vault}}</em>",
     mixed:
       "D’autres personnes peuvent écrire dans <em>{{vault}}</em>. Un agent qui lit leur texte et atteint aussi vos coffres privés pourrait être amené à en copier le contenu. Envisagez une clé distincte pour les coffres partagés.",
+    mixedDrive:
+      "D’autres personnes peuvent peut-être modifier les fichiers de <em>{{vault}}</em>. Un agent qui les lit et atteint aussi vos coffres privés pourrait être amené à en copier le contenu. Envisagez une clé distincte pour les lecteurs.",
     maintainSentence: "Peut changer la structure du coffre : les colonnes du tableau, les points de sauvegarde.",
     notForAi: "Le coffre {{vault}} est marqué « Pas pour l’IA ». Cet accès permet tout de même à un agent de le lire.",
   },
@@ -99,11 +101,14 @@ export default {
     fromMenuSpoken: ", depuis le menu",
     mayPublish: "Peut publier",
     mayPublishHint: "Peut publier les notes de ce coffre derrière un lien secret, les mettre à jour et les retirer.",
+    driveOnly: "Les agents ne font que lire un lecteur.",
+    driveOff: "Les agents ne peuvent pas lire {{vault}} tant que vous ne l’autorisez pas dans les paramètres du lecteur.",
     hint: "Écriture suffit à la plupart des agents. Gestion change aussi la structure du coffre : les colonnes du tableau, les points de sauvegarde.",
   },
   accessList: {
     notForAi: "Coffre marqué « Pas pour l’IA »",
     mixed: "Coffres partagés et privés mélangés",
+    mixedDrive: "Lecteur et coffres privés mélangés",
     sort: "Trier les {{things}}",
     newest: "Les plus récents d’abord",
     unused: "Les moins récemment utilisés",

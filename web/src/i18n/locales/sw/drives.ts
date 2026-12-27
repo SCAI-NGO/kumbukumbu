@@ -69,9 +69,13 @@ export default {
     removeNote: "Kuondoa diski hufuta hapa faharasa yake na nenosiri lililofungwa. Hakuna kinachobadilika kwenye seva.",
     removeNoteSignedIn: "Kuondoa diski hufuta hapa faharasa yake na nenosiri lililofungwa, na hubatilisha nenosiri la programu ambalo Kumbu² iliunda kwenye seva.",
   },
+  agents: {
+    allow: "Mawakala wangu wanaweza kusoma diski hii",
+    text: "Kisha wanaweza kusoma kila faili katika folda ulizochagua, na wanachosoma huenda kwa AI uliyounganisha. Hawabadilishi chochote hapa kamwe. Faili ambazo wengine wanaweza kubadilisha huenda zikawa na maagizo kwa wakala wako, kwa hiyo usiupe ufunguo huohuo maghala yako ya faragha.",
+  },
   writing: {
     allow: "Ruhusu mabadiliko",
-    text: "Kisha Kumbu² inaweza kupakia faili mpya hapa, kubadilisha Markdown na kufuta faili, kila mara tu unapofanya au kuidhinisha. Ili kuona kama seva inalinda mabadiliko ya wengine, huandika faili ndogo ya jaribio na kuifuta tena.",
+    text: "Kisha Kumbu² inaweza kupakia faili mpya hapa, kubadilisha Markdown na kufuta faili, kila mara tu unapofanya wewe. Ili kuona kama seva inalinda mabadiliko ya wengine, huandika faili ndogo ya jaribio na kuifuta tena.",
     adminOff: "Msimamizi wa seva hii hajaruhusu mabadiliko kwenye diski.",
     checking: "Inakagua seva…",
     left: "Faili hizi za jaribio huenda zimebaki kwenye seva; unaweza kuzifuta huko:",

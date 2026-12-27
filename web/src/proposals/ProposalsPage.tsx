@@ -5,23 +5,17 @@ import { ChevronLeft } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { driveErrorText } from "../api/drives";
-import { HttpError } from "../api/client";
 import { errorText, isNotFound } from "../api/error-text";
-import { storageText } from "../api/storage";
-import { dangerButtonClass, FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
+import { FormError, primaryButtonClass, secondaryButtonClass } from "../components/form";
 import type { DataItem } from "../components/list/items";
 import ListView from "../components/list/ListView";
-import { timeText } from "../components/Sheet";
-import { download } from "../data/exportUrl";
-import { dateText } from "../drives/files";
 import { lineDiff } from "../note/lineDiff";
 import { visible } from "../note/visible";
 import NeedsConnection from "../offline/NeedsConnection";
 import { DiffColumn } from "../shell/CompareVersions";
 import { vaultPageUrl } from "../vaults/open";
 import { languageNamer } from "../wikipedia/LanguagePicker";
-import { proposalsKey, useApprove, useDecideSeveral, useProposal, useProposals, useProposalsOf, useNextProposal, useReject, proposalFileUrl, type Proposal, type ProposalDrive, type ProposalNote, type ProposalSummary } from "./api";
+import { proposalsKey, useApprove, useDecideSeveral, useProposal, useProposals, useProposalsOf, useReject, type Proposal, type ProposalNote, type ProposalSummary } from "./api";
 
 const DAY = 86_400_000;
 const SEVERAL = "several";
@@ -50,10 +44,6 @@ function expiresText(t: TFunction, expiresAt: string) {
   return left < DAY ? t("proposals.list.expiresToday") : t("proposals.list.expires", { count: Math.floor(left / DAY) });
 }
 
-/** What a change of a drive's file does, in two words. */
-const actionText = (t: TFunction, action: string) =>
-  action === "delete" ? t("proposals.review.drive.delete") : action === "create" ? t("proposals.review.drive.create") : t("proposals.review.drive.replace");
-
 function ProposalList() {
   const { t } = useTranslation();
   const proposals = useProposals();
@@ -72,7 +62,7 @@ function ProposalList() {
       title: p.agent,
       href: { to: `/me/proposals/${encodeURIComponent(p.id)}` },
       detail: <span className="font-mono text-[0.8125rem] break-all text-text-body">{p.paths.join(", ")}</span>,
-      meta: [p.vault, p.drive && actionText(t, p.drive), expiresText(t, p.expiresAt)].filter(Boolean).join(" · "),
+      meta: `${p.vault} · ${expiresText(t, p.expiresAt)}`,
       searchText: p.paths.join(" "),
     }));
   return (
@@ -107,25 +97,18 @@ function BackToList({ ticked }: { ticked?: string[] }) {
   );
 }
 
-/** Decided or gone (404), or approved already with its answer lost (409), of which the server says what is known. */
-const notWaiting = (error: Error | null) => error !== null && (isNotFound(error) || (error instanceof HttpError && error.status === 409));
+/** Decided or gone. */
+const notWaiting = (error: Error | null) => error !== null && isNotFound(error);
 const readErrorText = (t: TFunction, error: Error) => (isNotFound(error) ? t("proposals.review.gone") : errorText(error));
 
 function Review({ id }: { id: string }) {
   const { t } = useTranslation();
   const proposal = useProposal(id);
   const gone = notWaiting(proposal.error);
-  // Set where the page led on here by itself, so that she doesn't take this one for the one she just decided.
-  const next = (useLocation().state as { next?: boolean } | null)?.next;
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
       <BackToList />
       {proposal.isPending && <p className="text-sm text-muted">{t("proposals.loading")}</p>}
-      {next && !proposal.isError && (
-        <p role="status" className="text-sm text-text">
-          {t("proposals.review.drive.next")}
-        </p>
-      )}
       {proposal.isError && <FormError>{readErrorText(t, proposal.error)}</FormError>}
       {proposal.data && <Proposed key={id} proposal={proposal.data} gone={gone} />}
     </div>
@@ -133,17 +116,15 @@ function Review({ id }: { id: string }) {
 }
 
 /** What a proposal shows and would write, but for its revision. */
-const contentOf = ({ notes, drive }: Proposal) =>
-  JSON.stringify([notes.map((n) => [n.path, n.version, n.after, n.message, n.source]), drive && [drive.message, drive.action, drive.name, drive.before, drive.after, drive.sha256, drive.size, drive.modified]]);
+const contentOf = ({ notes }: Proposal) => JSON.stringify(notes.map((n) => [n.path, n.version, n.after, n.message, n.source]));
 const shownOf = (proposal: Proposal) => `${proposal.revision} ${contentOf(proposal)}`;
 /** Whether it can only be rejected. */
-const isBlocked = ({ notes, drive }: Proposal) => (drive ? drive.blocked !== null : notes.some((n) => n.blocked !== null));
+const isBlocked = ({ notes }: Proposal) => notes.some((n) => n.blocked !== null);
 
 /**
  * The notes as before / after (UX review, finding 5: never "incoming / current"), each with the links out of Kumbu² its
  * new text adds, then Reject and Approve…, which asks once more inline, naming the vault, the count and the agent
- * (finding 9). A change of a drive's file has no notes and no vault
- * to trust; decided, it leads on to the next one waiting (writing to drives design §5).
+ * (finding 9).
  */
 function Proposed({ proposal, gone }: { proposal: Proposal; gone: boolean }) {
   const { t } = useTranslation();
@@ -163,30 +144,17 @@ function Proposed({ proposal, gone }: { proposal: Proposal; gone: boolean }) {
     if (now && contentOf(now) === contentOf(proposal) && seen === shown) setSeen(shownOf(now));
     setAsked(null);
   };
-  const drive = proposal.drive ?? null;
-  const nextProposal = useNextProposal(proposal.id);
   const blocked = gone || isBlocked(proposal);
   const busy = approve.isPending || reject.isPending;
-  const done = async () => {
-    const next = drive && (await nextProposal());
-    if (next) navigate(`/me/proposals/${encodeURIComponent(next)}`, { replace: true, state: { next: true } });
-    else navigate("/me/proposals", { replace: true });
-  };
+  const done = () => navigate("/me/proposals", { replace: true });
   const error = approve.error ?? reject.error;
   const changed = seen !== shown && !busy && !gone;
   return (
     <>
       <h2 className="text-lg font-semibold text-text">{t("proposals.review.title", { agent: proposal.agent, vault: proposal.vault })}</h2>
-      {drive ? (
-        <DriveChange id={proposal.id} change={drive} />
-      ) : (
-        <p className="text-sm text-text-body">
-          <Trans
-            i18nKey="proposals.review.trustHint"
-            components={{ tab: <Link to={vaultPageUrl(proposal.vault, "agents")} className={linkClass} /> }}
-          />
-        </p>
-      )}
+      <p className="text-sm text-text-body">
+        <Trans i18nKey="proposals.review.trustHint" components={{ tab: <Link to={vaultPageUrl(proposal.vault, "agents")} className={linkClass} /> }} />
+      </p>
       {proposal.notes.map((note) => (
         <NoteChange key={note.path} note={note} agent={proposal.agent} />
       ))}
@@ -195,20 +163,20 @@ function Proposed({ proposal, gone }: { proposal: Proposal; gone: boolean }) {
           {t("proposals.review.changed")}
         </p>
       )}
-      {error && <FormError>{drive ? driveErrorText(error) : errorText(error)}</FormError>}
+      {error && <FormError>{errorText(error)}</FormError>}
       {confirming ? (
         <div role="group" aria-label={t("proposals.review.approve")} className="flex flex-col gap-3 rounded-[12px] border border-line bg-surface-2 p-4">
           <p className="break-words text-text">
-            {drive ? confirmText(t, drive, proposal.vault) : t("proposals.review.confirm", { count: proposal.notes.length, vault: proposal.vault, agent: proposal.agent })}
+            {t("proposals.review.confirm", { count: proposal.notes.length, vault: proposal.vault, agent: proposal.agent })}
           </p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={busy || blocked}
-              onClick={() => approve.mutate(undefined, { onSuccess: () => void done(), onError: refused })}
-              className={`${drive?.action === "delete" ? dangerButtonClass : primaryButtonClass} w-auto`}
+              onClick={() => approve.mutate(undefined, { onSuccess: done, onError: refused })}
+              className={`${primaryButtonClass} w-auto`}
             >
-              {drive?.action === "delete" ? t("common.delete") : t("proposals.review.apply")}
+              {t("proposals.review.apply")}
             </button>
             <button type="button" disabled={busy} onClick={() => setAsked(null)} className={secondaryButtonClass}>
               {t("proposals.review.cancel")}
@@ -217,7 +185,7 @@ function Proposed({ proposal, gone }: { proposal: Proposal; gone: boolean }) {
         </div>
       ) : (
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy || gone} onClick={() => reject.mutate(undefined, { onSuccess: () => void done() })} className={secondaryButtonClass}>
+          <button type="button" disabled={busy || gone} onClick={() => reject.mutate(undefined, { onSuccess: done })} className={secondaryButtonClass}>
             {t("proposals.review.reject")}
           </button>
           <button
@@ -241,7 +209,7 @@ function Proposed({ proposal, gone }: { proposal: Proposal; gone: boolean }) {
  * The proposals she ticked, one under the other and each as its own page shows it, so that nothing is approved she
  * wasn't shown; then Reject and Approve… for all that are ticked still. One that changes meanwhile loses its tick, as its
  * place may be off screen. Each is decided by its own request and says what
- * became of it. A deletion is approved only on its own page (ADR 0212, 0222).
+ * became of it.
  */
 function Several({ ids }: { ids: string[] }) {
   const { t } = useTranslation();
@@ -268,7 +236,7 @@ function Several({ ids }: { ids: string[] }) {
   // Nothing is decided while one of them has yet to be shown.
   const loading = waiting.some(({ id, query }) => query.isPending && !off.has(id));
   const chosen = contents.filter(({ id }) => !off.has(id) && !changed.has(id)).map((c) => c.data);
-  const approvable = chosen.filter((p) => !isBlocked(p) && p.drive?.action !== "delete");
+  const approvable = chosen.filter((p) => !isBlocked(p));
   // What she was asked about: with any of it changed since, Apply is off until she goes back and is asked again.
   const shown = JSON.stringify(approvable.map((p) => [p.id, shownOf(p)]));
 
@@ -378,7 +346,7 @@ function OneOfSeveral({
 }) {
   const { t } = useTranslation();
   const decided = typeof outcome === "string";
-  const paths = data && visible(data.drive ? data.drive.name : data.notes.map((n) => n.path).join(", "));
+  const paths = data && visible(data.notes.map((n) => n.path).join(", "));
   const title = data ? t("proposals.review.title", { agent: data.agent, vault: data.vault }) : t("proposals.loading");
   return (
     <section aria-label={paths ?? id} className="flex flex-col gap-3 border-t border-line pt-3">
@@ -392,19 +360,13 @@ function OneOfSeveral({
         </p>
       ) : (
         <>
-          {outcome && <FormError>{data?.drive ? driveErrorText(outcome) : errorText(outcome)}</FormError>}
+          {outcome && <FormError>{errorText(outcome)}</FormError>}
           {error && <FormError>{readErrorText(t, error)}</FormError>}
           {changed && (
             <p role="status" className="rounded-[10px] border border-warning px-3 py-2 text-sm font-semibold text-text">
               {t("proposals.review.changed")}
             </p>
           )}
-          {data?.drive?.action === "delete" && !isBlocked(data) && (
-            <p className="text-sm text-text-body">
-              <Trans i18nKey="proposals.several.deletion" components={{ open: <Link to={`/me/proposals/${encodeURIComponent(id)}`} replace className={linkClass} /> }} />
-            </p>
-          )}
-          {data?.drive && <DriveChange id={id} change={data.drive} />}
           {data?.notes.map((note) => <NoteChange key={note.path} note={note} agent={data.agent} />)}
         </>
       )}
@@ -434,57 +396,6 @@ function NoteChange({ note, agent }: { note: ProposalNote; agent: string }) {
       {article ? <ProposedArticle article={article} text={note.after} agent={agent} /> : <TextChange before={note.before} after={note.after} nothingBefore={note.new ? t("proposals.review.nothingBefore") : t("proposals.review.removedNow")} />}
       {/* An article's links are its source's, not the agent's. */}
       {!article && <LinksOut links={note.links} hint={t("proposals.review.linksHint")} />}
-    </section>
-  );
-}
-
-const confirmText = (t: TFunction, { action, name: raw, host }: ProposalDrive, drive: string, name = visible(raw)) =>
-  action === "delete"
-    ? t("drives.files.delete.title", { name, drive })
-    : action === "create"
-      ? t("proposals.review.drive.confirmCreate", { name, host })
-      : t("proposals.review.drive.confirmReplace", { name, host });
-
-/**
- * An agent's change of a drive's file (writing to drives design §5): where it goes, first, as the server's readers are
- * nobody Kumbu² knows; what it takes away, above its text; and what is kept of the file as it is.
- */
-function DriveChange({ id, change }: { id: string; change: ProposalDrive }) {
-  const { t } = useTranslation();
-  const removes = change.action === "delete";
-  const date = change.keptUntil && dateText(change.keptUntil);
-  return (
-    <section aria-label={change.name} className="flex flex-col gap-2 rounded-[12px] border border-line p-4">
-      <h3 className="flex flex-wrap items-baseline gap-2 font-mono text-[0.875rem] break-all text-text">
-        {visible(change.name)}
-        <span className="rounded-full border border-line px-2 font-sans text-xs text-muted">{actionText(t, change.action)}</span>
-      </h3>
-      <p className="text-sm break-words text-text-body">{t("proposals.review.drive.where", { host: change.host, folder: visible(change.folder) })}</p>
-      {change.blocked && <FormError>{change.blocked}</FormError>}
-      {change.message && <p className="text-sm text-text-body">{t("proposals.review.message", { message: visible(change.message) })}</p>}
-      {change.shrinks && (
-        <p className="rounded-[10px] border border-warning px-3 py-2 text-sm font-semibold text-text">
-          {change.shrinks === "emptied" ? t("proposals.review.drive.emptied") : t("proposals.review.drive.halved")}
-        </p>
-      )}
-      {removes && (
-        <p className="text-sm text-muted">
-          {[change.size !== null && storageText(Number(change.size)), change.modified && timeText(change.modified)].filter(Boolean).join(" · ")}
-        </p>
-      )}
-      {date && !change.stale && (
-        <p className="text-sm text-text-body">{removes ? t("drives.files.delete.kept", { date }) : t("proposals.review.drive.kept", { date })}</p>
-      )}
-      {change.file && (
-        <div className="flex flex-wrap items-center gap-3">
-          <p className="text-sm text-text-body">{t("proposals.review.drive.uploaded", { size: storageText(Number(change.size)) })}</p>
-          <button type="button" onClick={() => download(proposalFileUrl(id))} className={secondaryButtonClass}>
-            {t("drives.files.versions.download")}
-          </button>
-        </div>
-      )}
-      {change.after !== null && <TextChange before={change.before} after={change.after} nothingBefore={t("proposals.review.drive.nothingBefore")} />}
-      <LinksOut links={change.links} hint={t("proposals.review.drive.linksHint")} />
     </section>
   );
 }

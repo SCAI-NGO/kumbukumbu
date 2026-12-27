@@ -69,9 +69,13 @@ export default {
     removeNote: "Rimuovere l'unità ne elimina qui l'indice e la password sigillata. Sul server non cambia nulla.",
     removeNoteSignedIn: "Rimuovere l'unità ne elimina qui l'indice e la password sigillata, e revoca la password per app che Kumbu² ha creato sul server.",
   },
+  agents: {
+    allow: "I miei agenti possono leggere questa unità",
+    text: "Potranno allora leggere ogni file nelle cartelle che hai scelto, e ciò che leggono arriva all'IA che hai collegato. Qui non modificano mai nulla. I file che altri possono modificare potrebbero contenere istruzioni rivolte al tuo agente: non dare quindi alla stessa chiave anche i tuoi vault privati.",
+  },
   writing: {
     allow: "Consenti modifiche",
-    text: "Kumbu² potrà allora caricare qui nuovi file, modificare Markdown ed eliminare file, ogni volta solo se lo fai o lo approvi tu. Per vedere se il server protegge ciò che altri modificano, scrive un piccolo file di prova e poi lo elimina.",
+    text: "Kumbu² potrà allora caricare qui nuovi file, modificare Markdown ed eliminare file, ogni volta solo se lo fai tu. Per vedere se il server protegge ciò che altri modificano, scrive un piccolo file di prova e poi lo elimina.",
     adminOff: "L'amministrazione di questo server non ha consentito modifiche sulle unità.",
     checking: "Controllo del server…",
     left: "Questi file di prova potrebbero essere rimasti sul server; puoi eliminarli lì:",

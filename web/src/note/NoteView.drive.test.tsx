@@ -35,6 +35,7 @@ const drive = {
   missing: [],
   indexing: null,
   writing: { available: true, allowed: false, checkedAt: null, failed: null, left: [] },
+  agentsRead: false,
 };
 
 const tree = {

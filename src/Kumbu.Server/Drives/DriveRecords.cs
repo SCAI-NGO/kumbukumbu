@@ -33,6 +33,10 @@ public sealed record DriveSettings(
     /// save of older settings switches writing on again; <see cref="DriveStore.ChangeWritingAsync"/> changes it.</summary>
     public DriveWriting Writing { get; init; } = DriveWriting.Off;
 
+    /// <summary>Whether the owner's agents may read here (ADR 0227), off at first. Read only, as <see cref="Writing"/>:
+    /// <see cref="DriveStore.ChangeAgentsReadAsync"/> changes it.</summary>
+    public bool AgentsRead { get; init; }
+
     /// <summary>Its text leaves the password out, should it ever reach a log.</summary>
     private bool PrintMembers(StringBuilder b)
     {
@@ -81,10 +85,10 @@ public sealed record DriveLinks(IReadOnlyList<DriveLinkTarget> Targets, IReadOnl
 
 /// <summary>What an unlocked drive holds in its working set (<see cref="Vaults.UnlockedVault.Drive"/>); with its settings'
 /// server (<see cref="Host"/>, as <see cref="Uri.Authority"/>) and <see cref="Picks"/>, which the shell names (§6.2)
-/// without opening the settings each time, and whether its owner allows changes.</summary>
+/// without opening the settings each time, and whether its owner's agents may read it.</summary>
 public sealed record DriveState(
     DriveListing Listing, ImmutableDictionary<VaultPath, DriveLinks> Links, DriveStatus Status, string? Host = null, IReadOnlyList<string>? Picks = null,
-    bool TakesChanges = false)
+    bool AgentsRead = false)
 {
     public static DriveState Empty { get; } = new(DriveListing.Empty, ImmutableDictionary<VaultPath, DriveLinks>.Empty, DriveStatus.Ok);
 }
@@ -92,7 +96,7 @@ public sealed record DriveState(
 /// <summary>The sealed form of the settings.</summary>
 internal sealed record DriveSettingsPayload(
     string Address, string Username, string Password, List<string> Picks, string? SyncToken, DriveStatus Status, bool SignedInWithNextcloud = false,
-    List<string>? Missing = null, DriveWriting? Writing = null)
+    List<string>? Missing = null, DriveWriting? Writing = null, bool AgentsRead = false)
 {
     /// <summary>Its text leaves the password out, as <see cref="DriveSettings"/>'s.</summary>
     private bool PrintMembers(StringBuilder b)

@@ -85,6 +85,8 @@ export default {
     actsAs: "{{right}}, wirkt wie {{level}}, solange du in <em>{{vault}}</em> nur {{level}} darfst",
     mixed:
       "Andere können in <em>{{vault}}</em> schreiben. Ein Agent, der ihren Text liest und auch an deine privaten Vaults kommt, könnte dazu gebracht werden, daraus zu kopieren. Nimm für geteilte Vaults besser einen eigenen Schlüssel.",
+    mixedDrive:
+      "Vielleicht können andere die Dateien auf <em>{{vault}}</em> ändern. Ein Agent, der sie liest und auch an deine privaten Vaults kommt, könnte dazu gebracht werden, daraus zu kopieren. Nimm für Laufwerke besser einen eigenen Schlüssel.",
     maintainSentence: "Kann die Struktur des Vaults ändern: die Spalten des Boards, Checkpoints.",
     notForAi: "Der Vault {{vault}} ist als „Nicht für KI“ markiert. Mit diesem Zugang kann ein Agent ihn trotzdem lesen.",
   },
@@ -98,11 +100,14 @@ export default {
     fromMenuSpoken: ", aus dem Menü",
     mayPublish: "Darf veröffentlichen",
     mayPublishHint: "Kann Notizen dieses Vaults hinter einem geheimen Link veröffentlichen, aktualisieren und zurückziehen.",
+    driveOnly: "Agenten lesen ein Laufwerk nur.",
+    driveOff: "Agenten können {{vault}} erst lesen, wenn du es in den Einstellungen des Laufwerks erlaubst.",
     hint: "Schreiben reicht für die meisten Agenten. Verwalten ändert auch die Struktur des Vaults: die Spalten des Boards, Checkpoints.",
   },
   accessList: {
     notForAi: "Vault als „Nicht für KI“ markiert",
     mixed: "Geteilte und private Vaults gemischt",
+    mixedDrive: "Laufwerk und private Vaults gemischt",
     sort: "{{things}} sortieren",
     newest: "Neueste zuerst",
     unused: "Am längsten nicht benutzt",

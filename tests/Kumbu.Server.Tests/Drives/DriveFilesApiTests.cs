@@ -455,8 +455,10 @@ public sealed class DriveFilesApiTests(KumbuAppFactory app) : IAsyncDisposable
     public async Task The_record_comes_as_a_table_and_says_what_is_no_longer_kept()
     {
         var w = await WorldAsync();
-        await w.Writer.ReplaceAsync(w.Job with { Agent = "=cmd,\"x\"", ApprovedBy = "ada" }, Kumbu.Core.Paths.VaultPath.TryParse("/Cloud/Notes/plan.md", out var p) ? p : throw new InvalidOperationException(), w.Version("/Notes/plan.md"), "mine", Ct);
-        await JsonAsync(w, HttpMethod.Delete, Versions);
+        // As a pre-release of 1.1.0 entered an agent's write; its kept version is gone.
+        var entry = await w.Get<DriveRecord>().BeginAsync(
+            w.Owner, w.Drive.Id, new DriveWriteDetails("Cloud", "/Notes/plan.md", DriveAction.Replace, "", "=cmd,\"x\"", "ada", MongoDB.Bson.ObjectId.GenerateNewId().ToString(), 4), Ct);
+        await w.Get<DriveRecord>().SettleAsync(entry, DriveOutcome.Done, Ct);
 
         using var response = await w.User.GetAsync("/api/account/drive-writes/export");
         var lines = (await response.Content.ReadAsStringAsync(Ct)).TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
