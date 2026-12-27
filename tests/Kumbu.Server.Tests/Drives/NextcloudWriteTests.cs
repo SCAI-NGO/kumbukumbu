@@ -104,7 +104,12 @@ public sealed class NextcloudWriteTests(KumbuAppFactory app) : IAsyncDisposable
 
         public Task<DriveWritten> DeleteAsync(string name, string etag) => Writer.DeleteAsync(Job, P(Folder, name), etag, Ct);
 
-        public async Task<string> ETagAsync(string name) => (await Writer.LookAsync(Job.Drive, Job.Owner.UserId, P(Folder, name), create: false, Ct))!.StrongETag!;
+        public async Task<string> ETagAsync(string name)
+        {
+            var settings = await Get<DriveStore>().SettingsAsync(Job.Drive, Ct);
+            var listed = Job.Drive.Drive!.Listing.Files[P(Folder, name)];
+            return (await Get<WebDavClient>().StateAsync(settings.Address, new DriveCredentials(settings.Username, settings.Password), listed.Path, Ct))!.StrongETag!;
+        }
 
         public async Task<DriveWritten> RestoreAsync(string id, string? etag)
         {

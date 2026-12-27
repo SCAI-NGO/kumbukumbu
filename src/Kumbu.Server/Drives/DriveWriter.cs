@@ -7,16 +7,11 @@ using Kumbu.Core.Paths;
 using Kumbu.Server.Vaults;
 using Kumbu.Server.Wikipedia;
 using Microsoft.Extensions.Options;
-using MongoDB.Driver;
 
 namespace Kumbu.Server.Drives;
 
-/// <summary>Who writes to which drive. <see cref="Agent"/>: the agent that asked for it, null for the person;
-/// <see cref="ApprovedBy"/>: who approved an agent's; <see cref="Attempt"/> and <see cref="Alongside"/>: the approved proposal's (see
-/// <see cref="DriveRecord.BeginAsync"/>).</summary>
-public sealed record DriveJob(
-    UnlockedVault Drive, DriveOwner Owner, string? Agent = null, string? ApprovedBy = null, string? Attempt = null,
-    Func<IClientSessionHandle, CancellationToken, Task>? Alongside = null);
+/// <summary>Who writes to which drive: always the person, never an agent (ADR 0227).</summary>
+public sealed record DriveJob(UnlockedVault Drive, DriveOwner Owner);
 
 /// <summary>A write that was made: the file as it is on the server now (null: deleted), and the kept version of what was there.</summary>
 public sealed record DriveWritten(DriveFile? File, string? Version);
@@ -70,26 +65,6 @@ public sealed class DriveWriter(
         }
 
         return (await store.SettingsAsync(v, ct)).Writing;
-    }
-
-    /// <summary>What a write to <paramref name="path"/> would meet now, for the drive's owner <paramref name="owner"/>; nothing is written.
-    /// A new file (<paramref name="create"/>): null, once its folder is there and its name is free. Otherwise the file as its server
-    /// has it. Refuses as the write itself would, but for the check of the server's conditions.</summary>
-    public async Task<DavEntry?> LookAsync(UnlockedVault v, string owner, VaultPath path, bool create, CancellationToken ct)
-    {
-        using var open = store.KeepOpen(v);
-        await RequireServerAllowsAsync(v, owner, ct);
-        var settings = await store.SettingsAsync(v, ct);
-        RequireOn(settings);
-        if (create)
-        {
-            await NewFileAsync(v, settings, path, ct);
-            return null;
-        }
-
-        if (v.Drive!.Listing.Files.GetValueOrDefault(path)?.Path is not { } target) throw GoneNow();
-        RequirePicked(settings, target);
-        return await client.StateAsync(settings.Address, Credentials(settings), target, ct) is { IsFolder: false } state ? state : throw GoneNow();
     }
 
     /// <summary>Puts a new file of <paramref name="length"/> bytes at <paramref name="path"/>, never onto an existing one.</summary>
@@ -200,7 +175,7 @@ public sealed class DriveWriter(
             await RequireStillAsync(job, target, ct);
             ct.ThrowIfCancellationRequested();
             entry = await record.BeginAsync(
-                job.Owner, v.Id, new DriveWriteDetails(v.Shown, target, action, DriveOutcome.Unknown, job.Agent, job.ApprovedBy, kept?.Id.ToString(), length), job.Attempt, job.Alongside, CancellationToken.None);
+                job.Owner, v.Id, new DriveWriteDetails(v.Shown, target, action, DriveOutcome.Unknown, null, null, kept?.Id.ToString(), length), CancellationToken.None);
         }
         catch
         {

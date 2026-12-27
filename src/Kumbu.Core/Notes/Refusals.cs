@@ -71,8 +71,8 @@ public static class Refusals
 
     /// <summary>The sentence of a <see cref="DriveReadOnly"/> refusal of a write to the drive <paramref name="driveName"/>.</summary>
     public static string DriveIsReadOnly(string driveName) =>
-        $"{driveName} is a drive: its files live on another server, and this way doesn't change them. Where the person allows changes, an agent proposes "
-        + "one file at a time: write or edit a .md or .py file, write or upload a new one, rm one. To keep text elsewhere, write it in one of the person's vaults.";
+        $"{driveName} is a drive: its files live on another server, and this way doesn't change them. Agents only read a drive; "
+        + "the person changes its files in the web app. To keep text elsewhere, write it in one of the person's vaults.";
 
     /// <summary>What <c>history</c>, <c>restore</c> and <c>trash</c> say of the drive <paramref name="driveName"/>: what was kept of its files is the
     /// person's alone (writing to drives design §5), as a kept version may be a file somebody had to delete.</summary>

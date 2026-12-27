@@ -69,9 +69,13 @@ export default {
     removeNote: "Remover a unidade apaga aqui o índice dela e a senha selada. Nada muda no servidor.",
     removeNoteSignedIn: "Remover a unidade apaga aqui o índice dela e a senha selada, e revoga a senha de aplicativo que o Kumbu² criou no servidor.",
   },
+  agents: {
+    allow: "Meus agentes podem ler esta unidade",
+    text: "Eles poderão então ler todos os arquivos das pastas que você escolheu, e o que lerem vai para a IA que você conectou. Eles nunca alteram nada aqui. Arquivos que outras pessoas podem alterar talvez contenham instruções dirigidas ao seu agente, então não dê à mesma chave acesso aos seus cofres privados.",
+  },
   writing: {
     allow: "Permitir alterações",
-    text: "O Kumbu² poderá então enviar novos arquivos para cá, alterar Markdown e excluir arquivos, sempre só quando você fizer ou aprovar. Para ver se o servidor protege o que outros alteram, ele grava um pequeno arquivo de teste e o exclui em seguida.",
+    text: "O Kumbu² poderá então enviar novos arquivos para cá, alterar Markdown e excluir arquivos, sempre só quando você fizer. Para ver se o servidor protege o que outros alteram, ele grava um pequeno arquivo de teste e o exclui em seguida.",
     adminOff: "A administração deste servidor não permitiu alterações em unidades.",
     checking: "Verificando o servidor…",
     left: "Estes arquivos de teste podem ter ficado no servidor; você pode excluí-los lá:",

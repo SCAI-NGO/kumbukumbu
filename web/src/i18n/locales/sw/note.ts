@@ -12,7 +12,7 @@ export default {
     notWritten: "Faili ya diski ina kihariri chake: pale mabadiliko yanaporuhusiwa, Hariri iko juu ya faili na kwenye menyu yake.",
     adminOff: "Kusoma tu: msimamizi wa seva hii hajaruhusu mabadiliko kwenye diski.",
     off: "Kusoma tu: mabadiliko yamezimwa kwa diski hii.",
-    onlyMarkdown: "Kati ya maandishi ya diski, hapa Kumbu² hubadilisha Markdown tu, na Python kupitia mawakala wako.",
+    onlyMarkdown: "Kati ya maandishi ya diski, hapa Kumbu² hubadilisha Markdown tu.",
   },
   addProperty: {
     title: "Ongeza sifa",

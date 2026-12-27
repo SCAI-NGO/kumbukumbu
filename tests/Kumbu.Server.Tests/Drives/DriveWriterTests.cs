@@ -638,7 +638,6 @@ public sealed class DriveWriterTests(KumbuAppFactory app) : IAsyncDisposable
         await w.Get<DriveStore>().SaveSettingsAsync(w.Drive, older, Ct);
 
         Assert.False((await w.SettingsAsync()).Writing.Allowed);
-        Assert.False(w.Drive.Drive!.TakesChanges);
     }
 
     // §11, 5 to 9

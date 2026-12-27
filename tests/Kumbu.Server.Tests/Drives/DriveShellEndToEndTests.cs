@@ -22,14 +22,14 @@ namespace Kumbu.Server.Tests.Drives;
 public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
 {
     private const string Sentence =
-        "Cloud is a drive: its files live on another server, and this way doesn't change them.";
+        "Cloud is a drive: its files live on another server, and this way doesn't change them. Agents only read a drive;";
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private static VaultPath P(string s) => VaultPath.TryParse(s, out var p) ? p : throw new ArgumentException(s);
 
     /// <summary>A user with her vault Arbeit (holding mine.md) and the drive Cloud, which lists /Notes and /Board of
-    /// <paramref name="server"/>, and an agent's key to both (not to her Skills); the server's requests cleared.</summary>
+    /// <paramref name="server"/>, and an agent's key to both (not to her Skills), which may read the drive; the server's requests cleared.</summary>
     private static async Task<(RestClient User, string Key)> DriveAsync(WebApplicationFactory<Program> host, FakeWebDav server)
     {
         string[] paths = ["/Notes/plan.md", "/Notes/data.csv", "/Board/Board.md", "/Board/Card.md"];
@@ -44,6 +44,7 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         var drive = vaults.Single(v => v.Name == "Cloud");
         var drives = host.Services.GetRequiredService<DriveStore>();
         await drives.SaveSettingsAsync(drive.Vault, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, ["/Notes", "/Board"], null, DriveStatus.Ok), Ct);
+        await drives.ChangeAgentsReadAsync(drive.Vault, true, Ct);
         var files = ImmutableDictionary.CreateBuilder<VaultPath, DriveFile>();
         foreach (var path in paths) files[P("/Cloud" + path)] = new DriveFile(path, 20, DateTimeOffset.UtcNow, server.ETagOf(path), DriveFile.IsIndexable(path));
         await drives.SaveListingAsync(drive.Vault, new DriveListing(files.ToImmutable(), [P("/Cloud/Notes"), P("/Cloud/Board")]), Ct);
@@ -169,10 +170,7 @@ public sealed class DriveShellEndToEndTests(KumbuAppFactory app)
         await Sh("calendar set /Cloud/Notes/plan.md --when 2026-12-24");
         await Sh("cp /Arbeit/mine.md /Cloud/Notes/");
 
-        // Where changes are off, a write, a removal and an upload say so; whatever no agent does on any drive has its own sentence.
-        string[] switchedOff = ["write over", "write new", "write csv", "edit", "edit csv", "upload", "rm /Cloud/Notes/plan.md", "rm /Cloud/Notes/data.csv"];
-        Assert.All(refusals, r => Assert.Contains(
-            switchedOff.Contains(r.What) ? "Your admin hasn't switched on changes to drives." : r.What == "rm /Cloud/Notes/" ? "a drive's folders stay" : Sentence, r.Text));
+        Assert.All(refusals, r => Assert.Contains(Sentence, r.Text));
         // Out of a drive into a vault: its files stay on its server.
         var copied = await user.ShAsync("cp /Cloud/Notes/plan.md /Arbeit/", key);
         Assert.True(copied.IsError, copied.Text);

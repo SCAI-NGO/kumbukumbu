@@ -82,6 +82,8 @@ export default {
     actsAs: "{{right}}, acts as {{level}} while you can only {{level}} <em>{{vault}}</em>",
     mixed:
       "Others can write into <em>{{vault}}</em>. An agent that reads their text and also reaches your private vaults could be talked into copying from them. Consider a separate key for shared vaults.",
+    mixedDrive:
+      "Others may be able to change the files on <em>{{vault}}</em>. An agent that reads them and also reaches your private vaults could be talked into copying from there. Consider a separate key for drives.",
     maintainSentence: "Can change the vault's structure: the board's columns, checkpoints.",
     notForAi: "{{vault}} is marked Not for AI. This access lets an agent read it all the same.",
   },
@@ -95,11 +97,14 @@ export default {
     fromMenuSpoken: ", from menu",
     mayPublish: "May publish",
     mayPublishHint: "Can publish this vault's notes behind a secret link, update and withdraw them.",
+    driveOnly: "Agents only read a drive.",
+    driveOff: "Agents can't read {{vault}} until you allow it in the drive's settings.",
     hint: "Write is enough for most agents. Maintain also changes the vault's structure: the board's columns, checkpoints.",
   },
   accessList: {
     notForAi: "Vault marked Not for AI",
     mixed: "Shared and private vaults mixed",
+    mixedDrive: "Drive and private vaults mixed",
     sort: "Sort {{things}}",
     newest: "Newest first",
     unused: "Least recently used",

@@ -86,6 +86,8 @@ export default {
     actsAs: "{{right}}, limitado a {{level}}, já que você só pode {{level}} <em>{{vault}}</em>",
     mixed:
       "Outras pessoas podem escrever em <em>{{vault}}</em>. Um agente que lê os textos delas e também acessa seus cofres privados pode ser induzido a copiar coisas de lá. Considere uma chave separada para cofres compartilhados.",
+    mixedDrive:
+      "Talvez outras pessoas possam alterar os arquivos em <em>{{vault}}</em>. Um agente que os lê e também acessa seus cofres privados pode ser induzido a copiar coisas de lá. Considere uma chave separada para unidades.",
     maintainSentence: "Pode mudar a estrutura do cofre: as colunas do quadro, os pontos de controle.",
     notForAi: "O cofre {{vault}} está marcado como “Não para IA”. Com este acesso, um agente consegue lê-lo mesmo assim.",
   },
@@ -99,11 +101,14 @@ export default {
     fromMenuSpoken: ", pelo menu",
     mayPublish: "Pode publicar",
     mayPublishHint: "Pode publicar as notas deste cofre por trás de um link secreto, atualizá-las e retirá-las.",
+    driveOnly: "Os agentes apenas leem uma unidade.",
+    driveOff: "Os agentes não podem ler {{vault}} até você permitir nas configurações da unidade.",
     hint: "Escrever basta para a maioria dos agentes. Com manutenção, também dá para mudar a estrutura do cofre: as colunas do quadro, os pontos de controle.",
   },
   accessList: {
     notForAi: "Cofre marcado como “Não para IA”",
     mixed: "Cofres compartilhados e privados misturados",
+    mixedDrive: "Unidade e cofres privados misturados",
     sort: "Ordenar {{things}}",
     newest: "Mais recentes primeiro",
     unused: "Usados há mais tempo",

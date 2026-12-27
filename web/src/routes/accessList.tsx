@@ -2,6 +2,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isDrive, type VaultView } from "../api/notes";
 import { primaryButtonClass } from "../components/form";
 import { MixedWarning, NotForAiWarning } from "./rights";
 
@@ -14,12 +15,12 @@ export const kindBadgeClass = "flex-none rounded-full border border-line px-2 py
  * tall and squeezed their names (found in 0.9.0-pre.1). Folded, the sentences stay the triangle's description, so a
  * screen reader reads them all the same.
  */
-export function VaultDetail({ summary, mixed, notForAi = [] }: { summary: string; mixed?: string | null; notForAi?: string[] }) {
+export function VaultDetail({ summary, mixed, notForAi = [] }: { summary: string; mixed?: VaultView | null; notForAi?: string[] }) {
   const { t } = useTranslation();
   const id = useId();
   const [open, setOpen] = useState(false);
   const ids = [mixed && `${id}-mixed`, notForAi.length > 0 && `${id}-ai`].filter(Boolean).join(" ");
-  const label = mixed ? t("routes.accessList.mixed") : t("routes.accessList.notForAi");
+  const label = mixed ? t(isDrive(mixed) ? "routes.accessList.mixedDrive" : "routes.accessList.mixed") : t("routes.accessList.notForAi");
   return (
     <>
       <p>

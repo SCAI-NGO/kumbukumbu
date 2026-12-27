@@ -44,7 +44,8 @@ public sealed record DriveDaysRequest(int? Days);
 public sealed record DriveVersionsDeletedView(int Deleted, int Left);
 
 /// <summary>One change of a drive: <c>action</c> is <c>create</c>, <c>replace</c>, <c>delete</c> or <c>restore</c>, <c>outcome</c> <c>done</c>, <c>not-written</c>,
-/// <c>unknown</c> or <c>unreadable</c> (the entry doesn't open; only its time and drive are known); <c>agent</c>: the agent that asked for it and <c>approvedBy</c> who approved it (null: her own); <c>version</c>: what was
+/// <c>unknown</c> or <c>unreadable</c> (the entry doesn't open; only its time and drive are known); <c>agent</c> and <c>approvedBy</c>: the agent that asked for it and who
+/// approved it, as entered by 1.1.0's pre-releases (null: her own, as every change is since); <c>version</c>: what was
 /// kept, <c>keptUntil</c> when (null: nothing was, or it is gone by now).</summary>
 public sealed record DriveWriteView(
     string Id, DateTimeOffset At, string? Vault, string DriveName, string Path, string Action, string Outcome, string? Agent, string? ApprovedBy, string? Version, long? Size,
@@ -55,8 +56,8 @@ public sealed record DriveRestoreRequest(string? Etag);
 
 /// <summary>
 /// The person's changes to her drives and what Kumbu² kept of them (writing to drives design §4, §7 to §9): a file changed, uploaded or
-/// deleted through <see cref="DriveWriter"/> alone, her kept versions and the record. Sessions only: an agent's change is a
-/// proposal, and what was kept may be a file somebody had to delete. A discreet drive the session hides is hidden here as
+/// deleted through <see cref="DriveWriter"/> alone, her kept versions and the record. Sessions only: agents
+/// change nothing on a drive (ADR 0227), and what was kept may be a file somebody had to delete. A discreet drive the session hides is hidden here as
 /// well, removed or not.
 /// </summary>
 public static partial class DriveFilesApi

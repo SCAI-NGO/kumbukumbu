@@ -52,10 +52,10 @@ public sealed record DrivePasswordRequest(string? Password)
 /// <c>out-of-space</c> (indexing stopped at her limit); <c>signedInWithNextcloud</c>: its password came from a sign-in (§3.4);
 /// <c>missing</c>: picks the last check didn't find on the server ("The folder /X isn't on the server any more."), still
 /// picked so she can untick them; <c>indexing</c>: the index run under way, files <c>done</c> of <c>total</c> (none: no run);
-/// <c>writing</c>: whether Kumbu² may change files on it.</summary>
+/// <c>writing</c>: whether Kumbu² may change files on it; <c>agentsRead</c>: whether her agents may read it (ADR 0227).</summary>
 public sealed record DriveView(
     string Address, string Username, string? PasswordEnd, IReadOnlyList<string> Picks, int Indexed, long IndexBytes, string Status, bool SignedInWithNextcloud,
-    IReadOnlyList<string> Missing, DriveProgress? Indexing, DriveWritingView Writing);
+    IReadOnlyList<string> Missing, DriveProgress? Indexing, DriveWritingView Writing, bool AgentsRead);
 
 /// <summary>Whether Kumbu² may change files on a drive (writing to drives design §6): <c>available</c>, the admin's switch;
 /// <c>allowed</c>, the owner's; the last check of the server's conditions, <c>checkedAt</c> and why it <c>failed</c> (a sentence); and
@@ -63,6 +63,8 @@ public sealed record DriveView(
 public sealed record DriveWritingView(bool Available, bool Allowed, DateTimeOffset? CheckedAt, string? Failed, IReadOnlyList<string> Left);
 
 public sealed record DriveWritingRequest(bool? Allow);
+
+public sealed record DriveAgentsRequest(bool? Allow);
 
 /// <summary>The Nextcloud instance to sign in to, as typed (https, a sub-path allowed).</summary>
 public sealed record NextcloudSignInRequest(string? Address);
@@ -120,6 +122,7 @@ public static class DrivesApi
         api.MapPut("/drives/{vault}/picks", SetPicksAsync).Errors(400, 401, 403, 404, 409, 413, 429, 502);
         api.MapPut("/drives/{vault}/password", SetPasswordAsync).Errors(400, 401, 403, 404, 409, 429, 502);
         api.MapPut("/drives/{vault}/writing", SetWritingAsync).Errors(400, 401, 403, 404, 429, 502);
+        api.MapPut("/drives/{vault}/agents", SetAgentsAsync).Errors(400, 401, 403, 404);
         api.MapPost("/drives/nextcloud", StartSignInAsync).Errors(400, 401, 403, 429, 502);
         api.MapPost("/drives/nextcloud/{flow}/poll", PollSignInAsync).Errors(400, 401, 403, 404, 502);
         api.MapDelete("/drives/nextcloud/{flow}", CancelSignInAsync).Errors(401, 403, 404);
@@ -408,7 +411,7 @@ public static class DrivesApi
 
         pending.Remove(body.Connection!);
         return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree",
-            new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: false, Members: 0, Kind: VaultKinds.WebDav));
+            new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: false, Members: 0, Kind: VaultKinds.WebDav, AgentsRead: false));
     }
 
     private static async Task<Ok<DriveView>> SettingsAsync(string vault, RequestCaller caller, DriveStore drives, Admin admin, DriveIndexer indexer, IOptions<KumbuOptions> options, CancellationToken ct)
@@ -507,6 +510,18 @@ public static class DrivesApi
             await writer.AllowAsync(v, owner, false, ct);
         }
 
+        return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, options, ct));
+    }
+
+    /// <summary>Switching on opens the drive to every key and connection that names it already, so it takes the password
+    /// window, as widening their rights does; switching off takes nothing.</summary>
+    private static async Task<Ok<DriveView>> SetAgentsAsync(
+        string vault, DriveAgentsRequest body, RequestCaller caller, DriveStore drives, Admin admin, DriveIndexer indexer, IOptions<KumbuOptions> options, CancellationToken ct)
+    {
+        if (body.Allow is not { } allow) throw ApiErrors.BadRequest("Give 'allow'.");
+        var v = await DriveAsync(vault, caller, ct);
+        if (allow) Security.RequirePasswordWindow(caller);
+        await drives.ChangeAgentsReadAsync(v, allow, ct);
         return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, options, ct));
     }
 
@@ -738,6 +753,6 @@ public static class DrivesApi
                 DriveStatus.Paused => "paused",
                 _ => "ok",
             }, s.SignedInWithNextcloud, [.. (s.Missing ?? []).Where(s.Picks.Contains)], indexer.Progress(v.Id),
-            new DriveWritingView(options.Value.Drives.Writing, s.Writing.Allowed, s.Writing.Check?.At, s.Writing.Check?.Failed is { } failed ? DriveWriter.FailedSentence(failed) : null, s.Writing.Left));
+            new DriveWritingView(options.Value.Drives.Writing, s.Writing.Allowed, s.Writing.Check?.At, s.Writing.Check?.Failed is { } failed ? DriveWriter.FailedSentence(failed) : null, s.Writing.Left), s.AgentsRead);
     }
 }

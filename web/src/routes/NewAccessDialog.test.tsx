@@ -249,3 +249,45 @@ describe("Not for AI in the new-access dialog (ADR 0144)", () => {
     expect(home).not.toHaveTextContent(sentence);
   });
 });
+
+describe("drives in the new-access dialog (ADR 0227)", () => {
+  const cloud = (agentsRead: boolean) => own("Cloud", { kind: "webdav", canWrite: false, agentsRead });
+  const open = async (agentsRead: boolean) => {
+    api({ "GET /api/vaults": () => json(200, [own("Work"), cloud(agentsRead), own("Skills", { kind: "skills" })]) });
+    renderApp("/settings/access/keys");
+    await userEvent.click(await screen.findByRole("button", { name: "New key" }));
+    const dialog = screen.getByRole("dialog", { name: "New API key" });
+    return { dialog, drive: await waitFor(() => vault(dialog, "Cloud")) };
+  };
+
+  it("offers an agent Read at most on a drive, and says where its owner hasn't let agents read it yet", async () => {
+    const { dialog, drive } = await open(false);
+    expect(within(drive).getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["None", "Read"]);
+    expect(within(vault(dialog, "Work")).getAllByRole("radio")).toHaveLength(4);
+
+    await userEvent.click(within(drive).getByLabelText("Read"));
+    expect(within(drive).getByText("Agents can't read Cloud until you allow it in the drive's settings.")).toHaveClass("text-warning");
+  });
+
+  it("says that agents only read a drive her agents may read", async () => {
+    const { drive } = await open(true);
+    await userEvent.click(within(drive).getByLabelText("Read"));
+    expect(within(drive).getByText("Agents only read a drive.")).toBeInTheDocument();
+    expect(drive).not.toHaveTextContent("until you allow it");
+  });
+
+  it("warns once the drive and a private vault are covered together, not for the drive with the Skills an agent starts with", async () => {
+    const { dialog, drive } = await open(true);
+    await userEvent.click(within(drive).getByLabelText("Read"));
+    expect(within(dialog).queryByRole("note")).not.toBeInTheDocument();
+    await userEvent.click(within(vault(dialog, "Work")).getByLabelText("Read"));
+    expect(within(dialog).getByRole("note")).toHaveTextContent("Others may be able to change the files on Cloud.");
+  });
+
+  it("starts with Read, not Write, for an agent given access from a drive's menu", async () => {
+    api({ "GET /api/vaults": () => json(200, [own("Work"), cloud(true)]) });
+    renderApp({ pathname: "/settings/access/apps", state: { agentAccess: "Cloud" } });
+    const dialog = await screen.findByRole("dialog", { name: "Give an agent access" });
+    await waitFor(() => expect(within(vault(dialog, "Cloud")).getByLabelText("Read")).toBeChecked());
+  });
+});

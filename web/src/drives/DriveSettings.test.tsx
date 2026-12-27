@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -27,6 +27,7 @@ const view = (more: object = {}) => ({
   missing: [],
   indexing: null,
   writing: { available: true, allowed: false, checkedAt: null, failed: null, left: [] },
+  agentsRead: false,
   ...more,
 });
 const folder = (path: string, hasChildren = true) => ({ name: path.slice(path.lastIndexOf("/") + 1), path, folder: true, size: null, folderSize: MB, hasChildren, picked: false });
@@ -45,13 +46,14 @@ function setup(drive: object = view(), handlers: Handlers = {}, allowed = true, 
   });
   const onClose = vi.fn();
   const router = createMemoryRouter([{ path: "*", element: <DriveSettings vault="Cloud" onClose={onClose} removing={removing} /> }], { initialEntries: ["/notes/Cloud/Documents/Notes/a.md"] });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
   const calls = (key: string) => fetch.mock.calls.map(([r]) => r as Request).filter((r) => `${r.method} ${new URL(r.url).pathname}` === key);
-  return { onClose, calls };
+  return { onClose, calls, client };
 }
 
 const settings = () => screen.findByRole("dialog", { name: "Cloud" });
@@ -184,5 +186,21 @@ describe("DriveSettings", () => {
     cleanup();
     setup(view({ writing: { available: false, allowed: true, checkedAt: null, failed: null, left: [] } }));
     expect(await within(await settings()).findByRole("switch", { name: "Allow changes" })).toBeEnabled();
+  });
+
+  it("lets her agents read the drive only once she switches it on (ADR 0227), and says so where rights are given", async () => {
+    let on = false;
+    const { calls, client } = setup(view(), {
+      "GET /api/drives/Cloud/settings": () => json(200, view({ agentsRead: on })),
+      "PUT /api/drives/Cloud/agents": () => json(200, view({ agentsRead: (on = true) })),
+    });
+    const toggle = await within(await settings()).findByRole("switch", { name: "My agents may read this drive" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(/what they read goes to the AI you connected/);
+    client.setQueryData(["vaults"], []);
+    await userEvent.click(toggle);
+    await waitFor(() => expect(screen.getByRole("switch", { name: "My agents may read this drive" })).toBeChecked());
+    expect(await calls("PUT /api/drives/Cloud/agents")[0].json()).toEqual({ allow: true });
+    expect(client.getQueryState(["vaults"])?.isInvalidated).toBe(true);
   });
 });

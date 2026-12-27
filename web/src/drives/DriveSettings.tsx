@@ -152,6 +152,14 @@ function Settings({
     mutationFn: (on: boolean) => call(api.PUT("/api/drives/{vault}/writing", { params: { path: { vault } }, body: { allow: on } })),
     onSuccess: onSaved,
   });
+  const letAgents = useMutation({
+    mutationFn: (on: boolean) => call(api.PUT("/api/drives/{vault}/agents", { params: { path: { vault } }, body: { allow: on } })),
+    onSuccess: (next) => {
+      onSaved(next);
+      // The rights table says which drives agents can read.
+      void queryClient.invalidateQueries({ queryKey: ["vaults"] });
+    },
+  });
   const writing = drive.writing;
   const signIn = useNextcloudSignIn(() => {
     onNotice(t("drives.settings.signedInAgain"));
@@ -206,6 +214,27 @@ function Settings({
           </div>
         ))}
       </dl>
+      <section aria-labelledby={`${id}-agents`} className="flex flex-col gap-2 rounded-[10px] border border-line px-4 py-3">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3">
+          <span id={`${id}-agents`} className="min-w-0 flex-1 font-medium text-text">
+            {t("drives.agents.allow")}
+          </span>
+          <input
+            type="checkbox"
+            role="switch"
+            aria-labelledby={`${id}-agents`}
+            aria-describedby={`${id}-agents-text`}
+            checked={letAgents.isPending ? letAgents.variables : drive.agentsRead}
+            disabled={letAgents.isPending}
+            onChange={(e) => letAgents.mutate(e.target.checked)}
+            className="size-5 flex-none accent-accent"
+          />
+        </label>
+        <p id={`${id}-agents-text`} className="text-[0.875rem] text-text-body">
+          {t("drives.agents.text")}
+        </p>
+        {letAgents.isError && <FormError>{driveErrorText(letAgents.error)}</FormError>}
+      </section>
       <section aria-labelledby={`${id}-writing`} className="flex flex-col gap-2 rounded-[10px] border border-line px-4 py-3">
         <label className="flex min-h-11 cursor-pointer items-center gap-3">
           <span id={`${id}-writing`} className="min-w-0 flex-1 font-medium text-text">

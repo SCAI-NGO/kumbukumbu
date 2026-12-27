@@ -85,6 +85,8 @@ export default {
     actsAs: "{{right}}，因為你在 <em>{{vault}}</em> 只能{{level}}，所以會以{{level}}權限運作",
     mixed:
       "其他人也能寫入 <em>{{vault}}</em>。會讀取他們文字、又能存取你私人筆記庫的代理程式，可能被誘導把私人筆記庫的內容複製過去。建議為共用筆記庫另外建立一把金鑰。",
+    mixedDrive:
+      "其他人或許能變更 <em>{{vault}}</em> 上的檔案。會讀取這些檔案、又能存取你私人筆記庫的代理程式，可能被誘導把私人筆記庫的內容複製過去。建議為雲端硬碟另外建立一把金鑰。",
     maintainSentence: "可以變更筆記庫的結構：看板的欄、檢查點。",
     notForAi: "筆記庫 {{vault}} 已標記為「不供 AI 使用」。透過這個存取權，代理程式仍然可以讀取它。",
   },
@@ -98,11 +100,14 @@ export default {
     fromMenuSpoken: "，從選單",
     mayPublish: "可發布",
     mayPublishHint: "可以用秘密連結發布這個筆記庫的筆記，也能更新和撤下。",
+    driveOnly: "代理程式只能讀取雲端硬碟。",
+    driveOff: "在你於雲端硬碟的設定中允許之前，代理程式無法讀取 {{vault}}。",
     hint: "大多數代理程式有「寫入」就夠了。「維護」還能變更筆記庫的結構：看板的欄、檢查點。",
   },
   accessList: {
     notForAi: "包含標記為「不供 AI 使用」的筆記庫",
     mixed: "共用和私人筆記庫混在一起",
+    mixedDrive: "雲端硬碟和私人筆記庫混在一起",
     sort: "排序{{things}}",
     newest: "最新的在前",
     unused: "最久沒用的在前",

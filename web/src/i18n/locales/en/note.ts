@@ -9,7 +9,7 @@ export default {
     notWritten: "A drive's file has an editor of its own: where changes are allowed, Edit is above the file and in its menu.",
     adminOff: "Read-only: this server's admin hasn't allowed changes on drives.",
     off: "Read-only: changes are switched off for this drive.",
-    onlyMarkdown: "Of the texts on a drive, Kumbu² changes only Markdown here, and Python through your agents.",
+    onlyMarkdown: "Of the texts on a drive, Kumbu² changes only Markdown here.",
   },
   addProperty: {
     title: "Add property",

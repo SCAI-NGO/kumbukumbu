@@ -12,7 +12,7 @@ export default {
     notWritten: "Eine Datei auf einem Laufwerk hat ihren eigenen Editor: Wo Änderungen erlaubt sind, steht Bearbeiten über der Datei und in ihrem Menü.",
     adminOff: "Nur lesbar: Die Verwaltung dieses Servers hat Änderungen auf Laufwerken nicht erlaubt.",
     off: "Nur lesbar: Änderungen sind für dieses Laufwerk ausgeschaltet.",
-    onlyMarkdown: "Von den Texten auf einem Laufwerk ändert Kumbu² hier nur Markdown, und Python über deine Agenten.",
+    onlyMarkdown: "Von den Texten auf einem Laufwerk ändert Kumbu² hier nur Markdown.",
   },
   addProperty: {
     title: "Eigenschaft hinzufügen",

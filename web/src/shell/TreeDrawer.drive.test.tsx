@@ -32,6 +32,7 @@ const drive = (over: Record<string, unknown>) => ({
   missing: [],
   indexing: null,
   writing: { available: true, allowed: false, checkedAt: null, failed: null, left: [] },
+  agentsRead: false,
   ...over,
 });
 

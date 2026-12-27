@@ -237,8 +237,8 @@ public sealed partial class Cat(INoteReader notes, IAttachmentPixels? pixels = n
             {
                 Notice = version is null && marks is not null ? await marks.NoticeAsync([path], ct) : null,
                 // A drive's Python file has no history to read its version from.
-                Version = path.Name.EndsWith(".py", StringComparison.OrdinalIgnoreCase) && await DrivePaths.DriveAsync(notes, path, ct) is { } drive
-                    ? new NoteVersion(path.Value, VersionToken.Of(text), !drive.DriveTakesChanges || drive.ReadOnly) : null,
+                Version = path.Name.EndsWith(".py", StringComparison.OrdinalIgnoreCase) && await DrivePaths.DriveAsync(notes, path, ct) is not null
+                    ? new NoteVersion(path.Value, VersionToken.Of(text), ReadOnly: true) : null,
             };
         }
 

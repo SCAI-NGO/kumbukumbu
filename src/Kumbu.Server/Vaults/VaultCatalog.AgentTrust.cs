@@ -81,6 +81,10 @@ public sealed partial class VaultCatalog
             .ToDictionary(g => g.Key, g => g.Select(d => $"{d.Id}:{d.Status}").ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
     }
 
+    /// <summary>Whether an agent's credential with a right on the vault opens it: a drive only while its owner lets her agents
+    /// read it (ADR 0227).</summary>
+    internal static bool OpenToAgents(VaultAccess access) => access.Vault.Kind != VaultKinds.WebDav || access.Vault.Drive is { AgentsRead: true };
+
     /// <summary>
     /// An agent's vaults as it may write them (ADR 0171): the vault Skills, and every shared vault whose person has no
     /// trust there that holds, open with <see cref="Refusals.NeedsApproval"/> as their read-only code, so every write path

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n/i18n";
-import { atLeast, isNotForAi, isPrivate, othersWrite, roleOf, type Level, type VaultView } from "../api/notes";
+import { atLeast, isDrive, isNotForAi, isPrivate, othersWrite, roleOf, type Level, type VaultView } from "../api/notes";
 
 /** What `maintain` adds to `write` (collab concept §7), said wherever it is chosen or shown: `t("routes.rights.maintainSentence")`. */
 export const maintainSentence = "Can change the vault's structure: the board's columns, checkpoints.";
@@ -69,18 +69,20 @@ export function ActsAs({ right, level, vault }: { right: string; level: string |
 
 /**
  * The vault others can write into, when one credential also reaches a private vault of hers (collab design §10.1,
- * §13 M6): text from others could talk her agent into copying what is private. Null where it doesn't.
+ * §13 M6): text from others could talk her agent into copying what is private. A drive counts as one: who writes on its
+ * server, Kumbu² can't tell (ADR 0227). Her Skills don't count as private: every agent starts with them, so the separate
+ * key the warning advises would warn as well. Null where it doesn't.
  */
-export function mixedVault(vaults: VaultView[] | undefined, names: string[]) {
+export function mixedVault(vaults: VaultView[] | undefined, names: string[]): VaultView | null {
   const covered = names.map((name) => vaults?.find((v) => v.name === name)).filter((v): v is VaultView => !!v);
-  return covered.some(isPrivate) ? (covered.find(othersWrite)?.name ?? null) : null;
+  return covered.find((v) => (othersWrite(v) || isDrive(v)) && covered.some((other) => other !== v && other.kind !== "skills" && isPrivate(other))) ?? null;
 }
 
 /** The warning for a credential that covers a vault others can write into and a private one. */
-export function MixedWarning({ vault, id, folded }: { vault: string; id?: string; folded?: boolean }) {
+export function MixedWarning({ vault, id, folded }: { vault: VaultView; id?: string; folded?: boolean }) {
   return (
     <p id={id} role="note" className={folded ? "sr-only" : "text-sm text-warning"}>
-      <Trans i18nKey="routes.rights.mixed" values={{ vault }} components={{ em: <em /> }} />
+      <Trans i18nKey={isDrive(vault) ? "routes.rights.mixedDrive" : "routes.rights.mixed"} values={{ vault: vault.name }} components={{ em: <em /> }} />
     </p>
   );
 }

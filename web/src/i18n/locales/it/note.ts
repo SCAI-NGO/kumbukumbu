@@ -12,7 +12,7 @@ export default {
     notWritten: "Un file di un'unità ha un editor tutto suo: dove le modifiche sono consentite, Modifica è sopra il file e nel suo menu.",
     adminOff: "Sola lettura: l'amministrazione di questo server non ha consentito modifiche sulle unità.",
     off: "Sola lettura: le modifiche sono disattivate per questa unità.",
-    onlyMarkdown: "Dei testi di un'unità, Kumbu² modifica qui solo Markdown, e Python tramite i tuoi agenti.",
+    onlyMarkdown: "Dei testi di un'unità, Kumbu² modifica qui solo Markdown.",
   },
   addProperty: {
     title: "Aggiungi proprietà",

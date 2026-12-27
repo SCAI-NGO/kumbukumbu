@@ -104,8 +104,7 @@ public static class Manual
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.
         In a vault others read, and in a skill, your change isn't applied but proposed: your user approves it in
         Kumbu² (the answer says so, with the link; tell them). sh untrusted ls shows where your proposals stand.
-        On a drive every change is proposed, where sh ls / says that changes wait for approval: a new file, or
-        a Markdown or Python file replaced whole; a drive's other files stay as they are.
+        A drive (sh ls / says which vault is one) you only read.
         """;
 
     public const string EditDescription = """
@@ -134,8 +133,7 @@ public static class Manual
         The answer carries the note's link into the web app (it opens after sign-in): show it to the user.
         In a vault others read, and in a skill, your change isn't applied but proposed: your user approves it in
         Kumbu² (the answer says so, with the link; tell them). sh untrusted ls shows where your proposals stand.
-        On a drive every change is proposed, where sh ls / says that changes wait for approval: a
-        Markdown file takes every edit, a Python file appends only, its other files none.
+        A drive (sh ls / says which vault is one) you only read.
         """;
 
     public const string BoardDescription = """
@@ -177,8 +175,7 @@ public static class Manual
         as it is. The URL works once and expires after 10 minutes. If the PUT fails, call upload again for a new URL.
         The PUT's answer says where the file went and its version; reach it from a note with ![](/Folder/file.png)
         (a PDF or any other file as [text](/Folder/file.pdf)), the path inside the vault without the vault's name.
-        A drive takes new files only, of up to 8 MB, where sh ls / says that changes wait for approval: the file is
-        proposed, and goes there once your user approves it in Kumbu². Ask them to upload a larger one themselves.
+        A drive (sh ls / says which vault is one) takes no upload.
         """;
 
     public const string ReplaceDescription = """

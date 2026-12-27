@@ -11,6 +11,8 @@
   [0204](../../adr/0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md)
 - **Amended:** 2026-12-13 17:20, Nextcloud sign-in moved from 1.2.0 into 1.1.0 (Chris: "ja, nehmen wir das rein,
   ist leiwander"); §3.4 is new, §1, §8, §10, §11 and §12 follow
+- **Amended:** 2026-12-27, agents read a drive only where its owner allows it and never change one
+  ([design](2026-12-27-agents-read-drives-design.md), ADR 0227); it changes §7
 - **Prototype:** [WebDAV Drives prototype](https://claude.ai/artifact/JdphkZ2auShpPAw1gJ1Vna)
 
 ## 1. What and why

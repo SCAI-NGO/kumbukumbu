@@ -86,6 +86,8 @@ export default {
     actsAs: "{{right}}, agisce come {{level}} finché tu puoi solo {{level}} <em>{{vault}}</em>",
     mixed:
       "Altri possono scrivere in <em>{{vault}}</em>. Un agente che legge i loro testi e raggiunge anche i tuoi vault privati potrebbe essere convinto a copiare da questi. Valuta una chiave separata per i vault condivisi.",
+    mixedDrive:
+      "Forse altri possono modificare i file su <em>{{vault}}</em>. Un agente che li legge e raggiunge anche i tuoi vault privati potrebbe essere convinto a copiare da questi. Valuta una chiave separata per le unità.",
     maintainSentence: "Può cambiare la struttura del vault: le colonne della bacheca, i punti di ripristino.",
     notForAi: "Il vault {{vault}} è contrassegnato «Non per l’IA». Con questo accesso un agente può leggerlo comunque.",
   },
@@ -99,11 +101,14 @@ export default {
     fromMenuSpoken: ", dal menu",
     mayPublish: "Può pubblicare",
     mayPublishHint: "Può pubblicare le note di questo vault dietro un link segreto, aggiornarle e ritirarle.",
+    driveOnly: "Gli agenti possono solo leggere un’unità.",
+    driveOff: "Gli agenti non possono leggere {{vault}} finché non lo consenti nelle impostazioni dell’unità.",
     hint: "Per la maggior parte degli agenti basta la scrittura. La gestione cambia anche la struttura del vault: le colonne della bacheca, i punti di ripristino.",
   },
   accessList: {
     notForAi: "Vault contrassegnato «Non per l’IA»",
     mixed: "Vault condivisi e privati insieme",
+    mixedDrive: "Unità e vault privati insieme",
     sort: "Ordina {{things}}",
     newest: "Prima i più recenti",
     unused: "Usati meno di recente",

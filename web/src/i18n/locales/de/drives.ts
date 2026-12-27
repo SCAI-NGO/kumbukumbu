@@ -69,9 +69,13 @@ export default {
     removeNote: "Wenn du das Laufwerk entfernst, werden sein Index und das versiegelte Passwort hier gelöscht. Auf dem Server ändert sich nichts.",
     removeNoteSignedIn: "Wenn du das Laufwerk entfernst, werden sein Index und das versiegelte Passwort hier gelöscht, und das App-Passwort, das Kumbu² auf dem Server angelegt hat, wird widerrufen.",
   },
+  agents: {
+    allow: "Meine Agenten dürfen dieses Laufwerk lesen",
+    text: "Sie können dann jede Datei in den gewählten Ordnern lesen, und was sie lesen, geht an die KI, die du verbunden hast. Ändern können sie hier nie etwas. Dateien, die andere ändern können, enthalten vielleicht Anweisungen an deinen Agenten: Gib demselben Schlüssel deshalb nicht auch deine privaten Vaults.",
+  },
   writing: {
     allow: "Änderungen erlauben",
-    text: "Kumbu² darf hier dann neue Dateien hochladen, Markdown ändern und Dateien löschen, jeweils nur, wenn du es tust oder freigibst. Um zu sehen, ob der Server fremde Änderungen schützt, schreibt es eine kleine Testdatei und löscht sie wieder.",
+    text: "Kumbu² darf hier dann neue Dateien hochladen, Markdown ändern und Dateien löschen, jeweils nur, wenn du es tust. Um zu sehen, ob der Server fremde Änderungen schützt, schreibt es eine kleine Testdatei und löscht sie wieder.",
     adminOff: "Die Verwaltung dieses Servers hat Änderungen auf Laufwerken nicht erlaubt.",
     checking: "Der Server wird geprüft…",
     left: "Diese Testdateien liegen vielleicht noch auf dem Server; du kannst sie dort löschen:",

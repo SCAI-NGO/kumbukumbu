@@ -213,7 +213,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0200](0200-a-wikipedia-articles-free-images-are-stored-with-it-as-the-sources-attachments.md) | A Wikipedia article's free images are stored with it, as the source's attachments | Proposed |
 | [0201](0201-a-drive-is-a-live-view-kumbu-keeps-only-its-listing-and-a-sealed-index.md) | A drive is a live view: Kumbu² keeps only its listing and a sealed index | Superseded in part by [0208](0208-what-isnt-the-persons-own-vault-changes-by-propose-approve-check-keep-write.md) and [0209](0209-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md) |
 | [0202](0202-a-drive-connects-over-https-to-public-addresses-unless-the-admin-names-a-private-network.md) | A drive connects over HTTPS to public addresses, unless the admin names a private network | Proposed |
-| [0203](0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md) | A drive is its person's alone and never leaves her Kumbu² | Proposed |
+| [0203](0203-a-drive-is-its-persons-alone-and-never-leaves-her-kumbu.md) | A drive is its person's alone and never leaves her Kumbu² | Proposed; superseded in part by [0227](0227-agents-read-a-drive-only-where-its-owner-allows-it.md) |
 | [0204](0204-nextcloud-sign-in-runs-login-flow-v2-on-the-server.md) | Nextcloud sign-in runs Login Flow v2 on the server | Proposed |
 | [0205](0205-a-vault-names-its-embeddings-provider-by-type-and-the-page-picks-the-connection.md) | A vault names its embeddings provider by type, and the page picks the connection | Proposed |
 | [0206](0206-an-agent-may-write-a-drives-text-into-a-vault.md) | An agent may write a drive's text into a vault | Proposed |
@@ -222,7 +222,7 @@ Records are public. A security decision says what we do and why, never which con
 | [0209](0209-a-drive-is-written-through-one-path-that-keeps-before-it-writes.md) | A drive is written through one path that keeps before it writes | Accepted |
 | [0210](0210-a-drive-takes-writes-only-while-its-server-honours-conditions.md) | A drive takes writes only while its server honours conditions | Accepted |
 | [0211](0211-kept-versions-and-the-record-are-the-persons-and-outlive-the-drive.md) | Kept versions and the record are the person's and outlive the drive | Accepted |
-| [0212](0212-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md) | Every agent write to a drive is a proposal of one file | Accepted |
+| [0212](0212-every-agent-write-to-a-drive-is-a-proposal-of-one-file.md) | Every agent write to a drive is a proposal of one file | Superseded by [0227](0227-agents-read-a-drive-only-where-its-owner-allows-it.md) |
 | [0213](0213-a-prompt-others-can-change-runs-once-its-exact-text-is-accepted.md) | A prompt others can change runs once its exact text is accepted | Proposed |
 | [0214](0214-a-vaults-owner-may-narrow-the-models-of-ai-actions.md) | A vault's owner may narrow the models of AI actions | Proposed |
 | [0215](0215-semantic-search-on-a-server-key-has-a-rate-and-its-budgets-may-pause-indexing.md) | Semantic search on a server key has a rate, and its budgets may pause indexing | Accepted |
@@ -237,5 +237,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0224](0224-a-link-from-another-vault-brings-nothing-along.md) | A link that came from another vault brings no file along, and is not mended back home | Accepted |
 | [0225](0225-what-the-sync-makes-anew-keeps-not-for-ai.md) | What the sync makes anew stays Not for AI | Accepted |
 | [0226](0226-a-write-that-takes-most-of-a-note-away-keeps-what-was-there.md) | A write that takes most of a note away keeps what was there | Accepted |
+| [0227](0227-agents-read-a-drive-only-where-its-owner-allows-it.md) | Agents read a drive only where its owner allows it, and never change one | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

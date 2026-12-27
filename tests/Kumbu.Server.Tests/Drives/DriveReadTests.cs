@@ -262,6 +262,7 @@ public sealed class DriveReadTests(KumbuAppFactory app)
         var w = await WorldAsync();
         var user = w.User;
         var open = await w.Host.Services.GetRequiredService<VaultCatalog>().OpenForUserAsync(user.User.Id, user.UserKey, Ct);
+        await w.Host.Services.GetRequiredService<DriveStore>().ChangeAgentsReadAsync(w.Drive, true, Ct);
         var (key, _) = await w.Host.Services.GetRequiredService<ApiKeys>().CreateAsync(
             user.User, user.UserKey, DateTime.UtcNow, "Obsidian", open.ToDictionary(v => v.Id, _ => KeyRight.Maintain), Ct);
 

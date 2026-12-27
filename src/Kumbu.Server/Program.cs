@@ -312,7 +312,6 @@ builder.Services.AddScoped(sp => new EncryptedNoteStore(
         _ => false,
     },
     DriveReader = sp.GetRequiredService<DriveReader>(),
-    DrivesTakeChanges = sp.GetRequiredService<IOptions<KumbuOptions>>().Value.Drives.Writing,
 });
 builder.Services.AddScoped<WriterLabels>();
 builder.Services.AddScoped<IWriterLabels>(sp => sp.GetRequiredService<WriterLabels>());
@@ -325,9 +324,6 @@ builder.Services.AddScoped<Replacer>();
 builder.Services.AddScoped<TagRenamer>();
 builder.Services.AddScoped<DeepLinks>();
 builder.Services.AddScoped<Kumbu.Server.Proposals.AgentProposals>();
-builder.Services.AddScoped<Kumbu.Server.Proposals.DriveProposals>();
-builder.Services.AddScoped<Kumbu.Server.Proposals.DriveApprovals>();
-builder.Services.AddScoped<Kumbu.Core.Proposals.IDriveRemovals>(sp => sp.GetRequiredService<Kumbu.Server.Proposals.DriveProposals>());
 builder.Services.AddScoped<Kumbu.Core.Proposals.IAgentProposals, Kumbu.Server.Proposals.ShellProposals>();
 builder.Services.AddScoped<BoardService>();
 builder.Services.AddScoped(sp => new ChangesetReverter(

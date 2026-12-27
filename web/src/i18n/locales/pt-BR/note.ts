@@ -12,7 +12,7 @@ export default {
     notWritten: "Um arquivo de uma unidade tem um editor próprio: onde alterações são permitidas, Editar fica acima do arquivo e no menu dele.",
     adminOff: "Somente leitura: a administração deste servidor não permitiu alterações em unidades.",
     off: "Somente leitura: as alterações estão desligadas para esta unidade.",
-    onlyMarkdown: "Dos textos de uma unidade, o Kumbu² altera aqui apenas Markdown, e Python por meio dos seus agentes.",
+    onlyMarkdown: "Dos textos de uma unidade, o Kumbu² altera aqui apenas Markdown.",
   },
   addProperty: {
     title: "Adicionar propriedade",
