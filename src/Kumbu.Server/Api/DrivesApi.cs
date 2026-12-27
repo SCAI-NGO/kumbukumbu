@@ -513,11 +513,14 @@ public static class DrivesApi
         return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, options, ct));
     }
 
+    /// <summary>Switching on opens the drive to every key and connection that names it already, so it takes the password
+    /// window, as widening their rights does; switching off takes nothing.</summary>
     private static async Task<Ok<DriveView>> SetAgentsAsync(
         string vault, DriveAgentsRequest body, RequestCaller caller, DriveStore drives, Admin admin, DriveIndexer indexer, IOptions<KumbuOptions> options, CancellationToken ct)
     {
         if (body.Allow is not { } allow) throw ApiErrors.BadRequest("Give 'allow'.");
         var v = await DriveAsync(vault, caller, ct);
+        if (allow) Security.RequirePasswordWindow(caller);
         await drives.ChangeAgentsReadAsync(v, allow, ct);
         return TypedResults.Ok(await ViewAsync(v, await drives.SettingsAsync(v, ct), admin, indexer, options, ct));
     }

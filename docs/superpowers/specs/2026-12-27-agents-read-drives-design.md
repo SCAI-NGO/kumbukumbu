@@ -36,6 +36,8 @@ An **agent** is an API key or an app connection. A device's key and a WebDAV sha
   may not read" would only invite it to ask for access.)*
 - It takes effect with the agent's next request, both ways. The key's right stays stored, so switching on again needs no
   new key.
+- Switching on takes the password window (security architecture §6), as widening a connection's rights does: keys and
+  connections that name the drive already can read it from then on. Switching off takes nothing.
 - "Not for AI" stays what it is (ADR 0144): a mark that asks and warns. The switch refuses.
 
 ## 4. Changing

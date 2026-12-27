@@ -6,7 +6,10 @@ using System.Text.Json.Nodes;
 using Kumbu.Server.Accounts;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
+using Kumbu.Server.Drives;
+using Kumbu.Server.Tests.Drives;
 using Kumbu.Server.Tests.OAuth;
+using Kumbu.Server.Vaults;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
@@ -33,11 +36,15 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
     /// <summary>The time of the timed host, starting at the real time in whole seconds (MongoDB keeps milliseconds).</summary>
     private readonly FakeTimeProvider _time = new(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds()));
 
-    private WebApplicationFactory<Program> Timed() => app.PublicApi.WithWebHostBuilder(b => b.ConfigureServices(s =>
+    private WebApplicationFactory<Program> Timed(bool drives = false) => app.PublicApi.WithWebHostBuilder(b =>
     {
-        s.RemoveAll<TimeProvider>();
-        s.AddSingleton<TimeProvider>(_time);
-    }));
+        if (drives) b.UseSetting("Kumbu:Mounts:WebDav", "true");
+        b.ConfigureServices(s =>
+        {
+            s.RemoveAll<TimeProvider>();
+            s.AddSingleton<TimeProvider>(_time);
+        });
+    });
 
     /// <summary>31 minutes without a request: a remembered session's window closes, the session stays.</summary>
     private void CloseWindow() => _time.Advance(TimeSpan.FromMinutes(31));
@@ -258,6 +265,7 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/drives/{vault}/settings"] = Reading,
         ["PUT /api/drives/{vault}/picks"] = Drive,
         ["PUT /api/drives/{vault}/password"] = "a password her server took already (a probe): it widens no access in Kumbu²",
+        ["PUT /api/drives/{vault}/agents"] = GrantingInline,
         ["PUT /api/drives/{vault}/writing"] = "her own server's files, changed only by this session: an agent asks, and no credential gets a right it lacked (ADR 0209)",
         ["GET /api/drives/{vault}/text/{**path}"] = Reading,
         ["PUT /api/drives/{vault}/text/{**path}"] = DriveFile,
@@ -385,7 +393,6 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
         ["GET /api/proposals"] = Reading,
         ["GET /api/proposals/count"] = Reading,
         ["GET /api/proposals/{id}"] = Reading,
-        ["GET /api/proposals/{id}/file"] = Reading,
         ["POST /api/proposals/{id}/approve"] = "a content write the person could make herself, into a vault she writes to, exactly as she saw it: it grants nothing (ADR 0171)",
         ["POST /api/proposals/{id}/reject"] = "drops an agent's proposal: it writes nothing and grants nothing (ADR 0171)",
         ["GET /api/vaults/{vault}/agent-trust"] = Reading,
@@ -537,6 +544,31 @@ public sealed class PasswordWindowTests(KumbuAppFactory app)
                 using (var exported = await user.GetAsync(WithTicket(url!, await TicketAsync(user)))) Assert.Equal(HttpStatusCode.OK, exported.StatusCode);
                 break;
         }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public async Task A_drive_is_opened_to_agents_only_inside_the_window_and_closed_any_time(bool allow, bool open)
+    {
+        await using var api = Timed(drives: true);
+        var user = await RestClient.NewAsync(api, remember: true);
+        api.Services.GetRequiredService<DriveIndexer>().RunsOnItsOwn = false;
+        var drives = api.Services.GetRequiredService<DriveStore>();
+        var drive = await api.Services.GetRequiredService<VaultCatalog>().CreateForUserAsync("Cloud", user.User.Id, user.UserKey, Ct, kind: VaultKinds.WebDav);
+        await drives.SaveSettingsAsync(drive, new DriveSettings(FakeWebDav.Base, FakeWebDav.Username, FakeWebDav.Password, ["/Notes"], null, DriveStatus.Ok), Ct);
+        await drives.ChangeAgentsReadAsync(drive, !allow, Ct);
+        CloseWindow();
+        if (open) await ConfirmAsync(user);
+
+        using var response = await user.SendAsync(HttpMethod.Put, "/api/drives/Cloud/agents", new { allow });
+
+        // An agent's key may name the drive already, so switching on opens it to keys made before.
+        var refused = allow && !open;
+        if (refused) await AssertPasswordRequiredAsync(response);
+        else Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(allow && !refused, (await drives.SettingsAsync(drive, Ct)).AgentsRead);
     }
 
     [Theory]

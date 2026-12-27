@@ -17,7 +17,8 @@ and propose uploads, changes and removals of single files.
 
 Each drive has a switch, "My agents may read this drive", off at first. While it is off, an API key or an app connection
 doesn't open the drive, whatever its rights say. Agents never change a drive: their proposals for drives are gone, and
-every write is refused. The person herself reads and changes her drives as before.
+every write is refused. Switching on takes the password window, as every widening of a credential's rights does. The
+person herself reads and changes her drives as before.
 
 ## Why
 
