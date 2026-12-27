@@ -82,6 +82,7 @@ describe("Settings, Services: Semantic search with your own key", () => {
     expect(key).toHaveTextContent("Not saved");
     await userEvent.click(within(key).getByRole("button", { name: "Add a key…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add a TensorX key" });
+    expect(dialog).toHaveTextContent("the text of the vaults you choose it for and your searches in them go to TensorX");
     const field = within(dialog).getByLabelText("TensorX key");
     expect(field).toHaveFocus();
     // With the spaces a paste may bring along: the key goes without them.

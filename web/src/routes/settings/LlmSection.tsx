@@ -265,6 +265,7 @@ function KeyDialog({ providers, replacing = false, onClose }: { providers: AiUps
             />{" "}
             {t("ai.settings.pays")}
           </p>
+          <p className="text-sm text-text-body">{t("outside.ownKey.ai", { provider: chosen.name })}</p>
         </div>
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex justify-end gap-2">

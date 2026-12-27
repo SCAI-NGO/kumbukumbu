@@ -229,6 +229,7 @@ export default {
         provider: "Der Anbieter hat nicht geantwortet oder den Schlüssel abgelehnt.",
         model: "Kein Modell, das du nutzen kannst, liest diese Seiten auf dieser Stufe. Sieh dir deine Anbieter und Stufen unter Einstellungen › Dienste › KI-Aktionen an.",
         fault: "Auf dem Server ist etwas schiefgelaufen.",
+        untold: "Die nächsten Seiten gingen an einen Anbieter, nach dem Kumbu² dich noch nicht gefragt hat. Mach weiter, dann fragt es dich zuerst.",
         restarted: "Der Server wurde zwischendurch neu gestartet.",
         "signed-out": "Du hast dich zwischendurch abgemeldet, oder das Lesen hat länger als einen Tag gedauert. Dafür musst du angemeldet sein.",
       },
@@ -263,7 +264,7 @@ export default {
   settings: {
     title: "Sprachmodelle",
     intro: "KI-Aktionen (die Biene in der Leiste einer Notiz) schicken eine Notiz über einen Anbieter, den du verbindest, an ein Sprachmodell und zeigen dir, was zurückkommt, zum Übernehmen oder Verwerfen.",
-    privacy: "Was an den Anbieter geht: der Text der Notiz, das Glossar ihres Vaults und der Prompt. Sonst nichts aus dem Vault.",
+    privacy: "Was an den Anbieter geht: woran die Aktion arbeitet (die Notiz, das Bild oder die Seiten des PDFs) und der Prompt, und wo die Aktion sie braucht, die verlinkten Notizen, die du auswählst, und die Glossare. Nie der ganze Vault.",
     providers: "Anbieter",
     keyEnding: "Schlüssel endet auf {{last4}}",
     noProviders: "Noch kein Anbieter hinzugefügt.",

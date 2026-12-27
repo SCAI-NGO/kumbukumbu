@@ -50,12 +50,14 @@ namespace Kumbu.Server.Api;
 /// switch; 0 once they all are, and while the vault has no semantic search. <c>indexingHeld</c>: why those wait, while the
 /// admin's limits hold them: <c>budget</c> (this month's budget is used up, hers or everyone's, until the day
 /// <c>indexingRenews</c>) or <c>rate</c> (so many tokens a minute); null while nothing holds them.
-/// <c>agentsRead</c>: for a drive, whether her agents may read it (ADR 0227); null for any other vault.</summary>
+/// <c>agentsRead</c>: for a drive, whether her agents may read it (ADR 0227); null for any other vault.
+/// <c>embeddingsOffer</c>: on her own vault, the outside provider the server's default names while she never chose one: she is
+/// asked about it, or, where <c>embeddings</c> is that provider already, told (ADR 0228); null once she chose.</summary>
 public sealed record VaultView(
     string Id, string Name, int Notes, string Embeddings, bool Pending, bool CanWrite, string Level = "owner", string? Owner = null, bool Shared = false,
     int? Members = null, string? Membership = null, bool ProviderChanged = false, bool OwnerInactive = false, DateTime? ClosingAt = null,
     string? OwnerUsername = null, string? Kind = null, bool Discreet = false, int Queued = 0, bool ReadOnlyMine = false, bool ReadOnlyOwner = false, bool NotForAi = false, bool NotForAiMine = false, bool Adult = false,
-    string? IndexingHeld = null, DateOnly? IndexingRenews = null, bool? AgentsRead = null);
+    string? IndexingHeld = null, DateOnly? IndexingRenews = null, bool? AgentsRead = null, string? EmbeddingsOffer = null);
 
 /// <summary>Not for AI (ADR 0144): the owner's mark on her own vault, or a member's mark for herself on a vault shared
 /// with her.</summary>
@@ -439,10 +441,14 @@ public static class NoteApi
         }
 
         var key = await ChosenKeyAsync(body.Provider, caller, index, keys, ct);
-        if (unlocked.Pending || unlocked.EmbeddingProvider != body.Provider || unlocked.EmbeddingKey != key?.Key || unlocked.EmbeddingKeyId != key?.Id)
+        // An answer to what she was asked is stored also where the vault runs on it already; one that is there under a name
+        // carried from .env keeps the name, and with it its vectors.
+        var answers = unlocked.EmbeddingOffer is not null;
+        var stored = answers && unlocked.EmbeddingProvider == body.Provider ? unlocked.EmbeddingAlias ?? body.Provider : body.Provider;
+        if (answers || unlocked.Pending || unlocked.EmbeddingProvider != body.Provider || unlocked.EmbeddingKey != key?.Key || unlocked.EmbeddingKeyId != key?.Id)
         {
             var changed = !unlocked.Pending && unlocked.EmbeddingProvider != body.Provider;
-            await catalog.SetEmbeddingProviderAsync(unlocked, body.Provider, key?.Key, key?.Id, ct);
+            await catalog.SetEmbeddingProviderAsync(unlocked, stored, key?.Key, key?.Id, ct);
             index.CatchUp(unlocked);
             // The members' event (collab design §8.5); the name of the provider stays in the sealed meta.
             if (changed && await catalog.IsSharedAsync(null, unlocked.Id, ct))
@@ -533,7 +539,10 @@ public static class NoteApi
             vault.Pending ? 0 : index.QueuedIn(vault),
             access.ReadOnlySeen.Mine, access.ReadOnlySeen.Owner, vault.NotForAi, Adult: vault.Adult,
             IndexingHeld: hold is null ? null : hold.Why == EmbeddingHoldReason.Budget ? "budget" : "rate", IndexingRenews: hold?.Renews,
-            AgentsRead: vault.Kind == VaultKinds.WebDav ? vault.Drive is { AgentsRead: true } : null);
+            AgentsRead: vault.Kind == VaultKinds.WebDav ? vault.Drive is { AgentsRead: true } : null,
+            // A discreet vault's text stays on this server while the page decides: nothing to ask (SetEmbeddingsAsync).
+            EmbeddingsOffer: access.IsOwner && access.Membership is null && !(index.Providers.Page is not null && (vault.Discreet || caller.Session?.IsDiscreet(access.Id) == true))
+                ? vault.EmbeddingOffer : null);
     }
 
     /// <summary>The vaults the caller marked Not for AI for herself; none for a key, which has no user key to open them with.</summary>
@@ -644,13 +653,13 @@ public static class NoteApi
             throw;
         }
 
-        if (provider is not null && (provider != created.EmbeddingProvider || key is not null))
+        if (provider is not null && (provider != created.EmbeddingProvider || key is not null || created.EmbeddingOffer is not null))
         {
             await catalog.SetEmbeddingProviderAsync(created, provider, key?.Key, key?.Id, ct);
             index.CatchUp(created);
         }
 
-        return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0, Kind: kind));
+        return TypedResults.Created($"/api/vaults/{Uri.EscapeDataString(name)}/tree", new VaultView(created.Id, name, 0, created.EmbeddingProvider, Pending: false, CanWrite: true, Members: 0, Kind: kind, EmbeddingsOffer: created.EmbeddingOffer));
     }
 
     /// <summary>The vault with every note, its history, trash, checkpoints and embeddings, for good. A drive answers whether

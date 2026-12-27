@@ -8,7 +8,8 @@ namespace Kumbu.Server.Api;
 
 /// <summary>Every error the REST API returns: one sentence for a person to read. <c>type</c>, only on errors a client
 /// answers by itself: <c>password-required</c> (<see cref="ApiErrors.PasswordRequired"/>), <c>other-account</c>
-/// (<see cref="ApiErrors.OtherAccount"/>). <c>code</c>, only on a
+/// (<see cref="ApiErrors.OtherAccount"/>), or with the code <c>ai-provider-untold</c> or <c>voice-provider-untold</c> the
+/// provider the person is asked about first (ADR 0228). <c>code</c>, only on a
 /// refused write: why it was refused (<see cref="Kumbu.Core.Notes.Refusals"/>: <c>read-only</c>, <c>structural</c>, …); on a refused
 /// fetch of a source for a table: the fetch log's reason (<see cref="Kumbu.Core.Curl.FetchRefusals"/>), or <c>unconfirmed</c>; on a
 /// fault (500): its number, which the server's log line names too (<see cref="ApiErrors.FaultsAsync"/>).</summary>

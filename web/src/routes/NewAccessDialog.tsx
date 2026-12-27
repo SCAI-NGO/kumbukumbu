@@ -182,6 +182,9 @@ export default function NewAccessDialog({
 
         {kind === "key" && curl && <FetchSwitch checked={mayFetch} onChange={setMayFetch} />}
 
+        {/* A drive is for a file manager; what an agent reads leaves Kumbu² by itself, and nothing here sees where to (ADR 0228). */}
+        {kind !== "share" && <p className="text-sm text-text-body">{t("outside.agents")}</p>}
+
         {create.isError && <FormError>{errorText(create.error)}</FormError>}
         <div className="flex gap-2">
           <button type="button" onClick={onClose} className={secondaryButtonClass}>

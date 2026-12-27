@@ -131,6 +131,12 @@ public static class AiApi
     public const string NotForAiSourceSentence = "This note is Not for AI, so it isn't used.";
     public const string NotForAiPromptSentence = "This prompt is Not for AI.";
     public const string UnacceptedCode = "ai-prompt-unaccepted";
+
+    /// <summary>The 409 of anything that would send text to an outside provider on the server's key before she was told of it
+    /// (ADR 0228); <see cref="ApiError.Type"/> names the provider. The web app tells her, and asks again after her yes.</summary>
+    public const string UntoldCode = "ai-provider-untold";
+
+    public static string UntoldSentence(string provider) => $"Text would go to {ProviderTypes.Find(provider)!.Name} for the first time: Kumbu² asks you in the web app before that.";
     public const string UnacceptedSentence = "Others can change this prompt. Read it and accept it before it runs.";
     public const string UnusablePromptSentence = "Its properties name a mode or level that doesn't exist, or it has no text.";
     public const string PromptChangedSentence = "The prompt changed meanwhile. Read it as it is now.";
@@ -483,7 +489,7 @@ public static class AiApi
             if (body0.Length + linked.Sum(l => l.Body.Length) > MaxBody) throw new ApiException(StatusCodes.Status413PayloadTooLarge, LinkedNotes.TooLongSentence);
         }
 
-        var route = await calls.RouteAsync(caller.User, state, access, custom?.Vault, body.Level, vision: false, ct, models);
+        var route = await calls.RouteAsync(caller.User, caller.UserKey!, state, access, custom?.Vault, body.Level, vision: false, ct, models);
         var log = logs.CreateLogger("Kumbu.Server.Ai.AiApi");
         var (glossary, translations) = await GlossaryAsync(notes, path.Segments[0], action.Id == "translate", ct);
         var tag = ActionPrompts.NewTag();

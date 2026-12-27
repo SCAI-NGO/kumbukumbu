@@ -23,8 +23,9 @@ public static class DocumentStates
 /// <summary>Why a job is paused or failed.</summary>
 public static class DocumentReasons
 {
-    /// <summary>Of a pause. <c>model</c>: none she can use reads pictures at this level; <c>fault</c>: the server's own.</summary>
-    public const string Budget = "budget", Provider = "provider", Model = "model", Restarted = "restarted", SignedOut = "signed-out", Fault = "fault";
+    /// <summary>Of a pause. <c>model</c>: none she can use reads pictures at this level; <c>untold</c>: the rest would go to a
+    /// provider she wasn't told of (<see cref="AiApi.UntoldCode"/>); <c>fault</c>: the server's own.</summary>
+    public const string Budget = "budget", Provider = "provider", Model = "model", Untold = "untold", Restarted = "restarted", SignedOut = "signed-out", Fault = "fault";
 
     /// <summary>Of a failure.</summary>
     public const string Unreadable = "unreadable", Gone = "gone", NotForAi = "not-for-ai", Refused = "refused";

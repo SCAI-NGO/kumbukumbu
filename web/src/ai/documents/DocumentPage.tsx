@@ -12,6 +12,7 @@ import { useDialog } from "../../hooks/useDialog";
 import { formatLocale } from "../../i18n/i18n";
 import MarkdownView from "../../note/MarkdownView";
 import NeedsConnection from "../../offline/NeedsConnection";
+import { askIfUntold } from "../../outside/store";
 import { allFolders, folderLabel } from "../../shell/MoveDialog";
 import { withoutSourceFolders, zoteroNoteOf } from "../../vaults/sourceFolders";
 import { useCloseWindow } from "../../windows/context";
@@ -56,6 +57,7 @@ function Job({ job, onClose }: { job: DocumentJob; onClose(): void }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const resume = useResumeDocument(job.id);
+  const goOn = () => resume.mutate(undefined, { onError: (e) => askIfUntold(e, "pdf", goOn) && resume.reset() });
   const drop = useDropDocument(job.id);
   const [asking, setAsking] = useState(false);
   const [missing, setMissing] = useState(0);
@@ -139,7 +141,7 @@ function Job({ job, onClose }: { job: DocumentJob; onClose(): void }) {
             </Link>
           )}
           {job.state === "paused" && (
-            <button type="button" disabled={resume.isPending} onClick={() => resume.mutate()} className={accentButtonClass}>
+            <button type="button" disabled={resume.isPending} onClick={goOn} className={accentButtonClass}>
               {t("ai.documents.page.goOn")}
             </button>
           )}

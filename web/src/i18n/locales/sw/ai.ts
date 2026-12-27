@@ -229,6 +229,7 @@ export default {
         provider: "Mtoa huduma hakujibu, au alikataa ufunguo.",
         model: "Hakuna modeli unayoweza kutumia inayosoma kurasa hizi kwa kiwango hiki. Angalia watoa huduma na viwango vyako katika Mipangilio › Huduma › Vitendo vya AI.",
         fault: "Kuna hitilafu imetokea kwenye seva.",
+        untold: "Kurasa zinazofuata zingeenda kwa mtoa huduma ambaye Kumbu² bado haijakuuliza kumhusu. Endelea, nayo itakuuliza kwanza.",
         restarted: "Seva ilianzishwa upya katikati.",
         "signed-out": "Ulitoka kwenye akaunti katikati, au usomaji ulichukua zaidi ya siku moja. Usomaji unahitaji uwe umeingia.",
       },
@@ -263,7 +264,7 @@ export default {
   settings: {
     title: "Modeli za lugha",
     intro: "Vitendo vya AI (nyuki kwenye upau wa dokezo) hutuma dokezo kwa modeli ya lugha kupitia mtoa huduma unayemuunganisha, na kukuonyesha kinachorudi ili ukubali au ukitupe.",
-    privacy: "Kinachokwenda kwa mtoa huduma: maandishi ya dokezo, faharasa ya ghala lake na maagizo. Hakuna kingine cha ghala.",
+    privacy: "Kinachokwenda kwa mtoa huduma: kile ambacho kitendo kinakifanyia kazi (dokezo, picha au kurasa za PDF) na maagizo, na kitendo kinapohitaji, madokezo yaliyounganishwa unayochagua na faharasa. Kamwe si ghala lote.",
     providers: "Watoa huduma",
     keyEnding: "Ufunguo unaoishia na {{last4}}",
     noProviders: "Bado hujaongeza mtoa huduma.",

@@ -29,16 +29,18 @@ public sealed class UserVaultTests(MongoFixture fixture)
     }
 
     [Fact]
-    public async Task A_vault_whose_owner_never_chose_follows_the_instances_default_embedding_provider()
+    public async Task A_vault_whose_owner_never_chose_waits_on_this_server_for_her_yes_to_an_external_default()
     {
         var world = new VaultWorld(fixture.NewDatabase());
         var key = VaultCrypto.NewKey();
         var created = await world.Catalog(embeddingsDefault: "remote").CreateForUserAsync("Arbeit", "u1", key, Ct);
-        Assert.Equal("remote", created.EmbeddingProvider);
+        Assert.Equal(("internal", (string?)"remote"), (created.EmbeddingProvider, created.EmbeddingOffer));
 
-        // Nothing was stored for it: the next process's default is what it gets.
-        Assert.Equal("remote", Assert.Single(await world.Catalog(embeddingsDefault: "remote").OpenForUserAsync("u1", key, Ct)).Vault.EmbeddingProvider);
-        Assert.Equal("internal", Assert.Single(await world.Catalog().OpenForUserAsync("u1", key, Ct)).Vault.EmbeddingProvider);
+        // Nothing was stored for it: the next process's default is what she is asked about.
+        var next = Assert.Single(await world.Catalog(embeddingsDefault: "remote").OpenForUserAsync("u1", key, Ct)).Vault;
+        Assert.Equal(("internal", (string?)"remote"), (next.EmbeddingProvider, next.EmbeddingOffer));
+        var without = Assert.Single(await world.Catalog().OpenForUserAsync("u1", key, Ct)).Vault;
+        Assert.Equal(("internal", (string?)null), (without.EmbeddingProvider, without.EmbeddingOffer));
     }
 
     [Fact]
@@ -51,7 +53,8 @@ public sealed class UserVaultTests(MongoFixture fixture)
 
         await catalog.SetEmbeddingProviderAsync(vault, EmbeddingProviders.Internal, Ct);
 
-        Assert.Equal("internal", Assert.Single(await world.Catalog(embeddingsDefault: "remote").OpenForUserAsync("u1", key, Ct)).Vault.EmbeddingProvider);
+        var opened = Assert.Single(await world.Catalog(embeddingsDefault: "remote").OpenForUserAsync("u1", key, Ct)).Vault;
+        Assert.Equal(("internal", (string?)null), (opened.EmbeddingProvider, opened.EmbeddingOffer));
     }
 
     [Fact]

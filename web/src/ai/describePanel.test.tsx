@@ -72,6 +72,7 @@ function server({ text = content, vault = {}, ai = aiInfo as object | null, aiOf
       runs.push(await r.json());
       return run();
     },
+    "PATCH /api/account/settings": () => json(200, {}),
     "PUT /api/notes/*": async (r) => {
       const path = decodeURIComponent(new URL(r.url).pathname.slice("/api/notes".length));
       const sent = (await r.json()) as { content: string; version?: string };
@@ -101,6 +102,21 @@ async function describeIt() {
 }
 const done = (panel: Awaited<ReturnType<typeof describeIt>>) => waitFor(() => expect(panel.getByRole("status")).toHaveTextContent(/^Done in/));
 const buttons = (panel: Awaited<ReturnType<typeof describeIt>>) => panel.getAllByRole("button").map((b) => b.textContent).filter(Boolean);
+
+describe("a picture for a provider she wasn't told of (ADR 0228)", () => {
+  it("is sent only after the yes", async () => {
+    let first = true;
+    const { runs } = server({ run: () => (first ? ((first = false), json(409, { error: "Text would go to Anthropic for the first time.", type: "anthropic", code: "ai-provider-untold" })) : full()) });
+    view();
+    const panel = await describeIt();
+    const asked = within(await screen.findByRole("dialog", { name: "This picture goes to Anthropic" }));
+    expect(panel.getByText("Nothing was sent.")).toBeInTheDocument();
+    await userEvent.click(asked.getByRole("button", { name: "Send to Anthropic" }));
+    await done(panel);
+    expect(panel.getByText("A board.")).toBeInTheDocument();
+    expect(runs).toHaveLength(2);
+  });
+});
 
 describe("the bee in the viewer (understanding documents design §1)", () => {
   it("isn't there without AI actions, for an earlier version or for another kind of file", async () => {

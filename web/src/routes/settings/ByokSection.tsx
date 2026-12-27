@@ -188,6 +188,7 @@ function KeyDialog({ replacing, onSaved, onClose }: { replacing: boolean; onSave
           <p id={`${id}-hint`} className="text-sm text-muted">
             {t("settings.byok.keyHint")}
           </p>
+          <p className="text-sm text-text-body">{t("outside.ownKey.search", { provider: "TensorX" })}</p>
         </div>
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex justify-end gap-2">

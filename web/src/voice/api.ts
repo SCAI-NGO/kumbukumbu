@@ -8,8 +8,8 @@ import { sendSetting } from "../settings/account";
 /** What the admin's page gives this person for one capability: a server key serves them (with this month's use, in characters for `read`, whole minutes for `dictate`; `allowed` null: no limit), and/or they may bring their own. */
 export type VoiceCapability = { server: boolean; own: boolean; used: number | null; allowed: number | null };
 export type VoicePage = { read: VoiceCapability; dictate: VoiceCapability };
-/** `read` and `dictate`: which of the two this person may use; `page`: the admin's view of them, null on a server with `KUMBU_VOICE` (today's screen). */
-export type VoiceInfo = components["schemas"]["VoiceInfo"] & { read: boolean; dictate: boolean; page: VoicePage | null };
+/** `read` and `dictate`: which of the two this person may use; `page`: the admin's view of them, null on a server with `KUMBU_VOICE` (today's screen); `askRead`, `askDictate`: she is told of ElevenLabs before the first use, as the key is the server's (ADR 0228; none from a server without it). */
+export type VoiceInfo = components["schemas"]["VoiceInfo"] & { read: boolean; dictate: boolean; page: VoicePage | null; askRead?: boolean; askDictate?: boolean };
 export type Voice = components["schemas"]["VoiceView"];
 export type VoiceUsage = components["schemas"]["VoiceUsageView"];
 
@@ -23,7 +23,7 @@ export const useVoice = () =>
     queryKey: ["voice"],
     queryFn: async (): Promise<VoiceInfo | null> => {
       try {
-        // `schema.d.ts` lacks `read`, `dictate` and `page`; they are typed by hand above.
+        // `schema.d.ts` lacks all from `read` on; they are typed by hand above.
         return (await call(api.GET("/api/voice"))) as VoiceInfo;
       } catch (e) {
         if (e instanceof HttpError && e.status === 404) return null;

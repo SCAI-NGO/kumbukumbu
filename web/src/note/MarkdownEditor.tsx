@@ -17,6 +17,7 @@ import { createOffline, offlineWrites, useNotKeptHere, useOfflineDraft } from ".
 import { useDesktop } from "../hooks/useDesktop";
 import { topDialog } from "../hooks/useDialog";
 import { useOffline } from "../offline/mode";
+import { askFirst } from "../outside/store";
 import FindBar from "../find/FindBar";
 import { isFindKey, isReplaceKey } from "../find/keys";
 import { PaneSide, useOpenNote } from "../shell/openInPane";
@@ -211,10 +212,12 @@ export default function MarkdownEditor({
     setOfferHandoff(true);
   }, [dictating]);
   useEffect(() => setOfferHandoff(false), [path]);
+  const startDictation = () => dictation.start(noteLanguage(textarea.current?.value ?? value) ?? i18n.resolvedLanguage?.slice(0, 2) ?? null);
   const dictate = voice
     ? {
         on: dictating,
-        toggle: () => (dictating ? stopDictation() : dictation.start(noteLanguage(textarea.current?.value ?? value) ?? i18n.resolvedLanguage?.slice(0, 2) ?? null)),
+        toggle: () =>
+          dictating ? stopDictation() : voice.askDictate ? askFirst({ provider: "elevenlabs", what: "dictate", then: startDictation }) : startDictation(),
       }
     : null;
   // Attachment: the files picked go into the note's folder by way of the upload sheet, and those written are embedded

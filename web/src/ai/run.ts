@@ -11,6 +11,7 @@ import { inVault, vaultOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
 import type { NoteView } from "../api/notes";
 import { showToast } from "../components/Toast";
+import { askIfUntold } from "../outside/store";
 import { useEditor } from "../state/editor";
 import { modeOf, remember, runAction, type AiAction, type AiLevel, type AiMode, type AiRunAction, type AiStop, type LinkRef, type PromptRef } from "./api";
 
@@ -161,6 +162,8 @@ export async function startRun(path: string, spec: RunSpec, base: AiRun["base"],
       closeRun();
       return openAcceptance(prompt.ref.path, () => void startRun(path, spec, base, selection));
     }
+    // The same run once she was told where its text goes.
+    if (askIfUntold(e, "note", () => void startRun(path, spec, base, selection))) return closeRun();
     end({ phase: "failed", error: errorText(e) });
   } finally {
     if (abort === controller) abort = null;

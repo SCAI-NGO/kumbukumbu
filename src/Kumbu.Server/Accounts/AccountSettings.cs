@@ -10,24 +10,25 @@ namespace Kumbu.Server.Accounts;
 /// <summary>
 /// A person's settings that follow her from device to device (account settings design §3): a value never chosen is null;
 /// <see cref="TreeOrders"/> by the vault's id; <see cref="DiscoveriesSeen"/> the hashes of the discoveries she opened, the
-/// newest last.
+/// newest last; <see cref="ProvidersTold"/> the outside providers she said her text may go to on the server's key, by type
+/// (ADR 0228).
 /// </summary>
 public sealed record AccountSettingsState(
     string? Language, string? Voice, string? SkinTone, string? CsvDelimiter, bool? AutoRefresh,
-    IReadOnlyDictionary<string, string> TreeOrders, IReadOnlyList<string> DiscoveriesSeen)
+    IReadOnlyDictionary<string, string> TreeOrders, IReadOnlyList<string> DiscoveriesSeen, IReadOnlyList<string> ProvidersTold)
 {
-    public static readonly AccountSettingsState Default = new(null, null, null, null, null, new Dictionary<string, string>(), []);
+    public static readonly AccountSettingsState Default = new(null, null, null, null, null, new Dictionary<string, string>(), [], []);
 }
 
 /// <summary>What a write changes: a value given (null clears it) or left out; <see cref="TreeOrders"/> by the vault's id,
-/// null removing one's order; <see cref="DiscoveriesSeen"/> the hashes to add.</summary>
+/// null removing one's order; <see cref="DiscoveriesSeen"/> the hashes, <see cref="ProvidersTold"/> the providers to add.</summary>
 public sealed record AccountSettingsChange(
     Kumbu.Core.Board.Optional<string?> Language = default,
     Kumbu.Core.Board.Optional<string?> Voice = default,
     Kumbu.Core.Board.Optional<string?> SkinTone = default,
     Kumbu.Core.Board.Optional<string?> CsvDelimiter = default,
     Kumbu.Core.Board.Optional<bool?> AutoRefresh = default,
-    IReadOnlyDictionary<string, string?>? TreeOrders = null, IReadOnlyList<string>? DiscoveriesSeen = null);
+    IReadOnlyDictionary<string, string?>? TreeOrders = null, IReadOnlyList<string>? DiscoveriesSeen = null, IReadOnlyList<string>? ProvidersTold = null);
 
 /// <summary>
 /// A person's settings that follow her (account settings design §4): one record on her user document, sealed under a key
@@ -113,6 +114,9 @@ public sealed class AccountSettings(IMongoDatabase db, ILogger<AccountSettings> 
     public static bool IsDiscovery(string hash) =>
         hash.Length is >= 1 and <= 7 && hash.All(c => char.IsAsciiDigit(c) || char.IsAsciiLetterLower(c));
 
+    /// <summary>A provider outside this server: any type but the admin's own endpoint.</summary>
+    public static bool IsOutsideProvider(string provider) => Providers.ProviderTypes.Find(provider) is { Endpoint: false };
+
     private static AccountSettingsState Apply(AccountSettingsState state, AccountSettingsChange change, IReadOnlySet<string> keptVaultIds)
     {
         var orders = state.TreeOrders.Where(o => keptVaultIds.Contains(o.Key)).ToDictionary(StringComparer.Ordinal);
@@ -133,11 +137,12 @@ public sealed class AccountSettings(IMongoDatabase db, ILogger<AccountSettings> 
             change.CsvDelimiter.IsGiven ? change.CsvDelimiter.Value : state.CsvDelimiter,
             change.AutoRefresh.IsGiven ? change.AutoRefresh.Value : state.AutoRefresh,
             orders,
-            seen.Count > MaxDiscoveries ? seen[^MaxDiscoveries..] : seen);
+            seen.Count > MaxDiscoveries ? seen[^MaxDiscoveries..] : seen,
+            [.. state.ProvidersTold.Union(change.ProvidersTold ?? [], StringComparer.Ordinal)]);
     }
 
     private static bool IsDefault(AccountSettingsState state) =>
-        state is { Language: null, Voice: null, SkinTone: null, CsvDelimiter: null, AutoRefresh: null, TreeOrders.Count: 0, DiscoveriesSeen.Count: 0 };
+        state is { Language: null, Voice: null, SkinTone: null, CsvDelimiter: null, AutoRefresh: null, TreeOrders.Count: 0, DiscoveriesSeen.Count: 0, ProvidersTold.Count: 0 };
 
     /// <summary>The settings in <paramref name="sealedState"/>; the defaults for none, and the defaults (logged by the
     /// exception's type) when they don't open or don't parse: after a rotation of the user key, or tampering with the database.</summary>
@@ -147,7 +152,8 @@ public sealed class AccountSettings(IMongoDatabase db, ILogger<AccountSettings> 
         try
         {
             var state = JsonSerializer.Deserialize<AccountSettingsState>(VaultCrypto.Open(Key(userId, userKey), sealedState, Context(userId)), Json);
-            if (state is { TreeOrders: not null, DiscoveriesSeen: not null }) return state;
+            // The providers came later: a record from before has none.
+            if (state is { TreeOrders: not null, DiscoveriesSeen: not null }) return state with { ProvidersTold = state.ProvidersTold ?? [] };
             log.LogWarning("The account settings of user {UserId} do not open: {Reason}; they are back to their defaults", userId, nameof(JsonException));
         }
         catch (Exception e) when (e is CryptographicException or JsonException)

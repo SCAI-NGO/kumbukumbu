@@ -6,6 +6,7 @@ import { errorText } from "../../api/error-text";
 import { FormError, labelClass, narrowInputClass, primaryButtonClass } from "../../components/form";
 import { Sheet } from "../../components/Sheet";
 import { formatLocale } from "../../i18n/i18n";
+import { askIfUntold } from "../../outside/store";
 import { levels, type AiInfo, type AiLevel } from "../api";
 import { resolvedText, useResolvedFor } from "../Levels";
 import { chipClass } from "../RunParts";
@@ -31,10 +32,19 @@ export default function StartDialog({ path, version, pages, info, onClose }: { p
   const why = !inside ? t("ai.documents.badRange", { pages }) : count > maxPages ? t("ai.documents.tooMany", { max: maxPages }) : null;
   const none = resolved && !resolved[level].name ? (resolved[level].reason ?? "") : null;
 
+  const begin = () =>
+    start.mutate(
+      { first: from, last: to, level },
+      {
+        onSuccess: (job) => navigate(documentUrl(job), { replace: true }),
+        // The notice says it instead of an error.
+        onError: (e) => askIfUntold(e, "pdf", begin) && start.reset(),
+      },
+    );
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (why !== null || none !== null || start.isPending) return;
-    start.mutate({ first: from, last: to, level }, { onSuccess: (job) => navigate(documentUrl(job), { replace: true }) });
+    begin();
   };
   const field = (name: string, label: string, value: string, set: (value: string) => void) => (
     <div className="flex flex-col gap-1.5">

@@ -54,7 +54,9 @@ const done: DocumentJob = { ...running, state: "done", read: 42, draft };
 
 const lines = (...frames: object[]) => new Response(frames.map((f) => JSON.stringify(f) + "\n").join(""), { headers: { "Content-Type": "application/x-ndjson" } });
 
-function server({ job = running as DocumentJob | null, vault = {}, aiOf = aiVault as object, accept = [{ t: "done", path: "/Work/manuals/Pump/Pump.md", missing: 0 }] as object[], start = () => json(200, { id: "j1" }), kind = undefined as string | undefined } = {}) {
+const untold = { error: "Text would go to Anthropic for the first time.", type: "anthropic", code: "ai-provider-untold" };
+
+function server({ job = running as DocumentJob | null, vault = {}, aiOf = aiVault as object, accept = [{ t: "done", path: "/Work/manuals/Pump/Pump.md", missing: 0 }] as object[], start = () => json(200, { id: "j1" }), told = null as string[] | null, kind = undefined as string | undefined } = {}) {
   const now = { job, polls: 0, aiRead: false };
   const sent: { what: string; body?: unknown }[] = [];
   const folder = (name: string, at: string, folders: object[] = [], notes: object[] = []) => ({ name, path: at, folders, notes });
@@ -69,8 +71,10 @@ function server({ job = running as DocumentJob | null, vault = {}, aiOf = aiVaul
     "GET /api/ai/vaults/Work": () => json(200, aiOf),
     "POST /api/ai/documents": async (r) => (sent.push({ what: "start", body: await r.json() }), start()),
     "GET /api/ai/documents/j1": () => (now.polls++, now.job ? json(200, now.job) : json(404, { error: "There is no such job." })),
+    "PATCH /api/account/settings": async (r) => (told?.push(...((await r.json()) as { providersTold: string[] }).providersTold), json(200, {})),
     "POST /api/ai/documents/j1/resume": () => {
       sent.push({ what: "resume" });
+      if (told?.length === 0) return json(409, untold);
       now.job = { ...running, state: "waiting" };
       return new Response(null, { status: 204 });
     },
@@ -114,6 +118,18 @@ describe("notes from a PDF: the dialog (understanding documents design §3.1)", 
     await userEvent.click(dialog.getByRole("button", { name: "Start" }));
     expect(await (await page()).findByText("Reading: 8 of 42")).toBeInTheDocument();
     expect(sent).toEqual([{ what: "start", body: { vault: "Work", path: "manuals/Pump.pdf", version: "p1", first: 3, last: 3, level: "balanced" } }]);
+  });
+
+  it("asks before the pages go to a provider she wasn't told of, and starts after the yes", async () => {
+    const told: string[] = [];
+    const { sent } = server({ start: () => (told.length ? json(200, { id: "j1" }) : json(409, untold)), told });
+    const dialog = await openDialog();
+    await userEvent.click(dialog.getByRole("button", { name: "Start" }));
+    const asked = within(await screen.findByRole("dialog", { name: "This PDF goes to Anthropic" }));
+    expect(dialog.queryByRole("alert")).toBeNull();
+    await userEvent.click(asked.getByRole("button", { name: "Send to Anthropic" }));
+    expect(await (await page()).findByText("Reading: 8 of 42")).toBeInTheDocument();
+    expect([told, sent.length]).toEqual([["anthropic"], 2]);
   });
 
   it("takes only pages the PDF has, and 300 at once", async () => {
@@ -203,6 +219,18 @@ describe("notes from a PDF: the job's page", () => {
     await userEvent.click(job.getByRole("button", { name: "Go on" }));
     expect(await job.findByRole("heading", { name: "Waiting for its turn" })).toBeInTheDocument();
     expect(sent).toEqual([{ what: "resume" }]);
+  });
+
+  it("asks where the next pages would go to a provider she wasn't told of, and goes on after the yes", async () => {
+    const told: string[] = [];
+    const { sent } = server({ job: { ...running, state: "paused", reason: "untold" }, told });
+    open();
+    const job = await page();
+    expect(await job.findByText(/a provider Kumbu² hasn’t asked you about yet/)).toBeInTheDocument();
+    await userEvent.click(job.getByRole("button", { name: "Go on" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "This PDF goes to Anthropic" })).getByRole("button", { name: "Send to Anthropic" }));
+    expect(await job.findByRole("heading", { name: "Waiting for its turn" })).toBeInTheDocument();
+    expect([told, sent]).toEqual([["anthropic"], [{ what: "resume" }, { what: "resume" }]]);
   });
 
   it.each([

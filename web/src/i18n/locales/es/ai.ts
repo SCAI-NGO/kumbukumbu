@@ -229,6 +229,7 @@ export default {
         provider: "El proveedor no respondió o rechazó la clave.",
         model: "Ningún modelo que puedas usar lee estas páginas en este nivel. Revisa tus proveedores y niveles en Ajustes › Servicios › Acciones de IA.",
         fault: "Algo ha ido mal en el servidor.",
+        untold: "Las páginas siguientes irían a un proveedor por el que Kumbu² aún no te ha preguntado. Sigue, y te preguntará primero.",
         restarted: "El servidor se reinició entretanto.",
         "signed-out": "Cerraste la sesión entretanto, o la lectura tardó más de un día. Necesita que tengas la sesión abierta.",
       },
@@ -263,7 +264,7 @@ export default {
   settings: {
     title: "Modelos de lenguaje",
     intro: "Las acciones de IA (la abeja en la barra de una nota) envían una nota a un modelo de lenguaje a través de un proveedor que conectes y te muestran lo que vuelve para que lo aceptes o lo descartes.",
-    privacy: "Lo que va al proveedor: el cuerpo de la nota, el glosario de su bóveda y el prompt. Nada más de la bóveda.",
+    privacy: "Lo que va al proveedor: aquello con lo que trabaja la acción (la nota, la imagen o las páginas del PDF) y el prompt y, cuando la acción los necesita, las notas enlazadas que elijas y los glosarios. Nunca la bóveda entera.",
     providers: "Proveedores",
     keyEnding: "Clave que termina en {{last4}}",
     noProviders: "Aún no has añadido ningún proveedor.",

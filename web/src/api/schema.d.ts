@@ -23394,6 +23394,7 @@ export interface components {
                 [key: string]: null | string;
             };
             discoveriesSeen?: string[];
+            providersTold?: string[];
         };
         AccountSettingsView: {
             language: null | string;
@@ -23405,6 +23406,7 @@ export interface components {
                 [key: string]: string;
             };
             discoveriesSeen: string[];
+            providersTold: string[];
         };
         VaultIconRequest: {
             icon: null | string;
@@ -23459,6 +23461,7 @@ export interface components {
             /** Format: date */
             indexingRenews?: null | string;
             agentsRead?: null | boolean;
+            embeddingsOffer?: null | string;
         };
         VersionEntry: {
             path: string;

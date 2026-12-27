@@ -229,6 +229,7 @@ export default {
         provider: "The provider didn’t answer, or refused the key.",
         model: "No model you can use reads these pages at this level. Check your providers and levels in Settings › Services › AI actions.",
         fault: "Something went wrong on the server.",
+        untold: "The next pages would go to a provider Kumbu² hasn’t asked you about yet. Go on, and it asks you first.",
         restarted: "The server was restarted in between.",
         "signed-out": "You signed out in between, or the reading took longer than a day. It needs you signed in.",
       },
@@ -263,7 +264,7 @@ export default {
   settings: {
     title: "Language models",
     intro: "AI actions (the bee in a note’s bar) send a note to a language model through a provider you connect, and show what comes back for you to accept or discard.",
-    privacy: "What goes to the provider: the note’s body, its vault’s glossary and the prompt. Nothing else of the vault.",
+    privacy: "What goes to the provider: what the action works on (the note, the picture or the pages of the PDF) and the prompt, and where the action needs them the linked notes you choose and the glossaries. Never the whole vault.",
     providers: "Providers",
     keyEnding: "Key ending in {{last4}}",
     noProviders: "No provider added yet.",

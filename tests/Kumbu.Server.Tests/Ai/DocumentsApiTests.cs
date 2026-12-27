@@ -481,7 +481,7 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
             await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm].Serves = "all", Ct);
             // Room for the first call, not for a second.
             await providers.SetCapabilityAsync(Capabilities.Llm, c => c.PersonBudget = 10, Ct);
-            var user = await RestClient.NewAsync(api);
+            var user = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             var id = await StartAsync(user, await user.CreateFileAsync("Manuals/Pump manual.pdf", Pdf("budget")));
 
             var paused = await UntilAsync(user, id, "paused");
@@ -496,6 +496,46 @@ public sealed partial class DocumentsApiTests(KumbuAppFactory app) : IAsyncDispo
         finally
         {
             await providers.SetCapabilityAsync(Capabilities.Llm, c => (c.PersonBudget, c.PoolBudget) = (null, null), Ct);
+            await providers.SetKeyAsync(seeded, null, null, Ct);
+            await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument(), Ct);
+        }
+    }
+
+    [Fact]
+    public async Task A_job_that_would_go_on_with_a_provider_she_was_not_told_of_pauses_and_asks_when_she_resumes_it()
+    {
+        var api = Api();
+        var providers = api.Services.GetRequiredService<ProviderStore>();
+        const string seeded = "c_seed_anthropic";
+        await providers.ReadAsync(Ct);
+        try
+        {
+            await providers.SetKeyAsync(seeded, null, Key, Ct);
+            await providers.ChangeAsync(seeded, c => (c.Rows[Capabilities.Llm].Serves, c.Rows[Capabilities.Llm].Own) = ("all", true), Ct);
+            var (user, version) = await PersonAsync(api);
+            var (asked, go) = HoldFirst();
+            var id = await StartAsync(user, version);
+            await asked;
+
+            // Her own key goes meanwhile: the rest would go out on the server's.
+            using (await user.SendAsync(HttpMethod.Delete, "/api/ai/keys/anthropic")) { }
+            go.SetResult();
+            var paused = await UntilAsync(user, id, "paused");
+            using var start = await PostAsync(user, version, 5, 6);
+            using var resume = await user.SendAsync(HttpMethod.Post, $"/api/ai/documents/{id}/resume");
+            var refusal = await RestClient.JsonAsync(resume);
+            await user.ToldAsync("anthropic");
+            var resumed = await StatusAsync(user.SendAsync(HttpMethod.Post, $"/api/ai/documents/{id}/resume"));
+            await UntilAsync(user, id, "done");
+
+            Assert.Equal(("untold", 4), (paused["reason"]!.GetValue<string>(), paused["read"]!.GetValue<int>()));
+            Assert.Equal((HttpStatusCode.Conflict, HttpStatusCode.Conflict), (start.StatusCode, resume.StatusCode));
+            Assert.Equal(("ai-provider-untold", "anthropic"), (refusal["code"]!.GetValue<string>(), refusal["type"]!.GetValue<string>()));
+            Assert.Equal(HttpStatusCode.NoContent, resumed);
+            Assert.Equal([[1, 2, 3, 4], [5, 6]], _provider.Calls.Select(c => c.Pages));
+        }
+        finally
+        {
             await providers.SetKeyAsync(seeded, null, null, Ct);
             await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument(), Ct);
         }

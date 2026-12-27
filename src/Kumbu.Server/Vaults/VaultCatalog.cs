@@ -514,6 +514,7 @@ public sealed partial class VaultCatalog(
         {
             Owner = userId, EmbeddingProvider = provider, EmbeddingAlias = alias, EmbeddingsUnread = unread, EmbeddingsTriedAt = reads, Kind = kind, Drive = kind == VaultKinds.WebDav ? global::Kumbu.Server.Drives.DriveState.Empty : null,
         };
+        AskOwner(vault, chosen: false);
         RecordKey(vault);
         _open[id] = vault;
         KumbuMetrics.VaultUnlocked();
@@ -1396,8 +1397,8 @@ public sealed partial class VaultCatalog(
         }
     }
 
-    /// <summary>The embedding provider of a vault of <paramref name="owner"/> who never chose one; its meta keeps no name
-    /// for it. Unlocked, the page's (<see cref="Search.EmbeddingsPage.DefaultFor"/>) read as a type, read now; when the page
+    /// <summary>The instance's default embedding provider for a vault of <paramref name="owner"/> who never chose one, which an
+    /// outside one only gets after her yes (<see cref="AskOwner"/>); its meta keeps no name for it. Unlocked, the page's (<see cref="Search.EmbeddingsPage.DefaultFor"/>) read as a type, read now; when the page
     /// can't be read, the one a vault unlocked then is shown under (<see cref="Unread"/>).</summary>
     public async Task<string> DefaultEmbeddingProviderAsync(string? owner, CancellationToken ct) =>
         (await NewVaultProviderAsync(owner, ct)).Provider;
@@ -1468,6 +1469,27 @@ public sealed partial class VaultCatalog(
         if (name != Search.Byok.Provider) return (name, null, null, name == stored ? null : stored);
         return page.OwnKeys && keyId is not null ? (name, meta.EmbeddingsKey, keyId, null) : (Search.EmbeddingProviders.Internal, null, keyId, null);
     }
+
+    /// <summary>
+    /// Holds a vault whose owner never chose back from an outside default until she says yes (ADR 0228): it goes on the
+    /// internal model, and <see cref="UnlockedVault.EmbeddingOffer"/> names what she is asked about. One that holds vectors of
+    /// that provider was sent there before anybody asked; it stays, as moving it would embed it all anew and make nothing
+    /// unsent. The admin's own Ollama is no outside provider, and a vault without an owner has nobody to ask.
+    /// </summary>
+    private void AskOwner(UnlockedVault vault, bool chosen)
+    {
+        vault.EmbeddingOffer = null;
+        if (chosen || vault.Owner is null || vault.EmbeddingsUnread || !IsOutside(vault.EmbeddingProvider)) return;
+        vault.EmbeddingOffer = vault.EmbeddingProvider;
+        // As its driver names its model (OpenAiCompatibleDriver.ModelKey).
+        var model = $"{vault.EmbeddingAlias ?? vault.EmbeddingProvider}:";
+        if (vault.Embeddings.Values.Any(e => e.Model.StartsWith(model, StringComparison.Ordinal))) return;
+        (vault.EmbeddingProvider, vault.EmbeddingAlias) = (Search.EmbeddingProviders.Internal, null);
+    }
+
+    private bool IsOutside(string provider) =>
+        provider != Search.EmbeddingProviders.Internal
+        && (embeddings is { Locked: false } ? Providers.ProviderTypes.Find(provider) is not { Endpoint: true } : !options.Value.Embeddings.Ollama.On);
 
     /// <summary>
     /// The page couldn't be read at an unlock (the database away): the vault is searched by words for now, its vectors
@@ -1542,6 +1564,7 @@ public sealed partial class VaultCatalog(
             }
 
             (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId, vault.EmbeddingAlias, vault.EmbeddingsUnread) = (provider, key, keyId, alias, false);
+            AskOwner(vault, meta.Embeddings is not null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -1743,6 +1766,7 @@ public sealed partial class VaultCatalog(
             // doesn't ask her account, so a copy that died meanwhile goes at the next unlock.
             (vault.EmbeddingProvider, vault.EmbeddingKey, vault.EmbeddingKeyId, vault.EmbeddingAlias) = Provider(changed, changed.EmbeddingsKeyId, vault.Owner, page);
             vault.EmbeddingsUnread = false;
+            AskOwner(vault, changed.Embeddings is not null);
             vault.DisplayName = meta.DisplayName;
             vault.Semantic = changed.Semantic ?? Kumbu.Core.Search.PropertyTexts.Defaults;
             vault.NotForAi = changed.NotForAi == true;
@@ -2131,6 +2155,7 @@ public sealed partial class VaultCatalog(
                 .Select(d => TryOpen(vault, () => (object)vault.OpenEmbeddings(d), d))
                 .OfType<(VaultPath Path, NoteEmbeddings Embeddings)>()
                 .ToImmutableDictionary(e => e.Path, e => e.Embeddings);
+            AskOwner(vault, meta.Embeddings is not null);
             vault.Checkpoints = [.. (await Checkpoints.Find(n => n.Vault == id).ToListAsync(ct))
                 .Select(d => TryOpen(vault, () => vault.OpenCheckpoint(d), d))
                 .OfType<StoredCheckpoint>()

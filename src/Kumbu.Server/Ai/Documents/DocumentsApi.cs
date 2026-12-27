@@ -90,7 +90,7 @@ public static class DocumentsApi
 
         // What would stop the job at its first call is said now.
         var state = await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct);
-        await calls.RouteAsync(caller.User, state, access, null, body.Level, vision: true, ct);
+        await calls.RouteAsync(caller.User, caller.UserKey!, state, access, null, body.Level, vision: true, ct);
 
         var figures = analysis.Pages.Where(p => p.Number >= body.First && p.Number <= body.Last)
             .SelectMany(p => p.Regions.Select((r, i) => new DocumentFigure($"p{p.Number}-{i + 1}", p.Number, r.X, r.Y, r.Width, r.Height))).ToList();
@@ -145,9 +145,16 @@ public static class DocumentsApi
         return TypedResults.Ok(View(job, access, draft));
     }
 
-    private static async Task<NoContent> ResumeAsync(string id, HttpContext http, RequestCaller caller, DocumentJobs jobs, DocumentJobRunner runner, CancellationToken ct)
+    private static async Task<NoContent> ResumeAsync(
+        string id, HttpContext http, RequestCaller caller, DocumentJobs jobs, DocumentJobRunner runner, AiStore store, AiCalls calls, CancellationToken ct)
     {
-        var (job, _) = await FindAsync(id, caller, jobs, runner, ct);
+        var (job, access) = await FindAsync(id, caller, jobs, runner, ct);
+        // Asked now which provider it is, so that the web app can tell her: the job itself has nobody to ask.
+        if (job is { State: DocumentStates.Paused, Reason: DocumentReasons.Untold })
+        {
+            await calls.RouteAsync(caller.User!, caller.UserKey!, await store.ReadAsync(caller.User!.Id, caller.UserKey!, ct), access, null, job.Details.Level, vision: true, ct);
+        }
+
         // A job cut off by a restart is still stored as waiting or running; one that a runner holds isn't let in twice.
         if (job.State != DocumentStates.Paused
             || !await runner.EnterAsync(id, AccessOf(caller), Session(http), () => jobs.MoveAsync(id, [DocumentStates.Paused, .. DocumentStates.Active], DocumentStates.Waiting, null, null, ct), ct))

@@ -49,7 +49,7 @@ internal static class DescribeApi
         // Before the route: rendering takes a while, and the vault's rules and the budget are to hold when the picture goes out; so are the
         // file's version and marks and her access to the vault, read once more below.
         var picture = await PictureAsync(pixels, file, ct);
-        var route = await calls.RouteAsync(user, state, access, promptVault: null, body.Level, vision: true, ct);
+        var route = await calls.RouteAsync(user, caller.UserKey!, state, access, promptVault: null, body.Level, vision: true, ct);
         await store.ChangeAsync(user.Id, caller.UserKey!, s => s.Remembered[Action] = body.Level, ct);
         await FileAsync(files, path, body.Version, ct);
         // The request keeps the vaults it opened; a membership may have ended since.

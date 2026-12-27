@@ -12,8 +12,9 @@
 // - a prompt others can change runs only once its whole text was accepted, and asks again when it changed → "ai #5"
 // - an image opened from a note is described in the viewer, and Insert puts the text below the picture → "ai #6"
 // - notes are made from a PDF on the server, looked at and then saved, nothing before → "ai #7"
-// Left out: levels, pins and the Studio (Vitest, AiApi tests); real providers (by hand, with keys); the phone (the
-// result view's layout is the zen and note tests' concern).
+// Left out: levels, pins and the Studio (Vitest, AiApi tests); real providers (by hand, with keys), and so being asked
+// before one gets a first text (Vitest, AiApi tests; the admin's endpoint asks nothing); the phone (the result view's
+// layout is the zen and note tests' concern).
 import type { Page } from "@playwright/test";
 import type { Api } from "../support/api";
 import { encodePath } from "../support/api";
