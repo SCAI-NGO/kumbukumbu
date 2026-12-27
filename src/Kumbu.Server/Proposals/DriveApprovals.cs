@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using Kumbu.Core.Notes;
 using Kumbu.Core.Paths;
 using Kumbu.Server.Api;
 using Kumbu.Server.Auth;
@@ -83,15 +83,9 @@ public sealed class DriveApprovals(
 
     /// <summary>A change that takes most of a file away is named above its text: a long diff hides it.</summary>
     internal static string? Shrinks(SealedDriveChange change) =>
-        change is not { Before: { } before, After: { } after } || Visible(before) == 0 ? null
-        : Visible(after) == 0 ? "emptied"
-        : Visible(after) < Visible(before) / 2.0 ? "halved" : null;
-
-    /// <summary>The characters one sees: blank lines and invisible ones don't fill up what was taken away.</summary>
-    private static int Visible(string text) =>
-        text.EnumerateRunes().Count(r => !Rune.IsWhiteSpace(r) && Rune.GetUnicodeCategory(r) is not (UnicodeCategory.Control or UnicodeCategory.Format)
-            // Drawn as nothing though no format character: fillers, joiners, variation selectors, tags.
-            && r.Value is not (0x034F or 0x115F or 0x1160 or 0x2065 or 0x1D159 or 0x13441 or 0x17B4 or 0x17B5 or (>= 0x180B and <= 0x180F) or 0x2800 or 0x3164 or (>= 0xFE00 and <= 0xFE0F) or 0xFFA0 or (>= 0xFFF0 and <= 0xFFF8) or (>= 0xE0000 and <= 0xE0FFF)));
+        change is not { Before: { } before, After: { } after } ? null
+        : TextLoss.Empties(before, after) ? "emptied"
+        : TextLoss.Halves(before, after) ? "halved" : null;
 
     private static readonly UTF8Encoding Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 

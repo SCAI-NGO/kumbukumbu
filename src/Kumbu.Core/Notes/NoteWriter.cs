@@ -26,6 +26,10 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     public const int MaxBytes = 1_048_576;
     public const int HistoryLimit = 10;
     public const int MaxMessage = 200;
+
+    /// <summary>How soon the text follows when a client empties a file only to write it again.</summary>
+    private static readonly TimeSpan Refill = TimeSpan.FromMinutes(1);
+
     private const string MessageNotKept = "\nmessage not kept: a file's history keeps no messages, only a note's";
 
     /// <summary>What <c>write</c> keeps, for the refusal of any other name.</summary>
@@ -39,15 +43,20 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
     /// The state a note was created with is the exception, a version of its own even within the changeset (a
     /// conflict copy's first state is the evidence of the conflict).
     /// Without a changeset (a restore of a version or a checkpoint), the new state joins none, so it stays a version of its own.
-    /// A state a publication copied (<see cref="StoredNote.Copied"/>) is kept as <paramref name="keepCurrent"/> keeps it.
+    /// A state a publication copied (<see cref="StoredNote.Copied"/>) is kept as <paramref name="keepCurrent"/> keeps it,
+    /// and so is one most of whose text the write takes away (<see cref="TextLoss.IsWorthKeeping"/>, ADR 0226).
     /// </summary>
     public static StoredNote Next(
         StoredNote current, string content, string writer, WriterRef reference, DateTime now, Changeset? changeset = null, bool keepCurrent = false,
         string? message = null)
     {
         keepCurrent |= current.Copied;
+        // A step of the session that nothing else would keep, but most of whose text this write takes away.
+        var beforeLoss = Coalesces(current.History.Count, current.Changeset, changeset, keepCurrent) && TextLoss.IsWorthKeeping(current.Content, content);
+        keepCurrent |= beforeLoss;
         var history = HistoryAfterWrite(
-            current.History, new HistoryEntry(current.Content, current.LastWriter, current.LastWriteAt, current.Changeset, current.Ref, current.Message),
+            ComesRightBack(current, content, now, changeset) ? [.. current.History.Skip(1)] : current.History,
+            new HistoryEntry(current.Content, current.LastWriter, current.LastWriteAt, current.Changeset, current.Ref, current.Message, BeforeLoss: beforeLoss),
             current.Changeset, changeset, keepCurrent);
         var (createdAt, createdAtLeast) = NoteCreation.Of(current);
         return current with
@@ -67,6 +76,12 @@ public sealed class NoteWriter(INoteStore store, TimeProvider time, ICaller call
             Message = Coalesces(current.History.Count, current.Changeset, changeset, keepCurrent) ? message ?? current.Message : message,
         };
     }
+
+    /// <summary>Whether the write fills a note its session emptied a moment ago: some clients empty a file before each save,
+    /// and what the emptying kept was then only a step after all.</summary>
+    private static bool ComesRightBack(StoredNote current, string content, DateTime now, Changeset? changeset) =>
+        changeset is not null && current.Changeset?.Id == changeset.Id && now - current.LastWriteAt < Refill
+        && current.History is [{ BeforeLoss: true } before, ..] && TextLoss.Empties(before.Content, current.Content) && !TextLoss.IsWorthKeeping(before.Content, content);
 
     /// <summary>The message is one line of at most 200 characters (UTF-16 code units); blank is none. Trimmed. Control
     /// characters and the Unicode line and paragraph separators are refused, so a message can't fake a line of <c>history</c>;

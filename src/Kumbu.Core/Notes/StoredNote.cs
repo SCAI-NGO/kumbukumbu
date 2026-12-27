@@ -78,8 +78,10 @@ public sealed record Changeset(string Id, DateTime Started)
 /// <param name="Ref">The reference sealed beside <paramref name="WrittenBy"/> (<see cref="WriterRef"/>).</param>
 /// <param name="Message">The one line the writer gave with the write that made this state; null if none.</param>
 /// <param name="Gap">The state right before this one was dropped (<see cref="NoteWriter.HistoryAfterWrite"/>).</param>
+/// <param name="BeforeLoss">An intermediate step of its session, kept only because the write after it took most of the text
+/// away (ADR 0226); it goes when that text comes right back.</param>
 public sealed record HistoryEntry(
-    string Content, string WrittenBy, DateTime WrittenAt, Changeset? Changeset = null, WriterRef? Ref = null, string? Message = null, bool Gap = false)
+    string Content, string WrittenBy, DateTime WrittenAt, Changeset? Changeset = null, WriterRef? Ref = null, string? Message = null, bool Gap = false, bool BeforeLoss = false)
     : IEarlierState<HistoryEntry>
 {
     public string? WriterKey => Ref?.ChangesetKey(WrittenBy);

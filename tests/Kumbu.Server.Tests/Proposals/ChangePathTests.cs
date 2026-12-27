@@ -588,6 +588,23 @@ public sealed class ChangePathTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task The_mark_of_a_state_kept_before_a_loss_is_kept_with_the_note()
+    {
+        var alice = await RestClient.NewAsync(Api, vault: "Mine");
+        await alice.CreateAsync("a.md", "x\n");
+        var catalog = Api.Services.GetRequiredService<VaultCatalog>();
+        var vault = (await catalog.OpenForUserAsync(alice.User.Id, alice.UserKey, Ct)).Single(v => v.Name == "Mine").Vault;
+        var note = vault.Notes.Values.Single(n => n.Note.Path.Name == "a.md").Note;
+
+        var read = Payload.From(note with
+        {
+            History = [new HistoryEntry("2", "x", note.LastWriteAt, Ref: note.Ref, BeforeLoss: true), new HistoryEntry("1", "x", note.LastWriteAt, Ref: note.Ref)],
+        }).ToNote(1);
+
+        Assert.Equal([true, false], read.History.Select(h => h.BeforeLoss));
+    }
+
+    [Fact]
     public async Task The_mark_of_a_dropped_state_is_kept_with_the_note_and_the_file()
     {
         var alice = await RestClient.NewAsync(Api, vault: "Mine");

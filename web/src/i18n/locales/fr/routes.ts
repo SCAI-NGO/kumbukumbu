@@ -243,6 +243,13 @@ export default {
       "Dans vos paramètres personnels Nextcloud, Stockage externe : backend WebDAV, hôte <code>{{host}}</code>, sous-dossier distant <code>/dav/</code>, sécurisé (https) activé, le nom d’utilisateur <code>{{username}}</code> et le mot de passe.",
     nextcloudEach:
       "Créez un partage pour chaque utilisateur Nextcloud qui le monte, comme son stockage externe personnel. Jamais un seul montage administrateur pour tous : chaque utilisateur Nextcloud atteindrait vos coffres en votre nom.",
+    goodToKnow: "Bon à savoir",
+    copyFirst:
+      "Copiez les fichiers ici plutôt que de les déplacer, et vérifiez-les avant de supprimer les originaux. Les noms qui commencent par un point et les fichiers temporaires (<code>.git</code>, <code>.env</code>, <code>*.tmp</code>, <code>*~</code>, <code>*.part</code>) sont acceptés mais pas conservés : dix minutes plus tard, ils ont disparu.",
+    onePerDevice:
+      "Créez un partage pour chaque appareil. Deux appareils sur un même partage peuvent écraser l’un l’autre leur dernier enregistrement, et l’historique ne garde alors que le plus récent.",
+    notTheOnlyCopy:
+      "N’en faites pas la seule copie de vos fichiers. Kumbu² garde jusqu’à dix versions antérieures d’un fichier, et les fichiers supprimés pendant 30 jours.",
     lock: "Enregistrez d’abord le mot de passe",
     leaveTitle: "Vous n’avez pas enregistré le mot de passe",
     leaveText: "Vous ne reverrez plus ce mot de passe. Sans lui, vous devrez créer un nouveau partage.",

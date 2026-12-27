@@ -520,6 +520,25 @@ public sealed class DavPutTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task An_empty_put_leaves_the_sessions_text_in_the_history()
+    {
+        var dav = (await DavClient.NewAsync(Api)).On(Timed);
+        async Task PutAsync(string text)
+        {
+            using var put = await dav.SendAsync(HttpMethod.Put, "/dav/Work/diary.md", new ByteArrayContent(Encoding.UTF8.GetBytes(text)));
+            Assert.True(put.IsSuccessStatusCode);
+            _time.Advance(TimeSpan.FromSeconds(60));
+        }
+
+        foreach (var text in new[] { "yesterday\n", "yesterday\ntoday\n", "yesterday\ntoday and more\n", "" }) await PutAsync(text);
+
+        var owner = dav.Owner.On(Timed);
+        using var history = await owner.GetAsync(owner.Url("diary.md", "history"));
+        var versions = (await JsonAsync(history)).AsArray().Select(e => e!["version"]!.GetValue<string>());
+        Assert.Equal(new[] { "", "yesterday\ntoday and more\n", "yesterday\n" }.Select(VersionToken.Of), versions);
+    }
+
+    [Fact]
     public async Task Empty_put_of_md_is_an_empty_note()
     {
         var dav = await DavClient.NewAsync(Api);
