@@ -229,6 +229,7 @@ export default {
         provider: "Le fournisseur n’a pas répondu ou a refusé la clé.",
         model: "Aucun modèle à votre disposition ne lit ces pages à ce niveau. Vérifiez vos fournisseurs et vos niveaux dans Réglages › Services › Actions IA.",
         fault: "Une erreur s’est produite sur le serveur.",
+        untold: "Les pages suivantes partiraient chez un fournisseur sur lequel Kumbu² ne vous a pas encore interrogé. Reprenez, et il vous le demandera d’abord.",
         restarted: "Le serveur a été redémarré entre-temps.",
         "signed-out": "Vous vous êtes déconnecté entre-temps, ou la lecture a duré plus d’une journée. Elle demande que vous soyez connecté.",
       },
@@ -263,7 +264,7 @@ export default {
   settings: {
     title: "Modèles de langage",
     intro: "Les actions IA (l’abeille dans la barre d’une note) envoient une note à un modèle de langage via un fournisseur que vous connectez et vous montrent la réponse, à accepter ou à abandonner.",
-    privacy: "Ce qui part chez le fournisseur : le corps de la note, le glossaire de son coffre et le prompt. Rien d’autre du coffre.",
+    privacy: "Ce qui part chez le fournisseur : ce sur quoi travaille l’action (la note, l’image ou les pages du PDF) et le prompt et, si l’action en a besoin, les notes liées que vous choisissez et les glossaires. Jamais le coffre entier.",
     providers: "Fournisseurs",
     keyEnding: "Clé se terminant par {{last4}}",
     noProviders: "Aucun fournisseur ajouté pour l’instant.",

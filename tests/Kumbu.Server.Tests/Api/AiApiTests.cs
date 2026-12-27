@@ -412,7 +412,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         {
             await providers.SetKeyAsync(seeded, null, Key, TestContext.Current.CancellationToken);
             await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm].Serves = "all", TestContext.Current.CancellationToken);
-            var shared = await RestClient.NewAsync(api);
+            var shared = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             var version = await WriteAsync(shared, "Note.md", "Text.");
 
             var info = await RestClient.JsonAsync(await shared.GetAsync("/api/ai"));
@@ -426,7 +426,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
             Assert.DoesNotContain(Key, info.ToJsonString());
 
             await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm] = new RowDocument { Serves = "off", Own = false }, TestContext.Current.CancellationToken);
-            var off = await RestClient.NewAsync(api);
+            var off = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             using var saved = await SaveKeyAsync(off, Key);
             var offInfo = await RestClient.JsonAsync(await off.GetAsync("/api/ai"));
 
@@ -565,7 +565,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         var api = Api(sealing: true);
         await WithServerKeyAsync(api, async (_, usage) =>
         {
-            var user = await RestClient.NewAsync(api);
+            var user = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             var version = await WriteAsync(user, "Note.md", "Text.");
             var me = await UserOfAsync(api, user);
             var before = await usage.ViewAsync(me, Capabilities.Llm, TestContext.Current.CancellationToken);
@@ -604,7 +604,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         {
             var streaming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             _provider.Script = ct => StopAfterText(inputReported, streaming, ct);
-            var user = await RestClient.NewAsync(api);
+            var user = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             var version = await WriteAsync(user, "Note.md", "Text.");
             var me = await UserOfAsync(api, user);
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
@@ -641,7 +641,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         await WithServerKeyAsync(api, async (_, usage) =>
         {
             _provider.Script = _ => Ending(end);
-            var user = await RestClient.NewAsync(api);
+            var user = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             var version = await WriteAsync(user, "Note.md", "Text.");
             var me = await UserOfAsync(api, user);
 
@@ -668,7 +668,7 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
         await WithServerKeyAsync(api, async (_, usage) =>
         {
             _provider.Script = _ => Refused();
-            var user = await RestClient.NewAsync(api);
+            var user = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             var version = await WriteAsync(user, "Note.md", "Text.");
             var me = await UserOfAsync(api, user);
 
@@ -684,6 +684,29 @@ public sealed class AiApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         await Task.Yield();
         yield return LlmEvent.Failed(LlmErrors.Rate);
+    }
+
+    [Fact]
+    public async Task A_run_on_a_server_key_waits_until_she_was_told_of_the_provider()
+    {
+        var api = Api(sealing: true);
+        await WithServerKeyAsync(api, async (_, _) =>
+        {
+            var user = await RestClient.NewAsync(api);
+            var version = await WriteAsync(user, "Note.md", "Text.");
+
+            using var untold = await RunAsync(user, "Note.md", version);
+            var refusal = await RestClient.JsonAsync(untold);
+            Assert.Empty(_provider.Calls);
+            await user.ToldAsync("anthropic");
+            using var told = await RunAsync(user, "Note.md", version);
+
+            Assert.Equal(HttpStatusCode.Conflict, untold.StatusCode);
+            Assert.Equal(("ai-provider-untold", "anthropic"), (refusal["code"]!.GetValue<string>(), refusal["type"]!.GetValue<string>()));
+            Assert.Equal("Text would go to Anthropic for the first time: Kumbu² asks you in the web app before that.", refusal["error"]!.GetValue<string>());
+            Assert.Equal(HttpStatusCode.OK, told.StatusCode);
+            Assert.Single(_provider.Calls);
+        });
     }
 
     [Fact]

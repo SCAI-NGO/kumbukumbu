@@ -155,6 +155,17 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         return vault;
     }
 
+    /// <summary>A vault as one that never chose was before its owner was asked first (ADR 0228): embedded with the default
+    /// <paramref name="provider"/>, and no choice stored. Opened so by the next server.</summary>
+    private static async Task<UnlockedVault> CreateFollowingAsync(VaultWorld world, Server s, string user, string name, string provider, string note)
+    {
+        var vault = await CreateAsync(s, user, name, provider);
+        await WriteAsync(s, user, note);
+        await world.Db.GetCollection<VaultDocument>("vaults").UpdateOneAsync(
+            v => v.Id == vault.Id, Builders<VaultDocument>.Update.Set(v => v.Meta, vault.SealMeta(new VaultMeta(name))), cancellationToken: Ct);
+        return vault;
+    }
+
     private static async Task WriteAsync(Server s, string user, string path, string content = "The hens laid eggs today.\n")
     {
         await s.Notes(user).TryCreateAsync(New(path, content), Ct);
@@ -289,9 +300,12 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         Assert.Empty(http.Requests);
         Assert.Contains("Anna", (await s.Notes("u1").SearchAsync(P("/"), "eggs", 5, Ct)).WordsOnlyVaults);
 
-        // u2 is picked: her unchosen vault follows the default connection.
-        await WriteAsync(s, "u2", "/Bert/ducks.md", "The ducks swam in the pond.\n");
+        // u2 is picked: she is asked about the default connection, and her vault goes there after her yes.
+        Assert.Null(annex.EmbeddingOffer);
         var bert = await s.VaultAsync("u2", "Bert");
+        Assert.Equal((EmbeddingProviders.Internal, (string?)"tensorx"), (bert.EmbeddingProvider, bert.EmbeddingOffer));
+        await s.Catalog.SetEmbeddingProviderAsync(bert, "tensorx", Ct);
+        await WriteAsync(s, "u2", "/Bert/ducks.md", "The ducks swam in the pond.\n");
         Assert.Equal("tensorx", bert.EmbeddingProvider);
         Assert.Equal(Model, bert.Embeddings[P("/Bert/ducks.md")].Model);
         Assert.All(http.Requests, r => Assert.Equal(ServerKey, r.Key));
@@ -380,8 +394,7 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         var world = new VaultWorld(fixture.NewDatabase());
         var http = new Embeddings();
         var locked = await StartAsync(world, http, TensorXInEnv("tensorx", isDefault: true));
-        await CreateAsync(locked, "u1", "Anna");
-        await WriteAsync(locked, "u1", "/Anna/hens.md");
+        await CreateFollowingAsync(world, locked, "u1", "Anna", "tensorx", "/Anna/hens.md");
         Assert.Equal(Model, (await locked.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/hens.md")].Model);
         var sent = http.Requests.Count;
 
@@ -434,8 +447,7 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         var world = new VaultWorld(fixture.NewDatabase());
         var http = new Embeddings();
         var locked = await StartAsync(world, http, TensorXInEnv("my-tx", isDefault: true));
-        await CreateAsync(locked, "u1", "Anna");
-        await WriteAsync(locked, "u1", "/Anna/hens.md");
+        await CreateFollowingAsync(world, locked, "u1", "Anna", "my-tx", "/Anna/hens.md");
         const string aliased = "my-tx:qwen/qwen3-embedding-8b@1024";
         Assert.Equal(aliased, (await locked.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/hens.md")].Model);
         var sent = http.Requests.Count;
@@ -453,7 +465,7 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         // Shown as its type wherever a default is compared with one.
         Assert.Equal("tensorx", await s.Catalog.DefaultEmbeddingProviderAsync("u1", Ct));
         await CreateAsync(s, "u2", "Bert");
-        Assert.Equal(("tensorx", (string?)"my-tx"), ((await s.VaultAsync("u2", "Bert")).EmbeddingProvider, (await s.VaultAsync("u2", "Bert")).EmbeddingAlias));
+        Assert.Equal("tensorx", (await s.VaultAsync("u2", "Bert")).EmbeddingOffer);
     }
 
     /// <summary>What the admin's save of the block writes once she names a default connection
@@ -470,8 +482,7 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         var world = new VaultWorld(fixture.NewDatabase());
         var http = new Embeddings();
         var locked = await StartAsync(world, http, TensorXInEnv("my-tx", isDefault: true));
-        var vault = await CreateAsync(locked, "u1", "Gartenarbeit");
-        await WriteAsync(locked, "u1", "/Gartenarbeit/hens.md");
+        var vault = await CreateFollowingAsync(world, locked, "u1", "Gartenarbeit", "my-tx", "/Gartenarbeit/hens.md");
         // She OKs the provider it has when she joins: my-tx, the default .env had.
         await Share.GrantAsync(locked.Catalog, world.Memberships(locked.Catalog), ("u1", UserKeys["u1"]), vault.Id, ("u2", UserKeys["u2"]), "Garten", MemberRole.Write);
         const string aliased = "my-tx:qwen/qwen3-embedding-8b@1024";
@@ -592,8 +603,85 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
 
         var anna = await s.VaultAsync("u1", "Anna");
 
-        Assert.Equal("tensorx", anna.EmbeddingProvider);
+        Assert.Equal((EmbeddingProviders.Internal, (string?)"tensorx"), (anna.EmbeddingProvider, anna.EmbeddingOffer));
         Assert.NotNull(s.Index.Providers.Resolve(anna));
+    }
+
+    [Fact]
+    public async Task A_vault_that_never_chose_goes_to_an_external_default_only_after_its_owners_yes()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var s = await StartAsync(world, http);
+        await ServeAsync(s, TensorX);
+        await DefaultAsync(s, TensorX);
+        var anna = await CreateAsync(s, "u1", "Anna");
+
+        await WriteAsync(s, "u1", "/Anna/hens.md");
+        await s.Notes("u1").SearchAsync(P("/"), "eggs", 5, Ct);
+
+        // Searched by meaning all the same, with the server's own model.
+        Assert.Empty(http.Requests);
+        Assert.Equal("arctic-m", anna.Embeddings[P("/Anna/hens.md")].Model);
+        Assert.Equal("tensorx", anna.EmbeddingOffer);
+
+        // A change of another setting is no answer.
+        await s.Catalog.SetNotForAiAsync(anna, true, Ct);
+        Assert.Equal((EmbeddingProviders.Internal, (string?)"tensorx"), (anna.EmbeddingProvider, anna.EmbeddingOffer));
+
+        await s.Catalog.SetEmbeddingProviderAsync(anna, "tensorx", Ct);
+        s.Index.CatchUp(anna);
+        await s.IdleAsync();
+        Assert.Equal(("tensorx", (string?)null), (anna.EmbeddingProvider, anna.EmbeddingOffer));
+        Assert.Equal(Model, anna.Embeddings[P("/Anna/hens.md")].Model);
+    }
+
+    [Fact]
+    public async Task A_vault_embedded_there_already_stays_and_its_owner_is_told()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var first = await StartAsync(world, http);
+        await ServeAsync(first, TensorX);
+        await DefaultAsync(first, TensorX);
+        await CreateFollowingAsync(world, first, "u1", "Anna", "tensorx", "/Anna/hens.md");
+        var sent = http.Requests.Count;
+
+        var s = await StartAsync(world, http);
+        var anna = await s.VaultAsync("u1", "Anna");
+        await s.IdleAsync();
+
+        Assert.Equal(("tensorx", (string?)"tensorx"), (anna.EmbeddingProvider, anna.EmbeddingOffer));
+        Assert.Equal(sent, http.Requests.Count);
+
+        // Another company as the default is another question: nothing of it goes there unasked.
+        const string mistral = "c_seed_mistral";
+        await ServeAsync(s, mistral);
+        await DefaultAsync(s, mistral);
+        var later = await StartAsync(world, http);
+        anna = await later.VaultAsync("u1", "Anna");
+        await later.IdleAsync();
+
+        Assert.Equal((EmbeddingProviders.Internal, (string?)"mistral"), (anna.EmbeddingProvider, anna.EmbeddingOffer));
+        Assert.Equal(sent, http.Requests.Count);
+    }
+
+    [Fact]
+    public async Task The_admins_own_ollama_as_the_default_asks_nothing()
+    {
+        var world = new VaultWorld(fixture.NewDatabase());
+        var http = new Embeddings();
+        var s = await StartAsync(world, http);
+        var ollama = await s.Store.AddAsync("ollama", "Ollama", "http://ollama:11434", Ct);
+        await ServeAsync(s, ollama.Id, key: null);
+        await DefaultAsync(s, ollama.Id);
+        var locked = await StartAsync(new VaultWorld(fixture.NewDatabase()), http, OllamaMode());
+
+        var onPage = await CreateAsync(s, "u1", "Anna");
+        var inEnv = await CreateAsync(locked, "u1", "Anna");
+
+        Assert.Equal(("ollama", (string?)null), (onPage.EmbeddingProvider, onPage.EmbeddingOffer));
+        Assert.Equal(("ollama", (string?)null), (inEnv.EmbeddingProvider, inEnv.EmbeddingOffer));
     }
 
     [Fact]
@@ -604,8 +692,7 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         var first = await StartAsync(world, http);
         await ServeAsync(first, TensorX);
         await DefaultAsync(first, TensorX);
-        await CreateAsync(first, "u1", "Anna");
-        await WriteAsync(first, "u1", "/Anna/hens.md");
+        await CreateFollowingAsync(world, first, "u1", "Anna", "tensorx", "/Anna/hens.md");
         Assert.Equal(Model, (await first.VaultAsync("u1", "Anna")).Embeddings[P("/Anna/hens.md")].Model);
         var sent = http.Requests.Count;
 
@@ -677,15 +764,16 @@ public sealed partial class PageEmbeddingsIndexTests(MongoFixture fixture) : IDi
         // The default a person is shown, as an unread vault shows it: the page last read's, none yet.
         Assert.Equal(EmbeddingProviders.Internal, await s.Catalog.DefaultEmbeddingProviderAsync("u1", Ct));
 
-        // The page reads again: the vault follows its default, as one that never chose, and is embedded on it.
+        // The page reads again: its owner is asked about the default, and the server's own model embeds it until she answers.
         await providers.DeleteOneAsync(new BsonDocument("_id", "c_unreadable"), Ct);
         await s.Access.PageAsync(Ct);
         anna = await s.VaultAsync("u1", "Anna");
         await s.IdleAsync();
 
         Assert.False(anna.EmbeddingsUnread);
-        Assert.Equal("tensorx", anna.EmbeddingProvider);
-        Assert.Equal(Model, anna.Embeddings[P("/Anna/hens.md")].Model);
+        Assert.Equal((EmbeddingProviders.Internal, (string?)"tensorx"), (anna.EmbeddingProvider, anna.EmbeddingOffer));
+        Assert.Equal("arctic-m", anna.Embeddings[P("/Anna/hens.md")].Model);
+        Assert.Empty(http.Requests);
     }
 
     [Fact]

@@ -229,6 +229,7 @@ export default {
         provider: "Il fornitore non ha risposto o ha rifiutato la chiave.",
         model: "Nessun modello che puoi usare legge queste pagine a questo livello. Controlla i tuoi fornitori e livelli in Impostazioni › Servizi › Azioni IA.",
         fault: "Qualcosa è andato storto sul server.",
+        untold: "Le pagine successive andrebbero a un fornitore su cui Kumbu² non ti ha ancora chiesto. Riprendi, e te lo chiederà prima.",
         restarted: "Nel frattempo il server è stato riavviato.",
         "signed-out": "Nel frattempo sei uscito dall’account, oppure la lettura è durata più di un giorno. Per la lettura devi aver effettuato l’accesso.",
       },
@@ -263,7 +264,7 @@ export default {
   settings: {
     title: "Modelli linguistici",
     intro: "Le azioni IA (l’ape nella barra di una nota) inviano una nota a un modello linguistico tramite un fornitore che colleghi e ti mostrano cosa torna, da accettare o scartare.",
-    privacy: "Cosa va al fornitore: il corpo della nota, il glossario del suo vault e il prompt. Nient’altro del vault.",
+    privacy: "Cosa va al fornitore: ciò su cui lavora l’azione (la nota, l’immagine o le pagine del PDF) e il prompt e, dove l’azione ne ha bisogno, le note collegate che scegli e i glossari. Mai l’intero vault.",
     providers: "Fornitori",
     keyEnding: "Chiave che termina con {{last4}}",
     noProviders: "Nessun fornitore aggiunto finora.",

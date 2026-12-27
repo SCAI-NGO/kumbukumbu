@@ -335,7 +335,8 @@ public sealed class UnlockedVault
 
     /// <summary>
     /// The embedding provider of this vault: the one its owner chose, or the instance's default
-    /// (<see cref="EmbeddingsOptions.Default"/>) if they never chose. The choice is sealed in the vault's meta: someone
+    /// (<see cref="EmbeddingsOptions.Default"/>) if they never chose, an outside one only as <see cref="EmbeddingOffer"/>
+    /// says. The choice is sealed in the vault's meta: someone
     /// who can write to the database can't point a vault at a provider and have its notes sent there.
     /// </summary>
     public string EmbeddingProvider { get; set; } = Search.EmbeddingProviders.Internal;
@@ -344,6 +345,12 @@ public sealed class UnlockedVault
     /// names (a <c>.env</c> provider <c>my-tx</c> set up as TensorX's preset, <see cref="Search.EmbeddingsCarryOver"/>);
     /// its vectors carry that name in their model key, which the page's driver keeps. Null otherwise.</summary>
     public string? EmbeddingAlias { get; set; }
+
+    /// <summary>The outside provider the instance's default names while the owner never chose (ADR 0228): she is asked
+    /// whether the vault's text may go there, and until then it runs on the internal model. Where
+    /// <see cref="EmbeddingProvider"/> is that provider already, the vault was embedded with it before she was asked, and she
+    /// is only told. Null once she chose, and for a vault nobody owns.</summary>
+    public string? EmbeddingOffer { get; set; }
 
     /// <summary>The page's search-by-meaning settings couldn't be read at the unlock (the database away): the vault is
     /// searched by words, its vectors kept, until the next unlock reads them; never put on the internal model for it.</summary>

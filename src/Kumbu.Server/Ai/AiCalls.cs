@@ -20,7 +20,8 @@ public sealed record AiRoute(Offer Offer, ILlmProvider Provider, string Key, boo
 /// model under the vaults' rules and the budget, then streaming, charging and logging. No content, name or key is logged.
 /// </summary>
 public sealed class AiCalls(
-    VaultCatalog catalog, AiUpstreams upstreams, ProviderUsage usage, ModelRegistry registry, IMemoryCache cache, IOptions<KumbuOptions> options, ILogger<AiCalls> log)
+    VaultCatalog catalog, AiUpstreams upstreams, ProviderUsage usage, ModelRegistry registry, IMemoryCache cache, AccountSettings settings, IOptions<KumbuOptions> options,
+    ILogger<AiCalls> log)
 {
     /// <summary>What a picture counts where the charge is an estimate: about what one of 1.2 megapixels costs.</summary>
     public const int PictureTokens = 1_600;
@@ -33,12 +34,13 @@ public sealed class AiCalls(
     /// <summary>
     /// The route of a call at <paramref name="level"/> on something in <paramref name="vault"/>, whose rules hold with those of
     /// <paramref name="promptVault"/>, a saved prompt's; <paramref name="vision"/>: it sends pictures. Throws the refusal
-    /// (403, 409, or 429 with <see cref="AiApi.BudgetCode"/>). The rules are read here, not handed in, as they may change
+    /// (403, 409, or 429 with <see cref="AiApi.BudgetCode"/>): 409 with <see cref="AiApi.UntoldCode"/> too, while she wasn't
+    /// told that text goes to this provider on the server's key (ADR 0228). The rules are read here, not handed in, as they may change
     /// while the models are listed. That happens here, unless <paramref name="listed"/> has them: an upstream that couldn't be
     /// listed would be asked again, after what is sent was read and checked.
     /// </summary>
     public async Task<AiRoute> RouteAsync(
-        User user, AiState state, VaultAccess vault, VaultAccess? promptVault, string level, bool vision, CancellationToken ct, List<Offer>? listed = null)
+        User user, byte[] userKey, AiState state, VaultAccess vault, VaultAccess? promptVault, string level, bool vision, CancellationToken ct, List<Offer>? listed = null)
     {
         var offers = listed ?? await ListModelsAsync(user, state, ct);
         var maxGroup = await upstreams.MaxGroupAsync(ct);
@@ -77,6 +79,12 @@ public sealed class AiCalls(
                     StatusCodes.Status429TooManyRequests,
                     $"{(e.Everyone ? AiApi.BudgetEveryoneSentence : AiApi.BudgetPersonSentence)} until {e.Renews.ToString("d MMMM", CultureInfo.InvariantCulture)}. You can add your own key in Settings › Services.",
                     code: AiApi.BudgetCode);
+            }
+
+            // The same keys: the admin chose this company, not she. A key of her own is her yes (ADR 0228).
+            if (!(await settings.ReadAsync(user.Id, userKey, ct)).ProvidersTold.Contains(offer.Upstream))
+            {
+                throw new ApiException(StatusCodes.Status409Conflict, AiApi.UntoldSentence(offer.Upstream), type: offer.Upstream, code: AiApi.UntoldCode);
             }
         }
 

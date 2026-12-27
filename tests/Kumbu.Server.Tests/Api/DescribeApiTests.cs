@@ -307,7 +307,7 @@ public sealed class DescribeApiTests(KumbuAppFactory app) : IAsyncDisposable
             await providers.SetKeyAsync(seeded, null, Key, Ct);
             await providers.ChangeAsync(seeded, c => c.Rows[Capabilities.Llm].Serves = "all", Ct);
             await providers.SetCapabilityAsync(Capabilities.Llm, c => c.PersonBudget = 1_000, Ct);
-            var user = await RestClient.NewAsync(api);
+            var user = await (await RestClient.NewAsync(api)).ToldAsync("anthropic");
             var version = await user.CreateFileAsync(Image, FakePdfSidecar.SolidPng(64, 48));
 
             using (var run = await SendAsync(user, version)) await FramesAsync(run);

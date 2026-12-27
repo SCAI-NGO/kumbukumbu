@@ -235,6 +235,7 @@ function KeyDialog({ replacing, onClose }: { replacing: boolean; onClose(): void
           <p id={`${id}-hint`} className="text-sm text-muted">
             {t("voice.settings.keyHint")}
           </p>
+          <p className="text-sm text-text-body">{t("outside.ownKey.voice", { provider: "ElevenLabs" })}</p>
         </div>
         {save.isError && <FormError>{errorText(save.error)}</FormError>}
         <div className="flex justify-end gap-2">

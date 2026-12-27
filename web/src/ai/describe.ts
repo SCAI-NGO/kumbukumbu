@@ -8,6 +8,7 @@ import { HttpError } from "../api/client";
 import { errorText } from "../api/error-text";
 import { fileKindOf, inVault, titleOf, vaultOf } from "../api/paths";
 import { i18n } from "../i18n/i18n";
+import { askIfUntold } from "../outside/store";
 import { describePicture, remember, type AiLevel } from "./api";
 import { noteParts, numberedName } from "./compose";
 import type { RunProgress } from "./run";
@@ -169,6 +170,7 @@ export function useDescription(path: string, version: string, first: AiLevel) {
         }
         fail(i18n.t("ai.result.brokeOff"));
       } catch (e) {
+        if (askIfUntold(e, "picture", () => !controller.signal.aborted && void again(level))) return fail(i18n.t("outside.notSent"));
         // Replaced since it was opened: read again, so that the next run is of the picture as it is now.
         if (e instanceof HttpError && e.status === 409) void queryClient.invalidateQueries({ queryKey: ["version", path] });
         fail(errorText(e));

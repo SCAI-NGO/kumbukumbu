@@ -35,6 +35,7 @@ import hooks from "./hooks";
 import me from "./me";
 import note from "./note";
 import offline from "./offline";
+import outside from "./outside";
 import palette from "./palette";
 import present from "./present";
 import print from "./print";
@@ -67,4 +68,4 @@ import twoFactor from "./twoFactor";
 import wikipedia from "./wikipedia";
 import external from "./external";
 
-export default { common, app, appearance, activity, ai, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, drives, editor, emoji, fetches, find, flags, graph, handoff, history, jobs, jupyter, legal, manuscript, hooks, me, note, offline, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, proposals, watch, windows, twoFactor, wikipedia, external } satisfies Messages;
+export default { common, app, appearance, activity, ai, api, attachments, blame, blocks, board, calendar, capture, callouts, commands, components, console, data, discreet, drives, editor, emoji, fetches, find, flags, graph, handoff, history, jobs, jupyter, legal, manuscript, hooks, me, note, offline, outside, palette, present, print, published, python, queries, reader, recent, routes, settings, admin, search, shell, shortcuts, skillpage, skills, state, tags, tasks, theme, update, upload, vaults, voice, tabs, proposals, watch, windows, twoFactor, wikipedia, external } satisfies Messages;

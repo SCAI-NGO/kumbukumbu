@@ -6,6 +6,7 @@ import { Toasts } from "../components/Toast";
 import { besideVaultOf, vaultOfRoute } from "../discreet/neutralWindow";
 import { useDiscreet } from "../discreet/state";
 import DriveDialogs from "../drives/DriveDialogs";
+import OutsideNotice from "../outside/OutsideNotice";
 import MobileShell from "../shell/MobileShell";
 import { InWindow, useWindowOpen } from "./context";
 import { OVERVIEW, ROOT, useWindows } from "./store";
@@ -69,6 +70,7 @@ export default function WindowHost() {
         </InWindow>
       )}
       <DriveDialogs />
+      <OutsideNotice />
     </>
   );
 }

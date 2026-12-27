@@ -257,7 +257,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         await ServeAsync(api, Capabilities.Read);
         await ServeAsync(api, Capabilities.Dictate);
         await RegionAsync(api, "sg");
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
 
         using var speech = await SpeakAsync(user);
         using var token = await TokenAsync(user);
@@ -280,7 +280,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         var api = Api();
         await ServeAsync(api, Capabilities.Dictate);
         await RegionAsync(api, "eu");
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
 
         using var token = await TokenAsync(user);
         var info = await InfoAsync(user);
@@ -301,7 +301,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         var api = Api();
         await ServeAsync(api, Capabilities.Read);
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
         _elevenLabs.Cost = 37;
 
         using var speech = await SpeakAsync(user);
@@ -323,7 +323,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         var api = Api(new FakeTimeProvider(new DateTimeOffset(2037, 3, 31, 23, 0, 0, TimeSpan.Zero)));
         await ServeAsync(api, Capabilities.Read);
         await (await StoreAsync(api)).SetCapabilityAsync(Capabilities.Read, c => c.PersonBudget = 50, Ct);
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
 
         using var first = await SpeakAsync(user);
         using var second = await SpeakAsync(user);
@@ -365,7 +365,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         var api = Api();
         await AllowOwnAsync(api, Capabilities.Read);
         await RegionAsync(api, "eu");
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
 
         using var noKey = await SpeakAsync(user);
         using var saved = await user.SendAsync(HttpMethod.Put, "/api/voice/key", new { key = OwnKey });
@@ -403,7 +403,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         await RegionAsync(api, "sg");
         await store.SetCapabilityAsync(Capabilities.Read, c => { c.PersonBudget = 1000; c.Model = "eleven_page_tts"; c.DefaultVoice = "premade1"; c.ZeroRetention = true; }, Ct);
         await store.SetCapabilityAsync(Capabilities.Dictate, c => { c.Model = "scribe_page"; c.ZeroRetention = true; }, Ct);
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
         using (var speech = await SpeakAsync(user)) Assert.Equal(HttpStatusCode.OK, speech.StatusCode);
         using (var token = await TokenAsync(user)) Assert.Equal(HttpStatusCode.OK, token.StatusCode);
         // 170 seconds are two whole minutes used: a session of 50 seconds is still granted.
@@ -430,7 +430,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         var api = Api();
         await ServeAsync(api, Capabilities.Read, "pick");
         await ServeAsync(api, Capabilities.Dictate);
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
 
         var info = await InfoAsync(user);
         using var refused = await SpeakAsync(user);
@@ -457,7 +457,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
     {
         var api = Api();
         await ServeAsync(api, Capabilities.Read);
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
 
         using var voices = await user.GetAsync("/api/voice/voices");
         var list = await RestClient.JsonAsync(voices);
@@ -478,7 +478,7 @@ public sealed class VoicePageApiTests(KumbuAppFactory app) : IAsyncDisposable
         var api = Api();
         await ServeAsync(api, Capabilities.Read, key: "sk_revoked_page_key_0009");
         await ServeAsync(api, Capabilities.Dictate, key: "sk_revoked_page_key_0009");
-        var user = await RestClient.NewAsync(api);
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
 
         using var speech = await SpeakAsync(user);
         using var token = await TokenAsync(user);

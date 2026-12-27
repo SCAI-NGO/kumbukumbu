@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { formatLocale, i18n } from "../../i18n/i18n";
 
-const pausedFor = ["budget", "provider", "model", "restarted", "signed-out", "fault"] as const;
+const pausedFor = ["budget", "provider", "model", "untold", "restarted", "signed-out", "fault"] as const;
 const failedFor = ["unreadable", "gone", "not-for-ai", "refused"] as const;
 
 /** Why the reading of a PDF is paused or failed, in a sentence; `until`: the day a new budget starts. Null while it goes on. */

@@ -67,6 +67,14 @@ public sealed class RestClient
         return new RestClient(api, username, session, user, userKey, vault);
     }
 
+    /// <summary>She was told that text goes to <paramref name="provider"/> on the server's key, and said yes (ADR 0228).</summary>
+    public async Task<RestClient> ToldAsync(string provider)
+    {
+        using var told = await SendAsync(HttpMethod.Patch, "/api/account/settings", new { providersTold = new[] { provider } });
+        Assert.Equal(HttpStatusCode.OK, told.StatusCode);
+        return this;
+    }
+
     /// <summary>A session of <paramref name="username"/> (a new user without one), with no vault made through the API: for a
     /// server that refuses everything else until a second factor is set up.</summary>
     public static async Task<RestClient> NewSessionAsync(WebApplicationFactory<Program> api, string? username = null)

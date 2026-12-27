@@ -229,6 +229,7 @@ export default {
         provider: "O provedor não respondeu ou recusou a chave.",
         model: "Nenhum modelo que você pode usar lê estas páginas neste nível. Confira seus provedores e níveis em Configurações › Serviços › Ações de IA.",
         fault: "Algo deu errado no servidor.",
+        untold: "As próximas páginas iriam para um provedor sobre o qual o Kumbu² ainda não perguntou a você. Continue, e ele pergunta primeiro.",
         restarted: "O servidor foi reiniciado nesse meio-tempo.",
         "signed-out": "Você saiu da conta nesse meio-tempo, ou a leitura levou mais de um dia. Ela precisa que você esteja conectado.",
       },
@@ -263,7 +264,7 @@ export default {
   settings: {
     title: "Modelos de linguagem",
     intro: "As ações de IA (a abelha na barra de uma nota) enviam uma nota a um modelo de linguagem por meio de um provedor que você conecta e mostram o que volta, para você aceitar ou descartar.",
-    privacy: "O que vai para o provedor: o corpo da nota, o glossário do cofre dela e o prompt. Nada mais do cofre.",
+    privacy: "O que vai para o provedor: aquilo em que a ação trabalha (a nota, a imagem ou as páginas do PDF) e o prompt e, quando a ação precisa deles, as notas vinculadas que você escolher e os glossários. Nunca o cofre inteiro.",
     providers: "Provedores",
     keyEnding: "Chave terminando em {{last4}}",
     noProviders: "Nenhum provedor adicionado ainda.",

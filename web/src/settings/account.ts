@@ -14,6 +14,8 @@ export type AccountSettings = {
   autoRefresh: boolean | null;
   treeOrders: Record<string, string>;
   discoveriesSeen: string[];
+  /** The providers she said text may go to on the server's key (ADR 0228); written by its notice alone, never kept on the device. */
+  providersTold: string[];
 };
 
 export type Scalar = "language" | "voice" | "skinTone" | "csvDelimiter" | "autoRefresh";

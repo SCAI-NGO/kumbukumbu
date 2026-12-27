@@ -33,7 +33,7 @@ public sealed record VoiceOffer(bool Server, bool Own);
 /// </summary>
 public sealed class VoiceAccess(ProviderStore store, SealingKey sealing, VoiceKeys keys, IOptions<KumbuOptions> options, TimeProvider time, ILogger<VoiceAccess> log)
 {
-    private const string Type = "elevenlabs";
+    public const string Type = "elevenlabs";
 
     /// <summary>Another server of the same database writes without raising this one's <see cref="ProviderStore.Version"/>.</summary>
     private static readonly TimeSpan ShownKept = TimeSpan.FromSeconds(30);

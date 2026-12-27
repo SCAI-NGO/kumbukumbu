@@ -10,8 +10,8 @@ namespace Kumbu.Server.Api;
 
 /// <summary>
 /// The settings to change: a field left out stays as it is, null clears it. <c>treeOrders</c>: an object of vault names, each
-/// with its order or null to remove it; <c>discoveriesSeen</c>: the hashes of discoveries to add. Raw, so that a field left
-/// out and one set to null differ.
+/// with its order or null to remove it; <c>discoveriesSeen</c>: the hashes of discoveries to add; <c>providersTold</c>: the
+/// outside providers she was told of, to add. Raw, so that a field left out and one set to null differ.
 /// </summary>
 public sealed record AccountSettingsRequest
 {
@@ -28,13 +28,15 @@ public sealed record AccountSettingsRequest
     public JsonElement TreeOrders { get; init; }
 
     public JsonElement DiscoveriesSeen { get; init; }
+
+    public JsonElement ProvidersTold { get; init; }
 }
 
 /// <summary>Her settings, a value never chosen null; <c>treeOrders</c> by vault name, of the vaults the session lists;
-/// <c>discoveriesSeen</c> the newest last.</summary>
+/// <c>discoveriesSeen</c> the newest last; <c>providersTold</c> the outside providers her text may go to on the server's key.</summary>
 public sealed record AccountSettingsView(
     string? Language, string? Voice, string? SkinTone, string? CsvDelimiter, bool? AutoRefresh,
-    IReadOnlyDictionary<string, string> TreeOrders, IReadOnlyList<string> DiscoveriesSeen);
+    IReadOnlyDictionary<string, string> TreeOrders, IReadOnlyList<string> DiscoveriesSeen, IReadOnlyList<string> ProvidersTold);
 
 /// <summary>A person's settings that follow her from device to device (account settings design §4), for the web app: as
 /// the vault icons, only the vaults the session lists are answered or changed.</summary>
@@ -73,7 +75,10 @@ public static class AccountSettingsApi
             _ => throw ApiErrors.BadRequest("'autoRefresh' is true, false or null."),
         };
         var orders = Orders(body.TreeOrders);
-        var seen = Discoveries(body.DiscoveriesSeen);
+        const string DiscoveriesError = "'discoveriesSeen' is a list of at most 500 discoveries, each 1 to 7 lower-case letters and digits.";
+        var seen = List(body.DiscoveriesSeen, AccountSettings.MaxDiscoveries, AccountSettings.IsDiscovery, DiscoveriesError);
+        const string ProvidersError = "'providersTold' is a list of providers outside this server, such as mistral.";
+        var told = List(body.ProvidersTold, Providers.ProviderTypes.All.Count, AccountSettings.IsOutsideProvider, ProvidersError);
 
         var names = await ListedAsync(caller, ct);
         Dictionary<string, string?>? byId = null;
@@ -91,7 +96,7 @@ public static class AccountSettingsApi
 
         // Her other vaults keep their orders: those listed, and those opened and left out. Any other is gone, or no longer hers.
         var kept = names.Keys.Concat((await caller.HiddenVaultsAsync(ct)).Select(v => v.Id)).ToHashSet(StringComparer.Ordinal);
-        var change = new AccountSettingsChange(language, voice, skinTone, csvDelimiter, autoRefresh, byId, seen);
+        var change = new AccountSettingsChange(language, voice, skinTone, csvDelimiter, autoRefresh, byId, seen, told);
         try
         {
             return TypedResults.Ok(View(await settings.UpdateAsync(caller.User!.Id, caller.UserKey!, change, kept, ct), names));
@@ -129,18 +134,13 @@ public static class AccountSettingsApi
         ];
     }
 
-    /// <summary>The discoveries to add, or null when left out.</summary>
-    private static string[]? Discoveries(JsonElement field)
+    /// <summary>What to add to a list, or null when left out: at most <paramref name="max"/> strings <paramref name="valid"/>
+    /// takes; anything else is refused with <paramref name="error"/>.</summary>
+    private static string[]? List(JsonElement field, int max, Func<string, bool> valid, string error)
     {
-        const string Error = "'discoveriesSeen' is a list of at most 500 discoveries, each 1 to 7 lower-case letters and digits.";
         if (field.ValueKind == JsonValueKind.Undefined) return null;
-        if (field.ValueKind != JsonValueKind.Array || field.GetArrayLength() > AccountSettings.MaxDiscoveries) throw ApiErrors.BadRequest(Error);
-        return
-        [
-            .. field.EnumerateArray().Select(d => d.ValueKind == JsonValueKind.String && AccountSettings.IsDiscovery(d.GetString()!)
-                ? d.GetString()!
-                : throw ApiErrors.BadRequest(Error)),
-        ];
+        if (field.ValueKind != JsonValueKind.Array || field.GetArrayLength() > max) throw ApiErrors.BadRequest(error);
+        return [.. field.EnumerateArray().Select(d => d.ValueKind == JsonValueKind.String && valid(d.GetString()!) ? d.GetString()! : throw ApiErrors.BadRequest(error))];
     }
 
     /// <summary>The vaults the session lists, by id, with the names it sees them under: a hidden discreet vault isn't among them.</summary>
@@ -150,5 +150,5 @@ public static class AccountSettingsApi
     private static AccountSettingsView View(AccountSettingsState state, Dictionary<string, string> names) =>
         new(state.Language, state.Voice, state.SkinTone, state.CsvDelimiter, state.AutoRefresh,
             state.TreeOrders.Where(o => names.ContainsKey(o.Key)).ToDictionary(o => names[o.Key], o => o.Value, StringComparer.Ordinal),
-            state.DiscoveriesSeen);
+            state.DiscoveriesSeen, state.ProvidersTold);
 }

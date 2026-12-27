@@ -20,7 +20,7 @@ import { syncAccount } from "./sync";
 /** Where Ada's pending changes are kept. */
 let PENDING: string;
 
-const none: AccountSettings = { language: null, voice: null, skinTone: null, csvDelimiter: null, autoRefresh: null, treeOrders: {}, discoveriesSeen: [] };
+const none: AccountSettings = { language: null, voice: null, skinTone: null, csvDelimiter: null, autoRefresh: null, treeOrders: {}, discoveriesSeen: [], providersTold: [] };
 
 /** The account holding `held`, every write answered (or refused with `status`); Work and the discreet Diary listed. */
 function account(held: Partial<AccountSettings> = {}, status = 200) {

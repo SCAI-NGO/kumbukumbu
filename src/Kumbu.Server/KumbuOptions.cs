@@ -456,13 +456,14 @@ public sealed class OAuthOptions
 }
 
 /// <summary>External embedding providers (<c>Kumbu:Embeddings:Providers:&lt;name&gt;:…</c>). A vault uses one when its
-/// owner opts in, or when the admin made it the <see cref="Default"/> and the owner never chose.</summary>
+/// owner opts in; as the <see cref="Default"/> it asks the owners who never chose (ADR 0228).</summary>
 public sealed class EmbeddingsOptions
 {
     public Dictionary<string, EmbeddingProviderOptions> Providers { get; set; } = new(StringComparer.Ordinal);
 
     /// <summary>The provider of every vault whose owner never chose one (<c>KUMBU_EMBEDDINGS_DEFAULT</c>): <c>internal</c>
     /// (the model on this server, <see cref="SearchOptions.Model"/>) or the name of one of <see cref="Providers"/>.
+    /// An external one is asked about first: until the owner's yes the vault stays on the internal model (ADR 0228).
     /// Owners can still choose another, the internal model included.</summary>
     public string Default { get; set; } = Search.EmbeddingProviders.Internal;
 

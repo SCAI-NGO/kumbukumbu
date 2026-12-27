@@ -105,6 +105,7 @@ describe("Settings, Services: Voice", () => {
     expect(within(region).queryByRole("radiogroup")).not.toBeInTheDocument();
     await userEvent.click(within(key).getByRole("button", { name: "Add a key…" }));
     const dialog = await screen.findByRole("dialog", { name: "Add an ElevenLabs key" });
+    expect(dialog).toHaveTextContent("the text read aloud and what you dictate go to ElevenLabs");
     await userEvent.type(within(dialog).getByLabelText("ElevenLabs key"), " sk_eleven_wxyz ");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add an ElevenLabs key" })).not.toBeInTheDocument());

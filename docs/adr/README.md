@@ -238,5 +238,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0225](0225-what-the-sync-makes-anew-keeps-not-for-ai.md) | What the sync makes anew stays Not for AI | Accepted |
 | [0226](0226-a-write-that-takes-most-of-a-note-away-keeps-what-was-there.md) | A write that takes most of a note away keeps what was there | Accepted |
 | [0227](0227-agents-read-a-drive-only-where-its-owner-allows-it.md) | Agents read a drive only where its owner allows it, and never change one | Accepted |
+| [0228](0228-text-goes-to-an-outside-provider-only-after-the-person-was-asked.md) | Text goes to an outside provider only after the person was asked | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

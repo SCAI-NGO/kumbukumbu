@@ -460,6 +460,7 @@ public sealed class EmbeddingsPageApiTests(KumbuAppFactory app) : IAsyncDisposab
         await ServeAsync(api, TensorX);
         await (await StoreAsync(api)).SetCapabilityAsync(Capabilities.Embeddings, c => c.DefaultConnection = TensorX, Ct);
         var w = await Kumbu.Server.Tests.Discreet.HiddenWorld.NewAsync(api);
+        using (await ChooseAsync(w.Alice, "tensorx", "Tagebuch")) { }
         Assert.Equal("tensorx", await ProviderOfAsync(w.Alice, "Tagebuch"));
 
         await w.RevealAsync();

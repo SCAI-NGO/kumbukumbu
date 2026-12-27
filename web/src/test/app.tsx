@@ -34,7 +34,7 @@ export async function navigateAway(router: { navigate: (to: string) => Promise<v
 type Handler = (request: Request) => Response | Promise<Response>;
 
 /** The account's settings, none ever chosen. */
-export const noAccountSettings = { language: null, voice: null, skinTone: null, csvDelimiter: null, autoRefresh: null, treeOrders: {}, discoveriesSeen: [] };
+export const noAccountSettings = { language: null, voice: null, skinTone: null, csvDelimiter: null, autoRefresh: null, treeOrders: {}, discoveriesSeen: [], providersTold: [] };
 
 /**
  * Answers `fetch` by "METHOD /path", else by the longest "METHOD /prefix*"; any other request fails the test. The

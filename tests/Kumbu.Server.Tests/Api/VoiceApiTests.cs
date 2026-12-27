@@ -118,7 +118,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task With_the_operators_key_everyone_gets_tokens_and_nobody_brings_a_key()
     {
-        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:Byok", "true")));
+        var user = await (await RestClient.NewAsync(Operator(("Kumbu:Voice:Byok", "true")))).ToldAsync("elevenlabs");
 
         using var info = await user.GetAsync("/api/voice");
         var view = await RestClient.JsonAsync(info);
@@ -137,9 +137,46 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task On_the_servers_key_nothing_is_said_or_read_before_she_was_told_of_elevenlabs()
+    {
+        var user = await RestClient.NewAsync(Operator());
+
+        var before = await RestClient.JsonAsync(await user.GetAsync("/api/voice"));
+        using var token = await TokenAsync(user);
+        using var speech = await SpeakAsync(user);
+        var refusal = await RestClient.JsonAsync(speech);
+        // Neither sends anything of hers.
+        using var voices = await user.GetAsync("/api/voice/voices");
+        using var sample = await user.SendAsync(HttpMethod.Post, "/api/voice/sample", new { voice = "premade1", language = "en" });
+        await user.ToldAsync("elevenlabs");
+        var after = await RestClient.JsonAsync(await user.GetAsync("/api/voice"));
+        using var told = await TokenAsync(user);
+
+        Assert.Equal((true, true), (before["askRead"]!.GetValue<bool>(), before["askDictate"]!.GetValue<bool>()));
+        Assert.Equal((HttpStatusCode.Conflict, HttpStatusCode.Conflict), (token.StatusCode, speech.StatusCode));
+        Assert.Equal(("voice-provider-untold", "elevenlabs"), (refusal["code"]!.GetValue<string>(), refusal["type"]!.GetValue<string>()));
+        Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK), (voices.StatusCode, sample.StatusCode));
+        Assert.Equal((false, false), (after["askRead"]!.GetValue<bool>(), after["askDictate"]!.GetValue<bool>()));
+        Assert.Equal(HttpStatusCode.OK, told.StatusCode);
+    }
+
+    [Fact]
+    public async Task With_a_key_of_her_own_she_is_not_asked()
+    {
+        var user = await RestClient.NewAsync(Byok());
+        using (await SaveKeyAsync(user, OwnKey)) { }
+
+        var info = await RestClient.JsonAsync(await user.GetAsync("/api/voice"));
+        using var token = await TokenAsync(user);
+
+        Assert.Equal((false, false), (info["askRead"]!.GetValue<bool>(), info["askDictate"]!.GetValue<bool>()));
+        Assert.Equal(HttpStatusCode.OK, token.StatusCode);
+    }
+
+    [Fact]
     public async Task On_the_policy_allows_the_regions_socket_host_and_nothing_else()
     {
-        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:Region", "eu")));
+        var user = await (await RestClient.NewAsync(Operator(("Kumbu:Voice:Region", "eu")))).ToldAsync("elevenlabs");
 
         using var info = await user.GetAsync("/api/voice");
         using var token = await TokenAsync(user);
@@ -176,7 +213,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Tokens_are_rationed_per_person()
     {
-        var user = await RestClient.NewAsync(Operator());
+        var user = await (await RestClient.NewAsync(Operator())).ToldAsync("elevenlabs");
 
         for (var i = 0; i < AccountLimits.VoiceTokensPerUser; i++)
         {
@@ -254,7 +291,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task A_refused_key_says_whose_it_was_and_an_unreachable_elevenlabs_is_503()
     {
-        var user = await RestClient.NewAsync(Api(("Kumbu:Voice:Enabled", "true"), ("Kumbu:Voice:ElevenLabsKey", "sk_revoked_key_0009")));
+        var user = await (await RestClient.NewAsync(Api(("Kumbu:Voice:Enabled", "true"), ("Kumbu:Voice:ElevenLabsKey", "sk_revoked_key_0009")))).ToldAsync("elevenlabs");
 
         using var refused = await TokenAsync(user);
         _elevenLabs.Down = true;
@@ -285,7 +322,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     public async Task Reading_is_rationed_by_characters_a_minute()
     {
         // L10-10: five blocks of 1,000 characters a minute, about five times reading speed; the sixth waits.
-        var user = await RestClient.NewAsync(Operator());
+        var user = await (await RestClient.NewAsync(Operator())).ToldAsync("elevenlabs");
         var block = new string('a', VoiceApi.MaxBlock);
 
         for (var i = 0; i < AccountLimits.VoiceCharactersPerUser / VoiceApi.MaxBlock; i++)
@@ -302,7 +339,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Reading_streams_the_audio_and_charges_what_elevenlabs_says()
     {
-        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:ZeroRetention", "true")));
+        var user = await (await RestClient.NewAsync(Operator(("Kumbu:Voice:ZeroRetention", "true")))).ToldAsync("elevenlabs");
 
         using var speech = await SpeakAsync(user, "Hello [there].");
         var info = await RestClient.JsonAsync(await user.GetAsync("/api/voice"));
@@ -318,7 +355,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Reading_refuses_a_juvenile_or_unknown_voice_and_an_overlong_block()
     {
-        var user = await RestClient.NewAsync(Operator());
+        var user = await (await RestClient.NewAsync(Operator())).ToldAsync("elevenlabs");
 
         using var kid = await SpeakAsync(user, voice: "kid1");
         using var teen = await SpeakAsync(user, voice: "teen1");
@@ -355,7 +392,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Without_its_voice_list_nothing_is_read()
     {
-        var user = await RestClient.NewAsync(Operator());
+        var user = await (await RestClient.NewAsync(Operator())).ToldAsync("elevenlabs");
         _elevenLabs.Down = true;
 
         using var speech = await SpeakAsync(user);
@@ -366,7 +403,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Under_a_quota_reading_stops_once_the_months_characters_are_spent()
     {
-        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:TtsCharacters", "50")));
+        var user = await (await RestClient.NewAsync(Operator(("Kumbu:Voice:TtsCharacters", "50")))).ToldAsync("elevenlabs");
 
         using var first = await SpeakAsync(user);
         using var second = await SpeakAsync(user);
@@ -383,7 +420,7 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     [Fact]
     public async Task Under_a_quota_dictation_sessions_are_short_and_charged_whole()
     {
-        var user = await RestClient.NewAsync(Operator(("Kumbu:Voice:SttMinutes", "3")));
+        var user = await (await RestClient.NewAsync(Operator(("Kumbu:Voice:SttMinutes", "3")))).ToldAsync("elevenlabs");
 
         using var first = await TokenAsync(user);
         using var second = await TokenAsync(user);
@@ -399,8 +436,8 @@ public sealed class VoiceApiTests(KumbuAppFactory app) : IAsyncDisposable
     public async Task An_admin_sets_a_persons_allowances_and_sees_their_use()
     {
         var api = Operator(("Kumbu:Voice:TtsCharacters", "1000"), ("Kumbu:Voice:SttMinutes", "60"));
-        var admin = await RestClient.NewAsync(api, role: Kumbu.Server.Accounts.Roles.Admin);
-        var user = await RestClient.NewAsync(api);
+        var admin = await (await RestClient.NewAsync(api, role: Kumbu.Server.Accounts.Roles.Admin)).ToldAsync("elevenlabs");
+        var user = await (await RestClient.NewAsync(api)).ToldAsync("elevenlabs");
         using (var spoke = await SpeakAsync(user)) Assert.Equal(HttpStatusCode.OK, spoke.StatusCode);
 
         using var set = await admin.SendAsync(HttpMethod.Put, $"/api/admin/voice/users/{user.User.Id}", new { characters = 30, minutes = "unlimited" });

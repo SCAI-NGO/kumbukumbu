@@ -62,6 +62,8 @@ describe("the new-access dialog (UX package spec §8)", () => {
     expect(within(kinds(dialog)).getAllByRole("radio").map((r) => r.closest("label")!.querySelector("strong")!.textContent)).toEqual(["App", "API key", "Drive"]);
     expect(kind(dialog, card)).toBeChecked();
     expect(within(dialog).getByRole("button", { name: create })).toBeDisabled();
+    // A drive is for a file manager, the others for an agent (ADR 0228).
+    expect(within(dialog).queryAllByText(/^What an agent reads goes to the company behind its AI/)).toHaveLength(tab === "dav" ? 0 : 1);
   });
 
   it("follows the chosen kind: title, placeholder, instructions, May fetch and the button", async () => {

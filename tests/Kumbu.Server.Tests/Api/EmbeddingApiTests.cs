@@ -348,7 +348,7 @@ public sealed class EmbeddingApiTests(KumbuAppFactory app) : IAsyncDisposable
     }
 
     [Fact]
-    public async Task With_an_external_default_the_list_marks_it_and_a_new_vault_uses_it()
+    public async Task With_an_external_default_the_list_marks_it_and_a_new_vault_asks_its_owner()
     {
         var keyFile = Path.Combine(Directory.CreateTempSubdirectory("kumbu-key-").FullName, "key");
         await File.WriteAllTextAsync(keyFile, "sk-test-not-a-real-key", Ct);
@@ -370,7 +370,19 @@ public sealed class EmbeddingApiTests(KumbuAppFactory app) : IAsyncDisposable
 
         using var created = await user.SendAsync(HttpMethod.Post, "/api/vaults", new { name = "Garten" });
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
-        Assert.Equal("wire", (await JsonAsync(created))["embeddings"]!.GetValue<string>());
+        Assert.Equal(("internal", "wire"), Of(await JsonAsync(created)));
+        Assert.Equal(("internal", "wire"), Of(await ListedAsync("Garten")));
+
+        // Her yes and her no are both her choice, and nothing asks again.
+        using var yes = await user.SendAsync(HttpMethod.Put, "/api/vaults/Garten/embeddings", new { provider = "wire" });
+        using var no = await user.SendAsync(HttpMethod.Put, $"/api/vaults/{user.Vault}/embeddings", new { provider = "internal" });
+        Assert.Equal(("wire", null), Of(await JsonAsync(yes)));
+        Assert.Equal(("internal", null), Of(await JsonAsync(no)));
+        Assert.Equal(("internal", null), Of(await ListedAsync(user.Vault)));
+
+        async Task<JsonNode> ListedAsync(string name) =>
+            (await JsonAsync(await user.GetAsync("/api/vaults"))).AsArray().Single(v => v!["name"]!.GetValue<string>() == name)!;
+        static (string, string?) Of(JsonNode vault) => (vault["embeddings"]!.GetValue<string>(), vault["embeddingsOffer"]?.GetValue<string>());
     }
 
     [Fact]

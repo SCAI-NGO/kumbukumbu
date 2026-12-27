@@ -57,7 +57,7 @@ describe("Settings, Services: AI actions (AI actions spec §9)", () => {
     renderApp("/settings/services/ai-actions");
     const region = within(await page());
     expect(screen.getByRole("tab", { name: "AI actions" })).toHaveAttribute("aria-selected", "true");
-    expect(region.getByRole("note")).toHaveTextContent("the note’s body, its vault’s glossary and the prompt. Nothing else of the vault.");
+    expect(region.getByRole("note")).toHaveTextContent("the linked notes you choose and the glossaries. Never the whole vault.");
     expect(region.getByText("No provider added yet.")).toBeInTheDocument();
   });
 
@@ -77,6 +77,7 @@ describe("Settings, Services: AI actions (AI actions spec §9)", () => {
     expect(dialog.getByRole("radio", { name: "Anthropic" })).toBeChecked();
     expect(dialog.getByRole("link", { name: "platform.claude.com" })).toHaveAttribute("href", "https://platform.claude.com/settings/keys");
     expect(dialog.getByText(/pays for it with their own key/)).toBeInTheDocument();
+    expect(dialog.getByText("With your key, what an AI action works on goes to Anthropic, under the contract you have with it.")).toBeInTheDocument();
     await userEvent.type(dialog.getByLabelText("API key"), " sk-ant-x7Qa ");
     await userEvent.click(dialog.getByRole("button", { name: "Save key" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Add provider" })).not.toBeInTheDocument());

@@ -6,6 +6,7 @@ import { ownerAtStart, useEmbeddingProviders, useVaults, type VaultView } from "
 import { useDismissNotice, useMemberNotices, useProviderSeen } from "../api/sharing";
 import { FormError, secondaryButtonClass } from "../components/form";
 import { formatLocale } from "../i18n/i18n";
+import { VaultOffer } from "../outside/VaultOffer";
 import { LeaveVaultDialog } from "./MemberPanel";
 
 const bannerClass = "mx-3 mb-2 flex flex-col gap-2 rounded-[10px] border border-line bg-surface-2 px-3 py-2 text-sm text-text";
@@ -49,7 +50,8 @@ function ProviderBanner({ vault }: { vault: VaultView }) {
 }
 
 /**
- * What a member is told of a vault shared with her, above its notes: a changed embedding provider, the closing period
+ * What is said of a vault above its notes. To its owner: search by meaning would run at an outside provider (ADR 0228).
+ * To a member of one shared with her: a changed embedding provider, the closing period
  * after the owner's deletion (§7.3), the owner deactivated (§7.4). With `refusal`, the open note can't be changed, and
  * this says why where no banner does.
  */
@@ -75,6 +77,7 @@ export default function SharedBanner({ vault: name, refusal }: { vault: string |
   return (
     <>
       {vault.providerChanged && vault.membership && <ProviderBanner vault={vault} />}
+      {vault.embeddingsOffer && <VaultOffer vault={vault} className={bannerClass} />}
       {refusal && <p className="mx-3 mb-2 text-sm text-muted">{refusal}</p>}
     </>
   );

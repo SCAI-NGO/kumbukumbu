@@ -125,7 +125,7 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
         var (access, file) = await OpenAsync(services, caller, job, ct);
         try
         {
-            return (file, await calls.RouteAsync(caller.User!, await store.ReadAsync(caller.User!.Id, userKey, ct), access, null, job.Details.Level, vision: true, ct));
+            return (file, await calls.RouteAsync(caller.User!, userKey, await store.ReadAsync(caller.User!.Id, userKey, ct), access, null, job.Details.Level, vision: true, ct));
         }
         catch (ApiException e)
         {
@@ -134,6 +134,7 @@ public sealed class DocumentReader(DocumentJobs jobs, SessionScope scope, AiStor
             throw e switch
             {
                 { Code: AiApi.BudgetCode } => DocumentStoppedException.Paused(DocumentReasons.Budget, NextMonth()),
+                { Code: AiApi.UntoldCode } => DocumentStoppedException.Paused(DocumentReasons.Untold),
                 { Message: LevelResolver.NoUpstream or LevelResolver.NoModel or LevelResolver.NoVision or LevelResolver.NotOnServerKeys } =>
                     DocumentStoppedException.Paused(DocumentReasons.Model),
                 _ => DocumentStoppedException.Failed(DocumentReasons.Refused),

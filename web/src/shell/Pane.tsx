@@ -14,6 +14,7 @@ import { previewSide, useEditor, type Side } from "../state/editor";
 import { startWrite } from "./ModeToggle";
 import NoteBar from "./NoteBar";
 import ZenBar from "./ZenBar";
+import { askFirst } from "../outside/store";
 import { runAll, runOutOfDate, useRunAll } from "../python/runAll";
 import VariablesPanel, { toggleVariables, useVariablesOpen } from "../python/VariablesPanel";
 import { PaneSide, useOpenNote } from "./openInPane";
@@ -142,7 +143,9 @@ export default function Pane({
   const reading = readingPath === path && !writing;
   const endReading = useCallback(() => setReadingPath(null), []);
   useEffect(() => setReadingPath(null), [path, writing]);
-  const readAloud = voice && !writing ? { reading, toggle: () => setReadingPath(reading ? null : path) } : null;
+  const read = () => setReadingPath(path);
+  const startReading = () => (voice?.askRead ? askFirst({ provider: "elevenlabs", what: "read", then: read }) : read());
+  const readAloud = voice && !writing ? { reading, toggle: () => (reading ? setReadingPath(null) : startReading()) } : null;
 
   // Zen mode, in Read mode (zen mode spec): the note alone, full screen, through the links it follows; until it is left,
   // Write mode or the pane goes. Full screen is asked for here, by the press: a browser grants it to nothing else.

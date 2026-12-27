@@ -42,7 +42,7 @@ public sealed class AccountSettingsApiTests(KumbuAppFactory app)
         var settings = await ReadAsync(alice);
 
         Assert.Equal(
-            """{"language":null,"voice":null,"skinTone":null,"csvDelimiter":null,"autoRefresh":null,"treeOrders":{},"discoveriesSeen":[]}""",
+            """{"language":null,"voice":null,"skinTone":null,"csvDelimiter":null,"autoRefresh":null,"treeOrders":{},"discoveriesSeen":[],"providersTold":[]}""",
             settings.ToJsonString());
     }
 
@@ -61,6 +61,18 @@ public sealed class AccountSettingsApiTests(KumbuAppFactory app)
             (read["voice"]!.GetValue<string>(), read["skinTone"]!.GetValue<string>(), read["csvDelimiter"]!.GetValue<string>(), read["autoRefresh"]!.GetValue<bool>()));
         Assert.Equal(["Work changed"], Orders(read));
         Assert.Equal(["abc", "1z"], read["discoveriesSeen"]!.AsArray().Select(d => d!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task Adds_the_providers_she_was_told_of()
+    {
+        var alice = await NewAsync(app.PublicApi, vault: "Work");
+
+        await SetAsync(alice, """{"providersTold":["mistral"]}""");
+        await SetAsync(alice, """{"language":"de"}""");
+        await SetAsync(alice, """{"providersTold":["elevenlabs","mistral"]}""");
+
+        Assert.Equal(["mistral", "elevenlabs"], (await ReadAsync(alice))["providersTold"]!.AsArray().Select(p => p!.GetValue<string>()));
     }
 
     [Fact]
@@ -94,6 +106,9 @@ public sealed class AccountSettingsApiTests(KumbuAppFactory app)
     [InlineData("""{"treeOrders":{"Work":"size"}}""", "'treeOrders' is an object of vault names, each with name, name-desc, changed, changed-asc, created, created-asc or null.")]
     [InlineData("""{"discoveriesSeen":"abc"}""", "'discoveriesSeen' is a list of at most 500 discoveries, each 1 to 7 lower-case letters and digits.")]
     [InlineData("""{"discoveriesSeen":["ABC"]}""", "'discoveriesSeen' is a list of at most 500 discoveries, each 1 to 7 lower-case letters and digits.")]
+    [InlineData("""{"providersTold":"mistral"}""", "'providersTold' is a list of providers outside this server, such as mistral.")]
+    [InlineData("""{"providersTold":["nobody"]}""", "'providersTold' is a list of providers outside this server, such as mistral.")]
+    [InlineData("""{"providersTold":["ollama"]}""", "'providersTold' is a list of providers outside this server, such as mistral.")]
     [InlineData("""{"discoveriesSeen":null}""", "'discoveriesSeen' is a list of at most 500 discoveries, each 1 to 7 lower-case letters and digits.")]
     public async Task Refuses_what_is_not_a_setting(string json, string error)
     {

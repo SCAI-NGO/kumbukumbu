@@ -52,6 +52,22 @@ public sealed class AccountSettingsTests(KumbuAppFactory app)
     }
 
     [Fact]
+    public async Task A_record_from_before_a_setting_was_added_still_opens()
+    {
+        var alice = await RestClient.NewAsync(app.PublicApi);
+        var key = Kumbu.Core.Crypto.VaultCrypto.Derive(alice.UserKey, "kumbu/v1/account-settings", Encoding.UTF8.GetBytes(alice.User.Id));
+        var earlier = Kumbu.Core.Crypto.VaultCrypto.Seal(
+            key, """{"language":"de","treeOrders":{},"discoveriesSeen":["abc"]}"""u8.ToArray(), $"account-settings:{alice.User.Id}");
+        await app.PublicApi.Services.GetRequiredService<IMongoDatabase>().GetCollection<UserDocument>("users")
+            .UpdateOneAsync(u => u.Id == alice.User.Id, Builders<UserDocument>.Update.Set(u => u.AccountSettingsSealed, earlier), cancellationToken: Ct);
+
+        var state = await Settings.ReadAsync(alice.User.Id, alice.UserKey, Ct);
+
+        Assert.Equal(("de", "abc"), (state.Language, Assert.Single(state.DiscoveriesSeen)));
+        Assert.Empty(state.ProvidersTold);
+    }
+
+    [Fact]
     public async Task Null_clears()
     {
         var alice = await RestClient.NewAsync(app.PublicApi);
