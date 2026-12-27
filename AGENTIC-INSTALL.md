@@ -88,8 +88,8 @@ Hand over, in the user's language, plainly:
 - **The web app** is at `http://localhost:8080/` (or their port). They sign in there from now on; the link is used up.
 - **Where things are:** the settings in `.env` in the checkout (it holds the MongoDB password: keep it), the data in the Docker volumes listed above. Removing the checkout folder doesn't remove the data; `docker compose down -v` does, irrecoverably.
 - **Stop and start:** `docker compose stop` and `docker compose up -d` in the checkout. The containers start again with Docker on their own (`restart: unless-stopped`).
-- **Update:** in the checkout, `git fetch --tags`, `git checkout` the newest release tag, then `docker compose pull` and `docker compose up -d`. Release notes are in `CHANGELOG.md`.
-- **Back up:** the database holds everything, encrypted at rest. With the stack stopped (`docker compose stop`), back up the volumes `mongo-data` and `data` (e.g. with a throwaway container that tars them), plus `.env`. A backup opens only with their password or recovery key, so it is safe to keep elsewhere; without the recovery key it is worth little.
+- **Update:** back up first (below), then in the checkout, `git fetch --tags`, `git checkout` the newest release tag, then `docker compose pull` and `docker compose up -d`. Release notes are in `CHANGELOG.md`.
+- **Back up:** daily, and before every update; history, trash and synced devices don't replace it. The commands to back up and to restore are in the README, "Backup and restore"; copy the files and `.env` to another machine, and try a restore once. A backup opens only with their password or recovery key; without either it is worth nothing.
 - **Connecting an agent** (Claude Code and other MCP clients on this computer): in the web app, Settings → Access → **New key**, choose the vaults and rights, copy the key (shown once), then for example:
   `claude mcp add --transport http kumbu http://localhost:8080/mcp --header "Authorization: Bearer <key>"`.
   The agent then starts with `sh tour`.

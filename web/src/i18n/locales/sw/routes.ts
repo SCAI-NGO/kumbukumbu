@@ -239,6 +239,13 @@ export default {
       "Kwenye mipangilio yako binafsi ya Nextcloud, External storage: backend WebDAV, host <code>{{host}}</code>, folda ndogo ya mbali <code>/dav/</code>, secure (https) imewashwa, jina la mtumiaji <code>{{username}}</code> na nenosiri.",
     nextcloudEach:
       "Tengeneza ushirikiano mmoja kwa kila mtumiaji wa Nextcloud anayeuunganisha, kama nafasi yake binafsi ya kuhifadhi ya nje (external storage). Kamwe usitumie muunganisho mmoja wa msimamizi kwa wote: kila mtumiaji wa Nextcloud angefikia maghala yako kana kwamba ni wewe.",
+    goodToKnow: "Vizuri kujua",
+    copyFirst:
+      "Nakili faili hapa badala ya kuzihamisha, na uzikague kabla ya kufuta nakala asili. Majina yanayoanza na nukta na faili za muda (<code>.git</code>, <code>.env</code>, <code>*.tmp</code>, <code>*~</code>, <code>*.part</code>) hupokelewa lakini hazihifadhiwi: baada ya dakika kumi hazipo tena.",
+    onePerDevice:
+      "Tengeneza ushirikiano mmoja kwa kila kifaa. Vifaa viwili kwenye ushirikiano mmoja vinaweza kufutiana kilichohifadhiwa mwisho, na historia hubaki na cha baadaye tu.",
+    notTheOnlyCopy:
+      "Usifanye hii kuwa nakala pekee ya faili zako. Kumbu² huhifadhi hadi matoleo kumi ya awali ya faili, na faili zilizofutwa kwa siku 30.",
     lock: "Hifadhi nenosiri kwanza",
     leaveTitle: "Hujahifadhi nenosiri",
     leaveText: "Hutaliona nenosiri hili tena. Bila hilo, utahitaji kutengeneza ushirikiano mpya.",
