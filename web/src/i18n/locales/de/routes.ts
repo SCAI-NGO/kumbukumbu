@@ -240,6 +240,13 @@ export default {
       "In deinen persönlichen Nextcloud-Einstellungen unter Externer Speicher: Backend WebDAV, Host <code>{{host}}</code>, entfernter Unterordner <code>/dav/</code>, sicher (https) an, der Benutzername <code>{{username}}</code> und das Passwort.",
     nextcloudEach:
       "Erstelle eine Freigabe für jede Person in Nextcloud, die sie einbindet, als deren persönlichen externen Speicher. Nie eine Admin-Einbindung für alle: Jede Person in Nextcloud käme dann als du an deine Vaults.",
+    goodToKnow: "Gut zu wissen",
+    copyFirst:
+      "Kopiere Dateien hierher, statt sie zu verschieben, und sieh nach, bevor du die Originale löschst. Namen, die mit einem Punkt beginnen, und temporäre Dateien (<code>.git</code>, <code>.env</code>, <code>*.tmp</code>, <code>*~</code>, <code>*.part</code>) werden angenommen, aber nicht behalten: Zehn Minuten später sind sie weg.",
+    onePerDevice:
+      "Erstelle für jedes Gerät eine eigene Freigabe. Zwei Geräte an einer Freigabe können sich gegenseitig das zuletzt Gespeicherte überschreiben, und im Verlauf steht dann nur das spätere.",
+    notTheOnlyCopy:
+      "Lass das hier nicht die einzige Kopie deiner Dateien sein. Kumbu² behält bis zu zehn frühere Versionen einer Datei und gelöschte Dateien 30 Tage lang.",
     lock: "Speichere zuerst das Passwort",
     leaveTitle: "Du hast das Passwort nicht gespeichert",
     leaveText: "Du siehst dieses Passwort nie wieder. Ohne es musst du eine neue Freigabe erstellen.",

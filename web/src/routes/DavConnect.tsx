@@ -160,6 +160,19 @@ export default function DavConnect({ share, password, onDone }: { share: DavShar
         </p>
       )}
 
+      <section aria-labelledby={`${id}-know`} className="flex flex-col gap-2">
+        <h3 id={`${id}-know`} className="text-lg font-bold text-text">
+          {t("routes.davConnect.goodToKnow")}
+        </h3>
+        <ul className="flex list-disc flex-col gap-2 pl-5 text-text-body">
+          <li>
+            <Trans i18nKey="routes.davConnect.copyFirst" components={{ code: <Code /> }} />
+          </li>
+          <li>{t("routes.davConnect.onePerDevice")}</li>
+          <li>{t("routes.davConnect.notTheOnlyCopy")}</li>
+        </ul>
+      </section>
+
       <section aria-labelledby={`${id}-how`} className="flex flex-col gap-2">
         <h3 id={`${id}-how`} className="text-lg font-bold text-text">
           {t("routes.davShares.howToConnect")}
