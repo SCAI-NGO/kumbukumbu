@@ -161,7 +161,8 @@ export class FakeServer implements RemoteApi {
     if (existing && existing.version !== base) return { ok: false, conflict: { content: existing.content, version: existing.version } };
     // A base for a note that is gone is the server's 404, which the client turns into a create.
     await this.store(path, content, this.deviceWriter);
-    return this.leave("put", { ok: true, version: this.notes.get(path)!.version });
+    const version = this.notes.get(path)!.version;
+    return this.leave("put", base !== null && !existing ? { ok: true, version, recreated: true } : { ok: true, version });
   }
 
   async remove(path: string, base: Version): Promise<DeleteResult> {
