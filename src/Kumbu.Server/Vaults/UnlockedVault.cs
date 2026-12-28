@@ -920,7 +920,8 @@ internal sealed record HistoryPayload(
     string Content, string WrittenBy, DateTime WrittenAt, ChangesetPayload? Changeset = null,
     [property: JsonPropertyName("v"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? V = null,
     [property: JsonPropertyName("ref"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WriterRefPayload? Ref = null,
-    [property: JsonPropertyName("msg"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Message = null);
+    [property: JsonPropertyName("msg"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Message = null,
+    [property: JsonPropertyName("loss"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? BeforeLoss = null);
 
 /// <remarks>Changeset is missing in notes written before step 6b; such a state joins no changeset. Restored is
 /// missing unless set (<see cref="StoredNote.Restored"/>), so a note that wasn't restored is sealed as before; so is Copied
@@ -945,7 +946,7 @@ internal sealed record NotePayload(
     public StoredNote ToNote(long revision) => new(
         Payload.Path(Path), Content, revision, LastWriter, DateTime.SpecifyKind(LastWriteAt, DateTimeKind.Utc),
         [.. History.Select(h => new HistoryEntry(
-            h.Content, h.WrittenBy, DateTime.SpecifyKind(h.WrittenAt, DateTimeKind.Utc), h.Changeset?.ToChangeset(), WriterRefPayload.Read(h.V, h.Ref), h.Message))],
+            h.Content, h.WrittenBy, DateTime.SpecifyKind(h.WrittenAt, DateTimeKind.Utc), h.Changeset?.ToChangeset(), WriterRefPayload.Read(h.V, h.Ref), h.Message, h.BeforeLoss == true))],
         SeedContent, Changeset?.ToChangeset(), WriterRefPayload.Read(V, Ref), Restored == true, Message,
         CreatedAt is { } created ? DateTime.SpecifyKind(created, DateTimeKind.Utc) : null, CreatedAtLeast == true, By?.ToAuthorship(), Copied == true,
         Payload.Protection(ReadOnly, ReadOnlyBy, NotForAi, NotForAiBy));
@@ -1192,7 +1193,7 @@ internal static class Payload
     public static NotePayload From(StoredNote n) => new(
         n.Path.Value, n.Content, n.LastWriter, n.LastWriteAt,
         [.. n.History.Select(h => new HistoryPayload(
-            h.Content, h.WrittenBy, h.WrittenAt, ChangesetPayload.From(h.Changeset), WriterRefPayload.VersionOf(h.Ref), WriterRefPayload.From(h.Ref), h.Message))],
+            h.Content, h.WrittenBy, h.WrittenAt, ChangesetPayload.From(h.Changeset), WriterRefPayload.VersionOf(h.Ref), WriterRefPayload.From(h.Ref), h.Message, h.BeforeLoss ? true : null))],
         n.SeedContent, ChangesetPayload.From(n.Changeset), WriterRefPayload.VersionOf(n.Ref), WriterRefPayload.From(n.Ref), n.Restored ? true : null, n.Message,
         n.CreatedAt, n.CreatedAtLeast ? true : null, AuthorshipPayload.From(n.Authorship), n.Copied ? true : null,
         ReadOnly(n.Protection), ReadOnlyBy(n.Protection), NotForAi(n.Protection), NotForAiBy(n.Protection));

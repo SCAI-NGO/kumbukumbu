@@ -239,6 +239,13 @@ export default {
       "Nextcloud 개인 설정의 외부 저장소에서: 백엔드 WebDAV, 호스트 <code>{{host}}</code>, 원격 하위 폴더 <code>/dav/</code>, 보안(https) 켜기, 사용자 이름 <code>{{username}}</code>과 비밀번호.",
     nextcloudEach:
       "공유를 마운트하는 Nextcloud 사용자마다 그 사람의 개인 외부 저장소로 공유를 하나씩 만드세요. 모두를 위해 관리자가 하나만 마운트하면 안 돼요. 모든 Nextcloud 사용자가 나로서 내 보관함에 접근하게 돼요.",
+    goodToKnow: "알아 두면 좋아요",
+    copyFirst:
+      "파일은 옮기지 말고 복사하고, 원본을 지우기 전에 확인하세요. 점으로 시작하는 이름과 임시 파일(<code>.git</code>, <code>.env</code>, <code>*.tmp</code>, <code>*~</code>, <code>*.part</code>)은 받아들이지만 보관하지 않아서 10분 뒤에는 사라져요.",
+    onePerDevice:
+      "기기마다 공유를 하나씩 만드세요. 두 기기가 공유 하나를 쓰면 서로의 마지막 저장을 덮어쓸 수 있고, 기록에는 나중 것만 남아요.",
+    notTheOnlyCopy:
+      "여기를 파일의 유일한 사본으로 두지 마세요. Kumbu²는 파일마다 이전 버전을 최대 10개까지, 삭제한 파일은 30일 동안 보관해요.",
     lock: "먼저 비밀번호를 저장하세요",
     leaveTitle: "비밀번호를 아직 저장하지 않았어요",
     leaveText: "이 비밀번호는 다시 볼 수 없어요. 비밀번호가 없으면 새 공유를 만들어야 해요.",

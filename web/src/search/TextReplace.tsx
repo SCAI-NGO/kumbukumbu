@@ -70,10 +70,11 @@ export default function TextReplace({ chips, onOpen }: { chips: ReactNode; onOpe
     setUnticked({ plan: data!.plan, paths });
   };
 
-  // Switched to in an open sheet (a chip, Ctrl+Shift+F): Find takes the focus. As the sheet opens, its dialog gives it
-  // (`data-autofocus`), having first noted where the focus came from, to give it back on close.
+  // Switched to in an open sheet (a chip, Ctrl+Shift+F), the focus already in it: Find takes the focus. As the sheet
+  // opens, its dialog gives it (`data-autofocus`), having first noted where the focus came from, to give it back on close.
   useEffect(() => {
-    if (!topDialog()?.contains(field.current)) return;
+    const top = topDialog();
+    if (!top?.contains(field.current) || !top.contains(document.activeElement)) return;
     field.current?.focus();
     field.current?.select();
   }, []);

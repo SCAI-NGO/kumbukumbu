@@ -239,6 +239,13 @@ export default {
       "在你個人的 Nextcloud 設定中的「外部儲存」：後端選 WebDAV，主機 <code>{{host}}</code>，遠端子資料夾 <code>/dav/</code>，開啟「安全（https）」，再填入使用者名稱 <code>{{username}}</code> 和密碼。",
     nextcloudEach:
       "請為每位要掛載它的 Nextcloud 使用者各建立一個分享，作為他們個人的外部儲存。絕對不要為所有人建立一個管理員掛載：否則每位 Nextcloud 使用者都會以你的身分進入你的筆記庫。",
+    goodToKnow: "使用前須知",
+    copyFirst:
+      "請把檔案複製到這裡，不要用移動的，並在刪除原始檔案前先確認。以點開頭的名稱和暫存檔（<code>.git</code>、<code>.env</code>、<code>*.tmp</code>、<code>*~</code>、<code>*.part</code>）會被接受，但不會保存：十分鐘後就會消失。",
+    onePerDevice:
+      "請為每台裝置各建立一個分享。兩台裝置共用一個分享時，可能會覆寫彼此最後儲存的內容，而歷史記錄只會留下較晚的那一份。",
+    notTheOnlyCopy:
+      "不要讓這裡成為你檔案的唯一副本。Kumbu² 會為每個檔案保留最多十個先前的版本，已刪除的檔案則保留 30 天。",
     lock: "請先儲存密碼",
     leaveTitle: "你還沒儲存密碼",
     leaveText: "你之後不會再看到這組密碼。沒有它，你就得重新建立分享。",

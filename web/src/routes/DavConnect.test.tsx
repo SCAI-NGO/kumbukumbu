@@ -59,6 +59,16 @@ afterEach(() => {
 });
 
 describe("DavConnect", () => {
+  it("says what a share doesn't keep, before the steps to connect", async () => {
+    await createShare();
+
+    const notes = screen.getByRole("region", { name: "Good to know" });
+    expect(within(notes).getByText(/^Copy files here rather than moving them/)).toHaveTextContent("ten minutes later they are gone");
+    expect(within(notes).getByText(/^Make one share for each device/)).toBeInTheDocument();
+    expect(within(notes).getByText(/^Don't make this the only copy/)).toBeInTheDocument();
+    expect(notes.compareDocumentPosition(screen.getByRole("region", { name: "How to connect" }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it("shows URL, username and password once with copy buttons", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

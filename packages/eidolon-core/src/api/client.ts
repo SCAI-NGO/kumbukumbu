@@ -21,6 +21,9 @@ export type HttpFn = (r: HttpRequest) => Promise<HttpResponse>;
 
 const WRONG_CODE = "This code is not valid (any more).";
 
+/** A note created anew after its base was found gone: the engine tells the person, as for one it found gone itself. */
+const recreated = (r: PutResult): PutResult => (r.ok ? { ...r, recreated: true } : r);
+
 export class KumbuApi implements RemoteApi {
   private readonly server: string;
   /** What the last versions answer said, for a 304, which says nothing; null until one has come. */
@@ -84,12 +87,12 @@ export class KumbuApi implements RemoteApi {
       const conflict = await this.conflictOf(r, path);
       if (conflict) return { ok: false, conflict };
       // The note is gone meanwhile: the local text wins and becomes a new note, as for "local changed, remote gone".
-      if (base !== null) return this.put(path, content, null);
+      if (base !== null) return recreated(await this.put(path, content, null));
       throw new OfflineError(errorOf(r) ?? "The server refused the write and the note isn't there; trying again later.");
     }
     if (r.status === 404) {
       // With a base, 404 is the note gone (the server's answer to a version it can't find): create it anew.
-      if (base !== null) return this.put(path, content, null);
+      if (base !== null) return recreated(await this.put(path, content, null));
       throw new VaultGoneError(errorOf(r) ?? `This key can't open the vault ${this.vault} any more.`);
     }
     expectOk(r);

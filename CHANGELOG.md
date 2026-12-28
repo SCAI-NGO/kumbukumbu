@@ -2,6 +2,23 @@
 
 What changed for the people who use and run Kumbu², per release. Older releases are described in their pull requests.
 
+## 1.0.2 (2026-12-28)
+
+A safer history for notes that suddenly shrink, a written guide to backing up and restoring your server, and five small fixes.
+
+### Better
+
+- **A note that suddenly shrinks keeps what it held** (#777, ADR 0226). A save that empties a note, or takes away more than half of it and at least 200 characters, now always keeps the text before it in the history, also in the middle of a writing session, whichever way it came: the web app, an agent, Obsidian or a WebDAV folder. Before, saves close together counted as one version, so a program that first saves a file empty could leave you with nothing to go back to. The WebDAV page now says what is good to know before you connect a folder.
+- **How to back up and restore is written down** (#777). The README has a chapter "Backup and restore" with the commands for a Compose installation, tried against a running server, and what to do about synced devices after a restore. History, trash and sync don't replace a backup: if you run Kumbu², set up a daily one and try a restore once.
+
+### Fixed
+
+- **A note trashed elsewhere while you edited it offline always says it came back** (#714). When the upload found the note gone before the next sync had noticed, it was made again with your text, but without the notice "… was trashed elsewhere; it's back with your changes." The notice now comes either way.
+- **A large attachment opened right after the app loads is kept offline** (#717). Opened before the device's offline copy had opened again, an image or PDF over 1 MB wasn't kept on the device and so didn't open offline later.
+- **The editor stays where you were when Kumbu² updates itself** (#757). When the app reloaded for a new version while you were writing, the editor could come back at the top of the note.
+- **A window answers a click beside it as soon as it shows** (#714). A window that had just opened, such as Recent changes, could ignore Escape or a click on the dimmed notes for a moment.
+- **MongoDB starts reliably with the `compose.yaml`** (#757). Now and then its container ended right at the start, because the health check put a file into the data folder at the wrong moment. Whoever keeps a compose file of their own takes over the health check from the new one.
+
 ## 1.0.1 (2026-12-24)
 
 Two security fixes for 1.0.0. Update soon, above all where people you don't know well have an account.
