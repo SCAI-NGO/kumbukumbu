@@ -4,12 +4,17 @@ What changed for the people who use and run Kumbu², per release. Older releases
 
 ## 1.0.2 (2026-12-28)
 
-A safer history for notes that suddenly shrink, and a written guide to backing up and restoring your server.
+A safer history for notes that suddenly shrink, a written guide to backing up and restoring your server, and two fixes for working offline.
 
 ### Better
 
 - **A note that suddenly shrinks keeps what it held** (#777, ADR 0226). A save that empties a note, or takes away more than half of it and at least 200 characters, now always keeps the text before it in the history, also in the middle of a writing session, whichever way it came: the web app, an agent, Obsidian or a WebDAV folder. Before, saves close together counted as one version, so a program that first saves a file empty could leave you with nothing to go back to. The WebDAV page now says what is good to know before you connect a folder.
 - **How to back up and restore is written down** (#777). The README has a chapter "Backup and restore" with the commands for a Compose installation, tried against a running server, and what to do about synced devices after a restore. History, trash and sync don't replace a backup: if you run Kumbu², set up a daily one and try a restore once.
+
+### Fixed
+
+- **A note trashed elsewhere while you edited it offline always says it came back** (#714). When the upload found the note gone before the next sync had noticed, it was made again with your text, but without the notice "… was trashed elsewhere; it's back with your changes." The notice now comes either way.
+- **A large attachment opened right after the app loads is kept offline** (#717). Opened before the device's offline copy had opened again, an image or PDF over 1 MB wasn't kept on the device and so didn't open offline later.
 
 ## 1.0.1 (2026-12-24)
 
