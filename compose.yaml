@@ -31,8 +31,12 @@ services:
       # Initiates the set on the first start (idempotent), then reports whether this node is the
       # writable primary, which takes a few seconds after every start. With a password, it signs in first;
       # while no user exists yet, it initiates the set and creates the root user once the node is primary.
+      # mongosh keeps its settings and lock files in HOME, which the image sets to /data/db: there, a lock file that
+      # goes while the entrypoint still hands the folder to mongodb (chown) ends the container.
       test:
         - CMD
+        - env
+        - HOME=/tmp
         - mongosh
         - --quiet
         - --eval

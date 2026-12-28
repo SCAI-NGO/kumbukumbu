@@ -177,5 +177,6 @@ Records are public. A security decision says what we do and why, never which con
 | [0164](0164-an-agents-checkpoint-holds-the-files-hidden-from-her.md) | An agent's checkpoint holds the files hidden from her | Accepted |
 | [0167](0167-a-path-pasted-from-the-output-is-read-as-the-note-it-names.md) | A path pasted from the output is read as the note it names | Accepted |
 | [0170](0170-an-app-without-a-pinned-key-gets-no-fetch-slot.md) | An app without a pinned key gets no fetch slot, whatever she switches | Accepted |
+| [0226](0226-a-write-that-takes-most-of-a-note-away-keeps-what-was-there.md) | A write that takes most of a note away keeps what was there | Accepted |
 
 0002 to 0016 were recorded after the fact, on 2026-11-23, from the decisions of the 0.7.0 weekend; their dates are the days they were taken.

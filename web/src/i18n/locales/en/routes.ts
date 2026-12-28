@@ -236,6 +236,13 @@ export default {
       "In your personal Nextcloud settings, External storage: backend WebDAV, host <code>{{host}}</code>, remote subfolder <code>/dav/</code>, secure (https) on, the username <code>{{username}}</code> and the password.",
     nextcloudEach:
       "Make one share for each Nextcloud user who mounts it, as their personal external storage. Never one admin mount for everyone: every Nextcloud user would reach your vaults as you.",
+    goodToKnow: "Good to know",
+    copyFirst:
+      "Copy files here rather than moving them, and check them before you delete the originals. Names that start with a dot and temporary files (<code>.git</code>, <code>.env</code>, <code>*.tmp</code>, <code>*~</code>, <code>*.part</code>) are accepted but not kept: ten minutes later they are gone.",
+    onePerDevice:
+      "Make one share for each device. Two devices on one share can overwrite each other's last save, and the history then holds only the later one.",
+    notTheOnlyCopy:
+      "Don't make this the only copy of your files. Kumbu² keeps up to ten earlier versions of a file, and deleted files for 30 days.",
     lock: "Save the password first",
     leaveTitle: "You haven't saved the password",
     leaveText: "You won't see this password again. Without it, you'll need to make a new share.",
