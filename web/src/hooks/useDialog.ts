@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const focusable = 'a[href], button:not([disabled]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -39,12 +39,12 @@ export function useDialog<T extends HTMLElement>(
   const instead = useRef(fallback);
   instead.current = fallback;
 
-  useEffect(() => {
+  // The listeners in a layout effect, so a dialog answers Escape and a click beside it as soon as it can be seen: a
+  // passive effect runs after the paint, and a lazily loaded window could take a click before it listened (windows #3,
+  // under load). Focus moves in and back in the passive effect below, after what closed in the same render gave it back.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
-    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const opener = active?.dataset.focusReturn ? document.getElementById(active.dataset.focusReturn) : active;
     stack.push(dialog);
-    (dialog.querySelector<HTMLElement>("[data-autofocus]") ?? controlsOf(dialog)[0] ?? dialog).focus();
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (stack.at(-1) !== dialog) return;
@@ -111,6 +111,15 @@ export function useDialog<T extends HTMLElement>(
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("click", onClick, true);
       stack.splice(stack.indexOf(dialog), 1);
+    };
+  }, []);
+
+  useEffect(() => {
+    const dialog = ref.current!;
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = active?.dataset.focusReturn ? document.getElementById(active.dataset.focusReturn) : active;
+    (dialog.querySelector<HTMLElement>("[data-autofocus]") ?? controlsOf(dialog)[0] ?? dialog).focus();
+    return () => {
       // In the split view, an opener in the pane that isn't focused any more (a note opened beside from the palette)
       // would take the focus back there: the focused pane takes it instead, its editor where it writes, as the keyboard's
       // pane switch gives it (`MobileShell`).
