@@ -2,6 +2,15 @@
 
 What changed for the people who use and run Kumbu², per release. Older releases are described in their pull requests.
 
+## 1.0.2 (2026-12-28)
+
+A safer history for notes that suddenly shrink, and a written guide to backing up and restoring your server.
+
+### Better
+
+- **A note that suddenly shrinks keeps what it held** (#777, ADR 0226). A save that empties a note, or takes away more than half of it and at least 200 characters, now always keeps the text before it in the history, also in the middle of a writing session, whichever way it came: the web app, an agent, Obsidian or a WebDAV folder. Before, saves close together counted as one version, so a program that first saves a file empty could leave you with nothing to go back to. The WebDAV page now says what is good to know before you connect a folder.
+- **How to back up and restore is written down** (#777). The README has a chapter "Backup and restore" with the commands for a Compose installation, tried against a running server, and what to do about synced devices after a restore. History, trash and sync don't replace a backup: if you run Kumbu², set up a daily one and try a restore once.
+
 ## 1.0.1 (2026-12-24)
 
 Two security fixes for 1.0.0. Update soon, above all where people you don't know well have an account.
