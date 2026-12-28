@@ -248,9 +248,10 @@ public sealed class PresenceTests(KumbuAppFactory app) : IAsyncDisposable
             var running = Hub.RunAsync(alices, grant, Ct);
             await EditingAsync(bobs, "garten", "plan.md", on: true);
             await alices.FirstSend.Task.WaitAsync(Wait, Ct);
+            // Bob's own line for the on comes first: unsent, the off would replace it and only one would arrive.
+            Assert.Empty(Editors((await PresenceAsync(bobs, Wait))!));
             await EditingAsync(bobs, "garten", "plan.md", on: false);
             // The off is in before the burst: Bob's own presence line shows it went through.
-            Assert.Empty(Editors((await PresenceAsync(bobs, Wait))!));
             Assert.Empty(Editors((await PresenceAsync(bobs, Wait))!));
             for (var i = 0; i < 1000; i++) catalog.RaiseNotesChanged(vaultId);
 

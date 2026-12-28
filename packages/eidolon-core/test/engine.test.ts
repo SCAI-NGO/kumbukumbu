@@ -182,6 +182,20 @@ describe("normal use", () => {
     expect(h.cameBack).toEqual([["a.md", "trashed-elsewhere"]]);
   });
 
+  test("tells as well when the trash elsewhere is first met by the upload itself, not by a check", async () => {
+    // No check between the trash and the edit: the engine still knows the note at its base, so it uploads with that
+    // base, and the server's "gone" makes the client create the note anew.
+    const h = await harness({ synced: { "a.md": "one" } });
+    await h.server.agentWrite("a.md", null);
+    h.files.userEdit("a.md", "mine");
+    h.engine.localChanged("a.md");
+    await settle(h, 2000);
+    expect(h.server.calls.find((c) => c.method === "put")?.args[2], "uploaded with its base").toBe(await versionOf("one"));
+    expect(h.server.notes.get("a.md")!.content).toBe("mine");
+    expect(h.cameBack).toEqual([["a.md", "trashed-elsewhere"]]);
+    expect(h.conflicts).toEqual([]);
+  });
+
   test("an agent delete moves the unchanged local file to the trash", async () => {
     const h = await harness({ synced: { "a.md": "one" } });
     await h.server.agentWrite("a.md", null);
